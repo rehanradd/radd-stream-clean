@@ -1,0 +1,5006 @@
+package com.raddstream.app.ui.screens
+
+import android.Manifest
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Build
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.AnimatedVisibilityScope
+import androidx.compose.animation.ExperimentalSharedTransitionApi
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.SharedTransitionScope
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.LinearWavyProgressIndicator
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.key
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalInspectionMode
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
+import coil3.ImageLoader
+import androidx.core.content.ContextCompat
+import androidx.hilt.navigation.compose.hiltViewModel
+import com.raddstream.app.R
+import com.raddstream.app.brand.Brand
+import com.raddstream.app.images.ImageSurface
+import com.raddstream.app.network.models.Post
+import com.raddstream.app.network.models.PostDetail
+import com.raddstream.app.network.models.WireText
+import com.raddstream.app.network.models.isUsableArtUrl
+import com.raddstream.app.network.models.parseCastNames
+import com.raddstream.app.ui.components.NotificationPermissionAsk
+import com.raddstream.app.ui.components.shouldAskNotificationPermission
+import com.raddstream.app.ui.components.CapabilityChip
+import com.raddstream.app.ui.components.CastRow
+import com.raddstream.app.ui.components.CatalogImage
+import com.raddstream.app.ui.components.FallbackTone
+import com.raddstream.app.ui.components.DetailBodySkeleton
+import com.raddstream.app.ui.components.DetailSkeleton
+import com.raddstream.app.ui.components.ErrorState
+import com.raddstream.app.ui.components.ImageFallbackCard
+import com.raddstream.app.ui.components.InlineLoadFailure
+import com.raddstream.app.ui.components.PosterRailSkeleton
+import com.raddstream.app.ui.components.RaddSnackbarHost
+import com.raddstream.app.ui.components.detailPrefetchUrls
+import com.raddstream.app.ui.components.IMAGE_LOADING_DEADLINE_MS
+import com.raddstream.app.ui.components.MAX_IMAGE_AUTO_RETRIES
+import com.raddstream.app.ui.components.MAX_POSTER_CANDIDATES
+import com.raddstream.app.ui.components.isKnownLanguage
+import com.raddstream.app.ui.components.posterCandidateUrls
+import com.raddstream.app.ui.components.MediaRail
+import com.raddstream.app.ui.components.Pill
+import com.raddstream.app.ui.components.PosterCard
+import com.raddstream.app.ui.components.UserWords
+import com.raddstream.app.ui.components.RatingBadge
+import com.raddstream.app.ui.components.SectionHeader
+import com.raddstream.app.ui.components.SeeAllButton
+import com.raddstream.app.ui.components.prefetchPosterArt
+import com.raddstream.app.ui.components.rememberReduceMotion
+import com.raddstream.app.ui.components.showRaddSnackbar
+import com.raddstream.app.ui.layout.CardGeometry
+import com.raddstream.app.player.LadderForScope
+import com.raddstream.app.player.QualityOption
+import com.raddstream.app.ui.navigation.DeepLinks
+import com.raddstream.app.ui.theme.RaddTokens
+import com.raddstream.app.ui.theme.PressHaptics
+import com.raddstream.app.ui.theme.RaddMotion
+import com.raddstream.app.ui.theme.RaddSuccess
+import com.raddstream.app.ui.theme.brandSp
+import com.raddstream.app.ui.theme.pressScale
+import com.raddstream.app.ui.theme.rememberArtworkAccent
+import com.raddstream.app.ui.components.isWhiteLogoArt
+import com.raddstream.app.ui.components.isPlaceholderHeroArt
+import com.raddstream.app.ui.components.isHeroPlaceholderArtUrl
+import com.raddstream.app.ui.components.RaddTextSelection
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Shadow
+import com.raddstream.app.data.downloads.DeviceDownloadPauseKind
+import com.raddstream.app.data.downloads.DeviceDownloadState
+import com.raddstream.app.viewmodel.DOWNLOAD_PREPARING_LABEL
+import com.raddstream.app.viewmodel.DetailDownloadAction
+import com.raddstream.app.viewmodel.DetailDownloadProgress
+import com.raddstream.app.viewmodel.DetailNavigationEvent
+import com.raddstream.app.viewmodel.BatchEpisodeTarget
+import com.raddstream.app.viewmodel.DetailViewModel
+import com.raddstream.app.viewmodel.EpisodeGroup
+import com.raddstream.app.viewmodel.EpisodeProgress
+import com.raddstream.app.viewmodel.QualitySheetMode
+import com.raddstream.app.viewmodel.QualitySheetRow
+import com.raddstream.app.viewmodel.QualitySheetState
+import com.raddstream.app.viewmodel.RankedPrint
+import com.raddstream.app.viewmodel.detailDownloadActionFor
+import com.raddstream.app.viewmodel.detailDownloadStateLabel
+import com.raddstream.app.viewmodel.downloadMorphDescriptionFor
+import com.raddstream.app.viewmodel.downloadMorphTextFor
+import com.raddstream.app.network.models.Resolution
+import com.raddstream.app.viewmodel.ResumePoint
+import com.raddstream.app.viewmodel.SHEET_BAND_ORDER
+import com.raddstream.app.viewmodel.SeasonGroup
+import com.raddstream.app.viewmodel.SeriesDownloadKind
+import com.raddstream.app.viewmodel.SeriesDownloadRow
+import com.raddstream.app.viewmodel.bandDisplayName
+import com.raddstream.app.viewmodel.formatRuntimeMinutes
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalSharedTransitionApi::class)
+@Composable
+fun DetailScreen(
+    onBackClick: () -> Unit,
+    onPlayStream: (streamId: String, title: String) -> Unit,
+    /** A link the server calls a page: show the provider's own page rather than fail quietly. */
+    onOpenProviderPage: (streamId: String, title: String) -> Unit = { _, _ -> },
+    onOpenDownloads: () -> Unit = {},
+    /** 2-button detail (Nov 2026): play a file already on this device ("✓ Downloaded"). */
+    onPlayLocal: (uri: String, title: String, startMs: Long) -> Unit = { _, _, _ -> },
+    /**
+     * DT-2 (Dec 2026): the season sub-page's entry point, restored —
+     * the Detail season header's "See all" opens [SeasonScreen] for
+     * the selected season (the tile grid + batch episode download).
+     * The inline dropdown + episode list stay the page's own way to
+     * browse episodes; the sub-page is the compact way through a
+     * 100+ episode season.
+     */
+    onOpenSeason: (Int) -> Unit = {},
+    /** An actor in the cast row: open that actor's page. */
+    onActorClick: (String) -> Unit = {},
+    /** 3902: a genre chip tap opens Search filtered to that genre. */
+    onGenreClick: (String) -> Unit = {},
+    /** F18: tap on a tile in the Similar titles rail. */
+    onPostClick: (Post) -> Unit = {},
+    /** Detail review (Nov 2026, P1): the audio line opens Languages. */
+    onOpenLanguages: () -> Unit = {},
+    // Home fix (Nov 2026): direct play — the rail tile's play button opens
+    // Detail with autoplay, so the tap starts the title instead of landing
+    // on the two buttons. False everywhere else: the hero's Watch Now and
+    // the shuffle still land on the two buttons, and the viewer presses
+    // Play, once. An explicit play tap is the only route that sets this.
+    autoplay: Boolean = false,
+    // 2-button detail (Nov 2026): autoplay on detail open is OFF — the
+    // viewer presses Play, once, and the player starts. (The hero's
+    // Watch Now and the shuffle Play Something land here too, on the
+    // two buttons, instead of starting playback on arrival.)
+    viewModel: DetailViewModel = hiltViewModel(),
+    /**
+     * Round 6 motion infra: the shared-transition scopes the NavHost
+     * passes in from its SharedTransitionLayout. Null outside navigation
+     * (Paparazzi previews, tests) — sharedElement() calls no-op and the
+     * hero renders exactly as before, with no shared element.
+     */
+    sharedTransitionScope: SharedTransitionScope? = null,
+    animatedVisibilityScope: AnimatedVisibilityScope? = null,
+) {
+    val state by viewModel.uiState.collectAsState()
+    LaunchedEffect(Unit) { viewModel.onDetailVisible() }
+    val snackbarHostState = remember { SnackbarHostState() }
+    val context = LocalContext.current
+    // Home fix (Nov 2026): the direct-play trigger — one shot, when the
+    // layout has loaded and Play is enabled. The layout is the gate: firing
+    // before it loads would read as "no working link". Play disabled means
+    // nothing playable was found, so there is nothing to fire — the viewer
+    // just sees the detail, with no spurious message. The latch keeps it
+    // to one fire: a recomposition, or a later layout refresh, must never
+    // start playback a second time.
+    //
+    // Screenshot pass 3 (30 Nov 2026): the latch is rememberSaveable,
+    // not remember. `autoplay` is a navigation argument — it survives
+    // the trip to the player and back — but a plain remember does not:
+    // popping back from the player recomposes Detail fresh, the latch
+    // resets to false, and the effect fires again, re-pushing the
+    // player. That is exactly what "Back to details does nothing" read
+    // as on the pass: the pop ran, Detail re-pushed the player at once.
+    // rememberSaveable rides the back-stack entry's saved state, so the
+    // latch survives the return — and a genuinely new Detail entry (a
+    // fresh navigation) still gets a fresh latch, as it should.
+    var autoplayFired by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(autoplay, state.layout, state.playEnabled) {
+        if (autoplay && !autoplayFired && state.layout != null && state.playEnabled) {
+            autoplayFired = true
+            viewModel.playPrimary()
+        }
+    }
+    var pendingPermissionAction by remember { mutableStateOf<(() -> Unit)?>(null) }
+    // 3669 Share opened Chrome: with a sole SEND handler the system
+    // chooser auto-opens it. That case lands here for Copy/Open.
+    var shareFallbackText by remember { mutableStateOf<String?>(null) }
+    fun doShare(post: PostDetail) {
+        shareTitle(context, post, onSoleHandler = { shareFallbackText = it })
+    }
+    val notificationLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) {
+        val action = pendingPermissionAction
+        pendingPermissionAction = null
+        // A denied notification still lets the download run; only the progress card is silent.
+        action?.invoke()
+    }
+
+    fun requestNotificationsThen(action: () -> Unit) {
+        val needsGrant = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.POST_NOTIFICATIONS,
+            ) != PackageManager.PERMISSION_GRANTED
+        // b3729: ask once ever — a denial is an answer, downloads
+        // still run silently instead of re-asking on every title.
+        if (shouldAskNotificationPermission(
+                needsGrant,
+                NotificationPermissionAsk.hasAsked(context),
+            )
+        ) {
+            NotificationPermissionAsk.markAsked(context)
+            // 3956: ask BEFORE the download starts — launching the
+            // dialog after action() popped it mid-download over the
+            // progress row. The launcher callback runs the action on
+            // either answer (denied still downloads, silently).
+            pendingPermissionAction = action
+            notificationLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        } else {
+            action()
+        }
+    }
+
+    fun downloadWithStoragePermission(action: () -> Unit) {
+        // In-app private storage needs no storage permission.
+        requestNotificationsThen(action)
+    }
+
+    LaunchedEffect(viewModel.navEvents) {
+        viewModel.navEvents.collect { event ->
+            when (event) {
+                is DetailNavigationEvent.PlayStream -> {
+                    // 2-button detail (Nov 2026): playback is under way, so
+                    // the "Starting…" guard ends here — coming back from a
+                    // failed player must never leave Play stuck on it.
+                    viewModel.clearPlayStarting()
+                    onPlayStream(event.streamId, event.title)
+                }
+                is DetailNavigationEvent.OpenProviderPage -> {
+                    viewModel.clearPlayStarting()
+                    onOpenProviderPage(event.streamId, event.title)
+                }
+                is DetailNavigationEvent.OpenExternal -> openInExternalPlayer(context, event.playUrl)
+                is DetailNavigationEvent.PlayLocal -> onPlayLocal(event.uri, event.title, event.startMs)
+                is DetailNavigationEvent.OpenDownloads -> onOpenDownloads()
+                is DetailNavigationEvent.DownloadNeedsPermission ->
+                    downloadWithStoragePermission { viewModel.retryLastDownload() }
+            }
+        }
+    }
+
+    LaunchedEffect(state.actionMessage) {
+        state.actionMessage?.let { msg ->
+            // 2-button detail (Nov 2026): the snackbar carries the action
+            // the ViewModel named ("See downloads" / "Free space") — a tap
+            // opens Downloads, and nothing ever navigates away on its own.
+            val result = snackbarHostState.showRaddSnackbar(
+                message = msg,
+                actionLabel = state.snackbarActionLabel,
+            )
+            if (result == SnackbarResult.ActionPerformed) {
+                viewModel.onSnackbarAction()
+            }
+            viewModel.clearActionMessage()
+        }
+    }
+
+    // Feel-instant S2: warm the backdrop + similar-rail posters when the
+    // title lands, so the header and the rail below paint art, not shimmer.
+    // Capped; the helper dedupes, and never runs on metered data the
+    // viewer never granted. Keyed on the title and the rail, so a similar
+    // load that lands after the title warms its own rows.
+    LaunchedEffect(state.post?.id, state.similarTitles) {
+        val urls = detailPrefetchUrls(state.post, state.similarTitles)
+        if (urls.isNotEmpty()) {
+            // Speed audit S-7 (Dec 2026): each URL warms at the size its
+            // own tile requests — the first URL is the backdrop (hero
+            // size) when the title has one, else the header poster
+            // (detail-poster size); the rest are similar-rail posters.
+            // One call at one size would warm the wrong copy for two of
+            // the three.
+            val first = urls.first()
+            val firstSurface = if (state.post?.let { detailBackdropCandidates(it).firstOrNull() } == first) {
+                ImageSurface.Hero
+            } else {
+                ImageSurface.DetailPoster
+            }
+            prefetchPosterArt(context, listOf(first), surface = firstSurface)
+            prefetchPosterArt(context, urls.drop(1))
+        }
+    }
+
+    var showReportDialog by remember { mutableStateOf(false) }
+    var showMoreMenu by remember { mutableStateOf(false) }
+    // Spacious pass (Dec 2026): the Similar scroll-to-rail used to live
+    // in the utility row's More overflow; the row is gone, so the top-bar
+    // More menu carries it now. The rail's bringIntoView requester still
+    // lives in [DetailContent] — this counter is the signal that asks it
+    // to scroll (0 = never asked).
+    var similarScrollSignal by remember { mutableStateOf(0) }
+
+    Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
+        snackbarHost = { RaddSnackbarHost(snackbarHostState) },
+        topBar = {
+            TopAppBar(
+                // Audit #25: the bar carries only the back arrow (and
+                // actions). The title appears ONCE, next to the poster
+                // below — the bar used to repeat it, so the screen read
+                // its own name twice.
+                // Detail review (Nov 2026, P1): the bar is transparent
+                // and floats over the full-bleed hero — the content runs
+                // edge-to-edge underneath it (detailContentPadding top
+                // is 0), so the back and More targets are 40dp
+                // translucent circles that read over any artwork, not an
+                // opaque bar. The insets are explicit here (windowInsets
+                // = 0): the status bar via statusBarsPadding, the camera
+                // cutout horizontally — the bar's own defaults must not
+                // double them.
+                title = {},
+                // Samsung RTL (v1.1.2, Issue 9): in landscape the camera
+                // cutout sits on one side, and the Scaffold's insets do not
+                // carry it — the back arrow must clear the hole, not sit
+                // under it. The cutout inset is zero in portrait, so this
+                // changes nothing there.
+                modifier = Modifier
+                    .statusBarsPadding()
+                    .windowInsetsPadding(
+                        WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal),
+                    ),
+                windowInsets = WindowInsets(0.dp, 0.dp, 0.dp, 0.dp),
+                navigationIcon = {
+                    DetailTopBarTarget(onClick = onBackClick) {
+                        Icon(painterResource(R.drawable.ic_player_back), contentDescription = "Back")
+                    }
+                },
+                actions = {
+                    if (!state.isLoading) {
+                        // Spacious pass (Dec 2026): Save + Share live in
+                        // the top-right corner now, as icon-only 48dp
+                        // scrim circles — the utility row under the
+                        // synopsis is gone, and nothing it carried is
+                        // lost: Save/Share are here, Report/Similar
+                        // stay in the More overflow below. Order:
+                        // Save, Share, Cast (when a receiver exists),
+                        // More — 8dp between circles. Saved is a
+                        // filled heart in JADE primary (never the
+                        // secondary tint — it reads coral/red);
+                        // unsaved is the outline heart in onSurface.
+                        // Only once a title is actually on screen — the
+                        // Kids-block refusal page shows no title
+                        // actions at all, and an error page has no
+                        // title to save or share.
+                        if (state.post != null && !state.kidsBlocked) {
+                            DetailTopBarTarget(onClick = viewModel::toggleFavorite) {
+                                Icon(
+                                    painterResource(
+                                        if (state.isFavorite) R.drawable.ic_action_favorite_filled
+                                        else R.drawable.ic_action_favorite_border,
+                                    ),
+                                    contentDescription = favoriteActionLabel(state.isFavorite),
+                                    tint = if (state.isFavorite) {
+                                        MaterialTheme.colorScheme.primary
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurface
+                                    },
+                                )
+                            }
+                            Spacer(Modifier.width(8.dp))
+                            // MM top-10 #4: Follow joins the glass cluster —
+                            // series only (a movie has no new episodes to
+                            // follow), jade bell once followed, outline
+                            // otherwise. Playlist and a title-level Watched
+                            // toggle are NOT here: this app has no playlist
+                            // feature and no title-level watched toggle
+                            // (watched state is per-episode progress), so
+                            // those two circles cannot be built as specified.
+                            if (state.layout?.isSeriesLike == true) {
+                                DetailTopBarTarget(onClick = viewModel::toggleFollow) {
+                                    Icon(
+                                        painterResource(R.drawable.ic_action_notifications),
+                                        contentDescription = if (state.isFollowed) "Following series" else "Follow series",
+                                        tint = if (state.isFollowed) {
+                                            MaterialTheme.colorScheme.primary
+                                        } else {
+                                            MaterialTheme.colorScheme.onSurface
+                                        },
+                                    )
+                                }
+                                Spacer(Modifier.width(8.dp))
+                            }
+                            state.post?.let { post ->
+                                DetailTopBarTarget(onClick = { doShare(post) }) {
+                                    Icon(
+                                        painterResource(R.drawable.ic_action_share_filled),
+                                        contentDescription = "Share",
+                                        tint = MaterialTheme.colorScheme.onSurface,
+                                    )
+                                }
+                                Spacer(Modifier.width(8.dp))
+                            }
+                            // UI-2027 lane 2: Dislike joins the glass cluster —
+                            // the 360 audit found the top corner had no dislike
+                            // control. Same thumbs vote as the row's
+                            // (setTitleThumb): tap thumb-down to dislike, tap
+                            // again to clear; jade when disliked, onSurface
+                            // otherwise. Only once a title is on screen, like
+                            // Save and Share above.
+                            DetailTopBarTarget(onClick = { viewModel.setTitleThumb(-1) }) {
+                                Icon(
+                                    painterResource(R.drawable.ic_action_thumb_down),
+                                    contentDescription = if (state.titleThumb == -1) "Disliked" else "Dislike",
+                                    tint = if (state.titleThumb == -1) {
+                                        MaterialTheme.colorScheme.primary
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurface
+                                    },
+                                )
+                            }
+                            Spacer(Modifier.width(8.dp))
+                        }
+                        // Cast button removed (13 Dec 2026, build 3487 device test): tapping it
+                        // exited the app 2/2 - the framework route-picker's own click handler
+                        // crashes, so no setup guard can save it. Do not re-add a cast
+                        // route-picker; the transfer code stays for a future safe entry point.
+                        // Detail redesign (Nov 2026): no competitor puts
+                        // a report affordance in the top bar of a title
+                        // page. The function stays — it lives in the More
+                        // overflow now, one tap further from the title.
+                        // Spacious pass (Dec 2026): the utility row is
+                        // gone, so the More menu is the only home for
+                        // Report — and for Similar, which scrolls to
+                        // the "More Like This" rail below.
+                        Box {
+                            DetailTopBarTarget(onClick = { showMoreMenu = true }) {
+                                Icon(
+                                    painterResource(R.drawable.ic_player_more),
+                                    contentDescription = "More options",
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            DropdownMenu(
+                                expanded = showMoreMenu,
+                                onDismissRequest = { showMoreMenu = false },
+                            ) {
+                                // P0-8 (Nov 2026): "Restart" lives here now,
+                                // not beside Play — Play itself reads
+                                // "Resume…" while a resume exists, and the
+                                // restart is a deliberate choice, not a peer
+                                // of the primary action. Only while a resume
+                                // exists to restart from.
+                                if (state.resume != null && state.resumePlayable) {
+                                    DropdownMenuItem(
+                                        text = { Text("Restart") },
+                                        onClick = {
+                                            showMoreMenu = false
+                                            viewModel.removeProgress()
+                                        },
+                                    )
+                                }
+                                DropdownMenuItem(
+                                    text = { Text("Report broken stream") },
+                                    onClick = {
+                                        showMoreMenu = false
+                                        showReportDialog = true
+                                    },
+                                )
+                                // Spacious pass (Dec 2026): Similar moved
+                                // here from the deleted utility row's
+                                // overflow — same depth (More → Similar),
+                                // same scroll to the "More Like This"
+                                // rail, only when the rail has titles.
+                                if (state.similarTitles.isNotEmpty()) {
+                                    DropdownMenuItem(
+                                        text = { Text("Similar") },
+                                        leadingIcon = {
+                                            Icon(
+                                                painterResource(R.drawable.ic_action_star),
+                                                contentDescription = null,
+                                            )
+                                        },
+                                        onClick = {
+                                            showMoreMenu = false
+                                            similarScrollSignal++
+                                        },
+                                        modifier = Modifier.semantics { contentDescription = "Show similar titles" },
+                                    )
+                                }
+                            }
+                        }
+                    }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = Color.Transparent,
+                    scrolledContainerColor = Color.Transparent,
+                ),
+            )
+        },
+    ) { paddingValues ->
+        // Issue 9: the safe-drawing insets (system bars + display cutout)
+        // are what keep the content off the camera hole and the system
+        // navigation in landscape; the Scaffold's padding alone does not
+        // carry the cutout. Every state of this screen goes through the
+        // same padding, so the skeleton and the error state cannot sit
+        // under the cutout either.
+        val safeDrawingPadding = WindowInsets.safeDrawing.asPaddingValues()
+        val layoutDirection = LocalLayoutDirection.current
+        val detailPadding = detailContentPadding(paddingValues, safeDrawingPadding, layoutDirection)
+        val post = state.post
+        // Feel-instant S4, read once: `state` is a delegated property, so
+        // the branch below cannot smart-cast `state.optimisticDetail` —
+        // this local is what the hero actually receives.
+        val optimistic = state.optimisticDetail
+        when {
+            // Feel-instant S4: the tap already knows the title — paint the
+            // real hero from the row, and skeleton only the body the fetch
+            // still owes. The warm + fetch run underneath; the header never
+            // waits for them.
+            state.isLoading && optimistic != null -> Column(
+                Modifier.padding(detailPadding),
+            ) {
+                DetailHeroSection(
+                    post = optimistic,
+                    seasonCount = 0,
+                    includedPill = null,
+                    pageSides = Modifier.padding(horizontal = 16.dp),
+                    matchPercent = state.matchPercent,
+                    sharedElementKey = viewModel.sharedElementKey,
+                    sharedTransitionScope = sharedTransitionScope,
+                    animatedVisibilityScope = animatedVisibilityScope,
+                )
+                Spacer(Modifier.height(16.dp))
+                DetailBodySkeleton()
+            }
+            state.isLoading -> DetailSkeleton(Modifier.padding(detailPadding))
+            // MX #7 — Kids Lock: the refused title. No title, no poster, no
+            // Play, no retry — only the words and the way back. A retry
+            // would only block again, so there is none.
+            state.kidsBlocked -> Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(detailPadding),
+            ) {
+                Box(
+                    modifier = Modifier.fillMaxWidth().weight(1f),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Column(
+                        modifier = Modifier.verticalScroll(rememberScrollState()),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_action_lock),
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(48.dp),
+                        )
+                        Spacer(Modifier.height(16.dp))
+                        Text(
+                            text = "Not available in Kids Mode",
+                            style = MaterialTheme.typography.headlineSmall,
+                            color = MaterialTheme.colorScheme.onBackground,
+                            textAlign = TextAlign.Center,
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            text = "This title isn't in the kids' collection. Ask a parent to turn Kids Mode off to watch it.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center,
+                        )
+                        Spacer(Modifier.height(24.dp))
+                        OutlinedButton(onClick = onBackClick) {
+                            Text("Back to browse")
+                        }
+                    }
+                }
+            }
+            state.error != null && post == null -> Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(detailPadding),
+            ) {
+                // F9 (Batch B): the failure names the title when the list row
+                // is still in this process — a poster + title above the error,
+                // instead of a bare "Couldn't load this title" for a title the
+                // viewer was just looking at.
+                state.fallbackPost?.let { fallback ->
+                    DetailErrorHeader(post = fallback)
+                    Spacer(Modifier.height(16.dp))
+                }
+                // D6 (screenshot-fix 2026-11-16): the error block centres in
+                // the space below the header instead of hugging the top and
+                // leaving a black void under the actions. The block scrolls
+                // inside its own box, so a small screen or large font never
+                // clips it.
+                Box(
+                    modifier = Modifier.fillMaxWidth().weight(1f),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Column(
+                        modifier = Modifier.verticalScroll(rememberScrollState()),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        ErrorState(
+                            title = "Couldn't load this title",
+                            message = state.error ?: "Unable to load title.",
+                            onRetry = viewModel::loadDetail,
+                            // F9 (Batch A): a failed title needs a way out that is not
+                            // "retry forever" — back to browse. The message itself is
+                            // already specific by error type (see friendlyNetworkError in
+                            // the ViewModel: offline, timeout, 429, 404 and 5xx each get
+                            // their own words); this branch only adds the exit.
+                            secondaryLabel = "Back to browse",
+                            onSecondary = onBackClick,
+                            fillScreen = false,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        TextButton(
+                            onClick = { showReportDialog = true },
+                            modifier = Modifier
+                                .align(Alignment.CenterHorizontally)
+                                .heightIn(min = 48.dp)
+                                .testTag("detail_report_broken_button"),
+                        ) {
+                            Text("Report broken stream")
+                        }
+                        // D6: one honest line about the usual cause — a big
+                        // title on a slow connection — so the screen answers
+                        // the "why" instead of only offering Retry.
+                        Text(
+                            text = "Titles are large files — a weak signal is the usual cause. Retry when your connection is steadier.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 12.dp, start = 24.dp, end = 24.dp),
+                        )
+                    }
+                }
+            }
+            // UI-2027 lane 2: loaded content fades in over 175 ms instead
+            // of snapping — the skeleton already matches the layout, so
+            // the fade is the only change of state. Reduced motion gets a
+            // 30 ms crossfade, never the full fade.
+            post != null -> AnimatedVisibility(
+                visible = true,
+                enter = if (rememberReduceMotion()) fadeIn(tween(30)) else fadeIn(tween(175)),
+                exit = fadeOut(tween(150)),
+            ) {
+                DetailContent(
+                post = post,
+                seasons = state.layout?.seasons ?: emptyList(),
+                workPrints = state.layout?.workPrints ?: emptyList(),
+                isSeries = state.layout?.isSeriesLike ?: false,
+                resume = state.resume.takeIf { state.resumePlayable },
+                includedPill = state.includedPill,
+                deadEndReason = state.deadEndReason,
+                // 2-button detail (Nov 2026): exactly two buttons — Play
+                // and Download — and the labels, the enabled state and the
+                // hints all come from the ViewModel, computed from the same
+                // state the tap decision reads. The quality cards and the
+                // print cards are gone from this page.
+                playLabel = state.playLabel,
+                playEnabled = state.playEnabled,
+                playStarting = state.playStarting,
+                // DT-1: the determinate arc + stage label while a Play
+                // tap resolves — published by the ViewModel, cleared on
+                // navigation or failure.
+                playProgress = state.playProgress,
+                playStage = state.playStage,
+                onPlayPrimary = viewModel::playPrimary,
+                downloadLabel = state.downloadLabel,
+                downloadEnabled = state.downloadEnabled,
+                onDownloadPrimary = { downloadWithStoragePermission { viewModel.onDownloadPrimary() } },
+                // Spacious progress lane: the inline progress row rides
+                // under the actions; a tap opens Downloads, the row's
+                // action button pauses / resumes in place.
+                downloadProgress = state.downloadProgress,
+                onPauseDownload = viewModel::pauseActiveDownload,
+                onResumeDownload = viewModel::resumeActiveDownload,
+                onOpenDownloads = onOpenDownloads,
+                playHint = state.playHint,
+                downloadHint = state.downloadHint,
+                onTryAgain = viewModel::tryAgainPlay,
+                videoQualityText = state.videoQualityText,
+                // DT-2 (Dec 2026): restored — the season header's
+                // "See all" opens the sub-page for the selected
+                // season; the inline list stays the page's own way
+                // to browse episodes.
+                onOpenSeason = onOpenSeason,
+                // P1-8 (Nov 2026): the season the dropdown shows — the
+                // ViewModel publishes the next unwatched season first,
+                // then the resume season, then Season 1; a tap in the
+                // dropdown re-publishes it. The episode row plays at
+                // the episode's own band (its pick, the Video-row pick,
+                // then Auto); the download icon opens that episode's
+                // quality sheet instead of saving the recommended band
+                // silently. The sheet's own row taps go through the
+                // storage-permission wrapper (see the sheet wiring
+                // below), so opening the sheet needs none here.
+                episodeProgress = state.episodeProgress,
+                episodeRowSeason = state.episodeRowSeason,
+                nextEpisode = state.nextEpisode,
+                onPlayEpisode = viewModel::playEpisodeAtPreferredBand,
+                onDownloadEpisode = viewModel::openEpisodeDownloadSheet,
+                episodeQualityLabel = viewModel::episodePlayBandLabel,
+                onEpisodeQualityClick = viewModel::openEpisodePlaySheet,
+                episodeHasDownload = viewModel::episodeHasDownloadCopy,
+                // P1-8 (Nov 2026): a whole-season file is one video, not
+                // episodes — the inline pack row plays / keeps it through
+                // the same print calls the season sub-page used.
+                onPlayPack = viewModel::playPrint,
+                onDownloadPack = { print ->
+                    downloadWithStoragePermission { viewModel.keepPrint(print) }
+                },
+                onSelectEpisodeRowSeason = viewModel::selectEpisodeRowSeason,
+                castPhotos = state.castPhotos,
+                onActorClick = onActorClick,
+                onGenreClick = onGenreClick,
+                similarTitles = state.similarTitles,
+                similarLoading = state.similarLoading,
+                similarLoadCause = state.similarLoadCause,
+                onRetrySimilar = viewModel::retrySimilarTitles,
+                onPostClick = onPostClick,
+                reloadError = state.error,
+                onRetryReload = viewModel::loadDetail,
+                isFavorite = state.isFavorite,
+                onToggleFavorite = viewModel::toggleFavorite,
+                matchPercent = state.matchPercent,
+                onShare = { doShare(post) },
+                onReport = { showReportDialog = true },
+                browseSimilarSignal = similarScrollSignal,
+                onOpenLanguages = onOpenLanguages,
+                // P1-6 (Nov 2026): the quality selector — the "Video:"
+                // row names the pick and opens the browse sheet; a locked
+                // band answers with the one upgrade affordance, never a
+                // chip. Play and Download act on the pick.
+                qualityOptions = state.qualityOptions,
+                lockedQualityBands = state.lockedQualityBands,
+                selectedBand = state.selectedBand,
+                onOpenQualitySheet = viewModel::openQualityBrowseSheet,
+                onLockedQualityBand = viewModel::onLockedQualityRow,
+                contentPadding = detailPadding,
+                sharedElementKey = viewModel.sharedElementKey,
+                sharedTransitionScope = sharedTransitionScope,
+                animatedVisibilityScope = animatedVisibilityScope,
+                )
+            }
+            // 3941 flaw 8: never blank. post==null && !loading &&
+            // error==null && !kidsBlocked (init/cancel race) used to
+            // render only the top bar. Same honest exit as the error
+            // branch: Retry + Back.
+            else -> Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(detailPadding),
+            ) {
+                Box(
+                    modifier = Modifier.fillMaxWidth().weight(1f),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    ErrorState(
+                        title = "Couldn't load this title",
+                        message = "This title did not load. Try again, or go back to browse.",
+                        onRetry = viewModel::loadDetail,
+                        secondaryLabel = "Back to browse",
+                        onSecondary = onBackClick,
+                        fillScreen = false,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            }
+        }
+    }
+
+    if (showReportDialog) {
+        var reportSubmitted by remember { mutableStateOf(false) }
+        var sawSubmitting by remember { mutableStateOf(false) }
+        // Close only after the send settles (success or failure snackbar
+        // follows); a tap alone is not proof the report landed. The
+        // sawSubmitting latch stops the effect closing in the gap between
+        // the tap and the ViewModel publishing isSubmitting=true.
+        LaunchedEffect(state.isReportingIssue, reportSubmitted) {
+            if (state.isReportingIssue) sawSubmitting = true
+            else if (reportSubmitted && sawSubmitting) showReportDialog = false
+        }
+        ReportBrokenStreamDialog(
+            isSubmitting = state.isReportingIssue,
+            onSubmit = { reason ->
+                reportSubmitted = true
+                viewModel.reportBrokenStream(reason)
+            },
+            onDismiss = { showReportDialog = false },
+        )
+    }
+
+    shareFallbackText?.let { text ->
+        AlertDialog(
+            onDismissRequest = { shareFallbackText = null },
+            title = { Text("Share") },
+            text = { Text(text) },
+            confirmButton = {
+                Button(onClick = {
+                    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                    clipboard?.setPrimaryClip(ClipData.newPlainText("share", text))
+                    shareFallbackText = null
+                    Toast.makeText(context, "Link copied", Toast.LENGTH_SHORT).show()
+                }) { Text("Copy link") }
+            },
+            dismissButton = {
+                Row {
+                    TextButton(
+                        modifier = Modifier.heightIn(min = 48.dp),
+                        onClick = {
+                        shareFallbackText = null
+                        val url = text.lineSequence().lastOrNull { it.startsWith("http") }
+                        if (url != null) {
+                            runCatching {
+                                context.startActivity(
+                                    Intent(Intent.ACTION_VIEW, Uri.parse(url))
+                                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                                )
+                            }
+                        }
+                        },
+                    ) { Text("Open link") }
+                    TextButton(onClick = { shareFallbackText = null }, modifier = Modifier.heightIn(min = 48.dp)) { Text("Cancel") }
+                }
+            },
+        )
+    }
+
+    // 2-button detail (Nov 2026): the quality sheet. One component,
+    // three modes: DOWNLOAD still opens one from this page (choosing a
+    // file to save needs a choice), BROWSE only picks a band, and PLAY
+    // is no longer opened here — the first tap plays at once (APP-01,
+    // Phase 4). The sheet closes the moment a row is tapped, and the
+    // action starts at once — except BROWSE, which only selects.
+    state.qualitySheet?.let { sheet ->
+        DetailQualitySheet(
+            sheet = sheet,
+            onPlayOption = { option -> viewModel.playSheetOption(option) },
+            onDownloadOption = { option ->
+                downloadWithStoragePermission { viewModel.downloadSheetOption(option) }
+            },
+            onSeriesRow = { kind ->
+                downloadWithStoragePermission { viewModel.downloadSeriesRow(kind) }
+            },
+            onLockedRow = viewModel::onLockedQualityRow,
+            onDismiss = viewModel::dismissQualitySheet,
+            onSelectOption = { option -> viewModel.selectQualityBand(option.band) },
+            onSelectAuto = { viewModel.selectQualityBand(LadderForScope.AUTO) },
+            // Spacious progress lane: the sheet's per-rung rows show
+            // their own rung's progress from the same ledger.
+            downloadProgressByHandle = state.downloadProgressByHandle,
+            seasonEpisodes = state.layout?.seasons
+                ?.firstOrNull {
+                    it.number == (sheet.wholeSeasonNumber ?: sheet.season)
+                }?.episodes.orEmpty(),
+            seasonMissingNote = state.layout?.seasons
+                ?.firstOrNull {
+                    it.number == (sheet.wholeSeasonNumber ?: sheet.season)
+                }?.missingEpisodesNote,
+            episodeDownloadable = viewModel::episodeHasDownloadCopy,
+            onSelectEpisodes = viewModel::openBatchDownloadSheet,
+        )
+    }
+
+}
+
+/**
+ * The report sheet: four reasons, one tap each. Tapping a reason submits
+ * that reason as the report — the same [onSubmit] contract the free-text
+ * dialog had, so the view-model call is unchanged — and the caller closes
+ * the sheet. No free-text field: the mockup is categories only, and the
+ * reason itself is the report.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun ReportBrokenStreamDialog(
+    isSubmitting: Boolean,
+    onSubmit: (String) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    ModalBottomSheet(
+        onDismissRequest = { if (!isSubmitting) onDismiss() },
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+    ) {
+        ReportBrokenStreamSheetBody(
+            isSubmitting = isSubmitting,
+            onSubmit = onSubmit,
+            onDismiss = onDismiss,
+        )
+    }
+}
+
+/**
+ * The sheet's content on its own, so the reasons are pinned by a test
+ * without opening a sheet (the check-in sheet does the same).
+ */
+@Composable
+internal fun ReportBrokenStreamSheetBody(
+    isSubmitting: Boolean,
+    onSubmit: (String) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val reasons = listOf("Video won't play", "Wrong title", "Bad quality", "Something else")
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp)
+            .padding(bottom = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Text(
+            text = "Report a problem",
+            style = MaterialTheme.typography.titleLarge,
+            fontWeight = FontWeight.SemiBold,
+        )
+        // Context: while sending, say so and keep the sheet up — closing
+        // at tap-time made a slow/failed report look like it worked.
+        if (isSubmitting) {
+            Text(
+                text = "Sending…",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        for (reason in reasons) {
+            Surface(
+                onClick = { if (!isSubmitting) onSubmit(reason) },
+                enabled = !isSubmitting,
+                shape = RoundedCornerShape(16.dp),
+                color = MaterialTheme.colorScheme.surfaceVariant,
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp)
+                        .padding(horizontal = 16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text(
+                        reason,
+                        style = MaterialTheme.typography.titleMedium,
+                    )
+                    Icon(
+                        painterResource(R.drawable.ic_action_chevron_right),
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        }
+        TextButton(
+            onClick = onDismiss,
+            enabled = !isSubmitting,
+            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+        ) {
+            Text("Cancel")
+        }
+    }
+}
+
+/**
+ * The title this screen paints for a detail row: the server's display
+ * title first, then the clean title, then the raw title — each stripped
+ * of the year/language/type suffix the meta line already states (see
+ * [UserWords.detailTitle]). One place, so the hero, the error header
+ * and the report dialog can never disagree about the title's name.
+ */
+internal fun detailDisplayTitle(post: PostDetail): String =
+    UserWords.detailTitle(
+        displayTitle = post.displayTitleWire,
+        cleanTitle = post.cleanTitle,
+        title = post.title,
+        year = post.year,
+        contentType = post.contentType,
+        languages = WireText.listOf(post.language),
+    )
+
+/** The same, for a list row used as the error header's fallback. */
+internal fun detailDisplayTitle(post: Post): String =
+    UserWords.detailTitle(
+        displayTitle = post.displayTitleWire,
+        cleanTitle = post.cleanTitle,
+        title = post.title,
+        year = post.year,
+        contentType = post.contentType,
+        languages = WireText.listOf(post.language),
+    )
+
+/**
+ * The detail page's content padding, safe for landscape (Samsung RTL
+ * v1.1.2, Issue 9). The page is a single portrait column, and in
+ * landscape its full-width Play button ran off the right edge while the
+ * system navigation overlapped it: the Scaffold's padding covers the
+ * status and navigation bars, but not the display cutout — on a phone
+ * whose camera hole sits mid-height on one side in landscape, the
+ * content ran to the physical edge and under the hole.
+ *
+ * Every side takes the larger of the Scaffold's ask and the safe-drawing
+ * inset (system bars + cutout), so the two are never double-counted: in
+ * portrait the safe-drawing sides are zero and nothing changes; in
+ * landscape the cutout side wins and the content clears it. The 40 dp of
+ * breathing room stays on top of the bottom (Session 121, P-22: the
+ * bottom VIP card sat half-hidden behind the system nav bar when this
+ * was a fixed 40 dp while the Scaffold's own bottom padding was
+ * ignored). Pure so the max-per-side rule is testable without a device.
+ *
+ * Detail review (Nov 2026, P1): the top is 0 — the page is edge-to-edge
+ * now, and the transparent top bar floats over the full-bleed hero. The
+ * bar carries its own status-bar inset (statusBarsPadding), so the
+ * content needs no top offset at all.
+ */
+internal fun detailContentPadding(
+    scaffoldPadding: PaddingValues,
+    safeDrawingPadding: PaddingValues,
+    layoutDirection: LayoutDirection,
+    baseHorizontal: Dp = 16.dp,
+    bottomBreathing: Dp = 24.dp,
+): PaddingValues {
+    // This Compose version (BOM 2024.06.00 / foundation-layout 1.7) has no
+    // calculateStartPadding/calculateEndPadding on PaddingValues, so
+    // start/end resolve through the left/right members: in LTR the start
+    // side is the physical left, in RTL it is the physical right.
+    val safeStart = if (layoutDirection == LayoutDirection.Ltr) {
+        safeDrawingPadding.calculateLeftPadding(layoutDirection)
+    } else {
+        safeDrawingPadding.calculateRightPadding(layoutDirection)
+    }
+    val safeEnd = if (layoutDirection == LayoutDirection.Ltr) {
+        safeDrawingPadding.calculateRightPadding(layoutDirection)
+    } else {
+        safeDrawingPadding.calculateLeftPadding(layoutDirection)
+    }
+    return PaddingValues(
+        start = maxOf(baseHorizontal, safeStart),
+        // Detail review (Nov 2026, P1): edge-to-edge — the transparent
+        // top bar floats over the hero, so the content takes no top
+        // offset. The sides and bottom keep the max-per-side rule above.
+        top = 0.dp,
+        end = maxOf(baseHorizontal, safeEnd),
+        bottom = maxOf(
+            scaffoldPadding.calculateBottomPadding(),
+            safeDrawingPadding.calculateBottomPadding(),
+        ) + bottomBreathing,
+    )
+}
+
+/**
+ * 3496: the sticky Play/Download bar's top clearance. In flow (under
+ * the hero) it needs none; once stuck to the top it must clear the
+ * status bar / camera cutout AND the floating back/save/share row,
+ * which sits in the status-bar inset at 48dp tall - so the stuck bar
+ * pads 56dp below the status-bar inset (applied by the caller via
+ * statusBarsPadding). Pure, so the rule is testable.
+ */
+internal fun detailStickyActionsTopPadding(isStuck: Boolean): Dp =
+    if (isStuck) 56.dp else 0.dp
+
+/**
+ * F9 (Batch B): the failed title, named. The poster + title + year from the
+ * list row the viewer tapped, so the error screen is about *this* title
+ * instead of a bare failure. No Play, no prints, no promises — the row is
+ * the server's own but minutes old, and only the retry below can say what
+ * the title actually holds now.
+ */
+/**
+ * Metadata summary shown when Detail fails from a cached list row, built strictly
+ * from already-known catalog fields without inventing absent values.
+ */
+internal fun detailErrorMetadataLine(post: Post): String? {
+    val langs = WireText.listOf(post.language)
+        .map { it.trim() }
+        .filter(::isKnownLanguage)
+        .take(2)
+        .joinToString(", ")
+        .takeIf { it.isNotBlank() }
+    val parts = listOfNotNull(
+        // 3834 Lane C: a proven ISO release/first-air date replaces
+        // the bare year ("12 Nov 2026"); absent/invalid keeps year.
+        detailYearOrDateLabel(post.title, post.year, post.releaseDate, post.yearLabel),
+        post.typeLabel,
+        langs,
+    )
+    return parts.takeIf { it.isNotEmpty() }?.joinToString(" · ")
+}
+
+@Composable
+private fun DetailErrorHeader(post: Post, modifier: Modifier = Modifier) {
+    val title = detailDisplayTitle(post)
+    val metaLine = remember(post) { detailErrorMetadataLine(post) }
+    val rating = remember(post.imdbRating) { UserWords.displayRating(post.imdbRating) }
+    val genres = remember(post.genreList) { detailGenreChips(post.genreList).take(3) }
+    // Poster parity (b3718 regression): candidate chain like
+    // PosterCard/Search — a dead/logo poster falls through to the
+    // backdrop instead of stranding this header on the placeholder.
+    // Keyed on identity + candidates (id-0 sentinel rows included).
+    val posterCandidates = posterCandidateUrls(post)
+    var posterIndex by remember(post.id, post.workId, posterCandidates) {
+        mutableIntStateOf(0)
+    }
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(MaterialTheme.colorScheme.surfaceContainer)
+            .padding(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        CatalogImage(
+            url = posterCandidates.getOrNull(posterIndex),
+            contentDescription = null, // the title beside it says which title this is
+            modifier = Modifier
+                .width(72.dp)
+                .aspectRatio(CardGeometry.POSTER_ASPECT)
+                .clip(RoundedCornerShape(8.dp)),
+            // Speed audit S-7 (Dec 2026): a 72 dp row thumb, not a rail tile.
+            surface = ImageSurface.Thumb,
+            fallbackLabel = null, // mark-only: the title beside it already says which title this is
+            slotAspect = CardGeometry.POSTER_ASPECT,
+            fitWideArt = false, // no blurred second copy
+            onBitmap = { bitmap ->
+                val bad = bitmap?.let { isWhiteLogoArt(it) || isPlaceholderHeroArt(it) } ?: false
+                if (bad && posterIndex < posterCandidates.lastIndex) posterIndex++
+            },
+            maxAutoRetries = if (posterIndex < posterCandidates.lastIndex) 1 else MAX_IMAGE_AUTO_RETRIES,
+            delayedRetryEnabled = posterIndex >= posterCandidates.lastIndex,
+            loadingDeadlineMs = if (posterIndex < posterCandidates.lastIndex) 4_000 else IMAGE_LOADING_DEADLINE_MS,
+            onLoadFailed = { if (posterIndex < posterCandidates.lastIndex) posterIndex++ },
+        )
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            metaLine?.let {
+                Text(
+                    text = it,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            if (rating != null || genres.isNotEmpty()) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    rating?.let { RatingBadge(rating = "$it IMDb") }
+                    genres.take(2).forEach { genre -> CapabilityChip(genre) }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+@OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
+internal fun DetailContent(
+    post: PostDetail,
+    seasons: List<SeasonGroup>,
+    workPrints: List<RankedPrint>,
+    isSeries: Boolean,
+    /** The latest scope this device stopped in, if it has a print to play — else null.
+     * Retained for API compatibility (tests + previews pass it): Play itself reads
+     * "Resume…" while one exists, and Restart lives in the top-bar overflow now. */
+    resume: ResumePoint?,
+    /** What this viewer can watch of this title, as a pill — null when it has no prints. */
+    includedPill: String?,
+    /** Why this title cannot be played, in the viewer's words — null when it can. */
+    deadEndReason: String? = null,
+    /**
+     * 2-button detail (Nov 2026): the two buttons, computed by the
+     * ViewModel from the same state the tap decision reads — the label
+     * is plain Play / Resume (the quality lives in the Video row
+     * below, not baked into the button), the hint says why a greyed
+     * button is greyed, and [onTryAgain] reloads the title from the
+     * dead end. [playStarting] is the press-in-flight guard: while
+     * true the Play button reads "Starting…" and a second tap is
+     * ignored.
+     */
+    playLabel: String = "Play",
+    playEnabled: Boolean = false,
+    playStarting: Boolean = false,
+    /**
+     * DT-1 (Dec 2026): the determinate resolve progress
+     * (0.20/0.55/0.85) — the Play button no longer renders a determinate
+     * arc, it morphs into an indeterminate spinner reading "Finding the
+     * best copy…". Retained for API compatibility (the ViewModel still
+     * publishes it, tests + previews still pass it); the UI ignores it.
+     */
+    playProgress: Float? = null,
+    /**
+     * DT-1, retired by P0-8: the resolve stage's plain-words label
+     * ("Finding the best copy…") — retired with the arc. Retained,
+     * ignored, same as above.
+     */
+    playStage: String? = null,
+    onPlayPrimary: () -> Unit = {},
+    downloadLabel: String = "Download",
+    downloadEnabled: Boolean = false,
+    onDownloadPrimary: () -> Unit = {},
+    /**
+     * Spacious progress lane (7 Dec 2026): the active download for
+     * this title, from the same ledger the Downloads screen reads —
+     * null when nothing for this title is moving. The button morphs
+     * on it, the inline row under the actions paints it, and the
+     * sheet rungs read it by handle. [onPauseDownload] /
+     * [onResumeDownload] are the row's in-place actions; a tap on the
+     * row itself opens Downloads via [onOpenDownloads].
+     */
+    downloadProgress: DetailDownloadProgress? = null,
+    onPauseDownload: () -> Unit = {},
+    onResumeDownload: () -> Unit = {},
+    onOpenDownloads: () -> Unit = {},
+    playHint: String? = null,
+    downloadHint: String? = null,
+    onTryAgain: () -> Unit = {},
+    /**
+     * Audit Detail #1 (Nov 2026): the Video row's value — the picked
+     * band, or what Auto reaches. Null when this title has no playable
+     * qualities to choose from, so the row hides. [onOpenQualitySheet]
+     * opens the quality sheet in browse mode (pick, don't play).
+     */
+    videoQualityText: String? = null,
+    /**
+     * DT-2 (Dec 2026): the season sub-page's entry point — the season
+     * header's "See all" opens [SeasonScreen] for the selected
+     * season. The inline dropdown + episode list stay the page's
+     * own way to browse episodes.
+     */
+    onOpenSeason: (Int) -> Unit,
+    /**
+     * P1-8 (Nov 2026): the season the dropdown shows — [episodeRowSeason]
+     * is the season the list shows (a dropdown pick changes it via
+     * [onSelectEpisodeRowSeason]); [episodeProgress] is keyed by
+     * (season, episode); [nextEpisode] marks the next unwatched one.
+     * A season whose episodes live only in a pack shows its pack row
+     * instead of an episode list.
+     */
+    episodeProgress: Map<Pair<Int, Int>, EpisodeProgress> = emptyMap(),
+    episodeRowSeason: Int? = null,
+    nextEpisode: Pair<Int, Int>? = null,
+    onPlayEpisode: (Int, Int) -> Unit = { _, _ -> },
+    onDownloadEpisode: (Int, Int) -> Unit = { _, _ -> },
+    /**
+     * Season quality switch (Dec 2026): the band one episode row
+     * will play ("720p", or "Auto · 720p"), or null when it has no
+     * playable copy — the row then shows "No copy". Null (the
+     * default) means the caller provides no quality info at all, and
+     * the row shows neither a chip nor "No copy" — so tests and
+     * previews that pass nothing keep their existing screenshots.
+     * The chip tap opens that episode's quality sheet;
+     * [episodeHasDownload] veils the download icon when the episode
+     * has no copy to save.
+     */
+    episodeQualityLabel: ((Int, Int) -> String?)? = null,
+    onEpisodeQualityClick: (Int, Int) -> Unit = { _, _ -> },
+    episodeHasDownload: (Int, Int) -> Boolean = { _, _ -> true },
+    /**
+     * P1-8 (Nov 2026): a whole-season file's own Play / Download —
+     * the pack row's taps. A season with episodes never calls these;
+     * a pack-only season never calls the episode taps above.
+     */
+    onPlayPack: (RankedPrint) -> Unit = {},
+    onDownloadPack: (RankedPrint) -> Unit = {},
+    onSelectEpisodeRowSeason: (Int) -> Unit = {},
+    /**
+     * P2 cast (Nov 2026): the cast row's photos, name → TMDb w185 photo
+     * URL (from DetailUiState.castPhotos). A name mapped to null, or
+     * absent, renders an initials circle. Defaults to empty — the
+     * Paparazzi callers pass nothing and pin the initials state.
+     */
+    castPhotos: Map<String, String?> = emptyMap(),
+    /** An actor in the cast row: open that actor's page. */
+    onActorClick: (String) -> Unit = {},
+    /** 3902: genre chip tap -> Search filtered to that genre. */
+    onGenreClick: (String) -> Unit = {},
+    similarTitles: List<Post> = emptyList(),
+    /**
+     * P1-9 (Nov 2026): the similar rail loads after the page — while
+     * it does, a fixed-height rail skeleton stands in its place
+     * (below), so the page does not end in a bare gap that reads as
+     * "no similar titles", and nothing below the fold reflows when
+     * the titles land. True from the moment the detail paints (the
+     * ViewModel raises it with the detail itself, before the fetch
+     * starts — the flag is never false-then-true), false once the
+     * rail answers, titles or none. A finished load with no titles
+     * shows no rail at all, never a standing skeleton.
+     */
+    similarLoading: Boolean = false,
+    /**
+     * Diagnostics overhaul (2026-11-29): why the similar rail finished
+     * empty — the short human cause from the failed /api/v1/related
+     * call, or null when the rail loaded (titles or genuinely none).
+     * DT-4 (Dec 2026): the cause is kept for diagnostics only and is
+     * never rendered — it can carry a raw timing or HTTP code. A
+     * failed rail shows plain words and a retry below; a genuinely
+     * empty rail still shows nothing at all.
+     */
+    similarLoadCause: String? = null,
+    /** Re-ask the similar rail after its load failed. */
+    onRetrySimilar: () -> Unit = {},
+    onPostClick: (Post) -> Unit = {},
+    /**
+     * A reload of a title that is already on screen. Null in the normal case. It arrives here
+     * rather than through the full-screen error because the viewer can already read the
+     * synopsis, the prints and the play button — what failed is the refresh underneath them,
+     * and silently keeping a stale list looks exactly like a successful one.
+     */
+    reloadError: String?,
+    onRetryReload: () -> Unit,
+    /**
+     * Spacious pass (Dec 2026): kept for API compatibility — the
+     * actions themselves live in the top bar now (Save/Share corner
+     * cluster, Report in the More overflow), so [DetailContent] no
+     * longer reads these. Tests still pass them.
+     */
+    isFavorite: Boolean,
+    onToggleFavorite: () -> Unit,
+    /** REA #2: the "97% Match" for this title, or null when no row scored it. */
+    matchPercent: Int? = null,
+    onShare: () -> Unit,
+    /** Open the broken-stream report — the top-bar More menu's Report action. */
+    onReport: () -> Unit = {},
+    /**
+     * Spacious pass (Dec 2026): the top-bar More menu's Similar action —
+     * a counter the top bar bumps once per tap; [DetailContent] scrolls
+     * the "More Like This" rail into view whenever it rises above 0.
+     * 0 is the never-asked state.
+     */
+    browseSimilarSignal: Int = 0,
+    /** Open the Languages screen — the audio line's tap target. */
+    onOpenLanguages: () -> Unit = {},
+    contentPadding: PaddingValues,
+    /**
+     * P1-6 (Nov 2026): the quality selector — the playable bands, in
+     * ladder order. Only the entitled bands are ever shown on this page
+     * (in the "Video:" row's pick and the browse sheet it opens); a
+     * locked band appears only as the one upgrade affordance. Empty
+     * hides the selector entirely, so the detail goldens that pass
+     * nothing keep rendering exactly as before.
+     */
+    qualityOptions: List<QualityOption> = emptyList(),
+    /** P1-6: the bands among [qualityOptions] this viewer may not take — the top one names the upgrade affordance, never a chip. */
+    lockedQualityBands: Set<String> = emptySet(),
+    /** APP-02: the picked band, or null / "auto" for Auto. */
+    selectedBand: String? = null,
+    /** APP-02: the "Video:" row tapped — open the browse sheet. */
+    onOpenQualitySheet: () -> Unit = {},
+    /** P1-6: the upgrade affordance tapped — the ViewModel answers with the upsell line, same as a locked sheet row. */
+    onLockedQualityBand: () -> Unit = {},
+    /**
+     * Round-6 motion (Nov 2026): the shared-element key + scopes for
+     * the hero — the destination for the Library / Search / Home
+     * posters. Null (the default) in tests and previews: the hero
+     * then renders exactly as before, with no shared element.
+     */
+    sharedElementKey: String? = null,
+    sharedTransitionScope: SharedTransitionScope? = null,
+    animatedVisibilityScope: AnimatedVisibilityScope? = null,
+) {
+    val allPrints = (workPrints + seasons.flatMap { it.episodes.flatMap { e -> e.prints } } + seasons.flatMap { it.packedPrints })
+    // The dead end's way out: the similar rail is the last item on the
+    // page, and the requester is what scrolls it into view from the
+    // actions above. Owned here, so the button and the rail agree.
+    val similarBringIntoView = remember { BringIntoViewRequester() }
+    // Spacious pass (Dec 2026): the top-bar More menu's Similar action
+    // asks for this scroll by bumping [browseSimilarSignal]; the
+    // requester itself stays owned here, so the button and the rail
+    // still agree. 0 is never-asked — no scroll on first composition.
+    // 3864: handled below once detailListState exists — the similar
+    // item is lazy and usually uncomposed, so bringIntoView on it was
+    // a silent no-op (overflow Similar did nothing).
+    // P2-12 (audit B-43): the sections' entered set — the My List pattern
+    // (MyListScreen, round 6 §4), copied exactly: the set lives here,
+    // above the LazyColumn, keyed on the section's fixed slot index, so a
+    // section that scrolls out and back finds its index already in the
+    // set and renders settled instead of replaying its stagger. The page
+    // is one title's, so the set is session-scoped — a new title rebuilds
+    // this content with a fresh set.
+    var enteredSectionIndices by remember { mutableStateOf(setOf<Int>()) }
+    // Spacious pass (Dec 2026): the Details block is collapsible now,
+    // default EXPANDED — the genres, Languages row and Match %
+    // disclosure hide behind one tap on the header when the viewer
+    // wants them out of the way. Hoisted above the LazyColumn so the
+    // choice survives scrolling the section out and back.
+    var detailsExpanded by remember { mutableStateOf(true) }
+
+    // Detail review (Nov 2026, P1): the hero bleeds full-width, so the
+    // list itself carries no side padding — every item below pads itself
+    // 16dp, and the hero item does not. The top stays 0 (edge-to-edge
+    // under the transparent bar) and the bottom keeps the page's
+    // breathing room, both from the caller's [detailContentPadding].
+    val pageSides = Modifier.padding(horizontal = 16.dp)
+    val listPadding = PaddingValues(
+        start = 0.dp,
+        top = contentPadding.calculateTopPadding(),
+        end = 0.dp,
+        bottom = contentPadding.calculateBottomPadding(),
+    )
+    // 3496: Play/Download stick under the top bar once the hero
+    // scrolls away, instead of scrolling under the status bar/camera.
+    // 3834 Lane C: key by work identity, not post.id — an optimistic
+    // id-0 header resolving to the real id (or a sibling post of the
+    // same work) must not reset scroll mid-page; a new title still
+    // starts at the top.
+    val detailListState = remember(detailListStateKey(post)) { LazyListState() }
+    var previousDetailId by remember { mutableStateOf(post.id) }
+    LaunchedEffect(post.id) {
+        if (shouldResetDetailScroll(previousDetailId, post.id)) {
+            detailListState.scrollToItem(0)
+        }
+        if (post.id > 0) previousDetailId = post.id
+    }
+    LaunchedEffect(browseSimilarSignal) {
+        if (browseSimilarSignal > 0) {
+            val last = detailListState.layoutInfo.totalItemsCount - 1
+            if (last > 0) detailListState.animateScrollToItem(last)
+        }
+    }
+    val actionsItemIndex = if (reloadError != null) 2 else 1
+    val actionsStuck by remember(actionsItemIndex) {
+        derivedStateOf {
+            detailListState.firstVisibleItemIndex > actionsItemIndex ||
+                (detailListState.firstVisibleItemIndex == actionsItemIndex &&
+                    detailListState.firstVisibleItemScrollOffset > 0)
+        }
+    }
+    LazyColumn(
+        state = detailListState,
+        modifier = Modifier.fillMaxSize().testTag(DetailContentListTag),
+        contentPadding = listPadding,
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        reloadError?.let { failure ->
+            // InlineLoadFailure insets itself 16dp horizontally, so it
+            // needs no pageSides of its own. Audit Detail #5: the stale
+            // note says what survived — this banner only renders over
+            // cached content, so "saved details" is always true here.
+            // DT-5: the banner is a polite live region — a TalkBack
+            // user hears the failed refresh, instead of silently
+            // reading saved details as fresh ones.
+            item(key = "detail-reload-failure", contentType = "reload-failure") {
+                Box(
+                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                ) {
+                    InlineLoadFailure(
+                        message = failure,
+                        onRetry = onRetryReload,
+                        staleNote = stringResource(R.string.detail_showing_saved),
+                    )
+                }
+            }
+        }
+
+        item(key = "detail-hero", contentType = "detail-hero") {
+            DetailEntrance(
+                index = 0,
+                enteredIds = enteredSectionIndices,
+                onEntered = { enteredSectionIndices = enteredSectionIndices + it },
+            ) {
+                DetailHeroSection(
+                    post = post,
+                    seasonCount = if (isSeries) seasons.map { it.number }.distinct().size else 0,
+                    seasonLabel = if (isSeries) detailSeasonMetaLabel(seasons.map { it.number }) else null,
+                    includedPill = includedPill,
+                    pageSides = pageSides,
+                    matchPercent = matchPercent,
+                    quality = videoQualityText,
+                    sharedElementKey = sharedElementKey,
+                    sharedTransitionScope = sharedTransitionScope,
+                    animatedVisibilityScope = animatedVisibilityScope,
+                )
+            }
+        }
+
+        stickyHeader(key = "detail-actions", contentType = "detail-actions") {
+          Box(
+            Modifier
+                .fillMaxWidth()
+                .background(MaterialTheme.colorScheme.background)
+                // 3496: status-bar + camera-cutout insets once stuck,
+                // so the Play bar never sits under the clock/camera;
+                // in flow under the hero it takes no inset (no gap).
+                // The extra top padding clears the floating top-bar row.
+                .then(
+                    if (actionsStuck) {
+                        Modifier
+                            .statusBarsPadding()
+                            .windowInsetsPadding(
+                                WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal),
+                            )
+                    } else {
+                        Modifier
+                    },
+                )
+                .padding(
+                    top = detailStickyActionsTopPadding(actionsStuck),
+                    bottom = if (actionsStuck) 8.dp else 0.dp,
+                ),
+          ) {
+            DetailEntrance(
+                index = 1,
+                enteredIds = enteredSectionIndices,
+                onEntered = { enteredSectionIndices = enteredSectionIndices + it },
+            ) {
+                PrimaryActions(
+                    modifier = pageSides,
+                    // 2-button detail (Nov 2026): the label, the enabled
+                    // state and the hints all come from the ViewModel — the
+                    // same state the tap decision reads, so the button and
+                    // the tap can never disagree about this title.
+                    playLabel = playLabel,
+                    playEnabled = playEnabled,
+                    playStarting = playStarting,
+                    // P0-8: the resolve state still arrives from the
+                    // ViewModel (cleared on navigation or failure) — the
+                    // button morphs on it now instead of painting the
+                    // retired determinate arc + stage label.
+                    playProgress = playProgress,
+                    playStage = playStage,
+                    onPlayPrimary = onPlayPrimary,
+                downloadLabel = downloadLabel,
+                downloadEnabled = downloadEnabled,
+                downloadProgress = downloadProgress,
+                onDownloadPrimary = onDownloadPrimary,
+                playHint = playHint,
+                downloadHint = downloadHint,
+                onTryAgain = onTryAgain,
+                deadEndReason = deadEndReason,
+                )
+            }
+          }
+        }
+
+        // Spacious progress lane (7 Dec 2026): the inline progress row
+        // sits directly under the actions, as an in-flow list item —
+        // quality + % + bytes + state + pause/resume, from the same
+        // ledger the Downloads screen reads. It replaces the D1 banner
+        // card in this seat: same dark card, richer state, and it stays
+        // while the download moves instead of clearing 4 s after it
+        // lands (a landed file is the button's own "✓ Downloaded").
+        // A tap opens Downloads; the action button pauses / resumes in
+        // place. Nothing renders when no download exists for the title.
+        downloadProgress?.let { progress ->
+            item(key = "detail-download-progress", contentType = "detail-download-progress") {
+                DetailDownloadProgressRow(
+                    progress = progress,
+                    modifier = pageSides,
+                    onAction = {
+                        when (detailDownloadActionFor(progress, hasLocalUri = false)) {
+                            DetailDownloadAction.PAUSE -> onPauseDownload()
+                            DetailDownloadAction.RESUME,
+                            DetailDownloadAction.RETRY -> onResumeDownload()
+                            DetailDownloadAction.PLAY_LOCAL,
+                            DetailDownloadAction.NONE -> Unit
+                        }
+                    },
+                    onOpenDownloads = onOpenDownloads,
+                )
+            }
+        }
+
+        // P1-6 (Nov 2026): the quality selector sits directly under
+        // the actions — the "Video:" row names the pick, and Play /
+        // Download act on it. The pre-play sheet is gone: quality is
+        // chosen in the browse sheet the "Video:" row opens, never
+        // before play, and the chip rail is gone with it — locked bands
+        // never render as chips on this page, only as the one upgrade
+        // affordance. The hero's included pill already states the tier.
+        item(key = "detail-quality", contentType = "detail-quality") {
+            DetailEntrance(
+                index = 2,
+                enteredIds = enteredSectionIndices,
+                onEntered = { enteredSectionIndices = enteredSectionIndices + it },
+            ) {
+                DetailQualitySelector(
+                    modifier = pageSides,
+                    qualityOptions = qualityOptions,
+                    lockedBands = lockedQualityBands,
+                    selectedBand = selectedBand,
+                    onOpenQualitySheet = onOpenQualitySheet,
+                    onLockedQualityBand = onLockedQualityBand,
+                    onOpenLanguages = onOpenLanguages,
+                )
+            }
+        }
+
+        // P0-9 (Nov 2026): the cam warning card is gone — "cam" is
+        // camcorder-rip vocabulary no streamer ships to viewers. No
+        // replacement card: the low-quality signal lives per print
+        // (RankedPrint.isCam), not per quality band, so no chip on
+        // this page can honestly carry a "Low quality source" badge —
+        // a band mixes cam and clean prints. The card is dropped
+        // entirely, per the audit's own fallback.
+
+        // Detail redesign (Nov 2026): the story comes first — Netflix and
+        // Disney+ both put the synopsis directly under the actions, and
+        // ours buried it under a quality ladder and two upsell cards.
+        // 2-button detail (Nov 2026): the ladder is gone from this page
+        // as cards — quality is chosen in the Video row's browse sheet
+        // above, never in a rung list — and the hero's included pill
+        // already states the tier.
+        // Frame-audit T4 (29 Nov 2026): the scraped description is
+        // often a download-site blurb, not a synopsis — the SEO prefix
+        // is stripped, and when no clean synopsis survives the
+        // description is hidden instead of showing the spam.
+        val synopsis = post.synopsis?.takeIf { it.isNotBlank() }
+            ?.let { UserWords.cleanSynopsis(UserWords.stripSectionMarkers(it)) }
+        if (synopsis != null) {
+            item(key = "detail-synopsis", contentType = "detail-synopsis") { Box(pageSides) { ExpandableSynopsis(text = synopsis) } }
+        }
+
+        // Spacious pass (Dec 2026): the utility row is gone — Save +
+        // Share live in the top bar's corner cluster, Report + Similar
+        // in its More overflow. Nothing it carried is lost, and the
+        // page keeps no second copy of any of them.
+
+        // P1-8 (Nov 2026): the languages line lived here — "Audio &
+        // Subtitles", a name that matched neither its destination
+        // (Languages) nor its place on the page. It lives in the
+        // Details block now (after Cast), as a "Languages" row that
+        // opens the same screen; the genres ride with it.
+
+        // DT-1 (Dec 2026): the server caps the detail at 1,000
+        // releases, and the "Show all versions (1,000+)" button that
+        // used to sit here only re-fetched the same capped list —
+        // getPostDetail takes no offset, so no next page exists to
+        // load, and wiring one needs a new paged detail contract on
+        // the server, not a client tap. The button is gone rather
+        // than kept as a false promise. The cap stays the app's
+        // problem, not the viewer's: the per-season episode counts
+        // ARE corrected (B2) — the v2 `episode_guide` carries the
+        // true total per season, and the season rows read it — and
+        // the quality ladder already collapses every capped release
+        // into one row per band, so no version the viewer can pick
+        // is hidden behind the cap.
+        // P1-8 (Nov 2026): one path to the episodes, Netflix shape — a
+        // season dropdown + an inline episode list on this page. The
+        // swipeable episode row is gone. The season sub-page is the
+        // second path again (DT-2): the header below carries a
+        // "See all" into it, for a 100+ episode season's tile grid
+        // and batch download.
+        // The per-season counts ARE corrected (B2): the v2
+        // `episode_guide` carries the true total per season, and the
+        // dropdown reads it — but the episodes behind it are still
+        // only the capped releases. A season whose episodes live only
+        // in a pack shows its pack row instead of a list; a mixed
+        // season shows both. The episode rows are LazyColumn items
+        // (not a nested list), so a 100+ episode season still recycles.
+        if (isSeries) {
+            // The ViewModel publishes the next unwatched season first,
+            // then the resume season, then Season 1; until it does, the
+            // first season stands in — a series never shows an empty
+            // Seasons section waiting for a selection. Computed before
+            // the header so its "See all" opens this season's sub-page.
+            val selectedSeason =
+                seasons.firstOrNull { it.number == episodeRowSeason }
+                    ?: seasons.minByOrNull { it.number }
+            // 3710: no orphan Seasons heading when no episodes.
+            if (selectedSeason != null && (selectedSeason.episodes.isNotEmpty() || selectedSeason.packedPrints.isNotEmpty())) {
+                item(key = "detail-seasons-header", contentType = "seasons-header") {
+                Box(pageSides) {
+                    // Spacious pass (Dec 2026): the "Tick means
+                    // watched…" legend rides as this header's subtitle
+                    // now — one line, no extra LazyColumn item or gap
+                    // of its own. The gaps note stays its own item
+                    // below, only when holes exist.
+                    SectionHeader(
+                        title = "Seasons",
+                        subtitle = null,
+                        modifier = Modifier.padding(horizontal = 0.dp),
+                        action = {
+                            // DT-2: the season sub-page's entry point —
+                            // the tile grid + batch episode download for
+                            // the season on screen. Hidden when no season
+                            // exists to open.
+                            if (selectedSeason != null) {
+                                SeeAllButton(
+                                    onClick = { onOpenSeason(selectedSeason.number) },
+                                    contentDescription = "See all Season ${selectedSeason.number} episodes",
+                                )
+                            }
+                        },
+                    )
+                }
+                }
+            }
+            if (selectedSeason != null) {
+                item(key = "detail-season-dropdown", contentType = "season-dropdown") {
+                    DetailEntrance(
+                        index = 5,
+                        enteredIds = enteredSectionIndices,
+                        onEntered = { enteredSectionIndices = enteredSectionIndices + it },
+                    ) {
+                        Box(pageSides) {
+                            SeasonDropdown(
+                                seasons = seasons,
+                                selectedSeason = selectedSeason.number,
+                                onSelectSeason = onSelectEpisodeRowSeason,
+                            )
+                        }
+                    }
+                }
+                // Batch5: pack card only when no episode rows — else duplicate Play season.
+                if (selectedSeason.episodes.isEmpty()) selectedSeason.packedPrints.maxByOrNull { it.rankKey }?.let { packPrint ->
+                    item(key = "detail-season-pack", contentType = "season-pack") {
+                        Box(pageSides) {
+                            SeasonPackRow(
+                                season = selectedSeason,
+                                onPlay = { onPlayPack(packPrint) },
+                                onKeep = { onDownloadPack(packPrint) },
+                            )
+                        }
+                    }
+                }
+                if (selectedSeason.episodes.isNotEmpty()) {
+                    // Screenshot pass 2, issue 8 (30 Nov 2026): name the
+                    // holes instead of leaving the jump unexplained — the
+                    // rows come from the prints' ranges, so an episode no
+                    // version covers never becomes a row and the list jumps
+                    // 1 → 4. The note only ever appears when the rendered
+                    // numbers actually have a hole.
+                    selectedSeason.missingEpisodesNote?.let { note ->
+                        item(key = "detail-episode-gaps", contentType = "episode-gaps") {
+                            Box(pageSides) {
+                                Text(
+                                    text = note,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                    }
+                    items(
+                        selectedSeason.episodes,
+                        key = { "episode-${selectedSeason.number}-${it.numberWithinSeason}" },
+                    ) { episode ->
+                        Box(pageSides) {
+                            // Season quality switch (Dec 2026): the chip
+                            // shows the band this episode will play, or
+                            // "No copy" when it has none — but only when
+                            // the caller provides quality info at all
+                            // (episodeQualityLabel null = no chip, so
+                            // tests and previews keep their screenshots).
+                            val label = episodeQualityLabel?.invoke(
+                                selectedSeason.number,
+                                episode.numberWithinSeason,
+                            )
+                            EpisodeListRow(
+                                episode = episode,
+                                isWatched = episodeProgress[selectedSeason.number to episode.numberWithinSeason]?.watched == true,
+                                isNext = nextEpisode == (selectedSeason.number to episode.numberWithinSeason),
+                                onPlay = { onPlayEpisode(selectedSeason.number, episode.numberWithinSeason) },
+                                onDownload = { onDownloadEpisode(selectedSeason.number, episode.numberWithinSeason) },
+                                posterUrl = post.posterUrl,
+                                qualityLabel = if (episodeQualityLabel == null) null else (label ?: "No copy"),
+                                onQualityClick = label?.let {
+                                    { onEpisodeQualityClick(selectedSeason.number, episode.numberWithinSeason) }
+                                },
+                                downloadEnabled = episodeHasDownload(
+                                    selectedSeason.number,
+                                    episode.numberWithinSeason,
+                                ),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // Cast, from the catalog's own scraped list — only what the server
+        // actually stored, parsed into names (see parseCastNames). A title
+        // with no cast data shows no section at all: no fake names, no
+        // empty "Cast" header. A tap opens the Actor screen.
+        // 3902: credited people (photo + character) when the server
+        // sends them; the scraped cast string is the fallback. A tap
+        // opens the person page for cast and director alike.
+        val castPeople = post.castPeople.orEmpty().filter { it.name.isNotBlank() }
+        val cast = castPeople.map { it.name }.ifEmpty { parseCastNames(post.castNames) }
+        if (cast.isNotEmpty()) {
+            item(key = "detail-cast", contentType = "detail-cast") {
+                DetailEntrance(
+                    index = 6,
+                    enteredIds = enteredSectionIndices,
+                    onEntered = { enteredSectionIndices = enteredSectionIndices + it },
+                ) {
+                    Box(pageSides) {
+                        CastRow(
+                            cast = cast,
+                            photos = castPhotos + castPeople.associate { it.name to it.photoUrl },
+                            onActorClick = onActorClick,
+                            characters = castPeople.associate { it.name to it.character },
+                        )
+                    }
+                }
+            }
+        }
+        val directors = post.directorPeople.orEmpty().filter { it.name.isNotBlank() }
+        if (directors.isNotEmpty()) {
+            item(key = "detail-director", contentType = "detail-director") {
+                Box(pageSides) {
+                    CastRow(
+                        cast = directors.map { it.name },
+                        photos = directors.associate { it.name to it.photoUrl },
+                        onActorClick = onActorClick,
+                        title = stringResource(R.string.detail_director_title),
+                    )
+                }
+            }
+        }
+
+        // P1-8 (Nov 2026): the Details block — genres, languages, and
+        // the Match % disclosure, in one place, after Cast. The genre
+        // chips left the hero (chips on a backdrop read as a filter
+        // affordance); the languages line left its standalone slot
+        // (its name matched neither its destination, Languages, nor
+        // its place on the page). Nothing here reorders the page: the
+        // block sits between Cast and More Like This, and renders
+        // nothing at all when the title carries none of the three.
+        // The work's own languages are a plain val, not remember: this
+        // runs in the LazyColumn's scope, which is not a @Composable
+        // context, and the list is one short parse.
+        val originalLanguages =
+            WireText.listOf(post.language).map { it.trim() }.filter(::isKnownLanguage)
+        val detailsAudioLine = audioSubtitleLine(allPrints, originalLanguages)
+        if (detailGenreChips(post.genreList).isNotEmpty() ||
+            detailsAudioLine != null || matchPercent != null
+        ) {
+            item(key = "detail-details", contentType = "details") {
+                // P1-8 fixup: the header stays outside the entrance —
+                // it is the anchor the tests swipe to, so it is always
+                // in the semantics tree and placed (the P1-9 rail does
+                // the same; DetailEntrance hid the header until its
+                // delay elapsed, Android 45538692963, and the
+                // genresLiveInTheDetailsBlockNotTheHero test caught the
+                // same shape here in Android 45810913696). Only the
+                // rows ride the entrance now; the gaps are unchanged
+                // (12dp between header and rows, as inside the block).
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Box(pageSides) {
+                        // Spacious pass (Dec 2026): the Details header
+                        // is the collapse toggle — one tap hides the
+                        // whole block, default expanded. The chevron
+                        // points up while open, down while closed. The
+                        // Match % disclosure inside stays collapsed by
+                        // default, as before.
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 48.dp)
+                                .clickable(
+                                    onClick = { detailsExpanded = !detailsExpanded },
+                                    role = Role.Button,
+                                )
+                                .semantics {
+                                    contentDescription = if (detailsExpanded) {
+                                        "Details, expanded"
+                                    } else {
+                                        "Details, collapsed"
+                                    }
+                                },
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            SectionHeader(
+                                title = "Details",
+                                modifier = Modifier.weight(1f).padding(horizontal = 0.dp),
+                            )
+                            Icon(
+                                painterResource(
+                                    if (detailsExpanded) R.drawable.ic_action_keyboard_arrow_up
+                                    else R.drawable.ic_action_keyboard_arrow_down,
+                                ),
+                                contentDescription = null,
+                                modifier = Modifier.size(20.dp),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                    AnimatedVisibility(visible = detailsExpanded) {
+                        DetailEntrance(
+                            index = 7,
+                            enteredIds = enteredSectionIndices,
+                            onEntered = { enteredSectionIndices = enteredSectionIndices + it },
+                        ) {
+                            Box(pageSides) {
+                                DetailsSection(
+                                    genres = post.genreList,
+                                    audioLine = detailsAudioLine,
+                                    matchPercent = matchPercent,
+                                    onOpenLanguages = onOpenLanguages,
+                                    onGenreClick = onGenreClick,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // P1-9 (Nov 2026): the similar rail's reserved height. While the
+        // rail loads, a fixed-height skeleton stands in its place — the
+        // real header (a section name, not data) over PosterRailSkeleton,
+        // the same shape the real rail fills in with, so nothing below
+        // the fold reflows when the titles land. The skeleton is the
+        // rail's own height: the header plus one rail of poster cells,
+        // the same geometry the loaded rail paints. Only while the rail
+        // is empty AND still loading: a finished load with no titles
+        // shows no rail at all, never a standing skeleton.
+        if (similarLoading && similarTitles.isEmpty()) {
+            item(key = "detail-similar", contentType = "similar-loading") {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    SectionHeader(title = "More Like This", modifier = pageSides)
+                    PosterRailSkeleton()
+                }
+            }
+        }
+
+        // Diagnostics overhaul (2026-11-29): a finished rail load that
+        // failed says so instead of silently showing no rail — the
+        // /api/v1/related failure the retest caught (no response in
+        // 8579ms) used to vanish here. A genuinely empty page still
+        // shows nothing: only a failure gets the line and the retry.
+        // DT-4 (Dec 2026): the line is plain words only — the cause
+        // stays in state for diagnostics, never on screen: apiFailureCause
+        // can carry a raw timing ("slow — took 8579ms"), an HTTP code
+        // ("(HTTP 404)") or an exception class name, and none of those
+        // is anything the viewer can act on. The retry below is the
+        // action; the sentence is the news.
+        if (!similarLoading && similarTitles.isEmpty() && similarLoadCause != null) {
+            item(key = "detail-similar", contentType = "similar-failed") {
+                Column(
+                    modifier = pageSides,
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    SectionHeader(title = "More Like This")
+                    Text(
+                        text = "Couldn't load.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    TextButton(
+                        onClick = onRetrySimilar,
+                        modifier = Modifier.heightIn(min = 48.dp),
+                    ) {
+                        Text(stringResource(R.string.detail_try_again))
+                    }
+                }
+            }
+        }
+
+        if (similarTitles.isNotEmpty()) {
+            item(key = "detail-similar", contentType = "similar-titles") {
+                // P1-9 (Nov 2026): the rail staggers in — the My List
+                // entered-ids pattern, one card at a time (index × 40ms,
+                // capped at 400ms), settled in inspection mode so a
+                // golden pins the finished rail. The header stays
+                // outside the animation: it is the anchor the dead end
+                // scrolls to and the tests swipe to, so it is always in
+                // the semantics tree. Two earlier entrances failed here
+                // and are NOT revived: DetailEntrance hid the header
+                // until its delay elapsed (Android 45538692963), and a
+                // graphicsLayer spring was captured mid-flight by
+                // Paparazzi, vanishing the rail from all 7 Detail
+                // goldens (records 199 + 205).
+                Column(
+                    modifier = Modifier
+                        .bringIntoViewRequester(similarBringIntoView)
+                        .then(pageSides),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    SectionHeader(title = "More Like This")
+                    MediaRail(
+                        items = similarTitles,
+                        key = { it.id },
+                        contentPadding = PaddingValues(0.dp),
+                    ) { similar ->
+                        // 3685: stagger hid cards up to 400ms (blank
+                        // rail). Paint at once; skeleton already waited.
+                        PosterCard(
+                            post = similar,
+                            onClick = { onPostClick(similar) },
+                            homeRailStyle = true,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Round-6 motion (Nov 2026): the hero's shared-element modifier —
+ * the destination half of the "poster-<workId>" transition. It is
+ * [Modifier] (a no-op) whenever the key or either scope is missing,
+ * so the hero renders exactly as before until the infra's
+ * SharedTransitionLayout hands the screen its scopes. Both
+ * rememberSharedContentState and sharedElement are members of the
+ * SharedTransitionScope (not top-level imports) — the state is
+ * created on the scope, and sharedElement takes it as
+ * sharedContentState. The remember call lives inside the guard, so
+ * no shared-content state is created while the transition is dormant.
+ */
+@Composable
+private fun heroSharedElementModifier(
+    key: String?,
+    sharedTransitionScope: SharedTransitionScope?,
+    animatedVisibilityScope: AnimatedVisibilityScope?,
+): Modifier {
+    if (key == null || sharedTransitionScope == null || animatedVisibilityScope == null) {
+        return Modifier
+    }
+    return with(sharedTransitionScope) {
+        Modifier.sharedElement(
+            sharedContentState = rememberSharedContentState(key = key),
+            animatedVisibilityScope = animatedVisibilityScope,
+        )
+    }
+}
+
+@Composable
+private fun DetailHeroSection(
+    post: PostDetail,
+    seasonCount: Int,
+    seasonLabel: String? = null,
+    includedPill: String?,
+    /** The page's side padding — the fallback pads itself with it; the bleed does not. */
+    pageSides: Modifier,
+    /** REA #2: the "97% Match" for this title, or null when no row scored it. */
+    matchPercent: Int? = null,
+    /** S2 (round 2): the picked quality band for the meta line, null when the title has no quality options. */
+    quality: String? = null,
+    /** Round-6 motion: the shared-element key + scopes for the hero image. Null until the infra lands. */
+    sharedElementKey: String? = null,
+    sharedTransitionScope: SharedTransitionScope? = null,
+    animatedVisibilityScope: AnimatedVisibilityScope? = null,
+) {
+    val heroSharedElement = heroSharedElementModifier(
+        key = sharedElementKey,
+        sharedTransitionScope = sharedTransitionScope,
+        animatedVisibilityScope = animatedVisibilityScope,
+    )
+    // Banner fit (13 Dec 2026): a portrait poster must never be
+    // stretched/cropped into the wide banner — it read as a blurred
+    // cut-off block. Only true backdrop art (not the poster itself)
+    // fills the banner; otherwise PosterHeader shows poster+title
+    // at their real aspect.
+    val backdropCandidates = remember(post.backdropList, post.posterUrl) {
+        detailBackdropCandidates(post)
+    }
+    var failedBackdrops by remember(post.id, backdropCandidates) {
+        mutableStateOf<Set<String>>(emptySet())
+    }
+    val heroPlan = detailHeroArtPlan(post, failedBackdrops)
+    val backdropUrl = heroPlan.backdropUrl
+    if (backdropUrl == null) {
+        // Detail review (Nov 2026, P1): the no-backdrop fallback is
+        // kept — the poster + title block, padded like any other item.
+        // Screenshot-fix D1 (2026-11-16): this branch starts at y=0
+        // (detailContentPadding top is 0 for the full-bleed hero), so
+        // the poster + title slid under the status bar and the title
+        // collided with the clock and signal icons (Resident Evil,
+        // The Paradise). The fallback has no artwork to bleed, so it
+        // starts below the status bar AND the floating top bar (64dp).
+        Box(pageSides.statusBarsPadding().padding(top = 64.dp)) {
+            PosterHeader(
+                post = post,
+                seasonCount = seasonCount,
+                seasonLabel = seasonLabel,
+                includedPill = includedPill,
+                matchPercent = matchPercent,
+                quality = quality,
+                sharedElementKey = sharedElementKey,
+                sharedTransitionScope = sharedTransitionScope,
+                animatedVisibilityScope = animatedVisibilityScope,
+            )
+        }
+        return
+    }
+    // Detail review (Nov 2026, P1): the hero bleeds full-width — a 16:9
+    // backdrop with no radius, a stronger bottom scrim, and the title
+    // block over the scrim. The floating mini-poster is gone: the
+    // backdrop IS the artwork now.
+    // Screenshot-fix D1 (2026-11-16): the title block is five rows tall
+    // (title + meta + pill + rating + genres) and bottom-aligned in a
+    // 16:9 hero, so on a narrow phone its top reached into the floating
+    // top bar and the title ran under the back arrow (Kraven the
+    // Hunter). The hero keeps a minimum height of 272dp — status bar +
+    // top bar (88dp) + a two-line title block (188dp) + bottom padding
+    // (12dp) + a margin — so the block's top can never enter the bar's
+    // zone, whatever the backdrop's aspect gives. The backdrop still
+    // bleeds edge-to-edge at the top; only the box below it grows.
+    // Spacious pass (Dec 2026): 272dp, down from 296dp — the title
+    // block lost a row (the ★ rating folded into the meta line) and
+    // its bottom padding is 12dp, so the hero keeps the same clearance
+    // with less height.
+    // Screenshot pass 3 (30 Nov 2026): the hero reads as a black void
+    // with a spinner while the backdrop loads — not because the load
+    // fails, but because the scrim below paints OVER the loading slot
+    // (WelcomePoster + shimmer), darkening it to near-black, and the
+    // 30 s loading deadline lets it sit there. Two changes: the scrim
+    // is gated on the backdrop actually having landed (onBitmap — only
+    // a real success fires it), so while loading the branded slot
+    // shows through a lighter scrim; and the hero's loading deadline
+    // is 8 s, so a stalled backdrop falls back to the Hero-tone
+    // branded surface instead of spinning. The failed-backdrop tone
+    // is Hero now (it was the Tile default — the comment in
+    // CatalogImage already promised the hero gradient).
+    var backdropLoaded by remember(backdropUrl) { mutableStateOf(false) }
+    // 3872 crop: the slot aspect must be the box's REAL aspect — the
+    // title block can grow the hero past 260dp, and the old width/260
+    // guess then misjudged wide art and centre-cropped its sides.
+    var heroSize by remember { mutableStateOf(IntSize.Zero) }
+    Box(
+        modifier = Modifier.fillMaxWidth().heightIn(min = 224.dp) // 3960: 260 left a black void under fitted 16:9 art
+            .onSizeChanged { heroSize = it },
+    ) { // batch4: Play above fold
+        // Launch fix (13 Dec 2026): no ambient blurred copy. The hero
+        // box (272dp min) is taller than the 16:9 sharp image on a
+        // narrow phone, so a blurred, 65%-veiled band showed behind the
+        // title and the whole backdrop read as blurred. The sharp art
+        // fills the whole hero box now (crop), and the scrim below is
+        // the title's contrast — one image, sharp edge to edge.
+        Box(modifier = Modifier.fillMaxSize().background(RaddTokens.Color.Ink950)) {
+            // UI audit 18 Dec: ONE hero image only. Poster underlay +
+            // fitted backdrop + blurred fill read as a double/seamed
+            // collage. Backdrop fits whole over solid ink; failure
+            // advances to PosterHeader (poster at real aspect).
+            CatalogImage(
+                url = backdropUrl,
+                contentDescription = null,
+                // Round-6 motion: the hero backdrop is the shared
+                // element's destination — the source poster morphs
+                // into this frame. A no-op until the infra lands.
+                modifier = Modifier.fillMaxSize().then(heroSharedElement),
+                // 3889: Fit, never Crop — Crop cut baked-in title
+                // text ("OISON" for Poison) off backdrop edges.
+                contentScale = ContentScale.Fit,
+                alignment = Alignment.Center,
+                // Speed audit S-7 (Dec 2026): the detail hero is a
+                // full-width 16:9 backdrop — 1080x608, never a square.
+                surface = ImageSurface.Hero,
+                // 3856 Poison "OISON": hero box is ~width/260dp
+                // (aspect ~1.38), not 16:9 - claiming 16:9 let the
+                // backdrop centre-crop its sides and cut title text.
+                // Real slot aspect: wide backdrop fits whole over its
+                // blurred fill instead of cropping letters off.
+                slotAspect = if (heroSize.height > 0) {
+                    heroSize.width.toFloat() / heroSize.height.toFloat()
+                } else {
+                    LocalConfiguration.current.screenWidthDp / 260f
+                },
+                fitWideArt = false, // no blurred second copy
+                // Video-audit #32 class (Nov 2026, same fix as
+                // SearchResultRow): no monogram on a failed backdrop
+                // load — the title block over the scrim already
+                // carries the title, so the fallback paints the mark
+                // only, never the title twice.
+                fallbackLabel = null,
+                fallbackTone = FallbackTone.Hero,
+                loadingDeadlineMs = 8_000L,
+                onBitmap = { bitmap ->
+                    // A 200-OK placeholder/logo plate is not hero art:
+                    // swap to the next backdrop, else PosterHeader below.
+                    if (bitmap != null && isPlaceholderHeroArt(bitmap)) {
+                        failedBackdrops = failedBackdrops + backdropUrl
+                    } else if (bitmap != null) {
+                        backdropLoaded = true
+                    }
+                },
+                onLoadFailed = { failedBackdrops = failedBackdrops + backdropUrl },
+                loadingContent = {
+                    Box(
+                        Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceContainer),
+                        contentAlignment = Alignment.Center,
+                    ) { CircularProgressIndicator() }
+                },
+                errorContent = {
+                    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceContainer))
+                },
+            )
+            // The scrim is the title block's contrast, not a lid on the
+            // loading slot: full strength over a landed backdrop, half
+            // strength while it loads, so the branded loading slot reads
+            // as brand instead of a black void.
+            val scrimScale = if (backdropLoaded) 1f else 0.55f
+            // Anchored scrim: fixed 220dp at the bottom (where the title
+            // sits), never stretched by hero height — a taller hero must
+            // not thin the title's contrast or darken the art's top.
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .height(220.dp)
+                    .background(
+                        Brush.verticalGradient(
+                            0f to Color.Transparent,
+                            0.45f to MaterialTheme.colorScheme.background.copy(alpha = 0.55f * scrimScale),
+                            0.78f to MaterialTheme.colorScheme.background.copy(alpha = 0.94f * scrimScale),
+                            1f to MaterialTheme.colorScheme.background.copy(alpha = 1f * scrimScale),
+                        ),
+                    ),
+            )
+        }
+        // UI-2027 lane 2: the top scrim — a black gradient from the top
+        // edge, so the floating back / save / share / dislike bar stays
+        // readable over any artwork, bright or dark.
+        Box(
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .fillMaxWidth()
+                .height(120.dp)
+                .background(
+                    Brush.verticalGradient(
+                        listOf(
+                            Color.Black.copy(alpha = 0.45f),
+                            Color.Transparent,
+                        ),
+                    ),
+                ),
+        )
+        DetailTitleBlock(
+            post = post,
+            seasonCount = seasonCount,
+            seasonLabel = seasonLabel,
+            includedPill = includedPill,
+            matchPercent = matchPercent,
+            quality = quality,
+            onArtwork = true,
+            // D1: the hero title caps at two lines — a three-line title
+            // is what pushed the block into the top bar. The full title
+            // stays in the block's semantics and on the no-backdrop
+            // header, which keeps three lines.
+            titleMaxLines = 2,
+            modifier = Modifier
+                .align(Alignment.BottomStart)
+                .then(pageSides)
+                .padding(bottom = 20.dp),
+        )
+    }
+}
+
+/**
+ * b3729 One Piece truth: the season words the meta line may claim,
+ * from the seasons actually on this page (the dropdown's own list) —
+ * never the highest season number. A lone Season 21 slice reads
+ * "Season 21", not "21 seasons" (only one season is here) and not
+ * "1 season" (which hides which one); sparse seasons read
+ * "N seasons here"; a complete run reads "N seasons". Pure.
+ */
+internal fun detailSeasonMetaLabel(seasonNumbers: List<Int>): String? {
+    val numbers = seasonNumbers.distinct().sorted()
+    if (numbers.isEmpty()) return null
+    if (numbers.size == 1) {
+        return if (numbers.first() > 1) "Season ${numbers.first()}" else "1 season"
+    }
+    val complete = numbers == (numbers.first()..numbers.last()).toList() &&
+        numbers.first() == 1
+    return if (complete) "${numbers.size} seasons" else "${numbers.size} seasons here"
+}
+
+/**
+ * P1-8 (Nov 2026): the hero's meta line, built once and shared by the
+ * full-bleed overlay and the no-backdrop poster header — the two must
+ * never drift apart. Pure so the meta rules are testable without a
+ * device. A series is "Series · N Seasons": no runtime (a series has
+ * no single runtime) and no resolution (resolution belongs in the
+ * quality row only — the old line duplicated the QualitySelector two
+ * modules down). A movie keeps its runtime. [quality] is retained
+ * for API compatibility (callers still pass it) and ignored: the
+ * picked band lives in the Video row, never in this line.
+ */
+/**
+ * 3834 Lane C: "12 Nov 2026" from a proven ISO date, else null.
+ * Invalid/free-text/future-impossible values never print — the meta
+ * line falls back to the guarded year. Pure.
+ */
+internal fun releaseDateLabel(releaseDate: String?): String? {
+    val parts = releaseDate?.trim()?.split("-") ?: return null
+    if (parts.size != 3) return null
+    val year = parts[0].toIntOrNull() ?: return null
+    val month = parts[1].toIntOrNull() ?: return null
+    val day = parts[2].toIntOrNull() ?: return null
+    val cal = java.util.Calendar.getInstance()
+    val currentYear = cal.get(java.util.Calendar.YEAR)
+    if (year !in 1900..currentYear || month !in 1..12 || day !in 1..31) return null
+    // 3849: a future date this year is not a release date yet.
+    val thisMonth = cal.get(java.util.Calendar.MONTH) + 1
+    val todayDay = cal.get(java.util.Calendar.DAY_OF_MONTH)
+    if (year == currentYear && (month > thisMonth || (month == thisMonth && day > todayDay))) return null
+    val months = listOf("Jan", "Feb", "Mar", "Apr", "May", "Jun",
+        "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
+    // Reject impossible days (31 Feb) without a calendar dependency.
+    val maxDay = when (month) {
+        2 -> if ((year % 4 == 0 && year % 100 != 0) || year % 400 == 0) 29 else 28
+        4, 6, 9, 11 -> 30
+        else -> 31
+    }
+    if (day > maxDay) return null
+    return "$day ${months[month - 1]} $year"
+}
+
+/** Scroll identity for Detail: same work, same scroll (see call site). */
+internal fun detailListStateKey(post: PostDetail): String =
+    post.workRef?.takeIf { it.isNotBlank() }
+        ?: "${post.displayTitle.trim().lowercase()}|${post.year ?: ""}"
+
+/**
+ * 3864: Detail opened scrolled past a blank hero when a sibling post
+ * of the same work (same scroll key) replaced the page. Reset only
+ * on a real-id -> different-real-id change; optimistic id-0 -> real
+ * id is the same page resolving and must not jump.
+ */
+internal fun shouldResetDetailScroll(previousId: Int, newId: Int): Boolean =
+    previousId > 0 && newId > 0 && previousId != newId
+
+/**
+ * 3872: the year the site itself filed in the title — "Signal (2016)
+ * Korean Series" — when it is a plausible release year. Scrape-default
+ * rows carry year=current year (2026 shown everywhere) while the title
+ * suffix still names the real year; that suffix is proven metadata in
+ * hand, never a guess. Pure.
+ */
+internal fun titleYearLabel(title: String?, currentYear: Int): String? =
+    Regex("""\(((?:19|20)\d{2})\)""")
+        .findAll(title.orEmpty()).lastOrNull()
+        ?.groupValues?.get(1)?.toIntOrNull()
+        ?.takeIf { it in 1900..currentYear }?.toString()
+
+/**
+ * 3872: meta year/date with the scrape-default guard — when the year
+ * field (or release date) claims the CURRENT year but the title suffix
+ * names an older year, the title year paints. A real current-year
+ * release (title year == current, or no title year) is untouched.
+ */
+internal fun detailYearOrDateLabel(
+    title: String?, year: Int?, releaseDate: String?, yearLabel: String?,
+    currentYear: Int = java.util.Calendar.getInstance().get(java.util.Calendar.YEAR),
+): String? {
+    val titleYear = titleYearLabel(title, currentYear)
+    val dateLabel = releaseDateLabel(releaseDate)
+    val claimsCurrent = year == currentYear ||
+        dateLabel?.endsWith(currentYear.toString()) == true
+    if (titleYear != null && claimsCurrent && titleYear != currentYear.toString()) {
+        return titleYear
+    }
+    return dateLabel ?: yearLabel
+}
+
+internal fun detailMetaParts(post: PostDetail, seasonCount: Int, matchPercent: Int? = null, quality: String? = null, seasonLabel: String? = null): List<String> =
+    listOfNotNull(
+        // REA #2 (Netflix, Nov 2026): the Match % leads the line — "97%
+        // Match · 2023 · Series" — and only when a row scored this title.
+        // Null means no score: the line is exactly as before. What the
+        // % means lives in the Details block ("How we compute Match %").
+        matchPercent?.let { "$it% Match" },
+        // Spacious pass (Dec 2026): the ★ rating folds into this line —
+        // "★7.4 · 2026 · 1h 42m" — so the title block keeps one row
+        // instead of two and the pill stands alone below it. No rating
+        // recorded means no star, never "★ 0.0".
+        UserWords.displayRating(post.imdbRating)?.let { "★$it" },
+        // M3 (home review, Nov 2026): the year comes from [Post.yearLabel],
+        // the guarded choke point — the old inline `takeIf { it > 0 }`
+        // let an impossible year straight onto the header.
+        detailYearOrDateLabel(post.title, post.year, post.releaseDate, post.yearLabel),
+        // Detail review (Nov 2026, P1): "Movie" adds nothing — the page
+        // IS a movie. Any other type word stays: a series is named by
+        // its type here and counted by its seasons below.
+        post.typeLabel?.takeIf { it != "Movie" } ?: if (post.isAnimated == true) "Animation" else null,
+        // P1-8: a runtime next to a season count is wrong — a series
+        // has no single runtime — so only a movie (no seasons) paints
+        // one. Language is NOT in this line: it lives in the Details
+        // block's Languages row, where a viewer goes to change it.
+        if (seasonCount == 0) formatRuntimeMinutes(post.runtimeMinutes) else null,
+        if (seasonCount > 0) seasonLabel ?: "$seasonCount ${if (seasonCount == 1) "season" else "seasons"}" else null,
+    )
+
+/**
+ * Detail review (Nov 2026, P1): the title + meta + included pill +
+ * rating + genre chips, shared by the full-bleed hero overlay and the
+ * no-backdrop poster header — one block, two placements, so a fix to
+ * the meta or the chips lands in both.
+ */
+@Composable
+private fun DetailTitleBlock(
+    post: PostDetail,
+    seasonCount: Int,
+    seasonLabel: String? = null,
+    includedPill: String?,
+    modifier: Modifier = Modifier,
+    /** Screenshot-fix D1 (2026-11-16): the hero caps at two lines — see [DetailHeroSection]. */
+    titleMaxLines: Int = 3,
+    /** REA #2: the "97% Match" for this title, or null when no row scored it. */
+    matchPercent: Int? = null,
+    /** S2 (round 2): the picked quality band for the meta line ("1080p" / "Auto · up to 4K"), null when the title has no quality options. */
+    quality: String? = null,
+    /** True over hero art: title/meta carry a soft shadow over bright backdrops. */
+    onArtwork: Boolean = false,
+) {
+    val textShadow = if (onArtwork) Shadow(Color.Black.copy(alpha = 0.65f), Offset(0f, 2f), 8f) else null
+    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        // Robo run 3: this title text is identical to the bar title above
+        // it, so the big title carries its own spoken name.
+        // Detail redesign (Nov 2026): the painted title is the cleaned
+        // one — the server's display title when it sent one, else the
+        // clean title with its year/language/type suffix stripped, so
+        // "No Hard Feelings (2023) English Movie" paints as
+        // "No Hard Feelings" above a meta line that already states them.
+        val titleText = detailDisplayTitle(post)
+        // Audit Q11 (Dec 2026): a long hero title shrinks 1–2 steps when it
+        // does not fit the 2-line cap, so it keeps its ending ("…Castle of
+        // the Undersea Devil") instead of truncating to "…". The floor is two
+        // 0.85 steps below the design size, so the shrink can move at most
+        // twice; the ellipsis stays as the last resort below it. The house
+        // pattern (NavGraph's bottom-nav label): a guarded state change that
+        // can only move one way, so it can never loop — and the state is
+        // keyed on the title, the line cap and the font scale, so a new title
+        // or a font-scale change restores the design size instead of keeping
+        // a stale shrink.
+        val titleStyle = MaterialTheme.typography.displaySmall
+        val titleMinFontSize = titleStyle.fontSize * 0.85f * 0.85f
+        val fontScale = LocalDensity.current.fontScale
+        var titleFontSize by remember(titleText, titleMaxLines, fontScale) {
+            mutableStateOf(titleStyle.fontSize)
+        }
+        Text(
+            text = UserWords.breakableTitle(titleText),
+            style = titleStyle.copy(shadow = textShadow),
+            fontSize = titleFontSize,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onBackground,
+            maxLines = titleMaxLines,
+            overflow = TextOverflow.Ellipsis,
+            onTextLayout = { result ->
+                if (result.hasVisualOverflow && titleFontSize > titleMinFontSize) {
+                    val shrunk = titleFontSize * 0.85f
+                    titleFontSize = if (shrunk < titleMinFontSize) titleMinFontSize else shrunk
+                }
+            },
+            // 3849: start inset — bold display glyphs clipped first letter
+            // (Poison -> OISON) at the column edge.
+            modifier = Modifier.fillMaxWidth().padding(start = 2.dp)
+                .semantics { contentDescription = "Title: $titleText" },
+        )
+        val meta = detailMetaParts(post, seasonCount, matchPercent, quality, seasonLabel)
+        if (meta.isNotEmpty()) {
+            Text(meta.joinToString(" · "), style = MaterialTheme.typography.labelLarge.copy(shadow = textShadow), color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.92f))
+        }
+        // Spacious pass (Dec 2026): the VIP/Free pill stands alone on
+        // this row now — the ★ rating folded into the meta line above,
+        // so there is no second badge beside it. The row only renders
+        // when a pill exists at all.
+        includedPill?.let { pill ->
+            // Detail review (Nov 2026, P1): the included line is a pill
+            // now, not a sentence. VIP draws the eye in the rung pill's
+            // own colours (primaryContainer); a free viewer reads the
+            // cap. The ViewModel is the only producer — it emits "VIP"
+            // or "Free · up to X" — so the VIP check is an exact match
+            // on its own word.
+            Pill(
+                text = pill,
+                backgroundColor = if (pill == "VIP") {
+                    MaterialTheme.colorScheme.primaryContainer
+                } else {
+                    MaterialTheme.colorScheme.surfaceVariant
+                },
+                contentColor = if (pill == "VIP") {
+                    MaterialTheme.colorScheme.onPrimaryContainer
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                },
+            )
+        }
+        // P1-8 (Nov 2026): the genre chips are gone from the hero —
+        // chips on a backdrop read as a filter affordance, and the
+        // hero already says what the title is. Genres live in the
+        // Details block now, with the Languages row.
+    }
+}
+
+// P1-8 (Nov 2026): GenreChipsRow is gone with the hero chips —
+// genres live in the Details block now, as wrapping chips with no
+// scroll and no fade. Its 22dp fade tag goes with it.
+@Composable
+private fun PosterHeader(
+    post: PostDetail,
+    /** Seasons, for a series — 0 for a movie, which has none to count. */
+    seasonCount: Int = 0,
+    seasonLabel: String? = null,
+    /** What this viewer can watch of this title, as a pill — null when it has no prints. */
+    includedPill: String? = null,
+    /** REA #2: the "97% Match" for this title, or null when no row scored it. */
+    matchPercent: Int? = null,
+    /** S2 (round 2): the picked quality band for the meta line, null when the title has no quality options. */
+    quality: String? = null,
+    /** Round-6 motion: the shared-element key + scopes for the poster. Null until the infra lands. */
+    sharedElementKey: String? = null,
+    sharedTransitionScope: SharedTransitionScope? = null,
+    animatedVisibilityScope: AnimatedVisibilityScope? = null,
+) {
+    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        // The poster's own colour, sampled once it loads: a 1dp border in the
+        // artwork accent frames the poster in its own palette. No bitmap yet
+        // (still loading, gated, or failed) means no accent sample — but the
+        // frame is still there, in the neutral outlineVariant, so the poster
+        // always reads as a defined card against the dark background instead
+        // of a flat rectangle that blends into it (Robo run 6: the unloaded
+        // poster's image contrast, 1.33). A neutral frame is not a fake
+        // accent sample: it claims no colour from the artwork.
+        // Poster parity (b3718 regression): the same candidate chain
+        // as PosterCard (poster -> backdrops), keyed on identity +
+        // candidates. Before, this header tried the poster alone —
+        // and keyed its bitmap/logo state on post.id alone, so an
+        // id-0 sentinel title inherited the previous title's
+        // exhausted/white-logo state and never retried its own art.
+        val posterCandidates = detailPosterCandidates(post)
+        var posterIndex by remember(post.id, post.workRef, posterCandidates) {
+            mutableIntStateOf(0)
+        }
+        var posterBitmap by remember(post.id, post.workRef, posterCandidates) {
+            mutableStateOf<android.graphics.Bitmap?>(null)
+        }
+        // Frame-audit H2 (29 Nov 2026): white-background logo art never
+        // renders as a poster — sampled on arrival, advances to the
+        // next candidate, and only the last one falls back to the
+        // dark branded placeholder instead of a blank white tile.
+        var whiteLogoArt by remember(post.id, post.workRef, posterCandidates) {
+            mutableStateOf(false)
+        }
+        val posterAccent = rememberArtworkAccent(posterBitmap)
+        // Round-6 motion: the no-backdrop poster's shared element —
+        // the same key as the backdrop, so whichever hero image is
+        // shown is the transition's destination. A no-op until the
+        // infra lands.
+        val posterSharedElement = heroSharedElementModifier(
+            key = sharedElementKey,
+            sharedTransitionScope = sharedTransitionScope,
+            animatedVisibilityScope = animatedVisibilityScope,
+        )
+        Box(
+            modifier = Modifier
+                .width(CardGeometry.DETAIL_POSTER_WIDTH_DP.dp)
+                .aspectRatio(CardGeometry.POSTER_ASPECT)
+                .clip(RoundedCornerShape(16.dp))
+                .background(MaterialTheme.colorScheme.surfaceVariant)
+                .border(
+                    width = 1.dp,
+                    color = if (posterBitmap != null) posterAccent.copy(alpha = 0.6f) else MaterialTheme.colorScheme.outlineVariant,
+                    shape = RoundedCornerShape(16.dp),
+                )
+                .then(posterSharedElement),
+            contentAlignment = Alignment.Center,
+        ) {
+            val usablePoster = posterCandidates.getOrNull(posterIndex)
+            if (usablePoster != null && !whiteLogoArt) {
+                CatalogImage(
+                    url = usablePoster,
+                    contentDescription = "${detailDisplayTitle(post)} poster",
+                    modifier = Modifier.fillMaxSize(),
+                    // Speed audit S-7 (Dec 2026): the detail header poster
+                    // is the screen's focal poster — 720 px wide.
+                    surface = ImageSurface.DetailPoster,
+                    // Video-audit #32 class (Nov 2026, same fix as
+                    // SearchResultRow): no monogram — the title block
+                    // beside the poster already carries the title, so
+                    // the fallback paints the mark only.
+                    // Video audit issue 27 reconciled with frame-audit
+                    // H1: a backdrop filed as this poster fits over its
+                    // blurred fill, never centre-cropped to a fragment.
+                    slotAspect = CardGeometry.POSTER_ASPECT,
+                    fitWideArt = false, // no blurred second copy
+                    fallbackLabel = null,
+                    onBitmap = { bitmap ->
+                        val bad = bitmap?.let { isWhiteLogoArt(it) || isPlaceholderHeroArt(it) } ?: false
+                        if (bad && posterIndex < posterCandidates.lastIndex) {
+                            posterBitmap = null
+                            posterIndex++
+                        } else {
+                            posterBitmap = bitmap
+                            whiteLogoArt = bad
+                        }
+                    },
+                    // Fast advance like PosterCard while a next
+                    // candidate waits; full silent budget on the last.
+                    maxAutoRetries = if (posterIndex < posterCandidates.lastIndex) 1 else MAX_IMAGE_AUTO_RETRIES,
+                    delayedRetryEnabled = posterIndex >= posterCandidates.lastIndex,
+                    loadingDeadlineMs = if (posterIndex < posterCandidates.lastIndex) 4_000 else IMAGE_LOADING_DEADLINE_MS,
+                    onLoadFailed = { if (posterIndex < posterCandidates.lastIndex) posterIndex++ },
+                    // Frame-audit H1 (29 Nov 2026): a backdrop filed
+                    // as a poster centre-crops to fill this 2:3 slot —
+                    // the old fitted strip read as a broken 16:9 strip.
+
+                    // S5: the loading slot paints in the poster's own
+                    // accent, like the rail tiles — the accent is already
+                    // sampled here for the border. Revyl 3395 (f6): only
+                    // once a bitmap has actually landed. Before that the
+                    // accent is just the brand floor, and passing the floor
+                    // as the tint paints a bare flat block with no mark
+                    // whenever the fetch stalls — the same blank-green
+                    // tile the rails showed. No bitmap yet means no tint:
+                    // the slot shows the branded mark instead, the same
+                    // no-bitmap-no-accent rule the border above follows.
+                    accentTint = if (posterBitmap != null) posterAccent else null,
+                )
+            } else {
+                ImageFallbackCard(
+                    modifier = Modifier.fillMaxSize(),
+                    // Video-audit #32 class (Nov 2026, same fix as
+                    // SearchResultRow): no monogram — the title block
+                    // beside the poster already carries the title, so
+                    // the fallback paints the mark only.
+                    label = null,
+                )
+            }
+        }
+
+        // Detail review (Nov 2026, P1): the title block is shared with
+        // the full-bleed hero overlay — one block, two placements.
+        DetailTitleBlock(
+            post = post,
+            seasonCount = seasonCount,
+            seasonLabel = seasonLabel,
+            includedPill = includedPill,
+            matchPercent = matchPercent,
+            quality = quality,
+            modifier = Modifier.weight(1f),
+        )
+    }
+}
+
+/**
+ * Detail review (Nov 2026, P1): one 40dp translucent circular target
+ * for the transparent top bar — the same scrim-circle pattern the
+ * season header's download button uses, so the back and More icons
+ * read over any hero artwork.
+ */
+@Composable
+private fun DetailTopBarTarget(
+    onClick: () -> Unit,
+    content: @Composable () -> Unit,
+) {
+    // Detail review (Nov 2026, P1): the 48dp touch-target floor — the
+    // back and More targets were 40dp circles. The floating bar over
+    // the hero has room for the full floor, so there is no exception
+    // to record here.
+    // MM UI/UX top-10 #4 (Dec 2026): the glass circle — a 44dp disc in
+    // white 10% with a 1dp white 12% rim, the reference site's glass
+    // action button, inside the 48dp touch target (the Pick 3 pattern:
+    // the disc reads smaller than the target it sits in). The old
+    // scrim-60% disc is gone: glass reads as glass over artwork, scrim
+    // reads as a hole. Back, More, Save, Follow and Share all ride this
+    // one target, so the bar stays one treatment.
+    Box(
+        modifier = Modifier.size(48.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(36.dp)
+                .clip(CircleShape)
+                .background(Color.White.copy(alpha = 0.06f))
+                .border(1.dp, Color.White.copy(alpha = 0.12f), CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            IconButton(onClick = onClick, modifier = Modifier.size(48.dp)) {
+                content()
+            }
+        }
+    }
+}
+
+/**
+ * P2 (Nov 2026): the hero Download pill's spoken name is the full cost
+ * label ("Download · 720p · 1.3 GB") while its visible verb is the short
+ * "Download" — so tests scope to it by tag instead of by what it says.
+ * The utility row's Download mirror is gone (Dec 2026): one Download
+ * action on the page, the pill.
+ */
+internal const val PrimaryDownloadPillTag = "primary-download-pill"
+
+/**
+ * Test tag for [DetailContent]'s LazyColumn. P1-8 resume (Nov 2026):
+ * the genres test used to scroll by index on onRoot() — but the root
+ * is a 320×470 wrapper with 1 child, not the list, so
+ * performScrollToIndex could never reach the Details item (Android
+ * 45810913696, 45814176899, 45822497145: "Failed to scroll to index 6,
+ * the node is missing"). The repo's own deterministic pattern
+ * (PickThreeVisitTest, SearchPagingTest, LiveTvMockupTest) scrolls the
+ * list itself by tag, so the tag lives here.
+ */
+internal const val DetailContentListTag = "detailContentList"
+
+/**
+ * P0-8 (Nov 2026): exactly ONE primary CTA. Play takes the wider share
+ * of the row (filled jade) and Download sits beside it as a tonal pill
+ * (Disney+ shape) — the old two stacked full-width buttons made
+ * two "primaries" and pushed the synopsis below the fold. Play morphs
+ * while it resolves: Play → indeterminate spinner reading "Finding
+ * the best stream…" → playback (Netflix-style). The fake determinate
+ * arc (0.20/0.55/0.85 stages) and its stage-label row are gone — the
+ * numbers were stages, not progress — and there is no separate label
+ * row: the label lives inside the morphing button. The helper hints
+ * under the buttons are gone too; only the reason a greyed button is
+ * greyed still shows, as one line under that button (the dead-end
+ * reason under Play is the F-12 handling, kept). The quality choice
+ * lives in the selector above, never here — both buttons act on the
+ * picked band. A dead end greys Play, says why in plain words, and
+ * offers [Try again] — the viewer is never left at a wall with no way
+ * out. Play reads "Resume…" while a resume exists; Restart lives in
+ * the top-bar overflow. The name stays `PrimaryActions` and both
+ * buttons keep `heightIn(min = 48.dp)`: SkeletonParityTest reads the
+ * source for both.
+ *
+ * P2 (Nov 2026): the Download pill is the narrow share of the row, so
+ * the full cost label ("Download · 1080p · 1.3 GB") never fits it — it
+ * wrapped mid-word ("Down / load…"). The pill shows the short verb
+ * only ("Download", or "Downloaded" once the file is on the device);
+ * the band and size already ride the Video row above, and the full
+ * label stays the button's spoken name, so TalkBack still hears the
+ * cost. The pill is widened a little (Play 1.75f / Download 1.25f)
+ * and its content padding tightened so the short label fits on one
+ * line at PIXEL_5 width and at 1.3x font scale.
+ */
+/**
+ * Spacious progress lane (7 Dec 2026): the inline download row — a
+ * dark in-flow card under the action buttons, never a white snackbar
+ * and never covering list rows. It shows the active download for THIS
+ * title: the rung's label, the real percent and bytes, the state
+ * (Downloading / Queued / Paused / failed with its cause), and a
+ * one-tap pause / resume / retry — all from the same ledger row the
+ * Downloads screen reads, never a fake animation. The wave bar is
+ * the M3 Expressive determinate [LinearWavyProgressIndicator] in
+ * jade; a paused row dims it instead of hiding it, so a pause reads
+ * as a pause and not a disappearance. A tap anywhere else on the card
+ * opens Downloads. The row only ever renders while a download for
+ * this title is moving or stopped — a landed file is the button's own
+ * "✓ Downloaded", and a title with no download shows nothing here.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun DetailDownloadProgressRow(
+    progress: DetailDownloadProgress,
+    modifier: Modifier = Modifier,
+    onAction: () -> Unit = {},
+    onOpenDownloads: () -> Unit = {},
+) {
+    val action = detailDownloadActionFor(progress, hasLocalUri = false)
+    val stateLabel = detailDownloadStateLabel(progress)
+    val percentText = progress.percent?.let { " · $it%" }.orEmpty()
+    val bytesLine = when (progress.state) {
+        DeviceDownloadState.DOWNLOADING -> when {
+            progress.stalled -> "Stalled — check connection"
+            progress.bytesTotal > 0 ->
+                "${formatMiB(progress.bytesDownloaded)} of " +
+                    "${if (progress.totalApprox) "≈ " else ""}${formatMiB(progress.bytesTotal)}$percentText"
+            // UI-2027 lane 2: a download that has not moved a byte yet
+            // says "Preparing…" — never "0 B downloaded", which reads as
+            // stuck at 0% with no explanation.
+            progress.bytesDownloaded <= 0 -> "Preparing…"
+            else -> "${formatMiB(progress.bytesDownloaded)} downloaded"
+        }
+        DeviceDownloadState.QUEUED -> "Waiting to start"
+        // 3714: preparing is not paused-with-bytes — no "0 B saved".
+        DeviceDownloadState.PAUSED -> if (progress.pauseKind == DeviceDownloadPauseKind.PREPARING) {
+            // 3960: shown before any tap this session (stale row) —
+            // say it has not started, not that it is preparing now.
+            "Download not started yet"
+        } else if (progress.bytesTotal > 0) {
+            "${formatMiB(progress.bytesDownloaded)} of " +
+                "${if (progress.totalApprox) "≈ " else ""}${formatMiB(progress.bytesTotal)} saved$percentText"
+        } else {
+            "${formatMiB(progress.bytesDownloaded)} saved"
+        }
+        DeviceDownloadState.FAILED ->
+            (progress.failureReason ?: "Download failed") +
+                (progress.percent?.let { " · $it% saved" } ?: "")
+        DeviceDownloadState.PARTIAL ->
+            progress.failureReason ?: "Partially saved — retry to finish the missing parts"
+        DeviceDownloadState.READY -> "Downloaded"
+    }
+    val pauseSource = remember { MutableInteractionSource() }
+    val resumeSource = remember { MutableInteractionSource() }
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(MaterialTheme.colorScheme.surface)
+            .clickable(onClick = onOpenDownloads)
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Icon(
+                painter = painterResource(
+                    when (progress.state) {
+                        DeviceDownloadState.PAUSED -> R.drawable.ic_player_pause
+                        DeviceDownloadState.FAILED,
+                        DeviceDownloadState.PARTIAL -> R.drawable.ic_action_refresh
+                        DeviceDownloadState.READY -> R.drawable.ic_action_check
+                        else -> R.drawable.ic_action_download
+                    },
+                ),
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(18.dp),
+            )
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "${progress.label} · $stateLabel",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = bytesLine,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            when (action) {
+                DetailDownloadAction.PAUSE -> {
+                    IconButton(
+                        onClick = onAction,
+                        interactionSource = pauseSource,
+                        modifier = Modifier
+                            .pressScale(pauseSource)
+                            .semantics { contentDescription = "Pause download" },
+                    ) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_player_pause),
+                            contentDescription = null,
+                        )
+                    }
+                }
+                DetailDownloadAction.RESUME, DetailDownloadAction.RETRY -> {
+                    val label = if (action == DetailDownloadAction.RETRY) "Retry" else "Resume"
+                    OutlinedButton(
+                        onClick = onAction,
+                        interactionSource = resumeSource,
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .pressScale(resumeSource)
+                            .semantics { contentDescription = "$label download" },
+                    ) {
+                        Text(label)
+                    }
+                }
+                DetailDownloadAction.PLAY_LOCAL, DetailDownloadAction.NONE -> Unit
+            }
+        }
+        if (progress.state == DeviceDownloadState.DOWNLOADING ||
+            progress.state == DeviceDownloadState.QUEUED ||
+            progress.state == DeviceDownloadState.PAUSED
+        ) {
+            LinearWavyProgressIndicator(
+                progress = { progress.progress ?: Float.NaN },
+                // 3669: M3 stop dot sits far right at 0-2% and read
+                // as the progress itself. No stop dot, no gap.
+                stopSize = 0.dp,
+                gapSize = 0.dp,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .alpha(if (progress.state == DeviceDownloadState.PAUSED) 0.45f else 1f),
+                color = MaterialTheme.colorScheme.primary,
+                trackColor = MaterialTheme.colorScheme.surfaceVariant,
+            )
+        }
+    }
+    PressHaptics(pauseSource)
+    PressHaptics(resumeSource)
+}
+
+@Composable
+private fun PrimaryActions(
+    modifier: Modifier = Modifier,
+    /** The Play label from the ViewModel: "Play", "Resume S1:E3 · 23 min left". */
+    playLabel: String,
+    playEnabled: Boolean,
+    /** The press-in-flight guard: while true Play morphs into its spinner and a second tap is ignored. */
+    playStarting: Boolean,
+    /** DT-1, retired by P0-8: the determinate resolve progress — kept for API compatibility, ignored (see DetailContent). */
+    playProgress: Float? = null,
+    /** DT-1, retired by P0-8: the stage label ("Finding the best copy…") — kept for API compatibility, ignored (see DetailContent). */
+    playStage: String? = null,
+    onPlayPrimary: () -> Unit,
+    /** The Download label: "Download", or "✓ Downloaded" when the file is already on this device. */
+    downloadLabel: String,
+    downloadEnabled: Boolean,
+    /**
+     * Spacious progress lane (7 Dec 2026): the active download for
+     * this title, or null when nothing for it is moving. The Download
+     * button morphs on it in place — ring + % while downloading,
+     * "Paused" / "Retry" while stopped, check + "Downloaded" once it
+     * lands — and the tap pauses / resumes / retries instead of
+     * opening the sheet. Null keeps the exact idle button.
+     */
+    downloadProgress: DetailDownloadProgress? = null,
+    onDownloadPrimary: () -> Unit,
+    /**
+     * P0-8: only the reason a greyed Play is greyed still shows, as one
+     * line under the button — the "where it will play" helper is gone.
+     */
+    playHint: String? = null,
+    /**
+     * P0-8: only the reason a greyed Download is greyed still shows, as
+     * one line under the button — the "what it will save" helper is gone.
+     */
+    downloadHint: String? = null,
+    /** The dead end's way out: reload this title. */
+    onTryAgain: () -> Unit = {},
+    /** Why this title cannot be played, in the viewer's words — null when it can. */
+    deadEndReason: String? = null,
+) {
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        // UI-fix P1-X1: press scale + haptic on the primary action.
+        val playSource = remember { MutableInteractionSource() }
+        PressHaptics(playSource)
+        // Spacious progress lane: the Download button's own press
+        // source, and the start confirmation — a brief spring scale
+        // the moment a download for this title starts moving. The
+        // pulse is a reaction to the real ledger state (QUEUED /
+        // DOWNLOADING), never a timer on its own: it fires once per
+        // transition into a moving state, rides the M3 Expressive
+        // spatial spring, and settles in ~450 ms. Calm, no confetti,
+        // no banner.
+        val downloadSource = remember { MutableInteractionSource() }
+        PressHaptics(downloadSource)
+        var downloadStartPulse by remember { mutableStateOf(false) }
+        var prevDownloadState by remember { mutableStateOf<DeviceDownloadState?>(null) }
+        LaunchedEffect(downloadProgress?.id, downloadProgress?.state) {
+            val moving = downloadProgress?.state == DeviceDownloadState.DOWNLOADING ||
+                downloadProgress?.state == DeviceDownloadState.QUEUED
+            if (moving && prevDownloadState != downloadProgress?.state) {
+                downloadStartPulse = true
+                try {
+                    delay(450)
+                } finally {
+                    downloadStartPulse = false
+                }
+            }
+            prevDownloadState = downloadProgress?.state
+        }
+        val downloadPulseScale by animateFloatAsState(
+            targetValue = if (downloadStartPulse) 1.04f else 1f,
+            animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec(),
+            label = "downloadStartPulse",
+        )
+        // P2 (Nov 2026): the pill shows the short verb only — the full
+        // cost label ("Download · 1080p · 1.3 GB", "Download S1:E2 · …")
+        // never fits the narrow pill and wrapped mid-word ("Down /
+        // load…"). The band and size already ride the Video row above;
+        // the full label stays the button's spoken name (below), so
+        // TalkBack still hears the cost.
+        val downloadDisplayLabel =
+            if (downloadLabel.startsWith("✓")) "Downloaded" else "Download"
+        val playDisplayLabel = detailPlayDisplayLabel(playLabel)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Button(
+                onClick = onPlayPrimary,
+                enabled = playEnabled && !playStarting,
+                interactionSource = playSource,
+                modifier = Modifier
+                    .weight(1.75f)
+                    .heightIn(min = 56.dp)
+                    .pressScale(playSource)
+                    // Spacious pass (Dec 2026): the label paints on one
+                    // line with an ellipsis now — the full label stays
+                    // the button's spoken name, so TalkBack still hears
+                    // the whole "Resume S1:E3 · 23 min left".
+                    .semantics { contentDescription = playLabel },
+                // MM UI/UX top-10 #4 (Dec 2026, double-verify corrected):
+                // the white Play button — white bg, black text, 12dp
+                // vertical / 28dp horizontal padding, 12dp radius,
+                // 15sp/800 label (the MM reference is 15px; 15 is off the
+                // M3 scale, so TypeScaleTest carries a named one-call-site
+                // exception for this label only — UI-2027 lane 2).
+                // The double-verify proved the reference
+                // button's radius is 12px, so the old CircleShape + jade
+                // fill are gone with it. The
+                // 48dp height floor stays: it is this app's touch-target
+                // floor, not the button's painted size. The Download pill
+                // beside it keeps its tonal treatment — Play is the one
+                // strong element on the page, everything else quiet.
+                shape = RoundedCornerShape(12.dp),
+                // D-29: a disabled Play keeps the same shape and language as the
+                // enabled one — a tonal fill, not a dead grey slab. The reason it
+                // cannot start rides right under the button, so the tonal state
+                // is never mistaken for a working one.
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary,
+                    disabledContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    disabledContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                ),
+                contentPadding = PaddingValues(horizontal = 28.dp, vertical = 12.dp),
+            ) {
+                // P0-8: while a Play tap resolves, the button IS the
+                // progress surface — an indeterminate spinner beside
+                // "Finding the best copy…", never a bare "Starting…"
+                // swap and never a full-screen spinner. The determinate
+                // arc is gone: its fractions were stages, not progress.
+                if (playStarting) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(20.dp),
+                        color = MaterialTheme.colorScheme.onPrimary,
+                        strokeWidth = 2.5.dp,
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = "Preparing…",
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                } else {
+                    Icon(painterResource(R.drawable.ic_player_play_filled), contentDescription = null, modifier = Modifier.size(22.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = playDisplayLabel,
+                        // MM top-10 #4: 15sp/800 — the reference label
+                        // (15px; off the M3 scale, see the note above and
+                        // the TypeScaleTest exception for this call site).
+                        fontSize = brandSp(15),
+                        fontWeight = FontWeight.ExtraBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+
+            FilledTonalButton(
+                onClick = onDownloadPrimary,
+                enabled = downloadEnabled,
+                interactionSource = downloadSource,
+                modifier = Modifier
+                    .weight(1.25f)
+                    .heightIn(min = 56.dp)
+                    .graphicsLayer {
+                        scaleX = downloadPulseScale
+                        scaleY = downloadPulseScale
+                    }
+                    .pressScale(downloadSource)
+                    .testTag(PrimaryDownloadPillTag)
+                    .semantics {
+                        contentDescription = downloadProgress?.let { downloadMorphDescriptionFor(it) }
+                            ?: downloadLabel
+                    },
+                shape = CircleShape,
+                // Audit Q3 (1 Dec 2026): explicit colors — the default tonal
+                // colors resolve to the coral secondaryContainer, which reads
+                // as an error. A neutral dark container with jade content
+                // keeps Download a quiet secondary next to the jade Play.
+                colors = ButtonDefaults.filledTonalButtonColors(
+                    containerColor = MaterialTheme.colorScheme.surfaceContainer,
+                    contentColor = MaterialTheme.colorScheme.onSurface,
+                ),
+                // P2 (Nov 2026): the default button padding (24dp a side)
+                // leaves no room for the label in this narrow pill — the
+                // tighter padding plus the short verb is what fits.
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+            ) {
+                // Verified-only downloads (Dec 2026): the pill spells the
+                // prepare state out — a spinner + "Preparing…" while the
+                // verdict is in flight. When nothing verified, the pill
+                // reads "Download" at the normal button size, disabled:
+                // the 12sp two-line "No download available" was the
+                // smallest text on the page, and the reason line under
+                // the pill ("No verified copy to save right now.")
+                // already says it better. The exact label stays the
+                // button's spoken name (the semantics above), so
+                // TalkBack hears the full sentence either way.
+                //
+                // Spacious progress lane (7 Dec 2026): the pill morphs
+                // in place on the live download — a determinate ring +
+                // % while it moves (indeterminate while the total is
+                // still unknown, never a guessed share), "Paused" /
+                // "Retry" while it is stopped, check + "Downloaded"
+                // once it lands. The morph rides the same state the
+                // inline row paints, so the button and the row can
+                // never disagree; the 2829 paths above (RETRY_LOAD /
+                // REPREPARE / SHOW_NO_COPY) never reach a morph state,
+                // because there is no download to morph on. The tap
+                // pauses / resumes / retries in place.
+                if (downloadLabel == DOWNLOAD_PREPARING_LABEL) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(16.dp),
+                        color = MaterialTheme.colorScheme.primary,
+                        strokeWidth = 2.dp,
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        text = "Preparing…",
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                } else if (downloadProgress != null) {
+                    when (downloadProgress.state) {
+                        DeviceDownloadState.DOWNLOADING -> {
+                            CircularProgressIndicator(
+                                progress = { downloadProgress.progress ?: Float.NaN },
+                                modifier = Modifier.size(18.dp),
+                                color = MaterialTheme.colorScheme.primary,
+                                strokeWidth = 2.5.dp,
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            Text(
+                                text = downloadMorphTextFor(downloadProgress),
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        DeviceDownloadState.QUEUED -> {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(18.dp),
+                                color = MaterialTheme.colorScheme.primary,
+                                strokeWidth = 2.5.dp,
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            Text(
+                                text = downloadMorphTextFor(downloadProgress),
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        DeviceDownloadState.PAUSED -> {
+                            Icon(painterResource(R.drawable.ic_player_pause), contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text(
+                                text = downloadMorphTextFor(downloadProgress),
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        DeviceDownloadState.FAILED, DeviceDownloadState.PARTIAL -> {
+                            Icon(painterResource(R.drawable.ic_action_refresh), contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text(
+                                text = downloadMorphTextFor(downloadProgress),
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        DeviceDownloadState.READY -> {
+                            Icon(painterResource(R.drawable.ic_action_check), contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text(
+                                text = downloadMorphTextFor(downloadProgress),
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                } else {
+                    Icon(painterResource(R.drawable.ic_action_download_filled), contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        text = downloadDisplayLabel,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        }
+        // P0-8: the only line left under Play — why it is greyed. The
+        // dead-end reason leads (F-12: the reason in the viewer's words);
+        // the hint is the fallback when the page has no reason. An
+        // enabled Play carries no helper: "Plays instantly…" and the
+        // provider-page line are gone (the button label already says the
+        // latter).
+        if (!playEnabled) {
+            (deadEndReason ?: playHint)?.let { reason ->
+                Text(
+                    text = reason,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+        // The dead end's way out, under the reason: reload the title.
+        if (!playEnabled && deadEndReason != null) {
+            TextButton(
+                onClick = onTryAgain,
+                modifier = Modifier.heightIn(min = 48.dp),
+            ) {
+                Text(stringResource(R.string.detail_try_again))
+            }
+        }
+        // P0-8: the only line left under Download — why it is greyed
+        // ("Nothing to save for this title.", "Downloads are off in Kids
+        // Mode."). An enabled Download carries no helper.
+        if (!downloadEnabled) {
+            downloadHint?.let { hint ->
+                Text(
+                    text = hint,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+    }
+}
+
+/**
+ * P1-6 (Nov 2026): the visible quality control — a "Video:" row naming
+ * the current pick, and nothing else on the page. The chip rail is gone:
+ * locked bands rendered as greyed chips with a lock were a ransom row —
+ * greyed chips advertising unavailability — and the rail duplicated the
+ * browse sheet the "Video:" row already opens. Only entitled bands are
+ * ever shown here (as the pick, and as rows in that sheet); a locked
+ * band appears only as ONE upgrade affordance naming the top locked band
+ * (the trailing "🔒 4K" chip on the Video row), which answers with the upsell the same way a locked
+ * sheet row does. Hidden entirely when the title has no playable
+ * qualities. The row and the affordance are at least 48dp, like every
+ * other tap target on this page.
+ */
+@Composable
+internal fun DetailQualitySelector(
+    modifier: Modifier = Modifier,
+    qualityOptions: List<QualityOption>,
+    lockedBands: Set<String>,
+    selectedBand: String?,
+    onOpenQualitySheet: () -> Unit,
+    onLockedQualityBand: () -> Unit = {},
+    /** 3864: audio/subtitle icon opens the Languages panel. */
+    onOpenLanguages: () -> Unit = {},
+) {
+    // A band must never offer a copy that cannot play — the publisher
+    // filters the same way, and the row re-checks, so a stale list can
+    // never paint a dead band or a provider page.
+    val playable = qualityOptions.filter { it.playsHere && !it.isProviderPage && it.streamId.isNotBlank() }
+    val isAuto = selectedBand == null || selectedBand == LadderForScope.AUTO
+    val selection = if (isAuto) {
+        stringResource(R.string.detail_quality_auto)
+    } else {
+        bandDisplayName(selectedBand)
+    }
+    // The one upgrade affordance: the highest locked band among the
+    // playable ones, best-first by the sheet's own band order. A locked
+    // band that cannot play (dead, provider page) names nothing — it is
+    // not an upgrade, it is a dead copy.
+    val bandRank: (String) -> Int = { band ->
+        SHEET_BAND_ORDER.indexOf(band.trim().lowercase()).takeIf { index -> index >= 0 } ?: Int.MAX_VALUE
+    }
+    val bestBand = playable.minByOrNull { bandRank(it.band) }?.band
+    val topLockedBand = playable
+        .filter { it.band in lockedBands }
+        .minByOrNull { bandRank(it.band) }
+        ?.band
+    // Round-6 motion: the selector expands / collapses with an
+    // AnimatedVisibility on the expressive spatial + effects specs —
+    // it fades + rises in when quality options arrive, and out when
+    // they empty, instead of popping. While empty the content is not
+    // composed at all, so the "empty hides the selector" contract
+    // (DetailQualitySelectorTest) holds exactly as before. The specs
+    // come from RaddMotion (same M3 Expressive token values);
+    // MaterialTheme.motionScheme exposes no such callables in
+    // material3 1.5.0 (CI 45641979193).
+    AnimatedVisibility(
+        visible = playable.isNotEmpty(),
+        enter = fadeIn(
+            animationSpec = RaddMotion.defaultEffects(),
+        ) + slideInVertically(
+            initialOffsetY = { it / 4 },
+            animationSpec = RaddMotion.defaultSpatial(),
+        ),
+        exit = fadeOut(
+            animationSpec = RaddMotion.defaultEffects(),
+        ) + slideOutVertically(
+            targetOffsetY = { it / 4 },
+            animationSpec = RaddMotion.defaultSpatial(),
+        ),
+    ) {
+        // Spacious pass (Dec 2026): ONE 48dp row now — the Video pick on
+        // the left, the "🔒 4K" upgrade chip trailing when a band is
+        // locked. The chip is its own tap target inside the row (the
+        // row opens the browse sheet, the chip answers with the upsell),
+        // so both stay one tap and the selector is 48dp tall instead of
+        // 96dp. Auto names its ceiling ("Video: Auto · up to 1080p");
+        // a picked band names itself, as before. The chevron only
+        // shows when there is no chip — the chip is the trailing
+        // element then.
+        // 3889: quality category only — hosts hidden background.
+        val videoText = "Quality · $selection"
+        Row(
+            modifier = modifier
+                .fillMaxWidth()
+                .heightIn(min = 48.dp)
+                .clickable(onClick = onOpenQualitySheet, role = Role.Button),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(
+                text = videoText,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.weight(1f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            // 3864: audio icon with a real panel — it was a dead glyph
+            // (Languages lived only in the collapsed Details block).
+            IconButton(onClick = onOpenLanguages, modifier = Modifier.size(48.dp)) {
+                Icon(
+                    painterResource(R.drawable.ic_player_audiotrack),
+                    contentDescription = "Audio and subtitles",
+                    modifier = Modifier.size(20.dp),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            topLockedBand?.let { band ->
+                // The single upsell on this page: a lock + the top
+                // locked band, in the primary colour so it reads as an
+                // action, not a muted label. The tap answers with the
+                // upsell line; it never changes the pick. The full
+                // sentence is the spoken name, so TalkBack hears what
+                // the tap unlocks.
+                Surface(
+                    onClick = onLockedQualityBand,
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.primaryContainer,
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .semantics { contentDescription = "Upgrade to unlock ${upgradeBandShortName(band)}" },
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        modifier = Modifier.fillMaxHeight().padding(horizontal = 12.dp),
+                    ) {
+                        Icon(
+                            painterResource(R.drawable.ic_action_lock),
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp),
+                            tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                        )
+                        Text(
+                            text = upgradeBandShortName(band),
+                            style = MaterialTheme.typography.bodySmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        )
+                    }
+                }
+            } ?: Icon(
+                painterResource(R.drawable.ic_action_chevron_right),
+                contentDescription = null,
+                modifier = Modifier.size(20.dp),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+/** P1-6: the short band name the upgrade affordance carries — "4K", never "4K Ultra HD". */
+internal fun upgradeBandShortName(band: String): String = when (band.trim().lowercase()) {
+    "2160p", "4k", "uhd" -> "4K"
+    "fullhd", "fhd" -> "1080p"
+    else -> band.trim()
+}
+
+// P0-9 (Nov 2026): CamWarningCard deleted outright — see the
+// call-site note in DetailContent. No badge replacement: the cam
+// signal is per print, not per quality band.
+
+/**
+ * 2-button detail (Nov 2026): the quality sheet — one component, three
+ * modes, in the shared [PlayerSheet] container. One row per quality
+ * band, best first, with the Auto row on top in PLAY and BROWSE modes. Each
+ * row names its quality in plain words, shows the size when the server
+ * named one (never invented), the data per hour in PLAY mode, and a
+ * "Best for" line. Exactly one row carries the Recommended badge — the
+ * Auto row in PLAY, 720p in DOWNLOAD. Locked rows show greyed with a
+ * lock and "Premium only" and answer with the upsell when tapped; dead
+ * rows show "No working link" and cannot be tapped. 3856: each row
+ * names its copy's host + honest size (unknown named, never faked) —
+ * the same copy Detail/Download/Play use; URLs, codec and HLS/m3u8
+ * words never appear. A series
+ * Download sheet shows its two rows at the top instead of quality
+ * rows; a batch sheet shows the bands every ticked episode shares.
+ * APP-02 (Phase 4): BROWSE mode only picks a band — a row tap selects
+ * it and closes the sheet, nothing starts. The sheet closes the moment
+ * a row is tapped — the row IS the confirmation — and the action starts
+ * at once. (Named DetailQualitySheet because the player's own in-player
+ * sheet already owns the name QualitySheet in this package.)
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun DetailQualitySheet(
+    sheet: QualitySheetState,
+    onPlayOption: (QualityOption) -> Unit,
+    onDownloadOption: (QualityOption) -> Unit,
+    onSeriesRow: (SeriesDownloadKind) -> Unit,
+    onLockedRow: () -> Unit,
+    onDismiss: () -> Unit,
+    /** Audit Detail #1: BROWSE mode only — a row tap picks the band. */
+    onSelectOption: (QualityOption) -> Unit = {},
+    /** Audit Detail #1: BROWSE mode only — the Auto row picks Auto. */
+    onSelectAuto: () -> Unit = {},
+    /**
+     * Spacious progress lane (7 Dec 2026): the ledger rows for this
+     * title keyed by handle, so a DOWNLOAD row can show its own rung's
+     * progress from the same source as the inline row.
+     */
+    downloadProgressByHandle: Map<String, DetailDownloadProgress> = emptyMap(),
+    /** 3902: season episodes for Select-episodes / skipped counts. */
+    seasonEpisodes: List<EpisodeGroup> = emptyList(),
+    seasonMissingNote: String? = null,
+    episodeDownloadable: (Int, Int) -> Boolean = { _, _ -> true },
+    onSelectEpisodes: (List<BatchEpisodeTarget>) -> Unit = {},
+) {
+    // 3856: Detail's OWN sheet, fully expanded — not the player's
+    // PlayerSheet (landscape side panel / partial-expansion fold clipped
+    // Bandaa/Signal/Poison to Auto+720 in view while 1080/720/480 were
+    // served and the player showed them; Grey happened to fit).
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = MaterialTheme.colorScheme.surface,
+    ) {
+        // 3872: a fresh composition per sheet scope — the sheet must
+        // open at the top (Auto first), never scrolled to where a
+        // previous sheet/scope left its scroll state.
+        key(sheet.mode, sheet.season, sheet.episode, sheet.batchBands != null) {
+        DetailQualitySheetContent(
+            sheet = sheet,
+            onPlayOption = onPlayOption,
+            onDownloadOption = onDownloadOption,
+            onSeriesRow = onSeriesRow,
+            onLockedRow = onLockedRow,
+            onSelectOption = onSelectOption,
+            onSelectAuto = onSelectAuto,
+            downloadProgressByHandle = downloadProgressByHandle,
+            seasonEpisodes = seasonEpisodes,
+            seasonMissingNote = seasonMissingNote,
+            episodeDownloadable = episodeDownloadable,
+            onSelectEpisodes = onSelectEpisodes,
+        )
+        }
+    }
+}
+
+/**
+ * Audit Detail #1 (Nov 2026): the sheet's rows without their container —
+ * the title, the series/batch rows, and one [DetailQualityRowView] per
+ * quality band, with the tap dispatch (PLAY plays, DOWNLOAD saves,
+ * BROWSE picks). Extracted from [DetailQualitySheet] so the row taps
+ * are testable without the [PlayerSheet] dialog window: Robolectric
+ * clicks land in the activity window, and a tap inside a
+ * ModalBottomSheet never reaches its row (the node is found and
+ * displayed, the click silently does nothing). The sheet itself is
+ * still only ever shown through [DetailQualitySheet].
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun DetailQualitySheetContent(
+    sheet: QualitySheetState,
+    onPlayOption: (QualityOption) -> Unit,
+    onDownloadOption: (QualityOption) -> Unit,
+    onSeriesRow: (SeriesDownloadKind) -> Unit,
+    onLockedRow: () -> Unit,
+    /** Audit Detail #1: BROWSE mode only — a row tap picks the band. */
+    onSelectOption: (QualityOption) -> Unit = {},
+    /** Audit Detail #1: BROWSE mode only — the Auto row picks Auto. */
+    onSelectAuto: () -> Unit = {},
+    /** Spacious progress lane: the ledger rows for this title, keyed by handle. */
+    downloadProgressByHandle: Map<String, DetailDownloadProgress> = emptyMap(),
+    seasonEpisodes: List<EpisodeGroup> = emptyList(),
+    seasonMissingNote: String? = null,
+    episodeDownloadable: (Int, Int) -> Boolean = { _, _ -> true },
+    onSelectEpisodes: (List<BatchEpisodeTarget>) -> Unit = {},
+) {
+    // 3856: cap at 88% of the screen and scroll inside it — every band
+    // (Auto + 1080/720/480 + …) is visible or one scroll away, never
+    // clipped below a fold the sheet drag fights. Compact rows mean the
+    // usual 4 rows fit without scrolling at all.
+    val maxSheetHeight = (LocalConfiguration.current.screenHeightDp * 0.88f).dp
+    val sheetScrollState = rememberScrollState()
+    // 3872: opens at the top even if rows land after first composition.
+    LaunchedEffect(sheet.mode, sheet.season, sheet.episode) {
+        sheetScrollState.scrollTo(0)
+    }
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(max = maxSheetHeight)
+            .verticalScroll(sheetScrollState)
+            .navigationBarsPadding()
+            .padding(horizontal = 16.dp)
+            .padding(bottom = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Text(
+            text = when {
+                sheet.batchBands != null -> stringResource(R.string.detail_sheet_choose_save)
+                sheet.nextEpisodeRow != null || sheet.wholeSeasonRow != null -> stringResource(R.string.detail_sheet_choose_what_save)
+                sheet.mode == QualitySheetMode.PLAY -> stringResource(R.string.detail_sheet_choose_play)
+                sheet.mode == QualitySheetMode.BROWSE -> stringResource(R.string.detail_sheet_choose_quality)
+                else -> stringResource(R.string.detail_sheet_choose_save)
+            },
+            style = MaterialTheme.typography.titleLarge,
+            fontWeight = FontWeight.SemiBold,
+        )
+        // Season scope is the only question: This / Select / Whole.
+        // Then download starts in-app at remembered quality.
+        var seriesStep by remember { mutableStateOf("choice") }
+        var selectedEpisodes by remember { mutableStateOf<Set<Int>>(emptySet()) }
+        val seasonNumber = sheet.wholeSeasonNumber ?: sheet.season ?: 0
+        val downloadableEpisodes = seasonEpisodes.filter {
+            episodeDownloadable(seasonNumber, it.numberWithinSeason)
+        }
+        val skippedCount = seasonEpisodes.size - downloadableEpisodes.size
+        if (sheet.nextEpisodeRow != null || sheet.wholeSeasonRow != null) {
+            when (seriesStep) {
+                "select" -> {
+                    Text(
+                        "Select episodes · Season $seasonNumber",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    seasonMissingNote?.let { note ->
+                        Text(
+                            note,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    if (skippedCount > 0) {
+                        Text(
+                            "$skippedCount episode${if (skippedCount == 1) "" else "s"} with no copy will be skipped.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        TextButton(
+                            onClick = {
+                                selectedEpisodes = downloadableEpisodes
+                                    .map { it.numberWithinSeason }.toSet()
+                            },
+                            modifier = Modifier.heightIn(min = 48.dp),
+                        ) { Text("Select all") }
+                        TextButton(
+                            onClick = { selectedEpisodes = emptySet() },
+                            modifier = Modifier.heightIn(min = 48.dp),
+                        ) {
+                            Text("Clear")
+                        }
+                    }
+                    for (episode in seasonEpisodes.sortedBy { it.numberWithinSeason }) {
+                        val downloadable = episodeDownloadable(
+                            seasonNumber, episode.numberWithinSeason,
+                        )
+                        val checked = episode.numberWithinSeason in selectedEpisodes
+                        Surface(
+                            onClick = {
+                                if (downloadable) {
+                                    selectedEpisodes = if (checked) {
+                                        selectedEpisodes - episode.numberWithinSeason
+                                    } else {
+                                        selectedEpisodes + episode.numberWithinSeason
+                                    }
+                                }
+                            },
+                            enabled = downloadable,
+                            shape = RoundedCornerShape(12.dp),
+                            color = MaterialTheme.colorScheme.surfaceVariant,
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 48.dp)
+                                    .padding(horizontal = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Checkbox(
+                                    checked = checked,
+                                    onCheckedChange = null,
+                                    enabled = downloadable,
+                                )
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        "Episode ${episode.numberWithinSeason}" +
+                                            (episode.title?.takeIf { it.isNotBlank() }
+                                                ?.let { " · $it" } ?: ""),
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    if (!downloadable) {
+                                        Text(
+                                            "No copy — skipped",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    Button(
+                        onClick = {
+                            onSelectEpisodes(
+                                selectedEpisodes.sorted().map {
+                                    BatchEpisodeTarget(seasonNumber, it)
+                                },
+                            )
+                        },
+                        enabled = selectedEpisodes.isNotEmpty(),
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                    ) {
+                        Text(
+                            if (selectedEpisodes.isEmpty()) {
+                                "Select episodes to continue"
+                            } else {
+                                "Download ${selectedEpisodes.size} episode" +
+                                    if (selectedEpisodes.size == 1) "" else "s"
+                            },
+                        )
+                    }
+                    TextButton(
+                        onClick = { seriesStep = "choice" },
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                    ) { Text("Back") }
+                }
+                else -> {
+                    sheet.nextEpisodeRow?.let { row ->
+                        DetailQualitySeriesRow(
+                            row = row.copy(label = "This episode"),
+                            onClick = { onSeriesRow(row.kind) },
+                        )
+                    }
+                    if (seasonEpisodes.isNotEmpty()) {
+                        DetailQualitySeriesRow(
+                            row = SeriesDownloadRow(
+                                kind = SeriesDownloadKind.WHOLE_SEASON,
+                                label = "Select episodes",
+                                detail = "${downloadableEpisodes.size} of " +
+                                    "${seasonEpisodes.size} episodes have a copy" +
+                                    if (skippedCount > 0) " · $skippedCount skipped" else "",
+                            ),
+                            onClick = { seriesStep = "select" },
+                        )
+                    }
+                    sheet.wholeSeasonRow?.let { row ->
+                        DetailQualitySeriesRow(
+                            row = row,
+                            onClick = { onSeriesRow(row.kind) },
+                        )
+                    }
+                }
+            }
+        }
+        if (sheet.nextEpisodeRow == null && sheet.wholeSeasonRow == null) {
+            for (row in sheet.rows) {
+                DetailQualityRowView(
+                    row = row,
+                    // Spacious progress lane: a DOWNLOAD row shows its
+                    // own rung's progress from the same ledger the
+                    // inline row reads — same state, never a second
+                    // source. Other modes keep their rows bare.
+                    downloadProgress = if (sheet.mode == QualitySheetMode.DOWNLOAD) {
+                        row.option?.streamId?.let { downloadProgressByHandle[it] }
+                    } else {
+                        null
+                    },
+                    onClick = {
+                        val option = row.option
+                        if (option == null) {
+                            // The Auto row has no option: in browse
+                            // mode it is a real pick (back to Auto);
+                            // in PLAY mode it is already the choice
+                            // and stays a dead tap — APP-01 owns
+                            // that path (see the fix note).
+                            if (sheet.mode == QualitySheetMode.BROWSE) onSelectAuto()
+                            return@DetailQualityRowView
+                        }
+                        when (sheet.mode) {
+                            QualitySheetMode.PLAY -> onPlayOption(option)
+                            QualitySheetMode.DOWNLOAD -> onDownloadOption(option)
+                            QualitySheetMode.BROWSE -> onSelectOption(option)
+                        }
+                    },
+                    onLocked = onLockedRow,
+                )
+            }
+        }
+    }
+}
+
+/** One quality row of the detail sheet: plain words, real numbers only. */
+@Composable
+private fun DetailQualityRowView(
+    row: QualitySheetRow,
+    onClick: () -> Unit,
+    onLocked: () -> Unit,
+    /**
+     * Spacious progress lane (7 Dec 2026): this rung's own download,
+     * when one is moving or stopped — the same ledger row the inline
+     * progress row paints. Null when the rung has no download (the
+     * usual state) or when the sheet is not in DOWNLOAD mode.
+     */
+    downloadProgress: DetailDownloadProgress? = null,
+) {
+    // MM UI/UX top-10 #5: the server chip's active state, on the row that
+    // IS the choice. The reference chip is 13px/700 with an 8px radius, a
+    // red-tinted bg + #ff2a44 border + glow when active, and a green
+    // #00e676 live dot. This app's accent is jade, never red (brand rule),
+    // so the active row wears a jade border + jade glow over the
+    // recommended container, and the live dot is the same green. The
+    // Recommended marker is the current selection (BROWSE: the picked
+    // band; PLAY: Auto; DOWNLOAD: the recommended band) — the dot marks
+    // the copy that will actually play, and a tap on any other row moves
+    // it. The radius drops 16dp → 8dp to match the chip.
+    // UI-2027 lane 2: the row presses — scale 0.98 on press (the shared
+    // pressScale with the row's own source, so the scale tracks the real
+    // press), so a tap answers at once instead of reading dead.
+    val rowPressSource = remember { MutableInteractionSource() }
+    Surface(
+        onClick = { if (row.isLocked) onLocked() else onClick() },
+        enabled = !row.isDead,
+        modifier = Modifier.pressScale(rowPressSource, pressedScale = 0.98f),
+        interactionSource = rowPressSource,
+        shape = RoundedCornerShape(8.dp),
+        color = if (row.isRecommended) MaterialTheme.colorScheme.primaryContainer
+        else MaterialTheme.colorScheme.surfaceVariant,
+        border = if (row.isRecommended) {
+            BorderStroke(1.dp, MaterialTheme.colorScheme.primary)
+        } else {
+            null
+        },
+        shadowElevation = if (row.isRecommended) 8.dp else 0.dp,
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 48.dp)
+                .padding(horizontal = 14.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            // The live dot: 8dp of green on the active row only, paint-only
+            // (the row's spoken name already says "Recommended").
+            if (row.isRecommended) {
+                Box(
+                    modifier = Modifier
+                        .size(8.dp)
+                        .background(RaddSuccess, CircleShape)
+                        .clearAndSetSemantics { },
+                )
+                Spacer(Modifier.width(12.dp))
+            }
+            Column(modifier = Modifier.weight(1f)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = row.title,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    if (row.isLocked) {
+                        Spacer(Modifier.width(8.dp))
+                        Icon(
+                            painterResource(R.drawable.ic_action_lock),
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+                // Spacious pass (Dec 2026): the four bodySmall lines
+                // (size/data, Best for, copies, download note) — plus
+                // the dead-row line when it applies — join into ONE
+                // " · " line, max 2 lines. Same words, one row.
+                // 3856: host + honest size on every row (unknown named,
+                // never faked); dead rows keep their no-link line.
+                val details = if (row.isDead) {
+                    stringResource(R.string.detail_sheet_no_working_link)
+                } else {
+                    row.detailLine
+                }
+                details?.let {
+                    Text(
+                        text = it,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        // 3872: host · size wraps to a second line —
+                        // one ellipsised line clipped the size away.
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                // Spacious progress lane: the rung's own progress, under
+                // the details line — a slim jade bar (flat, not wavy:
+                // the wave lives on the inline row only) plus the state
+                // in plain words. Paused dims the bar; a failed rung
+                // names its cause instead of a bar; a landed rung shows
+                // its check. Same ledger row as the inline row, so the
+                // sheet and the page can never disagree.
+                downloadProgress?.let { rung ->
+                    Spacer(Modifier.height(4.dp))
+                    when (rung.state) {
+                        DeviceDownloadState.READY -> {
+                            Text(
+                                text = "✓",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                        }
+                        DeviceDownloadState.FAILED, DeviceDownloadState.PARTIAL -> {
+                            Text(
+                                text = rung.failureReason ?: detailDownloadStateLabel(rung),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        else -> {
+                            LinearProgressIndicator(
+                                drawStopIndicator = {},
+                                progress = { rung.progress ?: Float.NaN },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(4.dp)
+                                    .alpha(if (rung.state == DeviceDownloadState.PAUSED) 0.45f else 1f),
+                                color = MaterialTheme.colorScheme.primary,
+                                trackColor = MaterialTheme.colorScheme.surfaceVariant,
+                                strokeCap = StrokeCap.Round,
+                            )
+                            Spacer(Modifier.height(4.dp))
+                            Text(
+                                text = "${rung.percent?.let { "$it% · " }.orEmpty()}${detailDownloadStateLabel(rung)}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = if (rung.state == DeviceDownloadState.PAUSED) {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                } else {
+                                    MaterialTheme.colorScheme.primary
+                                },
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** One of the two top rows of a series Download sheet. */
+@Composable
+private fun DetailQualitySeriesRow(
+    row: SeriesDownloadRow,
+    onClick: () -> Unit,
+) {
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surfaceVariant,
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 48.dp)
+                .padding(horizontal = 14.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = row.label,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Text(
+                    text = row.detail,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Icon(
+                painterResource(R.drawable.ic_action_download),
+                contentDescription = null,
+                modifier = Modifier.size(20.dp),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+
+/** 3902: one batch quality row — Auto/1080/720/480 (+2160 offered). */
+internal data class BatchQualityOption(
+    val label: String,
+    val band: String,
+    val sizeBytes: Long?,
+    val isRecommended: Boolean,
+)
+
+/**
+ * 3902 batch quality rows: Auto first (the recommended band, named),
+ * then 1080/720/480 caps that at least one offered band can fill
+ * without exceeding the pick, plus 2160 when offered. Size = the
+ * proven per-episode sum at the highest offered band at/below the
+ * pick; null = size unknown, never invented. Hosts never shown. Pure.
+ */
+internal fun batchQualityOptions(
+    bands: List<String>,
+    sizes: Map<String, Long?>,
+    recommendedBand: String?,
+): List<BatchQualityOption> {
+    fun height(band: String): Int? {
+        val key = band.trim().lowercase()
+        if (key == "4k" || key == "uhd") return 2160
+        return key.removeSuffix("p").toIntOrNull()?.takeIf { it in 100..4320 }
+    }
+    if (bands.isEmpty()) return emptyList()
+    val recommended = recommendedBand?.takeIf { rec ->
+        bands.any { it.equals(rec, ignoreCase = true) }
+    } ?: bands.first()
+    val options = ArrayList<BatchQualityOption>()
+    options += BatchQualityOption(
+        label = "Auto · ${com.raddstream.app.viewmodel.shortBandLabel(recommended)}",
+        band = recommended,
+        sizeBytes = sizes[recommended]
+            ?: sizes.entries.firstOrNull { it.key.equals(recommended, true) }?.value,
+        isRecommended = true,
+    )
+    for (pick in listOf(2160, 1080, 720, 480)) {
+        if (pick == 2160 && bands.none { (height(it) ?: 0) > 1080 }) continue
+        val fillable = bands.filter { (height(it) ?: Int.MAX_VALUE) <= pick }
+        if (fillable.isEmpty()) continue
+        val sizeBand = fillable.maxByOrNull { height(it) ?: 0 }!!
+        options += BatchQualityOption(
+            label = "${pick}p",
+            band = "${pick}p",
+            sizeBytes = sizes[sizeBand]
+                ?: sizes.entries.firstOrNull { it.key.equals(sizeBand, true) }?.value,
+            isRecommended = false,
+        )
+    }
+    return options
+}
+
+/** 3902: batch confirm line — exact count, quality, total or unknown. Pure. */
+internal fun batchConfirmLine(count: Int, qualityLabel: String, sizeBytes: Long?): String {
+    val episodes = "$count episode${if (count == 1) "" else "s"}"
+    val total = sizeBytes?.takeIf { it > 0 }?.let { "≈ ${formatMiB(it)} total" }
+        ?: "size unknown"
+    return "$episodes · $qualityLabel · $total"
+}
+
+/** 3902: whole-season summary with skipped count named. Pure. */
+internal fun seasonDownloadSummary(
+    downloadable: Int,
+    skipped: Int,
+    detail: String?,
+): String {
+    val counts = "$downloadable episode${if (downloadable == 1) "" else "s"} with a copy" +
+        if (skipped > 0) " · $skipped with no copy will be skipped" else ""
+    return listOfNotNull(counts, detail?.takeIf { it.isNotBlank() }).joinToString(" · ")
+}
+
+/** One band row of a batch sheet: the band every ticked episode shares. */
+@Composable
+private fun DetailQualityBatchRow(
+    band: String,
+    isRecommended: Boolean,
+    detail: String? = null,
+    onClick: () -> Unit,
+    label: String? = null,
+) {
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(16.dp),
+        color = if (isRecommended) MaterialTheme.colorScheme.primaryContainer
+        else MaterialTheme.colorScheme.surfaceVariant,
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 48.dp)
+                .padding(horizontal = 14.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = label ?: com.raddstream.app.viewmodel.shortBandLabel(band),
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    if (isRecommended) {
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            text = "★",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                    }
+                }
+                detail?.let {
+                    Text(it, style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
+    }
+}
+
+/** Short visible Play label: "Resume S1:E3" (spoken name keeps minutes left). Pure. */
+internal fun detailPlayDisplayLabel(playLabel: String): String =
+    playLabel.substringBefore(" · ").trim().ifBlank { playLabel }
+
+/** Action label for the My List toggle button under Play. */
+internal fun favoriteActionLabel(isFavorite: Boolean): String =
+    if (isFavorite) "Saved" else "My List"
+
+/** Revyl 3424: collapsed synopsis cut at a word boundary, never mid-word. */
+internal fun wordBoundaryEllipsis(text: String, visibleEnd: Int): String {
+    val cut = text.take(visibleEnd.coerceIn(0, text.length))
+    val lastSpace = cut.lastIndexOf(' ')
+    return (if (lastSpace > 0) cut.take(lastSpace) else cut).trimEnd() + "\u2026"
+}
+
+@Composable
+private fun ExpandableSynopsis(text: String) {
+    var expanded by remember { mutableStateOf(false) }
+    var hasOverflow by remember { mutableStateOf(false) }
+    var collapsedText by remember(text) { mutableStateOf<String?>(null) }
+    Column {
+        RaddTextSelection {
+        SelectionContainer {
+        Text(
+            text = if (expanded) text else (collapsedText ?: text),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = if (expanded) Int.MAX_VALUE else 3,
+            overflow = if (collapsedText != null && !expanded) TextOverflow.Clip else TextOverflow.Ellipsis,
+            // D-31: the "Read more" affordance appears exactly when the text
+            // is actually cut — a length gate hid it on short-but-tall text
+            // and showed it on long-but-fitting text. The layout result is
+            // the truth; a short synopsis that fits shows no button at all.
+            onTextLayout = { result ->
+                hasOverflow = result.hasVisualOverflow || collapsedText != null
+                if (!expanded && collapsedText == null && result.hasVisualOverflow && result.lineCount >= 3) {
+                    val end = result.getLineEnd(2, visibleEnd = true)
+                    val cut = wordBoundaryEllipsis(text, end)
+                    if (cut != collapsedText) collapsedText = cut
+                }
+            },
+        )
+        }
+        }
+        if (expanded || hasOverflow) {
+            TextButton(
+                onClick = { expanded = !expanded },
+                // Detail review (Nov 2026, P1): the 48dp touch-target floor.
+                modifier = Modifier.heightIn(min = 48.dp),
+                contentPadding = PaddingValues(0.dp),
+            ) {
+                Text(if (expanded) "Show less" else "Read more")
+            }
+        }
+    }
+}
+
+/**
+ * Detail redesign (Nov 2026): one season, one row — "Season 1 — 12
+ * episodes ›". The episodes live on the season's own sub-page, so this
+ * row only says how many there are (the B2 guide total when the server
+ * named one, "Full season" for a whole-season file) and where the tap
+ * goes. A whole row, 48dp tall, so the target is a thumb, not a word.
+ */
+// P1-8 (Nov 2026): SeasonRow is gone with the sub-page link — the
+// dropdown below is the one season control now. Its 48dp surface
+// row (title + count + chevron) lives on in [SeasonDropdown].
+
+/**
+ * DT-4 (round 2, partial — no BOM): Detail's entrance motion, the Home
+ * rail pattern: one staggered entrance per section (index × 60ms),
+ * fade + short rise on the RaddMotion springs; reduced-motion users get
+ * a plain fade. Paparazzi renders with a frozen clock, so in inspection
+ * mode the entrance is already over and the golden shows what the phone
+ * shows after it settles. The reload-failure banner is NOT wrapped — a
+ * failure notice must be visible the moment it arrives, never after a
+ * delay.
+ * P2-12 (audit B-43): the visibility now reads the parent's entered set
+ * ([enteredIds], the My List pattern, owned by [DetailContent] above the
+ * LazyColumn) instead of the wrapper's own local state — which died with
+ * the recycled slot, so a section that scrolled out and back replayed
+ * its entrance. Once a section's index is in the set, the section
+ * renders settled.
+ */
+@Composable
+private fun DetailEntrance(
+    index: Int,
+    enteredIds: Set<Int>,
+    onEntered: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit,
+) {
+    val inInspectionMode = LocalInspectionMode.current
+    val reduceMotion = rememberReduceMotion()
+    val isEntered = index in enteredIds
+    LaunchedEffect(index) {
+        if (inInspectionMode) return@LaunchedEffect
+        if (index in enteredIds) return@LaunchedEffect
+        delay(index * 60L)
+        onEntered(index)
+    }
+    // Round-6 motion: the stagger rides the M3 Expressive tokens.
+    // MaterialTheme.motionScheme does NOT expose defaultEffects() /
+    // defaultSpatial() as callables in material3 1.5.0 (CI
+    // 45641979193), so the specs come from RaddMotion, which carries
+    // the same token values (0.8/380 spatial, 1.0/1600 effects) for
+    // call sites outside a MaterialTheme scope — same springs, same
+    // pixels, no double source (Theme.kt, S7).
+    AnimatedVisibility(
+        visible = isEntered || inInspectionMode,
+        enter = fadeIn(
+            animationSpec = if (reduceMotion) snap() else RaddMotion.defaultEffects(),
+        ) + if (reduceMotion) {
+            EnterTransition.None
+        } else {
+            slideInVertically(
+                initialOffsetY = { it / 4 },
+                animationSpec = RaddMotion.defaultSpatial(),
+            )
+        },
+        modifier = modifier,
+    ) {
+        content()
+    }
+}
+
+/**
+ * P1-8 (Nov 2026): the one season control — a dropdown, Netflix
+ * shape. One row names the season on screen ("Season 1 · 2
+ * episodes"); tapping it opens the menu with every season, the
+ * current one ticked. A single-season title shows the row with no
+ * menu — there is nothing to switch between, so no chevron and no
+ * tap target. The selection itself lives in the ViewModel
+ * ([DetailContent]'s episodeRowSeason); this composable only paints
+ * it. The old season chips + swipeable episode row are gone with
+ * the two-paths problem they were.
+ */
+@Composable
+internal fun SeasonDropdown(
+    seasons: List<SeasonGroup>,
+    selectedSeason: Int,
+    onSelectSeason: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    var expanded by remember { mutableStateOf(false) }
+    val selected = seasons.firstOrNull { it.number == selectedSeason } ?: return
+    Box(modifier = modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 48.dp)
+                .clip(RoundedCornerShape(12.dp))
+                .background(MaterialTheme.colorScheme.surface)
+                .then(
+                    if (seasons.size > 1) {
+                        Modifier.clickable(onClick = { expanded = true }, role = Role.Button)
+                    } else {
+                        Modifier
+                    },
+                )
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(
+                // Spacious pass (Dec 2026): the count rides inline
+                // after the name in ONE Text — "Season 1 · 2 episodes"
+                // — instead of a second Text that could wrap or drift
+                // apart from the name at large font scales.
+                text = "Season ${selected.number} · ${selected.episodeCountLabel}",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.weight(1f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (seasons.size > 1) {
+                Icon(
+                    painterResource(R.drawable.ic_action_keyboard_arrow_down),
+                    contentDescription = null,
+                    modifier = Modifier.size(20.dp),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+        if (seasons.size > 1) {
+            DropdownMenu(
+                expanded = expanded,
+                onDismissRequest = { expanded = false },
+            ) {
+                // 3694: menu reads Season 1, 2, 3… — layout order is
+                // newest-first, which listed S2 before S1.
+                seasons.sortedBy { it.number }.forEach { season ->
+                    DropdownMenuItem(
+                        text = { Text("Season ${season.number} · ${season.episodeCountLabel}") },
+                        onClick = {
+                            expanded = false
+                            onSelectSeason(season.number)
+                        },
+                        trailingIcon = if (season.number == selectedSeason) {
+                            {
+                                Icon(
+                                    painterResource(R.drawable.ic_action_check),
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                )
+                            }
+                        } else {
+                            null
+                        },
+                    )
+                }
+            }
+        }
+    }
+}
+
+/**
+ * P1-8 (Nov 2026): one episode as a row in the inline list — the
+ * still (or the episode-number fallback), "Episode N" + title, the
+ * watched tick and the jade "Next" mark, and a 48dp download button.
+ * The whole row plays the episode; only the download icon downloads
+ * it. The spoken name is the SeasonScreen wording ("Episode 3, next
+ * to watch"), so a TalkBack user hears the same sentence on both
+ * pages. The still is 80dp wide (spacious pass, Dec 2026, down from
+ * 96dp): big enough to read, small enough that the list stays a list.
+ */
+/**
+ * Frame-audit T6 (29 Nov 2026): one stable plain-words sub-line per
+ * episode — "720p · Hindi audio · English subtitles". The row used to
+ * print the episode's raw release title ("1080p WEB-DL · H264 · Hindi
+ * + …", or a bare filename fragment like "Episode 1 [Hindi Sub]"), and
+ * the winning title changed between visits because the prints arrive in
+ * no stable order. The sub-line now derives only from the prints'
+ * structured fields — the best resolution, the known audio languages,
+ * the known subtitle languages — so the same episode reads the same on
+ * every visit, and a filename or codec string never renders. Null when
+ * the prints carry none of the three (the row then shows the title
+ * alone, never the raw title).
+ */
+internal fun episodeSubLine(episode: EpisodeGroup): String? {
+    val parts = mutableListOf<String>()
+    episode.prints.firstOrNull { it.resolution != Resolution.UNKNOWN }
+        ?.resolution?.wire?.takeIf { it.isNotBlank() }?.let { parts.add(it) }
+    val audio = episode.prints.flatMap { it.languages }.map { it.trim() }
+        .filter { isKnownLanguage(it) }.distinct()
+    if (audio.isNotEmpty()) parts.add(audio.joinToString(", ") + " audio")
+    val trackSubs = episode.prints.filter { it.subtitlesAvailable && !it.subtitlesHardcoded }
+        .flatMap { it.subtitleLangs }.map { it.trim() }
+        .filter { isKnownLanguage(it) }.distinct()
+    val burnedSubs = episode.prints.filter { it.subtitlesAvailable && it.subtitlesHardcoded }
+        .flatMap { it.subtitleLangs }.map { it.trim() }
+        .filter { isKnownLanguage(it) }.distinct()
+        .filter { it !in trackSubs }
+    if (trackSubs.isNotEmpty()) parts.add(trackSubs.joinToString(", ") + " subtitles")
+    if (burnedSubs.isNotEmpty()) {
+        parts.add(burnedSubs.joinToString(", ") + " subtitles (burned-in)")
+    }
+    return parts.joinToString(" · ").ifBlank { null }
+}
+
+@Composable
+internal fun EpisodeListRow(
+    episode: EpisodeGroup,
+    isWatched: Boolean,
+    isNext: Boolean,
+    onPlay: () -> Unit,
+    onDownload: () -> Unit,
+    modifier: Modifier = Modifier,
+    // Audit Q9 (Dec 2026): the work's poster art, for the episode thumb when
+    // the episode carries no still — the poster reads as the episode, where
+    // the solid glyph tile read as a missing image. Null when the work has
+    // no poster; the row then keeps the glyph tile.
+    posterUrl: String? = null,
+    /** Test-only seams, like [CatalogImage]'s own: a test hands its loader here. */
+    imageLoader: ImageLoader? = null,
+    /** Test-only seam, like [CatalogImage]'s own: force past the metered-data gate. */
+    forceLoad: Boolean = false,
+    /**
+     * Season quality switch (Dec 2026): the band this episode will
+     * play ("720p", or "Auto · 720p" when Auto chose it), or the
+     * plain text "No copy" when it has no playable copy. Null (the
+     * default) means the caller provides no quality info at all, and
+     * the row shows nothing here — so tests and previews that pass
+     * nothing keep their existing screenshots.
+     */
+    qualityLabel: String? = null,
+    /**
+     * Season quality switch (Dec 2026): tap the chip to open this
+     * episode's quality sheet. Null when there is no copy to choose
+     * from — the chip is then plain text, not a button.
+     */
+    onQualityClick: (() -> Unit)? = null,
+    /**
+     * Season quality switch (Dec 2026): false when the episode has
+     * no copy that can be saved — the download icon is veiled
+     * instead of opening a sheet with nothing in it.
+     */
+    downloadEnabled: Boolean = true,
+) {
+    // P1-8: EpisodeGroup carries no playable flag of its own — the
+    // same derivation SeasonScreen's seasonTiles uses: any print that
+    // plays here or opens a provider page.
+    val playable = episode.prints.any { it.playableHere || it.opensProviderPage }
+    val description = when {
+        !playable -> "Episode ${episode.numberWithinSeason}, no playable copy"
+        isNext -> "Episode ${episode.numberWithinSeason}, next to watch"
+        isWatched -> "Episode ${episode.numberWithinSeason}, watched"
+        else -> "Episode ${episode.numberWithinSeason}"
+    }
+    val episodeSource = remember { MutableInteractionSource() }
+    // Audit Q19 (Dec 2026): set when the still's CatalogImage reports a
+    // definitive failure — the row then falls through to the poster
+    // instead of sitting on the still's error slot. Keyed on the still
+    // URL, so a new episode starts unfailed.
+    var stillFailed by remember(episode.stillUrl) { mutableStateOf(false) }
+    PressHaptics(episodeSource)
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(MaterialTheme.colorScheme.surface)
+            .alpha(if (playable) 1f else 0.55f)
+            .clickable(enabled = playable, onClick = onPlay, role = Role.Button, interactionSource = episodeSource)
+            .pressScale(episodeSource)
+            .semantics { contentDescription = description }
+            .padding(start = 8.dp, top = 6.dp, bottom = 6.dp, end = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Box(
+            modifier = Modifier
+                .width(80.dp)
+                .aspectRatio(CardGeometry.WIDE_ART_ASPECT),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (!episode.stillUrl.isNullOrBlank() && !stillFailed) {
+                CatalogImage(
+                    url = episode.stillUrl,
+                    contentDescription = null,
+                    modifier = Modifier.fillMaxSize(),
+                    // Speed audit S-7 (Dec 2026): an 80 dp 16:9 still.
+                    surface = ImageSurface.Still,
+                    fallbackLabel = "E${episode.numberWithinSeason}",
+                    // Screenshot pass 3 (30 Nov 2026): episode stills
+                    // are focal art like the hero — an 8 s loading
+                    // deadline, not 30 s, so a stalled still falls back
+                    // to the "E1" tile while the viewer is still looking.
+                    loadingDeadlineMs = 8_000L,
+                    // Audit Q19 (Dec 2026): a non-blank still that fails
+                    // to load used to strand the row on the error slot
+                    // while the live poster was never tried — the chain
+                    // branched on blankness, not on load outcome. When
+                    // the still has definitively failed, fall through to
+                    // the poster below instead.
+                    onLoadFailed = { stillFailed = true },
+                    imageLoader = imageLoader,
+                    forceLoad = forceLoad,
+                )
+            } else if (!posterUrl.isNullOrBlank()) {
+                // Audit Q9 (Dec 2026): no still — the work's poster art is
+                // the episode thumb instead of the solid glyph tile. Same
+                // 8 s deadline and the same "E1" fallback, so a dead poster
+                // still lands on the tile.
+                CatalogImage(
+                    url = posterUrl,
+                    contentDescription = null,
+                    modifier = Modifier.fillMaxSize(),
+                    // Speed audit S-7 (Dec 2026): the poster in the 80 dp
+                    // 16:9 still slot, same size as the still it replaces.
+                    surface = ImageSurface.Still,
+                    fallbackLabel = "E${episode.numberWithinSeason}",
+                    loadingDeadlineMs = 8_000L,
+                    slotAspect = CardGeometry.WIDE_ART_ASPECT,
+                    fitWideArt = false, // no blurred second copy
+                    imageLoader = imageLoader,
+                    forceLoad = forceLoad,
+                )
+            } else {
+                ImageFallbackCard(
+                    modifier = Modifier.fillMaxSize(),
+                    label = "E${episode.numberWithinSeason}",
+                )
+            }
+            if (isWatched) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(6.dp)
+                        .size(24.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.primary),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        painterResource(R.drawable.ic_action_check_filled),
+                        contentDescription = null,
+                        modifier = Modifier.size(14.dp),
+                        tint = MaterialTheme.colorScheme.onPrimary,
+                    )
+                }
+            }
+            if (isNext) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomStart)
+                        .padding(6.dp)
+                        .clip(RoundedCornerShape(4.dp))
+                        .background(MaterialTheme.colorScheme.primary),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = "Next",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onPrimary,
+                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                    )
+                }
+            }
+        }
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = "Episode ${episode.numberWithinSeason}",
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            // Frame-audit T6: the second line is the stable
+            // plain-words sub-line ([episodeSubLine]), never the raw
+            // release title — the title field carries filenames and
+            // codec jargon ("1080p WEB-DL · H264"), and it changed
+            // between visits.
+            episodeSubLine(episode)?.let { subLine ->
+                Text(
+                    text = subLine,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+        // Season quality switch (Dec 2026): the band this episode
+        // will play, as a small chip — tap it to pick a different
+        // one for this episode. "No copy" (passed as the label) is
+        // plain text, not a button. Null means the caller provides
+        // no quality info, and the row shows nothing here.
+        if (qualityLabel != null) {
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(MaterialTheme.colorScheme.surfaceVariant)
+                    .then(
+                        if (onQualityClick != null && playable) {
+                            Modifier.clickable(
+                                onClick = onQualityClick,
+                                role = Role.Button,
+                            )
+                        } else {
+                            Modifier
+                        },
+                    )
+                    .padding(horizontal = 8.dp, vertical = 4.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = qualityLabel,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                )
+            }
+        }
+        IconButton(
+            onClick = onDownload,
+            enabled = downloadEnabled && playable,
+            modifier = Modifier.size(48.dp),
+        ) {
+            Icon(
+                painterResource(R.drawable.ic_action_download),
+                contentDescription = "Download episode ${episode.numberWithinSeason}",
+                modifier = Modifier.size(22.dp),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+/**
+ * P1-8 (Nov 2026): the Details block — what the hero used to carry
+ * as decoration, as information. Genres ride as wrapping chips (no
+ * scroll, no fade: they are facts here, not a filter). Languages is
+ * the old "Audio & Subtitles" line, renamed to match the screen it
+ * opens, with its value beside it. Match % carries its own
+ * disclosure: the % is an on-device estimate, and the row says how
+ * it is computed instead of leaving the number unexplained. The
+ * "Details" header itself lives with the caller, outside the
+ * entrance — see the details item above.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+/**
+ * Launch fix (13 Dec 2026): genre chips for the Details block. "Anime" /
+ * "Animation" never ride as a genre chip: on a real anime the meta line
+ * already says Anime (the chip only duplicates it), and on a live-action
+ * title a scraped Anime genre is simply wrong — it painted an irrelevant
+ * Anime tag on titles that are not anime at all. Pure, so a test pins it.
+ */
+internal fun detailGenreChips(genres: List<String>): List<String> {
+    // Scraped tags (hollywood-eng, unofficial-dubbed, bengali…) are not genres.
+    val junk = setOf("anime","animation","hollywood","bollywood","hollywood-eng","other-language","unofficial-dubbed","bengali","hindi","english","dual-audio","dubbed","subbed")
+    val cleaned = genres.map { it.trim() }
+        .filter { it.isNotEmpty() && it.lowercase() !in junk && ('-' !in it || it.lowercase() in setOf("sci-fi","film-noir","k-drama")) }
+        .distinctBy { it.lowercase() }
+        // 3714: one casing for every chip — the server mixes
+        // "Action" with "fantasy"/"Sci-fi" on the same title
+        // (Endgame), and the row read as two different systems.
+        .map { genre ->
+            when (genre.lowercase()) {
+                "sci-fi" -> "Sci-Fi"
+                "film-noir" -> "Film-Noir"
+                "k-drama" -> "K-Drama"
+                else -> genre.split(" ").joinToString(" ") { word ->
+                    word.lowercase().replaceFirstChar { it.uppercase() }
+                }
+            }
+        }
+        .take(6)
+    return cleaned.ifEmpty {
+        if (genres.any { it.trim().equals("Animation", true) }) listOf("Animation") else emptyList()
+    }
+}
+
+@Composable
+private fun DetailsSection(
+    genres: List<String>,
+    audioLine: String?,
+    matchPercent: Int?,
+    onOpenLanguages: () -> Unit,
+    modifier: Modifier = Modifier,
+    onGenreClick: (String) -> Unit = {},
+) {
+    var showMatchInfo by remember { mutableStateOf(false) }
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        // Audit Q4 (2 Dec 2026): genres only — the capability chips
+        // ("Available to watch", "Downloadable", "1080p", ...) left this
+        // block; capabilities live in the Play/Download area now.
+        val genreChips = detailGenreChips(genres)
+        if (genreChips.isNotEmpty()) {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                genreChips.forEach { genre ->
+                    // 3902: a genre chip is a doorway, not a dead label.
+                    CapabilityChip(
+                        genre,
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .clickable(onClick = { onGenreClick(genre) }, role = Role.Button)
+                            .semantics { contentDescription = "More $genre titles" },
+                    )
+                }
+            }
+        }
+        audioLine?.let { line ->
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(MaterialTheme.colorScheme.surface)
+                    .clickable(onClick = onOpenLanguages, role = Role.Button)
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Icon(
+                    painterResource(R.drawable.ic_player_audiotrack),
+                    contentDescription = null,
+                    modifier = Modifier.size(20.dp),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Icon(
+                    painterResource(R.drawable.ic_player_subtitles),
+                    contentDescription = null,
+                    modifier = Modifier.size(20.dp),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Languages",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    Text(
+                        text = line,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Icon(
+                    painterResource(R.drawable.ic_action_chevron_right),
+                    contentDescription = null,
+                    modifier = Modifier.size(20.dp),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+        matchPercent?.let { percent ->
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(MaterialTheme.colorScheme.surface)
+                        .clickable(
+                            onClick = { showMatchInfo = !showMatchInfo },
+                            role = Role.Button,
+                        )
+                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(
+                        text = "Match score",
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Text(
+                        text = "$percent%",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                    Icon(
+                        painterResource(R.drawable.ic_action_keyboard_arrow_down),
+                        contentDescription = null,
+                        modifier = Modifier.size(20.dp),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                AnimatedVisibility(visible = showMatchInfo) {
+                    Text(
+                        text = "Based on titles you've watched, saved or liked.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 4.dp),
+                    )
+                }
+            }
+        }
+    }
+}
+
+// P1-8 (Nov 2026): EpisodeCard is gone with the swipeable row —
+// its still + number + title + tick + "Next" + download live on in
+// [EpisodeListRow], laid out as a row instead of a card.
+
+/**
+ * The spoken name for a print card's best-option line. The painted text is
+ * the tier plus the playability ("Standard · Plays here"), and two prints at
+ * one quality share it — so the spoken line carries the print's own facts
+ * (its codec/size detail line) and its version number, and each card speaks
+ * differently while the painted text stays the short label. Robo run 6.
+ * Pure, so PrintCardSpokenLabelTest pins it.
+ */
+internal fun printSpokenLabel(print: RankedPrint, copyIndex: Int, copyTotal: Int): String =
+    buildString {
+        append(print.bestOptionLabel.orEmpty())
+        if (print.detailLine.isNotBlank()) append(" · ").append(print.detailLine)
+        if (copyTotal > 1) append(", version $copyIndex of $copyTotal")
+    }
+
+/**
+ * One consolidated "Audio & Subtitles" line for the detail page, built
+ * from the prints' own data: the audio languages across every print
+ * (in first-seen order, de-duplicated), and the subtitle languages where
+ * any print carries them. Null when neither exists — a title with no
+ * language data shows no line at all, never an empty "Audio:" label.
+ * Pure, so DetailAudioLineTest pins it.
+ */
+internal fun audioSubtitleLine(
+    prints: List<RankedPrint>,
+    /**
+     * Audit Detail #4 (Nov 2026): the work's own languages, from its
+     * language column. An audio language outside that set is a dubbed
+     * track, and the row says so — otherwise the row contradicts the
+     * header ("English" work, "Audio: Hindi"). Empty means the work's
+     * languages are unknown, so nothing is marked.
+     */
+    originalLanguages: List<String> = emptyList(),
+): String? {
+    // The server's language lists carry the literal words "Unknown" and
+    // "N/A" where a print's language was never recorded — a missing value,
+    // not a language — so drop those the same way the detail meta line
+    // already does, instead of printing "Audio: Unknown".
+    // 3669: only prints the player can actually play may claim audio —
+    // a dead/download-only Bengali print claimed Bengali in Detail while
+    // the player had no such track.
+    val playable = prints.filter { it.playableHere }.ifEmpty { prints }
+    val audio = playable.flatMap { it.languages }.map { it.trim() }
+        .filter { isKnownLanguage(it) }.distinct()
+    // 3505 honesty: burned-in subtitles are not a selectable track —
+    // detail claimed "Subtitles: English" while the player honestly
+    // said "No subtitles yet". Name burned-in as burned-in.
+    val trackSubs = playable.filter { it.subtitlesAvailable && !it.subtitlesHardcoded }
+        .flatMap { it.subtitleLangs }.map { it.trim() }
+        .filter { isKnownLanguage(it) }.distinct()
+    val burnedSubs = playable.filter { it.subtitlesAvailable && it.subtitlesHardcoded }
+        .flatMap { it.subtitleLangs }.map { it.trim() }
+        .filter { isKnownLanguage(it) }.distinct()
+        .filter { it !in trackSubs }
+    val subtitles = trackSubs + burnedSubs
+    // Detail review (Nov 2026, P1): the first real surround layout
+    // across the prints — "5.1" or "7.1" only, never "unknown". Prints
+    // arrive best-first, so this is the best print's layout when it
+    // has one.
+    val layout = playable.firstNotNullOfOrNull { it.channelLayout }
+    if (audio.isEmpty() && subtitles.isEmpty()) return null
+    val originals = originalLanguages.map { it.trim().lowercase() }.toSet()
+    return buildString {
+        if (audio.isNotEmpty()) {
+            append("Audio: ").append(audio.joinToString(", ") { lang ->
+                if (originals.isNotEmpty() && lang.lowercase() !in originals) "$lang (dubbed)" else lang
+            })
+            layout?.let { append(" · ").append(it) }
+        }
+        if (trackSubs.isNotEmpty()) {
+            if (isNotEmpty()) append(" · ")
+            append("Subtitles: ").append(trackSubs.joinToString(", "))
+        }
+        if (burnedSubs.isNotEmpty()) {
+            if (isNotEmpty()) append(" · ")
+            append("Subtitles: ").append(burnedSubs.joinToString(", "))
+                .append(" (burned-in)")
+        }
+    }
+}
+
+/**
+ * Poster candidates Detail may paint, best first, capped — the
+ * PosterCard chain (poster, then backdrops) for the detail header:
+ * usable, non-placeholder/logo, distinct. Pure.
+ */
+internal fun detailPosterCandidates(post: PostDetail): List<String> =
+    (listOfNotNull(post.posterUrl?.trim()?.takeIf { it.isNotEmpty() }) +
+        post.backdropList.map { it.trim() })
+        .filter { isUsableArtUrl(it) && !isHeroPlaceholderArtUrl(it) }
+        .distinct()
+        .take(MAX_POSTER_CANDIDATES)
+
+/**
+ * Backdrops Detail may paint, in order: usable, non-placeholder/logo,
+ * not the poster itself. Context: first-blank-check-only let an
+ * "Unknown"/logo first backdrop strand the hero blank/wrong while a
+ * real backdrop (or the poster header) sat behind it.
+ * 3902 hero art plan below: backdrop first, poster beneath it, title always.
+ */
+internal data class DetailHeroArtPlan(
+    val backdropUrl: String?,
+    val posterUnderlayUrl: String?,
+    val title: String,
+)
+
+internal fun detailHeroArtPlan(
+    post: PostDetail,
+    failedBackdrops: Set<String> = emptySet(),
+): DetailHeroArtPlan {
+    val backdrop = detailBackdropCandidates(post).firstOrNull { it !in failedBackdrops }
+    val poster = detailPosterCandidates(post).firstOrNull { it != backdrop }
+    return DetailHeroArtPlan(backdrop, poster, detailDisplayTitle(post))
+}
+
+internal fun detailBackdropCandidates(post: PostDetail): List<String> =
+    post.backdropList.map { it.trim() }
+        .filter {
+            it.isNotEmpty() && it != post.posterUrl?.trim() &&
+                isUsableArtUrl(it) && !isHeroPlaceholderArtUrl(it)
+        }
+        .distinct()
+
+/** Share text: cleaned title (same as Detail paints); a deep link only
+ *  when a real v1 id exists — v2 rows can carry id 0, and detail/0 is a
+ *  dead link, worse than no link. Blank template falls back to words. */
+internal fun shareText(post: PostDetail, template: String): String {
+    val title = detailDisplayTitle(post)
+    val head = template.ifBlank { "Check out \"$title\" in ${Brand.name}." }
+    return if (post.id > 0) head + "\n" + DeepLinks.shareDetailUri(post.id) else head
+}
+
+// ── Platform helpers (share keeps the app's own copy honest) ────────────────
+private fun shareTitle(
+    context: Context,
+    post: PostDetail,
+    onShared: () -> Unit = {},
+    onSoleHandler: (String) -> Unit = {},
+) {
+    val title = detailDisplayTitle(post)
+    val text = shareText(post, Brand.copy("share_template", "", "title" to title))
+    val intent = Intent(Intent.ACTION_SEND).apply {
+        type = "text/plain"
+        putExtra(Intent.EXTRA_SUBJECT, title)
+        putExtra(Intent.EXTRA_TEXT, text)
+        putExtra(Intent.EXTRA_TITLE, title)
+    }
+    // 3669: one handler (Chrome on the tester) means createChooser
+    // opens it directly — no sheet, wrong app. Offer Copy/Open in-app
+    // instead; a real choice still gets the Android sheet.
+    val handlers = runCatching {
+        context.packageManager.queryIntentActivities(intent, PackageManager.MATCH_DEFAULT_ONLY)
+            .map { it.activityInfo.packageName }
+            .filter { it != context.packageName }
+            .distinct()
+    }.getOrDefault(emptyList())
+    if (handlers.size <= 1) {
+        onSoleHandler(text)
+        return
+    }
+    try {
+        context.startActivity(Intent.createChooser(intent, "Share via"))
+        // The chooser firing is the share, as far as this phone can know.
+        // (Sharing used to report to the server for a coin grant; that
+        // report is gone with coins, 2026-11-17.)
+        onShared()
+    } catch (_: Exception) {
+        Toast.makeText(context, "No share target available", Toast.LENGTH_SHORT).show()
+    }
+}
+
+internal fun openInExternalPlayer(context: Context, url: String) {
+    try {
+        val intent = Intent(Intent.ACTION_VIEW).apply {
+            setDataAndType(Uri.parse(url), "video/*")
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        context.startActivity(Intent.createChooser(intent, "Play stream with…"))
+    } catch (_: Exception) {
+        try {
+            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        } catch (_: Exception) {
+            Toast.makeText(context, "No player or browser installed", Toast.LENGTH_SHORT).show()
+        }
+    }
+}

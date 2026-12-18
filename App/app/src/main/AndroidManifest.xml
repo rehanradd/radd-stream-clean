@@ -1,0 +1,248 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <!-- Network access (required for all API calls) -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+
+    <!-- Background playback (MediaSessionService) -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+
+    <!-- Download progress notification + data-sync foreground service (Android 14+) -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+
+    <!-- Resume interrupted downloads after system reboot -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+
+    <!-- Picture-in-Picture is entered through the Activity's supportsPictureInPicture flag and
+         needs no permission; SYSTEM_ALERT_WINDOW was declared for an overlay player that does not
+         exist, and asking for it sends users to a special-access page they can never satisfy. -->
+
+    <!-- Keep screen on during playback -->
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+
+    <!-- Public video downloads on API 28 and older; API 29+ writes through DownloadManager. -->
+    <uses-permission
+        android:name="android.permission.WRITE_EXTERNAL_STORAGE"
+        android:maxSdkVersion="28" />
+
+    <!-- Read the phone's own videos for the Media Vault's local-files list: API 33+
+         grants video-only access (READ_MEDIA_VIDEO); older releases use the storage
+         permission, capped at 32 because 33+ replaces it. -->
+    <uses-permission android:name="android.permission.READ_MEDIA_VIDEO" />
+    <uses-permission
+        android:name="android.permission.READ_EXTERNAL_STORAGE"
+        android:maxSdkVersion="32" />
+
+    <!--
+      Brand: android:label and the deep-link scheme below are generated from
+      /brand.properties (resValue "brand_app_name" + manifestPlaceholder
+      "brandScheme"). Registered components themselves must stay literal here —
+      AGP requires that — but their name shown to users comes from the brand file.
+
+      allowBackup is false on purpose: the sync key lives in this app's private
+      DataStore file (encrypted with a Keystore key since the security release),
+      and Auto Backup would carry that file — and the Room database beside it —
+      to the viewer's Google account, where the Keystore key cannot follow it.
+      A restored backup would hold a key the new install cannot open, and a
+      backup image is a copy of the credential outside this device. There is
+      no fullBackupContent / dataExtractionRules allow-list: nothing in this
+      app is safe to restore blindly, and the server is the source of truth
+      for everything that matters.
+    -->
+    <!-- Video-audit #13 (Nov 2026): the launcher label is the short
+         launcher name (@string/brand_app_name_launcher, "Radd"), not the
+         full name — "RADD Stream" truncates to "RADD Str..." on the
+         Tecno launcher grid. The full name stays in-app. The string
+         still starts with "@string/brand_app_name", so BrandDriftTest's
+         manifest check keeps passing. -->
+    <!-- 3669 Share: see SEND handlers so a sole handler (Chrome)
+         does not auto-open instead of the Android share sheet. -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.SEND" />
+            <data android:mimeType="text/plain" />
+        </intent>
+    </queries>
+
+    <application
+        android:name=".RaddStreamApplication"
+        android:allowBackup="false"
+        android:icon="@mipmap/ic_launcher"
+        android:label="@string/brand_app_name_launcher"
+        android:roundIcon="@mipmap/ic_launcher_round"
+        android:supportsRtl="true"
+        android:theme="@style/Theme.RaddStream"
+        android:hardwareAccelerated="true"
+        android:enableOnBackInvokedCallback="true"
+        android:networkSecurityConfig="@xml/network_security_config"
+        android:largeHeap="true">
+
+        <!-- WorkManager's default initializer is removed so the Hilt worker
+             factory (RaddStreamApplication) supplies the workers: without
+             this, WorkManager starts on its own factory and a @HiltWorker
+             fails to construct at the first periodic run. -->
+        <provider
+            android:name="androidx.startup.InitializationProvider"
+            android:authorities="${applicationId}.androidx-startup"
+            tools:node="remove" />
+
+        <!-- Chromecast spike (E2 slice 3, 2026-11-18): the Cast framework
+             reads this meta-data to find the OptionsProvider that names the
+             receiver application. The Default Media Receiver (CC1AD845)
+             needs no Cast console registration. No cast UI exists yet —
+             see App/docs/CAST_SPIKE_20261118.md. -->
+        <meta-data
+            android:name="com.google.android.gms.cast.framework.OPTIONS_PROVIDER_CLASS_NAME"
+            android:value="com.raddstream.app.player.RaddCastOptionsProvider" />
+
+        <!-- Analytics consent (H-2, 2026-11-24): Firebase collection defaults OFF.
+             The first-run dialog promises "nothing is counted, nothing is sent" on a
+             decline, and the manifest default is what keeps that promise before the
+             app has read the answer — FirebaseConsent.apply() (from Telemetry.refresh)
+             turns collection on only for a viewer who said yes, and off again the
+             moment the answer changes. Sessions rides the same answer: its data is
+             collection too, and a declined viewer sends none of it. -->
+        <meta-data
+            android:name="firebase_analytics_collection_enabled"
+            android:value="false" />
+        <meta-data
+            android:name="firebase_crashlytics_collection_enabled"
+            android:value="false" />
+        <meta-data
+            android:name="firebase_sessions_collection_enabled"
+            android:value="false" />
+
+        <activity
+            android:name=".MainActivity"
+            android:label="@string/brand_app_name_launcher"
+            android:exported="true"
+            android:windowSoftInputMode="adjustResize"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation"
+            android:supportsPictureInPicture="true"
+            android:launchMode="singleTop">
+
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+
+            <!-- Deep link: <brand.deeplink.scheme>://stream/12345 (brand.properties) -->
+            <!-- Library bump 2026-11-23: no autoVerify here — this is a custom-scheme
+                 deep link, not an App Link; autoVerify only works for http(s) filters
+                 (AGP 8.9 lint AppLinkUrlError, CI 45094024591). -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="${brandScheme}" />
+            </intent-filter>
+
+            <!-- Share links: https://<shipped server>/detail|stream|browse/...
+                 No autoVerify (no assetlinks on that host yet); Android shows
+                 the app chooser, which still beats a dead custom scheme. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data
+                    android:scheme="https"
+                    android:host="${brandShareHost}"
+                    android:pathPrefix="/detail/" />
+            </intent-filter>
+
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data
+                    android:scheme="https"
+                    android:host="${brandShareHost}"
+                    android:pathPrefix="/stream/" />
+            </intent-filter>
+
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data
+                    android:scheme="https"
+                    android:host="${brandShareHost}"
+                    android:pathPrefix="/browse/" />
+            </intent-filter>
+
+            <!-- Local video files: a file manager, a browser's download row or a mail
+                 attachment hands us an address for a file on THIS device and asks that it
+                 be played. What arrives becomes the app's own player_local route, and
+                 LocalVideoOpen is the single rule that decides whether an intent does —
+                 the filter and the code are checked against each other by
+                 LocalVideoIntentCensusTest.
+
+                 Exactly the two schemes a local file can have, and nothing else: naming
+                 http/https here would let any app push an address straight into the player,
+                 past the server's stream handle, its adult redaction and its provenance.
+                 No BROWSABLE either, so a browser link cannot land here.
+
+                 The MIME wildcard is one entry, not a list: video/star matches mp4, mkv,
+                 webm, x-matroska and every other video type the sender or the media
+                 provider declares, which is the honest shape of the claim — the type comes
+                 from whoever sent the intent, and no path pattern is promised here that
+                 nothing can verify. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data
+                    android:scheme="content"
+                    android:mimeType="video/*" />
+                <data
+                    android:scheme="file"
+                    android:mimeType="video/*" />
+            </intent-filter>
+        </activity>
+
+        <!-- Background playback service.
+
+             A MediaSessionService is reached by media controllers (the notification shade,
+             lock-screen controls, Assistant, Android Auto), which do NOT hold
+             BIND_MEDIA_BROWSER_SERVICE — that permission guards a MediaBrowserService, which this
+             app does not have. Gating this service with it left every controller unable to bind,
+             so the transport controls this screen promises were unreachable from outside the app.
+             exported stays true because the controllers are external processes. -->
+        <service
+            android:name=".player.PlaybackService"
+            android:exported="true"
+            android:foregroundServiceType="mediaPlayback">
+            <intent-filter>
+                <action android:name="androidx.media3.session.MediaSessionService" />
+            </intent-filter>
+        </service>
+
+        <!-- Public video downloads (pause/resume/progress notification) -->
+        <service
+            android:name=".data.downloads.DownloadService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
+
+        <!-- Media3 HLS keeps (R3): durable, resumable segment downloads -->
+        <service
+            android:name=".data.cache.Media3HlsDownloadService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
+
+        <!-- Auto-resume interrupted downloads on boot completion or app update -->
+        <receiver
+            android:name=".data.downloads.BootReceiver"
+            android:exported="true"
+            android:enabled="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
+
+    </application>
+
+</manifest>

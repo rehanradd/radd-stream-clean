@@ -1,0 +1,64 @@
+package com.raddstream.app.player
+
+import androidx.annotation.OptIn
+import androidx.media3.common.C
+import androidx.media3.common.MediaItem
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.exoplayer.source.MediaSource
+import androidx.media3.exoplayer.source.MediaSourceFactory
+import androidx.media3.exoplayer.source.MergingMediaSource
+import androidx.media3.exoplayer.drm.DrmSessionManagerProvider
+import androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy
+
+/**
+ * 3941 flaw 1 (audio half): merge downloaded audio sidecars into the
+ * local video's media source.
+ *
+ * The video file of a separate-audio HLS download carries no audio
+ * track at all — the Hindi/English sound is the sidecar file beside
+ * it. Wrapping the player's [MediaSourceFactory] means every load
+ * path (first play, seek reload, decoder rebuild, retry) merges the
+ * sidecar, not only the first setMediaItem call site. Subtitle
+ * sidecars ride the MediaItem as SubtitleConfigurations instead
+ * (PlaybackService), so the delegate already merges those.
+ *
+ * Sidecars are looked up by the item's URI: only a staged local
+ * download has any, every stream load passes through untouched.
+ * The audio source goes FIRST so its track group is the player's
+ * first audio choice — it is the rendition the download chose; an
+ * embedded track in the video file stays selectable in the sheet.
+ */
+@OptIn(UnstableApi::class)
+class OfflineSidecarMediaSourceFactory(
+    private val delegate: MediaSourceFactory,
+    private val sidecarsForUri: (String) -> List<OfflineSidecar>,
+) : MediaSourceFactory {
+
+    override fun createMediaSource(mediaItem: MediaItem): MediaSource {
+        val videoSource = delegate.createMediaSource(mediaItem)
+        val uri = mediaItem.localConfiguration?.uri?.toString() ?: return videoSource
+        val audioSidecars = sidecarsForUri(uri)
+            .filter { it.kind == OfflineSidecarKind.AUDIO }
+        if (audioSidecars.isEmpty()) return videoSource
+        val audioSources = audioSidecars.map { sidecar ->
+            delegate.createMediaSource(PlaybackMediaItemFactory.sidecarAudioItem(sidecar))
+        }
+        // adjustPeriodTimeOffsets=true: sidecar and video start at the
+        // same timeline origin (same manifest), so no offset shift.
+        return MergingMediaSource(
+            true,
+            *(audioSources + videoSource).toTypedArray(),
+        )
+    }
+
+    override fun getSupportedTypes(): IntArray =
+        delegate.supportedTypes + C.CONTENT_TYPE_OTHER
+
+    override fun setDrmSessionManagerProvider(provider: DrmSessionManagerProvider): MediaSource.Factory {
+        delegate.setDrmSessionManagerProvider(provider); return this
+    }
+
+    override fun setLoadErrorHandlingPolicy(policy: LoadErrorHandlingPolicy): MediaSource.Factory {
+        delegate.setLoadErrorHandlingPolicy(policy); return this
+    }
+}

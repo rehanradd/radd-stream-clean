@@ -1,0 +1,86 @@
+package com.raddstream.app.viewmodel
+
+import android.content.Context
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.raddstream.app.images.ImageSurface
+import com.raddstream.app.network.models.isUsableArtUrl
+import com.raddstream.app.ui.components.isHeroPlaceholderArtUrl
+import com.raddstream.app.ui.components.posterCandidateUrls
+import com.raddstream.app.ui.components.prefetchPosterArt
+import dagger.hilt.android.qualifiers.ApplicationContext
+import com.raddstream.app.data.ServerSettingsRepository
+import com.raddstream.app.data.UserRegion
+import com.raddstream.app.network.models.Post
+import com.raddstream.app.repository.CatalogRepository
+import dagger.hilt.android.lifecycle.HiltViewModel
+import javax.inject.Inject
+import kotlinx.coroutines.launch
+
+/**
+ * Audit 2026-12-13 — poster-press detail prefetch.
+ *
+ * A poster tap used to start the detail fetch cold at navigation time.
+ * The press now fires [prefetch] on finger-down (PosterCard's
+ * interaction source, provided by NavGraph), and the click fires it
+ * again as a backstop for non-poster entries: the detail request
+ * starts while the finger is still down / the navigation animation
+ * runs, and the detail screen's own load joins the in-flight call
+ * through the repository's detail coalescing instead of firing a
+ * second identical request. Silent throughout — a failed prefetch
+ * leaves the tap exactly as it was, and
+ * [CatalogRepository.prefetchDetailFor] never throws.
+ *
+ * Instant gaps: the prefetch must ask for exactly what the detail
+ * load will ask for, or coalescing cannot join them. Detail loads
+ * with `audio = detailWarmAudio(userRegion)` (and `warm = true` on
+ * the v1 route), so this mirrors both: the same region flow Detail
+ * collects, the same audio word, and the warm flag — a press is
+ * committed intent, unlike the similar-rail speculation, which stays
+ * non-warm. Prefetching with no audio used to key the call under a
+ * different coalesce/cache entry than Detail's Hindi/English call,
+ * so Detail fired a duplicate request anyway.
+ */
+@HiltViewModel
+class PosterPrefetchViewModel @Inject constructor(
+    private val catalogRepository: CatalogRepository,
+    settingsRepository: ServerSettingsRepository,
+    @ApplicationContext private val appContext: Context,
+) : ViewModel() {
+
+    // Mirrored exactly as DetailViewModel mirrors it: the default
+    // until DataStore answers, then the viewer's stored region. No
+    // await on the press path — reading the store first would spend
+    // the finger-down head start this exists to win.
+    private var userRegion: String = UserRegion.DEFAULT
+
+    init {
+        viewModelScope.launch {
+            settingsRepository.userRegion.collect { region -> userRegion = region }
+        }
+    }
+
+    fun prefetch(post: Post) {
+        // b3745: seed optimistic header synchronously (CW/MyList/HomeCache
+        // rows never passed a list fetch) and warm Detail ART, not just
+        // JSON — backdrop at Hero FIT parity, else poster at DetailPoster.
+        catalogRepository.rememberPost(post)
+        val audio = detailWarmAudio(userRegion)
+        viewModelScope.launch {
+            catalogRepository.prefetchDetailFor(post, audio = audio, warm = true)
+        }
+        val backdrop = post.backdropList.map { it.trim() }.firstOrNull {
+            it.isNotEmpty() && it != post.posterUrl?.trim() &&
+                isUsableArtUrl(it) && !isHeroPlaceholderArtUrl(it)
+        }
+        viewModelScope.launch {
+            if (backdrop != null) {
+                prefetchPosterArt(appContext, listOf(backdrop), surface = ImageSurface.Hero)
+            } else {
+                posterCandidateUrls(post).firstOrNull()?.let {
+                    prefetchPosterArt(appContext, listOf(it), surface = ImageSurface.DetailPoster)
+                }
+            }
+        }
+    }
+}

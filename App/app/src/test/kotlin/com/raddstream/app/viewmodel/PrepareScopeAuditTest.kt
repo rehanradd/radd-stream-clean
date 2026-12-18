@@ -1,0 +1,33 @@
+package com.raddstream.app.viewmodel
+
+import com.raddstream.app.network.models.VerifiedDownloadQuality
+import org.junit.Assert.assertEquals
+import org.junit.Test
+
+class PrepareScopeAuditTest {
+    @Test fun `prepared qualities filter to exact picked band`() {
+        val qualities = listOf(
+            VerifiedDownloadQuality(quality = "480p", streamId = "a"),
+            VerifiedDownloadQuality(quality = "720p", streamId = "b"),
+            VerifiedDownloadQuality(quality = "1080p", streamId = "c"),
+            VerifiedDownloadQuality(quality = null, streamId = "d"),
+        )
+        assertEquals(listOf("b"), filterPreparedQualitiesForBand(qualities, "720p").map { it.streamId })
+        assertEquals(4, filterPreparedQualitiesForBand(qualities, null).size)
+        assertEquals(listOf("c"), filterPreparedQualitiesForBand(qualities, "1080").map { it.streamId })
+    }
+
+    @Test fun `ready verdict carries release band and target scope`() {
+        val ready = DownloadPrepareState.Ready(
+            qualities = emptyList(),
+            verifiedEpisode = 1 to 3,
+            seasonVerified = true,
+            releaseId = 42,
+            requestedBand = "720p",
+            targetEpisode = 1 to 2,
+        )
+        assertEquals(42, ready.releaseId)
+        assertEquals("720p", ready.requestedBand)
+        assertEquals(1 to 2, ready.targetEpisode)
+    }
+}

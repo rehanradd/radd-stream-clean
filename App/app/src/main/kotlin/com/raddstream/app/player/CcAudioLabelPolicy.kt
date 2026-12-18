@@ -1,0 +1,121 @@
+package com.raddstream.app.player
+
+/**
+ * 3902 CC sheet + audio-label truth, pure so the sheet (PlayerSheets,
+ * another lane's file this round) and the chrome read one rule.
+ *
+ * CC: the sheet NEVER hides its way out. Whatever the file carries —
+ * no subtitle track, tracks still unknown, a custom file loaded — the
+ * rows are always, in this order: Off, the tracks (or the honest
+ * no-subtitles / still-checking line), Add from device, Search online
+ * (with its honest not-ready note until a real source exists), and
+ * Subtitle sync / offset. Sync stays visible with no subtitles: the
+ * offset is a standing preference the next track inherits, and hiding
+ * it made the control undiscoverable exactly when a viewer went
+ * looking for it.
+ */
+object CcSheetPolicy {
+    enum class Row { OFF, TRACKS, NO_SUBTITLES, CHECKING, ADD_FROM_DEVICE, SEARCH_ONLINE, SYNC_OFFSET }
+
+    data class Plan(
+        val rows: List<Row>,
+        /** Off row checked: nothing selected and no custom file loaded. */
+        val offSelected: Boolean,
+        /** Search-online must show its not-ready note, never fake results. */
+        val onlineHonestNote: Boolean,
+        /** Sync/offset row visible — always, subtitles or not. */
+        val syncVisible: Boolean = true,
+        /**
+         * 3941 flaw 4: server proved this copy has NO subtitle track
+         * (`subtitle_truth=manifest_proven_none`). Only then may the
+         * sheet say "No subtitle track in this copy"; unknown truth
+         * with no reported tracks is Checking, never none.
+         */
+        val provenNone: Boolean = false,
+    )
+
+    fun plan(
+        tracksKnown: Boolean,
+        subtitleTrackCount: Int,
+        bundleTrackCount: Int = 0,
+        customLoaded: Boolean = false,
+        nativeExternalCount: Int = 0,
+        selectedSubtitleId: String? = null,
+        onlineSearchReady: Boolean = false,
+        /** Server file truth for the playing copy; null = unknown. */
+        subtitleTruth: String? = null,
+    ): Plan {
+        val hasTrack = subtitleTrackCount > 0 || bundleTrackCount > 0 ||
+            customLoaded || nativeExternalCount > 0
+        val provenNone = subtitleTruth == "manifest_proven_none"
+        val middle = when {
+            hasTrack -> Row.TRACKS
+            // Proven none is known even before Media3 reports.
+            provenNone || tracksKnown -> Row.NO_SUBTITLES
+            // manifest_proven (tracks exist, not yet reported) and
+            // unknown both read Checking — never "none".
+            else -> Row.CHECKING
+        }
+        return Plan(
+            rows = listOf(
+                Row.OFF, middle, Row.ADD_FROM_DEVICE,
+                Row.SEARCH_ONLINE, Row.SYNC_OFFSET,
+            ),
+            offSelected = selectedSubtitleId == null && !customLoaded,
+            onlineHonestNote = !onlineSearchReady,
+            provenNone = provenNone && !hasTrack,
+        )
+    }
+}
+
+/**
+ * 3902 audio-label truth (Poison): a language name is printed only on
+ * proof. Proof, strongest first:
+ *  1. the track itself declares it (language tag, or a human label
+ *     naming it — [AudioTrackMatcher.displayAudioName]);
+ *  2. the server proved the copy's audio languages
+ *     (`audio_languages` from a proven manifest/print) AND there is
+ *     exactly one distinct server language for exactly one audio
+ *     track, so the assignment cannot be a guess.
+ * Everything else is "Audio N". In particular the title's original
+ * language, the region default and the viewer's preference are NOT
+ * proof: Poison is a Hindi-original series whose proven renditions
+ * carry `audio_tracks=[]` (unknown), so its unlabeled track reads
+ * "Audio 1", never "Hindi", until a track or the server proves Hindi.
+ * A server list naming two languages over two unlabeled tracks also
+ * stays "Audio 1"/"Audio 2" — which track is which is unknown.
+ */
+object AudioTrackLabelPolicy {
+    fun label(
+        /** 1-based position among the audio tracks, for "Audio N". */
+        ordinal: Int,
+        trackLanguage: String?,
+        trackLabel: String?,
+        serverAudioLanguages: List<String> = emptyList(),
+        audioTrackCount: Int = 1,
+    ): String {
+        AudioTrackMatcher.displayAudioName(trackLanguage, trackLabel)
+            ?.takeIf { !isNumberedFallback(it) }
+            ?.let { return it }
+        val server = serverAudioLanguages
+            .mapNotNull { provenLanguageName(it) }
+            .distinctBy { it.lowercase() }
+        if (audioTrackCount == 1 && server.size == 1) return server.single()
+        return "Audio ${ordinal.coerceAtLeast(1)}"
+    }
+
+    /** Server spellings ("hi", "hin", "Hindi") → display name; junk → null. */
+    fun provenLanguageName(raw: String?): String? {
+        val text = raw?.trim().orEmpty()
+        if (text.isEmpty()) return null
+        if (text.lowercase() in setOf("unknown", "n/a", "und", "dual audio", "multi audio")) {
+            return null
+        }
+        return AudioTrackMatcher.displayName(text)
+            ?: text.takeIf { it.length > 3 && it.all { c -> c.isLetter() || c == ' ' } }
+                ?.replaceFirstChar { it.uppercase() }
+    }
+
+    private fun isNumberedFallback(label: String): Boolean =
+        Regex("""(?i)^(audio|subtitle)\s+\d+$""").matches(label.trim())
+}

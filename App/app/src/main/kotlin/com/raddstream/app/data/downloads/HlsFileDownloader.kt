@@ -1,0 +1,1230 @@
+package com.raddstream.app.data.downloads
+
+import com.raddstream.app.data.cache.HlsAheadBuffer
+import com.raddstream.app.player.GATE_REFUSED_HTTP_STATUS
+import java.io.IOException
+import javax.crypto.Cipher
+import javax.crypto.spec.IvParameterSpec
+import javax.crypto.spec.SecretKeySpec
+import kotlin.coroutines.coroutineContext
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
+
+/**
+ * HLS-to-file downloader (AirFlix pattern, §6 item 2): follow the master playlist (max
+ * [HLS_FILE_MAX_PLAYLIST_LEVELS] levels), pick the highest-bandwidth variant, require VOD,
+ * fetch segments with a 6-wide ordered window, decrypt AES-128 in transit, concatenate into a `.mp4` (when
+ * an `#EXT-X-MAP` init segment exists) or `.ts` file, honour `#EXT-X-BYTERANGE`, and resume
+ * by playlist signature + segment index + file length.
+ *
+ * The transfer is explicit and separate from the keep engine: the mime gate that refuses
+ * playlists as device files is deliberate, and this path is only ever started from the
+ * viewer's own "Save as file" choice — never silently, never by routing.
+ *
+ * Headers: every playlist, segment, init and key fetch sends the per-stream headers from
+ * [HlsFileHeadersProvider] — the seam for fix #1 (per-URL headers). The provider is fed
+ * from `PlaybackInfo.httpHeaders`, the same source #1 wires; until #1 lands it answers
+ * empty, and the fetches still go through our own redirector, which is the path that
+ * works header-less today.
+ */
+
+/**
+ * The header seam (fix #1): the per-stream headers for one fetch. Fed from
+ * `PlaybackInfo.httpHeaders` — never invented here, never a hardcoded host, cookie, or
+ * clearance value. A provider that answers empty is a download that sends User-Agent
+ * only, exactly like the single-connection path today.
+ */
+fun interface HlsFileHeadersProvider {
+    fun headersFor(url: String): Map<String, String>
+}
+
+/** One text fetch: the playlist text and the URL it actually came from (after redirects). */
+data class HlsFileTextFetch(val text: String, val finalUrl: String, val code: Int)
+
+/** One byte fetch: the bytes and the HTTP code (206 when a Range was honoured). */
+data class HlsFileBytesFetch(val bytes: ByteArray, val code: Int)
+
+/**
+ * The network half of the transfer, so the engine is unit-tested with a fake fetcher and
+ * the service supplies the real OkHttp one. Both calls must throw [IOException] (or a
+ * subclass) on a transport failure, honour [kotlinx.coroutines.CancellationException],
+ * and enforce the size caps ([HLS_FILE_PLAYLIST_MAX_BYTES] /
+ * [HLS_FILE_SEGMENT_MAX_BYTES]) — a fetch over the cap throws [HlsFileLimitException].
+ */
+interface HlsFileFetcher {
+    suspend fun fetchText(url: String, headers: Map<String, String>): HlsFileTextFetch
+    suspend fun fetchBytes(url: String, headers: Map<String, String>, range: LongRange?): HlsFileBytesFetch
+
+    /**
+     * Streaming byte fetch: [onChunk] fires as bytes arrive (not only
+     * when the whole segment landed), so progress/speed move during
+     * a long segment and out-of-order window fetches count at once.
+     * Returns the HTTP code; chunks are only delivered on 2xx.
+     * Default bridges the whole-body fetch for fakes/old callers.
+     */
+    suspend fun fetchBytesStreaming(
+        url: String,
+        headers: Map<String, String>,
+        range: LongRange?,
+        onChunk: (ByteArray, Int) -> Unit,
+    ): Int {
+        val fetched = fetchBytes(url, headers, range)
+        if (fetched.code in 200..299 && fetched.bytes.isNotEmpty()) {
+            onChunk(fetched.bytes, fetched.bytes.size)
+        }
+        return fetched.code
+    }
+}
+
+/** A fetch whose body ran past the playlist / segment cap. */
+class HlsFileLimitException(message: String) : IOException(message)
+
+/**
+ * The file the transfer appends to. [length] is the bytes already on disk (the resume
+ * proof); [append] writes at the end. The downloader never truncates or seeks — a
+ * stale resume is reported as [HlsFileOutcome.StaleResume] and the caller restarts.
+ */
+interface HlsFileSink {
+    fun length(): Long
+    fun append(bytes: ByteArray)
+}
+
+/** The durable resume proof for one HLS-file download: signature + next segment + bytes. */
+data class HlsFileCheckpoint(
+    val signature: String,
+    val nextSegmentIndex: Int,
+    val downloadedBytes: Long,
+) {
+    fun encode(): String = "$signature|$nextSegmentIndex|$downloadedBytes"
+
+    companion object {
+        fun decode(raw: String?): HlsFileCheckpoint? {
+            if (raw.isNullOrBlank()) return null
+            return runCatching {
+                val parts = raw.split('|')
+                if (parts.size != 3) return null
+                val signature = parts[0].takeIf { it.isNotBlank() } ?: return null
+                val index = parts[1].toIntOrNull()?.takeIf { it >= 0 } ?: return null
+                val bytes = parts[2].toLongOrNull()?.takeIf { it >= 0 } ?: return null
+                HlsFileCheckpoint(signature, index, bytes)
+            }.getOrNull()
+        }
+    }
+}
+
+/** One progress tick: segments done, bytes on disk, and the frozen total. */
+data class HlsFileProgress(
+    val signature: String,
+    val segmentsDone: Int,
+    val totalSegments: Int,
+    val nextSegmentIndex: Int,
+    /** Video bytes plus any separate audio/subtitle sidecar bytes. */
+    val bytesDownloaded: Long,
+    /**
+     * 3902: the ONE denominator for this download — frozen at the first
+     * proven/approximate total, never shrinking, growing only when
+     * downloaded bytes prove it wrong or an exact total at/above it is
+     * proven. Null until a total is known at all.
+     */
+    val estimatedTotalBytes: Long?,
+    /** True only when [estimatedTotalBytes] is proven exact (byte ranges). */
+    val totalExact: Boolean = false,
+    /** Video-file bytes only — the resume checkpoint's byte count. */
+    val videoBytesDownloaded: Long = bytesDownloaded,
+    /**
+     * Fetched-but-not-yet-appended bytes (out-of-order window). They
+     * are inside [bytesDownloaded] for display/speed, never inside
+     * [videoBytesDownloaded]/the checkpoint: a pause re-fetches them.
+     */
+    val inFlightBytes: Long = 0L,
+)
+
+/** 3902: one separate audio/subtitle file saved beside the video. */
+data class HlsSidecarFile(
+    /** AUDIO or SUBTITLES. */
+    val kind: String,
+    val language: String?,
+    val fileName: String,
+    val mimeType: String,
+    val bytes: Long,
+)
+
+/**
+ * 3902: where separate audio/subtitle renditions land. The service
+ * opens (truncating) one public file per sidecar; the downloader only
+ * streams bytes into it. Null provider + separate renditions = the
+ * save refuses honestly instead of producing a silent/subtitle-less
+ * file under a complete label.
+ */
+fun interface HlsSidecarSinkProvider {
+    fun open(fileName: String, mimeType: String): HlsFileSink
+}
+
+/** The container the transfer produced: `.mp4` when an init segment exists, else `.ts`. */
+enum class HlsFileContainer { MP4, TS }
+
+/** What one transfer did. */
+sealed interface HlsFileOutcome {
+    /** Every segment fetched and appended; the file is complete. */
+    data class Complete(
+        val bytesDownloaded: Long,
+        val container: HlsFileContainer,
+        val totalSegments: Int,
+        /** 3902: proven container extension from segment type (ts/mp4/…). */
+        val containerExtension: String = if (container == HlsFileContainer.MP4) "mp4" else "ts",
+        /** 3902: separate audio/subtitle files saved with the video. */
+        val sidecars: List<HlsSidecarFile> = emptyList(),
+    ) : HlsFileOutcome
+
+    /**
+     * The stored checkpoint does not match this playlist (signature, segment range, or
+     * file length) — the caller must restart from zero, never append onto the old file.
+     */
+    data object StaleResume : HlsFileOutcome
+
+    /** Refused before any segment moved: live playlist, unsupported encryption, no segments. */
+    data class Refused(val reason: String, val errorKind: String) : HlsFileOutcome
+
+    /** Stopped mid-transfer: the checkpoint is the resume proof, the bytes stay on disk. */
+    data class Failed(val reason: String, val errorKind: String) : HlsFileOutcome
+}
+
+/**
+ * 3831 audit honest estimate: no hard switch. Prior rate is
+ * AVERAGE-BANDWIDTH when declared, else peak BANDWIDTH discounted
+ * (peak is a VBR ceiling, not a mean). Observed rate is clamped
+ * near the prior and blended in by evidence weight, so the total
+ * cannot cliff at 30s or swing with one VBR section. Remaining-based:
+ * estimate >= downloaded always, converges to actual at completion.
+ */
+internal fun hlsEstimatedTotalBytes(
+    downloaded: Long, segmentsDone: Int, totalSegments: Int,
+    doneDurationSeconds: Double, totalDurationSeconds: Double, variantBandwidth: Long,
+    averageBandwidth: Long = 0L,
+): Long? {
+    if (totalSegments <= 0 || downloaded <= 0) return null
+    if (segmentsDone >= totalSegments) return downloaded
+    if (totalDurationSeconds <= 0) return null
+    val remaining = (totalDurationSeconds - doneDurationSeconds).coerceAtLeast(0.0)
+    val priorBps = when {
+        averageBandwidth > 0 -> averageBandwidth.toDouble()
+        variantBandwidth > 0 -> variantBandwidth * 0.85
+        else -> 0.0
+    }
+    if (priorBps <= 0.0) {
+        // No declared rate: observed only, after enough media.
+        if (doneDurationSeconds <= 10.0 || remaining <= 0.0) return null
+        val observed = downloaded * 8.0 / doneDurationSeconds
+        return downloaded + (observed * remaining / 8.0).toLong()
+    }
+    val rateBps = if (doneDurationSeconds > 0) {
+        val observedRaw = downloaded * 8.0 / doneDurationSeconds
+        val observed = observedRaw.coerceIn(priorBps * 0.35, priorBps * 1.15)
+        val w = doneDurationSeconds / (doneDurationSeconds + 60.0)
+        (1.0 - w) * priorBps + w * observed
+    } else {
+        priorBps
+    }
+    var estimate = downloaded + (rateBps * remaining / 8.0).toLong()
+    if (variantBandwidth > 0) {
+        val ceiling = downloaded + (variantBandwidth * remaining / 8.0 * 1.05).toLong()
+        estimate = estimate.coerceAtMost(ceiling)
+    }
+    return estimate.coerceAtLeast(downloaded)
+}
+
+/**
+ * 3834: smooth the painted total across ticks. Raw VBR estimates swung
+ * the total (and percent backwards) segment to segment. Cap a rise so
+ * percent never goes backwards, cap a fall to 2% per tick, never below
+ * bytes on disk; the final tick is exact. Pure.
+ */
+internal fun smoothHlsEstimate(
+    previous: Long?, previousDownloaded: Long,
+    raw: Long?, downloaded: Long, segmentsDone: Int, totalSegments: Int,
+): Long? {
+    if (raw == null) return previous?.takeIf { it >= downloaded }
+    if (segmentsDone >= totalSegments) return downloaded
+    val prev = previous?.takeIf { it > 0 } ?: return raw.coerceAtLeast(downloaded)
+    // 3843: symmetric cap — early byte doubling must not double the
+    // painted total in one tick (721 MB -> 888 MB on device), and a
+    // correction down must not crawl. Percent stays monotonic because
+    // downloaded only grows while total moves at most 2% per segment.
+    val estimate = raw.coerceIn((prev * 0.98).toLong(), (prev * 1.02).toLong())
+    return estimate.coerceAtLeast(downloaded)
+}
+
+/**
+ * 3902 frozen denominator: the first total (exact or approximate) is
+ * THE total. Later ticks never move it — no ±5% walk, never a shrink.
+ * It grows only when downloaded bytes pass it, which proves it wrong;
+ * then the new estimate (at least the bytes on disk) re-freezes. Pure.
+ */
+internal fun clampFrozenEstimate(
+    frozen: Long?, smoothed: Long?, downloaded: Long,
+): Long? = frozenEstimateTotal(frozen, smoothed, downloaded)
+
+/**
+ * 3902: [clampFrozenEstimate] plus exact-total proof. An exact total
+ * (every segment a named byte range) at/above the frozen approximate
+ * total replaces it and freezes exact; an exact total below the shown
+ * approximate total does NOT shrink the painted total mid-download —
+ * the approximate label stands until completion stamps actual bytes.
+ * Pure.
+ */
+internal fun frozenEstimateTotal(
+    frozen: Long?,
+    raw: Long?,
+    downloaded: Long,
+    rawExact: Boolean = false,
+    locked: Boolean = false,
+): Long? {
+    val f = frozen?.takeIf { it > 0 }
+    // 3926: once locked (exact, or overflow-adopted once) the estimate
+    // never grows again — re-adopting the live estimate each segment
+    // made the shown size grow for the whole download.
+    if (locked && f != null) return f
+    // 3956: no raw estimate yet (bandwidth unknown, too little media
+    // observed) must NOT freeze the total at the bytes downloaded so
+    // far. The old fallback froze a tiny early total, the next append
+    // overflowed it and locked that lock in — the row then painted
+    // downloaded/downloaded (100%) with no ETA for the whole download,
+    // or jumped when a real estimate finally replaced the stub.
+    // Unknown stays unknown until a real estimate exists.
+    if (raw == null || raw <= 0L) return f
+    if (f == null) return raw.coerceAtLeast(downloaded)
+    if (downloaded > f) return maxOf(raw, downloaded)
+    if (rawExact && raw >= f) return raw
+    return f
+}
+
+/** Enough evidence to freeze: 10 segments or 32 MB on disk. Pure. */
+internal fun shouldFreezeEstimate(segmentsDone: Int, downloaded: Long): Boolean =
+    segmentsDone >= 10 || downloaded >= 32_000_000L
+
+/**
+ * 3956 totals-jump fix: the enqueue-time size (prepare/ladder estimate)
+ * can name a different print than the playlist actually served — the
+ * row painted 251 MB, then jumped to 1.1 GB when downloaded bytes
+ * overflowed the frozen stub (OT-8), and 1.9 GB → 8.1 GB on Eetha.
+ * Before any byte moves, judge the initial estimate against the
+ * manifest's own estimate (exact byte-range total, else duration ×
+ * declared rate). Wild disagreement (>2.5× either way) means the
+ * initial number describes another copy: the manifest estimate wins
+ * from the first tick, so the painted total never jumps mid-download.
+ * No manifest estimate = nothing to judge against, keep the initial.
+ * Pure.
+ */
+internal fun sanitizedInitialEstimate(initial: Long?, manifestEstimate: Long?): Long? {
+    val init = initial?.takeIf { it > 0 } ?: return manifestEstimate?.takeIf { it > 0 }
+    val manifest = manifestEstimate?.takeIf { it > 0 } ?: return init
+    val ratio = init.toDouble() / manifest.toDouble()
+    return if (ratio in 0.4..2.5) init else manifest
+}
+
+/** Manifest-only total estimate before bytes move: exact, else duration × rate. Pure. */
+internal fun manifestEstimateBytes(
+    playlist: HlsFileMediaPlaylist,
+    bandwidth: Long,
+    averageBandwidth: Long,
+): Long? {
+    HlsFilePlaylist.exactTotalBytes(playlist)?.let { return it }
+    val duration = playlist.segments.sumOf { it.durationSeconds }
+    if (duration <= 0) return null
+    val rateBps = when {
+        averageBandwidth > 0 -> averageBandwidth.toDouble()
+        bandwidth > 0 -> bandwidth * 0.85
+        else -> return null
+    }
+    return (rateBps * duration / 8.0).toLong().takeIf { it > 0 }
+}
+
+/** Container family a segment's bytes must look like. */
+internal enum class HlsSegmentFamily { TS, MP4, OTHER, NONE }
+
+internal fun hlsSegmentFamily(containerExtension: String): HlsSegmentFamily =
+    when (containerExtension.lowercase()) {
+        "ts", "m2ts", "mts" -> HlsSegmentFamily.TS
+        "mp4", "m4s", "m4v", "m4a", "cmfv", "cmfa" -> HlsSegmentFamily.MP4
+        "vtt", "srt" -> HlsSegmentFamily.NONE
+        else -> HlsSegmentFamily.OTHER
+    }
+
+/**
+ * 3956 OT-8 integrity: a segment answered 200 with an HTML/JSON error
+ * page, or bytes of the wrong container, used to be appended blindly —
+ * the head sniff passed (first segment fine), the length matched the
+ * written count trivially, and the row landed READY but unplayable
+ * offline and online, with no seek/audio/CC. Judge every segment
+ * before it is appended: text error pages never pass; a real TS
+ * segment is 188-byte packets starting with the 0x47 sync byte; a
+ * real fMP4 segment opens with a known box type. Short/unknown
+ * shapes pass (only proven-wrong bytes are refused). Pure.
+ */
+internal fun segmentBytesLookLikeMedia(bytes: ByteArray, family: HlsSegmentFamily): Boolean {
+    if (bytes.isEmpty()) return false
+    if (family == HlsSegmentFamily.NONE) return true
+    val head = bytes.copyOf(minOf(bytes.size, 64))
+        .toString(Charsets.UTF_8)
+        .trimStart('\uFEFF', ' ', '\t', '\r', '\n')
+    if (head.startsWith("<") || head.startsWith("#EXTM3U") || head.startsWith("{")) {
+        return false
+    }
+    return when (family) {
+        HlsSegmentFamily.TS ->
+            bytes.size < 188 ||
+                (bytes[0] == 0x47.toByte() &&
+                    (bytes.size < 376 || bytes[188] == 0x47.toByte()))
+        HlsSegmentFamily.MP4 -> {
+            if (bytes.size < 8) {
+                true
+            } else {
+                val box = bytes.copyOfRange(4, 8).toString(Charsets.ISO_8859_1)
+                box in MP4_SEGMENT_BOXES
+            }
+        }
+        else -> true
+    }
+}
+
+private val MP4_SEGMENT_BOXES = setOf(
+    "styp", "moof", "free", "skip", "sidx", "moov", "mdat", "emsg", "prft", "ftyp",
+)
+
+
+/** 3902: sidecar extension from its segment type; audio fMP4 is .m4a. */
+internal fun sidecarExtension(
+    playlist: HlsFileMediaPlaylist,
+    rendition: HlsMediaRendition,
+): String {
+    val ext = HlsFilePlaylist.containerExtension(playlist)
+    return when {
+        rendition.isSubtitles -> if (ext == "srt") "srt" else "vtt"
+        ext == "mp4" -> "m4a"
+        else -> ext
+    }
+}
+
+/** 3902: sidecar name beside the video stem: `Title.audio.m4a`, `Title.en.vtt`. */
+internal fun sidecarFileName(
+    stem: String?,
+    rendition: HlsMediaRendition,
+    extension: String,
+): String {
+    val cleanStem = stem?.trim()?.takeIf { it.isNotEmpty() } ?: "video"
+    val tag = when {
+        rendition.isAudio -> listOfNotNull("audio", rendition.language).joinToString(".")
+        else -> rendition.language ?: "subtitles"
+    }.replace(Regex("[^A-Za-z0-9._-]"), "_")
+    return "$cleanStem.$tag.$extension"
+}
+
+internal fun sidecarMimeType(rendition: HlsMediaRendition, extension: String): String = when {
+    rendition.isSubtitles && extension == "vtt" -> "text/vtt"
+    rendition.isSubtitles -> "application/x-subrip"
+    extension == "m4a" -> "audio/mp4"
+    extension == "aac" -> "audio/aac"
+    extension == "mp3" -> "audio/mpeg"
+    extension == "ts" -> "video/mp2t"
+    else -> "application/octet-stream"
+}
+
+/**
+ * 3902: concatenated WebVTT segments repeat the `WEBVTT` header (and
+ * X-TIMESTAMP-MAP) per segment — players reject the repeats mid-file.
+ * Keep the first segment's header, strip later headers/maps. Pure.
+ */
+internal fun stripVttSegmentHeader(bytes: ByteArray, first: Boolean): ByteArray {
+    val text = bytes.toString(Charsets.UTF_8)
+    if (!text.startsWith("WEBVTT")) return bytes
+    val lines = text.lines()
+    val bodyStart = lines.indexOfFirst { it.isBlank() }
+    if (bodyStart < 0) return if (first) bytes else ByteArray(0)
+    val body = lines.drop(bodyStart + 1)
+        .filterNot { it.startsWith("X-TIMESTAMP-MAP") }
+        .joinToString("\n")
+    val out = if (first) {
+        val header = lines.take(bodyStart)
+            .filterNot { it.startsWith("X-TIMESTAMP-MAP") }
+            .joinToString("\n")
+        "$header\n\n$body"
+    } else {
+        body
+    }
+    return out.toByteArray(Charsets.UTF_8)
+}
+
+class HlsFileDownloader(
+    private val fetcher: HlsFileFetcher,
+    private val headersProvider: HlsFileHeadersProvider,
+) {
+
+    /**
+     * Run one transfer. [resume] is the stored checkpoint when this download already has
+     * bytes on disk, null for a fresh start. Progress fires after the init segment and
+     * after every segment, so the caller can persist the checkpoint and paint real
+     * progress. Cancellation throws [kotlinx.coroutines.CancellationException] — the
+     * checkpoint the last progress tick saved is what the next run resumes from.
+     */
+    suspend fun download(
+        playlistUrl: String,
+        sink: HlsFileSink,
+        resume: HlsFileCheckpoint?,
+        band: String? = null,
+        initialEstimatedTotalBytes: Long? = null,
+        // 3902: separate audio/subtitle renditions save as sidecar
+        // files named from this stem; without a provider such a save
+        // refuses instead of silently dropping audio/subtitles.
+        sidecarStem: String? = null,
+        sidecarProvider: HlsSidecarSinkProvider? = null,
+        onProgress: (HlsFileProgress) -> Unit,
+    ): HlsFileOutcome {
+        val media = loadMediaPlaylist(playlistUrl, band, sidecarProvider != null)
+        when (media) {
+            is MediaLoad.Failed -> return HlsFileOutcome.Failed(media.reason, media.errorKind)
+            is MediaLoad.Refused -> return HlsFileOutcome.Refused(media.reason, media.errorKind)
+            is MediaLoad.Loaded -> {
+                val playlist = media.playlist
+                if (!playlist.isVod) {
+                    return HlsFileOutcome.Refused(
+                        "Only finished videos can be saved as a file — this stream is still live.",
+                        DeviceDownloadErrorKind.NOT_VOD,
+                    )
+                }
+                if (playlist.segments.isEmpty()) {
+                    return HlsFileOutcome.Refused(
+                        "This stream has no video in it.",
+                        DeviceDownloadErrorKind.INCOMPLETE_FILE,
+                    )
+                }
+                // 3902: separate renditions are part of the save plan
+                // from the start — never discovered missing at the end.
+                val renditions = media.renditions
+                if (renditions.isNotEmpty() && sidecarProvider == null) {
+                    val what = renditions.joinToString(" and ") {
+                        if (it.isAudio) "separate audio" else "separate subtitles"
+                    }
+                    return HlsFileOutcome.Refused(
+                        "This stream has $what that cannot be saved into one file here. Keep it in the app instead.",
+                        DeviceDownloadErrorKind.INCOMPLETE_FILE,
+                    )
+                }
+                val signature = HlsFilePlaylist.playlistSignature(media.finalUrl, media.text)
+                val startIndex: Int
+                var downloaded: Long
+                if (resume != null) {
+                    if (resume.signature != signature ||
+                        resume.nextSegmentIndex !in 0..playlist.segments.size ||
+                        sink.length() != resume.downloadedBytes
+                    ) {
+                        return HlsFileOutcome.StaleResume
+                    }
+                    startIndex = resume.nextSegmentIndex
+                    downloaded = resume.downloadedBytes
+                } else {
+                    if (sink.length() != 0L) return HlsFileOutcome.StaleResume
+                    startIndex = 0
+                    downloaded = 0L
+                }
+                // Fetch each rendition playlist up front: its exact
+                // byte-range total (when proven) joins the frozen
+                // total, and a dead rendition fails before video bytes
+                // move under a complete-looking plan.
+                val sidecarPlans = ArrayList<SidecarPlan>()
+                for (rendition in renditions) {
+                    val renditionUrl = HlsAheadBuffer.resolveUrl(media.finalUrl, rendition.uri!!)
+                    val fetched = try {
+                        fetcher.fetchText(renditionUrl, headersProvider.headersFor(renditionUrl))
+                    } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                        throw cancelled
+                    } catch (_: IOException) {
+                        return HlsFileOutcome.Failed(
+                            "The connection dropped while reading this stream's ${if (rendition.isAudio) "audio" else "subtitles"}.",
+                            DeviceDownloadErrorKind.TRANSFER_FAILED,
+                        )
+                    }
+                    if (!httpOk(fetched.code)) {
+                        return HlsFileOutcome.Failed(
+                            "The server answered HTTP ${fetched.code} for this stream's ${if (rendition.isAudio) "audio" else "subtitles"}.",
+                            hlsHttpErrorKind(fetched.code),
+                        )
+                    }
+                    val renditionPlaylist = HlsFilePlaylist.parseMediaPlaylist(fetched.text)
+                    if (!renditionPlaylist.isVod || renditionPlaylist.segments.isEmpty()) {
+                        return HlsFileOutcome.Refused(
+                            "This stream's ${if (rendition.isAudio) "audio" else "subtitles"} cannot be saved as a file.",
+                            DeviceDownloadErrorKind.INCOMPLETE_FILE,
+                        )
+                    }
+                    sidecarPlans += SidecarPlan(rendition, fetched.finalUrl, renditionPlaylist)
+                }
+                val containerExtension = HlsFilePlaylist.containerExtension(playlist)
+                val container =
+                    if (containerExtension == "mp4") HlsFileContainer.MP4 else HlsFileContainer.TS
+                // 3902 frozen total: first proven/approximate total is
+                // THE denominator (see frozenEstimateTotal). 3956: an
+                // initial estimate the manifest itself contradicts by
+                // >2.5× names another print — drop it before bytes
+                // move instead of jumping mid-download on overflow.
+                var frozenEstimate = sanitizedInitialEstimate(
+                    initialEstimatedTotalBytes,
+                    manifestEstimateBytes(playlist, media.bandwidth, media.averageBandwidth),
+                )
+                var estimateLocked = false
+                var sidecarDownloaded = 0L
+                // Fetched bytes per not-yet-appended segment index.
+                // Display progress = appended + in-flight, so a slow
+                // head segment never stalls the row while later
+                // segments are already on the wire.
+                val inFlightBySegment = HashMap<Int, Long>()
+                // Window fetches report concurrently; progress emit
+                // (frozen estimate + caller checkpoint/usage) is
+                // single-writer under this lock.
+                val progressLock = Any()
+                fun inFlightTotal(): Long = synchronized(inFlightBySegment) {
+                    inFlightBySegment.values.sum()
+                }
+                fun emit(progress: HlsFileProgress) {
+                    // Frozen denominator judges DURABLE (appended)
+                    // bytes only: in-flight fetched bytes must never
+                    // freeze/lock the estimate at a partial sum.
+                    val durable = progress.bytesDownloaded - progress.inFlightBytes
+                    val overflow = frozenEstimate != null &&
+                        durable > (frozenEstimate ?: 0L)
+                    val rawEstimate = progress.estimatedTotalBytes
+                        ?.takeIf { progress.inFlightBytes == 0L || it > progress.bytesDownloaded }
+                    val clamped = frozenEstimateTotal(
+                        frozenEstimate,
+                        rawEstimate,
+                        durable,
+                        progress.totalExact,
+                        locked = estimateLocked,
+                    )
+                    if (clamped != null) frozenEstimate = clamped
+                    // 3956: overflow with no real estimate must not
+                    // lock — there is nothing proven to lock onto.
+                    if ((overflow && rawEstimate != null) || progress.totalExact) {
+                        estimateLocked = true
+                    }
+                    // Never shrink the painted total: sidecar phase
+                    // still reports video segmentsDone == total, so
+                    // no completion shortcut here — markReady stamps
+                    // actual bytes at the end.
+                    val shownTotal = clamped?.let {
+                        maxOf(it, progress.bytesDownloaded)
+                    }
+                    onProgress(
+                        progress.copy(
+                            estimatedTotalBytes = shownTotal,
+                            totalExact = progress.totalExact &&
+                                shownTotal != null && shownTotal == progress.estimatedTotalBytes,
+                        ),
+                    )
+                }
+                fun emitProgress(segmentsDone: Int) = synchronized(progressLock) {
+                    val base = progress(
+                        signature, playlist, segmentsDone, downloaded,
+                        media.bandwidth, media.averageBandwidth,
+                        sidecarPlans, sidecarDownloaded,
+                    )
+                    val inFlight = inFlightTotal()
+                    emit(
+                        base.copy(
+                            bytesDownloaded = base.bytesDownloaded + inFlight,
+                            estimatedTotalBytes = base.estimatedTotalBytes?.let {
+                                maxOf(it, base.bytesDownloaded + inFlight)
+                            },
+                            inFlightBytes = inFlight,
+                        ),
+                    )
+                }
+                fun noteFetched(segmentKey: Int, fetched: Long, segmentsDone: Int) {
+                    synchronized(progressLock) {
+                    synchronized(inFlightBySegment) {
+                        if (fetched > 0L) inFlightBySegment[segmentKey] = fetched
+                        else inFlightBySegment.remove(segmentKey)
+                    }
+                    emitProgress(segmentsDone)
+                    }
+                }
+                // The init segment opens a fresh file; a resume already holds it.
+                if (downloaded == 0L && playlist.initSegmentUri != null) {
+                    val initUrl = HlsAheadBuffer.resolveUrl(media.finalUrl, playlist.initSegmentUri)
+                    val initRange = playlist.initByteRange?.let { br ->
+                        val start = br.offset ?: 0L
+                        start..(start + br.length - 1)
+                    }
+                    when (val init = fetchSegmentBytes(initUrl, initRange)) {
+                        is SegmentBytes.Failed -> return HlsFileOutcome.Failed(init.reason, init.errorKind)
+                        is SegmentBytes.Bytes -> {
+                            if (!segmentBytesLookLikeMedia(init.bytes, HlsSegmentFamily.MP4)) {
+                                return HlsFileOutcome.Failed(
+                                    "This stream's opening bytes are not video.",
+                                    DeviceDownloadErrorKind.TRANSFER_FAILED,
+                                )
+                            }
+                            sink.append(init.bytes)
+                            downloaded += init.bytes.size
+                            emitProgress(0)
+                        }
+                    }
+                }
+                val keyCache = HashMap<String, ByteArray>()
+                var appendedSegments = startIndex
+                val mainFailed = downloadSegmentsOrdered(
+                    playlist.segments.filter { it.index >= startIndex },
+                    media.finalUrl, playlist.mediaSequence, keyCache,
+                    family = hlsSegmentFamily(containerExtension),
+                    onFetched = { segment, fetched ->
+                        noteFetched(segment.index, fetched, appendedSegments)
+                    },
+                ) { segment, plain ->
+                    synchronized(inFlightBySegment) { inFlightBySegment.remove(segment.index) }
+                    sink.append(plain)
+                    downloaded += plain.size
+                    appendedSegments = segment.index + 1
+                    emitProgress(segment.index + 1)
+                }
+                if (mainFailed != null) return mainFailed
+                // 3902: sidecars after the video. A retry redoes them
+                // from zero (provider truncates); the video checkpoint
+                // already names every segment done, so no video byte
+                // is fetched twice.
+                val sidecars = ArrayList<HlsSidecarFile>()
+                for (plan in sidecarPlans) {
+                    val rendition = plan.rendition
+                    val ext = sidecarExtension(plan.playlist, rendition)
+                    val fileName = sidecarFileName(sidecarStem, rendition, ext)
+                    val mime = sidecarMimeType(rendition, ext)
+                    val sidecarSink = sidecarProvider!!.open(fileName, mime)
+                    var sidecarBytes = 0L
+                    fun appendSidecar(bytes: ByteArray) {
+                        sidecarSink.append(bytes)
+                        sidecarBytes += bytes.size
+                        sidecarDownloaded += bytes.size
+                        emitProgress(playlist.segments.size)
+                    }
+                    val renditionPlaylist = plan.playlist
+                    if (renditionPlaylist.initSegmentUri != null) {
+                        val initUrl = HlsAheadBuffer.resolveUrl(plan.finalUrl, renditionPlaylist.initSegmentUri)
+                        val initRange = renditionPlaylist.initByteRange?.let { br ->
+                            val start = br.offset ?: 0L
+                            start..(start + br.length - 1)
+                        }
+                        when (val init = fetchSegmentBytes(initUrl, initRange)) {
+                            is SegmentBytes.Failed -> return HlsFileOutcome.Failed(init.reason, init.errorKind)
+                            is SegmentBytes.Bytes -> {
+                                if (!rendition.isSubtitles &&
+                                    !segmentBytesLookLikeMedia(init.bytes, HlsSegmentFamily.MP4)
+                                ) {
+                                    return HlsFileOutcome.Failed(
+                                        "This stream's ${if (rendition.isAudio) "audio" else "subtitles"} opening bytes are not media.",
+                                        DeviceDownloadErrorKind.TRANSFER_FAILED,
+                                    )
+                                }
+                                appendSidecar(init.bytes)
+                            }
+                        }
+                    }
+                    val sideFailed = downloadSegmentsOrdered(
+                        renditionPlaylist.segments,
+                        plan.finalUrl, renditionPlaylist.mediaSequence, keyCache,
+                        family = if (rendition.isSubtitles) {
+                            HlsSegmentFamily.NONE
+                        } else {
+                            hlsSegmentFamily(ext)
+                        },
+                        onFetched = { segment, fetched ->
+                            noteFetched(
+                                1_000_000 + segment.index, fetched,
+                                playlist.segments.size,
+                            )
+                        },
+                    ) { segment, plain ->
+                        synchronized(inFlightBySegment) {
+                            inFlightBySegment.remove(1_000_000 + segment.index)
+                        }
+                        appendSidecar(
+                            if (rendition.isSubtitles && ext == "vtt") {
+                                stripVttSegmentHeader(plain, first = segment.index == 0)
+                            } else {
+                                plain
+                            },
+                        )
+                    }
+                    if (sideFailed != null) return sideFailed
+                    sidecars += HlsSidecarFile(
+                        kind = rendition.type,
+                        language = rendition.language,
+                        fileName = fileName,
+                        mimeType = mime,
+                        bytes = sidecarBytes,
+                    )
+                }
+                // 3956 OT-8: when the manifest proves an exact total
+                // (every segment a named byte range), the saved bytes
+                // must equal it exactly. A mismatch means foreign or
+                // missing bytes were appended — never READY.
+                val videoExact = HlsFilePlaylist.exactTotalBytes(playlist)
+                val sidecarExact = sidecarPlans.map {
+                    HlsFilePlaylist.exactTotalBytes(it.playlist)
+                }
+                if (videoExact != null && sidecarExact.all { it != null }) {
+                    val exactTotal = videoExact + sidecarExact.sumOf { it!! }
+                    if (downloaded + sidecarDownloaded != exactTotal) {
+                        return HlsFileOutcome.Failed(
+                            "Saved ${downloaded + sidecarDownloaded} of $exactTotal bytes.",
+                            DeviceDownloadErrorKind.INCOMPLETE_FILE,
+                        )
+                    }
+                }
+                return HlsFileOutcome.Complete(
+                    downloaded + sidecarDownloaded, container, playlist.segments.size,
+                    containerExtension = containerExtension,
+                    sidecars = sidecars,
+                )
+            }
+        }
+    }
+
+
+    /**
+     * 6-wide ordered segment window: fetches run parallel (one TCP
+     * stream was the speed cap: Eetha 720p 1.9GB at 2.9MB/s sequential),
+     * bytes append strictly in playlist order, checkpoint after each.
+     * Returns the failure outcome, or null when every segment landed.
+     */
+    private suspend fun downloadSegmentsOrdered(
+        segments: List<HlsFileSegment>,
+        baseUrl: String,
+        mediaSequence: Int,
+        keyCache: MutableMap<String, ByteArray>,
+        family: HlsSegmentFamily = HlsSegmentFamily.OTHER,
+        onFetched: (HlsFileSegment, Long) -> Unit = { _, _ -> },
+        onSegment: (HlsFileSegment, ByteArray) -> Unit,
+    ): HlsFileOutcome.Failed? = coroutineScope {
+        val window = ArrayDeque<kotlinx.coroutines.Deferred<SegmentBytes>>()
+        var next = 0
+        fun fill() {
+            while (window.size < HLS_SEGMENT_WINDOW && next < segments.size) {
+                val segment = segments[next++]
+                window.addLast(async {
+                    val segmentUrl = HlsAheadBuffer.resolveUrl(baseUrl, segment.uri)
+                    val range = segment.byteRange?.let { br ->
+                        val start = br.offset ?: 0L
+                        start..(start + br.length - 1)
+                    }
+                    fetchSegmentBytes(segmentUrl, range) { fetched ->
+                        onFetched(segment, fetched)
+                    }
+                })
+            }
+        }
+        fill()
+        for (segment in segments) {
+            coroutineContext.ensureActive()
+            val raw = when (val fetched = window.removeFirst().await()) {
+                is SegmentBytes.Failed -> {
+                    window.forEach { it.cancel() }
+                    return@coroutineScope HlsFileOutcome.Failed(fetched.reason, fetched.errorKind)
+                }
+                is SegmentBytes.Bytes -> fetched.bytes
+            }
+            fill()
+            val plain = when (val decrypted = decryptIfNeeded(segment, raw, baseUrl, mediaSequence, keyCache)) {
+                is SegmentBytes.Failed -> {
+                    window.forEach { it.cancel() }
+                    return@coroutineScope HlsFileOutcome.Failed(decrypted.reason, decrypted.errorKind)
+                }
+                is SegmentBytes.Bytes -> decrypted.bytes
+            }
+            // 3956 OT-8: never append proven-non-media bytes (200
+            // error page, wrong container). The checkpoint still
+            // names the previous segment, so a resume re-fetches
+            // exactly this segment instead of landing READY corrupt.
+            if (!segmentBytesLookLikeMedia(plain, family)) {
+                window.forEach { it.cancel() }
+                return@coroutineScope HlsFileOutcome.Failed(
+                    "Part of this stream arrived as non-video bytes.",
+                    DeviceDownloadErrorKind.TRANSFER_FAILED,
+                )
+            }
+            onSegment(segment, plain)
+        }
+        null
+    }
+
+    /** One separate rendition ready to download: playlist already fetched. */
+    private data class SidecarPlan(
+        val rendition: HlsMediaRendition,
+        val finalUrl: String,
+        val playlist: HlsFileMediaPlaylist,
+    )
+
+    private fun progress(
+        signature: String,
+        playlist: HlsFileMediaPlaylist,
+        segmentsDone: Int,
+        downloaded: Long,
+        variantBandwidth: Long = 0L,
+        averageBandwidth: Long = 0L,
+        sidecarPlans: List<SidecarPlan> = emptyList(),
+        sidecarDownloaded: Long = 0L,
+    ): HlsFileProgress {
+        val total = playlist.segments.size
+        val videoExact = HlsFilePlaylist.exactTotalBytes(playlist)
+        val sidecarExact = sidecarPlans.map { HlsFilePlaylist.exactTotalBytes(it.playlist) }
+        val exact = if (videoExact != null && sidecarExact.all { it != null }) {
+            videoExact + sidecarExact.sumOf { it!! }
+        } else {
+            null
+        }
+        val estimated = exact ?: hlsEstimatedTotalBytes(
+            downloaded, segmentsDone, total,
+            playlist.segments.take(segmentsDone).sumOf { it.durationSeconds },
+            playlist.segments.sumOf { it.durationSeconds },
+            variantBandwidth,
+            averageBandwidth,
+        )?.let { it + sidecarDownloaded }
+        return HlsFileProgress(
+            signature = signature,
+            segmentsDone = segmentsDone,
+            totalSegments = total,
+            nextSegmentIndex = segmentsDone,
+            bytesDownloaded = downloaded + sidecarDownloaded,
+            estimatedTotalBytes = estimated,
+            totalExact = exact != null,
+            videoBytesDownloaded = downloaded,
+        )
+    }
+
+    /** Fetch the media playlist, following master playlists up to the level cap. */
+    private sealed interface MediaLoad {
+        data class Loaded(
+            val playlist: HlsFileMediaPlaylist,
+            val finalUrl: String,
+            val text: String,
+            val bandwidth: Long = 0L,
+            val averageBandwidth: Long = 0L,
+            /** 3902: separate renditions the chosen variant needs, URIs resolved. */
+            val renditions: List<HlsMediaRendition> = emptyList(),
+        ) : MediaLoad
+        data class Failed(val reason: String, val errorKind: String) : MediaLoad
+        data class Refused(val reason: String, val errorKind: String) : MediaLoad
+    }
+
+    private suspend fun loadMediaPlaylist(
+        url: String,
+        band: String? = null,
+        sidecarProviderPresent: Boolean = true,
+    ): MediaLoad {
+        var currentUrl = url
+        var level = 0
+        var bandwidth = 0L
+        var averageBandwidth = 0L
+        var renditions: List<HlsMediaRendition> = emptyList()
+        while (true) {
+            coroutineContext.ensureActive()
+            val headers = headersProvider.headersFor(currentUrl)
+            val fetched = try {
+                fetcher.fetchText(currentUrl, headers)
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (limit: HlsFileLimitException) {
+                return MediaLoad.Failed(
+                    limit.message ?: "This stream's playlist is too large to save.",
+                    DeviceDownloadErrorKind.TRANSFER_FAILED,
+                )
+            } catch (_: IOException) {
+                return MediaLoad.Failed(
+                    "The connection dropped while reading this stream.",
+                    DeviceDownloadErrorKind.TRANSFER_FAILED,
+                )
+            }
+            if (!httpOk(fetched.code)) {
+                return MediaLoad.Failed(
+                    "The server answered HTTP ${fetched.code} for this stream.",
+                    hlsHttpErrorKind(fetched.code),
+                )
+            }
+            if (!HlsFilePlaylist.isMaster(fetched.text)) {
+                return MediaLoad.Loaded(
+                    HlsFilePlaylist.parseMediaPlaylist(fetched.text),
+                    fetched.finalUrl,
+                    fetched.text,
+                    bandwidth,
+                    averageBandwidth,
+                    renditions,
+                )
+            }
+            if (++level >= HLS_FILE_MAX_PLAYLIST_LEVELS) {
+                return MediaLoad.Refused(
+                    "This stream's playlist is nested too deep to save.",
+                    DeviceDownloadErrorKind.TRANSFER_FAILED,
+                )
+            }
+            val variantObj = HlsFilePlaylist.variantForBand(fetched.text, band)
+            val variant = variantObj?.uri
+            if (variantObj != null) {
+                bandwidth = variantObj.bandwidth
+                averageBandwidth = variantObj.averageBandwidth
+                // 3902: the variant's separate audio/subtitles, URIs
+                // resolved against THIS master (they are relative to
+                // it, not to the variant playlist).
+                val found = HlsFilePlaylist.renditionsForVariant(
+                    HlsFilePlaylist.parseMediaRenditions(fetched.text), variantObj,
+                ).map { it.copy(uri = HlsAheadBuffer.resolveUrl(fetched.finalUrl, it.uri!!)) }
+                if (found.isNotEmpty()) renditions = found
+                // 3902: refuse as soon as the master proves separate
+                // renditions and no sidecar provider can save them —
+                // before fetching the variant playlist, whose failure
+                // would otherwise mask the honest refusal (and no
+                // video byte may move under a silent-file plan).
+                if (renditions.isNotEmpty() && !sidecarProviderPresent) {
+                    val what = renditions.joinToString(" and ") {
+                        if (it.isAudio) "separate audio" else "separate subtitles"
+                    }
+                    return MediaLoad.Refused(
+                        "This stream has $what that cannot be saved into one file here. Keep it in the app instead.",
+                        DeviceDownloadErrorKind.INCOMPLETE_FILE,
+                    )
+                }
+            }
+            if (variant == null) {
+                // No variant at/below the picked band (or no variant at
+                // all): never silently download a bigger file than picked.
+                return if (HlsFilePlaylist.parseMasterVariants(fetched.text).isEmpty()) {
+                    MediaLoad.Loaded(
+                        HlsFilePlaylist.parseMediaPlaylist(fetched.text),
+                        fetched.finalUrl,
+                        fetched.text,
+                    )
+                } else {
+                    MediaLoad.Refused(
+                        "This stream has no ${band ?: "matching"} copy to save as a file.",
+                        DeviceDownloadErrorKind.INCOMPLETE_FILE,
+                    )
+                }
+            }
+            currentUrl = HlsAheadBuffer.resolveUrl(fetched.finalUrl, variant)
+        }
+    }
+
+    private sealed interface SegmentBytes {
+        data class Bytes(val bytes: ByteArray) : SegmentBytes
+        data class Failed(val reason: String, val errorKind: String) : SegmentBytes
+    }
+
+    /** Segment fetch with transient retry (3819). */
+    private suspend fun fetchSegmentBytes(
+        url: String,
+        range: LongRange?,
+        onFetched: (Long) -> Unit = {},
+    ): SegmentBytes {
+        var last: SegmentBytes.Failed? = null
+        for (attempt in 0..2) {
+            onFetched(0L)
+            when (val r = fetchSegmentBytesOnce(url, range, onFetched)) {
+                is SegmentBytes.Bytes -> return r
+                is SegmentBytes.Failed -> {
+                    last = r
+                    val retryable = r.errorKind == DeviceDownloadErrorKind.TRANSFER_FAILED ||
+                        r.errorKind == DeviceDownloadErrorKind.RATE_LIMITED ||
+                        r.errorKind == DeviceDownloadErrorKind.HOST_REFUSED
+                    if (!retryable || attempt == 2) return r
+                    delay(400L * (attempt + 1))
+                }
+            }
+        }
+        return last!!
+    }
+
+    private suspend fun fetchSegmentBytesOnce(
+        url: String,
+        range: LongRange?,
+        onFetched: (Long) -> Unit = {},
+    ): SegmentBytes {
+        val headers = headersProvider.headersFor(url)
+        val collected = java.io.ByteArrayOutputStream()
+        var fetchedBytes = 0L
+        val code = try {
+            fetcher.fetchBytesStreaming(url, headers, range) { chunk, length ->
+                collected.write(chunk, 0, length)
+                fetchedBytes += length
+                if (fetchedBytes > HLS_FILE_SEGMENT_MAX_BYTES) {
+                    throw HlsFileLimitException(
+                        "Response over the segment cap.",
+                    )
+                }
+                onFetched(fetchedBytes)
+            }
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
+        } catch (limit: HlsFileLimitException) {
+            return SegmentBytes.Failed(
+                limit.message ?: "This stream's video is too large to save.",
+                DeviceDownloadErrorKind.TRANSFER_FAILED,
+            )
+        } catch (_: IOException) {
+            return SegmentBytes.Failed(
+                "The connection dropped while saving this stream.",
+                DeviceDownloadErrorKind.TRANSFER_FAILED,
+            )
+        }
+        if (!httpOk(code)) {
+            return SegmentBytes.Failed(
+                "The server answered HTTP $code for this stream.",
+                hlsHttpErrorKind(code),
+            )
+        }
+        if (range != null && code != 206) {
+            // A byte-range the server ignored returns the whole file, not the range —
+            // slicing it would need the full file in memory, so refuse instead.
+            return SegmentBytes.Failed(
+                "The server would not serve part of this stream.",
+                DeviceDownloadErrorKind.TRANSFER_FAILED,
+            )
+        }
+        // 3956 OT-8: a 206 carrying fewer/more bytes than the named
+        // range, or an empty segment body, is corrupt media — retry
+        // (TRANSFER_FAILED is retryable in fetchSegmentBytes), never
+        // append it and land a READY file with a hole in it.
+        if (range != null && collected.size().toLong() != range.last - range.first + 1) {
+            return SegmentBytes.Failed(
+                "Part of this stream arrived incomplete.",
+                DeviceDownloadErrorKind.TRANSFER_FAILED,
+            )
+        }
+        if (collected.size() == 0) {
+            return SegmentBytes.Failed(
+                "Part of this stream arrived empty.",
+                DeviceDownloadErrorKind.TRANSFER_FAILED,
+            )
+        }
+        return SegmentBytes.Bytes(collected.toByteArray())
+    }
+
+    /** Decrypt one segment in transit when its playlist carries an AES-128 key. */
+    private suspend fun decryptIfNeeded(
+        segment: HlsFileSegment,
+        bytes: ByteArray,
+        playlistUrl: String,
+        mediaSequence: Int,
+        keyCache: MutableMap<String, ByteArray>,
+    ): SegmentBytes {
+        val key = segment.key ?: return SegmentBytes.Bytes(bytes)
+        if (!key.method.equals("AES-128", ignoreCase = true)) {
+            return SegmentBytes.Failed(
+                "This stream uses ${key.method} encryption, which cannot be saved as a file.",
+                DeviceDownloadErrorKind.TRANSFER_FAILED,
+            )
+        }
+        val keyUri = key.uri ?: return SegmentBytes.Failed(
+            "This stream's encryption key has no address.",
+            DeviceDownloadErrorKind.TRANSFER_FAILED,
+        )
+        val keyBytes = keyCache[keyUri] ?: run {
+            val fetched = fetchKey(HlsAheadBuffer.resolveUrl(playlistUrl, keyUri))
+            when (fetched) {
+                is SegmentBytes.Failed -> return fetched
+                is SegmentBytes.Bytes -> {
+                    if (fetched.bytes.size != 16) {
+                        return SegmentBytes.Failed(
+                            "This stream's encryption key is not 16 bytes.",
+                            DeviceDownloadErrorKind.TRANSFER_FAILED,
+                        )
+                    }
+                    keyCache[keyUri] = fetched.bytes
+                    fetched.bytes
+                }
+            }
+        }
+        // The IV is the playlist's own when it names one (a malformed one fails outright —
+        // silently falling back to the sequence IV would decrypt with the wrong IV), else
+        // the media-sequence-derived IV (RFC 8216 §4.3.2.2).
+        val iv = if (key.ivHex != null) {
+            parseIvHex(key.ivHex) ?: return SegmentBytes.Failed(
+                "This stream's encryption IV is malformed.",
+                DeviceDownloadErrorKind.TRANSFER_FAILED,
+            )
+        } else {
+            sequenceIv(mediaSequence.toLong() + segment.index)
+        }
+        return try {
+            SegmentBytes.Bytes(decryptAes128Cbc(keyBytes, iv, bytes))
+        } catch (_: Exception) {
+            SegmentBytes.Failed(
+                "This stream's video could not be decrypted.",
+                DeviceDownloadErrorKind.TRANSFER_FAILED,
+            )
+        }
+    }
+
+    /** Fetch one AES-128 key (16 bytes exactly), with the same per-stream headers. */
+    private suspend fun fetchKey(url: String): SegmentBytes {
+        val headers = headersProvider.headersFor(url)
+        val fetched = try {
+            fetcher.fetchBytes(url, headers, null)
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
+        } catch (_: IOException) {
+            return SegmentBytes.Failed(
+                "The connection dropped while reading this stream's key.",
+                DeviceDownloadErrorKind.TRANSFER_FAILED,
+            )
+        }
+        if (!httpOk(fetched.code)) {
+            return SegmentBytes.Failed(
+                "The server answered HTTP ${fetched.code} for this stream's key.",
+                hlsHttpErrorKind(fetched.code),
+            )
+        }
+        return SegmentBytes.Bytes(fetched.bytes)
+    }
+
+    internal companion object {
+        /** A 2xx answer is the only success — 3xx never reaches here (the fetcher follows). */
+        internal fun httpOk(code: Int): Boolean = code in 200..299
+
+        /** An HTTP code → its stable failure kind, the same mapping the single path uses. */
+        internal fun hlsHttpErrorKind(code: Int): String = when (code) {
+            404, 410 -> DeviceDownloadErrorKind.LINK_EXPIRED
+            403, GATE_REFUSED_HTTP_STATUS -> DeviceDownloadErrorKind.HOST_REFUSED
+            429 -> DeviceDownloadErrorKind.RATE_LIMITED
+            else -> DeviceDownloadErrorKind.TRANSFER_FAILED
+        }
+
+        /** Parse a playlist IV (`0x…` hex) into 16 bytes; null when malformed. */
+        internal fun parseIvHex(hex: String): ByteArray? {
+            val clean = hex.trim().removePrefix("0x").removePrefix("0X")
+            if (clean.length != 32) return null
+            return runCatching {
+                ByteArray(16) { i ->
+                    clean.substring(i * 2, i * 2 + 2).toInt(16).toByte()
+                }
+            }.getOrNull()
+        }
+
+        /** A sequence number as a 16-byte big-endian IV (RFC 8216 §4.3.2.2). */
+        internal fun sequenceIv(sequence: Long): ByteArray {
+            val out = ByteArray(16)
+            var value = sequence
+            for (i in 15 downTo 8) {
+                out[i] = (value and 0xFF).toByte()
+                value = value ushr 8
+            }
+            return out
+        }
+
+        /** AES-128/CBC/PKCS5Padding decrypt — the only encryption a saved HLS file supports. */
+        internal fun decryptAes128Cbc(key: ByteArray, iv: ByteArray, ciphertext: ByteArray): ByteArray {
+            val cipher = Cipher.getInstance("AES/CBC/PKCS5Padding")
+            cipher.init(Cipher.DECRYPT_MODE, SecretKeySpec(key, "AES"), IvParameterSpec(iv))
+            return cipher.doFinal(ciphertext)
+        }
+    }
+}
+
+internal const val HLS_SEGMENT_WINDOW: Int = 6

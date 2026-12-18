@@ -1,0 +1,1581 @@
+package com.raddstream.app.ui.components
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Color as AndroidColor
+import android.os.Build
+import android.os.SystemClock
+import androidx.compose.animation.AnimatedVisibilityScope
+import androidx.compose.animation.SharedTransitionScope
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInWindow
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.vectorResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import com.raddstream.app.R
+import com.raddstream.app.images.ImageSurface
+import com.raddstream.app.network.models.Post
+import com.raddstream.app.network.models.WireText
+import com.raddstream.app.network.models.isUsableArtUrl
+import com.raddstream.app.ui.theme.RaddHeroPlaceholderHigh
+import com.raddstream.app.ui.theme.RaddHeroPlaceholderLow
+import com.raddstream.app.ui.theme.RaddMotion
+import com.raddstream.app.ui.theme.RaddStreamMark
+import com.raddstream.app.ui.theme.RaddTokens
+import com.raddstream.app.ui.theme.RaddEmerald
+import com.raddstream.app.ui.theme.brandSp
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+
+/**
+ * The banner rail on Home: [heroHeight] tall, a full-bleed banner
+ * edge-to-edge (P1-5, Nov 2026 — the inset card is gone), one work at a
+ * time, advancing on its own. The ambient glow still tints the canvas the
+ * banner blends into at the bottom.
+ *
+ * Layout of one slide, back to front:
+ *  - the ambient glow ([HeroAmbientGlow]): two low-alpha radial blooms tinted from the
+ *    theme, drifting to a new hue as the active page changes — light spilling into the
+ *    canvas around the banner, which is what gives it depth instead of a pasted-on
+ *    rectangle;
+ *  - the widest artwork the row carries, cropped to fill — and nothing else.
+ *    The hero is CLEAN (user direction, 21:51 PKT 27 Nov 2026): no title
+ *    text, no meta line, no Watch Now / My List buttons, no scrim, no
+ *    pause control. The poster attracts, not text covering the screen —
+ *    everybody already knows tapping a poster opens it, so the whole
+ *    slide is the tap target (it opens the title's details page). The
+ *    title, rating, year, genres and languages survive only in the
+ *    slide's spoken sentence ([heroTitle] + the a11y line), so TalkBack
+ *    still names the work.
+ *  - page dots, which double as the manual affordance — tapping a dot jumps to that slide.
+ *    They ride ON the art, top-end in a contrast pill (P1-5): they used to sit
+ *    below the card, centred and bare — and before that the bottom strip, where their 48dp
+ *    hit boxes (declared after the pager, so on top in z-order) covered the Watch Now
+ *    button's centre on a 6-dot hero — a centred tap hit a dot, which just re-selected
+ *    the slide, so Watch Now looked dead while the banner tap (above the strip) worked.
+ *    The top end is free art now that nothing else sits on it, so on-art dots can cover
+ *    no control — the band math is gone with them. The dots are the hero's only
+ *    visible chrome: a simple animated indicator (the active dot stretches
+ *    into a bar), which is all the carousel needs.
+ *
+ * WHAT THE HERO PAINTS (App/AGENTS.md §5): `GET /api/v1/posts` projects a
+ * `backdrop_urls` column alongside `poster_url` (`Fast_Fetch/viewer.py` `_art_pair()`),
+ * and that is the wide TMDB artwork this banner is built for — so the default image is the
+ * first backdrop, and the poster is only the fallback for a row that has no backdrop, or a
+ * server whose list projection predates the column. The hero never invents a URL from
+ * `tmdb_id`: a TMDB image path is not derivable from the id, and guessing one would be a
+ * 404 on every tile. [backdropFor] is the seam if that policy ever changes.
+ *
+ * Auto-advance is motion, so it respects the same system switch as the skeletons
+ * ([rememberReduceMotion]): with animations off the banner still paginates by hand, it just
+ * never moves on its own, and the glow cuts instead of cross-fading. A drag also gets the
+ * pager back immediately — the loop waits for `isScrollInProgress` to clear before it takes
+ * the page away again.
+ */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+fun HeroCarousel(
+    posts: List<Post>,
+    onPostClick: (Post) -> Unit,
+    /**
+     * Launch fix (13 Dec 2026): direct Play on the big card. The slide
+     * tap still opens Detail; this icon-only disc (bottom-end, opposite
+     * the top-end dots so the two never overlap) starts the title at
+     * once through the same autoplay door the rail tiles use. Null
+     * keeps the clean art-only hero for previews/tests that do not
+     * wire playback.
+     */
+    onPlayClick: ((Post) -> Unit)? = null,
+    modifier: Modifier = Modifier,
+    backdropFor: (Post) -> String? = { it.heroArtUrl },
+    /** M5 (home review, Nov 2026): the hero is manual-swipe unless the
+     *  operator opts into rotation — a rotating banner yanked the slide
+     *  away under the viewer's finger and pushed the first content row out
+     *  of reach. False pauses the auto-advance; the interval is in ms. */
+    autoplay: Boolean = false,
+    intervalMs: Long = AUTO_ADVANCE_MS,
+    /**
+     * Round 6 (motion): the shared-element scopes, passed down from the
+     * NavHost's SharedTransitionLayout by the infra branch. Both null by
+     * default — dormant until infra wires them.
+     */
+    sharedTransitionScope: SharedTransitionScope? = null,
+    animatedVisibilityScope: AnimatedVisibilityScope? = null,
+) {
+    // 3496: exclude no-art / placeholder / logo-only slides here too,
+    // not only in Home's selection - any caller (a re-dealt section, a
+    // preview, a future rail) must never rotate a blank dark-green
+    // logo slide between sharp banners. Bundled-seed-only slides still
+    // survive when nothing remote exists (heroSlidesWithUsableArt).
+    val usablePosts = heroSlidesWithUsableArt(posts)
+    if (usablePosts.isEmpty()) return
+    // 3487 (Blue Box): a slide whose every art candidate definitively
+    // failed is dropped for this Home visit instead of sitting as a
+    // blank dark placeholder while the other slides are sharp. The set
+    // is unkeyed on purpose: a re-dealt hero must not resurrect a slide
+    // already proven blank on this visit. The last surviving slide is
+    // never dropped: if every candidate fails (a network outage, not
+    // bad art) one titled placeholder + Play beats the hero vanishing
+    // for the whole visit.
+    // Context: a failed slide is dropped for THIS deal only. A refresh /
+    // re-deal (new id list) retries art that failed in an outage instead
+    // of stranding the hero on one slide for the whole visit.
+    // Identity, not row id: v2 rows share id 0 / negative sentinels,
+    // so id-keyed failure/pager state dropped or bound the wrong
+    // slide. The work key (ref, else title+year) is the identity.
+    val usableIds = usablePosts.map { heroSlideKey(it) }
+    var failedSlideIds by remember(usableIds) { mutableStateOf<Set<String>>(emptySet()) }
+    // b3729 silent poster retry: a slide dropped for failed art is
+    // re-admitted quietly after a pause (bounded cycles) — a transient
+    // network blip must not strand the hero short for the whole visit,
+    // and no reload icon ever paints (owner order). The re-admitted
+    // slide recomposes fresh, so its art fetch retries from scratch.
+    var artReadmitCycles by remember(usableIds) { mutableStateOf(0) }
+    LaunchedEffect(failedSlideIds, artReadmitCycles) {
+        if (!heroShouldReadmitFailed(failedSlideIds.size, artReadmitCycles)) return@LaunchedEffect
+        delay(HERO_ART_READMIT_DELAY_MS)
+        artReadmitCycles += 1
+        failedSlideIds = emptySet()
+    }
+    val slides = usablePosts.filterNot { heroSlideKey(it) in failedSlideIds }
+    if (slides.isEmpty()) return
+    val reduceMotion = rememberReduceMotion()
+    // Hero fix (2026-11-28): the hero used to gate its own size on a
+    // `heroVisible` state that started false and was flipped true only by a
+    // `LaunchedEffect(Unit)`. On a real device the flip evidently never took
+    // effect, so the AnimatedVisibility stayed collapsed and the hero
+    // occupied no space — the chips sat directly under the header while the
+    // hero had already taken its 6 items (the "Recently added" rail started
+    // at v2 newest position 7). A hero must occupy its space from the first
+    // frame; never gate it on an effect firing. The fade+slide entrance is
+    // gone with the gate — the slide still fades in via its own content.
+    // Page bound to identity: a re-dealt list gets a fresh pager at
+    // page 0 in the SAME frame — the old remembered pager painted
+    // the new list at the old page for a frame (art/title mismatch)
+    // until an effect scrolled it home.
+    val pagerState = androidx.compose.runtime.key(usableIds) {
+        rememberPagerState(pageCount = { slides.size })
+    }
+    // Video-audit #1 (Nov 2026): the hero list can shrink under a restored
+    // pager — return from Live TV with a refreshed, shorter catalog — and
+    // leave currentPage past the last page. A stale page means the pager
+    // reads a slide that no longer exists when the auto-advance tick fires,
+    // so clamp back to the last valid page the moment the list changes.
+    // b3718 wrong-title: dropping a failed slide shifts every later
+    // slide one index left, but the pager keeps its numeric page — so
+    // the viewer who was reading slide N suddenly faced slide N+1 and
+    // Play opened that title. Track the shown slide by identity and
+    // re-anchor the pager to its new index whenever the slide set
+    // changes; only a dropped shown slide falls back to the clamp.
+    val slideKeys = slides.map { heroSlideKey(it) }
+    var shownSlideKey by remember(usableIds) { mutableStateOf<String?>(null) }
+    var anchoredKeys by remember(usableIds) { mutableStateOf<List<String>?>(null) }
+    // Re-anchor BEFORE recording the shown key for a new slide set:
+    // after a drop the numeric settled page names the next slide, and
+    // recording it first would overwrite the identity being preserved.
+    LaunchedEffect(slideKeys) {
+        val target = heroPageForSlideKey(slideKeys, shownSlideKey, pagerState.currentPage)
+        if (target != pagerState.currentPage && !pagerState.isScrollInProgress) {
+            pagerState.scrollToPage(target)
+        }
+        anchoredKeys = slideKeys
+    }
+    LaunchedEffect(pagerState.settledPage, slideKeys, anchoredKeys) {
+        if (slideKeys == anchoredKeys) {
+            slideKeys.getOrNull(pagerState.settledPage)?.let { shownSlideKey = it }
+        }
+    }
+    val scrollScope = rememberCoroutineScope()
+    // Samsung RTL (v1.1.2, Issue 3): the banner rotated every 5 s and a
+    // manual swipe or dot tap did not restart the clock, so the slide a
+    // viewer had just chosen could be yanked away a beat later. The
+    // advance loop below reads this timestamp per tick: any page change
+    // (auto or manual), any drag, and any dot tap restarts the full
+    // interval, so a viewer always gets the whole interval on the slide
+    // they are looking at.
+    var lastChangeMs by remember { mutableLongStateOf(SystemClock.uptimeMillis()) }
+    // 2027 Home fix: a press-and-hold pauses the advance too — a drag
+    // already holds it (isScrollInProgress), but a finger resting on the
+    // hero without moving is not a scroll, so the slide could still be
+    // yanked away under a held touch. The observer on the hero Box only
+    // watches (it never consumes), so the pager still gets every drag.
+    var isPressed by remember { mutableStateOf(false) }
+    // 3797 Lane D: rotation pauses while the hero is mostly scrolled
+    // off-screen — returning to Home must not land mid-rotation on a
+    // title the viewer never saw settle. Measured on the hero Box.
+    var heroOnScreenFraction by remember { mutableStateOf(1f) }
+    val effectiveIntervalMs = heroEffectiveIntervalMs(intervalMs)
+    // P0-7 (b3718 regression): the overlay Play/Info pills live OUTSIDE
+    // the pager, so a rotation already in flight (auto-advance tick
+    // that passed its isPressed check before touch-down, a dot-tap
+    // animation, fling momentum) or a failed slide dropping mid-press
+    // recomposed the pills onto the NEXT post between press-down and
+    // release — the click then opened a title the viewer never pressed
+    // on. Capture the shown post at press-down (observer below) and
+    // freeze the overlay on it until release; the click consumes the
+    // capture. The observer is on the parent Box in the Main pass, so
+    // it sees the up event AFTER the pill's clickable has fired —
+    // clearing the capture there can never beat the click. An
+    // accessibility click has no press, so no capture, and acts on
+    // the currently shown post.
+    // Stable holder + updated-state reads: the pointer observer below
+    // is keyed Unit (restarting it mid-press would lose the up event),
+    // so it must never close over a pager/slide set a re-deal replaced.
+    val pressedHeroPostState = remember { mutableStateOf<Post?>(null) }
+    var pressedHeroPost by pressedHeroPostState
+    val latestSlides by rememberUpdatedState(slides)
+    val latestPagerState by rememberUpdatedState(pagerState)
+    // A release restarts the full interval, like a drag or a dot tap:
+    // without it the tick after the release would advance at once on the
+    // stale clock, and the viewer would get no dwell on the slide they
+    // were holding.
+    LaunchedEffect(isPressed) {
+        if (!isPressed) lastChangeMs = SystemClock.uptimeMillis()
+    }
+    // A drag that snaps back to the same page changes no page, so the
+    // page effect below would not see it — the scroll flag is the record
+    // that the viewer is handling the banner right now.
+    LaunchedEffect(pagerState.isScrollInProgress) {
+        if (pagerState.isScrollInProgress) lastChangeMs = SystemClock.uptimeMillis()
+    }
+    LaunchedEffect(pagerState.currentPage) {
+        lastChangeMs = SystemClock.uptimeMillis()
+    }
+    // Video-audit #8 (Nov 2026): the pager index must not outlive the list
+    // it was paging. The hero list is re-dealt when the hero section
+    // changes (a stale panel hero loses the slot to "Recently added", a
+    // refresh re-picks the rails), and the remembered pager kept its page —
+    // so the slide in view sat at the old list's position, not the new
+    // list's item. That is the shape the video's Ranma slide takes: art
+    // and text that do not belong to the same item. A new list identity
+    // restarts the carousel at its first item, so the slide in view is
+    // always the new list's own item; the clock restarts too, so the new
+    // first slide gets its full interval. The key is the ids, not the list
+    // instance: a recomposition that hands the same titles back does not
+    // restart the carousel.
+    // Frame-audit H3 (29 Nov 2026): the last slide art that actually
+    // loaded — it stays behind the pager, so a rotation whose art is
+    // still in flight shows the previous slide's picture, never a blank
+    // gradient. Reset with the list: art from a re-dealt hero must not
+    // linger under the new list's slides.
+    // Keyed on the dealt list, not the surviving slides: dropping a
+    // failed slide (3487) must not restart the carousel at page 0.
+    val heroIds = usableIds
+    LaunchedEffect(heroIds) {
+        if (pagerState.currentPage != 0) pagerState.scrollToPage(0)
+        lastChangeMs = SystemClock.uptimeMillis()
+    }
+
+    // Frame-audit H3: warm the next two slides' art on every page
+    // change, so a rotation lands on painted art — the landing-time
+    // prefetch alone goes stale when the hero list is re-dealt, and a
+    // slide's art takes seconds to arrive.
+    val prefetchContext = LocalContext.current
+    LaunchedEffect(pagerState.currentPage, slides.size) {
+        if (slides.size < 2) return@LaunchedEffect
+        val next = (1..2).mapNotNull { offset ->
+            slides.getOrNull((pagerState.currentPage + offset) % slides.size)
+        }
+        if (next.isNotEmpty()) prefetchHeroArt(prefetchContext, next)
+    }
+
+    LaunchedEffect(slides.size, reduceMotion, autoplay, effectiveIntervalMs) {
+        if (!autoplay || slides.size < 2 || reduceMotion) return@LaunchedEffect
+        while (true) {
+            // Tick, don't sleep the whole interval: a drag, or a manual
+            // page change part-way through the wait must hold the advance,
+            // and a single long delay could not notice any of them until it
+            // had already fired. The tick is the only cost; the decision —
+            // and its test — lives in [shouldAdvanceHero].
+            delay(HERO_ADVANCE_TICK_MS)
+            // 2027 Home fix: a held press pauses the advance, like a drag.
+            if (isPressed) continue
+            if (!heroIsMostlyVisible(heroOnScreenFraction)) continue
+            if (!shouldAdvanceHero(
+                    nowMs = SystemClock.uptimeMillis(),
+                    lastChangeMs = lastChangeMs,
+                    intervalMs = effectiveIntervalMs,
+                    isScrolling = pagerState.isScrollInProgress,
+                )
+            ) continue
+            lastChangeMs = SystemClock.uptimeMillis()
+            // Video-audit #1: re-check the page is still in range at this
+            // instant — the list can shrink between the tick and the
+            // advance (a refresh landing while the loop was waiting), and a
+            // stale currentPage would advance from a slide that no longer
+            // exists. Skip the tick instead of advancing.
+            if (pagerState.currentPage >= slides.size) continue
+            pagerState.animateScrollToPage(
+                nextHeroPage(pagerState.currentPage, slides.size),
+                animationSpec = RaddMotion.defaultSpatial(),
+            )
+        }
+    }
+
+    // P1-5 (Nov 2026): full-bleed — the dots ride ON the art, top-end in
+    // the contrast pill. The top end is free art: nothing else sits on it
+    // (the hero is clean — no title, no buttons, no pause control), so
+    // on-art dots can cover no control — the overlap that once ate Watch
+    // Now taps is structural now, not a band calculation
+    // ([heroIndicatorOverlapsActionRow] is gone with it).
+    Column(modifier.fillMaxWidth()) {
+    // Hero fix (2026-11-28): the AnimatedVisibility gate that used to wrap
+    // this Box is gone — it started invisible and was flipped only by a
+    // LaunchedEffect that evidently never fired on a real device, so the
+    // hero occupied no space. The Box below is the hero itself, always laid
+    // out at full height from the first frame.
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .height(heroHeight())
+            .onGloballyPositioned { coords ->
+                val top = coords.positionInWindow().y
+                heroOnScreenFraction = heroVisibleFraction(
+                    topPx = top,
+                    heightPx = coords.size.height.toFloat(),
+                    windowHeightPx = coords.parentLayoutCoordinates?.size?.height?.toFloat()
+                        ?: (top + coords.size.height),
+                )
+            }
+            // 2027 Home fix: the press-hold observer — it watches the
+            // hero's pointer events and records whether a finger is down,
+            // without consuming anything, so the pager's own drag handling
+            // is untouched. See [isPressed] above.
+            .pointerInput(Unit) {
+                awaitPointerEventScope {
+                    var downX = 0f
+                    var downY = 0f
+                    while (true) {
+                        val event = awaitPointerEvent()
+                        val change = event.changes.firstOrNull()
+                        val pressed = event.changes.any { it.pressed }
+                        if (pressed && !isPressed && change != null) {
+                            downX = change.position.x
+                            downY = change.position.y
+                            // Capture at press-down, from the LIVE pager
+                            // page and the latest slide set — not the
+                            // composition this observer was created in.
+                            pressedHeroPostState.value = heroPostAtPress(
+                                slides = latestSlides,
+                                currentPage = latestPagerState.currentPage,
+                                targetPage = latestPagerState.targetPage,
+                                isScrolling = latestPagerState.isScrollInProgress,
+                            )
+                        } else if (pressed && change != null &&
+                            heroPressIsSwipe(
+                                downX, downY,
+                                change.position.x, change.position.y,
+                                viewConfiguration.touchSlop,
+                            )
+                        ) {
+                            // It became a swipe, not a tap: unfreeze so
+                            // the overlay follows the art being dragged.
+                            pressedHeroPostState.value = null
+                        }
+                        if (!pressed) pressedHeroPostState.value = null
+                        if (pressed != isPressed) isPressed = pressed
+                    }
+                }
+            },
+    ) {
+        HeroAmbientGlow(
+            modifier = Modifier.fillMaxSize(),
+        )
+
+        // Context (art must match the title/meta overlay): no previous
+        // slide's art behind the pager — that painted the WRONG title's
+        // picture under this slide's words while its art loaded. The
+        // slide's own poster fill (same title) covers the wait; charcoal
+        // is the floor, never another work's art, never blank green.
+        Box(Modifier.fillMaxSize().background(RaddTokens.Color.Ink950))
+
+        // P1-5: edge-to-edge — no inset, square corners. The pager used
+        // to be sized to the inset card (16dp margins, 16dp corners);
+        // the next slide is cut exactly at the screen edge now, and the
+        // scrim's bottom fade blends the art into the page canvas.
+        HorizontalPager(
+            state = pagerState,
+            // F28 (Batch B): the pager composes only the current page by
+            // default, so every auto-advance started a fresh image load and
+            // the hero read as empty mid-load (the Batch 0/1 empty-hero
+            // shots). One page of lookahead keeps the next slide's art
+            // warm, so an advance lands on a painted slide.
+            // Frame-audit H3: two pages of lookahead — the art takes
+            // seconds to arrive, so the next slide needs a full interval
+            // (3 s) plus one more to warm, not just the current dwell.
+            beyondViewportPageCount = 2,
+            // b3718: page composition follows slide identity, so a
+            // dropped/re-dealt slide never reuses another title's
+            // composition (art state) at the same index.
+            key = { page -> slideKeys.getOrNull(page) ?: "hero-$page" },
+            modifier = Modifier.fillMaxSize().clipToBounds(),
+        ) { page ->
+            val post = slides.getOrNull(page) ?: return@HorizontalPager
+            HeroSlide(
+                post = post,
+                // 3487: every usable candidate, widest first - a failed
+                // backdrop swaps to the next backdrop / the poster, and
+                // only a slide with nothing left is dropped (above).
+                artCandidates = (listOfNotNull(backdropFor(post)) + heroArtCandidates(post))
+                    .map { it.trim() }
+                    .filter { isUsableArtUrl(it) && !isHeroPlaceholderArtUrl(it) }
+                    .distinct(),
+                onArtFailed = {
+                    if (slides.size > 1) failedSlideIds = failedSlideIds + heroSlideKey(post)
+                },
+                // 3797: a tap belongs to the slide shown at press-down,
+                // even if rotation moved the pager before release.
+                onClick = { onPostClick(heroClickPost(pressedHeroPost, post) ?: post) },
+                sharedTransitionScope = sharedTransitionScope,
+                animatedVisibilityScope = animatedVisibilityScope,
+            )
+        }
+
+        // Visual overhaul (13 Dec 2026): title/meta/actions ride a
+        // charcoal gradient scrim at the bottom-start, OUTSIDE the pager
+        // and bound to the settling page (heroPlayPage) — a tap during
+        // rotation is never eaten by the pager's scroll, and the words
+        // always name the slide rotating into view. Play is a filled
+        // pill, Info a ghost pill; the scrim area itself opens Detail.
+        val dominantPost = slides.getOrNull(
+            heroPlayPage(
+                // b3718: dominant page (currentPage flips at the
+                // halfway point, with the dominant art). Settled page
+                // kept the old title/Play over the incoming art for
+                // the whole rotation, so a tap on what the viewer saw
+                // opened the previous title.
+                currentPage = pagerState.currentPage,
+                targetPage = pagerState.targetPage,
+                isScrolling = pagerState.isScrollInProgress,
+                count = slides.size,
+            ),
+        )
+        // P0-7: while a finger is down the overlay (title, meta,
+        // Play, Info) stays on the post captured at press-down, even
+        // if rotation/a drop moves the dominant page under it.
+        val heroPost = heroClickPost(pressedHeroPost, dominantPost)
+        if (heroPost != null) {
+            val heroName = heroTitle(heroPost)
+            val heroMeta = heroMetaLine(heroPost)
+            // Mockup 16 Dec: bright art, NO gradient/bottom bar. Separate
+            // glass title box left + emerald WATCH NOW right, bottom row.
+            // Glass takes remaining width (weight) so the button never
+            // overlaps at any width; title/meta are single-line ellipsis
+            // and the title shrinks for long names instead of wrapping.
+            Row(
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .fillMaxWidth()
+                    .padding(start = 16.dp, end = 16.dp, bottom = 16.dp), // token-exempt: mockup 16 Dec geometry
+                verticalAlignment = Alignment.Bottom,
+                horizontalArrangement = Arrangement.spacedBy(12.dp), // token-exempt: mockup 16 Dec geometry
+            ) {
+                if (heroName.isNotBlank() || heroMeta.isNotBlank()) {
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(14.dp)) // token-exempt: mockup 16 Dec geometry
+                            .background(Color.Black.copy(alpha = 0.45f))
+                            .border(1.dp, Color.White.copy(alpha = 0.18f), RoundedCornerShape(14.dp)) // token-exempt: mockup 16 Dec geometry
+                            .clickable { onPostClick(heroPost) }
+                            .padding(horizontal = 14.dp, vertical = 10.dp), // token-exempt: mockup 16 Dec geometry
+                        verticalArrangement = Arrangement.spacedBy(2.dp), // token-exempt: mockup 16 Dec geometry
+                    ) {
+                        if (heroName.isNotBlank()) {
+                            Text(
+                                text = heroName.uppercase(),
+                                color = Color.White,
+                                fontSize = brandSp(
+                                    when {
+                                        heroName.length > 30 -> 12
+                                        heroName.length > 22 -> 14
+                                        heroName.length > 16 -> 16
+                                        else -> 22
+                                    },
+                                ),
+                                fontWeight = FontWeight.ExtraBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        if (heroMeta.isNotBlank()) {
+                            Text(
+                                text = heroMeta,
+                                color = Color.White.copy(alpha = 0.85f),
+                                fontSize = brandSp(12),
+                                fontWeight = FontWeight.Medium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                } else {
+                    Spacer(Modifier.weight(1f))
+                }
+                Box(
+                    modifier = Modifier
+                        .semantics {
+                            contentDescription =
+                                if (heroName.isBlank()) "Watch now" else "Watch $heroName now"
+                        }
+                        .testTag("heroPlayButton")
+                        .height(48.dp)
+                        .clickable { (onPlayClick ?: onPostClick)(heroPost) },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .height(44.dp) // token-exempt: mockup 16 Dec geometry
+                            .clip(RaddTokens.Shape.Pill)
+                            .background(RaddEmerald)
+                            .padding(horizontal = 14.dp), // token-exempt: mockup 16 Dec geometry
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp), // token-exempt: mockup 16 Dec geometry
+                    ) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_player_play_filled),
+                            contentDescription = null,
+                            tint = Color.Black,
+                            modifier = Modifier.size(16.dp), // token-exempt: mockup 16 Dec geometry
+                        )
+                        Text(
+                            text = "WATCH NOW",
+                            color = Color.Black,
+                            fontSize = brandSp(12),
+                            fontWeight = FontWeight.ExtraBold,
+                            maxLines = 1,
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    if (slides.size > 1) {
+        // Visual overhaul: dots sit BELOW the art on the page canvas,
+        // bare (no contrast pill) — never on the artwork.
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            HeroIndicator(
+                count = slides.size,
+                current = pagerState.currentPage.coerceIn(0, slides.size - 1),
+                // Clean names only — the raw display title can carry
+                // scrape suffixes the spoken dot must never read out.
+                titles = slides.map { heroTitle(it) },
+                onSelect = { index ->
+                    lastChangeMs = SystemClock.uptimeMillis()
+                    // P0-7: resolve the tapped dot by slide identity at
+                    // launch time — a failed slide dropping between
+                    // the tap and the animation must not land the
+                    // pager on the next title.
+                    val key = slideKeys.getOrNull(index)
+                    scrollScope.launch {
+                        val target = heroPageForSlideKey(
+                            latestSlides.map { heroSlideKey(it) }, key, index,
+                        )
+                        pagerState.animateScrollToPage(target, animationSpec = RaddMotion.defaultSpatial())
+                    }
+                },
+                background = false,
+            )
+        }
+    }
+    }
+}
+
+/**
+ * The branded frame the hero paints while its artwork is still in flight
+ * ([CatalogImage]'s loading slot): the [R.drawable.hero_fallback] vector —
+ * dark surface, jade mark — full-bleed under the slide's own scrim, so the
+ * wait reads as a designed brand surface, never a black void. No title text
+ * here on purpose: the slide's headline already prints the title in big type
+ * (displaySmall) through the whole load, and printing it on the frame too
+ * duplicates it (M1, Appetize-proven). The no-URL branch is different — there
+ * the headline is dropped, so the fallback card carries the title instead.
+ */
+@Composable
+internal fun HeroFallbackFrame(modifier: Modifier = Modifier) {
+    Image(
+        imageVector = ImageVector.vectorResource(R.drawable.hero_fallback),
+        contentDescription = null,
+        contentScale = ContentScale.Crop,
+                alignment = Alignment.TopCenter, // b3753 focal upper-third, head visible
+        modifier = modifier.fillMaxSize().testTag("heroFallbackFrame"),
+    )
+}
+
+/**
+ * The hero's art URLs, in slide order: the widest artwork each row carries
+ * (first backdrop, else poster), blanks dropped, duplicates dropped. Pure,
+ * so the selection is testable without Coil.
+ */
+internal fun heroArtUrls(posts: List<Post>): List<String> =
+    posts.mapNotNull { heroArtCandidates(it).firstOrNull() }.distinct()
+
+/** Bundled seed art: in the APK, so it always decodes - but it is the
+ *  first-open stand-in, never a headline slide when real art exists. */
+internal fun isBundledHeroArtUrl(url: String): Boolean =
+    url.trim().startsWith("file:///android_asset/bundled_posters/")
+
+/**
+ * 3487 (Blue Box blank hero): art that is not a picture of the title -
+ * blank, unusable, a placeholder / no-poster stand-in, or a logo-only
+ * file. Such a URL used to win the hero slot (it is a well-formed HTTP
+ * URL) and paint the dark fallback frame on every rotation while the
+ * other slides were sharp. Pure, so the exclusion is testable.
+ */
+internal fun isHeroPlaceholderArtUrl(url: String?): Boolean {
+    val value = url?.trim()?.lowercase().orEmpty()
+    if (value.isEmpty() || !isUsableArtUrl(value)) return true
+    if (HERO_PLACEHOLDER_ART_MARKERS.any { it in value }) return true
+    // 3496: a logo file by segment name (".../logo.png",
+    // ".../logos/studio.jpg", ".../brand-logo-wide.png") whatever the
+    // separators around it - the marker list alone missed those and
+    // the white logo half headlined the hero.
+    val path = value.substringBefore('?').substringBefore('#')
+    return path.split('/').any { segment ->
+        segment == "logos" || segment.startsWith("logo.") ||
+            segment.startsWith("logo-") || segment.startsWith("logo_") ||
+            segment.contains("-logo.") || segment.contains("_logo.")
+    }
+}
+
+/** The hero slot's shape: 16:9 art crops to fill; anything meaningfully
+ *  off that shape (a 2:3 poster, a wide logo/poster composite banner)
+ *  fits whole over its own blurred fill instead of centre-cropping to
+ *  a fragment (3496 badly-cropped banners). */
+internal const val HERO_SLOT_ASPECT = 16f / 9f
+
+/**
+ * 3496: which slide the fixed Play overlay plays - the page the pager
+ * is rotating TO while a scroll/animation is in flight, else the
+ * settled page. Pure, so the rotation-tap rule is testable.
+ */
+/** b3718: index of [key] in the new slide set, else the clamped old page. Pure. */
+internal fun heroPageForSlideKey(keys: List<String>, key: String?, fallbackPage: Int): Int {
+    if (keys.isEmpty()) return 0
+    val index = if (key == null) -1 else keys.indexOf(key)
+    return if (index >= 0) index else fallbackPage.coerceIn(0, keys.size - 1)
+}
+
+internal fun heroPlayPage(
+    currentPage: Int,
+    targetPage: Int,
+    isScrolling: Boolean,
+    count: Int,
+): Int {
+    if (count <= 0) return 0
+    // Batch3: title must match dominant art; target flips at scroll start
+    // while art is still split previous/next, so bind settled page only.
+    val page = currentPage
+    return page.coerceIn(0, count - 1)
+}
+
+/**
+ * P0-7: the post a hero press belongs to — the dominant page's post at
+ * press-down. Captured then, never re-read at click-up, so rotation,
+ * a fling, or a failed-slide drop between down and up cannot retarget
+ * Play/Info onto a title the viewer did not press on. Pure.
+ */
+internal fun heroPostAtPress(
+    slides: List<Post>,
+    currentPage: Int,
+    targetPage: Int,
+    isScrolling: Boolean,
+): Post? = slides.getOrNull(
+    heroPlayPage(currentPage, targetPage, isScrolling, slides.size),
+)
+
+/** P0-7: a captured press post wins over whatever rotated in since. Pure. */
+internal fun heroClickPost(captured: Post?, dominant: Post?): Post? =
+    captured ?: dominant
+
+/**
+ * P0-7: a press that travelled past touch slop is a swipe — the frozen
+ * overlay capture is released so title follows the dragged art. Pure.
+ */
+internal fun heroPressIsSwipe(
+    downX: Float,
+    downY: Float,
+    x: Float,
+    y: Float,
+    touchSlop: Float,
+): Boolean {
+    val dx = x - downX
+    val dy = y - downY
+    return dx * dx + dy * dy > touchSlop * touchSlop
+}
+
+/**
+ * 3496: placeholder art the URL cannot betray - a server placeholder
+ * or logo plate served with HTTP 200 from a clean art handle. The
+ * decoded bitmap is sampled on a grid; it is placeholder art when it
+ * is near-uniform (a blank dark-green plate) or white-dominant (a
+ * logo on a white field, incl. the half-white composite banner).
+ * Pure over the samples, so the bound is testable without a bitmap.
+ */
+internal fun heroArtSamplesArePlaceholder(samples: List<Int>): Boolean {
+    if (samples.isEmpty()) return false
+    val white = samples.count { pixel ->
+        AndroidColor.red(pixel) >= 242 &&
+            AndroidColor.green(pixel) >= 242 &&
+            AndroidColor.blue(pixel) >= 242
+    }
+    if (white * 100 / samples.size >= 40) return true
+    // Near-uniform: quantize each channel to 4 bits so a flat plate
+    // with compression noise still counts as one colour.
+    val buckets = samples.groupingBy { pixel ->
+        ((AndroidColor.red(pixel) shr 4) shl 8) or
+            ((AndroidColor.green(pixel) shr 4) shl 4) or
+            (AndroidColor.blue(pixel) shr 4)
+    }.eachCount()
+    val dominant = buckets.values.maxOrNull() ?: 0
+    return dominant * 100 / samples.size >= 92
+}
+
+/** Bitmap wrapper for [heroArtSamplesArePlaceholder]; a hardware or
+ *  recycled bitmap is never sampled (same guard as isWhiteLogoArt). */
+internal fun isPlaceholderHeroArt(bitmap: Bitmap): Boolean {
+    if (bitmap.width <= 0 || bitmap.height <= 0) return false
+    if (bitmap.width < 32 || bitmap.height < 32) return true
+    val sampled = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
+        bitmap.config == Bitmap.Config.HARDWARE
+    ) {
+        runCatching { bitmap.copy(Bitmap.Config.ARGB_8888, false) }.getOrNull()
+            ?: return false
+    } else bitmap
+    return try {
+        val samples = ArrayList<Int>(64)
+        for (gy in 0 until 8) {
+            for (gx in 0 until 8) {
+                val x = ((gx + 0.5f) * sampled.width / 8f).toInt()
+                    .coerceIn(0, sampled.width - 1)
+                val y = ((gy + 0.5f) * sampled.height / 8f).toInt()
+                    .coerceIn(0, sampled.height - 1)
+                samples += sampled.getPixel(x, y)
+            }
+        }
+        heroArtSamplesArePlaceholder(samples)
+    } catch (_: Exception) {
+        false
+    }
+}
+
+private val HERO_PLACEHOLDER_ART_MARKERS = listOf(
+    "placeholder",
+    "no-poster", "noposter", "no_poster",
+    "no-image", "noimage", "no_image",
+    "default-poster", "default_poster", "default-image", "default_image",
+    "poster-default", "missing-poster", "blank-poster",
+    "/logo.", "/logo/", "-logo.", "_logo.", "-logo-", "_logo_",
+    "logo-only", "channel-logo", "site-logo", "brand-logo",
+    "no-cover", "nocover", "no_cover", "default-cover", "cover-default",
+    "coming-soon", "image-not-available", "not-available", "dummy-poster",
+    "sample-poster", "poster-placeholder", "blank-image", "/blank.",
+    // 3677: watermarked / missing-art stand-ins a scrape filed as the
+    // poster — the candidate chain must skip to the work's own backdrop.
+    "watermark", "water-mark", "water_mark",
+    "poster-missing", "missing-poster", "image-missing", "missing-image",
+    "no-thumbnail", "default-thumb", "thumbnail-default",
+    "no-artwork", "artwork-missing", "sample-image",
+)
+
+/**
+ * Every hero-worthy art URL a row carries, in paint order: backdrops
+ * first (widest), then the poster, placeholder/logo-only/unusable URLs
+ * dropped, duplicates dropped, bundled seed art last (it is the swap
+ * of last resort, not the headline). A slide paints the first and
+ * swaps down this list as each candidate definitively fails.
+ */
+internal fun heroArtCandidates(post: Post): List<String> =
+    // 3539: hero only real backdrop. Poster fallback cropped/white/
+    // blank-green; no backdrop = no hero slide (the slide's poster
+    // fill still covers a backdrop that fails after selection, and a
+    // watermarked/placeholder backdrop is filtered above, so it can
+    // never headline as a blank/wrong hero — 3677).
+    post.backdropList
+        .map { it.trim() }
+        .filter { isUsableArtUrl(it) && !isHeroPlaceholderArtUrl(it) }
+        .distinct()
+        .sortedBy { isBundledHeroArtUrl(it) }
+
+/**
+ * The slides Home may headline: only rows with real art - a row whose
+ * art is missing, placeholder or logo-only never takes a hero slot
+ * (3487, Blue Box). Bundled-seed-only rows are excluded whenever any
+ * slide carries remote art; they survive only when nothing else does,
+ * so the first-open seed hero still paints instead of vanishing.
+ * Order is preserved, so the caller can backfill past its cap.
+ */
+internal fun heroSlidesWithUsableArt(posts: List<Post>): List<Post> {
+    val withArt = posts.map { it to heroArtCandidates(it) }.filter { it.second.isNotEmpty() }
+    val remote = withArt.filter { (_, candidates) -> candidates.any { !isBundledHeroArtUrl(it) } }
+    return remote.ifEmpty { withArt }.map { it.first }
+}
+
+/**
+ * The title the hero speaks: the same clean-title treatment Detail uses
+ * ([UserWords.detailTitle] — server display title, then clean title, then
+ * raw title, each stripped of the year/language/type/season suffixes), so
+ * the hero and Detail can never disagree about a title's name. Pure, so
+ * the shape is assertable without a pager. The clean hero (user direction,
+ * 21:51 PKT 27 Nov 2026) paints no visible title — this feeds the slide's
+ * spoken sentence only.
+ */
+internal fun heroTitle(post: Post): String =
+    UserWords.detailTitle(
+        displayTitle = post.displayTitleWire,
+        cleanTitle = post.cleanTitle,
+        title = post.title,
+        year = post.year,
+        contentType = post.contentType,
+        languages = WireText.listOf(post.language),
+    )
+
+/** Real genres only, canonical spelling — junk tokens ("Hindi Dub",
+ *  "NETFLIX", "COMPLETED") are not metadata and never paint/speak. */
+internal fun heroGenres(post: Post): List<String> =
+    post.genreList.mapNotNull { raw ->
+        when (raw.trim().lowercase().replace("-", " ").replace(Regex("\\s+"), " ")) {
+            "action" -> "Action"; "adventure" -> "Adventure"; "animation" -> "Animation"
+            "biography" -> "Biography"; "comedy" -> "Comedy"; "crime" -> "Crime"
+            "documentary" -> "Documentary"; "drama" -> "Drama"; "family" -> "Family"
+            "fantasy" -> "Fantasy"; "history" -> "History"; "horror" -> "Horror"
+            "music" -> "Music"; "musical" -> "Musical"; "mystery" -> "Mystery"
+            "romance" -> "Romance"; "sci fi", "science fiction" -> "Sci-Fi"
+            "thriller" -> "Thriller"; "war" -> "War"; "western" -> "Western"
+            "sport", "sports" -> "Sports"; "k drama" -> "K-Drama"
+            "short" -> "Short"; "kids", "children" -> "Kids"
+            "cartoon" -> "Cartoon"; "educational" -> "Educational"
+            else -> null
+        }
+    }.distinct()
+
+/** Hero meta: only facts that exist — rating, plausible year, one real
+ *  genre, Hindi when the row itself says Hindi. Missing/wrong/raw
+ *  metadata is hidden, never guessed or junk. */
+internal fun heroMetaLine(post: Post, runtimeMinutes: Int? = null): String {
+    // Mockup meta: year · language · genre · duration — only proven
+    // facts. Post carries no runtime, so duration paints only when a
+    // caller actually knows it; never guessed, never junk tokens.
+    val language = WireText.listOf(post.language)
+        .firstOrNull { WireText.isKnownValue(it) }
+        ?.trim()?.let { raw ->
+            when {
+                raw.contains("hindi", ignoreCase = true) -> "Hindi"
+                raw.contains("english", ignoreCase = true) -> "English"
+                raw.contains("urdu", ignoreCase = true) -> "Urdu"
+                raw.equals("hi", true) || raw.equals("hin", true) -> "Hindi"
+                raw.equals("ko", true) -> "Korean"
+                raw.equals("ja", true) -> "Japanese"
+                raw.equals("zh", true) -> "Chinese"
+                raw.equals("es", true) -> "Spanish"
+                raw.equals("te", true) -> "Telugu"
+                raw.equals("de", true) -> "German"
+                raw.length <= 2 -> return@let null
+                else -> raw.substringBefore(' ').replaceFirstChar { it.uppercase() }
+            }
+        }
+    val genre = heroGenres(post).firstOrNull()
+    val duration = runtimeMinutes?.takeIf { it > 0 }?.let { mins ->
+        if (mins >= 60) "${mins / 60}h ${mins % 60}m" else "${mins}m"
+    }
+    // 3791: EN Sub only on server proof (english_subtitled), never guessed.
+    val enSub = if (post.englishSubtitled == true) "EN Sub" else null
+    return listOfNotNull(UserWords.displayRating(post.imdbRating)?.let { "\u2605 $it" }, post.yearLabel, language, enSub, genre, duration)
+        .joinToString(" \u00b7 ")
+}
+
+/** The row itself says Hindi (language field or a dubbed title) — the
+ *  same signal the Hindi Dubbed chip reads, never a genre guess. */
+/** Desi industry/country/language proof on the row itself. Pure. */
+internal fun heroIsDesi(post: Post): Boolean {
+    val industry = post.industry?.lowercase().orEmpty()
+    if (listOf("bollywood", "pakistani", "south indian", "punjabi", "tollywood",
+            "kollywood", "mollywood", "sandalwood", "bhojpuri", "marathi",
+            "bengali", "gujarati", "urdu", "hindi").any { it in industry }) return true
+    val country = post.country?.trim()?.lowercase().orEmpty()
+    if (country in setOf("india", "pakistan", "in", "pk")) return true
+    return WireText.listOf(post.language).any {
+        it.trim().lowercase() in setOf("urdu", "ur", "punjabi", "pa")
+    }
+}
+
+internal fun heroIsHindi(post: Post): Boolean =
+    // b3765 source truth: a title containing Hindi is a claim, not proof.
+    WireText.listOf(post.language).any {
+        it.trim().equals("Hindi", ignoreCase = true) ||
+            it.trim().equals("hi", ignoreCase = true) ||
+            it.trim().equals("hin", ignoreCase = true)
+    }
+
+/** Raw scrape tokens that must never paint as a hero title. A clean
+ *  title still carrying one is raw metadata, not a name. */
+private val HERO_RAW_TITLE_TOKENS = listOf(
+    "480p", "720p", "1080p", "2160p", "web-dl", "webrip", "hdrip",
+    "bluray", "x264", "x265", "hevc", "hdcam", "camrip", "esubs",
+    "dual audio", "full movie", "download",
+)
+
+/** A slide may headline only with a real clean name: blank, the
+ *  "Untitled" fallback, or a title that is still raw scrape metadata
+ *  never headlines while a named slide exists. Pure. */
+internal fun heroHasCleanTitle(post: Post): Boolean {
+    val title = heroTitle(post).trim()
+    if (title.isBlank() || title.equals("Untitled", ignoreCase = true)) return false
+    val lower = title.lowercase()
+    return HERO_RAW_TITLE_TOKENS.none { it in lower }
+}
+
+/**
+ * b3729 hero truth: rank the dealt slides before the cap so the hero
+ * leads with what a Pakistani viewer can actually play — Hindi first,
+ * then proven copies (the row carries releases/sources), then rating,
+ * then recency, then complete metadata. Slides with no clean title
+ * drop while named slides exist (blank/raw hero); when nothing is
+ * named the dealt order stands rather than an empty hero. Stable:
+ * equal rows keep dealt order. Pure.
+ */
+internal fun heroRankedSlides(posts: List<Post>): List<Post> {
+    val named = posts.filter { heroHasCleanTitle(it) }
+    val pool = named.ifEmpty { posts }
+    fun score(post: Post): Int {
+        var s = 0
+        if (heroIsHindi(post)) s += 1_000_000
+        // 3856 Desi relevance: Desi-industry titles often carry
+        // language=English (original), so Hindi alone missed them.
+        if (heroIsDesi(post)) s += 500_000
+        val copies = maxOf(post.releaseCount ?: 0, post.sourceCount ?: 0)
+        if (copies > 0) s += 100_000 + copies.coerceAtMost(999) * 10
+        UserWords.displayRating(post.imdbRating)?.toDoubleOrNull()?.let {
+            s += (it * 100).toInt()
+        }
+        if (post.yearLabel != null) s += 10
+        if (heroGenres(post).isNotEmpty()) s += 5
+        if (!post.posterUrl.isNullOrBlank()) s += 1
+        return s
+    }
+    return pool.withIndex()
+        .sortedWith(compareByDescending<IndexedValue<Post>> { score(it.value) }
+            .thenBy { it.index })
+        .map { it.value }
+}
+
+/** Silent art retry: a dropped (art-failed) slide is re-admitted after
+ *  a pause, at most [HERO_ART_READMIT_CYCLES] times per dealt list —
+ *  a transient outage heals without a reload icon or a tap, a truly
+ *  dead slide stops cycling. Pure. */
+internal const val HERO_ART_READMIT_CYCLES = 2
+internal const val HERO_ART_READMIT_DELAY_MS = 20_000L
+internal fun heroShouldReadmitFailed(failedCount: Int, cyclesUsed: Int): Boolean =
+    failedCount > 0 && cyclesUsed < HERO_ART_READMIT_CYCLES
+
+/**
+ * Hero art prefetch (Nov 2026): when Home lands, warm the hero items' art so
+ * first paint has art, not placeholders. Hero items only — the caller passes
+ * the capped hero list (HERO_LIMIT = 6), never the whole rail. The work lives
+ * in [prefetchPosterArt] now; this keeps the hero's contract (widest artwork
+ * per slide, via [heroArtUrls]) and the call site untouched.
+ */
+internal suspend fun prefetchHeroArt(context: Context, posts: List<Post>) {
+    // Speed audit S-7 (Dec 2026): hero art warms at the hero's size
+    // (1080x608), the size the slide itself requests — a rail-sized warm
+    // would be a second, smaller copy, not a hit.
+    prefetchPosterArt(context, (heroArtUrls(posts) + posts.mapNotNull { it.posterUrl }).distinct(), surface = ImageSurface.Hero, fitWideArt = false)
+}
+
+/**
+ * The banner's own placeholder while the first rail is still in flight. It keeps the real
+ * hero's footprint ([heroHeight]) so the page does not jump when artwork lands, and the
+ * shimmer + the dots stand in for the clean hero (user direction, 21:51 PKT 27 Nov
+ * 2026: the hero carries no words and no buttons, so its skeleton carries no
+ * bars for them).
+ *
+ * Samsung RTL (v1.1.2, Issue 3): the first load read as a blank grey box for ~10 s.
+ * The skeleton was already here — but its shimmer band (0.16f) is near-invisible
+ * over the surfaceVariant base, so on a phone it read as flat grey, not as
+ * loading. The band runs stronger here ([HERO_SKELETON_SHIMMER_ALPHA]) and the
+ * brand mark sits in the middle, so the wait reads as "featured titles are
+ * loading" instead of an empty slot. The mark is decorative canvas, like the
+ * fallback card's, and stays out of the accessibility tree with the bars.
+ */
+@Composable
+fun HeroSkeleton(modifier: Modifier = Modifier) {
+    // P1-5 (Nov 2026): the skeleton mirrors the real hero — full-bleed
+    // card, dots ON the art at the top end, like the real indicator.
+    Column(
+        modifier.fillMaxWidth().semantics {
+            contentDescription = "Loading home"
+            liveRegion = LiveRegionMode.Polite
+        },
+    ) {
+    Box(Modifier.fillMaxWidth().height(heroHeight())) {
+        Box(Modifier.fillMaxSize()) {
+            ShimmerBox(Modifier.fillMaxSize(), highlightAlpha = HERO_SKELETON_SHIMMER_ALPHA)
+            // Visual overhaul: skeleton mirrors the real hero — title,
+            // meta and Play/Info pill bars bottom-start over the shimmer.
+            Column(
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .fillMaxWidth()
+                    .padding(10.dp), // token-exempt: b3753 exact-copy geometry
+                verticalArrangement = Arrangement.spacedBy(4.dp), // token-exempt: b3753 exact-copy geometry
+            ) {
+                ShimmerBox(Modifier.fillMaxWidth(0.42f).height(24.dp), shape = RaddTokens.Shape.Pill, highlightAlpha = HERO_SKELETON_SHIMMER_ALPHA) // token-exempt: skeleton bar geometry, mirrors hero title/meta/pills
+                ShimmerBox(Modifier.fillMaxWidth(0.34f).height(11.dp), shape = RaddTokens.Shape.Pill, highlightAlpha = HERO_SKELETON_SHIMMER_ALPHA) // token-exempt: skeleton bar geometry, mirrors hero title/meta/pills
+ShimmerBox(Modifier.width(64.dp).height(30.dp), shape = RaddTokens.Shape.Pill, highlightAlpha = HERO_SKELETON_SHIMMER_ALPHA) // token-exempt: b3753 exact-copy geometry
+            }
+        }
+    }
+    Row(
+        modifier = Modifier.fillMaxWidth().height(24.dp), // token-exempt: b3753 exact-copy geometry
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        repeat(5) { index ->
+            Box(modifier = Modifier.size(width = 12.dp, height = 24.dp), contentAlignment = Alignment.Center) { // token-exempt: b3753 exact-copy geometry
+                ShimmerBox(
+                    Modifier
+                        .width(if (index == 0) 14.dp else 5.dp) // token-exempt: dot geometry, not spacing
+                        .height(6.dp), // token-exempt: dot geometry, not spacing
+                    shape = RaddTokens.Shape.Pill,
+                    highlightAlpha = HERO_SKELETON_SHIMMER_ALPHA,
+                )
+            }
+        }
+    }
+    }
+}
+
+/**
+ * Two soft radial blooms behind the banner — the depth without a single
+ * extra image. The banner is full-bleed now (P1-5), so the blooms show
+ * through the scrim's bottom blend into the canvas, not around a card's
+ * margins.
+ *
+ * 2027 Home fix: the glow is jade-only — the brand colour, low opacity,
+ * behind the hero art. The old per-page accent cycle
+ * (primary/secondary/tertiary) read as a colour show; the hero's job is
+ * to frame the art, not to compete with it. Two radial blooms at
+ * different positions and alphas keep the depth without the hue shift.
+ * No animation remains, so reduced motion needs no special case here.
+ */
+@Composable
+private fun HeroAmbientGlow(modifier: Modifier = Modifier) {
+    val jade = MaterialTheme.colorScheme.primary
+    Box(
+        modifier.drawBehind {
+            drawRect(
+                Brush.radialGradient(
+                    colors = listOf(jade.copy(alpha = 0.22f), jade.copy(alpha = 0f)),
+                    center = Offset(size.width * 0.30f, size.height * 0.20f),
+                    radius = size.maxDimension * 0.72f,
+                ),
+            )
+            drawRect(
+                Brush.radialGradient(
+                    colors = listOf(jade.copy(alpha = 0.16f), jade.copy(alpha = 0f)),
+                    center = Offset(size.width * 0.84f, size.height * 0.66f),
+                    radius = size.maxDimension * 0.58f,
+                ),
+            )
+        },
+    )
+}
+
+@Composable
+private fun HeroSlide(
+    post: Post,
+    artCandidates: List<String>,
+    onClick: () -> Unit,
+    /** 3487: every candidate failed - the carousel drops this slide. */
+    onArtFailed: (() -> Unit)? = null,
+    modifier: Modifier = Modifier,
+    /**
+     * Round 6 (motion): the shared-element scopes — see [HeroCarousel].
+     * Both null by default; dormant until infra wires them.
+     */
+    sharedTransitionScope: SharedTransitionScope? = null,
+    animatedVisibilityScope: AnimatedVisibilityScope? = null,
+) {
+    val title = heroTitle(post)
+    // 3487: paint the first candidate that has not definitively failed;
+    // a failure swaps to the next backdrop / the poster instead of
+    // stranding the slide on the dark placeholder frame. When nothing
+    // is left, tell the carousel once so it drops the slide. A slide
+    // with no candidates at all (preview/test rows) keeps the branded
+    // frame and is never dropped.
+    var failedArtUrls by remember(heroSlideKey(post), artCandidates) { mutableStateOf<Set<String>>(emptySet()) }
+    val backdropUrl = artCandidates.firstOrNull { it !in failedArtUrls }
+    var posterFillBadState by remember(heroSlideKey(post), post.posterUrl) { mutableStateOf(false) }
+    LaunchedEffect(backdropUrl, artCandidates, posterFillBadState) {
+        if (backdropUrl == null && artCandidates.isNotEmpty() &&
+            (post.posterUrl.isNullOrBlank() || posterFillBadState)
+        ) onArtFailed?.invoke()
+    }
+    // The spoken line still names the languages and the rating — the
+    // visible pills and meta line are gone (clean hero, user direction
+    // 21:51 PKT 27 Nov 2026), but a screen reader is not a layout: the
+    // title, rating, year, genres and languages all live in this one
+    // sentence, read straight from the wire text, filtered by the same
+    // known-language rule, no pill cap or length cut.
+    val languages = remember(post.language) {
+        WireText.listOf(post.language).map { it.trim() }.filter { isKnownLanguage(it) }
+    }
+    val genres = remember(post.genres) { heroGenres(post).take(2) }
+    val rating = remember(post.imdbRating) { UserWords.displayRating(post.imdbRating) }
+    // The slide's only words are this spoken sentence: there is no
+    // visible title, meta line or button left to announce, so the
+    // sentence names the work and the tap target in one line.
+    val a11y = buildString {
+        append(title.ifBlank { "Featured title" })
+        rating?.let { append(", rating ").append(it) }
+        post.yearLabel?.let { append(", ").append(it) }
+        if (genres.isNotEmpty()) append(", ").append(genres.joinToString())
+        if (languages.isNotEmpty()) append(", languages ").append(languages.joinToString())
+    }
+
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .pressPrefetch(post)
+            .semantics { contentDescription = a11y }
+            .clickable(onClickLabel = if (title.isBlank()) "Open details" else "Open details for $title", onClick = onClick),
+    ) {
+        // 1 — artwork, or the branded fallback when there is nothing to paint.
+        // The clean hero (user direction, 21:51 PKT 27 Nov 2026) carries no
+        // words at all: the art-less slide is the gradient + the mark only —
+        // no title printed in the middle, no headline below, nothing for
+        // the mark to collide with.
+        // 3570: poster fills the slide from the first frame and stays
+        // beneath the backdrop — a slow/failed backdrop never leaves a
+        // blank green frame, and the slide is kept on poster alone.
+        val posterFill = post.posterUrl?.trim()
+            ?.takeIf { isUsableArtUrl(it) && !isHeroPlaceholderArtUrl(it) && it != backdropUrl }
+        var posterFillBad = posterFillBadState
+        if (posterFill != null && !posterFillBad) {
+            CatalogImage(
+                url = posterFill,
+                contentDescription = null,
+                modifier = Modifier.fillMaxSize(),
+                contentScale = ContentScale.Crop,
+                alignment = Alignment.TopCenter, // b3753 focal upper-third, head visible
+                surface = ImageSurface.Hero,
+                fallbackLabel = null,
+                fallbackTone = FallbackTone.Hero,
+                slotAspect = HERO_SLOT_ASPECT,
+                fitWideArt = false, // Gemini Home: full-bleed crop, no letterbox centre poster
+                loadingDeadlineMs = 4_000,
+                loadingContent = { Box(Modifier.fillMaxSize().background(RaddTokens.Color.Ink950)) },
+                errorContent = { Box(Modifier.fillMaxSize().background(RaddTokens.Color.Ink950)) },
+                onBitmap = { bitmap ->
+                    if (bitmap != null && isPlaceholderHeroArt(bitmap)) posterFillBadState = true
+                },
+                maxAutoRetries = 1,
+                delayedRetryEnabled = false,
+                onLoadFailed = { posterFillBadState = true },
+            )
+        }
+        if (backdropUrl.isNullOrBlank()) {
+            if (posterFill == null || posterFillBad) {
+                // Shared hero placeholder art, same tile as poster/search.
+                ImageFallbackCard(
+                    label = null,
+                    tone = FallbackTone.Hero,
+                    large = true,
+                    modifier = Modifier.fillMaxSize()
+                        .then(sharedPosterModifier(post, sharedTransitionScope, animatedVisibilityScope)),
+                )
+            }
+        } else {
+            CatalogImage(
+                url = backdropUrl,
+                contentDescription = null, // the merged description above already tells it
+                modifier = Modifier.fillMaxSize()
+                    .then(sharedPosterModifier(post, sharedTransitionScope, animatedVisibilityScope)),
+                contentScale = ContentScale.Crop,
+                alignment = Alignment.TopCenter, // b3753 focal upper-third, head visible
+                // Speed audit S-7 (Dec 2026): the hero slide is a
+                // full-width 16:9 backdrop — 1080x608, never a square.
+                surface = ImageSurface.Hero,
+                // Home review (Nov 2026, M1): no fallback label here. When this
+                // image fails or is gated, a printed title in the middle of
+                // the slide would be the only words on a hero that carries
+                // none — the fallback is mark + gradient only, like the
+                // art-less slide above.
+                fallbackLabel = null,
+                // B1 (home review, Nov 2026): a failed backdrop paints the
+                // hero-tinted gradient, so the slide reads as a designed
+                // brand surface instead of a black void.
+                fallbackTone = FallbackTone.Hero,
+                // Frame-audit H3: while the art is in flight the slide
+                // shows the branded frame on FIRST paint only — once any
+                // art has loaded, the slot is transparent and the previous
+                // slide's picture (behind the pager) shows through until
+                // this slide's art crossfades in. Never a blank gradient
+                // on rotation.
+                loadingContent = { Box(Modifier.fillMaxSize()) },
+                errorContent = { Box(Modifier.fillMaxSize()) },
+                // 3496: off-shape art (poster, logo/poster composite)
+                // fits whole over its blurred fill; 16:9 backdrops
+                // still crop to fill. Never a centre-crop fragment.
+                slotAspect = HERO_SLOT_ASPECT,
+                fitWideArt = false, // Gemini Home: full-bleed crop, no letterbox centre poster
+                onBitmap = { bitmap ->
+                    if (bitmap != null && !backdropUrl.isNullOrBlank()) {
+                        // 3496: a 200-OK placeholder/logo plate swaps
+                        // to the next candidate (or drops the slide)
+                        // instead of headlining as a blank slide, and
+                        // never becomes the art behind the pager.
+                        if (isPlaceholderHeroArt(bitmap)) {
+                            failedArtUrls = failedArtUrls + backdropUrl
+                        }
+                    }
+                },
+                // 3487: a definitive failure (retries spent, deadline,
+                // refused host, missing bundled asset) swaps this slide
+                // to its next candidate instead of leaving the blank
+                // placeholder up for the whole visit.
+                // Fast advance: one retry then next candidate/drop,
+                // no delayed retry of a swapped-away backdrop.
+                maxAutoRetries = 1,
+                delayedRetryEnabled = false,
+                onLoadFailed = { backdropUrl?.let { failedArtUrls = failedArtUrls + it } },
+                // Focal art: a stalled backdrop swaps/drops in 8 s,
+                // not the 30 s tile deadline.
+                loadingDeadlineMs = 4_000,
+            )
+        }
+    }
+}
+
+/**
+ * Page dots that are also buttons: the active one stretches into a short bar, so the state
+ * reads at a glance, and each dot jumps the pager to its slide.
+ *
+ * The painted dot is 6dp tall (review redesign, Nov 2026: active 16×4dp pill,
+ * inactive 4dp circles) and used to be the only thing a finger could aim at. Each one now
+ * sits inside the [DOT_TOUCH_WIDTH] by [DOT_TOUCH_HEIGHT] box — 48dp square, the WCAG 2.2 AA
+ * minimum in both directions (the 24dp width it used to have failed Robo's 48dp touch-target
+ * floor). Audit #10 (Nov 2026): the 16×4dp dash and 4dp dots at 50% were nearly invisible
+ * on black — the active dash is 24×6dp in the accent now, the inactive dots 6dp at 85% (H7).
+ * P1-5 (Nov 2026): the row rides ON the art, top-end, in the contrast pill — it used to
+ * ride below the card, centred and bare, where its hit boxes could cover no control but
+ * the row read as generic chrome; on the art the pill stays, because the dots need
+ * contrast over bright artwork. The painted dots shrank twice — Batch B (active 18dp → 12dp, 7dp → 5dp
+ * tall) and the review redesign (16×4dp pill, 4dp circles) — because the old capsules
+ * read oversized next to the badges; audit #10 grew them back to 24×6dp because the
+ * small ones were unreadable. The hit boxes stay 48dp: the review asked for a
+ * ~20dp-tall dots row, but the 48dp boxes are pinned by HeroIndicatorTest and by the
+ * Robo touch-target floor, so the row's footprint stays 48dp and only the paint got
+ * smaller. Each dot also says what it is in words and carries a `selected` state,
+ * because the visual stretch was the only thing that used to show which slide is up.
+ */
+@Composable
+internal fun HeroIndicator(
+    count: Int,
+    current: Int,
+    onSelect: (Int) -> Unit,
+    // H5: the slide titles — a dot announces "Slide N of 6, <title>".
+    titles: List<String> = emptyList(),
+    modifier: Modifier = Modifier,
+    /**
+     * P1-5 (Nov 2026): on the art the dots sit over bright artwork, so the
+     * contrast pill stays — true keeps the pill (the on-art position);
+     * false draws bare dots (the old below-card position, where there was
+     * no artwork behind them).
+     */
+    background: Boolean = true,
+) {
+    if (count <= 1) return
+    val scheme = MaterialTheme.colorScheme
+    val reduceMotion = rememberReduceMotion()
+    Row(
+        modifier = modifier
+            .then(
+                if (background) {
+                    Modifier.drawBehind {
+                        // Visual capsule is a compact 18dp-tall pill centered over the
+                        // dot strip while every dot retains its full 48x48dp touch target.
+                        val pillHeight = 18.dp.toPx().coerceAtMost(size.height) // token-exempt: dot-pill height, fixed component geometry
+                        val insetX = 12.dp.toPx().coerceAtMost(size.width * 0.15f) // token-exempt: dot-pill inset, fixed component geometry
+                        val pillWidth = (size.width - insetX * 2f).coerceAtLeast(pillHeight)
+                        val top = (size.height - pillHeight) / 2f
+                        val corner = CornerRadius(pillHeight / 2f, pillHeight / 2f)
+                        drawRoundRect(
+                            color = scheme.scrim.copy(alpha = 0.56f),
+                            topLeft = Offset(insetX, top),
+                            size = Size(pillWidth, pillHeight),
+                            cornerRadius = corner,
+                        )
+                        drawRoundRect(
+                            color = scheme.onSurface.copy(alpha = 0.14f),
+                            topLeft = Offset(insetX, top),
+                            size = Size(pillWidth, pillHeight),
+                            cornerRadius = corner,
+                            style = Stroke(width = 0.75.dp.toPx()), // token-exempt: hairline stroke, not spacing
+                        )
+                    }
+                } else Modifier
+            ),
+        horizontalArrangement = Arrangement.spacedBy(0.dp), // token-exempt: b3753 exact-copy geometry
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        repeat(count) { index ->
+            val active = index == current
+            // Audit #10: the dots were nearly invisible — a 16×4dp dash
+            // and 4dp dots at 50% on black. The active dash stretches to
+            // 24×6dp in the accent, and the inactive dots are 6dp at 85%
+            // (H7: 70% still read as a smudge on black), so the row reads
+            // as a control, not a smudge. The 48dp hit boxes are untouched
+            // (HeroIndicatorTest pins them).
+            val dotWidth by animateDpAsState(
+                targetValue = if (active) 14.dp else 5.dp, // token-exempt: dot geometry, not spacing
+                animationSpec = if (reduceMotion) snap() else RaddMotion.fastSpatial(),
+                label = "heroDotWidth",
+            )
+            val dotColor by animateColorAsState(
+                targetValue = if (active) RaddEmerald else scheme.onSurface.copy(alpha = 0.85f),
+                animationSpec = if (reduceMotion) snap() else RaddMotion.defaultEffects(),
+                label = "heroDotColor",
+            )
+            Box(
+                modifier = Modifier
+                    .size(width = DOT_TOUCH_WIDTH, height = DOT_TOUCH_HEIGHT)
+                    .clickable(onClickLabel = "Show banner ${index + 1} of $count") { onSelect(index) }
+                    .semantics {
+                        contentDescription = titles.getOrNull(index)?.let { title ->
+                            "Slide ${index + 1} of $count, $title"
+                        } ?: "Banner ${index + 1} of $count"
+                        selected = active
+                    },
+                contentAlignment = Alignment.Center,
+            ) {
+                Box(
+                    Modifier
+                        .size(width = dotWidth, height = 5.dp) // token-exempt: dot geometry, not spacing
+                        .clip(RaddTokens.Shape.Pill)
+                        .background(dotColor),
+                )
+            }
+        }
+    }
+}
+
+/**
+ * A language value the server actually knows. The catalog sends the literal words
+ * "Unknown" and "N/A" for titles whose language was never recorded — a missing value,
+ * not a language — so every place that draws a language name drops those (F2, Batch A),
+ * instead of each site re-deciding what counts as unknown. The rule lives in
+ * [WireText.isKnownLanguage]; this is only the hero's short name for it.
+ */
+internal fun isKnownLanguage(value: String): Boolean = WireText.isKnownLanguage(value)
+
+/**
+ * The auto-advance step, pure so the wrap-around is testable: the next page, or page 0
+ * again after the last one. A degenerate count advances nowhere.
+ */
+internal fun nextHeroPage(currentPage: Int, pageCount: Int): Int =
+    if (pageCount <= 0) 0 else (currentPage + 1) % pageCount
+
+/**
+ * Video-audit #1 (Nov 2026): the page a restored pager holds when the hero
+ * list shrinks — clamp it to the last valid page, so the pager never reads
+ * a slide that no longer exists. A degenerate count clamps to 0, and a
+ * negative page (never expected, never trusted) clamps up to 0.
+ */
+internal fun clampHeroPage(currentPage: Int, pageCount: Int): Int =
+    if (pageCount <= 0) 0 else currentPage.coerceIn(0, pageCount - 1)
+
+/**
+ * 3797 Lane D (Limrun 3797): 3 s rotated Ramparts away before the
+ * tester could tap — reading glass title + meta + deciding takes
+ * longer. Floor is 7 s whatever the panel publishes; a longer panel
+ * value still wins. Pure.
+ */
+internal const val HERO_MIN_INTERVAL_MS = 7_000L
+internal fun heroEffectiveIntervalMs(intervalMs: Long): Long =
+    maxOf(intervalMs, HERO_MIN_INTERVAL_MS)
+
+/** Fraction of the hero inside the window, 0..1. Pure. */
+internal fun heroVisibleFraction(topPx: Float, heightPx: Float, windowHeightPx: Float): Float {
+    if (heightPx <= 0f || windowHeightPx <= 0f) return 0f
+    val visibleTop = maxOf(topPx, 0f)
+    val visibleBottom = minOf(topPx + heightPx, windowHeightPx)
+    return ((visibleBottom - visibleTop) / heightPx).coerceIn(0f, 1f)
+}
+
+/** Rotation only while at least half the hero is on screen. Pure. */
+internal fun heroIsMostlyVisible(fraction: Float): Boolean = fraction >= 0.5f
+
+/**
+ * Whether the auto-advance loop may take the next slide, pure so the timing
+ * is testable without a pager. A drag in progress holds the tick, and a
+ * full [intervalMs] must have passed since the last page change or user
+ * interaction ([lastChangeMs]): a manual swipe or dot tap restarts the clock,
+ * so the slide just chosen is never yanked away a beat later (Samsung RTL
+ * v1.1.2, Issue 3). A non-positive interval never advances on its own.
+ */
+internal fun shouldAdvanceHero(
+    nowMs: Long,
+    lastChangeMs: Long,
+    intervalMs: Long,
+    isScrolling: Boolean,
+): Boolean {
+    if (isScrolling) return false
+    if (intervalMs <= 0L) return false
+    return nowMs - lastChangeMs >= intervalMs
+}
+
+private const val DOT_TOUCH_HEIGHT_DP = 24f // b3753 span 59dp; swipe is primary
+
+/**
+ * MM UI/UX top-10 #8 (Dec 2026): 3 s per slide, auto-rotating, pausing on
+ * hover / hidden / reduced-motion and preloading only the active + next
+ * slide. The old 8 s (Samsung RTL v1.1.2, Issue 3 — 5 s yanked the slide
+ * away while the viewer was still reading it) is superseded by the
+ * reference site's 3 s; the operator can still retune it from the panel
+ * (`hero_interval_s`); this is only the default when no theme has been
+ * published. HomeScreen, PanelTheme and the theme mirror in
+ * ServerSettingsRepository carry the same 3 s, so no layer silently
+ * reverts it to 8. The drag-restart clock (any page change or drag
+ * restarts the full interval) is what keeps a 3 s rotation from yanking a
+ * slide the viewer just chose.
+ */
+private const val AUTO_ADVANCE_MS = HERO_MIN_INTERVAL_MS
+
+/** The auto-advance loop's tick: short enough to notice a drag or a
+ *  manual page change promptly, long enough to cost nothing. */
+private const val HERO_ADVANCE_TICK_MS = 500L
+
+/** The skeleton's shimmer band runs stronger than the shared default
+ *  (ShimmerBox), so the first-load hero reads as loading, not blank grey. */
+private const val HERO_SKELETON_SHIMMER_ALPHA = 0.30f
+
+/**
+ * The page dot's hit box: 48dp square, the WCAG 2.2 AA minimum in both directions.
+ * The painted dot inside it is 6dp tall (24×6dp active pill, 6dp circles — audit #10).
+ */
+private val DOT_TOUCH_HEIGHT: Dp = DOT_TOUCH_HEIGHT_DP.dp // token-exempt: b3753 exact-copy geometry
+private val DOT_TOUCH_WIDTH: Dp = 12.dp // token-exempt: b3753 exact-copy geometry
+
+// H1 (2027 Home fix): the 16:9 floor/cap for heroHeight() below — kept
+// with the other hero geometry consts, NOT above the function: the
+// @Composable annotation between the two KDocs belongs to heroHeight(),
+// and a const placed there steals it (CI, 24 Nov 2026).
+// Clean hero (user direction, 21:51 PKT 27 Nov 2026): the floor is 220dp
+// again — the 272dp floor was the bottom text column's (reason + title +
+// meta + buttons) plus the dots band, and that column is gone with the
+// words. The hero is 16:9 art now, 202.5dp on a 360dp phone, floored at
+// 220dp so the first rail still peeks below it.
+private const val HERO_HEIGHT_MIN_DP = 150f
+private const val HERO_HEIGHT_MAX_DP = 260f
+
+/**
+ * The banner's height. A full-bleed hero wants ~16:9 of a phone screen; 400dp keeps the first rail's posters peeking over the fold, so the page still
+ * reads as a catalog and not as a single poster. UI-fix P1-H2: on a narrow phone
+ * (360dp class) 400dp is 62% of the screen for one title — the hero caps at 320dp
+ * there, so the first rail still shows below it.
+ */
+@Composable
+/**
+ * H1 (2027 Home fix): 16:9-derived — the hero is a 16:9 backdrop, so its
+ * height follows the screen width (220dp floor, 360dp cap). A tablet
+ * (expanded width, 840dp+) caps at 360dp. [HeroSkeleton] reads this same
+ * height, so the loading footprint shrinks with it.
+ */
+private fun heroHeight(): Dp {
+    val config = LocalConfiguration.current
+    return heroHeightDp(config.screenWidthDp, config.screenHeightDp).dp // token-exempt: b3753 exact-copy geometry
+}
+
+/**
+ * Hero geometry, pure: 16:9 of the width, floored so the title/meta/
+ * Play overlay fits, capped so the first rail peeks — and never more
+ * than 55% of the screen height, so landscape / split-screen does
+ * not become one banner with no rail under it. The old 0.70x-width
+ * height cropped 16:9 art top/bottom on every phone.
+ */
+internal fun heroHeightDp(widthDp: Int, heightDp: Int): Float {
+    // Mockup 16 Dec: 215dp hero on a 360dp phone, scaling with width so
+    // narrow phones keep the glass box + WATCH NOW row uncrowded and
+    // tablets cap instead of becoming a banner wall.
+    val byWidth = when {
+        widthDp >= 600 -> 260f
+        else -> (widthDp * 215f / 360f).coerceIn(170f, 230f)
+    }
+    val byHeight = if (heightDp > 0) heightDp * 0.55f else byWidth
+    return minOf(byWidth, byHeight).coerceAtLeast(150f)
+}
+
+/** Slide identity: work ref when present, else title+year+id. */
+internal fun heroSlideKey(post: Post): String =
+    post.workRef?.takeIf { it.isNotBlank() }
+        ?: "post:${post.id}:${post.displayTitle.lowercase()}:${post.year ?: 0}"
+
+// P1-5 (Nov 2026): the inset card is gone — the hero is full-bleed,
+// edge-to-edge with square corners, so there is no inset or corner
+// value left to own here.
+

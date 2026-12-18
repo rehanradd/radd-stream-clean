@@ -1,0 +1,494 @@
+package com.raddstream.app.player.recipe
+
+import com.raddstream.app.data.QualityCategory
+import com.raddstream.app.network.models.WireRecipe
+import com.raddstream.app.player.AudioTrackMatcher
+
+/**
+ * Hybrid recipe engine — domain types (spec `hybrid-recipe-wire-spec-20261210.md`).
+ *
+ * The engine is generic: it executes steps, binds `${var}` outputs, and
+ * mints a file URL. It knows no host names, no per-site logic, no secrets.
+ * A recipe is data the server sends; the engine never branches on `host`.
+ */
+
+/**
+ * 3864 engine feature flags — the local half of the kill switch.
+ * [extendedStepsEnabled] off refuses every recipe that needs a
+ * 3864 extension (JSON POST, decode step, >6 steps) as
+ * invalid_recipe while legacy ≤6 form recipes keep minting, so a
+ * bad extended recipe family can be shut off without losing the
+ * proven hosts. The server half is per-recipe `enabled:false`
+ * on the wire ([WireRecipe.enabled]).
+ */
+data class RecipeFeatureFlags(
+    val extendedStepsEnabled: Boolean = true,
+) {
+    companion object {
+        val DEFAULT: RecipeFeatureFlags = RecipeFeatureFlags()
+        /** Extended steps killed; legacy recipes only. */
+        val LEGACY_ONLY: RecipeFeatureFlags = RecipeFeatureFlags(extendedStepsEnabled = false)
+    }
+}
+
+/**
+ * 3864: strip secret-bearing headers from a recipe's header map —
+ * defence in depth behind wire validation, so a recipe that
+ * somehow reaches the engine with Cookie/Authorization/key headers
+ * never sends it and never hands it to the player/downloader.
+ * Pure; allowlist names only ([WireRecipe.ALLOWED_HEADERS]).
+ */
+fun sanitizeRecipeHeaders(headers: Map<String, String>): Map<String, String> =
+    headers.filterKeys { it.trim().lowercase() in WireRecipe.ALLOWED_HEADERS }
+
+/** The error classes a failure report may carry (spec §3). */
+enum class RecipeErrorClass(val wire: String) {
+    NETWORK("network"),
+    TIMEOUT("timeout"),
+    HTTP_STATUS("http_status"),
+    EXTRACT_FAILED("extract_failed"),
+    INVALID_RECIPE("invalid_recipe"),
+    EXPIRED("expired"),
+    PLAYBACK_ERROR("playback_error"),
+}
+
+/** Where a recipe attempt failed, for the report and the log. */
+data class RecipeFailure(
+    val errorClass: RecipeErrorClass,
+    /** 1-based step index, or 0 when the failure is not tied to a step. */
+    val failedStep: Int = 0,
+    /** HTTP status seen at the failed step, or 0 when no response arrived. */
+    val httpStatus: Int = 0,
+    /** True when a file_url was minted before the failure (bridge broke vs file broke). */
+    val mintedOk: Boolean = false,
+    /** Human detail for the local log only — never sent in a report. */
+    val detail: String? = null,
+)
+
+/** The result of running one recipe. */
+sealed class RecipeOutcome {
+    /** A file URL was minted; playback/download may start with it. */
+    data class Minted(val minted: MintedRecipe) : RecipeOutcome()
+
+    /** The recipe failed; see [failure] for the class and step. */
+    data class Failed(val failure: RecipeFailure) : RecipeOutcome()
+}
+
+/**
+ * A minted file URL and everything the player needs to use it. The URL
+ * itself is never stored anywhere — it lives in memory for this play
+ * only, and dies with the session.
+ */
+data class MintedRecipe(
+    val recipe: WireRecipe,
+    /** The fresh file URL. Never logged, never persisted, never reported. */
+    val fileUrl: String,
+    /** Per-URL headers for the final play/download request (sanitised). */
+    val headers: Map<String, String>,
+    /** Epoch millis when the mint happened — the re-mint clock reads it. */
+    val mintedAtMs: Long,
+) {
+    /** True when the minted URL is older than the recipe's mint TTL. */
+    fun isExpired(nowMs: Long): Boolean {
+        val ttlSeconds = recipe.mintTtlSeconds ?: return true
+        return nowMs - mintedAtMs > ttlSeconds * 1000L
+    }
+}
+
+/**
+ * 3902: Auto (and every play launch) races the recipe plan whenever
+ * it is non-empty — the parallel mint+probe race is the automatic
+ * host fallback, so a candidate handle must not short-circuit it and
+ * leave cineverse/vidrift untried behind a refusing rank-1. The
+ * candidate path is only for no-plan, or after the race all-fails.
+ * Pure so Detail/Player launch sites and tests share one rule.
+ */
+fun shouldRaceRecipePlan(plan: RecipePlan?): Boolean =
+    plan != null && plan.recipes.isNotEmpty()
+
+/** The ranked recipe set for one play, as the runner sees it. */
+data class RecipePlan(
+    val recipes: List<WireRecipe>,
+    val releaseId: Long? = null,
+    val band: String? = null,
+    /** Server unix seconds from /play — the staleness clock. */
+    val serverTimeSeconds: Long? = null,
+    /** Report endpoint from /play, or the default when absent. */
+    val reportEndpoint: String? = null,
+    val recommendedRecipeId: String? = null,
+    /** Play-response protocol for the minted copy (hls/progressive/dash), if served. */
+    val protocol: String? = null,
+    /**
+     * Which recipe minted the URL now playing, once a mint has happened.
+     * Set by the play launcher (the staged copy), never by the server —
+     * the mid-play re-mint re-runs THIS recipe, not the recommended one,
+     * because the recommended one may have changed since.
+     */
+    val mintedRecipeId: String? = null,
+    /**
+     * 3941 flaw 3: the same copy's proven audio languages (the print /
+     * rung the viewer picked), e.g. ["Hindi"]. The mint race filters
+     * recipes by it before racing, so a same-band copy in the wrong
+     * language can never win Play or Download. Empty = the caller did
+     * not name them; [wantedAudioLanguages] then falls back to the
+     * recommended/minted recipe's own proven languages. Gson note:
+     * plans persisted before this field decode it as null — the codec
+     * normalises, and every read here goes through
+     * [wantedAudioLanguages] which tolerates that.
+     */
+    val audioLanguages: List<String> = emptyList(),
+) {
+    /**
+     * Recipes in try order: recommended first, then by rank — except
+     * 3864 lane D download mirrors ([WireRecipe.downloadOnly]) always
+     * sort after same-copy recipes, whatever rank the server sent:
+     * the play copy is the download copy first, a mirror is fallback.
+     * A plan carrying mirrors may hold up to 6 (3 same-copy + mirrors);
+     * play plans keep the spec cap of 3. FIFO queue order is untouched
+     * (lane C) — this only orders tries inside one download.
+     */
+    fun ordered(): List<WireRecipe> {
+        val ranked = recipes.sortedWith(
+            compareBy<WireRecipe> { it.downloadOnly == true }
+                .thenBy { it.rank ?: Int.MAX_VALUE },
+        ).distinctBy { it.recipeId ?: "${it.host}-${it.rank}-${it.band}" }
+            .take(MAX_PLAN_RECIPES)
+        val recommended = recommendedRecipeId?.takeIf { it.isNotBlank() }
+            ?.let { id -> ranked.firstOrNull { it.recipeId == id } }
+            // A mirror recommendation never jumps a same-copy recipe.
+            ?.takeIf { it.downloadOnly != true || ranked.none { r -> r.downloadOnly != true } }
+            ?: return ranked
+        return listOf(recommended) + ranked.filter { it !== recommended }
+    }
+
+    /** The recipe the server ranks first, or the first usable one.
+     *  3872: a download mirror never becomes the recommended (play)
+     *  recipe while a same-copy recipe exists. */
+    fun recommendedRecipe(): WireRecipe? {
+        val ordered = ordered()
+        return ordered.firstOrNull { it.downloadOnly != true }
+            ?: ordered.firstOrNull()
+    }
+
+    fun recipeById(id: String?): WireRecipe? =
+        id?.takeIf { it.isNotBlank() }?.let { wanted -> recipes.firstOrNull { it.recipeId == wanted } }
+
+    /** The recipe a mid-play expiry re-runs: the one that minted, else the recommended. */
+    fun remintRecipe(): WireRecipe? = recipeById(mintedRecipeId) ?: recommendedRecipe()
+
+    /**
+     * 3849: the host this copy comes from, for display only (detail /
+     * player / download / error) so a per-host play verdict is possible.
+     * The minted recipe's host wins; before a mint the recommended
+     * recipe's host is the honest preview. Null when the server sent
+     * none — never guessed from a URL.
+     */
+    /**
+     * 3884: can this recipe serve [wanted] band? Recipe `band` is the
+     * copy's TOP band (1080p master); quality_options lists every
+     * variant/tier it carries, and an HLS master adapts inside itself.
+     * Same-height-only filtering dropped ALL hosts for Auto 540/480
+     * rungs (Grey/Bandaa 3884: race never ran, no fallback hop).
+     * Progressive with known options must list the band exactly —
+     * never silently serve a different quality file.
+     */
+    fun coversBand(recipe: WireRecipe, wanted: String?): Boolean {
+        if (wanted == null || recipe.band == null) return true
+        if (sameBandHeight(recipe.band, wanted)) return true
+        if (recipe.qualityOptions.any { it.band != null && sameBandHeight(it.band, wanted) }) return true
+        // HLS master adapts DOWN inside itself, never up: a 480p
+        // master cannot serve a 720p rung.
+        if (!recipe.protocol.equals("hls", true)) return false
+        fun height(band: String): Int =
+            QualityCategory.labelOf(band)?.removeSuffix("p")?.toIntOrNull() ?: 0
+        val top = height(recipe.band); val want = height(wanted)
+        return top > 0 && want > 0 && top >= want
+    }
+
+    /**
+     * 3941 flaw 3: the audio languages this plan must stay on, as
+     * canonical codes. The caller's named languages win; else the
+     * minted recipe's (the copy actually playing), else the
+     * recommended recipe's (the copy the server ranked for this
+     * print). Empty = language unproven everywhere — the race then
+     * filters nothing, exactly as before this fix, rather than
+     * refusing every host on a guess.
+     */
+    fun wantedAudioLanguages(): Set<String> {
+        val named = canonicalLanguages(audioLanguages)
+        if (named.isNotEmpty()) return named
+        val minted = recipeById(mintedRecipeId)
+        if (minted != null) {
+            val fromMinted = canonicalLanguages(recipeAudioLanguages(minted))
+            if (fromMinted.isNotEmpty()) return fromMinted
+        }
+        val recommended = recommendedRecipe()
+        return if (recommended == null) emptySet()
+        else canonicalLanguages(recipeAudioLanguages(recommended))
+    }
+
+    /**
+     * 3941 flaw 3: can this recipe serve the plan's copy language?
+     * A recipe whose PROVEN audio languages are disjoint from the
+     * wanted set is a different-language copy and must never race —
+     * same band is not same copy. A recipe with no proven languages
+     * (unknown truth) still races: unknown is not proven-wrong, and
+     * filtering it would kill every host on old payloads. A
+     * download-only mirror obeys the same rule — a mirror in another
+     * language is not a fallback, it is a different download.
+     */
+    fun matchesAudioLanguage(recipe: WireRecipe): Boolean {
+        val wanted = wantedAudioLanguages()
+        if (wanted.isEmpty()) return true
+        val proven = canonicalLanguages(recipeAudioLanguages(recipe))
+        if (proven.isEmpty()) return true
+        return proven.any { it in wanted }
+    }
+
+    /** Every proven audio language a recipe copy carries (flat list,
+     *  track objects, and per-band options — same server truth). */
+    private fun recipeAudioLanguages(recipe: WireRecipe): List<String> =
+        recipe.audioLanguages.orEmpty() +
+            recipe.audioTracks.orEmpty().mapNotNull { it.language } +
+            recipe.qualityOptions.orEmpty().flatMap { option ->
+                option.audioLanguages.orEmpty() +
+                    option.audioTracks.orEmpty().mapNotNull { it.language }
+            }
+
+    private fun canonicalLanguages(raw: List<String>?): Set<String> =
+        raw.orEmpty().mapNotNull { AudioTrackMatcher.canonicalLanguageCode(it) }
+            .filter { it.isNotBlank() && it != "und" && it != "unknown" }
+            .toSet()
+
+    /**
+     * 3941 flaw 2: the other-protocol same-copy download fallback.
+     * When the row's protocol mint all-fails at zero bytes, a plan
+     * recipe of the OTHER downloadable protocol (hls <-> progressive)
+     * at the same band and same audio language may take the row over.
+     * Null when bytes already moved (a partial file is never silently
+     * swapped for a different copy), when the current protocol is not
+     * one of the two downloadable shapes, or when no such recipe
+     * exists. Size is the fallback copy's own proven/estimated size —
+     * never the dead copy's frozen total.
+     */
+    fun crossProtocolDownloadFallback(
+        currentProtocol: String?,
+        bytesDownloaded: Long,
+    ): CrossProtocolFallback? {
+        // Low-bytes transfer fallback: a stalled/refused drive may
+        // discard a few MB and switch shape; past the ceiling the
+        // moved bytes win and no swap is offered.
+        if (bytesDownloaded > 16L * 1024 * 1024) return null
+        val current = currentProtocol?.trim()?.lowercase()
+        val target = when (current) {
+            "progressive" -> "hls"
+            "hls" -> "progressive"
+            else -> return null
+        }
+        val candidates = ordered().filter { recipe ->
+            recipe.protocol.equals(target, true) &&
+                coversBand(recipe, band) &&
+                matchesAudioLanguage(recipe)
+        }
+        if (candidates.isEmpty()) return null
+        // Same-copy recipes before download mirrors (ordered() already
+        // sorts mirrors last); size from the first candidate that
+        // proves one, exact before estimate.
+        val exact = candidates.firstNotNullOfOrNull { recipe ->
+            recipe.sizeBytes?.takeIf { it > 0L }
+                ?: recipe.qualityOptions.orEmpty()
+                    .firstOrNull { sameBandHeight(it.band, band) }
+                    ?.sizeBytes?.takeIf { it > 0L }
+        }
+        val estimate = candidates.firstNotNullOfOrNull { recipe ->
+            recipe.sizeEstimateBytes?.takeIf { it > 0L }
+                ?: recipe.qualityOptions.orEmpty()
+                    .firstOrNull { sameBandHeight(it.band, band) }
+                    ?.sizeEstimateBytes?.takeIf { it > 0L }
+        }
+        return CrossProtocolFallback(
+            protocol = target,
+            sizeBytes = exact ?: estimate ?: 0L,
+            // HLS totals are estimates until the manifest proves them;
+            // a progressive exact size is frozen truth.
+            sizeApprox = target == "hls" || exact == null,
+            sizeExact = target != "hls" && exact != null,
+            hostName = candidates.firstNotNullOfOrNull { cleanHostName(it.host) },
+        )
+    }
+
+    /** 3941 flaw 2: see [crossProtocolDownloadFallback]. */
+    data class CrossProtocolFallback(
+        val protocol: String,
+        val sizeBytes: Long,
+        val sizeApprox: Boolean,
+        val sizeExact: Boolean,
+        val hostName: String? = null,
+    ) {
+        val toHlsFile: Boolean get() = protocol == "hls"
+    }
+
+    /**
+     * 3872: next ranked PLAY recipe after [currentId], wrapping to the
+     * earlier ranks (manual vidrift refusing must still try vidout/
+     * cineverse), skipping [triedIds] and download-only mirrors, and
+     * staying on [band] when a band is known — a host hop never changes
+     * quality/language copy. A recipe with no band is the plan's band.
+     */
+    fun nextRecipeAfter(
+        currentId: String?,
+        triedIds: Set<String> = emptySet(),
+        band: String? = null,
+    ): WireRecipe? {
+        val wanted = band ?: this.band
+        return orderedFrom(currentId, triedIds + setOfNotNull(currentId))
+            .firstOrNull { recipe ->
+                recipe.downloadOnly != true && coversBand(recipe, wanted) &&
+                    matchesAudioLanguage(recipe)
+            }
+    }
+
+    /** 3872: this plan narrowed to [band] (manual quality switch carry). */
+    fun forBand(band: String): RecipePlan? {
+        val kept = ordered().filter { recipe ->
+            recipe.downloadOnly != true && coversBand(recipe, band) &&
+                matchesAudioLanguage(recipe)
+        }
+        if (kept.isEmpty()) return null
+        val keptIds = kept.mapNotNull { it.recipeId }.toSet()
+        return copy(
+            recipes = kept,
+            band = band,
+            recommendedRecipeId = recommendedRecipeId?.takeIf { it in keptIds }
+                ?: kept.firstOrNull()?.recipeId,
+            mintedRecipeId = mintedRecipeId?.takeIf { it in keptIds },
+        )
+    }
+
+    /**
+     * 3902: a quality switch must never DROP the plan. [forBand] narrows
+     * to recipes covering the new band; when none cover it (a 1080p
+     * progressive plan switched to 480p) the full plan still carries,
+     * re-pointed at the new band with no minted/recommended claim, so
+     * switching back recovers its hosts and a mint attempt in the new
+     * band honestly filters every non-covering recipe out instead of
+     * silently serving the old quality. Null only for an empty plan.
+     */
+    fun carriedAcrossQualitySwitch(band: String): RecipePlan? {
+        if (recipes.isEmpty()) return null
+        return forBand(band) ?: copy(
+            band = band,
+            recommendedRecipeId = null,
+            mintedRecipeId = null,
+        )
+    }
+
+    fun hostName(): String? =
+        cleanHostName(remintRecipe()?.host) ?: cleanHostName(recommendedRecipe()?.host)
+
+    /** 3864: every host this plan can mint from, rank order, distinct.
+     *  The UI must name ALL of them — naming only the recommended host
+     *  (vidout) hid cineverse/vidrift that the server also served. */
+    /** Play hosts only by default; mirrors only for download UI. */
+    fun allHostNames(forDownload: Boolean = false): List<String> =
+        ordered().filter { forDownload || it.downloadOnly != true }
+            .mapNotNull { cleanHostName(it.host) }.distinct()
+
+    /** 3864: one manual host+quality choice per recipe, rank order. */
+    data class HostChoice(
+        val recipeId: String,
+        val host: String,
+        val band: String?,
+        val rank: Int?,
+        val downloadOnly: Boolean = false,
+        val sameCopy: Boolean = false,
+    )
+
+    /** 3872: mirrors are download choices only, never Play rows. */
+    fun hostChoices(forDownload: Boolean = false): List<HostChoice> =
+        ordered().filter { forDownload || it.downloadOnly != true }
+            .mapNotNull { recipe ->
+                val id = recipe.recipeId?.takeIf { it.isNotBlank() }
+                    ?: return@mapNotNull null
+                HostChoice(
+                    recipeId = id,
+                    host = cleanHostName(recipe.host) ?: "Host unknown",
+                    band = recipe.band ?: band,
+                    rank = recipe.rank,
+                    downloadOnly = recipe.downloadOnly == true,
+                    sameCopy = recipe.sameCopyPlayDownload == true,
+                )
+            }
+
+    /**
+     * 3864: try order starting at [startId] (manual pick / current copy),
+     * then the following ranks, then the earlier ranks — every recipe
+     * exactly once, minus [triedIds]. Rank order is the auto order;
+     * a manual pick only moves the start, it never drops the rest.
+     */
+    fun orderedFrom(startId: String?, triedIds: Set<String> = emptySet()): List<WireRecipe> {
+        val ordered = ordered()
+        val start = ordered.indexOfFirst { it.recipeId == startId }
+        val rotated = if (start < 0) ordered
+            else ordered.drop(start) + ordered.take(start)
+        return rotated.filter { it.recipeId !in triedIds }
+    }
+
+    /**
+     * This plan re-pointed at a manual host pick (fallback = the rest).
+     * 3872: mintedRecipeId stays null — the pick has not minted yet.
+     * Marking it minted made the error walk skip the picked host
+     * (candidate vidout playing, plan claiming cineverse minted, next
+     * hop vidrift) — the manual pick was never tried.
+     */
+    fun startingAt(recipeId: String?): RecipePlan =
+        if (recipeById(recipeId) == null) this
+        else copy(recommendedRecipeId = recipeId, mintedRecipeId = null)
+
+    /**
+     * 3864: union of two plans for the same copy (detail tier + prepare,
+     * same-band dedupe). First plan's metadata wins; recipes union by id
+     * in rank order. Dropping the second plan dropped its hosts.
+     */
+    fun mergedWith(other: RecipePlan?): RecipePlan {
+        if (other == null || other.recipes.isEmpty()) return this
+        val byId = LinkedHashMap<String, WireRecipe>()
+        for (recipe in recipes + other.recipes) {
+            val key = recipe.recipeId?.takeIf { it.isNotBlank() }
+                ?: "${recipe.host}-${recipe.rank}-${recipe.band}"
+            byId.putIfAbsent(key, recipe)
+        }
+        return copy(
+            recipes = byId.values.sortedWith(
+                compareBy<WireRecipe> { it.downloadOnly == true }
+                    .thenBy { it.rank ?: Int.MAX_VALUE }),
+            // 3941 flaw 3: a merge must not drop the copy language —
+            // first plan's named languages win, else the twin's.
+            audioLanguages = audioLanguages.orEmpty()
+                .ifEmpty { other.audioLanguages.orEmpty() },
+        )
+    }
+
+    companion object {
+        /** Trim + cap a server host label; blank/URL-shaped values are not a name. */
+        fun cleanHostName(raw: String?): String? {
+            val text = raw?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+            if (text.contains("://") || text.contains('/') || text.contains(' ')) {
+                // A bare domain ("streamwish.to") is a host name; a URL
+                // or a sentence is not.
+                if (!Regex("^[A-Za-z0-9.-]+\\.[A-Za-z]{2,}$").matches(text)) return null
+            }
+            return text.take(40)
+        }
+
+        /** Category match: 540p=480p, 692p=720p, 1040p=1080p. */
+        fun sameBandHeight(a: String?, b: String?): Boolean =
+            QualityCategory.sameCategory(a, b)
+
+        const val MAX_PLAN_RECIPES: Int = 12
+        const val MAX_DOWNLOAD_RECIPES: Int = 6
+
+        /** Default report endpoint (spec §2) when /play names none. */
+        const val DEFAULT_REPORT_ENDPOINT: String = "/api/v2/recipe/report"
+    }
+}

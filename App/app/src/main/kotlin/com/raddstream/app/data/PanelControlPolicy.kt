@@ -1,0 +1,91 @@
+package com.raddstream.app.data
+
+import com.raddstream.app.network.models.AppTuning
+import com.raddstream.app.network.models.PanelControl
+
+/**
+ * Panel control-plane values, resolved for app consumers (18 Dec 2026).
+ *
+ * The panel is the operator's routine-change surface: a value saved there
+ * rides remote-config (`app_tuning{}` + `control{}`) and must change the
+ * app on next refresh with no APK change. User pick beats panel default:
+ * every consumer here is a DEFAULT (seek step, subtitle size when the
+ * viewer never set one, region when never chosen), never an override of
+ * a viewer's own stored choice. Out-of-range panel values clamp to the
+ * shipped safe range instead of breaking a screen.
+ */
+data class PanelControlState(
+    val seekSeconds: Int = 10,
+    val subtitleSizeSp: Int = 16,
+    val railCards: Int = 20,
+    val searchSuggestions: Int = 5,
+    val adultGate: Boolean = true,
+    val externalSubsEnabled: Boolean = true,
+    val downloadWifiOnlyDefault: Boolean = false,
+    val defaultRegion: String = UserRegion.DEFAULT,
+    val defaultAudioLanguage: String = "hi",
+    val defaultSubtitleLanguage: String = "en",
+    val subtitleDefaultOn: Boolean = true,
+    val autoplayNext: Boolean = true,
+    val configPollSeconds: Int = 300,
+    val stallSwitchSeconds: Int = 10,
+    val firstFrameTimeoutSeconds: Int = 8,
+    val regionOrder: List<String> = emptyList(),
+) {
+    val seekMs: Long get() = seekSeconds.coerceIn(5, 60) * 1_000L
+
+    /** 16sp is the shipped 100%; panel sp maps linearly, clamped 50-200%. */
+    val subtitleSizePercentDefault: Int
+        get() = (subtitleSizeSp.coerceIn(10, 32) * 100 / 16).coerceIn(50, 200)
+}
+
+object PanelControlPolicy {
+    fun resolve(
+        tuning: AppTuning,
+        control: PanelControl,
+        regionOrder: List<String> = emptyList(),
+    ): PanelControlState = PanelControlState(
+        // control seek_step_s is the newer knob; app_tuning seek_seconds
+        // is the older spelling. Either panel save must work.
+        seekSeconds = (control.seekStepSeconds ?: tuning.seekSeconds ?: 10).coerceIn(5, 60),
+        subtitleSizeSp = (tuning.subtitleSizeSp ?: 16).coerceIn(10, 32),
+        railCards = (tuning.railCards ?: 20).coerceIn(3, 50),
+        searchSuggestions = (control.suggestLimit ?: tuning.searchSuggestions ?: 5).coerceIn(1, 20),
+        adultGate = (tuning.adultGate ?: 1) != 0,
+        externalSubsEnabled = (tuning.externalSubsEnabled ?: 1) != 0,
+        downloadWifiOnlyDefault = (tuning.downloadWifiOnlyDefault ?: 0) != 0,
+        defaultRegion = UserRegion.normalize(control.defaultRegion),
+        defaultAudioLanguage = control.defaultAudioLanguage?.takeIf { it.isNotBlank() } ?: "hi",
+        defaultSubtitleLanguage = control.defaultSubtitleLanguage?.takeIf { it.isNotBlank() } ?: "en",
+        subtitleDefaultOn = (control.subtitleDefaultOn ?: 1) != 0,
+        autoplayNext = (control.autoplayNext ?: 1) != 0,
+        configPollSeconds = (control.configPollSeconds ?: 300).coerceIn(60, 3600),
+        stallSwitchSeconds = (control.stallSwitchSeconds ?: 10).coerceIn(3, 60),
+        firstFrameTimeoutSeconds = (control.firstFrameTimeoutSeconds ?: 8).coerceIn(3, 30),
+        regionOrder = regionOrder,
+    )
+
+    /**
+     * Region cards in the operator's order. Panel spellings (desi/global/
+     * korean/anime) map onto the app's three region ids; unknown words are
+     * ignored and unnamed cards keep their shipped order behind named ones,
+     * so a half-written order can never drop a card.
+     */
+    fun orderedRegions(order: List<String>): List<RegionChoice> {
+        val alias = mapOf(
+            "desi" to UserRegion.DESI_DUBS, "desi_dubs" to UserRegion.DESI_DUBS,
+            "hindi" to UserRegion.DESI_DUBS, "urdu" to UserRegion.DESI_DUBS,
+            "korean" to UserRegion.EAST_ASIAN, "anime" to UserRegion.EAST_ASIAN,
+            "east_asian" to UserRegion.EAST_ASIAN, "east-asian" to UserRegion.EAST_ASIAN,
+            "global" to UserRegion.INTERNATIONAL, "international" to UserRegion.INTERNATIONAL,
+            "hollywood" to UserRegion.INTERNATIONAL,
+        )
+        val named = order.mapNotNull { alias[it.trim().lowercase()] }.distinct()
+        if (named.isEmpty()) return RegionChoices.ALL
+        val byId = RegionChoices.ALL.associateBy { it.id }
+        return named.mapNotNull { byId[it] } + RegionChoices.ALL.filter { it.id !in named }
+    }
+
+    /** Hero slides: panel hero_max wins; 0 hides; no hidden app cap of 5. */
+    fun heroLimit(heroMax: Int): Int = heroMax.coerceIn(0, 20)
+}

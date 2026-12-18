@@ -1,0 +1,1643 @@
+package com.raddstream.app.viewmodel
+
+import com.raddstream.app.data.QualityCategory
+import com.raddstream.app.data.downloads.DeviceDownload
+import com.raddstream.app.data.downloads.DeviceDownloadPauseKind
+import com.raddstream.app.data.downloads.DeviceDownloadState
+import com.raddstream.app.data.downloads.DownloadScope
+import com.raddstream.app.network.models.OptionGroup
+import com.raddstream.app.network.models.VerifiedDownloadQuality
+import com.raddstream.app.player.DataSaver
+import com.raddstream.app.player.LadderForScope
+import com.raddstream.app.player.LadderRung
+import com.raddstream.app.player.QualityLadder
+import com.raddstream.app.player.QualityOption
+import com.raddstream.app.player.StreamCategory
+import com.raddstream.app.player.autoStartOrder
+import com.raddstream.app.player.recipe.RecipePlan
+import com.raddstream.app.player.bandHeight
+
+/**
+ * 2-button detail page (Nov 2026): the pure decision layer behind the
+ * Play / Download redesign. The detail page shows exactly two buttons —
+ * ▶ Play and ⬇ Download — and every quality choice lives in the
+ * selector chips and one [QualitySheetState] (one component, three modes:
+ * PLAY, DOWNLOAD, and BROWSE, which only picks a band and starts
+ * nothing). Nothing here touches the network or a repository: the
+ * ViewModel computes the ladder, these functions turn it into rows,
+ * labels and decisions, and the screen paints them. Pure so
+ * TwoButtonDetailTest pins every branch without a ViewModel.
+ *
+ * Rules the rows must never break (report §6.5, §8):
+ * - 3856 supersedes the old no-host rule: show the host label when the
+ *   server named one (per-host play/download verdicts), "Host unknown"
+ *   when it did not; never a URL, codec, source tag, rank score, handle,
+ *   or HLS/m3u8/bitrate/cache/resolve jargon;
+ * - never invent a size or a download time — unknown means the line is
+ *   omitted, never guessed;
+ * - VIP rows are shown greyed and locked, never hidden;
+ * - a dead band is greyed and not tappable, never a row that fails;
+ * - exactly one Recommended row per sheet.
+ */
+
+/** Best-first band order for the sheet. Unknown bands keep server order, last. */
+internal val SHEET_BAND_ORDER = listOf("2160p", "1080p", "720p", "480p", "sd", "unspecified")
+
+/**
+ * 3872: best-first by REAL height — the fixed list sorted 1440p/540p/
+ * 360p bands last (index -1), so proven bands hid below Auto/720.
+ * Unknown-height bands keep server order after known ones (stable sort).
+ */
+internal fun <T> List<T>.sortedByBandHeight(band: (T) -> String): List<T> =
+    sortedWith(
+        compareByDescending<T> { bandHeight(band(it)) }
+            .thenBy {
+                SHEET_BAND_ORDER.indexOf(band(it).trim().lowercase())
+                    .let { i -> if (i < 0) Int.MAX_VALUE else i }
+            },
+    )
+
+/** Number + plain word, never a number alone and never a word alone. */
+fun bandDisplayName(band: String): String = when (QualityCategory.labelOf(band) ?: band.trim().lowercase()) {
+    "2160p" -> "4K Ultra HD"
+    "1080p" -> "1080p Full HD"
+    "720p" -> "720p HD"
+    "480p" -> "480p"
+    "sd" -> "SD"
+    // A band that names no quality must not paint its wire word
+    // ("unspecified") as a quality claim.
+    "unspecified", "unknown", "" -> "Standard quality"
+    else -> band
+}
+
+/** Sheet label: quality only, no extra words (user order 13 Dec 2026). */
+fun shortBandLabel(band: String): String = when (QualityCategory.labelOf(band) ?: band.trim().lowercase()) {
+    "2160p" -> "4K"
+    "1080p" -> "1080p"
+    "720p" -> "720p"
+    "480p" -> "480p"
+    "sd" -> "SD"
+    "unspecified", "unknown", "" -> "Standard"
+    else -> band.trim()
+}
+
+/** What this band is good for, in plain words. Null when the band is unknown. */
+fun bestForLine(band: String): String? = when (QualityCategory.labelOf(band) ?: band.trim().lowercase()) {
+    "2160p" -> "Best for TV"
+    "1080p" -> "Sharp on big screens"
+    "720p" -> "Best for phones"
+    "480p" -> "Good on slow data"
+    "sd" -> "Saves the most space"
+    else -> null
+}
+
+/** True when this rung's winner is an HLS playlist stream (a manifest, not a file). */
+fun isHlsOption(option: QualityOption): Boolean =
+    option.streamCategory?.kind == StreamCategory.Kind.INSTANT_STREAM
+
+/**
+ * Exact-band rule (14 Dec 2026): two band words name the same quality
+ * when their heights match ("720p" = "HD", "2160p" = "4K"), or the
+ * words match exactly for a band with no height. A different height
+ * is a different quality — never a silent substitute for a pick.
+ */
+fun sameBand(a: String?, b: String?): Boolean =
+    QualityCategory.sameCategory(a, b)
+
+/**
+ * 3834 Lane A: bands proven inside the playing HLS master (480/720/1080
+ * for a print the detail tier only called HD/720p) merge back into the
+ * detail ladder, so Detail and Player offer the same qualities. Only
+ * proven bands arrive here; nothing is invented pre-play. Added rows
+ * share the HLS winner handle — play routes them through the print /
+ * recipe path, never the redirector handle directly.
+ */
+fun mergeExpandedQualityBands(ladder: LadderForScope, provenBands: List<String>): LadderForScope {
+    val winner = ladder.options.firstOrNull { isHlsOption(it) && it.playsHere && it.streamId.isNotBlank() }
+        ?: return ladder
+    val existing = ladder.options.map { it.band }
+    val added = provenBands.map { it.trim().lowercase() }
+        .filter { band -> band.isNotBlank() && existing.none { sameBand(it, band) } }
+        .distinct()
+        .map { band ->
+            winner.copy(
+                band = band,
+                title = bandDisplayName(band),
+                sizeBytes = null,
+                backupHandles = emptyList(),
+                copies = 1,
+            )
+        }
+    if (added.isEmpty()) return ladder
+    val options = (ladder.options + added).sortedByBandHeight { it.band }
+    return ladder.copy(options = options)
+}
+
+/**
+ * 3834 Lane A: a recipe-minted copy plays under a direct key, not the
+ * catalog handle (the redirector refuses recipe-only handles). Rungs
+ * for that copy must name the direct key, or a quality tap / Auto hop
+ * reloads the refused handle. Distinct-print rungs keep their handles.
+ */
+fun remapRungsToDirectKey(rungs: List<LadderRung>, fromHandle: String, directKey: String): List<LadderRung> =
+    rungs.map { rung ->
+        if (rung.streamId == fromHandle) {
+            rung.copy(streamId = directKey, backupHandles = emptyList())
+        } else {
+            rung.copy(backupHandles = rung.backupHandles.filter { it != fromHandle })
+        }
+    }
+
+/** The option at exactly [band], or null — never the Auto/best fallback. */
+fun exactBandOption(options: List<QualityOption>, band: String?): QualityOption? =
+    band?.takeIf { it.isNotBlank() && it != LadderForScope.AUTO }
+        ?.let { wanted -> options.firstOrNull { sameBand(it.band, wanted) } }
+
+/**
+ * Whether a lone verified download may start on the Download tap
+ * itself (no sheet). Only when the viewer made no explicit pick, or
+ * the lone option IS the pick: a 720p pick with only a verified 4K
+ * copy must open the labelled sheet for a knowing tap, never start
+ * the 24.9 GB file silently (14 Dec 2026 device proof).
+ */
+fun downloadMayAutoStart(selectedBand: String?, loneOption: QualityOption): Boolean =
+    selectedBand.isNullOrBlank() || selectedBand == LadderForScope.AUTO ||
+        sameBand(loneOption.band, selectedBand)
+
+enum class QualitySheetMode {
+    PLAY,
+    DOWNLOAD,
+
+    /**
+     * Audit Detail #1 (Nov 2026): pick-only — the Video row opens the
+     * sheet to CHOOSE a quality, not to start anything. Rows tap to
+     * select the band (Auto included) and close; nothing plays, nothing
+     * saves. The rows are the PLAY rows (Auto leads, same locked/dead
+     * rules); the Recommended marker is the current selection.
+     */
+    BROWSE,
+}
+
+enum class SeriesDownloadKind { NEXT_EPISODE, WHOLE_SEASON }
+
+/** One of the two top rows of a series Download sheet. */
+data class SeriesDownloadRow(
+    val kind: SeriesDownloadKind,
+    val label: String,
+    val detail: String,
+)
+
+/** One episode of a batch download: the band is chosen once, for all of them. */
+data class BatchEpisodeTarget(
+    val season: Int,
+    val episode: Int,
+)
+
+/** One row of the season screen's "Download an episode" sheet. */
+data class EpisodeDownloadRow(
+    val season: Int,
+    val episode: Int,
+    /** The size the server named for this episode's best copy — null when it named none. */
+    val sizeBytes: Long?,
+    /** True when this episode's best copy is already on this device. */
+    val downloaded: Boolean,
+)
+
+/**
+ * Everything the Quality Sheet needs, as one state. [ladder] is the
+ * scope the sheet is about — the whole work for a movie, one episode
+ * for a series. [nextEpisodeRow] / [wholeSeasonRow] are the series
+ * Download top rows; [batchEpisodes] is set only for a batch download,
+ * where the band is picked once for every episode in the list.
+ */
+data class QualitySheetState(
+    val mode: QualitySheetMode,
+    val ladder: LadderForScope,
+    /** The row the sheet opens pre-selected: AUTO in PLAY, the recommended band in DOWNLOAD. */
+    val recommendedBand: String?,
+    /** Series context: the episode this sheet is about. Null for a movie / whole work. */
+    val season: Int? = null,
+    val episode: Int? = null,
+    val nextEpisodeRow: SeriesDownloadRow? = null,
+    /** False: row opens single-episode check, ladder is fallback ep's. */
+    val nextEpisodeVerified: Boolean = true,
+    val wholeSeasonRow: SeriesDownloadRow? = null,
+    val wholeSeasonNumber: Int? = null,
+    val batchEpisodes: List<BatchEpisodeTarget>? = null,
+    /** Batch download (Phase 1): the bands every ticked episode has a copy in, best first. */
+    val batchBands: List<String>? = null,
+    /** 3834: no band is common to every episode — rows are a cap ("up
+     *  to"), each episode takes its best copy at/below the pick. */
+    val batchBandIsCap: Boolean = false,
+    /** 3849: per-band season total, null entry = some episode size unknown. */
+    val batchBandSizes: Map<String, Long?> = emptyMap(),
+    /** 3856: per-band season host label (see [batchHostLabel]). */
+    val batchBandHosts: Map<String, String> = emptyMap(),
+    /**
+     * The quality rows, computed when the sheet opens from the ladder,
+     * the mode and the viewer's entitlement — empty for series and
+     * batch sheets, which render their own rows instead.
+     */
+    val rows: List<QualitySheetRow> = emptyList(),
+    /** The title the sheet is about, for its subtitle. */
+    val title: String? = null,
+)
+
+/** One row of the Quality Sheet, already decided — the screen only paints it. */
+data class QualitySheetRow(
+    val band: String,
+    val title: String,
+    /** DOWNLOAD only: the measured size, or null when the server never named one. */
+    val sizeLine: String?,
+    /** PLAY only: the app's own guide cost per hour, or null when the table has none. */
+    val dataPerHour: String?,
+    val bestFor: String?,
+    /** "· 2 more versions if this one fails" — the safety net, never a count to pick from. */
+    val copiesNote: String?,
+    val isAuto: Boolean,
+    val isRecommended: Boolean,
+    val isLocked: Boolean,
+    /** No winner at all: greyed, "No working link", not tappable. */
+    val isDead: Boolean,
+    val isHls: Boolean,
+    val isProviderPage: Boolean,
+    /** DOWNLOAD only, HLS bands: "Save for offline" instead of a size. */
+    val downloadNote: String?,
+    val option: QualityOption?,
+    /** 3856: host of THIS row's copy; null = unknown (shown as such). */
+    val hostName: String? = null,
+) {
+    /** One honest detail line: host · size, unknowns named, never faked.
+     *  Same copy in Detail, Download and Play — same line everywhere. */
+    // 3889 simple UX: size only — hosts are background work, never
+    // shown. Any future server recipe host joins invisibly.
+    val detailLine: String
+        get() = listOfNotNull(
+            sizeLine?.let { "≈ $it" },
+            downloadNote,
+        ).joinToString(" · ")
+}
+
+/**
+ * The rows of one Quality Sheet, best first. Auto leads in PLAY,
+ * BROWSE and DOWNLOAD (3892: Auto · Recommended downloads the
+ * recommended category). A
+ * locked row is shown greyed (never hidden); a dead row is shown greyed
+ * and not tappable; a provider-page row opens the provider's page.
+ * In BROWSE the Recommended marker is the current selection
+ * ([selectedBand], AUTO when nothing is picked); in PLAY it is Auto,
+ * in DOWNLOAD the recommended band.
+ */
+fun sheetRowsFor(
+    ladder: LadderForScope,
+    mode: QualitySheetMode,
+    premiumAccess: Boolean,
+    freeQualityCap: String,
+    selectedBand: String? = null,
+): List<QualitySheetRow> {
+    // The star marks the CURRENT pick: BROWSE the selected band,
+    // DOWNLOAD the viewer's pick when saveable (downloadRecommendedBand,
+    // the same answer the sheet state carries), PLAY Auto.
+    val recommended = if (mode == QualitySheetMode.DOWNLOAD) {
+        downloadRecommendedBand(ladder, selectedBand, premiumAccess, freeQualityCap)
+    } else {
+        recommendedBandFor(ladder, mode, premiumAccess, freeQualityCap, selectedBand)
+    }
+    val rows = mutableListOf<QualitySheetRow>()
+    if ((mode == QualitySheetMode.PLAY || mode == QualitySheetMode.BROWSE) && ladder.autoOption != null) {
+        rows += QualitySheetRow(
+            band = LadderForScope.AUTO,
+            // 3872: Auto names the proven band it starts at — a bare
+            // "Auto" beside a lone 720p row read as a second mystery copy.
+            title = ladder.autoOption?.band
+                ?.takeIf { bandHeight(it) > 0 }
+                ?.let { "Auto · ${shortBandLabel(it)}" } ?: "Auto",
+            sizeLine = ladder.autoOption?.sizeLine,
+            dataPerHour = null,
+            bestFor = null,
+            copiesNote = null,
+            isAuto = true,
+            isRecommended = recommended == LadderForScope.AUTO,
+            isLocked = false,
+            isDead = false,
+            isHls = false,
+            isProviderPage = false,
+            downloadNote = null,
+            option = null,
+            hostName = null,
+        )
+    }
+    // 3889 simple UX (owner): ONE row per quality CATEGORY
+    // (Auto/480/720/1080...), size only. Hosts are invisible
+    // background work: the option keeps its full generic recipe
+    // plan, so ANY server host (today's or a future one) joins
+    // the same category race/fallback/download with no UI change
+    // and no hardcoded host names anywhere in this layer.
+    val ordered = ladder.options.sortedByBandHeight { it.band }
+    val byCategory = LinkedHashMap<String, MutableList<QualityOption>>()
+    for (option in ordered) {
+        val key = QualityCategory.labelOf(option.band)
+            ?: option.band.trim().lowercase()
+        byCategory.getOrPut(key) { mutableListOf() } += option
+    }
+    for ((_, group) in byCategory) {
+        // Best copy in category: playable, alive, sized, recipe plan.
+        val option = group.sortedWith(
+            compareByDescending<QualityOption> { it.playsHere }
+                .thenByDescending { it.streamId.isNotBlank() }
+                .thenByDescending { it.recipePlan != null }
+                .thenByDescending { it.sizeBytes != null }
+                .thenByDescending { bandHeight(it.band) },
+        ).first().let { rep ->
+            // Merge same-category twins: every host/copy stays in
+            // the background race, size falls back within group.
+            var plan = rep.recipePlan
+            for (other in group) {
+                if (other === rep) continue
+                plan = plan?.mergedWith(other.recipePlan) ?: other.recipePlan
+            }
+            rep.copy(
+                recipePlan = plan,
+                backupHandles = (rep.backupHandles + group.flatMap { it.backupHandles }).distinct(),
+                sizeBytes = rep.sizeBytes ?: group.firstNotNullOfOrNull { it.sizeBytes },
+            )
+        }
+        val locked = !VipQualityGate.allowsBand(option.band, premiumAccess, freeQualityCap) ||
+            (!premiumAccess && VipQualityGate.isPremiumLabel(option.title, freeQualityCap))
+        val hls = isHlsOption(option)
+        rows += QualitySheetRow(
+            band = option.band,
+            title = shortBandLabel(option.band),
+            sizeLine = option.sizeLine,
+            dataPerHour = null,
+            bestFor = null,
+            copiesNote = null,
+            isAuto = false,
+            isRecommended = (mode == QualitySheetMode.DOWNLOAD || mode == QualitySheetMode.BROWSE) &&
+                sameBand(option.band, recommended),
+            isLocked = locked,
+            isDead = option.streamId.isBlank(),
+            isHls = hls,
+            isProviderPage = option.isProviderPage,
+            downloadNote = if (hls && mode == QualitySheetMode.DOWNLOAD) {
+                "Saves in app for offline"
+            } else {
+                null
+            },
+            option = option,
+            hostName = null,
+        )
+    }
+    // 3892 simple UX: DOWNLOAD also leads with Auto · Recommended
+    // (same 3-4 choices everywhere). It downloads the recommended
+    // category copy; hosts stay background. Category rows remain
+    // for a manual pick, star moves to Auto only.
+    if (mode == QualitySheetMode.DOWNLOAD) {
+        val rec = rows.firstOrNull { it.isRecommended && !it.isDead && !it.isLocked }
+            ?: rows.firstOrNull { !it.isDead && !it.isLocked }
+        if (rec != null) {
+            val demoted = rows.map { if (it.isRecommended) it.copy(isRecommended = false) else it }
+            rows.clear(); rows += demoted
+            rows.add(0, rec.copy(
+                band = LadderForScope.AUTO,
+                title = "Auto · Recommended",
+                isAuto = true,
+                isRecommended = true,
+            ))
+        }
+    }
+    return rows
+}
+
+/**
+ * 3856: season/batch host label from each episode's chosen copy at a
+ * band. One known host for every episode names it; several known hosts
+ * say so; any unknown with no variety is "Host unknown" — never a guess
+ * and never one episode's host passed off as the season's.
+ */
+fun batchHostLabel(hosts: List<String?>): String {
+    val known = hosts.mapNotNull { it?.trim()?.takeIf(String::isNotEmpty) }.distinct()
+    return when {
+        known.size > 1 -> "Multiple hosts"
+        known.size == 1 && hosts.all { !it.isNullOrBlank() } -> known.first()
+        known.size == 1 -> "Hosts vary"
+        else -> "Host unknown"
+    }
+}
+
+/**
+ * The row the sheet opens pre-selected. PLAY: Auto (the ladder's own
+ * pointer, or its best playable rung). DOWNLOAD: 720p when a free copy
+ * exists at that band, else the best free band that does. BROWSE: the
+ * current selection when it still names a rung in this scope, else
+ * Auto. Null when the ladder has nothing at all.
+ */
+fun recommendedBandFor(
+    ladder: LadderForScope,
+    mode: QualitySheetMode,
+    premiumAccess: Boolean,
+    freeQualityCap: String,
+    selectedBand: String? = null,
+): String? {
+    if (ladder.isEmpty) return null
+    if (mode == QualitySheetMode.PLAY) return LadderForScope.AUTO
+    if (mode == QualitySheetMode.BROWSE) {
+        return selectedBand?.let { band ->
+            ladder.options.firstOrNull { sameBand(it.band, band) }?.band
+        } ?: LadderForScope.AUTO
+    }
+    val free = ladder.options.filter { option ->
+        VipQualityGate.allowsBand(option.band, premiumAccess, freeQualityCap) &&
+            !( !premiumAccess && VipQualityGate.isPremiumLabel(option.title, freeQualityCap) )
+    }
+    val pool = free.ifEmpty { ladder.options }
+    return pool.firstOrNull { it.band.trim().lowercase() == "720p" }?.band
+        ?: pool.firstOrNull { it.playsHere }?.band
+        ?: pool.firstOrNull()?.band
+}
+
+/**
+ * Audit Detail #1 (Nov 2026): the Video row's value for one scope's
+ * ladder — the band the viewer picked, or what Auto reaches when
+ * nothing is picked. Null when the scope has nothing playable to
+ * choose from, so the row hides instead of offering a choice that
+ * cannot play. A picked band that no longer plays here falls back to
+ * Auto rather than stranding the row on a dead rung.
+ *
+ * Frame-audit P2 (29 Nov 2026): the row shows what actually plays. A
+ * picked band is an explicit tap, and the player now honours it — so
+ * the picked band IS what plays. Auto's pick, though, is capped to
+ * 480p on mobile data while Data Saver is on ([dataSaverCapped] true),
+ * so the row says "Auto · starts at 480p" instead of promising the
+ * ceiling ("up to 1080p") while the first frame plays at 480p.
+ */
+fun videoQualityTextFor(
+    ladder: LadderForScope,
+    selectedBand: String?,
+    dataSaverCapped: Boolean = false,
+): String? {
+    val playable = ladder.options.filter { it.playsHere && it.streamId.isNotBlank() && !it.isProviderPage }
+    if (playable.isEmpty()) return null
+    val picked = selectedBand?.takeIf { it != LadderForScope.AUTO }
+        ?.let { band -> playable.firstOrNull { sameBand(it.band, band) } }
+    if (picked != null) return picked.band
+    val best = ladder.effectiveAutoBand ?: playable.first().band
+    return if (dataSaverCapped) "Auto · starts at 480p" else "Auto · up to $best"
+}
+
+/**
+ * Audit Detail #2 (Nov 2026): the Download button's label — the cost
+ * before the tap, never after. The band is the viewer's pick when one
+ * is set, else the sheet's recommended band; the size is the server's
+ * own size line, omitted when it named none — never invented. A series
+ * names its episode, so the tap's target is unambiguous.
+ */
+fun downloadLabelFor(
+    band: String?,
+    sizeLine: String?,
+    season: Int?,
+    episode: Int?,
+    downloaded: Boolean,
+): String {
+    if (downloaded) return "✓ Downloaded"
+    return buildString {
+        append("Download")
+        if (season != null && episode != null) append(" S$season E$episode")
+        if (band != null) append(" · $band")
+        if (sizeLine != null) append(" · $sizeLine")
+    }
+}
+
+/**
+ * Verified-only downloads (Dec 2026): the Download button's exact labels
+ * while a prepare is in flight / answered with nothing. Single source of
+ * truth — the ViewModel publishes them and the screen keys its pill
+ * rendering off them, so the two can never spell the state differently.
+ */
+const val DOWNLOAD_PREPARING_LABEL = "Preparing download..."
+const val DOWNLOAD_NONE_LABEL = "No download available"
+
+/**
+ * Verified-only downloads (Dec 2026): where the Download button's verdict
+ * stands. The button is the prepare's answer, never the ladder's guess:
+ * Loading disables it, Ready enables it, None disables it with a calm
+ * "No download available" — no toast, no popup, no post-tap error.
+ * NotStarted means no prepare ran at all (no print to verify, or Kids
+ * Mode, where downloads are locked) and the legacy button rules apply.
+ */
+sealed interface DownloadPrepareState {
+    data object NotStarted : DownloadPrepareState
+    data object Loading : DownloadPrepareState
+    data class Ready(
+        val qualities: List<VerifiedDownloadQuality>,
+        /**
+         * Season-scope prepare (Dec 2026): the episode these qualities
+         * verify, for a series (season, episode). The next episode when
+         * it verified directly; a later episode when the season
+         * fallback found the verified copy there. Null for a movie,
+         * and for a verdict that predates the season scope.
+         */
+        val verifiedEpisode: Pair<Int, Int>? = null,
+        /**
+         * Season-scope prepare (Dec 2026): true when the current season
+         * has at least one verified episode — the next episode, or a
+         * fallback one. A series Ready always carries this; a movie
+         * never does.
+         */
+        val seasonVerified: Boolean = false,
+        /** Release whose prepare answer produced these qualities. */
+        val releaseId: Int = 0,
+        /** Exact picked band this verdict verified (null = Auto). */
+        val requestedBand: String? = null,
+        /** Episode the viewer asked to download (fallback may verify another). */
+        val targetEpisode: Pair<Int, Int>? = null,
+    ) : DownloadPrepareState
+    data object None : DownloadPrepareState
+}
+
+/** Category-band filter for prepare answers: a picked band never offers another category. */
+fun filterPreparedQualitiesForBand(
+    qualities: List<VerifiedDownloadQuality>,
+    pickedBand: String?,
+): List<VerifiedDownloadQuality> {
+    val wanted = preparedCategoryOf(pickedBand) ?: return qualities
+    // 3956: quality labels are CATEGORIES (540 and SD read 480p;
+    // 360p is its own category, QualityCategoryTest). Exact-height
+    // equality dropped every verified 540p/SD copy for a 480p pick,
+    // so 480 was selectable yet Download said no copy. A bare height
+    // ("1080", no p) names its category too — the pre-3956 exact
+    // filter accepted it, and dropping it returned every quality.
+    return qualities.filter { preparedCategoryOf(it.quality) == wanted }
+}
+
+/** Category of a band word, accepting a bare height ("1080") as "1080p". */
+private fun preparedCategoryOf(band: String?): String? {
+    val key = band?.trim()?.lowercase().orEmpty()
+    val normalised = if (key.matches(Regex("\\d{3,4}"))) key + "p" else key
+    return QualityCategory.labelOf(normalised)
+}
+
+
+/**
+ * Verified-only downloads (Dec 2026): the Download button's label,
+ * enabled state and hint from the prepare verdict. A title already on
+ * this device and Kids Mode keep their existing behaviour untouched —
+ * the prepare never fires for either — and NotStarted falls back to the
+ * legacy ladder rules, so a title with nothing to verify behaves
+ * exactly as it did before prepare existed.
+ */
+fun downloadButtonState(
+    downloadedUri: String?,
+    kidsMode: Boolean,
+    prepare: DownloadPrepareState,
+    legacyLabel: String,
+    legacyEnabled: Boolean,
+    legacyHint: String?,
+    isSeriesLike: Boolean,
+    /** The next unwatched episode, for the season-scope hint below. Null for a movie. */
+    nextEpisode: Pair<Int, Int>? = null,
+): Triple<String, Boolean, String?> {
+    if (downloadedUri != null) return Triple(legacyLabel, legacyEnabled, legacyHint)
+    if (kidsMode) return Triple(legacyLabel, false, "Downloads are off in Kids Mode.")
+    return when (prepare) {
+        DownloadPrepareState.NotStarted -> Triple(legacyLabel, legacyEnabled, legacyHint)
+        DownloadPrepareState.Loading -> Triple(DOWNLOAD_PREPARING_LABEL, false, null)
+        is DownloadPrepareState.Ready -> Triple(
+            "Download",
+            true,
+            if (isSeriesLike) {
+                // Season-scope prepare: the hint names what the tap can
+                // actually save. When the next episode itself verified,
+                // both rows are on offer; when only a later episode
+                // verified, the sheet offers the whole season alone.
+                // A verdict with no episode (predating the season
+                // scope) keeps the old hint.
+                if (prepare.verifiedEpisode != null && prepare.verifiedEpisode != nextEpisode) {
+                    "Save the whole season."
+                } else {
+                    "Save the next episode or the whole season."
+                }
+            } else null,
+        )
+        // None stays tappable: a cold-title timeout is not proof
+        // no copy exists, and a disabled pill gave no retry path
+        // (3647 device: Preparing -> No download, silent).
+        DownloadPrepareState.None -> Triple(
+            DOWNLOAD_NONE_LABEL,
+            true,
+            "No download yet — tap to check again.",
+        )
+    }
+}
+
+/**
+ * Detail-load follow-up (7 Dec 2026): what a Download tap does when the
+ * prepare verdict is not Ready. Pure, so the branches pin in tests and
+ * the ViewModel only applies them.
+ *
+ * The case it exists for: a detail reload that fails resets the verdict
+ * to NotStarted (a stale Ready must never enable the button for a title
+ * its own prepare never answered) while the page keeps the last good
+ * post and layout — so the button stays enabled under the legacy rules
+ * and the tap used to die in openDownloadSheet with no feedback at all
+ * (three dead taps on the build-2826 device proof, on a page showing
+ * "Showing saved details"). A tap never silently dies now: a failed
+ * load retries the load, a missing verdict re-fires the prepare, and a
+ * no-copy verdict says so. Ready always opens the sheet, even when a
+ * stale error is set — the verdict is valid for the kept layout.
+ */
+enum class DownloadTapAction {
+    /** The prepare verdict is Ready — open the sheet. */
+    OPEN_SHEET,
+    /** The page's load failed — retry the load first. */
+    RETRY_LOAD,
+    /** The prepare answered with no verified copy — say so. */
+    SHOW_NO_COPY,
+    /** No verdict yet — re-fire the prepare and say so. */
+    REPREPARE,
+}
+
+/** Plain-words messages for the non-sheet [DownloadTapAction]s. */
+const val DOWNLOAD_TAP_RETRY_LOAD_MESSAGE = "Couldn't load this title — trying again."
+const val DOWNLOAD_TAP_NO_COPY_MESSAGE = "No download yet."
+const val DOWNLOAD_TAP_REPREPARE_MESSAGE = "Still checking this download — try again in a moment."
+
+fun downloadTapAction(prepare: DownloadPrepareState, hasLoadError: Boolean): DownloadTapAction =
+    when {
+        prepare is DownloadPrepareState.Ready -> DownloadTapAction.OPEN_SHEET
+        hasLoadError -> DownloadTapAction.RETRY_LOAD
+        prepare is DownloadPrepareState.None -> DownloadTapAction.SHOW_NO_COPY
+        else -> DownloadTapAction.REPREPARE
+    }
+
+/**
+ * Verified-only downloads (Dec 2026): the prepare answer as picker rows,
+ * in the server's best-first order. An entry without a quality or without
+ * a handle is dropped — a row with no handle cannot download, and a row
+ * with no band has no name — so the sheet can never offer a quality the
+ * prepare did not return. The filename rides along verbatim for the
+ * download; the size is the server's own, omitted when it named none.
+ *
+ * Lane 3 (7 Dec 2026): the rung's runner-ups ride along per band
+ * ([backupsByBand], from the v2 ladder for this scope) so the tap-time
+ * keep can prefer a resumable copy over the prepare-verified primary.
+ * Before this the options carried no backups at all, and the resumable
+ * preference never had a candidate to pick — the 2820 device proof
+ * restarted every resume from near zero for exactly this reason.
+ * A band with no ladder entry keeps no backups, as before.
+ */
+fun verifiedDownloadOptions(
+    qualities: List<VerifiedDownloadQuality>,
+    backupsByBand: Map<String, List<String>> = emptyMap(),
+    // HLS honesty (14 Dec 2026): the prepare answer carries no
+    // mime/kind, so a verified playlist row used to paint as a file
+    // with a size. The ladder rung of the same band knows the shape;
+    // its category rides in here so the row can say so before the tap.
+    categoryByBand: Map<String, StreamCategory?> = emptyMap(),
+): List<QualityOption> {
+    // One row per band: a prepare answer naming the same band twice
+    // used to paint two identical quality rows, and a tap on the second
+    // started a duplicate download. The first (best) copy wins; the
+    // later same-band handles ride along as runner-ups, where they can
+    // still fail over. The copies count is the real one — primary plus
+    // runner-ups — so the sheet's "N more versions" note is true, and a
+    // size under the plausibility floor (a manifest/landing-page byte
+    // count, not a video file) is no size at all, never "513 B".
+    val byBand = LinkedHashMap<String, QualityOption>()
+    for (quality in qualities) {
+        val band = quality.quality?.trim()?.takeIf { it.isNotEmpty() } ?: continue
+        val handle = quality.streamId?.trim()?.takeIf { it.isNotEmpty() } ?: continue
+        val key = band.lowercase()
+        val existing = byBand[key]
+        if (existing != null) {
+            val backups = (existing.backupHandles + handle).distinct()
+                .filter { it != existing.streamId }
+            // 3864: same-band twin = another host. Merge its recipes so
+            // the download walk can fall through to it; keeping only the
+            // first row exposed vidout alone.
+            val twinPlan = quality.recipes.takeIf { it.isNotEmpty() }?.let { recipes ->
+                RecipePlan(
+                    recipes = recipes,
+                    releaseId = quality.releaseId?.toLong(),
+                    band = band,
+                    serverTimeSeconds = quality.serverTime,
+                    reportEndpoint = quality.reportEndpoint,
+                    recommendedRecipeId = quality.recommendedRecipeId ?: quality.recipeId,
+                    protocol = quality.protocol,
+                )
+            }
+            byBand[key] = existing.copy(
+                backupHandles = backups,
+                copies = 1 + backups.size,
+                recipePlan = existing.recipePlan?.mergedWith(twinPlan) ?: twinPlan,
+                headers = existing.headers.ifEmpty { quality.httpHeaders },
+                sizeBytes = existing.sizeBytes
+                    ?: (quality.sizeBytes ?: quality.sizeEstimateBytes)
+                        ?.takeIf { it >= 1_000_000 },
+                // 3872: a twin that named its host/protocol must not be
+                // swallowed by a first copy that named neither — the row
+                // read Host/Size unknown while proof sat in the twin.
+                hostLabel = existing.hostLabel ?: quality.host
+                    ?: twinPlan?.ordered()?.firstOrNull()?.host
+                        ?.let { com.raddstream.app.player.recipe.RecipePlan.cleanHostName(it) }
+                    ?: twinPlan?.hostName(),
+                protocol = existing.protocol ?: quality.protocol
+                    ?: quality.recipes.firstOrNull()?.protocol,
+            )
+            continue
+        }
+        val backups = backupsByBand.entries
+            .firstOrNull { sameBand(it.key, band) }?.value
+            ?.filter { it.isNotBlank() && it.trim() != handle }
+            ?.distinct()
+            .orEmpty()
+        val category = categoryByBand.entries
+            .firstOrNull { sameBand(it.key, band) }?.value
+        val protocol = quality.protocol?.trim()?.lowercase()?.takeIf { it.isNotEmpty() }
+            ?: quality.recipes.firstOrNull()?.protocol?.trim()?.lowercase()?.takeIf { it.isNotEmpty() }
+        val recipePlan = quality.recipes.takeIf { it.isNotEmpty() }?.let { recipes ->
+            RecipePlan(
+                recipes = recipes,
+                releaseId = quality.releaseId?.toLong(),
+                band = band,
+                serverTimeSeconds = quality.serverTime,
+                reportEndpoint = quality.reportEndpoint,
+                recommendedRecipeId = quality.recommendedRecipeId ?: quality.recipeId,
+                protocol = protocol,
+            )
+        }
+        val effectiveCategory = category ?: if (protocol == "hls") {
+            StreamCategory(StreamCategory.Kind.INSTANT_STREAM, "M3U8")
+        } else {
+            null
+        }
+        byBand[key] = QualityOption(
+            band = band,
+            title = bandDisplayName(band),
+            streamId = handle,
+            // The download path asks our own redirector by handle, never
+            // by a stored play URL — and the prepare answer carries none.
+            playUrl = null,
+            // 3864: a playlist's measured bytes are not a file size,
+            // but the server's size ESTIMATE is proven band data and
+            // the sheet labels it approx — dropping it made Detail
+            // read Size unknown while Download named a size.
+            sizeBytes = (if (effectiveCategory?.kind == StreamCategory.Kind.INSTANT_STREAM) {
+                quality.sizeEstimateBytes
+            } else {
+                quality.sizeBytes ?: quality.sizeEstimateBytes
+            })?.takeIf { it >= 1_000_000 },
+            backupHandles = backups,
+            // The handle is the same kind /api/v2/play returns in its
+            // tiers, so it names a playable copy; these options only ever
+            // feed the DOWNLOAD sheet, never Play. Resumability is
+            // unknown until the tap-time resolve re-reads it — the keep
+            // path learns the real value then, so false here claims
+            // nothing.
+            // 3872: all-mirror recipe set is download-only, never Play.
+            playsHere = recipePlan == null ||
+                recipePlan.recipes.any { it.downloadOnly != true },
+            resumable = quality.resumable ?: quality.acceptsRanges ?: (recipePlan != null),
+            copies = 1 + backups.size,
+            streamCategory = effectiveCategory,
+            isProviderPage = false,
+            headers = quality.httpHeaders.ifEmpty {
+                recipePlan?.recommendedRecipe()?.headers.orEmpty()
+            },
+            fileName = quality.filename?.trim()?.takeIf { it.isNotEmpty() },
+            recipePlan = recipePlan,
+            protocol = protocol,
+            hostLabel = quality.host ?: recipePlan?.ordered()?.firstOrNull()?.host
+                ?.let { com.raddstream.app.player.recipe.RecipePlan.cleanHostName(it) }
+                ?: recipePlan?.hostName(),
+        )
+    }
+    return byBand.values.toList()
+}
+
+/**
+ * 3864: ONE proven ladder for Detail browse, Download and Play.
+ * Root cause of Auto/720 Host/Size unknown vs Download 1080/720/480
+ * vidout: browse read the raw selector ladder while Download read
+ * the prepare-verified ladder — two copies of the truth. Merge by
+ * band: the verified copy wins host/size/recipe/protocol (proven),
+ * the selector copy keeps playUrl/audio/subtitle truth, verified-only
+ * bands are added, selector-only bands stay. Nothing is invented:
+ * a band/host/size only appears when one side proved it.
+ */
+fun unifyProvenLadder(selector: LadderForScope, verified: LadderForScope): LadderForScope {
+    if (verified.options.isEmpty()) return selector
+    if (selector.options.isEmpty()) return verified
+    val merged = selector.options.map { sel ->
+        val ver = verified.options.firstOrNull { sameBand(it.band, sel.band) }
+            ?: return@map sel
+        sel.copy(
+            streamId = ver.streamId.ifBlank { sel.streamId },
+            sizeBytes = ver.sizeBytes ?: sel.sizeBytes,
+            backupHandles = (ver.backupHandles + sel.backupHandles + sel.streamId)
+                .filter { it.isNotBlank() && it != ver.streamId }.distinct(),
+            playsHere = sel.playsHere || ver.playsHere,
+            resumable = sel.resumable || ver.resumable,
+            copies = maxOf(sel.copies, ver.copies),
+            streamCategory = ver.streamCategory ?: sel.streamCategory,
+            isProviderPage = sel.isProviderPage && ver.streamId.isBlank(),
+            headers = ver.headers.ifEmpty { sel.headers },
+            fileName = ver.fileName ?: sel.fileName,
+            // 3872: union hosts — verified-only vidout must not drop
+            // the selector's cineverse/vidrift (or vice versa).
+            recipePlan = ver.recipePlan?.mergedWith(sel.recipePlan) ?: sel.recipePlan,
+            protocol = ver.protocol ?: sel.protocol,
+            hostLabel = ver.hostLabel ?: sel.hostLabel,
+        )
+    }.toMutableList()
+    for (ver in verified.options) {
+        if (merged.none { sameBand(it.band, ver.band) }) merged += ver
+    }
+    val ordered = merged.sortedByBandHeight { it.band }
+    val auto = selector.autoBand?.takeIf { band -> ordered.any { sameBand(it.band, band) } }
+        ?: verified.autoBand
+    return LadderForScope(
+        options = ordered,
+        autoBand = auto,
+        downloadOnlyBands = (selector.downloadOnlyBands +
+            ordered.filter { !it.playsHere && !it.isProviderPage }
+                .map { it.band }).distinct()
+            .filter { band -> ordered.any { sameBand(it.band, band) } },
+    )
+}
+
+/**
+ * Verified-only downloads (Dec 2026): the prepare answer as the ladder
+ * the DOWNLOAD sheet renders. Auto points at the first (best) verified
+ * quality, so the sheet's recommendation and the next-episode row agree
+ * with the server's order instead of re-ranking it.
+ */
+fun verifiedDownloadLadder(
+    qualities: List<VerifiedDownloadQuality>,
+    backupsByBand: Map<String, List<String>> = emptyMap(),
+    categoryByBand: Map<String, StreamCategory?> = emptyMap(),
+): LadderForScope {
+    val options = verifiedDownloadOptions(qualities, backupsByBand, categoryByBand)
+    return LadderForScope(
+        options = options,
+        autoBand = options.firstOrNull { it.playsHere }?.band
+            ?: options.firstOrNull()?.band,
+        downloadOnlyBands = options
+            .filter { !it.playsHere && !it.isProviderPage }.map { it.band },
+    )
+}
+
+/**
+ * APP-02 (Phase 4, review RISK-a): the band the DOWNLOAD sheet
+ * recommends — the viewer's own pick when it names an unlocked,
+ * playable chip on this ladder, else [recommendedBandFor]'s answer.
+ * The pick is validated against the chips, never trusted blind: a
+ * locked or stale band falls back to the ladder's own recommendation,
+ * so the sheet never recommends a copy the viewer cannot save.
+ */
+/**
+ * Direct download (18 Dec 2026): Download is an action, not a question.
+ * The remembered quality wins; a missing category carries to nearest
+ * lower, then nearest higher (the standing season rule). Auto uses the
+ * recommended 720p-class copy, capped by Data Saver on mobile data.
+ * Locked/provider/blank copies never start silently.
+ */
+fun directDownloadOption(
+    ladder: LadderForScope,
+    selectedBand: String?,
+    premiumAccess: Boolean,
+    freeQualityCap: String,
+    dataSaver: Boolean = false,
+    onWifi: Boolean = true,
+): QualityOption? {
+    val keepable = ladder.options.filter { option ->
+        !option.isProviderPage && option.streamId.isNotBlank() &&
+            VipQualityGate.allowsBand(option.band, premiumAccess, freeQualityCap) &&
+            (premiumAccess || !VipQualityGate.isPremiumLabel(option.title, freeQualityCap))
+    }
+    if (keepable.isEmpty()) return null
+    val manual = selectedBand?.takeIf { it.isNotBlank() && it != LadderForScope.AUTO }
+    if (manual != null) {
+        val carried = com.raddstream.app.player.PlayerAuditPolicy.manualBandCarry(
+            manual, keepable.map { it.band },
+        )
+        return keepable.firstOrNull { carried != null && sameBand(it.band, carried) }
+            ?: keepable.first()
+    }
+    val recommended = recommendedBandFor(
+        ladder.copy(options = keepable),
+        QualitySheetMode.DOWNLOAD, premiumAccess, freeQualityCap,
+    ) ?: return keepable.first()
+    val capped = com.raddstream.app.player.DataSaver.capBand(
+        recommended, keepable.map { it.band }, dataSaver, onWifi,
+    )
+    return keepable.firstOrNull { sameBand(it.band, capped) } ?: keepable.first()
+}
+
+/** Batch/season direct band: remembered quality, else the batch default. */
+fun directBatchBand(
+    bands: List<String>,
+    selectedBand: String?,
+    dataSaver: Boolean,
+    onWifi: Boolean,
+): String? {
+    if (bands.isEmpty()) return null
+    val manual = selectedBand?.takeIf { it.isNotBlank() && it != LadderForScope.AUTO }
+    if (manual != null) {
+        return com.raddstream.app.player.PlayerAuditPolicy.manualBandCarry(manual, bands)
+            ?: bands.first()
+    }
+    return batchRecommendedBand(bands, dataSaver, onWifi) ?: bands.first()
+}
+
+fun downloadRecommendedBand(
+    ladder: LadderForScope,
+    selectedBand: String?,
+    premiumAccess: Boolean,
+    freeQualityCap: String,
+): String? {
+    val resolved = resolveSelectedBand(
+        qualityChipsFor(ladder, premiumAccess, freeQualityCap),
+        selectedBand,
+    )
+    return if (resolved != LadderForScope.AUTO) resolved
+    else recommendedBandFor(ladder, QualitySheetMode.DOWNLOAD, premiumAccess, freeQualityCap)
+}
+
+/**
+ * The ladder for one episode's scope, gated for this viewer. This is
+ * the P1 fix (report §2, P1): the detail screen builds its ladder as
+ * the whole work's scope, which is EMPTY for a multi-episode series —
+ * so a series episode staged no ladder at all and the player offered
+ * no quality switch. Resolving the scope per episode is what arms it.
+ */
+fun ladderForEpisodeScope(
+    optionGroups: List<OptionGroup>,
+    season: Int,
+    episode: Int,
+    premiumAccess: Boolean,
+    freeQualityCap: String,
+): LadderForScope = VipQualityGate.gate(
+    QualityLadder.forNumberedScope(optionGroups, season, episode),
+    premiumAccess,
+    freeQualityCap,
+)
+
+// ── APP-01 + APP-02 (Phase 4): one-click play + visible quality control ──
+
+/**
+ * APP-01: the rung the first tap plays — Auto's rung when it plays here,
+ * else the first playable rung in ladder order, else null. Never a
+ * provider page, never a blank handle. The gate is never re-decided here:
+ * the ladder is already gate-adjusted, and Auto's pointer already points
+ * at the best rung this viewer may take.
+ */
+fun firstTapOption(ladder: LadderForScope): QualityOption? {
+    // Instant start (14 Dec device proof): Auto's server pointer is the
+    // BEST rung (Endgame 2160p) and starting there burned 70s before any
+    // frame. First tap starts 720p (480p next), resumable/seekable first,
+    // more copies first; Auto climbs in-player once playing. An explicit
+    // pick never reaches here (selectedRungFor handles it first).
+    val playable = ladder.options.filter {
+        it.playsHere && !it.isProviderPage && it.streamId.isNotBlank()
+    }
+    if (playable.isEmpty()) return null
+    fun bandRank(band: String) = when (band.lowercase()) {
+        "720p" -> 0; "480p" -> 1; "1080p" -> 2; "sd" -> 3; else -> 4
+    }
+    return playable.sortedWith(
+        compareBy<QualityOption> { bandRank(it.band) }
+            .thenByDescending { it.resumable }
+            .thenByDescending { it.copies }
+            .thenBy { it.sizeBytes ?: Long.MAX_VALUE },
+    ).first()
+}
+
+/**
+ * APP-02: the rung an explicit band pick means on this ladder — the
+ * picked rung when it plays here, else null. Auto falls through to
+ * [firstTapOption]; a stale pick (the scope changed) or a pick that
+ * cannot play here never strands the tap.
+ */
+fun selectedRungFor(ladder: LadderForScope, band: String?): QualityOption? {
+    // Auto/null is not a pick: instant-start rung, never server-best 2160p.
+    if (band == null || band == LadderForScope.AUTO) return firstTapOption(ladder)
+    val option = ladder.optionFor(band) ?: return null
+    return option.takeIf { it.playsHere && !it.isProviderPage && it.streamId.isNotBlank() }
+}
+
+// ── Season quality switch (Dec 2026): one band per episode ──
+
+/**
+ * Season quality switch (Dec 2026): the band one episode row will
+ * play. Precedence: the episode's own pick (set from its row chip or
+ * its play sheet) → the whole-work pick (the Video row) → Auto.
+ * A pick only counts when it names a playable rung on THIS episode's
+ * ladder — a stale pick (the scope changed) or a band this episode
+ * has no copy in falls through, never strands the tap. An explicit
+ * pick is the viewer's decision and is never capped; only Auto starts
+ * low on mobile data with Data Saver on. Null when the ladder has no
+ * playable rung at all — the caller then falls back to the print path.
+ */
+fun resolveEpisodePlayBand(
+    ladder: LadderForScope,
+    episodeBand: String?,
+    selectedBand: String?,
+    dataSaver: Boolean,
+    onWifi: Boolean,
+): String? {
+    val playable = ladder.options.filter { it.playsHere && !it.isProviderPage && it.streamId.isNotBlank() }
+    if (playable.isEmpty()) return null
+    val bands = playable.map { it.band }
+    val pick = listOf(episodeBand, selectedBand).firstNotNullOfOrNull { band ->
+        if (band == null || band == LadderForScope.AUTO) null
+        else bands.firstOrNull { it.equals(band, ignoreCase = true) }
+    }
+    if (pick != null) return pick
+    // Instant start: Auto episode starts 720p/480p, never 2160p first.
+    val hlsAuto = ladder.autoOption?.takeIf { isHlsOption(it) }?.band
+    val autoBand = hlsAuto ?: listOf("720p", "480p", "1080p")
+        .firstOrNull { want -> bands.any { it.equals(want, true) } }
+        ?: ladder.effectiveAutoBand ?: bands.first()
+    return DataSaver.capBand(autoBand, bands, dataSaver, onWifi)
+}
+
+/**
+ * Season quality switch (Dec 2026): the short label the episode
+ * row's quality chip shows — the band it will play ("720p"), or
+ * "Auto · 720p" when Auto chose it. Null when the episode has no
+ * playable rung: the row shows "No copy" instead.
+ */
+fun episodePlayBandChipLabel(
+    ladder: LadderForScope,
+    episodeBand: String?,
+    selectedBand: String?,
+    dataSaver: Boolean,
+    onWifi: Boolean,
+): String? {
+    val band = resolveEpisodePlayBand(ladder, episodeBand, selectedBand, dataSaver, onWifi) ?: return null
+    val explicit = listOf(episodeBand, selectedBand).any { pick ->
+        pick != null && pick != LadderForScope.AUTO && pick.equals(band, ignoreCase = true)
+    }
+    // b3753: never paint server jargon "unspecified".
+    val cleanBand = if (band.lowercase() in setOf("unspecified", "unknown", "standard")) null else band
+    return when {
+        cleanBand == null -> "Auto"
+        explicit -> cleanBand
+        else -> "Auto · $cleanBand"
+    }
+}
+
+/**
+ * Season quality switch (Dec 2026): the band a batch / whole-season
+ * download opens pre-selected on — 720p when every episode has it,
+ * pulled down to 480p on mobile data with Data Saver on (a season
+ * download is the heaviest thing the app does, so the default saves
+ * data first), else the best band every episode shares. Null when
+ * there is no band to offer.
+ */
+/**
+ * 3834 (Poison season: no quality choice): bands to offer a batch.
+ * Common bands when they exist (exact, as before); otherwise the
+ * union as a cap — the old common-only rule dead-ended a season whose
+ * episodes carry disjoint bands with no choice at all. Pure.
+ */
+fun batchOfferedBands(episodeBands: List<Set<String>>): Pair<List<String>, Boolean> {
+    if (episodeBands.isEmpty()) return emptyList<String>() to false
+    // 3843: derive from actual bands by height — 360p/240p/1440p/4k
+    // used to vanish through the fixed sheet list.
+    fun ordered(bands: Collection<String>): List<String> = bands
+        // 3892: categories only (540->480 etc), never raw heights.
+        .mapNotNull { com.raddstream.app.data.QualityCategory.labelOf(it) ?: it.trim().lowercase().takeIf(String::isNotEmpty) }
+        .distinct()
+        .sortedWith(compareByDescending<String> { bandHeight(it) }
+            .thenBy { SHEET_BAND_ORDER.indexOf(it).takeIf { i -> i >= 0 } ?: Int.MAX_VALUE })
+    val common = ordered(episodeBands.first().filter { band ->
+        episodeBands.all { bands -> bands.any { sameBand(it, band) } }
+    })
+    val union = ordered(episodeBands.flatten())
+    // 3849: common-only hid 1080p when one episode lacked it (season
+    // showed only 720p). Offer union as cap; each ep best at/below pick.
+    return if (union.size == common.size) common to false else union to true
+}
+
+/**
+ * 3892 season download same rule per episode: picked CATEGORY,
+ * else nearest lower, else nearest higher. Original pick is
+ * re-applied every episode, so it returns when available.
+ */
+fun batchBandAtOrBelow(available: Collection<String>, picked: String): String? =
+    com.raddstream.app.player.PlayerAuditPolicy.manualBandCarry(picked, available.toList())
+        ?: available.firstOrNull { sameBand(it, picked) }
+
+fun batchRecommendedBand(
+    bands: List<String>,
+    dataSaver: Boolean,
+    onWifi: Boolean,
+): String? {
+    if (bands.isEmpty()) return null
+    val preferred = if (bands.any { it.equals("720p", ignoreCase = true) }) "720p" else bands.first()
+    return DataSaver.capBand(preferred, bands, dataSaver, onWifi)
+}
+
+/**
+ * Season quality switch (Dec 2026): the next episode after the given
+ * one (same season first, then later seasons) that has a copy, or null
+ * when none does. [hasCopy] is the caller's ladder check, so this
+ * stays pure and testable. The no-copy message names this episode, so
+ * the viewer is never left at a dead end.
+ */
+fun nextEpisodeWithCopy(
+    layout: ReleaseLayout?,
+    season: Int,
+    episode: Int,
+    hasCopy: (Int, Int) -> Boolean,
+): Pair<Int, Int>? {
+    val seasons = layout?.seasons ?: return null
+    seasons.firstOrNull { it.number == season }
+        ?.episodes
+        ?.filter { it.numberWithinSeason > episode }
+        ?.sortedBy { it.numberWithinSeason }
+        ?.firstOrNull { hasCopy(season, it.numberWithinSeason) }
+        ?.let { return season to it.numberWithinSeason }
+    seasons.filter { it.number > season }
+        .sortedBy { it.number }
+        .forEach { later ->
+            later.episodes.sortedBy { it.numberWithinSeason }
+                .firstOrNull { hasCopy(later.number, it.numberWithinSeason) }
+                ?.let { return later.number to it.numberWithinSeason }
+        }
+    return null
+}
+
+/** One chip of the detail quality selector: a playable band, and whether this viewer may take it. */
+data class QualityChip(
+    val band: String,
+    val option: QualityOption,
+    val isLocked: Boolean,
+)
+
+/**
+ * APP-02: the selector's chips, best first (ladder order) — one per
+ * playable band. Locked bands stay visible, marked locked (never
+ * hidden, same rule as the sheet); dead bands (nothing playable) and
+ * provider pages are omitted — a chip must never offer a copy that
+ * cannot play.
+ *
+ * Detail-crash NPE (2026-11-28, Revyl trace): the cap is nullable
+ * because a caller can still hold it before its async load lands — the
+ * first downloads emit during DetailViewModel init once reached here
+ * with a null cap and killed the process. A null cap reads as the
+ * shipped "480p" default (the same default ServerSettingsRepository
+ * applies), never as a crash.
+ */
+fun qualityChipsFor(
+    ladder: LadderForScope,
+    premiumAccess: Boolean,
+    freeQualityCap: String?,
+): List<QualityChip> = ladder.options
+    .filter { it.playsHere && !it.isProviderPage && it.streamId.isNotBlank() }
+    .distinctBy { QualityCategory.labelOf(it.band) ?: it.band.trim().lowercase() }
+    .map { option ->
+        val cap = freeQualityCap ?: "480p"
+        QualityChip(
+            band = option.band,
+            option = option,
+            isLocked = !VipQualityGate.allowsBand(option.band, premiumAccess, cap) ||
+                (!premiumAccess && VipQualityGate.isPremiumLabel(option.title, cap)),
+        )
+    }
+
+/**
+ * APP-02: the selection the chips honour — the picked band when it names
+ * a chip this viewer may take, else [LadderForScope.AUTO]. A stale band
+ * (the scope changed under it) or a band that has become locked resolves
+ * to Auto, never to nothing.
+ */
+fun resolveSelectedBand(chips: List<QualityChip>, band: String?): String {
+    if (band == null || band == LadderForScope.AUTO) return LadderForScope.AUTO
+    // 3856: player stages the pick lowercased ("720p") while the
+    // ladder may serve "720P" — exact match reset Detail to Auto
+    // after play. Same-band match, return the chip's own spelling.
+    return chips.firstOrNull { sameBand(it.band, band) && !it.isLocked }?.band
+        ?: LadderForScope.AUTO
+}
+
+/**
+ * The next episode to watch: the first playable, unwatched episode in
+ * season/episode order. When every episode is watched, the first
+ * playable episode (a re-watch from the start). Null when nothing in
+ * the work can play. [season] narrows the search to one season (the
+ * season screen's Play Season); null searches the whole work.
+ */
+fun nextUnwatchedEpisode(
+    layout: ReleaseLayout?,
+    progress: Map<Pair<Int, Int>, EpisodeProgress>,
+    season: Int? = null,
+): Pair<Int, Int>? {
+    if (layout == null) return null
+    val seasons = if (season != null) {
+        layout.seasons.filter { it.number == season }
+    } else {
+        layout.seasons.sortedBy { it.number }
+    }
+    var firstPlayable: Pair<Int, Int>? = null
+    for (seasonGroup in seasons) {
+        for (episode in seasonGroup.episodes) {
+            val playable = episode.prints.any { it.playableHere || it.opensProviderPage }
+            if (!playable) continue
+            val scope = seasonGroup.number to episode.numberWithinSeason
+            if (firstPlayable == null) firstPlayable = scope
+            if (progress[scope]?.watched != true) return scope
+        }
+    }
+    return firstPlayable
+}
+
+/**
+ * SN-2 (Dec 2026): the season screen's Play Season label — it names
+ * the episode the tap will play, in the detail page's own "S1 E3"
+ * shape, plus the quality when one is named. "Play S1 E3 · 1080p",
+ * "Play S1 E3" with no band, plain "Play Season" when nothing in
+ * the season can play (no next episode to name). Pure, so a test
+ * pins the wording without constructing the ViewModel.
+ */
+internal fun seasonPlayLabelFor(next: Pair<Int, Int>?, band: String?): String {
+    if (next == null) return "Play Season"
+    val episode = "S${next.first} E${next.second}"
+    return if (band != null) "Play $episode · $band" else "Play $episode"
+}
+
+/**
+ * The free-space verdict for a device-file download. The file needs its
+ * own size plus a 500 MB floor; when the size is unknown, only the
+ * floor is required. The check is the gate — the message names the
+ * file's size (or the floor), never the floor-adjusted total.
+ */
+const val DOWNLOAD_SPACE_FLOOR_BYTES: Long = 500L * 1024L * 1024L
+
+sealed interface FreeSpaceVerdict {
+    data object Ok : FreeSpaceVerdict
+    data class NotEnough(val neededBytes: Long, val freeBytes: Long) : FreeSpaceVerdict
+}
+
+fun freeSpaceVerdictFor(
+    freeBytes: Long,
+    sizeBytes: Long?,
+    sizeExact: Boolean = true,
+): FreeSpaceVerdict {
+    val size = sizeBytes?.takeIf { it > 0 }
+    // 3956: an approximate prepare/ladder estimate can name a
+    // different print (Eetha 8.1 GB estimate, 1.9 GB file) — it must
+    // not hard-refuse a download that fits. Floor only; a real
+    // ENOSPC fails honestly mid-transfer with bytes kept.
+    if (!sizeExact) {
+        return if (freeBytes >= DOWNLOAD_SPACE_FLOOR_BYTES) {
+            FreeSpaceVerdict.Ok
+        } else {
+            FreeSpaceVerdict.NotEnough(DOWNLOAD_SPACE_FLOOR_BYTES, freeBytes)
+        }
+    }
+    val required = (size ?: 0L) + DOWNLOAD_SPACE_FLOOR_BYTES
+    if (freeBytes >= required) return FreeSpaceVerdict.Ok
+    return FreeSpaceVerdict.NotEnough(size ?: DOWNLOAD_SPACE_FLOOR_BYTES, freeBytes)
+}
+
+/** "Not enough space. This needs 1.2 GB, you have 800 MB free." — plain words, real numbers. */
+fun notEnoughSpaceMessage(neededBytes: Long, freeBytes: Long): String =
+    "Not enough space. This needs ${QualityOption.formatBytes(neededBytes)}, you have ${QualityOption.formatBytes(freeBytes)} free."
+
+// ── DT-1 (round 2): determinate progress on the Play button ──
+
+/**
+ * DT-1 (Nov 2026, round 2): the Play button is the progress surface —
+ * a determinate arc inside the jade pill tied to the resolve's real
+ * pipeline stages, so the button itself shows how far the tap has got
+ * instead of swapping its label to "Starting…". The fractions are
+ * STAGE fractions, not a timer: a stage's fraction is only published
+ * after that stage actually completed, so the arc can never run ahead
+ * of the work or fake progress the resolver cannot report. The one
+ * slow stage is the server bundle call; the local staging before it
+ * and the player handoff after it are near-instant, so the arc moves
+ * 0.20 → 0.55 → 0.85 and clears on navigation. Pure, so the mapping
+ * pins here without a ViewModel.
+ */
+enum class PlayResolveStage {
+    /** Tap accepted; local staging (failover / ladder / sync scope) done. */
+    PREPARING,
+    /** The server bundle call is in flight — the slow stage. */
+    FINDING_COPY,
+    /** Bundle received and staged; the player handoff is next. */
+    STARTING_PLAYBACK,
+}
+
+/** The determinate fraction a stage publishes — strictly increasing, never 0 or 1. */
+fun playResolveProgress(stage: PlayResolveStage): Float = when (stage) {
+    PlayResolveStage.PREPARING -> 0.20f
+    PlayResolveStage.FINDING_COPY -> 0.55f
+    PlayResolveStage.STARTING_PLAYBACK -> 0.85f
+}
+
+/** The stage's plain-words label, painted on the Play button while it resolves. */
+fun playResolveStageLabel(stage: PlayResolveStage): String = when (stage) {
+    PlayResolveStage.PREPARING -> "Preparing…"
+    PlayResolveStage.FINDING_COPY -> "Finding the best copy…"
+    PlayResolveStage.STARTING_PLAYBACK -> "Starting playback…"
+}
+
+// ── DT-3 (round 2): the episode row's current season ──
+
+/**
+ * DT-3 (Nov 2026, round 2): which season the Detail page's episode
+ * row shows — the season of the next episode to watch, else the resume
+ * season, else the first season on the page. A season the layout does
+ * not carry is never returned. Pure, so the default pins here.
+ */
+fun defaultEpisodeRowSeason(
+    layout: ReleaseLayout?,
+    progress: Map<Pair<Int, Int>, EpisodeProgress>,
+    resume: ResumePoint?,
+): Int? {
+    if (layout == null) return null
+    val numbers = layout.seasons.map { it.number }
+    if (numbers.isEmpty()) return null
+    val next = nextUnwatchedEpisode(layout, progress)?.first
+    if (next != null && next in numbers) return next
+    val resumed = resume?.season?.takeIf { it in numbers }
+    if (resumed != null) return resumed
+    return numbers.min()
+}
+
+// ── Inline download progress (Dec 2026, spacious progress lane) ──
+
+/**
+ * Spacious progress lane (7 Dec 2026): the active download for one
+ * title, as the Detail screen paints it — the same ledger row the
+ * Downloads screen reads, projected down to what the page needs:
+ * the rung's label, the real bytes / percent / state, the viewer
+ * failure reason, and whether it stalled. Nothing here is invented:
+ * every field comes straight off a [DeviceDownload], so the button
+ * morph, the inline row and the sheet rung can never disagree with
+ * the Downloads row about the same download.
+ */
+data class DetailDownloadProgress(
+    val id: String,
+    val handle: String,
+    val label: String,
+    val state: DeviceDownloadState,
+    /** Null while the total is unknown — the bar reads indeterminate, never a guessed share. */
+    val progress: Float?,
+    val percent: Int?,
+    val bytesDownloaded: Long,
+    val bytesTotal: Long,
+    /** The viewer-mapped failure reason — null unless the row failed or stalled short. */
+    val failureReason: String?,
+    val stalled: Boolean,
+    /** 3714: why a PAUSED row sits there — PREPARING is the tap-time row. */
+    val pauseKind: String? = null,
+    /** 3902: [bytesTotal] approximate — Detail paints ≈ before it. */
+    val totalApprox: Boolean = false,
+)
+
+/** The ledger row as the Detail page paints it. */
+fun detailDownloadProgressFor(row: DeviceDownload): DetailDownloadProgress =
+    DetailDownloadProgress(
+        id = row.id,
+        handle = row.handle,
+        label = row.printLabel.ifBlank { row.title },
+        state = row.state,
+        progress = row.progress.takeIf { row.bytesTotal > 0 },
+        percent = row.percent,
+        bytesDownloaded = row.bytesDownloaded,
+        bytesTotal = row.bytesTotal,
+        failureReason = row.failureReason,
+        stalled = row.stalled,
+        pauseKind = row.pauseKind,
+        totalApprox = row.totalApprox,
+    )
+
+/**
+ * The one download the Detail page tracks for this title: the
+ * highest-priority live row among this title's handles — a moving
+ * download first, then a queued one, then a paused one, then a
+ * partial or failed one. A tie inside one tier takes the ledger's
+ * own order (newest first). A READY row never answers: a landed file
+ * is the Download button's own "✓ Downloaded" state, not a progress
+ * row — so this returns null when the title's only row already
+ * landed, and the button plays it. Null when no handle matches at
+ * all, so a title with no download shows no progress UI whatsoever.
+ */
+fun activeDownloadForTitle(
+    rows: List<DeviceDownload>,
+    handles: Set<String>,
+    scope: DownloadScope? = null,
+    title: String? = null,
+): DetailDownloadProgress? {
+    // 3669 Detail download state resets on re-entry: a substituted
+    // backup handle is in neither layout nor prepare, and the banner
+    // handles die with the old ViewModel — but the row's persisted
+    // scope (workRef/postId/workId) names this title forever. Match
+    // scope first-class, exact title only as the last fallback.
+    val wanted = scope?.normalized()
+    fun scopeMatches(row: DeviceDownload): Boolean {
+        if (wanted == null || !wanted.isKnown) return false
+        val have = row.scope.normalized()
+        return (wanted.workRef != null && have.workRef == wanted.workRef) ||
+            (wanted.postId > 0 && have.postId == wanted.postId) ||
+            (wanted.workId > 0 && have.workId == wanted.workId)
+    }
+    val cleanTitle = title?.trim()?.takeIf { it.isNotEmpty() }
+    fun titleMatches(row: DeviceDownload): Boolean =
+        cleanTitle != null && row.title.trim().equals(cleanTitle, ignoreCase = true)
+    if (handles.isEmpty() && wanted?.isKnown != true && cleanTitle == null) return null
+    val rank = mapOf(
+        DeviceDownloadState.DOWNLOADING to 0,
+        DeviceDownloadState.QUEUED to 1,
+        DeviceDownloadState.PAUSED to 2,
+        DeviceDownloadState.PARTIAL to 3,
+        DeviceDownloadState.FAILED to 4,
+    )
+    val matched = rows.filter {
+        (it.handle.isNotBlank() && it.handle in handles) || scopeMatches(it)
+    }.ifEmpty { rows.filter { titleMatches(it) } }
+    return matched
+        .minByOrNull { rank[it.state] ?: Int.MAX_VALUE }
+        ?.takeIf { it.state in rank }
+        ?.let { detailDownloadProgressFor(it) }
+}
+
+/**
+ * The same ledger rows keyed by handle, for the quality sheet's
+ * per-rung rows — one entry per handle this title owns. Unlike
+ * [activeDownloadForTitle] a READY row rides along here: a rung
+ * already on the device shows its check in the sheet.
+ */
+fun downloadProgressByHandleFor(
+    rows: List<DeviceDownload>,
+    handles: Set<String>,
+): Map<String, DetailDownloadProgress> {
+    if (handles.isEmpty()) return emptyMap()
+    val out = LinkedHashMap<String, DetailDownloadProgress>()
+    for (row in rows) {
+        if (row.handle.isBlank() || row.handle !in handles) continue
+        out.putIfAbsent(row.handle, detailDownloadProgressFor(row))
+    }
+    return out
+}
+
+/** What one tap on the active download does. */
+enum class DetailDownloadAction {
+    /** A moving download — the tap pauses it. */
+    PAUSE,
+    /** A paused download — the tap resumes it. */
+    RESUME,
+    /** A failed or partial download — the tap retries it. */
+    RETRY,
+    /** A landed file with a local URI — the tap plays it. */
+    PLAY_LOCAL,
+    /** Nothing to do — the tap falls through to the sheet. */
+    NONE,
+}
+
+/**
+ * The Download button's tap, once a download exists for this title —
+ * the same decision the inline row's action button reads, so the two
+ * can never disagree. A QUEUED row pauses like a moving one (the
+ * repository accepts a pause on QUEUED); a READY row plays only when
+ * a local URI exists to play, otherwise the tap falls through to the
+ * sheet like any no-download tap.
+ */
+fun detailDownloadActionFor(
+    progress: DetailDownloadProgress?,
+    hasLocalUri: Boolean,
+): DetailDownloadAction {
+    if (progress == null) return DetailDownloadAction.NONE
+    return when (progress.state) {
+        DeviceDownloadState.DOWNLOADING,
+        DeviceDownloadState.QUEUED -> DetailDownloadAction.PAUSE
+        // 3714: preparing owns the tap like a moving download —
+        // RESUME would re-resolve the unverified row, and NONE
+        // would reopen the sheet for a second tap.
+        DeviceDownloadState.PAUSED ->
+            if (progress.pauseKind == DeviceDownloadPauseKind.PREPARING) {
+                DetailDownloadAction.PAUSE
+            } else {
+                DetailDownloadAction.RESUME
+            }
+        DeviceDownloadState.FAILED,
+        DeviceDownloadState.PARTIAL -> DetailDownloadAction.RETRY
+        DeviceDownloadState.READY ->
+            if (hasLocalUri) DetailDownloadAction.PLAY_LOCAL else DetailDownloadAction.NONE
+    }
+}
+
+/** The state word the inline row and the sheet rung paint. */
+fun detailDownloadStateLabel(progress: DetailDownloadProgress): String = when (progress.state) {
+    DeviceDownloadState.DOWNLOADING -> "Downloading"
+    DeviceDownloadState.QUEUED -> "Queued"
+    DeviceDownloadState.PAUSED ->
+        if (progress.pauseKind == DeviceDownloadPauseKind.PREPARING) "Preparing…" else "Paused"
+    DeviceDownloadState.FAILED -> "Download failed"
+    DeviceDownloadState.PARTIAL -> "Partially saved"
+    DeviceDownloadState.READY -> "Downloaded"
+}
+
+/**
+ * The morphing Download button's short text for one progress state —
+ * the percent while it moves (or "Downloading" while the total is
+ * still unknown), "Queued" / "Paused" while it waits, "Retry" for a
+ * stopped one, "Downloaded" once it lands. Never a label for a state
+ * the row cannot be in.
+ */
+fun downloadMorphTextFor(progress: DetailDownloadProgress): String = when (progress.state) {
+    DeviceDownloadState.DOWNLOADING -> progress.percent?.let { "$it%" } ?: "Downloading"
+    DeviceDownloadState.QUEUED -> "Queued"
+    DeviceDownloadState.PAUSED ->
+        if (progress.pauseKind == DeviceDownloadPauseKind.PREPARING) "Preparing…" else "Paused"
+    DeviceDownloadState.FAILED,
+    DeviceDownloadState.PARTIAL -> "Retry"
+    DeviceDownloadState.READY -> "Downloaded"
+}
+
+/**
+ * The morphing Download button's spoken name — the rung, the real
+ * percent and what the tap does, so TalkBack hears the state the
+ * sighted button shows. The idle button keeps its own label; this
+ * only ever describes a morph state.
+ */
+fun downloadMorphDescriptionFor(progress: DetailDownloadProgress): String {
+    // 3714: preparing is neither downloading nor pausable.
+    if (progress.state == DeviceDownloadState.PAUSED &&
+        progress.pauseKind == DeviceDownloadPauseKind.PREPARING
+    ) {
+        return "Preparing download of ${progress.label}."
+    }
+    val percent = progress.percent?.let { ", $it percent" }.orEmpty()
+    return when (detailDownloadActionFor(progress, hasLocalUri = true)) {
+        DetailDownloadAction.PAUSE -> "Downloading ${progress.label}$percent. Tap to pause."
+        DetailDownloadAction.RESUME -> "Paused ${progress.label}$percent. Tap to resume."
+        DetailDownloadAction.RETRY -> "Download of ${progress.label} stopped$percent. Tap to retry."
+        DetailDownloadAction.PLAY_LOCAL -> "Downloaded ${progress.label}. Tap to play."
+        DetailDownloadAction.NONE -> "Download ${progress.label}."
+    }
+}
+
+/**
+ * The minimum gap between published progress updates — the streaming
+ * UX standard (~0.1 s) so the UI never thrashes on chunk ticks. The
+ * ledger itself ticks about every 250 ms, so this is a guard against
+ * faster bursts, not the usual pace: a percent that changes inside
+ * the gap waits for the next tick instead of forcing a frame.
+ */
+const val DOWNLOAD_PROGRESS_THROTTLE_MS: Long = 100L
+
+/**
+ * Whether a fresh per-title progress candidate should reach the UI.
+ * Presence changes, row changes and state changes always publish —
+ * a download starting, stopping or landing must never wait out a
+ * throttle. A percent-only change publishes only once the throttle
+ * gap has passed since the last publish; anything else (bytes moving
+ * inside one percent, a repeated tick) stays quiet until the next
+ * candidate that does qualify — except a total-less download, whose
+ * percent is always null: bytes moving is its only progress signal,
+ * so it publishes on the same throttle. Pure, so the throttle pins
+ * in tests.
+ */
+fun shouldPublishDownloadProgress(
+    last: DetailDownloadProgress?,
+    candidate: DetailDownloadProgress?,
+    lastPublishMs: Long,
+    nowMs: Long,
+): Boolean {
+    if (last == null && candidate == null) return false
+    if ((last == null) != (candidate == null)) return true
+    val prev = last!!
+    val next = candidate!!
+    if (prev.id != next.id) return true
+    if (prev.state != next.state) return true
+    if (prev.stalled != next.stalled) return true
+    if (prev.failureReason != next.failureReason) return true
+    if (prev.percent != next.percent) {
+        return nowMs - lastPublishMs >= DOWNLOAD_PROGRESS_THROTTLE_MS
+    }
+    // 9 Dec 2026 (unknown-size completion, G6): a download with no total
+    // has no percent at all — null from the first byte to the last — so
+    // the percent branch above can never fire for it, and the Detail row
+    // would freeze at the first bytes value for the whole download.
+    // Bytes moving IS the progress signal here: publish it on the same
+    // throttle as a percent tick. Unchanged bytes still stay quiet.
+    if (next.percent == null && prev.bytesDownloaded != next.bytesDownloaded) {
+        return nowMs - lastPublishMs >= DOWNLOAD_PROGRESS_THROTTLE_MS
+    }
+    return false
+}
+
+/**
+ * The handle a broken-stream report should name: the rung the viewer
+ * actually attempted — their picked band when it names a playable
+ * rung on this scope's ladder, else the instant-start rung Play
+ * would have used. Null when the ladder has no playable rung, so
+ * the caller falls back instead of inventing a handle. Pure.
+ */
+fun reportHandleFor(ladder: LadderForScope, attemptedBand: String?): String? =
+    selectedRungFor(ladder, attemptedBand)?.streamId?.takeIf { it.isNotBlank() }

@@ -1,0 +1,46 @@
+package com.raddstream.app.data
+
+/**
+ * Quality labels are categories, not exact resolutions (owner 17 Dec 2026).
+ * Backend heights vary per video (540, 692, 1040, ...); users know
+ * 480/720/1080. Map actual height into a span once, everywhere, and
+ * never exact-filter on height again.
+ */
+object QualityCategory {
+    fun labelForHeight(height: Int): String? = when {
+        height <= 0 -> null
+        height <= 180 -> "144p"
+        height <= 300 -> "240p"
+        height <= 420 -> "360p"
+        height <= 600 -> "480p"
+        height <= 900 -> "720p"
+        height <= 1260 -> "1080p"
+        height <= 1800 -> "1440p"
+        else -> "2160p"
+    }
+
+    fun heightOf(band: String?): Int? {
+        val key = band?.trim()?.lowercase().orEmpty()
+        if (key.isEmpty()) return null
+        when (key) {
+            "sd" -> return 480
+            "hd" -> return 720
+            "full hd", "fhd" -> return 1080
+            "4k", "uhd" -> return 2160
+        }
+        Regex("""\b(4k|uhd)\b""").find(key)?.let { return 2160 }
+        return Regex("""\b(\d{3,4})p\b""").find(key)
+            ?.groupValues?.get(1)?.toIntOrNull()?.takeIf { it in 100..4320 }
+    }
+
+    fun labelOf(band: String?): String? = heightOf(band)?.let(::labelForHeight)
+
+    fun sameCategory(a: String?, b: String?): Boolean {
+        val left = a?.trim()?.lowercase().orEmpty()
+        val right = b?.trim()?.lowercase().orEmpty()
+        if (left.isEmpty() || right.isEmpty()) return false
+        if (left == right) return true
+        val la = labelOf(left); val lb = labelOf(right)
+        return la != null && la == lb
+    }
+}

@@ -1,0 +1,487 @@
+package com.raddstream.app.network.models
+
+import com.google.gson.annotations.SerializedName
+
+/**
+ * Hybrid recipe engine — wire models (spec `hybrid-recipe-wire-spec-20261210.md` v1).
+ *
+ * A recipe is DATA, not code: the server sends ranked steps, the app's
+ * generic engine executes them and mints the fresh file URL at play time.
+ * The app knows no host names, no per-site logic, no secrets — and no
+ * file URL ever arrives in a /play response; a recipe that embeds one is
+ * a server bug the app rejects ([WireRecipe.validate]).
+ *
+ * All fields are nullable/defaulted so a partial server payload never
+ * crashes the player — an unknown wire value decodes to a safe default,
+ * exactly like the rest of V2Wire.kt.
+ */
+
+/**
+ * One generic step of a recipe. 3864 extended allowlist: get / post
+ * (form or JSON) / extract / decode / delay — nothing else executes,
+ * however the server spells it.
+ */
+data class WireRecipeStep(
+    val step: Int = 0,
+    val type: String? = null,
+    val url: String? = null,
+    val method: String? = null,
+    @SerializedName("follow_redirects")
+    val followRedirects: Boolean? = null,
+    val fields: Map<String, String>? = null,
+    val from: String? = null,
+    val pattern: String? = null,
+    val out: String? = null,
+    val ms: Long? = null,
+    @SerializedName("expect_status")
+    val expectStatus: List<Int>? = null,
+    /**
+     * 3864: POST body kind, allowlisted: null/"form" = [fields]
+     * form-encoded (v1), "json" = [body] template sent as
+     * application/json (Filepress 2-POST chain). Any other value is
+     * invalid — the engine never guesses a content type.
+     */
+    @SerializedName("content_type")
+    val contentType: String? = null,
+    /**
+     * 3864: JSON body template for a json POST, `${var}`-substituted
+     * then parsed + re-serialised by the engine before it is sent, so
+     * a substituted value can never break out of its JSON string.
+     * Capped ([WireRecipe.MAX_JSON_BODY_CHARS]); secret keys
+     * (cookie/authorization/api-key/password/secret) are rejected.
+     */
+    val body: String? = null,
+    /**
+     * 3864: decode-step encoding, allowlisted: "base64", "base64url",
+     * "url" (percent-decoding; `+` stays `+`, it is a base64 char in
+     * the V-Cloud `link=` shape, not a space). 18 Dec packer lane:
+     * "packer" = Dean-Edwards p/a/c/k/e/d unpack of an embed page
+     * (StreamHG/EarnVids + old packer families) — pure word
+     * substitution, never JS eval. Input/output capped.
+     */
+    val encoding: String? = null,
+)
+
+/** One audio/subtitle track the server proved for a copy (18 Dec file truth).
+ * Full object, never languages-only: label/default/forced/external ride along.
+ * Null language = track exists, language unproven — never guessed. */
+data class WireTrack(
+    val language: String? = null,
+    val name: String? = null,
+    val label: String? = null,
+    val group: String? = null,
+    val default: Boolean? = null,
+    val forced: Boolean? = null,
+    val codec: String? = null,
+    val channels: Int? = null,
+    @SerializedName("external_url") val externalUrl: String? = null,
+    @SerializedName("external_format") val externalFormat: String? = null,
+    val source: String? = null,
+)
+
+/** One band a recipe copy carries (3884 quality_options; 18 Dec: full file
+ * truth — quality/size/protocol/container/codec + FULL track objects). */
+data class WireQualityOption(
+    val band: String? = null,
+    val height: Int? = null,
+    val quality: String? = null,
+    @SerializedName("quality_category") val qualityCategory: String? = null,
+    @SerializedName("exact_height") val exactHeight: Int? = null,
+    val width: Int? = null,
+    @SerializedName("bitrate_bps") val bitrateBps: Long? = null,
+    @SerializedName("video_codec") val videoCodec: String? = null,
+    val container: String? = null,
+    val protocol: String? = null,
+    @SerializedName("duration_s") val durationS: Long? = null,
+    val seekable: Boolean? = null,
+    val resumable: Boolean? = null,
+    @SerializedName("size_bytes") val sizeBytes: Long? = null,
+    @SerializedName("size_estimate_bytes") val sizeEstimateBytes: Long? = null,
+    @SerializedName("audio_tracks") val audioTracks: List<WireTrack> = emptyList(),
+    @SerializedName("subtitle_tracks") val subtitleTracks: List<WireTrack> = emptyList(),
+    @SerializedName("audio_languages") val audioLanguages: List<String> = emptyList(),
+    @SerializedName("subtitle_languages") val subtitleLanguages: List<String> = emptyList(),
+    /** manifest_proven | manifest_proven_none | unknown — empty tracks with
+     * proven_none is a fact; unknown means not probed, never "no tracks". */
+    @SerializedName("audio_truth") val audioTruth: String? = null,
+    @SerializedName("subtitle_truth") val subtitleTruth: String? = null,
+    @SerializedName("tracks_known") val tracksKnown: Boolean? = null,
+    /** Server mint truth: exact tier label to substitute for
+     * `${band}` (480p category -> "540p" file tier). */
+    @SerializedName("mint_band") val mintBand: String? = null,
+    @SerializedName("exact_band") val exactBand: String? = null,
+)
+
+/**
+ * One ranked recipe for one band. `host` is a human label for logs/UI
+ * only — the engine never branches on it.
+ */
+data class WireRecipe(
+    @SerializedName("recipe_id")
+    val recipeId: String? = null,
+    @SerializedName("recipe_version")
+    val recipeVersion: Int? = null,
+    val rank: Int? = null,
+    val host: String? = null,
+    val band: String? = null,
+    /** Minted-file protocol: hls | progressive | dash. Server truth wins over URL suffix. */
+    val protocol: String? = null,
+    @SerializedName("proven_at")
+    val provenAt: Long? = null,
+    @SerializedName("recipe_ttl_seconds")
+    val recipeTtlSeconds: Long? = null,
+    @SerializedName("mint_ttl_seconds")
+    val mintTtlSeconds: Long? = null,
+    @SerializedName("max_attempts")
+    val maxAttempts: Int? = null,
+    @SerializedName("resume_supported")
+    val resumeSupported: Boolean? = null,
+    val headers: Map<String, String> = emptyMap(),
+    val steps: List<WireRecipeStep> = emptyList(),
+    /**
+     * 3864 kill switch: the server can retire a recipe in place by
+     * sending `enabled:false` — the app refuses it as invalid and
+     * never executes a step, no app update needed. Null/absent =
+     * enabled (every pre-3864 payload).
+     */
+    val enabled: Boolean? = null,
+    /** 3864 lane D: copy this recipe mints (adapter already sends it). */
+    @SerializedName("copy_id")
+    val copyId: Long? = null,
+    @SerializedName("link_id")
+    val linkId: Long? = null,
+    /** 3864 lane D: download mirror (HubCloud/FastDL/Filepress/V-Cloud) —
+     *  never a play copy; tried only after same-copy download recipes. */
+    @SerializedName("download_only")
+    val downloadOnly: Boolean? = null,
+    @SerializedName("same_copy_play_download")
+    val sameCopyPlayDownload: Boolean? = null,
+    /** 3884: bands this copy actually carries (HLS master variants /
+     *  progressive tiers). `band` alone is the TOP band, so a 540p
+     *  rung plan must not filter out a 1080p-master recipe whose
+     *  variants include 540p — that dropped every host in 3884. */
+    @SerializedName("quality_options")
+    val qualityOptions: List<WireQualityOption> = emptyList(),
+    /** 18 Dec file truth: this copy's FULL proven tracks (top band) +
+     * truth flags, so the player never guesses audio/CC from the title. */
+    @SerializedName("audio_tracks")
+    val audioTracks: List<WireTrack> = emptyList(),
+    @SerializedName("subtitle_tracks")
+    val subtitleTracks: List<WireTrack> = emptyList(),
+    @SerializedName("audio_languages")
+    val audioLanguages: List<String> = emptyList(),
+    @SerializedName("subtitle_languages")
+    val subtitleLanguages: List<String> = emptyList(),
+    @SerializedName("audio_truth")
+    val audioTruth: String? = null,
+    @SerializedName("subtitle_truth")
+    val subtitleTruth: String? = null,
+    @SerializedName("size_bytes")
+    val sizeBytes: Long? = null,
+    @SerializedName("size_estimate_bytes")
+    val sizeEstimateBytes: Long? = null,
+    /**
+     * Server mint truth for `${band}` substitution: the exact tier
+     * label this recipe must mint (user category 480p -> host tier
+     * 540p; substituting the category 404s on gd). [bandMap] maps
+     * category -> exact tier per rung; [mintBand]/[exactBand] are
+     * this recipe's own resolved tier.
+     */
+    @SerializedName("mint_band")
+    val mintBand: String? = null,
+    @SerializedName("exact_band")
+    val exactBand: String? = null,
+    @SerializedName("band_map")
+    val bandMap: Map<String, String>? = null,
+) {
+    /**
+     * Structural validation, pure so a unit test pins it without a device.
+     * Returns the reason the recipe is invalid, or null when it is usable.
+     * A failure here is reported as `invalid_recipe` (failed_step 0) —
+     * never executed, never retried.
+     */
+    fun validate(): String? {
+        if (enabled == false) return "recipe disabled (kill switch)"
+        if (recipeId.isNullOrBlank()) return "missing recipe_id"
+        if (recipeVersion != RECIPE_WIRE_VERSION) return "unsupported recipe_version $recipeVersion"
+        if (steps.isEmpty()) return "no steps"
+        if (steps.size > MAX_RECIPE_STEPS) return "too many steps (${steps.size})"
+        if (provenAt == null || provenAt < 0) return "missing proven_at"
+        if (recipeTtlSeconds == null || recipeTtlSeconds <= 0) return "missing recipe_ttl_seconds"
+        if (mintTtlSeconds == null || mintTtlSeconds <= 0) return "missing mint_ttl_seconds"
+        if ((maxAttempts ?: 1) !in 1..MAX_RECIPE_ATTEMPTS) return "max_attempts out of range"
+        // 3864: headers are an ALLOWLIST, not a denylist. A recipe may
+        // carry only the names a public bridge mint legitimately needs;
+        // Cookie / Authorization / any *-key / token header is refused
+        // by construction, including spellings a denylist would miss.
+        // A recipe that needs a cookie or a key to mint is a server
+        // bug, not a step the app can run.
+        if (headers.size > MAX_HEADERS) return "too many headers (${headers.size})"
+        for ((name, value) in headers) {
+            val lower = name.trim().lowercase()
+            if (lower in FORBIDDEN_HEADERS) return "forbidden header $name"
+            if (lower !in ALLOWED_HEADERS) return "header not allowed $name"
+            if (value.length > MAX_HEADER_VALUE_CHARS) return "header value too long $name"
+            if (value.any { it.code < 0x20 || it.code == 0x7f }) {
+                return "header value has control chars $name"
+            }
+        }
+        var delayCount = 0
+        var delayTotalMs = 0L
+        for ((index, s) in steps.withIndex()) {
+            val n = index + 1
+            when (s.type?.trim()?.lowercase()) {
+                "get" -> {
+                    if (s.url.isNullOrBlank()) return "step $n: get without url"
+                    if (s.url.length > MAX_URL_CHARS) return "step $n: url too long"
+                    if (!isHttpOrVarUrl(s.url)) return "step $n: url must be http(s)"
+                    val method = (s.method ?: "GET").uppercase()
+                    if (method != "GET" && method != "HEAD") return "step $n: bad method $method"
+                    if (s.out.isNullOrBlank()) return "step $n: get without out"
+                    embeddedFileUrlReason(s.url)?.let { return "step $n: $it" }
+                }
+                "post" -> {
+                    if (s.url.isNullOrBlank()) return "step $n: post without url"
+                    if (s.url.length > MAX_URL_CHARS) return "step $n: url too long"
+                    if (!isHttpOrVarUrl(s.url)) return "step $n: url must be http(s)"
+                    if (s.out.isNullOrBlank()) return "step $n: post without out"
+                    embeddedFileUrlReason(s.url)?.let { return "step $n: $it" }
+                    when (s.contentType?.trim()?.lowercase()) {
+                        null, "", "form" -> {
+                            if (!s.body.isNullOrEmpty()) {
+                                return "step $n: form post must not carry a json body"
+                            }
+                            val fields = s.fields.orEmpty()
+                            if (fields.size > MAX_FIELDS) return "step $n: too many fields"
+                            for ((k, v) in fields) {
+                                if (k.trim().lowercase() in FORBIDDEN_BODY_KEYS) {
+                                    return "step $n: forbidden field $k"
+                                }
+                                if (v.length > MAX_FIELD_VALUE_CHARS) {
+                                    return "step $n: field value too long $k"
+                                }
+                            }
+                        }
+                        "json" -> {
+                            val body = s.body
+                            if (body.isNullOrBlank()) return "step $n: json post without body"
+                            if (body.length > MAX_JSON_BODY_CHARS) {
+                                return "step $n: json body too long"
+                            }
+                            if (!s.fields.isNullOrEmpty()) {
+                                return "step $n: json post must not carry form fields"
+                            }
+                            jsonBodyKeyReason(body)?.let { return "step $n: $it" }
+                        }
+                        else -> return "step $n: content_type not allowed ${s.contentType}"
+                    }
+                }
+                "extract" -> {
+                    if (s.from.isNullOrBlank()) return "step $n: extract without from"
+                    if (s.pattern.isNullOrBlank()) return "step $n: extract without pattern"
+                    if (s.pattern.length > MAX_PATTERN_CHARS) return "step $n: pattern too long"
+                    if (s.out.isNullOrBlank()) return "step $n: extract without out"
+                    if (!isExtractSource(s.from)) return "step $n: bad extract source ${s.from}"
+                    try {
+                        Regex(s.pattern)
+                    } catch (_: Exception) {
+                        return "step $n: bad regex"
+                    }
+                }
+                "decode" -> {
+                    if (s.from.isNullOrBlank()) return "step $n: decode without from"
+                    if (!isExtractSource(s.from)) return "step $n: bad decode source ${s.from}"
+                    if (s.out.isNullOrBlank()) return "step $n: decode without out"
+                    val enc = s.encoding?.trim()?.lowercase()
+                    if (enc !in ALLOWED_ENCODINGS) {
+                        return "step $n: encoding not allowed ${s.encoding}"
+                    }
+                }
+                "delay" -> {
+                    delayCount++
+                    val ms = s.ms ?: return "step $n: delay without ms"
+                    if (ms <= 0 || ms > MAX_DELAY_MS) return "step $n: delay out of range"
+                    delayTotalMs += ms
+                }
+                else -> return "step $n: unknown type ${s.type}"
+            }
+        }
+        if (delayCount > MAX_DELAY_STEPS) return "too many delay steps"
+        if (delayTotalMs > MAX_TOTAL_DELAY_MS) return "total delay too long"
+        return null
+    }
+
+    /**
+     * Stale check against the server's clock (`server_time` from /play —
+     * the device clock is never trusted for this). A stale recipe is
+     * skipped, never executed, and reported as `stale`.
+     */
+    fun isStale(serverTimeSeconds: Long): Boolean {
+        val ttl = recipeTtlSeconds ?: return true
+        val proven = provenAt ?: return true
+        return serverTimeSeconds - proven > ttl
+    }
+
+    companion object {
+        /** The only wire-format version this engine understands. */
+        const val RECIPE_WIRE_VERSION: Int = 1
+
+        /**
+         * 3864: max 12 steps (was 6 — the V-Cloud chain needs
+         * get/extract/decode/extract/get/extract… past six), max 1
+         * delay, max 10 s total delay. The step TYPE allowlist and
+         * the per-step caps below are what make >6 safe; a recipe
+         * past 12, or using any non-allowlisted type/encoding/
+         * content-type/header, is invalid and never executes.
+         */
+        const val MAX_RECIPE_STEPS: Int = 12
+        const val LEGACY_MAX_RECIPE_STEPS: Int = 6
+        const val MAX_HEADERS: Int = 8
+        const val MAX_HEADER_VALUE_CHARS: Int = 1024
+        const val MAX_URL_CHARS: Int = 2048
+        const val MAX_PATTERN_CHARS: Int = 512
+        const val MAX_FIELDS: Int = 16
+        const val MAX_FIELD_VALUE_CHARS: Int = 2048
+        const val MAX_JSON_BODY_CHARS: Int = 4096
+        const val MAX_DECODE_INPUT_CHARS: Int = 8192
+        const val MAX_DECODE_OUTPUT_CHARS: Int = 8192
+
+        /** Packer unpack caps: embed page in, config text out. Work
+         * budget (count x payload) bounds substitution scanning. */
+        const val MAX_PACKER_INPUT_CHARS: Int = 2 * 1024 * 1024
+        const val MAX_PACKER_PAYLOAD_CHARS: Int = 256 * 1024
+        const val MAX_PACKER_KEYS_CHARS: Int = 64 * 1024
+        const val MAX_PACKER_COUNT: Int = 2_000
+        const val MAX_PACKER_OUTPUT_CHARS: Int = 512 * 1024
+        const val MAX_PACKER_WORK: Long = 64_000_000L
+
+        /** Step types the engine will ever execute (3864 allowlist). */
+        val ALLOWED_STEP_TYPES: Set<String> =
+            setOf("get", "post", "extract", "decode", "delay")
+
+        /** Decode encodings the engine will ever run (3864 allowlist). */
+        val ALLOWED_ENCODINGS: Set<String> = setOf("base64", "base64url", "url", "packer")
+
+        /** POST content types the engine will ever send (3864 allowlist). */
+        val ALLOWED_CONTENT_TYPES: Set<String> = setOf("form", "json")
+
+        /**
+         * Header names a recipe may carry — the public-bridge set.
+         * Everything else (Cookie, Authorization, X-Api-Key, any
+         * token/key spelling) is refused; see [FORBIDDEN_HEADERS]
+         * for the names that get the explicit secret verdict.
+         */
+        val ALLOWED_HEADERS: Set<String> = setOf(
+            "user-agent", "referer", "origin", "accept",
+            "accept-language", "x-requested-with", "content-type",
+        )
+
+        /** Secret-bearing header names: refused even before the allowlist. */
+        val FORBIDDEN_HEADERS: Set<String> = setOf(
+            "cookie", "authorization", "proxy-authorization",
+            "x-api-key", "api-key", "x-auth-token", "x-access-token",
+        )
+
+        /** Body/field keys that would smuggle a secret into a mint. */
+        val FORBIDDEN_BODY_KEYS: Set<String> = setOf(
+            "cookie", "authorization", "api_key", "apikey", "x-api-key",
+            "password", "secret", "client_secret", "access_token",
+        )
+
+        /** True when a step uses a 3864 extension (json/decode/>6 steps). */
+        fun usesExtendedSteps(recipe: WireRecipe): Boolean =
+            recipe.steps.size > LEGACY_MAX_RECIPE_STEPS ||
+                recipe.steps.any { step ->
+                    step.type?.trim()?.lowercase() == "decode" ||
+                        step.contentType?.trim()?.lowercase() == "json"
+                }
+
+        /** A literal step URL must be http(s); a `${var}` URL is checked after binding. */
+        fun isHttpOrVarUrl(url: String): Boolean {
+            val u = url.trim()
+            return u.startsWith("https://", ignoreCase = true) ||
+                u.startsWith("http://", ignoreCase = true) ||
+                u.startsWith("\${")
+        }
+
+        /**
+         * A JSON body template naming a secret key is invalid before
+         * any substitution. Key scan only (the engine parses the
+         * substituted body for real); `${var}` placeholders are
+         * values, never keys, in a legitimate template.
+         */
+        fun jsonBodyKeyReason(body: String): String? {
+            val keyPattern = Regex("\"([A-Za-z0-9_-]+)\"\\s*:")
+            for (match in keyPattern.findAll(body)) {
+                val key = match.groupValues[1].lowercase()
+                if (key in FORBIDDEN_BODY_KEYS) return "forbidden json key $key"
+            }
+            return null
+        }
+        const val MAX_DELAY_STEPS: Int = 1
+        const val MAX_DELAY_MS: Long = 10_000L
+        const val MAX_TOTAL_DELAY_MS: Long = 10_000L
+
+        /** Spec §1: max 2 attempts of one recipe before the next rank. */
+        const val MAX_RECIPE_ATTEMPTS: Int = 2
+
+        /** Spec §2: max 3 recipes per /play response. */
+        const val MAX_RECIPES_PER_RESPONSE: Int = 3
+
+        /**
+         * A literal (variable-free) step URL that IS a media file is a
+         * pre-minted file URL smuggled into the recipe — a server bug.
+         * The probe step (`GET ${file_url}`) is exempt because it carries
+         * a variable, never a literal. This is a heuristic guard, not a
+         * proof: a bridge page that happens to end in `.mp4` would trip
+         * it, and that is the safe direction to fail in.
+         */
+        fun embeddedFileUrlReason(url: String): String? {
+            if ("\${" in url) return null
+            val path = url.substringBefore('?').substringBefore('#').lowercase()
+            val mediaSuffixes = listOf(".mp4", ".mkv", ".m3u8", ".mpd", ".ts", ".webm", ".mov", ".avi")
+            return if (mediaSuffixes.any { path.endsWith(it) }) {
+                "embedded file url"
+            } else {
+                null
+            }
+        }
+
+        /** `<var>.body` or `<var>.headers.<Name>` — the only extract sources. */
+        fun isExtractSource(from: String): Boolean {
+            val parts = from.split('.')
+            if (parts.size < 2 || parts[0].isBlank()) return false
+            return parts[1] == "body" || (parts[1] == "headers" && parts.size >= 3)
+        }
+    }
+}
+
+/**
+ * One failure/play report back to the server (spec §3). Ids and error
+ * classes only — never a raw URL, header, or token value, so a report
+ * can never leak a secret.
+ */
+data class WireRecipeReport(
+    @SerializedName("device_id")
+    val deviceId: String? = null,
+    @SerializedName("app_version")
+    val appVersion: String? = null,
+    @SerializedName("recipe_id")
+    val recipeId: String? = null,
+    @SerializedName("release_id")
+    val releaseId: Long? = null,
+    val band: String? = null,
+    val outcome: String? = null,
+    @SerializedName("error_class")
+    val errorClass: String? = null,
+    @SerializedName("failed_step")
+    val failedStep: Int = 0,
+    @SerializedName("http_status")
+    val httpStatus: Int = 0,
+    @SerializedName("elapsed_ms")
+    val elapsedMs: Long = 0L,
+    @SerializedName("attempted_at")
+    val attemptedAt: Long = 0L,
+    @SerializedName("minted_ok")
+    val mintedOk: Boolean = false,
+)

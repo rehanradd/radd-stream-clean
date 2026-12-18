@@ -1,0 +1,912 @@
+package com.raddstream.app.ui.screens
+
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.displayCutoutPadding
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.painter.Painter
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import com.raddstream.app.R
+import com.raddstream.app.brand.Brand
+import com.raddstream.app.player.AspectMode
+import com.raddstream.app.player.AudioTrackLabelPolicy
+import com.raddstream.app.player.AudioTrackMatcher
+import com.raddstream.app.player.GestureSettings
+import com.raddstream.app.player.PlayerStatusWord
+import com.raddstream.app.player.PlayerUiState
+import com.raddstream.app.player.liveMarkPaused
+import com.raddstream.app.player.playerStatusWord
+import com.raddstream.app.player.playerDisplayTitle
+import com.raddstream.app.player.SleepMode
+import com.raddstream.app.player.StartDeadlineStage
+import com.raddstream.app.player.StartPhase
+import com.raddstream.app.ui.components.rememberReduceMotion
+import com.raddstream.app.ui.theme.PlayerChromeTheme
+import com.raddstream.app.ui.theme.PlayerOnVideo
+import com.raddstream.app.ui.theme.PressHaptics
+import com.raddstream.app.ui.theme.MxBlue
+import com.raddstream.app.ui.theme.RaddCurrent500
+import com.raddstream.app.ui.theme.RaddMotion
+import com.raddstream.app.ui.theme.brandSp
+import com.raddstream.app.ui.theme.paint
+import com.raddstream.app.ui.theme.pressScale
+import com.raddstream.app.viewmodel.PlayerViewModel
+import com.raddstream.app.viewmodel.formatTime
+
+
+// ── 5. Chrome bars ─────────────────────────────────────────────────────────────
+
+/**
+ * Review fix (16 Nov): one shared left/right rail for the whole chrome — top
+ * bar, live mark, control row, scrubber and time rows all sit on it. 16dp,
+ * or the display cutout + 16dp when the cutout is wider. The old chrome used
+ * three different rails (4dp / 4dp / 12dp), so the edges never lined up.
+ * Spacious pass: the 48dp floor is gone — 48dp rails crowded the title and
+ * the seven-control row on a narrow phone for no reason; the cutout rule
+ * above still protects notched frames.
+ */
+internal fun playerSafeRailDp(cutoutLeft: Dp, cutoutRight: Dp): Dp =
+    maxOf(24.dp, cutoutLeft + 16.dp, cutoutRight + 16.dp)
+
+@Composable
+private fun playerChromeRail(): Dp {
+    val cutout = WindowInsets.displayCutout.asPaddingValues()
+    val direction = LocalLayoutDirection.current
+    return playerSafeRailDp(
+        cutoutLeft = cutout.calculateLeftPadding(direction),
+        cutoutRight = cutout.calculateRightPadding(direction),
+    )
+}
+
+/** MX style: white glyph with a black drop shadow, no disc behind it. */
+@Composable
+private fun MxIcon(painter: Painter, description: String?, modifier: Modifier = Modifier, tint: Color = PlayerOnVideo.text) {
+    Box(modifier) {
+        Icon(painter, null, tint = Color.Black.copy(alpha = 0.65f),
+            modifier = Modifier.fillMaxSize().offset(x = 1.5.dp, y = 1.5.dp))
+        Icon(painter, description, tint = tint, modifier = Modifier.fillMaxSize())
+    }
+}
+
+@Composable
+internal fun TopBar(
+    state: PlayerUiState,
+    onBack: () -> Unit,
+    onShowSleepSheet: () -> Unit = {},
+    onShowQualitySheet: () -> Unit = {},
+    onShowSubtitleSheet: () -> Unit = {},
+    onShowAudioSheet: () -> Unit = {},
+    onShowMoreSheet: () -> Unit = {},
+    onEnterPip: () -> Unit = {},
+    onShowQueueSheet: () -> Unit = {},
+    // 3669: every top-bar tap is activity — the auto-hide clock used to
+    // run from the reveal tap only, so it expired mid-reach (~3 s in
+    // the field) and the tap landed on a faded bar.
+    onActivity: () -> Unit = {},
+) {
+    val print = state.activeRendition
+    val rail = playerChromeRail()
+    // 3729 narrow mockup: FULL >=600, COMPACT 480-599 keeps the
+    // mockup order (audio/CC/PiP/quality/overflow) at 40dp targets,
+    // MINIMAL <480 keeps audio/CC/PiP in More so title survives.
+    val chromeMode = com.raddstream.app.player.PlayerAuditPolicy
+        .topBarChromeMode(LocalConfiguration.current.screenWidthDp)
+    val wideChrome = chromeMode ==
+        com.raddstream.app.player.PlayerAuditPolicy.TopBarChromeMode.FULL
+    // LIMRUN: audio/CC/PiP must never vanish narrow — always show,
+    // smaller targets instead of hiding in More.
+    val showToolIcons = true
+    val targetSize = when (chromeMode) {
+        com.raddstream.app.player.PlayerAuditPolicy.TopBarChromeMode.FULL -> 40.dp
+        com.raddstream.app.player.PlayerAuditPolicy.TopBarChromeMode.COMPACT -> 40.dp
+        com.raddstream.app.player.PlayerAuditPolicy.TopBarChromeMode.MINIMAL -> 36.dp
+    }
+    val sidePad = if (wideChrome) rail + 8.dp else (rail - 16.dp).coerceAtLeast(8.dp)
+    // P2-6 (road to 100/100, audit B-24): a standard gradient scrim — the
+    // luminance-staged scaling is gone. The top stops (0.82 → 0.35 →
+    // transparent) are the long-standing scrims, now fixed: bright art no
+    // longer strengthens them and dark art no longer lightens them, so the
+    // bar reads the same over every frame. The poster-luminance helpers
+    // (scrimScaleFor / rememberPosterLuminance) are deleted with it.
+    // Launch fix (13 Dec 2026): the scrim was only as tall as the bar
+    // and started below the status bar, so a bright frame washed the
+    // title out and the gradient ended in a hard edge under it. The
+    // gradient now runs past the bar (extra bottom padding below) and
+    // the background is applied before statusBarsPadding, so the scrim
+    // also sits behind the transiently-revealed status bar instead of
+    // the status icons floating over raw video above the title.
+    // 3694 Ramparts stripes: the old stops repeated 0.18 twice, so
+    // the middle third of the scrim was a flat dark band — a visible
+    // horizontal stripe over the blurred poster on first buffering.
+    // One smooth ramp, no plateau, no hard edge.
+    val topGradient = Brush.verticalGradient(
+        colorStops = arrayOf(
+            0f to Color.Black.copy(alpha = 0.38f),
+            0.45f to Color.Black.copy(alpha = 0.20f),
+            1f to Color.Transparent,
+        )
+    )
+    // P4 (player fixes): the bar follows the title — 56dp for a one-line
+    // title, 72dp for a two-line one. The height is a floor; content taller
+    // than the floor grows the box on its own, so a wrapping title is never
+    // clipped by the bar, at 1.3x font or any other size.
+    var titleLines by remember { mutableStateOf(1) }
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            // Hate-audit H21 (Robo P8): when the system bars are transiently
+            // revealed (edge swipe) the title must clear the status bar —
+            // statusBarsPadding is a no-op while the bars are hidden, so
+            // the immersive frame is untouched. Background first (launch
+            // fix): the scrim paints the status-bar zone too.
+            .background(topGradient)
+            // 3960 landscape: status-only padding let the title sit
+            // under the cutout/status area; safeDrawing covers both.
+            .windowInsetsPadding(
+                WindowInsets.safeDrawing.only(
+                    WindowInsetsSides.Top + WindowInsetsSides.Start + WindowInsetsSides.End,
+                ),
+            )
+            // Cinema (Nov 2026): 56dp — the 48dp icon row + 6dp of padding.
+            // The press targets stay 48dp; only the bar gets shorter.
+            .heightIn(min = if (titleLines > 1) CinemaChrome.TOP_BAR_TWO_LINE_DP.dp else CinemaChrome.TOP_BAR_MIN_DP.dp)
+            // 3487: back sat clipped against the frame edge/cutout —
+            // the row gets real top/start breathing room (the 48dp
+            // press target itself is unchanged).
+            .padding(start = sidePad, end = sidePad, top = 8.dp, bottom = 12.dp), // b3753 top row centre ~28dp immersive
+    ) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        // 3892: back is the way out — full 48dp target always,
+        // never the shrunken tool size (first tap missed).
+        IconButton(onClick = { onActivity(); onBack() }, modifier = Modifier.size(48.dp)) {
+            Icon(
+                painter = painterResource(R.drawable.ic_player_back),
+                contentDescription = stringResource(R.string.player_back),
+                tint = PlayerOnVideo.text,
+                // Cinema (Nov 2026): the glyph shrinks to 20dp; the IconButton
+                // press target stays 48dp.
+                modifier = Modifier.size(20.dp),
+            )
+        }
+        Spacer(Modifier.width(6.dp))
+        Column(Modifier.weight(1f, fill = false)) {
+            // Round 3 (P4 award lift): the title crossfades + slides 200ms
+            // when it changes (next episode, print switch) — the bar never
+            // cuts from one title to the next. Under reduced motion the
+            // swap is a 30ms crossfade with no slide, same as the chrome
+            // fade. Only the title animates; the subtitle is static text
+            // under it, so the bar height never jumps mid-fade.
+            // Screenshot pass 2 (30 Nov 2026): the old fallback was
+            // `print?.displayLabel()` — but displayLabel() is quality
+            // language only ("1080p · High bitrate", or "Standard quality"
+            // when nothing is known; Session 121: a title is not a quality),
+            // so a live channel whose pending title was missing showed
+            // "Standard quality" in the title slot. A missing title reads as
+            // the app name, never as a quality rung.
+            val titleText = playerDisplayTitle(state.pendingTitle, state.currentSeason, state.currentEpisode) ?: Brand.name
+            val reduceMotion = rememberReduceMotion()
+            AnimatedContent(
+                targetState = titleText,
+                transitionSpec = {
+                    if (reduceMotion) {
+                        fadeIn(tween(REDUCED_MOTION_FADE_MS)) togetherWith
+                            fadeOut(tween(REDUCED_MOTION_FADE_MS))
+                    } else {
+                        (fadeIn(tween(200, easing = RaddMotion.EmphasizedDecelerate)) +
+                            slideInVertically(tween(200, easing = RaddMotion.EmphasizedDecelerate)) { it / 4 }) togetherWith
+                            (fadeOut(tween(200, easing = RaddMotion.EmphasizedAccelerate)) +
+                                slideOutVertically(tween(200, easing = RaddMotion.EmphasizedAccelerate)) { -it / 4 })
+                    }
+                },
+                label = "player-title",
+            ) { title ->
+                Text(
+                    title,
+                    color = PlayerOnVideo.text,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    // P4 (player fixes): the full title, up to two lines — static
+                    // text, never a marquee. A marquee is a motion affordance, and
+                    // under reduced motion it must never run; two-line static text
+                    // is the same title on every device. Ellipsis only if it still
+                    // overflows at two lines.
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    onTextLayout = { titleLines = it.lineCount },
+                )
+            }
+            if (print != null) {
+                // Spacious pass: the subtitle is the year, on one line —
+                // nothing else. The "Auto" tag is gone: the rung already
+                // owns it in the HUD and in the More sheet's Quality row,
+                // so the bar never repeats it. Quality is owned by the
+                // persistent HUD + the More sheet's Quality row
+                // (single-owner rule). A quality that moves on its own is
+                // still never mistaken for a hand-picked one: the HUD and
+                // the row say Auto.
+                // Review fix (16 Nov): a live channel has no subtitle at all — the
+                // single live mark rides the bottom row, and a live picture has
+                // no year or rung to print. The title centres vertically on its own.
+                // Hate-audit H17: the "• HLS" half was engineer jargon; a viewer
+                // does not need the transport, on live or on VOD.
+                // 3849: subtitle seat names the host (per-host verdict);
+                // blank when the server never named one.
+                val subtitle = "" // 3889: host hidden background
+                if (subtitle.isNotBlank()) {
+                    Text(
+                        subtitle,
+                        // E-C2: 11sp white at 72% over the 53%-black top bar was
+                        // ~3.13:1 over a bright frame. Full white now.
+                        color = PlayerOnVideo.text,
+                        style = MaterialTheme.typography.labelSmall,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        }
+        // Owner exact 15 Dec: back + title S:E + divider + small
+        // blue dot + Buffering... immediately next to title, left
+        // side; reserved fixed width so nothing shifts; right side
+        // only audio/CC/PiP/quality/overflow (sleep lives in More).
+        // 3791: reserve buffering width ONLY while buffering — the
+        // always-132dp reserve squeezed the quality pill to a clipped
+        // "720P" (AUTO hidden) and its tap landed on neighbours.
+        val bufferingNow = com.raddstream.app.player.bufferingLabelVisible(state.isPlaying, state.isBuffering, state.isBufferingPaused, state.startPhase)
+        Box(Modifier.width(if (!bufferingNow) 0.dp else if (chromeMode == com.raddstream.app.player.PlayerAuditPolicy.TopBarChromeMode.MINIMAL) 44.dp else 132.dp), contentAlignment = Alignment.CenterStart) {
+            if (bufferingNow) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Spacer(Modifier.width(12.dp))
+                    Box(Modifier.width(1.dp).height(22.dp).background(Color.White.copy(alpha = 0.35f)))
+                    Spacer(Modifier.width(12.dp))
+                    Box(Modifier.size(9.dp).background(MxBlue, CircleShape))
+                    if (chromeMode != com.raddstream.app.player.PlayerAuditPolicy.TopBarChromeMode.MINIMAL) {
+                        Spacer(Modifier.width(8.dp))
+                        Text(stringResource(R.string.player_buffering), color = Color.White.copy(alpha = 0.75f), fontSize = brandSp(14), maxLines = 1, softWrap = false)
+                    }
+                }
+            }
+        }
+        Spacer(Modifier.weight(1f))
+        // P1 (player fixes): the speed pill is GONE from this bar — the
+        // More sheet's Speed row is the single owner and the single control
+        // for speed now. A second pill here would be a second owner.
+        // Session 121 (P-35): the keep chip lived here and squeezed the title to a
+        // stub ("Ali Baba …") on a narrow phone. It now rides its own row above
+        // the scrubber in BottomControls, where it cannot crowd anything.
+        // Visual overhaul (13 Dec 2026): the tools that used to duplicate
+        // under the seek bar live here now — quality, captions, more.
+        // Lock and fullscreen are More-sheet rows (five top icons
+        // squeezed the title off a portrait phone). Transport (play/pause, -10/+10) is centre-only; the bottom
+        // is one clean seek row. Quality shows its current label as a
+        // compact pill so the rung is readable without opening the sheet.
+        // MX top row: audio (music note) · subtitle · quality · menu.
+        // 3669 live/narrow: audio+subtitle+quality+menu overflowed a
+        // narrow width and clipped the menu off the right edge. Below
+        // 600dp the More sheet (which carries all three) is the entry.
+        // 3710 MX always shows audio/CC in wide chrome.
+        if (showToolIcons) IconButton(onClick = { onActivity(); onShowAudioSheet() }, modifier = Modifier.size(targetSize)) {
+            MxIcon(
+                painter = painterResource(R.drawable.ic_player_music_note),
+                // 3872: the icon speaks the ACTUAL Media3 audio track.
+                description = audioStatusLabel(state)?.let {
+                    stringResource(R.string.player_audio_tracks) + ": " + it
+                } ?: stringResource(R.string.player_audio_tracks),
+                modifier = Modifier.size(22.dp),
+            )
+        }
+        if (showToolIcons) IconButton(onClick = { onActivity(); onShowSubtitleSheet() }, modifier = Modifier.size(targetSize)) {
+            MxIcon(
+                painter = painterResource(R.drawable.ic_player_subtitles),
+                description = stringResource(R.string.player_audio_subtitles_title),
+                tint = if (subtitleActive(state)) MxBlue else PlayerOnVideo.text,
+                modifier = Modifier.size(22.dp),
+            )
+        }
+        // 3834 Lane C: no queue icon here — the mockup top row is
+        // audio/CC/PiP/quality/overflow, and Queue already lives in
+        // More. The extra film icon duplicated it and squeezed the
+        // title/quality pill on narrow widths.
+        if (showToolIcons) IconButton(onClick = { onActivity(); onEnterPip() }, modifier = Modifier.size(targetSize)) {
+            MxIcon(painterResource(R.drawable.ic_player_pip), stringResource(R.string.player_pip), Modifier.size(22.dp))
+        }
+        val qualityLabel = state.qualityChoiceLabel?.takeIf { it.isNotBlank() }
+            ?: state.qualityLabel.takeIf { it.isNotBlank() }
+        val qualityDescription = qualityLabel?.let {
+            stringResource(R.string.player_quality_label, it)
+        } ?: stringResource(R.string.player_quality_title)
+        // 3570: quality is a direct pill (Auto · 720P) — the old fixed
+        // 48dp IconButton clipped it to "Auto ·".
+        Box(
+            modifier = Modifier
+                .height(40.dp)
+                .widthIn(min = 56.dp)
+                .clickable(onClick = { onActivity(); onShowQualitySheet() }, role = Role.Button)
+                .padding(vertical = 10.dp)
+                .background(Color.Black.copy(alpha = 0.55f), RoundedCornerShape(999.dp))
+                .padding(horizontal = 8.dp)
+                .semantics { contentDescription = qualityDescription },
+            contentAlignment = Alignment.Center,
+        ) {
+            if (qualityLabel != null) {
+                Text(
+                    // b3753 exact-copy: rung only ("720P"); Auto stays in sheet/description.
+                    qualityLabel.uppercase(), // b3765 truth: Auto · 720P visible, not rung only
+                    color = PlayerOnVideo.text,
+                    fontSize = brandSp(11),
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    softWrap = false,
+                )
+            } else {
+                Icon(
+                    painter = painterResource(R.drawable.ic_player_quality),
+                    contentDescription = null,
+                    tint = PlayerOnVideo.text,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+        }
+        IconButton(onClick = { onActivity(); onShowMoreSheet() }, modifier = Modifier.size(targetSize)) {
+            MxIcon(
+                painter = painterResource(R.drawable.ic_player_more),
+                description = stringResource(R.string.player_more),
+                modifier = Modifier.size(22.dp),
+            )
+        }
+    }
+    }
+}
+
+/**
+ * The centre transport (mockup): a large frosted play/pause button on the
+ * picture, flanked by visible ±10s skip buttons — every rival shows them,
+ * and the hidden double-tap alone was both undiscoverable and accident-prone
+ * (hate-audit H5/H13). The skips are VOD-only: a live channel has no
+ * position to move, so on live the centre button stands alone.
+ *
+ * PL-1 (7 Dec 2026, device): the centre transport is paused-only again.
+ * Showing the 72dp play/pause + ±10s skips dead-centre for 3 s on every
+ * mid-play chrome reveal covered the picture the viewer was watching, and
+ * the bottom row already carries play/pause while playing. The P2-3
+ * reversal (show while playing) is itself reversed: the centre button's
+ * job is the big pause target when playback is stopped. An ended title
+ * still restarts from the beginning (isPlaying is false then, so the play
+ * glyph shows and onPlayFromStart runs, exactly as before).
+ *
+ * Never over a start card (the card narrates the wait) and never over the
+ * buffering spinner (the two would stack). A tap here toggles play/pause
+ * only: the button sits in the chrome layer above the gesture plane, so the
+ * tap is consumed here and never also toggles the chrome. When the chrome
+ * auto-hides, the button goes with it and the picture is clean. An ended
+ * title restarts from the beginning, the same rule the bottom bar's play
+ * button follows. The centre button and double-tap-centre share one toggle
+ * path ([com.raddstream.app.viewmodel.PlayerViewModel.togglePlayPause]); a
+ * double-tap on the button is one toggle, not two — the second tap inside
+ * the platform double-tap window is the double-tap's second half, not a
+ * new press, so it is dropped.
+ */
+
+/**
+ * Frame-audit P4 (29 Nov 2026): the one play/pause icon rule, shared by
+ * the bottom-row primary so
+ * they can never disagree: ▶ while paused, ⏸ while playing. The audit's
+ * "corner pause button showing the wrong state" was the subtitles
+ * button's jade disc misread in a still frame — the two real controls
+ * already toggled correctly — but the choice lived in two separate
+ * ternaries, so this helper pins it in one place, with a test.
+ */
+internal fun playPauseIconRes(isPlaying: Boolean): Int =
+    if (isPlaying) R.drawable.ic_player_pause else R.drawable.ic_player_play_filled
+/**
+ * The centre of the picture holds exactly one thing while the picture is not
+ * there yet: the buffering spinner. Once playback is under way the centre
+ * belongs to the bottom transport, and this
+ * spinner stands down, so the two never overlap. (Ghost mode already proved
+ * the spinner-only shape; the mockup redesign puts transport on the picture
+ * too, where the thumb already is.)
+ */
+@Composable
+internal fun CenterSpinner(state: PlayerUiState) {
+    // Mockup zero-centre: buffering shows as the small top dot + label
+    // only. No centre ring/chip/card; semantics stay for TalkBack.
+    if (state.isPlaying || (state.startPhase == StartPhase.NONE && !state.isBuffering)) return
+    val bufferingLabel = stringResource(R.string.player_buffering)
+    Box(Modifier.size(1.dp).semantics(mergeDescendants = true) {
+        liveRegion = LiveRegionMode.Polite
+        contentDescription = bufferingLabel
+    })
+}
+
+/**
+ * The whole chrome of Ghost mode ([com.raddstream.app.player.ViewMode.PURE_CINEMA]) — and
+ * the only thing left when the frame is deliberately furniture-free:
+ *
+ *  - no scrim across the picture and no scrim behind a pause: the frame keeps its own
+ *    brightness whether you are playing or paused, which is the entire point of the mode;
+ *  - no giant centre play button. Transport lives at the bottom-left edge;
+ *  - three small chips hugging the edges (back + title, transport + time, exit + lock), each
+ *    with its own rounded backing so it stays readable over a white frame without any of
+ *    them dimming the image;
+ *  - a 2dp played-progress line along the very top edge, so position is legible without a
+ *    bar sitting on top of the picture.
+ *
+ * It fades on the same timer as the normal bars, a single tap brings it back, and a
+ * two-finger tap rewinds [com.raddstream.app.player.GestureSettings.cinemaRewindMs] — the
+ * affordance that makes a chrome-less frame still usable. The exit chip is why leaving is
+ * never a hunt: one tap returns the full MX chrome.
+ */
+@Composable
+internal fun EdgeHud(
+    state: PlayerUiState,
+    onBack: () -> Unit,
+    onPlayFromStart: () -> Unit,
+    onTogglePlayPause: () -> Unit,
+    onToggleViewMode: () -> Unit,
+    onLock: () -> Unit,
+) {
+    val played = if (state.durationMs > 0) {
+        (state.positionMs.toFloat() / state.durationMs).coerceIn(0f, 1f)
+    } else {
+        0f
+    }
+    val chrome = PlayerChromeTheme.Default
+    Box(Modifier.fillMaxSize()) {
+        // Progress, painted on the edge of the frame rather than across the image.
+        // F29 (Batch B): no line on a live stream — position over a DVR-window
+        // duration is not progress, and the bar would imply a scrub that does
+        // not exist.
+        if (!state.isLive) {
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .align(Alignment.TopStart)
+                    .height(2.dp)
+                    .background(chrome.track),
+            ) {
+                Box(
+                    Modifier
+                        .fillMaxWidth(played)
+                        .height(2.dp)
+                        .background(chrome.played),
+                )
+            }
+        }
+
+        // Top-left: leave, and what is playing.
+        Row(
+            modifier = Modifier
+                .align(Alignment.TopStart)
+                .statusBarsPadding()
+                // 3487: 6dp clipped the back chip into the cutout /
+                // rounded corner — cutout padding plus a 16dp rail.
+                .displayCutoutPadding()
+                .padding(start = 16.dp, top = 10.dp)
+                .background(chrome.chip, CircleShape)
+                .padding(horizontal = 6.dp, vertical = 2.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            ControlTarget(label = stringResource(R.string.player_back), onClick = onBack) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_player_back),
+                    contentDescription = null,
+                    tint = PlayerOnVideo.text,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+            Text(
+                // Screenshot pass 2 (30 Nov 2026): displayLabel() is quality
+                // language ("Standard quality"), never a title — same rule as
+                // the top bar. A missing title reads as the app name.
+                text = playerDisplayTitle(state.pendingTitle, state.currentSeason, state.currentEpisode) ?: Brand.name,
+                color = PlayerOnVideo.mutedText,
+                fontSize = brandSp(12),
+                fontWeight = FontWeight.Medium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier
+                    .widthIn(max = 220.dp)
+                    .padding(end = 8.dp),
+            )
+        }
+
+        // Bottom-left: transport. Tapping it at the end of a file replays from the top,
+        // because this mode has no separate "play again" furniture to fall back on.
+        Row(
+            modifier = Modifier
+                .align(Alignment.BottomStart)
+                .navigationBarsPadding()
+                .padding(start = 6.dp, bottom = 10.dp)
+                .background(chrome.chip, CircleShape)
+                .padding(horizontal = 6.dp, vertical = 2.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            ControlTarget(
+                // CL-5: the Ghost-mode edge control is the centre control by
+                // another name — it says "Pause video"/"Play video", not bare
+                // "Pause"/"Play". Robo run 4 flagged two "Play" controls; the
+                // centre button now says "Play video", and this one is the
+                // centre button in Ghost mode, so it says the same.
+                label = if (state.isPlaying) stringResource(R.string.player_pause_centre) else stringResource(R.string.player_play_centre),
+                onClick = { if (state.isEnded) onPlayFromStart() else onTogglePlayPause() },
+            ) {
+                Icon(
+                    painter = if (state.isPlaying || state.isBuffering) painterResource(R.drawable.ic_player_pause) else painterResource(R.drawable.ic_player_play_filled),
+                    contentDescription = null,
+                    tint = PlayerOnVideo.text,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+            Text(
+                // Session 121 (P-11): same rule as the bottom bar — "Loading…" while
+                // the start is in flight, position alone once playing with an
+                // unknown total, never a "--:--" total that was never measured.
+                text = if (state.startPhase != StartPhase.NONE) {
+                    stringResource(R.string.app_loading)
+                } else if (!state.isLive) { // seekbar always visible VOD, even duration unknown/buffering
+                    stringResource(
+                        R.string.player_time_of,
+                        state.positionMs.formatTime(),
+                        if (state.displayDurationMs > 0L) state.displayDurationMs.formatTime() else "--:--",
+                    )
+                } else {
+                    state.positionMs.formatTime()
+                },
+                color = PlayerOnVideo.mutedText,
+                // P2-6 (audit B-24): 12sp — the Ghost-mode time is a player
+                // time too, so it reads at the same 12sp floor as the
+                // scrubber row's times.
+                fontSize = brandSp(12),
+                modifier = Modifier.padding(end = 8.dp),
+            )
+        }
+
+        // Bottom-right: the way back to the full chrome, plus the lock.
+        Row(
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .navigationBarsPadding()
+                .padding(end = 6.dp, bottom = 10.dp)
+                .background(chrome.chip, CircleShape)
+                .padding(horizontal = 4.dp, vertical = 2.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            ControlTarget(label = stringResource(R.string.player_leave_cinema), onClick = onToggleViewMode) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_player_local_movies),
+                    contentDescription = null,
+                    tint = RaddCurrent500,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+            ControlTarget(label = stringResource(R.string.player_lock), onClick = onLock) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_player_lock),
+                    contentDescription = null,
+                    tint = PlayerOnVideo.text,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Visual overhaul (13 Dec 2026): ONE clean bottom row — position time,
+ * seek bar, duration. No transport row under it (play/pause and -10/+10
+ * are centre-only; quality/CC/fullscreen/more/lock are in the top bar;
+ * volume is the edge gesture). Live keeps its single LIVE mark in place
+ * of the seek row. Seek/resume wiring is untouched: the same Scrubber
+ * callbacks the old bar used.
+ */
+@Composable
+internal fun BottomControls(
+    state: PlayerUiState,
+    onSeekTo: (Long) -> Unit,
+    onCycleAspect: () -> Unit = {},
+    onEnterPip: () -> Unit = {},
+    onShowQueueSheet: () -> Unit = {},
+    onActivity: () -> Unit,
+    onScrubPreview: (Long) -> Unit = {},
+    onScrubCommit: (Long) -> Unit,
+    onTogglePlayPause: () -> Unit = {},
+    onPreviousEpisode: () -> Unit = {},
+    onNextEpisode: () -> Unit = {},
+) {
+    val chrome = PlayerChromeTheme.Default
+    // Resolved at composition time: stringResource cannot run inside
+    // the semantics lambda below (same rule as CenterSpinner).
+    val aspectLabel = stringResource(R.string.player_aspect_label, state.aspect.label)
+    val rail = playerChromeRail()
+    // 3729 narrow mockup: one row Prev/Play/Next/elapsed/seek/
+    // -remaining/FIT must fit narrow widths without clipping FIT
+    // or squeezing seek to nothing: compact targets/rail/times.
+    val compactBottom = LocalConfiguration.current.screenWidthDp < 600
+    val bottomRail = if (compactBottom) (rail - 12.dp).coerceAtLeast(8.dp) else rail
+    val transportSize = 38.dp // b3753 Gemini+overlay bottom row
+    val reservePrevNext = com.raddstream.app.player.PlayerAuditPolicy
+        .reservePrevNextSlots(state.isLive, state.isSeriesScope, state.currentEpisode)
+    // 3694: smooth ramp matching the top scrim (no banding stripe
+    // over the first-buffering poster).
+    val bottomGradient = Brush.verticalGradient(
+        colorStops = arrayOf(
+            0f to Color.Transparent,
+            0.55f to Color.Black.copy(alpha = 0.20f),
+            1f to Color.Black.copy(alpha = 0.38f),
+        )
+    )
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .background(bottomGradient)
+                .navigationBarsPadding()
+                .heightIn(min = CinemaChrome.BOTTOM_BAR_MIN_DP.dp)
+                .padding(bottom = 8.dp), // b3753 row centre ~28dp from bottom
+            verticalArrangement = Arrangement.Bottom,
+        ) {
+            if (!state.isLive) { // seekbar always visible VOD, even duration unknown/buffering
+                Row(
+                    Modifier.fillMaxWidth().padding(start = bottomRail, end = bottomRail),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    // 3729 reserved slots: series row geometry is
+                    // identical at E1 / successor-unknown / last ep.
+                    if (reservePrevNext) {
+                        if (com.raddstream.app.player.PlayerAuditPolicy.canShowPreviousButton(state.isLive, maxOf(state.currentSeason, state.bundle?.target?.season ?: 0), maxOf(state.currentEpisode, state.bundle?.target?.episode ?: 0))) {
+                            IconButton(onClick = { onActivity(); onPreviousEpisode() }, modifier = Modifier.size(transportSize)) {
+                                MxIcon(painterResource(R.drawable.ic_player_skip_previous), stringResource(R.string.player_previous_episode), Modifier.size(20.dp))
+                            }
+                        } else {
+                            Spacer(Modifier.size(transportSize))
+                        }
+                    }
+                    IconButton(onClick = onTogglePlayPause, modifier = Modifier.size(transportSize)) {
+                        MxIcon(painterResource(playPauseIconRes(state.isPlaying || state.isBuffering)), stringResource(if (state.isPlaying || state.isBuffering) R.string.player_pause_centre else R.string.player_play_centre), Modifier.size(22.dp))
+                    }
+                    if (reservePrevNext) {
+                        if (com.raddstream.app.player.PlayerAuditPolicy.canShowNext(state.isLive, state.isSeriesScope, state.hasNextEpisode)) {
+                            IconButton(onClick = { onActivity(); onNextEpisode() }, modifier = Modifier.size(transportSize)) {
+                                MxIcon(painterResource(R.drawable.ic_player_skip_next), stringResource(R.string.player_next_episode), Modifier.size(20.dp))
+                            }
+                        } else {
+                            Spacer(Modifier.size(transportSize))
+                        }
+                    }
+                    Spacer(Modifier.width(if (compactBottom) 4.dp else 8.dp))
+                    Text(
+                        state.positionMs.formatTime(), color = PlayerOnVideo.text,
+                        style = MaterialTheme.typography.labelSmall.copy(fontSize = brandSp(12)),
+                        maxLines = 1, softWrap = false, textAlign = TextAlign.Center,
+                        // Reserved time width: 9:59 -> 10:00 must not
+                        // move the seekbar (compact; wide unchanged).
+                        modifier = if (compactBottom) Modifier.widthIn(min = 44.dp) else Modifier,
+                    )
+                    Scrubber(
+                        modifier = Modifier.weight(1f).padding(horizontal = if (compactBottom) 8.dp else 12.dp),
+                        chrome = chrome,
+                        positionMs = state.positionMs,
+                        bufferedMs = state.bufferedMs,
+                        durationMs = state.displayDurationMs,
+                        enabled = state.seekEnabled,
+                        onSeek = { onSeekTo(it) },
+                        onScrubPreview = onScrubPreview,
+                        onScrubCommit = onScrubCommit,
+                        onActivity = onActivity,
+                    )
+                    Text(
+                        if (state.displayDurationMs > 0) "-" + (state.displayDurationMs - state.positionMs).coerceAtLeast(0).formatTime() else "--:--",
+                        color = PlayerOnVideo.text,
+                        style = MaterialTheme.typography.labelSmall.copy(fontSize = brandSp(12)),
+                        maxLines = 1, softWrap = false, textAlign = TextAlign.End,
+                        modifier = if (compactBottom) Modifier.widthIn(min = 52.dp) else Modifier,
+                    )
+                    Spacer(Modifier.width(if (compactBottom) 4.dp else 10.dp))
+                    Box(
+                        Modifier.heightIn(min = 44.dp).clickable(onClick = { onActivity(); onCycleAspect() }, role = Role.Button).padding(horizontal = 6.dp).semantics { contentDescription = aspectLabel },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            MxIcon(painterResource(R.drawable.ic_player_fullscreen), null, Modifier.size(20.dp))
+                            Spacer(Modifier.width(5.dp))
+                            Text(state.aspect.label, color = PlayerOnVideo.text, fontSize = brandSp(12), fontWeight = FontWeight.SemiBold, maxLines = 1)
+                        }
+                    }
+                }
+            } else {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.fillMaxWidth().padding(start = bottomRail, end = bottomRail, bottom = 8.dp),
+                ) {
+                    IconButton(onClick = onTogglePlayPause, modifier = Modifier.size(transportSize)) {
+                        MxIcon(painterResource(playPauseIconRes(state.isPlaying || state.isBuffering)), stringResource(if (state.isPlaying || state.isBuffering) R.string.player_pause_centre else R.string.player_play_centre), Modifier.size(28.dp))
+                    }
+                    Spacer(Modifier.width(8.dp))
+                    if (state.isLive) {
+                        LiveMark(paused = liveMarkPaused(state.isPlaying, state.isBuffering, state.startPhase))
+                        Spacer(Modifier.weight(1f))
+                        Box(Modifier.heightIn(min = 44.dp).clickable(onClick = { onActivity(); onCycleAspect() }, role = Role.Button).padding(horizontal = 6.dp).semantics { contentDescription = aspectLabel }, contentAlignment = Alignment.Center) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                MxIcon(painterResource(R.drawable.ic_player_fullscreen), null, Modifier.size(20.dp))
+                                Spacer(Modifier.width(5.dp))
+                                Text(state.aspect.label, color = PlayerOnVideo.text, fontSize = brandSp(12), fontWeight = FontWeight.SemiBold, maxLines = 1)
+                            }
+                        }
+                    } else Text(state.positionMs.formatTime(), color = PlayerOnVideo.text, fontSize = brandSp(14))
+                }
+            }
+        }
+    }
+}
+
+private fun subtitleActive(state: PlayerUiState) =
+    state.customSubtitleLoaded != null ||
+        (state.tracksKnown && state.actualSelectedSubtitleId != null) ||
+        (!state.tracksKnown && state.selectedSubtitleId != null)
+
+/**
+ * The word the subtitles control speaks: which text is loaded, or an honest "off". Internal
+ * so `PlayerControlSemanticsTest` can assert a named control is never rendered nameless.
+ * Video-audit #17 (27 Nov 2026): a subtitle track's label gets the same treatment as audio —
+ * the real language when it has one, never a raw muxer id ("sub_0"). A track with nothing
+ * printable keeps its own label rather than reading "Off" while subtitles are on.
+ */
+/**
+ * 3872: the audio track Media3 ACTUALLY selected, named — intent
+ * (selectedAudioId) only while the inventory is still unknown. The
+ * sheet checkmark, the More row and the top-bar icon all read this,
+ * so a Hindi intent over Korean/Japanese sound can never label itself
+ * Hindi. Null when no track is known/selected — never invented.
+ */
+internal fun audioStatusLabel(state: PlayerUiState): String? =
+    (if (state.tracksKnown) state.actualSelectedAudioId else state.selectedAudioId)
+        ?.let { id ->
+            val index = state.audioTracks.indexOfFirst { it.id == id }
+            state.audioTracks.getOrNull(index)?.let { track ->
+                // 3902 label truth: track proof, else the server's
+                // proven audio language for a sole track, else
+                // "Audio N" — never the preference/original language
+                // dressed as the playing track (Poison "Hindi").
+                AudioTrackLabelPolicy.label(
+                    ordinal = index + 1,
+                    trackLanguage = track.language,
+                    trackLabel = track.label,
+                    serverAudioLanguages = state.serverAudioLanguages,
+                    audioTrackCount = state.audioTracks.size,
+                )
+            }
+        }
+
+/** 3872: checked row = actual Media3 selection once known. */
+internal fun checkedAudioId(state: PlayerUiState): String? =
+    if (state.tracksKnown) state.actualSelectedAudioId ?: state.selectedAudioId
+    else state.selectedAudioId
+
+/** 3872: checked subtitle row = actual Media3 selection once known. */
+internal fun checkedSubtitleId(state: PlayerUiState): String? =
+    if (state.tracksKnown) state.actualSelectedSubtitleId ?: state.selectedSubtitleId
+    else state.selectedSubtitleId
+
+// 3729: Media3 actual first; intent only while inventory unknown.
+internal fun subtitleStatusLabel(state: PlayerUiState, offWord: String): String =
+    state.customSubtitleLoaded
+        ?: (if (state.tracksKnown) state.actualSelectedSubtitleId else state.selectedSubtitleId)?.let { id ->
+            state.subtitleTracks.firstOrNull { it.id == id }?.let { track ->
+                AudioTrackMatcher.displayAudioName(track.language, track.label) ?: track.label
+            }
+        } ?: offWord
+
+/**
+ * P10 (round 2) — the zoom reset chip. Pinch is the only on-screen path
+ * out of ZOOM today, and it is not discoverable; while zoomed, this chip
+ * is the one visible tap back to Fit. The screen composes it only while
+ * the aspect is not FIT, the player is not locked, and Ghost mode is
+ * off — the chip itself never decides visibility.
+ */
+@Composable
+internal fun ZoomResetChip(
+    onReset: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    // stringResource is a @Composable call — it cannot run inside the
+    // semantics block below (not a @Composable context), so the
+    // description is read here, in the composable body.
+    val resetDescription = stringResource(R.string.player_zoom_reset)
+    // Round 6: the chip presses with the same default-effects spring +
+    // haptic tick as the other controls — until now it pressed with no
+    // scale and no tick. The clickable keeps no ripple (borderless
+    // chip), but shares its interaction source with pressScale so the
+    // scale tracks the real press state.
+    val interactionSource = remember { MutableInteractionSource() }
+    Surface(
+        color = Color.Black.copy(alpha = 0.18f),
+        shape = RoundedCornerShape(16.dp),
+        modifier = modifier
+            .semantics { contentDescription = resetDescription }
+            // Spacious pass: the chip is a full 48dp target now — the old
+            // ~28dp chip (12/6dp padding on 12sp text) was the second
+            // sub-48dp target this pass fixes. The corner seat is unchanged.
+            .heightIn(min = MinControlTarget)
+            .pressScale(interactionSource)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null,
+                role = Role.Button,
+                onClick = onReset,
+            ),
+    ) {
+        PressHaptics(interactionSource)
+        Text(
+            text = AspectMode.FIT.label,
+            color = Color.White,
+            fontSize = brandSp(12),
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+        )
+    }
+}

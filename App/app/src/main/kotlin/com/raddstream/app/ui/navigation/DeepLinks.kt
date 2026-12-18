@@ -1,0 +1,79 @@
+package com.raddstream.app.ui.navigation
+
+import com.raddstream.app.brand.Brand
+
+/**
+ * The deep links this app opens and shares, in one place — so a URI built
+ * for sharing, a URI the manifest accepts, and a URI the NavGraph matches
+ * can never drift apart.
+ *
+ * The scheme is the brand's (`Brand.deepLinkScheme`, `radd` today); the
+ * manifest accepts any path under it, and the NavGraph matches the same
+ * patterns below. A stream link carries the server's OPAQUE HANDLE, never
+ * an address — the same rule as [Screen.Player]: the handle resolves
+ * against our own redirector at playback time.
+ *
+ * [parse] is the contract check: it answers what a URI means, so a test can
+ * pin the shapes the NavGraph patterns implement. [MainActivity] calls it for
+ * every incoming `radd://` VIEW intent, and the graph routes what it returns —
+ * or the dead-link destination when it returns nothing.
+ */
+sealed interface DeepLink {
+    data class Detail(val postId: Int) : DeepLink
+    data class Stream(val streamId: String, val title: String) : DeepLink
+    data class Browse(val type: String?) : DeepLink
+}
+
+object DeepLinks {
+
+    /** The link a share sends: the title's own page inside this app. */
+    fun detailUri(postId: Int): String = Brand.deepLinkUri("detail/$postId")
+
+    /**
+     * The link a share actually sends (14 Dec 2026): https on the shipped
+     * server base, not the bare custom scheme — chat apps linkify https
+     * and a recipient without the app lands on a real host instead of a
+     * dead `radd://` string. [parse] accepts this shape back, and the
+     * manifest claims the same host/paths, so an installed app opens it.
+     */
+    fun shareDetailUri(postId: Int): String = "${shareBase()}/detail/$postId"
+
+    /** Share form of [streamUri]: same handle/title, https base. */
+    fun shareStreamUri(streamId: String, title: String): String =
+        "${shareBase()}/stream/${encodeRouteArg(streamId)}/${encodeRouteArg(title)}"
+
+    private fun shareBase(): String =
+        Brand.defaultServerUrl.trim().trimEnd('/')
+            .takeIf { it.startsWith("https://") }
+            ?: Brand.gatewayDiscoveryUrl.trim().trimEnd('/')
+
+    /** The link that opens the player for one stream handle. */
+    fun streamUri(streamId: String, title: String): String =
+        Brand.deepLinkUri("stream/${encodeRouteArg(streamId)}/${encodeRouteArg(title)}")
+
+    fun browseUri(type: String?): String = Brand.deepLinkUri("browse/${type ?: "all"}")
+
+    fun parse(uri: String): DeepLink? {
+        val prefix = "${Brand.deepLinkScheme}://"
+        val sharePrefix = "${shareBase()}/"
+        val path = when {
+            uri.startsWith(prefix) -> uri.removePrefix(prefix)
+            // Only our own share host: a foreign https link is not ours
+            // to route, however detail-shaped its path looks.
+            uri.startsWith(sharePrefix) -> uri.removePrefix(sharePrefix)
+            else -> return null
+        }
+        val segments = path.trimStart('/')
+            .split("/").map { decodeRouteArg(it) }
+        return when (segments.firstOrNull()) {
+            "detail" -> segments.getOrNull(1)?.toIntOrNull()?.let { DeepLink.Detail(it) }
+            "stream" -> if (segments.size >= 3) {
+                DeepLink.Stream(segments[1], segments[2])
+            } else {
+                null
+            }
+            "browse" -> DeepLink.Browse(segments.getOrNull(1))
+            else -> null
+        }
+    }
+}
