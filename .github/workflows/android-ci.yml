@@ -23,7 +23,8 @@ jobs:
             App/**/*.gradle.kts
             App/gradle/libs.versions.toml
             App/gradle/wrapper/gradle-wrapper.properties
-      - uses: android-actions/setup-android@v3
+      - name: Install Android SDK packages
+        run: yes | sdkmanager --install "platforms;android-37.0" "build-tools;37.0.0" > /dev/null
       - name: Build
         working-directory: App
         run: |
