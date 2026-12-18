@@ -12,19 +12,19 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: "21"
-          cache: gradle
-          cache-dependency-path: |
-            App/**/*.gradle.kts
-            App/gradle/libs.versions.toml
-            App/gradle/wrapper/gradle-wrapper.properties
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: ${{ github.ref != 'refs/heads/main' }}
       - name: Install Android SDK packages
-        run: yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --install "platforms;android-37.0" "build-tools;37.0.0" > /dev/null
+        run: |
+          if [ ! -d "$ANDROID_HOME/platforms/android-37.0" ]; then yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "platforms;android-37.0" "build-tools;37.0.0" > /dev/null; fi
       - name: Write google-services.json
         env:
           GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
@@ -34,9 +34,10 @@ jobs:
         working-directory: App
         run: |
           chmod +x gradlew
-          ./gradlew :app:compileDebugKotlin :app:testDebugUnitTest :app:lintDebug :app:assembleDebug --stacktrace
-      - uses: actions/upload-artifact@v4
+          ./gradlew :app:compileDebugKotlin :app:testDebugUnitTest :app:lintDebug :app:assembleDebug --parallel --build-cache --daemon
+      - uses: actions/upload-artifact@v5
         with:
           name: app-debug-apk
           path: App/app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
+          compression-level: 0
