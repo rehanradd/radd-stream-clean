@@ -100,7 +100,7 @@ object DownloadSpeed {
 
     /** "1.2 MB/s", "850 KB/s", "0 B/s" — the unit the viewer already reads. */
     fun formatSpeed(bytesPerSec: Long): String = when {
-            bytesPerSec <= 0L -> "0 B/s"
+        bytesPerSec <= 0L -> "0 B/s"
         bytesPerSec >= 1_000_000L -> String.format(Locale.US, "%.1f MB/s", bytesPerSec / 1_000_000.0)
         bytesPerSec >= 1_000L -> String.format(Locale.US, "%.0f KB/s", bytesPerSec / 1_000.0)
         else -> "$bytesPerSec B/s"

@@ -45,6 +45,19 @@ class DownloadSpeedTest {
         assertNull(DownloadSpeed.formatEta(null))
     }
 
+    /** 19 Dec 2026: 06054a3's clamp — a stall/restart rate never renders as a negative speed. */
+    @Test
+    fun negativeSpeedClampsToZero() {
+        assertEquals("0 B/s", DownloadSpeed.formatSpeed(-5L))
+        assertEquals("0 B/s", DownloadSpeed.formatSpeed(Long.MIN_VALUE))
+    }
+
+    @Test
+    fun zeroSpeedReadsZero() {
+        assertEquals("0 B/s", DownloadSpeed.formatSpeed(0L))
+        assertEquals("999 B/s", DownloadSpeed.formatSpeed(999L))
+    }
+
     @Test
     fun etaFromTotalIsHiddenWhenTheTotalCannotBeATitle() {
         // 3 Dec 2026 (inventory 1-21): the Doraemon 720p card read
