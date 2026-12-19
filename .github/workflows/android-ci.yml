@@ -32,9 +32,7 @@ jobs:
           if [ -n "$GOOGLE_SERVICES_JSON" ]; then printf %s "$GOOGLE_SERVICES_JSON" | base64 -d > App/app/google-services.json; fi
       - name: build
         working-directory: App
-        run: |
-          chmod +x gradlew
-          ./gradlew :app:compileDebugKotlin :app:assembleDebug --parallel --build-cache --daemon
+        run: ./gradlew :app:compileDebugKotlin :app:assembleDebug --parallel --build-cache
       - uses: actions/upload-artifact@v5
         with:
           name: app-debug-apk
@@ -61,11 +59,18 @@ jobs:
           GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
         run: |
           if [ -n "$GOOGLE_SERVICES_JSON" ]; then printf %s "$GOOGLE_SERVICES_JSON" | base64 -d > App/app/google-services.json; fi
+      # Robolectric fetches its android-all runtime itself (it ignores Gradle's
+      # repositories), so setup-gradle never caches it: every run re-downloaded
+      # the same jars. The Maven local repo is where it lands.
+      - name: Cache Robolectric runtime
+        uses: actions/cache@v4
+        with:
+          path: ~/.m2/repository
+          key: robolectric-${{ runner.os }}-${{ hashFiles('App/gradle/libs.versions.toml') }}
+          restore-keys: robolectric-${{ runner.os }}-
       - name: test
         working-directory: App
-        run: |
-          chmod +x gradlew
-          ./gradlew :app:testDebugUnitTest --parallel --build-cache --daemon
+        run: ./gradlew :app:testDebugUnitTest --parallel --build-cache
   lint:
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -88,6 +93,4 @@ jobs:
           if [ -n "$GOOGLE_SERVICES_JSON" ]; then printf %s "$GOOGLE_SERVICES_JSON" | base64 -d > App/app/google-services.json; fi
       - name: lint
         working-directory: App
-        run: |
-          chmod +x gradlew
-          ./gradlew :app:lintDebug --parallel --build-cache --daemon
+        run: ./gradlew :app:lintDebug --parallel --build-cache
