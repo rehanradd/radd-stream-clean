@@ -207,8 +207,8 @@ class DownloadService : Service() {
         })
         .followRedirects(true)
         .followSslRedirects(true)
-        .connectTimeout(20, TimeUnit.SECONDS)
-        .readTimeout(60, TimeUnit.SECONDS)
+        .connectTimeout(15, TimeUnit.SECONDS)
+        .readTimeout(20, TimeUnit.SECONDS)
         // Chunk 2 (2026-11-29, D-GAP-3): the download pull is a network
         // call like any other — the same debug-only timing interceptor
         // as the catalog client. Null (release) adds nothing.
