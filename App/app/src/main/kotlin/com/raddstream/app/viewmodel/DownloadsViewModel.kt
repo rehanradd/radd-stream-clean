@@ -606,7 +606,7 @@ class DownloadsViewModel @Inject constructor(
                     val items = rows.mapNotNull(::toKeptItem)
                         .filterNot { isPendingRemoved(pendingRemovedKeepIds, it.id) }
                     prunePendingRemoved(pendingRemovedKeepIds, rows.map { it.id.toString() }.toSet())
-                    _uiState.update { it.copy(items = items, isLoading = false) }
+                    _uiState.update { it.copy(items = items, isLoading = !seenDeviceEmission) }
                     maybeRefreshStorage()
                     noteReady()
                     sweepWatched(items)
@@ -617,7 +617,7 @@ class DownloadsViewModel @Inject constructor(
                 seenDeviceEmission = true
                 val visible = rows.filterNot { isPendingRemoved(pendingRemovedDeviceIds, it.id) }
                 prunePendingRemoved(pendingRemovedDeviceIds, rows.map { it.id }.toSet())
-                _uiState.update { it.copy(deviceDownloads = visible, isLoading = false) }
+                _uiState.update { it.copy(deviceDownloads = visible, isLoading = !seenTasksEmission) }
                 maybeRefreshStorage()
                 noteReady()
             }

@@ -451,7 +451,7 @@ fun ShimmerBox(
             gateOpen = true
         }
     }
-    if (!gateOpen) return
+    if (!gateOpen) { Box(modifier.clearAndSetSemantics { }); return }
     val reduceMotion = rememberReduceMotion()
     val base = MaterialTheme.colorScheme.surfaceVariant
     if (reduceMotion) {

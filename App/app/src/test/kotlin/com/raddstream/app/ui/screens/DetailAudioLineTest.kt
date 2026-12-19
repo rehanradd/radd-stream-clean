@@ -54,7 +54,7 @@ class DetailAudioLineTest {
 
     @Test
     fun episodeSubLineIsOneStablePlainWordsLine() {
-        // Frame-audit T6: "720p · Hindi audio · English subtitles" —
+        // Frame-audit T6: "Hindi audio · English subtitles" —
         // resolution + audio + subtitles from the prints' structured
         // fields, never the raw release title.
         val episode = EpisodeGroup(
@@ -69,7 +69,7 @@ class DetailAudioLineTest {
                 ),
             ),
         )
-        assertEquals("720p · Hindi audio · English subtitles", episodeSubLine(episode))
+        assertEquals("Hindi audio · English subtitles", episodeSubLine(episode))
     }
 
     @Test
@@ -84,7 +84,7 @@ class DetailAudioLineTest {
             title = "Episode 2 [Hindi Sub]",
             prints = listOf(print(1, listOf("Hindi"))),
         )
-        assertEquals("720p · Hindi audio", episodeSubLine(episode))
+        assertEquals("Hindi audio", episodeSubLine(episode))
     }
 
     @Test

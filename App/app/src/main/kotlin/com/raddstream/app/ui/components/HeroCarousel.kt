@@ -480,7 +480,12 @@ fun HeroCarousel(
                     .filter { isUsableArtUrl(it) && !isHeroPlaceholderArtUrl(it) }
                     .distinct(),
                 onArtFailed = {
-                    if (slides.size > 1) failedSlideIds = failedSlideIds + heroSlideKey(post)
+                    // 3963 atomic keep-one: simultaneous failures must
+                    // never drop every slide (hero+overlay vanished).
+                    val key = heroSlideKey(post)
+                    if ((failedSlideIds + key).size < usablePosts.size) {
+                        failedSlideIds = failedSlideIds + key
+                    }
                 },
                 // 3797: a tap belongs to the slide shown at press-down,
                 // even if rotation moved the pager before release.

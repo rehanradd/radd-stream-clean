@@ -1051,7 +1051,7 @@ fun resolveEpisodePlayBand(
     val bands = playable.map { it.band }
     val pick = listOf(episodeBand, selectedBand).firstNotNullOfOrNull { band ->
         if (band == null || band == LadderForScope.AUTO) null
-        else bands.firstOrNull { it.equals(band, ignoreCase = true) }
+        else bands.firstOrNull { sameBand(it, band) }
     }
     if (pick != null) return pick
     // Instant start: Auto episode starts 720p/480p, never 2160p first.
@@ -1077,7 +1077,7 @@ fun episodePlayBandChipLabel(
 ): String? {
     val band = resolveEpisodePlayBand(ladder, episodeBand, selectedBand, dataSaver, onWifi) ?: return null
     val explicit = listOf(episodeBand, selectedBand).any { pick ->
-        pick != null && pick != LadderForScope.AUTO && pick.equals(band, ignoreCase = true)
+        pick != null && pick != LadderForScope.AUTO && sameBand(pick, band)
     }
     // b3753: never paint server jargon "unspecified".
     val cleanBand = if (band.lowercase() in setOf("unspecified", "unknown", "standard")) null else band

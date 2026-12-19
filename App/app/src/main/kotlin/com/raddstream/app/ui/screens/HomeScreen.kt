@@ -202,7 +202,7 @@ internal fun heroItemsExcludingContinueWatching(
                     UserWords.titleYearKey(it.displayTitle, it.year) in cwKeys
             },
         ),
-    ).take(heroMax)
+    ).distinctBy { UserWords.titleYearKey(it.displayTitle, it.year) }.take(heroMax)
 }
 
 @OptIn(ExperimentalSharedTransitionApi::class)
@@ -580,6 +580,13 @@ internal fun HomeContent(
     LaunchedEffect(scrollToTopTick) {
         if (scrollToTopTick > 0) listState.animateScrollToItem(0)
     }
+    // 3963: chip change changes item count above viewport; retained
+    // index landed mid-rail with half-clipped cards. Reset to top.
+    var filterSeen by remember { mutableStateOf<HomeFilter?>(null) }
+    LaunchedEffect(filter) {
+        if (filterSeen != null && filterSeen != filter) listState.scrollToItem(0)
+        filterSeen = filter
+    }
     // Launch polish (13 Dec 2026): Home cards size by window width in
     // one place (CardGeometry.homeRailCardWidthDp) — larger, calmer
     // posters on phones, no 100→180dp jump on tablets.
@@ -639,12 +646,13 @@ internal fun HomeContent(
     // rails' arrivals (markSection replaces only the changed rail), so
     // this remembers until the hero rail itself or Continue Watching
     // actually changes.
-    val heroItems = remember(heroSection, visibleContinueWatching, heroMax, filter) {
-        // Hide hero mismatch: under a chip the hero shows only titles
-        // of that chip — none matching hides the hero entirely rather
-        // than headlining the wrong type over narrowed rails.
-        heroItemsExcludingContinueWatching(heroSection, visibleContinueWatching, com.raddstream.app.data.PanelControlPolicy.heroLimit(heroMax))
-            .filter { homeFilterMatchesPost(it, filter) }
+    val heroItems = remember(heroSection, shownRows, visibleContinueWatching, heroMax, filter) {
+        // 3963: filter BEFORE rank/take and backfill across rails —
+        // filtering the top-5 after the take made Anime hero vanish.
+        val pool = if (filter == HomeFilter.All) heroSection else heroSection?.copy(
+            items = shownRows.flatMap { it.items }.filter { homeFilterMatchesPost(it, filter) },
+        )
+        heroItemsExcludingContinueWatching(pool, visibleContinueWatching, com.raddstream.app.data.PanelControlPolicy.heroLimit(heroMax))
     }
     // At most 10 rows total, CW included: a panel that publishes 12
     // sections does not get 12 rails on a phone, and the first rails win.
@@ -657,7 +665,7 @@ internal fun HomeContent(
     // Revyl 3407 (11 Dec 2026): the seed carries BOTH keys — a rail
     // twin of a Continue Watching or hero title drops on title + year
     // even when the server filed it under a different work ref.
-    var seenWorks = (visibleContinueWatching.map { it.post } + heroItems)
+    var seenWorks = (visibleContinueWatching.map { it.post } + heroItems + visibleSavedPosts)
         .flatMap { post ->
             listOf(
                 UserWords.workKey(post.workRef, post.displayTitle, post.year),
@@ -2169,7 +2177,7 @@ internal fun BrowseSection(
         // [RaddChip] (Navigation) now — the fade and the row are the
         // shared component, not a hand-rolled copy.
         ScrollingChipRow {
-            items(chips) { chip ->
+            items(chips, key = { listOf(it.genre, it.industry, it.language).toString() }) { chip ->
                 RaddChip(
                     selected = false,
                     onClick = { onFacetSelected(chip.genre, chip.industry, chip.language) },
@@ -2177,6 +2185,8 @@ internal fun BrowseSection(
                         Text(
                             text = chip.label,
                             style = MaterialTheme.typography.labelMedium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     },
                     style = RaddChipStyle.Navigation,

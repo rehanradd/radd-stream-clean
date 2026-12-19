@@ -14,7 +14,9 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performTouchInput
@@ -228,21 +230,24 @@ class DetailRedesignTest {
         // on it leaves the episode rows uncomposed, so the sub-line
         // lookup below finds nothing (spacious pass, Dec 2026).
         for (i in 0 until 5) {
-            if (compose.onAllNodesWithText("720p · Hindi audio · English subtitles").fetchSemanticsNodes().isNotEmpty()) break
+            if (compose.onAllNodesWithText("Hindi audio · English subtitles").fetchSemanticsNodes().isNotEmpty()) break
             compose.onRoot().performTouchInput { swipeUp() }
         }
         // The first season's episode is listed inline, under the dropdown.
         compose.onNodeWithText("Season 1 · 1 episode").performScrollTo().assertIsDisplayed()
-        compose.onNodeWithText("720p · Hindi audio · English subtitles").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Hindi audio · English subtitles").performScrollTo().assertIsDisplayed()
         // Picking Season 2 in the dropdown swaps the list to its episode.
-        compose.onNodeWithText("Season 1 · 1 episode").performScrollTo().performClick()
-        // The menu item is already visible in its Popup — no scroll-to.
+        compose.onNodeWithContentDescription("Choose season, Season 1")
+            .performScrollTo().assertIsDisplayed().performSemanticsAction(SemanticsActions.OnClick)
+        compose.waitUntil(timeoutMillis = 5_000) {
+            compose.onAllNodesWithText("Season 2 · 1 episode").fetchSemanticsNodes().isNotEmpty()
+        }
         compose.onNodeWithText("Season 2 · 1 episode").performClick()
         compose.onNodeWithText("Season 2 · 1 episode").performScrollTo().assertIsDisplayed()
-        compose.onNodeWithText("1080p · Hindi audio").performScrollTo().assertIsDisplayed()
-        compose.onNodeWithText("720p · Hindi audio · English subtitles").assertDoesNotExist()
+        compose.onNodeWithText("Hindi audio").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Hindi audio · English subtitles").assertDoesNotExist()
         // Tapping an episode row plays it.
-        compose.onNodeWithText("1080p · Hindi audio").performScrollTo().performClick()
+        compose.onNodeWithText("Hindi audio").performScrollTo().performClick()
         assertEquals(2 to 1, played)
     }
 
@@ -279,7 +284,7 @@ class DetailRedesignTest {
             compose.onRoot().performTouchInput { swipeUp() }
         }
         compose.onNodeWithContentDescription("See all Season 1 episodes")
-            .performScrollTo().assertIsDisplayed().performClick()
+            .performScrollTo().assertIsDisplayed().performSemanticsAction(SemanticsActions.OnClick)
         assertEquals(1, opened)
     }
 

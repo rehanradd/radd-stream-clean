@@ -1,5 +1,6 @@
 package com.raddstream.app.ui.screens
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.animateColorAsState
@@ -88,6 +89,8 @@ fun RegionSelectionScreen(
     viewModel: RegionViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsState()
+    // 3963: system back = arrow back (save default first-run), never bypass.
+    BackHandler { viewModel.onBack(onContinue) }
 
     Scaffold(
         containerColor = androidx.compose.ui.graphics.Color.Transparent,

@@ -400,7 +400,7 @@ fun SettingsScreen(
     val state by viewModel.uiState.collectAsState()
     // ST5: the search query lives in the wrapper so tests can drive SettingsContent
     // with a fixed query; the content itself never owns it.
-    var searchQuery by rememberSaveable { mutableStateOf("") }
+    var searchQuery by remember { mutableStateOf("") } // 3963: stale no-match query must not blank return
 
     // D2: the account code is shown once — leaving Settings hides it, so
     // a code is never left on screen after the viewer walks away. The
@@ -658,9 +658,9 @@ internal fun SettingsContent(
     val showAbout = settingsQueryMatches(searchQuery, "about", "version", "build", "made for watching")
     val showAdvancedCard = settingsQueryMatches(searchQuery, "advanced", "catalog", "server", "address", "connected", "change", "save")
     val showPlaybackGroup = showContentPreference || showLanguages || showPlaybackDisplay || showAudio || showPlayer || showKidsLock || showWatchHistory
-    val showDownloadsGroup = showOffline || showShare
+    val showDownloadsGroup = (showOffline && features.downloads) || (showShare && features.sharing)
     val showAboutGroup = showHelp || showContact || showDisclaimer || showAnalytics || showProbe || showAbout || showAdvancedCard
-    val showAccountGroup = showVip || showAccount
+    val showAccountGroup = (showVip && state.paywallVisible) || showAccount
     val anyCardVisible = showPlaybackGroup || showDownloadsGroup || showAboutGroup || showAccountGroup
 
     // ST-2 (Dec 2026): the sign-out confirm. The code was shown once,
@@ -2216,7 +2216,7 @@ private fun SettingsGroup(
     // slide and the expressive effects spring for the fade. Same token
     // values RaddMotion carried, now read from the M3 contract itself.
     val motionScheme = MaterialTheme.motionScheme
-    var entered by remember { mutableStateOf(inInspectionMode || reduceMotion) }
+    var entered by remember { mutableStateOf(inInspectionMode || reduceMotion || index == 0) }
     LaunchedEffect(Unit) {
         if (inInspectionMode || reduceMotion) return@LaunchedEffect
         delay(index * SettingsGroupStaggerMs)

@@ -74,10 +74,10 @@ class SkeletonPlaceholderTest {
                 ShimmerBox(Modifier.size(48.dp).testTag("gatedShimmer"))
             }
         }
-        // Nothing yet: the 200 ms delay has not elapsed.
-        compose.onNodeWithTag("gatedShimmer").assertDoesNotExist()
+        // 3963: slot reserved (no black-void collapse), paint gated.
+        compose.onNodeWithTag("gatedShimmer").assertExists()
         compose.mainClock.advanceTimeBy(100)
-        compose.onNodeWithTag("gatedShimmer").assertDoesNotExist()
+        compose.onNodeWithTag("gatedShimmer").assertExists()
         compose.mainClock.advanceTimeBy(150)
         compose.onNodeWithTag("gatedShimmer").assertExists()
     }

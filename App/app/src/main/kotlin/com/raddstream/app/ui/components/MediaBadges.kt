@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -69,7 +70,7 @@ fun Pill(
         shape = RoundedCornerShape(8.dp),
     ) {
         Box(
-            Modifier.height(22.dp).padding(horizontal = 8.dp),
+            Modifier.heightIn(min = 22.dp).padding(horizontal = 8.dp, vertical = 2.dp),
             contentAlignment = Alignment.Center,
         ) {
             Text(
@@ -77,6 +78,7 @@ fun Pill(
                 style = MaterialTheme.typography.labelSmall,
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                 // CL-8 (also E-L3): when the pill carries its own spoken label,
                 // the raw inner text must not also be read — "SD" and
                 // "Picture quality SD" were heard back to back. The spoken label

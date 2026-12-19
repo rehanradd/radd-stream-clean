@@ -633,8 +633,8 @@ fun DetailScreen(
             // real hero from the row, and skeleton only the body the fetch
             // still owes. The warm + fetch run underneath; the header never
             // waits for them.
-            state.isLoading && optimistic != null -> Column(
-                Modifier.padding(detailPadding),
+            state.isLoading && post == null && optimistic != null -> Column(
+                Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(detailPadding),
             ) {
                 DetailHeroSection(
                     post = optimistic,
@@ -649,7 +649,7 @@ fun DetailScreen(
                 Spacer(Modifier.height(16.dp))
                 DetailBodySkeleton()
             }
-            state.isLoading -> DetailSkeleton(Modifier.padding(detailPadding))
+            state.isLoading && post == null -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) { DetailSkeleton(Modifier.padding(detailPadding)) }
             // MX #7 — Kids Lock: the refused title. No title, no poster, no
             // Play, no retry — only the words and the way back. A retry
             // would only block again, so there is none.
@@ -2007,12 +2007,8 @@ internal fun DetailContent(
                         }
                     }
                     AnimatedVisibility(visible = detailsExpanded) {
-                        DetailEntrance(
-                            index = 7,
-                            enteredIds = enteredSectionIndices,
-                            onEntered = { enteredSectionIndices = enteredSectionIndices + it },
-                        ) {
-                            Box(pageSides) {
+                        // 3963: no entrance delay — header over empty black was the void.
+                        Box(pageSides) {
                                 DetailsSection(
                                     genres = post.genreList,
                                     audioLine = detailsAudioLine,
@@ -2020,7 +2016,6 @@ internal fun DetailContent(
                                     onOpenLanguages = onOpenLanguages,
                                     onGenreClick = onGenreClick,
                                 )
-                            }
                         }
                     }
                 }
@@ -4307,6 +4302,7 @@ internal fun SeasonDropdown(
                 .then(
                     if (seasons.size > 1) {
                         Modifier.clickable(onClick = { expanded = true }, role = Role.Button)
+                            .semantics { contentDescription = "Choose season, Season ${selected.number}" }
                     } else {
                         Modifier
                     },
@@ -4394,8 +4390,8 @@ internal fun SeasonDropdown(
  */
 internal fun episodeSubLine(episode: EpisodeGroup): String? {
     val parts = mutableListOf<String>()
-    episode.prints.firstOrNull { it.resolution != Resolution.UNKNOWN }
-        ?.resolution?.wire?.takeIf { it.isNotBlank() }?.let { parts.add(it) }
+    // 3963: quality chip is the one quality truth; sub-line must not
+    // paint a different first-print resolution beside it.
     val audio = episode.prints.flatMap { it.languages }.map { it.trim() }
         .filter { isKnownLanguage(it) }.distinct()
     if (audio.isNotEmpty()) parts.add(audio.joinToString(", ") + " audio")

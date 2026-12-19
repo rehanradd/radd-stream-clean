@@ -161,8 +161,6 @@ internal const val BottomNavLabelTag = "bottomNavLabel"
  */
 private val tabRoutes: Set<String> = setOf(
     Screen.Home.route,
-    Screen.Browse.route,
-    Screen.MyList.route,
     Screen.Search.route,
     // 3710: Live has own back; bar overlaid landscape, no tab selected.
     Screen.Downloads.route,
@@ -1152,7 +1150,7 @@ fun RaddStreamNavGraph(
                     onPostClick = { post -> navController.navigateToPost(post, posterPrefetch = posterPrefetchViewModel) },
                     onBrowse = { type -> navController.navigate(Screen.Browse.createRoute(type)) { launchSingleTop = true } },
                     // Audit Search #3: the error state offers "Open Settings".
-                    onOpenSettings = { navController.navigate(Screen.Settings.route) { launchSingleTop = true } },
+                    onOpenSettings = { navController.navigate(Screen.Settings.PLAIN_ROUTE) { launchSingleTop = true } },
                     onOpenLiveTv = { if (!kidsMode) navController.navigate(Screen.LiveTv.route) { launchSingleTop = true } },
                     onPlayLiveChannel = { streamId, title ->
                         if (!kidsMode) navController.navigate(Screen.Player.createRoute(streamId, title)) { launchSingleTop = true }

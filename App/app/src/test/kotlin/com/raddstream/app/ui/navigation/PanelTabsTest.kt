@@ -52,10 +52,10 @@ class PanelTabsTest {
         // even Search/Downloads after their tab is filtered out, so the
         // viewer can leave — while Detail/player return hides it until
         // the tab is back.
-        for (route in listOf(Screen.Home.route, Screen.Browse.route, Screen.MyList.route, Screen.Search.route, Screen.Downloads.route, Screen.Profile.route)) {
+        for (route in listOf(Screen.Home.route, Screen.Search.route, Screen.Downloads.route, Screen.Profile.route)) {
             assertEquals(route, true, bottomBarVisibleForRoute(route))
         }
-        for (route in listOf(Screen.Detail.route, Screen.Player.route, Screen.PlayerLocal.route, Screen.Settings.route, Screen.LiveTv.route, null)) {
+        for (route in listOf(Screen.Browse.route, Screen.MyList.route, Screen.Detail.route, Screen.Player.route, Screen.PlayerLocal.route, Screen.Settings.route, Screen.LiveTv.route, null)) {
             assertEquals(route, false, bottomBarVisibleForRoute(route))
         }
     }
