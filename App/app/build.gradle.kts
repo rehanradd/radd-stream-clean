@@ -415,7 +415,7 @@ android {
 // and it fails while the runner boots — during @Rule evaluation, before any line of the test
 // body — so an in-test Assume cannot catch it. Excluding here is the only place that works.
 // These classes therefore run on an x86_64 CI runner, never on this ARM host.
-tasks.withType<Test>().configureEach {
+tasks.withType<Test>().configureEach { maxParallelForks = 1
     // Route Robolectric's own runtime downloader through Google's Maven
     // Central mirror (it does not use Gradle's repositories, so the init
     // script cannot cover it). Keeps the 429 off the test runtime jar.
@@ -479,7 +479,7 @@ tasks.withType<Test>().configureEach {
 // full suite minus the Paparazzi classes. ScreenSnapshotTest is NOT in
 // either list — it is a Robolectric test (no Paparazzi rule) and belongs in
 // the plain suite.
-tasks.withType<Test>().configureEach {
+tasks.withType<Test>().configureEach { maxParallelForks = 1
     // Name guard, not tasks.named("testDebugUnitTest"): AGP creates that
     // task lazily, and named() fails at configuration time ("Task with name
     // 'testDebugUnitTest' not found", CI 45103299471).
@@ -560,7 +560,7 @@ tasks.withType<Test>().configureEach {
 // failure), while CrashReportingTest passes alone. The suite passed on
 // main at this heap before the Firebase jars joined the test runtime
 // classpath, so raise the worker heap before bisecting classes.
-tasks.withType<Test>().configureEach {
+tasks.withType<Test>().configureEach { maxParallelForks = 1
     maxHeapSize = "2048m"
 }
 
