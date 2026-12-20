@@ -2224,7 +2224,7 @@ class PlayerViewModel @Inject constructor(
                 val hosts = request.plan.allHostNames().joinToString(", ")
                 store.markGaveUp(
                     if (hosts.isNotEmpty()) {
-                        "No copy could play (tried $hosts)"
+                        "Couldn't play this. Please try again."
                     } else {
                         "This link expired and could not be refreshed"
                     },
@@ -2336,8 +2336,8 @@ class PlayerViewModel @Inject constructor(
                 }
                 val hosts = plan.allHostNames().joinToString(", ")
                 _events.emit(PlayerEvent.Message(
-                    if (hosts.isNotEmpty()) "No copy could play (tried $hosts)"
-                    else "That host could not play this copy",
+                    if (hosts.isNotEmpty()) "Couldn't play this. Please try again."
+                    else "Couldn't play this. Please try again.",
                 ))
                 return@launch
             }
@@ -6577,8 +6577,8 @@ class PlayerViewModel @Inject constructor(
                             com.raddstream.app.player.PlayerAuditPolicy.TrackInventory.UNKNOWN ->
                                 "Checking audio tracks…"
                             com.raddstream.app.player.PlayerAuditPolicy.TrackInventory.NONE ->
-                                "No audio tracks on this print"
-                            else -> "Only one audio track on this print — nothing to switch to"
+                                "No audio tracks available"
+                            else -> "Only one audio track available — nothing to switch to"
                         },
                     ),
                 )
