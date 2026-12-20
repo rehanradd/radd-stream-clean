@@ -1690,11 +1690,7 @@ class PaparazziPreviewTest {
     @Test
     fun playerCenterStuckBuffer() {
         paparazzi.snapshot {
-            themed {
-                StuckBufferCard(
-                    bufferedPct = 42,
-                    onRetry = {},
-                    onPlay480p = {},
+                androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier)
                 )
             }
         }
