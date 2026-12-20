@@ -391,7 +391,7 @@ fun DownloadsScreen(
                         ) {
                             Icon(
                                 painter = painterResource(R.drawable.ic_action_close),
-                                contentDescription = null,
+                                contentDescription = "Dismiss",
                             )
                         }
                     }
@@ -639,7 +639,7 @@ fun DownloadsScreen(
                         icon = {
                             Icon(
                                 painter = painterResource(R.drawable.ic_action_download),
-                                contentDescription = null,
+                                contentDescription = "Storage",
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.size(32.dp),
                             )
@@ -747,7 +747,7 @@ private fun LocalFilesEntry(onOpenLocalFiles: () -> Unit) {
     ) {
         Icon(
             painter = painterResource(R.drawable.ic_action_folder),
-            contentDescription = null,
+            contentDescription = "Videos on this phone",
             tint = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.size(24.dp),
         )
@@ -770,7 +770,7 @@ private fun LocalFilesEntry(onOpenLocalFiles: () -> Unit) {
         }
         Icon(
             painter = painterResource(R.drawable.ic_action_chevron_right),
-            contentDescription = null,
+            contentDescription = "Open videos on this phone",
             tint = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
@@ -802,7 +802,7 @@ internal fun StorageCard(
         ) {
             Icon(
                 painter = painterResource(R.drawable.ic_action_download),
-                contentDescription = null,
+                contentDescription = "Download",
                 tint = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.size(20.dp),
             )
@@ -831,7 +831,7 @@ internal fun StorageCard(
                 ) {
                     Icon(
                         painter = painterResource(R.drawable.ic_action_info),
-                        contentDescription = null,
+                        contentDescription = "How to free space",
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
@@ -1324,7 +1324,7 @@ internal fun DeviceDownloadRow(
     ) {
         Icon(
             painter = painterResource(R.drawable.ic_action_close),
-            contentDescription = null,
+            contentDescription = "Remove download",
         )
     }
     }
@@ -1892,7 +1892,7 @@ internal fun KeptItemRow(
     ) {
         Icon(
             painter = painterResource(R.drawable.ic_action_close),
-            contentDescription = null,
+            contentDescription = "Download status",
         )
     }
     }
@@ -2074,7 +2074,7 @@ private fun DownloadThumb(posterUrl: String?) {
         } else {
             CatalogImage(
                 url = posterUrl,
-                contentDescription = null,
+                contentDescription = "Download",
                 // Speed audit S-7 (Dec 2026): a 48x72 dp row thumb, not a rail tile.
                 surface = ImageSurface.Thumb,
                 // Video audit issue 32: no monogram on the error slot either —
@@ -2214,7 +2214,7 @@ private fun ProgressBarWithPause(
         ) {
             Icon(
                 painter = painterResource(R.drawable.ic_player_pause),
-                contentDescription = null,
+                contentDescription = "Pause download",
                 modifier = Modifier.size(40.dp),
             )
         }
@@ -2244,7 +2244,7 @@ private fun DoneCheck(modifier: Modifier = Modifier) {
     }
     Icon(
         painter = painterResource(R.drawable.ic_action_check),
-        contentDescription = null,
+        contentDescription = "Download",
         tint = MaterialTheme.colorScheme.primary,
         modifier = modifier
             .size(24.dp)
@@ -2516,7 +2516,7 @@ private fun SwipeableDownloadRow(
                     iconRes?.let {
                         Icon(
                             painter = painterResource(it),
-                            contentDescription = null,
+                            contentDescription = "Download",
                             tint = if (toEnd) MaterialTheme.colorScheme.onPrimaryContainer
                             else MaterialTheme.colorScheme.onErrorContainer,
                             modifier = Modifier.size(24.dp),
