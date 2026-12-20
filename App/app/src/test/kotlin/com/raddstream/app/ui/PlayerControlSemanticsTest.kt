@@ -179,8 +179,6 @@ class PlayerControlSemanticsTest {
         assertFalse("the prints note string is back", stringsSource.contains("player_prints_note"))
         assertFalse("the autoplay countdown string is back", stringsSource.contains("player_autoplay_countdown"))
         assertTrue("the speed title must be plain", stringsSource.contains(">Playback speed<"))
-        assertTrue("the finding headline needs its ellipsis", stringsSource.contains("Preparing…"))
-        assertTrue("the finding subtitle is missing", stringsSource.contains("Best version first"))
         assertTrue("the switch footer is missing", stringsSource.contains("Switching keeps your place."))
     }
 

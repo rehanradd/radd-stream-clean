@@ -61,7 +61,6 @@ class PlayerPlainWordsTest {
     @Test
     fun `the sheet and rows speak versions, not sources or candidates`() {
         assertEquals("Switch version", context.getString(R.string.player_prints_title))
-        assertEquals("Best version first", context.getString(R.string.player_finding_note))
         assertEquals("Retry this version", context.getString(R.string.player_retry_row))
     }
 

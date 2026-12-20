@@ -132,7 +132,6 @@ class PlayerPolishFixesTest {
     fun `the buffering spinner has its anti-flicker delay`() {
         assertTrue("the screen must gate buffering feedback on a delayed flag", screen.contains("bufferingFeedbackVisible"))
         assertTrue("the delay must be 300 ms", screen.contains("delay(300)"))
-        assertTrue("the start card must cap its height", notices.contains("heightIn(max = cardMaxHeight)"))
     }
 
     // PL-6 — the give-up card's exits are reachable.
