@@ -354,7 +354,7 @@ class SilentFailoverTest {
         decision as FailoverDecision.AdvanceBackup
         assertEquals("b-a1", decision.streamId)
         assertEquals(
-            "This copy is no longer on the server.",
+            "This is no longer available.",
             subject.log.last().reason,
         )
     }

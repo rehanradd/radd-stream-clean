@@ -117,7 +117,7 @@ class B3718PlayerTest {
             humanizeErrorSummary("start timed out after 50 s with no first frame"),
         )
         assertEquals(
-            "No version would play. Try another quality.",
+            "Couldn't play this. Try another quality.",
             humanizeErrorSummary("Reached max_ranks=3 without stable playback"),
         )
     }

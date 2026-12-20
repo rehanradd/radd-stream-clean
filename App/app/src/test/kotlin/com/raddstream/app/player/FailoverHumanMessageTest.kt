@@ -21,11 +21,11 @@ class FailoverHumanMessageTest {
             humanizeErrorSummary("ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT Read timed out"),
         )
         assertEquals(
-            "Could not reach the server. Check your connection and try again.",
+            "Could not connect. Check your connection and try again.",
             humanizeErrorSummary("ERROR_CODE_IO_NETWORK_CONNECTION_FAILED Connection refused"),
         )
         assertEquals(
-            "The server sent something that is not a video.",
+            "This couldn't be played. Please try again.",
             humanizeErrorSummary("ERROR_CODE_IO_INVALID_HTTP_CONTENT_TYPE text/html"),
         )
         assertEquals(
@@ -36,7 +36,7 @@ class FailoverHumanMessageTest {
             humanizeErrorSummary("ERROR_CODE_IO_BAD_HTTP_STATUS Response code: 429"),
         )
         assertEquals(
-            "This copy is no longer on the server.",
+            "This is no longer available.",
             humanizeErrorSummary("ERROR_CODE_IO_FILE_NOT_FOUND 404"),
         )
         assertEquals(
@@ -54,7 +54,7 @@ class FailoverHumanMessageTest {
             humanizeErrorSummary("link expired before load"),
         )
         assertEquals(
-            "No version would play. Try another quality.",
+            "Couldn't play this. Try another quality.",
             humanizeErrorSummary("Reached max_ranks=3 without stable playback"),
         )
         assertEquals(

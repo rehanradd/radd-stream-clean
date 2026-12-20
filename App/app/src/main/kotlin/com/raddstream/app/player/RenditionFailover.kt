@@ -445,7 +445,7 @@ internal fun humanizeErrorSummary(raw: String): String {
         trimmed.contains("stalled after") || trimmed.contains("start timed out") ->
             return "This version didn't start. Try another quality."
         trimmed.contains("max_ranks") ->
-            return "No version would play. Try another quality."
+            return "Couldn't play this. Try another quality."
         trimmed.contains("link expired before load") ->
             return "This link expired. Retry to get a fresh one."
     }
@@ -454,9 +454,9 @@ internal fun humanizeErrorSummary(raw: String): String {
         raw.contains("ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT") ->
             "The connection timed out. Check your connection and try again."
         raw.contains("ERROR_CODE_IO_NETWORK_CONNECTION_FAILED") ->
-            "Could not reach the server. Check your connection and try again."
+            "Could not connect. Check your connection and try again."
         raw.contains("ERROR_CODE_IO_INVALID_HTTP_CONTENT_TYPE") ->
-            "The server sent something that is not a video."
+            "This couldn't be played. Please try again."
         // Batch C (2026-11-14, 429-storm audit): a 429 is the server asking
         // the app to wait, not a dead link — say so, in the card's own words.
         // It must sit above the generic BAD_HTTP_STATUS branch below it.
