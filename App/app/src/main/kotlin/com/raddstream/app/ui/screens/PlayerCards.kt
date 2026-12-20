@@ -263,7 +263,7 @@ Button(
                 modifier = Modifier.fillMaxWidth().heightIn(min = MinControlTarget),
             ) {
                 Text(
-                    stringResource(R.string.player_retry_same_copy),
+                    stringResource(R.string.player_retry),
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 2,
                     textAlign = TextAlign.Center,

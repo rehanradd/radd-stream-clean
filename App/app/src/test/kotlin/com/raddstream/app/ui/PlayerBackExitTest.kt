@@ -149,7 +149,7 @@ class PlayerBackExitTest {
     fun `give-up card actions reachable landscape scroll cap`() {
         // b3753 exact-copy redesign: compact grid, every action visible,
         // no scroll stack clipping Change quality in landscape.
-        assertTrue(giveUpCardBody.contains("player_retry_same_copy"))
+        assertTrue(giveUpCardBody.contains("player_retry"))
         assertTrue(giveUpCardBody.contains("player_manual_quality"))
         assertFalse(giveUpCardBody.contains("player_back_to_details"))
         assertFalse(giveUpCardBody.contains("player_keep_waiting"))

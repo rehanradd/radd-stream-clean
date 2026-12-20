@@ -381,7 +381,7 @@ fun lockedCopyDecision(
     }
     if (hopIndex < 0) return FailoverDecision.Handoff(
         HandoffWhy.STALLED,
-        "This copy stopped playing. Retry it, change quality, or try the next print.",
+        "Playback paused. Please try again, or choose another quality.",
         when (decision) {
             is FailoverDecision.Advance -> decision.record
             is FailoverDecision.AdvanceBackup -> decision.record
@@ -401,7 +401,7 @@ fun lockedCopyDecision(
     } else {
         FailoverDecision.Handoff(
             HandoffWhy.STALLED,
-            "This copy stopped playing. Retry it, change quality, or try the next print.",
+            "Playback paused. Please try again, or choose another quality.",
             record.copy(action = "locked copy — no automatic hop"),
         )
     }
@@ -436,7 +436,7 @@ internal fun humanizeErrorSummary(raw: String): String {
         // A wire payload, not a sentence: translate it, never print it.
         jsonErrorMessage(trimmed)?.let { return it }
         jsonErrorCode(trimmed)?.let { return errorCodeSentence(it) }
-        return "Playback failed. Retry, or try another version."
+        return "Playback failed. Please try again, or choose another quality."
     }
     // 3718: our own watchdog sentences are engineer words — the card
     // printed "rung stalled after 6 s with no first frame" verbatim.
@@ -445,29 +445,29 @@ internal fun humanizeErrorSummary(raw: String): String {
         trimmed.contains("stalled after") || trimmed.contains("start timed out") ->
             return "This version didn't start. Try another quality."
         trimmed.contains("max_ranks") ->
-            return "No version would play. Try another quality."
+            return "Couldn't play this. Try another quality."
         trimmed.contains("link expired before load") ->
-            return "This link expired. Retry to get a fresh one."
+            return "This is no longer available. Please try again."
     }
     if (!raw.contains("ERROR_CODE_")) return raw
     return when {
         raw.contains("ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT") ->
             "The connection timed out. Check your connection and try again."
         raw.contains("ERROR_CODE_IO_NETWORK_CONNECTION_FAILED") ->
-            "Could not reach the server. Check your connection and try again."
+            "Could not connect. Check your connection and try again."
         raw.contains("ERROR_CODE_IO_INVALID_HTTP_CONTENT_TYPE") ->
-            "The server sent something that is not a video."
+            "This couldn't be played. Please try again."
         // Batch C (2026-11-14, 429-storm audit): a 429 is the server asking
         // the app to wait, not a dead link — say so, in the card's own words.
         // It must sit above the generic BAD_HTTP_STATUS branch below it.
         raw.contains("Response code: 429") ->
-            "The server asked us to slow down. Wait a moment, then retry."
+            "Please wait a moment, then try again."
         raw.contains("ERROR_CODE_IO_BAD_HTTP_STATUS") ->
-            "The server refused this link."
+            "This couldn't be played. Please try again."
         raw.contains("ERROR_CODE_IO_FILE_NOT_FOUND") ->
-            "This copy is no longer on the server."
+            "This is no longer available."
         raw.contains("ERROR_CODE_IO_NO_PERMISSION") ->
-            "The server refused access to this copy."
+            "This couldn't be played. Please try again."
         // MX idea #1 (2026-11-18): a decode failure is the exact error the
         // software decoder exists to fix — it must read as a device problem,
         // not the generic "playback failed". (The ERROR_CODE_DECODER branch
@@ -479,7 +479,7 @@ internal fun humanizeErrorSummary(raw: String): String {
             "This device could not play this video."
         raw.contains("ERROR_CODE_IO_") ->
             "The video could not be loaded. Check your connection and try again."
-        else -> "Playback failed. Retry, or try another version."
+        else -> "Playback failed. Please try again, or choose another quality."
     }
 }
 
@@ -503,11 +503,11 @@ private fun jsonErrorCode(payload: String): String? =
 
 /** PL-17: the sentence for one API `error` code. Unknown codes fall through to the generic. */
 private fun errorCodeSentence(code: String): String = when (code) {
-    "no_playable_source" -> "That copy didn't play. Try another quality."
-    "rate_limited", "rate_limit" -> "The server asked us to slow down. Wait a moment, then retry."
-    "not_found" -> "This copy is no longer on the server."
-    "expired", "expired_link" -> "That link has expired — fetch a fresh one."
-    else -> "Playback failed. Retry, or try another version."
+    "no_playable_source" -> "This couldn't be played. Try another quality."
+    "rate_limited", "rate_limit" -> "Please wait a moment, then try again."
+    "not_found" -> "This is no longer available."
+    "expired", "expired_link" -> "This is no longer available. Please try again."
+    else -> "Playback failed. Please try again, or choose another quality."
 }
 
 private val JSON_MESSAGE_FIELD = Regex("\"message\"\\s*:\\s*\"((?:[^\"\\\\]|\\\\.)*)\"")
@@ -809,7 +809,7 @@ class FailoverStateMachine(
         // isDeadHandle (see PlaybackService). Give the hop the
         // dead-link words instead.
         val displaySummary = if (isDeadHandle && errorSummary.contains("Response code: 429")) {
-            "This copy is no longer on the server."
+            "This is no longer available."
         } else {
             humanizeErrorSummary(errorSummary)
         }

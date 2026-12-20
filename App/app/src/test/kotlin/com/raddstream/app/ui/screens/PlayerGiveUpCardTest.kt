@@ -52,7 +52,7 @@ class PlayerGiveUpCardTest {
     fun retryAndChangeQualityAreFullWidthNotTruncated() {
         // 3777: half-width Ellipsis rows clipped "Change quality".
         card()
-        val retry = compose.onNodeWithText("Retry same copy").assertIsDisplayed()
+        val retry = compose.onNodeWithText("Retry").assertIsDisplayed()
             .fetchSemanticsNode().boundsInRoot
         val change = compose.onNodeWithText("Change quality").assertIsDisplayed()
             .fetchSemanticsNode().boundsInRoot
@@ -69,7 +69,7 @@ class PlayerGiveUpCardTest {
         // all on the card at once, nothing below a scroll fold.
         card()
         listOf(
-            "Retry same copy", "Change quality",
+            "Retry", "Change quality",
         ).forEach { compose.onNodeWithText(it).assertIsDisplayed() }
     }
 

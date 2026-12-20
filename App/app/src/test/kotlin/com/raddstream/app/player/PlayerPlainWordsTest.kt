@@ -67,7 +67,7 @@ class PlayerPlainWordsTest {
     @Test
     fun `an expired version says so in plain words`() {
         assertEquals(
-            "This version is no longer available",
+            "This is no longer available.",
             context.getString(R.string.player_giveup_expired),
         )
         // Popup cleanup (26 Nov 2026): the give-up card is title + one-line

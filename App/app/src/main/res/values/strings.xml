@@ -109,21 +109,20 @@
     <string name="player_off">off</string>
     <string name="player_play_again">Play again from 0:00</string>
     <string name="player_retry">Retry</string>
-    <string name="player_retry_same_copy">Retry same copy</string>
     <string name="player_manual_quality">Change quality</string>
     <!-- Round 2 (P12): the stuck-rebuffer card — a stall past 5 s stops
          being "Buffering…" and says so, with two ways out. -->
     <string name="player_giveup_download_only">Download only</string>
     <string name="player_giveup_no_candidate">Can\'t play this. Try another quality.</string>
-    <string name="player_giveup_timeout">Taking too long to start</string>
+    <string name="player_giveup_timeout">This is taking too long.</string>
     <!-- Session 126: offline card (PL-3), expired-link card (NAV-4), up-next preview (PL-12),
          share a moment (SC.24), data saver (26), auto-PiP (PL-10), progress story (26). -->
     <string name="player_offline_title">You’re offline</string>
     <string name="player_offline_body">Check your connection and try again.</string>
-    <string name="player_giveup_expired">This version is no longer available</string>
+    <string name="player_giveup_expired">This is no longer available.</string>
     <string name="player_giveup_gate_refused">This quality needs VIP</string>
     <string name="player_giveup_rate_limited">The server asked us to slow down</string>
-    <string name="player_giveup_stalled">Playback stalled</string>
+    <string name="player_giveup_stalled">Playback paused.</string>
     <string name="player_up_next">Up next</string>
     <string name="player_share_moment">Share a moment</string>
     <string name="player_data_saver">Data Saver</string>
@@ -217,7 +216,7 @@
     <string name="player_sheet_section_tracks">Tracks</string>
     <string name="player_sheet_section_appearance">Appearance</string>
     <string name="player_subtitle_none">No subtitles in this file.</string>
-    <string name="player_subtitle_none_copy">No subtitle track in this copy.</string>
+    <string name="player_subtitle_none_copy">No subtitles available.</string>
     <string name="player_subtitle_online">Search online subtitles — not ready yet</string>
     <string name="player_subtitle_online_soon">Online subtitle search is not ready yet. Add a file from your device.</string>
     <string name="player_subtitle_size">Size %1$d%%</string>
@@ -296,7 +295,7 @@
          The screen that shows a hoster's own page for a link the server calls a page and not a
          file. Copy the viewer reads while watching somebody else's player. -->
     <string name="embed_loading">Opening the page…</string>
-    <string name="embed_hosted_notice">Hosted by the provider.</string>
+    <string name="embed_hosted_notice">Opens in your browser.</string>
     <string name="embed_blocked_scheme">Can\'t open here. Try another version.</string>
     <string name="embed_retry">Try again</string>
     <string name="embed_cancel">Cancel</string>

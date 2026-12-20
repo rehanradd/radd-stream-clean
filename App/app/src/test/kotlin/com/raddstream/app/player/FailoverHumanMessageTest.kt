@@ -21,22 +21,22 @@ class FailoverHumanMessageTest {
             humanizeErrorSummary("ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT Read timed out"),
         )
         assertEquals(
-            "Could not reach the server. Check your connection and try again.",
+            "Could not connect. Check your connection and try again.",
             humanizeErrorSummary("ERROR_CODE_IO_NETWORK_CONNECTION_FAILED Connection refused"),
         )
         assertEquals(
-            "The server sent something that is not a video.",
+            "This couldn't be played. Please try again.",
             humanizeErrorSummary("ERROR_CODE_IO_INVALID_HTTP_CONTENT_TYPE text/html"),
         )
         assertEquals(
             // Batch C (2026-11-14, 429-storm audit): a 429 is the server
             // asking the app to wait, not a dead link — and it must win
             // over the generic BAD_HTTP_STATUS branch below it.
-            "The server asked us to slow down. Wait a moment, then retry.",
+            "Please wait a moment, then try again.",
             humanizeErrorSummary("ERROR_CODE_IO_BAD_HTTP_STATUS Response code: 429"),
         )
         assertEquals(
-            "This copy is no longer on the server.",
+            "This is no longer available.",
             humanizeErrorSummary("ERROR_CODE_IO_FILE_NOT_FOUND 404"),
         )
         assertEquals(
@@ -50,11 +50,11 @@ class FailoverHumanMessageTest {
         // 3718: our own watchdog/max-ranks sentences are engineer words,
         // translated like the codes (see B3718PlayerTest).
         assertEquals(
-            "This link expired. Retry to get a fresh one.",
+            "This is no longer available. Please try again.",
             humanizeErrorSummary("link expired before load"),
         )
         assertEquals(
-            "No version would play. Try another quality.",
+            "Couldn't play this. Try another quality.",
             humanizeErrorSummary("Reached max_ranks=3 without stable playback"),
         )
         assertEquals(
@@ -67,7 +67,7 @@ class FailoverHumanMessageTest {
     @Test
     fun `an unknown code still never shows the code`() {
         val human = humanizeErrorSummary("ERROR_CODE_SOMETHING_NEW unexpected")
-        assertEquals("Playback failed. Retry, or try another version.", human)
+        assertEquals("Playback failed. Please try again, or choose another quality.", human)
         assertFalse(human.contains("ERROR_CODE_"))
     }
 
@@ -77,9 +77,9 @@ class FailoverHumanMessageTest {
         // the give-up card as raw JSON. The embedded human message is
         // what the viewer sees; the braces and the code never are.
         val body = "{\"success\": false, \"error\": \"no_playable_source\", " +
-            "\"message\": \"That copy didn't play. Try another quality.\"}"
+            "\"message\": \"This couldn't be played. Try another quality.\"}"
         assertEquals(
-            "That copy didn't play. Try another quality.",
+            "This couldn't be played. Try another quality.",
             humanizeErrorSummary(body),
         )
         assertFalse(humanizeErrorSummary(body).contains("{"))
@@ -88,23 +88,23 @@ class FailoverHumanMessageTest {
     @Test
     fun `a JSON body without a message maps its error code`() {
         assertEquals(
-            "That copy didn't play. Try another quality.",
+            "This couldn't be played. Try another quality.",
             humanizeErrorSummary("{\"success\": false, \"error\": \"no_playable_source\"}"),
         )
         assertEquals(
-            "The server asked us to slow down. Wait a moment, then retry.",
+            "Please wait a moment, then try again.",
             humanizeErrorSummary("{\"success\": false, \"error\": \"rate_limited\"}"),
         )
         // A code nobody knows still never prints the wire payload.
         val unknown = humanizeErrorSummary("{\"success\": false, \"error\": \"something_new\"}")
-        assertEquals("Playback failed. Retry, or try another version.", unknown)
+        assertEquals("Playback failed. Please try again, or choose another quality.", unknown)
         assertFalse(unknown.contains("{"))
     }
 
     @Test
     fun `a bare error code token is translated too`() {
         assertEquals(
-            "That copy didn't play. Try another quality.",
+            "This couldn't be played. Try another quality.",
             humanizeErrorSummary("no_playable_source"),
         )
     }
