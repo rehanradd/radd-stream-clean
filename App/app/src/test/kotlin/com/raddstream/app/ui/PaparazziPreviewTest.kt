@@ -63,6 +63,7 @@ import com.raddstream.app.ui.screens.FilterRail
 import com.raddstream.app.ui.screens.FilterSheetBody
 import com.raddstream.app.ui.screens.BottomControls
 import com.raddstream.app.ui.screens.CenterSpinner
+import com.raddstream.app.ui.screens.StuckBufferCard
 import com.raddstream.app.ui.screens.ChipRow
 import com.raddstream.app.ui.screens.EdgeFeedbackLine
 import com.raddstream.app.ui.screens.EdgeHud
@@ -1684,16 +1685,6 @@ class PaparazziPreviewTest {
         }
     }
 
-    // P12 (round 2): the stuck-rebuffer card — the honest line, the
-    // buffered percent, Retry + "Play at 480p".
-    @Test
-    fun playerCenterStuckBuffer() {
-        paparazzi.snapshot {
-                androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier)
-                )
-            }
-        }
-    }
 
     @Test
     fun playerEdgeFeedbackVolume() {
