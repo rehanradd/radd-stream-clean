@@ -204,7 +204,7 @@ class PlayerBackExitTest {
         // candidate failed the viewer could only retry the same dead ladder.
         val start = source.indexOf("state.giveUp?.takeIf")
         assertTrue("PlayerScreen.kt no longer shows the handoff GiveUpCard", start >= 0)
-        val end = source.indexOf("} ?: if (state.deadlineGiveUp && !state.isPlaying)", start)
+        val end = source.indexOf("} ?: if (state.deadlineGiveUp && !state.isPlaying && !state.isBuffering)", start)
         assertTrue("PlayerScreen.kt no longer has the deadline branch after the handoff card", end > start)
         val handoff = source.substring(start, end)
         assertTrue(
