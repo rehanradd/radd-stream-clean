@@ -1335,7 +1335,7 @@ class CatalogRepository @Inject constructor(
         } catch (_: IOException) {
             return null
         }
-        if (response.copyUnavailable || response.qualityUnavailable) return null
+        if (response.copyUnavailable == true || response.qualityUnavailable == true) return null
         if (!response.playable) return null
         // Hybrid recipe engine (10 Dec 2026): a recipe-only answer has no
         // stream candidates — the file URL is minted at play time — so an
@@ -1382,7 +1382,7 @@ class CatalogRepository @Inject constructor(
         legacyReleaseId: Boolean,
         quality: String? = null,
         copyId: Long? = null,
-        episodeId: Long? = null,
+        episodeId: Int? = null,
     ): DownloadPrepareResponse? {
         // Session 123: the call carries the viewer's sync key when signed in,
         // so the server's quality-gate mint refusal can exempt a VIP caller.
