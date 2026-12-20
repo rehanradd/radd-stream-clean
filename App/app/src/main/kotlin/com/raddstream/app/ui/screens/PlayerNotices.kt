@@ -146,15 +146,7 @@ internal fun GiveUpCard(
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
-                if (!hostName.isNullOrBlank()) {
-                    Text(
-                        stringResource(R.string.player_host, hostName),
-                        color = Color.White.copy(alpha = 0.7f),
-                        fontSize = brandSp(12),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
+
                 Button(
                     onClick = onRetry,
                     colors = ButtonDefaults.buttonColors(containerColor = RaddCurrent500, contentColor = Color.Black),

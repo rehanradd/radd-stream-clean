@@ -313,26 +313,7 @@ internal fun TopBar(
         }
         // Owner exact 15 Dec: back + title S:E + divider + small
         // blue dot + Buffering... immediately next to title, left
-        // side; reserved fixed width so nothing shifts; right side
-        // only audio/CC/PiP/quality/overflow (sleep lives in More).
-        // 3791: reserve buffering width ONLY while buffering — the
-        // always-132dp reserve squeezed the quality pill to a clipped
-        // "720P" (AUTO hidden) and its tap landed on neighbours.
-        val bufferingNow = com.raddstream.app.player.bufferingLabelVisible(state.isPlaying, state.isBuffering, state.isBufferingPaused, state.startPhase)
-        Box(Modifier.width(if (!bufferingNow) 0.dp else if (chromeMode == com.raddstream.app.player.PlayerAuditPolicy.TopBarChromeMode.MINIMAL) 44.dp else 132.dp), contentAlignment = Alignment.CenterStart) {
-            if (bufferingNow) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Spacer(Modifier.width(12.dp))
-                    Box(Modifier.width(1.dp).height(22.dp).background(Color.White.copy(alpha = 0.35f)))
-                    Spacer(Modifier.width(12.dp))
-                    Box(Modifier.size(9.dp).background(MxBlue, CircleShape))
-                    if (chromeMode != com.raddstream.app.player.PlayerAuditPolicy.TopBarChromeMode.MINIMAL) {
-                        Spacer(Modifier.width(8.dp))
-                        Text(stringResource(R.string.player_buffering), color = Color.White.copy(alpha = 0.75f), fontSize = brandSp(14), maxLines = 1, softWrap = false)
-                    }
-                }
-            }
-        }
+        // side; reserved fixed width so nothing sh
         Spacer(Modifier.weight(1f))
         // P1 (player fixes): the speed pill is GONE from this bar — the
         // More sheet's Speed row is the single owner and the single control

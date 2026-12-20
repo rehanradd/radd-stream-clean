@@ -245,17 +245,7 @@ private fun PostPlayPreviewRow(
  * second number.
  */
 @Composable
-internal fun AutoplayCountdownCard(
-    chrome: PlayerChromeTheme,
-    secondsLeft: Int,
-    onCancel: () -> Unit,
-    nextEpisodeTitle: String? = null,
-    nextEpisodeSeason: Int? = null,
-    nextEpisodeEpisode: Int? = null,
-    onPlayNow: (() -> Unit)? = null,
-    // REA #1: the "More to watch" tiles — see EndedButtons.
-    previews: List<PostPlayPreview> = emptyList(),
-    onPreviewClick: (PostPlayPreview) -> Unit = {},
+,
 ) {
     val seasonEpisode = if (nextEpisodeSeason != null && nextEpisodeEpisode != null) {
         stringResource(R.string.player_season_episode, nextEpisodeSeason, nextEpisodeEpisode)
@@ -323,16 +313,7 @@ internal fun ConnectionErrorCard(message: String, onRetry: () -> Unit, onChangeQ
                 textAlign = TextAlign.Start,
                 modifier = Modifier.fillMaxWidth(),
             )
-            if (!hostName.isNullOrBlank()) {
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    stringResource(R.string.player_host, hostName),
-                    color = Color.White.copy(alpha = 0.7f),
-                    fontSize = brandSp(12),
-                    textAlign = TextAlign.Start,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
+
             Spacer(Modifier.height(12.dp))
 Button(
                 onClick = onRetry,
@@ -372,86 +353,7 @@ Button(
 // list itself, where the viewer picks another channel instead of
 // retrying the same stalled one. Only composed for live.
 @Composable
-internal fun StuckBufferCard(
-    bufferedPct: Int?,
-    onRetry: () -> Unit,
-    onPlay480p: (() -> Unit)?,
-    onBrowseChannels: (() -> Unit)? = null,
-) {
-    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        Surface(
-            color = RaddPlayerStage,
-            shape = MaterialTheme.shapes.medium,
-            modifier = Modifier.fillMaxWidth(0.86f),
-        ) {
-            Column(
-                Modifier.padding(horizontal = 20.dp, vertical = 18.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                Text(
-                    stringResource(R.string.player_still_loading),
-                    color = Color.White,
-                    fontSize = brandSp(14),
-                    textAlign = TextAlign.Center,
-                )
-                bufferedPct?.let { pct ->
-                    Spacer(Modifier.height(6.dp))
-                    Text(
-                        stringResource(R.string.player_buffering_percent, pct),
-                        color = Color.White.copy(alpha = 0.7f),
-                        fontSize = brandSp(12),
-                        textAlign = TextAlign.Center,
-                    )
-                }
-                Spacer(Modifier.height(14.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(
-                        onClick = onRetry,
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = RaddCurrent500,
-                            contentColor = Color.Black,
-                        ),
-                        shape = RoundedCornerShape(28.dp),
-                        modifier = Modifier.heightIn(min = MinControlTarget),
-                    ) {
-                        Text(
-                            stringResource(R.string.player_retry),
-                            fontWeight = FontWeight.SemiBold,
-                        )
-                    }
-                    if (onPlay480p != null) {
-                        OutlinedButton(
-                            onClick = onPlay480p,
-                            colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White),
-                            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.4f)),
-                            shape = RoundedCornerShape(28.dp),
-                            modifier = Modifier.heightIn(min = MinControlTarget),
-                        ) {
-                            Text(
-                                stringResource(R.string.player_play_480p),
-                                fontWeight = FontWeight.SemiBold,
-                            )
-                        }
-                    }
-                    if (onBrowseChannels != null) {
-                        OutlinedButton(
-                            onClick = onBrowseChannels,
-                            colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White),
-                            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.4f)),
-                            shape = RoundedCornerShape(28.dp),
-                            modifier = Modifier.heightIn(min = MinControlTarget),
-                        ) {
-                            Text(
-                                stringResource(R.string.player_browse_channels),
-                                fontWeight = FontWeight.SemiBold,
-                            )
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
+
 
 // PL-3: an offline start or an offline failure shows this immediately, with
 // Retry — not just the 30-second deadline card. Waiting half a minute to be
