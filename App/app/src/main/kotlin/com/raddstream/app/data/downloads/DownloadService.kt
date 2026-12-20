@@ -9,6 +9,8 @@ import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
+import android.media.MediaExtractor
+import android.media.MediaFormat
 import android.media.MediaScannerConnection
 import android.net.Uri
 import android.os.Build
@@ -538,9 +540,27 @@ class DownloadService : Service() {
         // Recipe progressive: phone-mint fresh every drive/resume.
         val recipePlan = RecipePlanCodec.decode(entry.recipePlanJson)
         if (recipePlan != null) {
-            when (val attempt = RecipeRunner().mintForDownload(recipePlan, "progressive")) {
+            when (val attempt = RecipeRunner().mintForDownload(
+                recipePlan, "progressive",
+                pinnedRecipeId = entry.recipeId, pinnedCopyId = entry.copyId,
+            )) {
                 is RecipeRunner.MintAttempt.Minted -> {
-                    repo.updateRecipeMint(id, attempt.minted.fileUrl, attempt.minted.headers, attempt.minted.recipe.host)
+                    val winner = attempt.minted.recipe
+                    if (resumeMustRestartForCopy(
+                            entry.copyId, winner.copyId, entry.bytesDownloaded,
+                            entry.exactTotalBytes, winner.sizeBytes,
+                        )
+                    ) {
+                        // Different copy + bytes: restart 0, never append.
+                        repo.entity(id)?.let { repo.deleteOutput(it) }
+                        clearSegmentState(id)
+                        repo.resetResume(id, clearCopyIdentity = true)
+                    }
+                    repo.updateRecipeMint(
+                        id, attempt.minted.fileUrl, attempt.minted.headers, winner.host,
+                        copyId = winner.copyId, recipeId = winner.recipeId,
+                        exactTotalBytes = winner.sizeBytes,
+                    )
                     com.raddstream.app.http.UrlHeaderRegistry.shared.register(attempt.minted.fileUrl, attempt.minted.headers)
                 }
                 is RecipeRunner.MintAttempt.AllFailed -> {
@@ -598,7 +618,9 @@ class DownloadService : Service() {
         // downloads, not for abandoning bytes already on disk.
         val storedJournal = repo.loadSegmentJournal(id)
         val journal = storedJournal
-            ?.takeIf { it.totalBytes == entry.bytesTotal && it.segments.isNotEmpty() }
+            ?.takeIf {
+                it.matchesCopy(entry.copyId, entry.bytesTotal) && it.segments.isNotEmpty()
+            }
         // The segmented attempt, when one runs, reports whether the upstream
         // supports Range. A fallback on a resume is the 2817 defect: the copy
         // ignores Range, so the single connection would restart from zero.
@@ -814,11 +836,35 @@ class DownloadService : Service() {
             var playlistHeaders = entry.httpHeaders
             val recipePlan = RecipePlanCodec.decode(entry.recipePlanJson)
             if (recipePlan != null) {
-                when (val attempt = RecipeRunner().mintForDownload(recipePlan, "hls")) {
+                when (val attempt = RecipeRunner().mintForDownload(
+                    recipePlan, "hls",
+                    pinnedRecipeId = entry.recipeId, pinnedCopyId = entry.copyId,
+                )) {
                     is RecipeRunner.MintAttempt.Minted -> {
+                        val winner = attempt.minted.recipe
+                        if (resumeMustRestartForCopy(
+                                entry.copyId, winner.copyId, written,
+                                entry.exactTotalBytes, winner.sizeBytes,
+                            )
+                        ) {
+                            closeQuietly(output); output = null
+                            sidecarOutputs.forEach { closeQuietly(it.stream) }
+                            repo.entity(id)?.let { repo.deleteOutput(it) }
+                            repo.resetResume(id, clearCopyIdentity = true)
+                            val fresh = repo.entity(id) ?: return@withContext
+                            downloadHlsFile(
+                                id, fresh, allowRestart = false,
+                                allowCrossProtocol = allowCrossProtocol,
+                            )
+                            return@withContext
+                        }
                         playlistUrl = attempt.minted.fileUrl
                         playlistHeaders = attempt.minted.headers
-                        repo.updateRecipeMint(id, playlistUrl, playlistHeaders, attempt.minted.recipe.host)
+                        repo.updateRecipeMint(
+                            id, playlistUrl, playlistHeaders, winner.host,
+                            copyId = winner.copyId, recipeId = winner.recipeId,
+                            exactTotalBytes = winner.sizeBytes,
+                        )
                     }
                     is RecipeRunner.MintAttempt.AllFailed -> {
                         // 3941 flaw 2: HLS mint dead at zero bytes but
@@ -951,41 +997,48 @@ class DownloadService : Service() {
                     }
                     val proven = provenContainer(readHeadBytes(target.uri))
                     if (proven == null) {
-                        repo.markFailed(
+                        markPartialKeepBytes(
                             id, written, written,
-                            "Saved file is not a playable video.",
-                            errorKind = DeviceDownloadErrorKind.INCOMPLETE_FILE,
+                            "Saved file could not be proven playable. Bytes kept; resume to retry.",
+                            DeviceDownloadErrorKind.INCOMPLETE_FILE,
                         )
-                        repo.entity(id)?.let { repo.deleteOutput(it) }
-                        repo.resetResume(id)
-                        repo.entity(id)?.let { notifyFailed(it, written, written) }
                         return@withContext
                     }
                     if (savedLengthMismatch(outputLength(target), written)) {
-                        repo.markFailed(
+                        markPartialKeepBytes(
                             id, written, written,
-                            "Saved file is ${outputLength(target)} of $written bytes.",
-                            errorKind = DeviceDownloadErrorKind.SAVE_FAILED,
+                            "Saved file is ${outputLength(target)} of $written bytes. Bytes kept; resume to retry.",
+                            DeviceDownloadErrorKind.SAVE_FAILED,
                         )
-                        repo.entity(id)?.let { repo.deleteOutput(it) }
-                        repo.resetResume(id)
-                        repo.entity(id)?.let { notifyFailed(it, written, written) }
                         return@withContext
                     }
-                    // 3902: rename to the proven container extension
-                    // (segment type + head sniff agree; sniff wins).
-                    val (finalUri, finalMime) = renameToProvenContainer(id, entry, target)
+                    if (!extractorProvesPlayable(target.uri)) {
+                        markPartialKeepBytes(
+                            id, written, written,
+                            "Saved file could not be proven playable. Bytes kept; resume to retry.",
+                            DeviceDownloadErrorKind.INCOMPLETE_FILE,
+                        )
+                        return@withContext
+                    }
+                    val renamed = renameToProvenContainer(id, entry, target)
+                    if (renamed == null) {
+                        markPartialKeepBytes(
+                            id, written, written,
+                            repo.entity(id)?.renameWarning
+                                ?: "Download could not be saved under its real format. Bytes kept; resume to retry.",
+                            DeviceDownloadErrorKind.SAVE_FAILED,
+                        )
+                        return@withContext
+                    }
+                    val (finalUri, finalMime) = renamed
                     if (!finalizeOutput(finalUri, finalMime) ||
                         sidecarOutputs.any { !finalizeOutput(it.target.uri, it.mimeType) }
                     ) {
-                        repo.markFailed(
+                        markPartialKeepBytes(
                             id, written, written,
-                            "The download could not be saved.",
-                            errorKind = DeviceDownloadErrorKind.SAVE_FAILED,
+                            "The download could not be saved. Bytes kept; resume to retry.",
+                            DeviceDownloadErrorKind.SAVE_FAILED,
                         )
-                        repo.entity(id)?.let { repo.deleteOutput(it) }
-                        repo.resetResume(id)
-                        repo.entity(id)?.let { notifyFailed(it, written, written) }
                         return@withContext
                     }
                     repo.updateSidecars(
@@ -1293,31 +1346,80 @@ class DownloadService : Service() {
     }
 
     /**
-     * 3902: rename a finished file to its PROVEN container extension
-     * (head sniff) and keep the ledger honest. Returns (uri, mime) —
-     * the original pair when the name already tells the truth or the
-     * rename does not land (playable, only misnamed).
+     * Phase C: rename to PROVEN container. Null = rename did not
+     * land; caller marks PARTIAL and surfaces warning, bytes kept.
+     * Never READY under a lying name/MIME silently.
      */
     private fun renameToProvenContainer(
         id: String,
         entry: DeviceDownloadEntity,
         target: OutputTarget,
-    ): Pair<Uri, String> {
-        val proven = provenContainer(readHeadBytes(target.uri))
-            ?: return target.uri to entry.mimeType
+    ): Pair<Uri, String>? {
+        val proven = provenContainer(readHeadBytes(target.uri)) ?: run {
+            repo.recordRenameWarning(
+                id, "Saved file format could not be proven; name may be wrong.",
+            )
+            return null
+        }
         val (extension, mime) = proven
         val currentExtension = entry.fileName.substringAfterLast('.', "").lowercase()
         if (currentExtension == extension && entry.mimeType == mime) {
+            repo.recordRenameWarning(id, null)
             return target.uri to mime
         }
         val newName = fileNameWithExtension(entry.fileName, extension)
         val renamed = renameHlsFileOutput(target, newName, mime)
         return if (renamed != null) {
             repo.updateHlsFileContainer(id, renamed.second, mime)
+            repo.recordRenameWarning(id, null)
             renamed.first to mime
         } else {
-            target.uri to entry.mimeType
+            repo.recordRenameWarning(
+                id,
+                "Download could not be renamed to its real format ($extension). " +
+                    "Resume to retry saving.",
+            )
+            null
         }
+    }
+
+    /** Phase C completion proof: extractor duration + video track. */
+    private fun extractorProvesPlayable(uri: Uri): Boolean {
+        val extension = provenContainer(readHeadBytes(uri))?.first
+        // AVI/FLV: Android extractor generally cannot parse; sniff-only.
+        if (extension == "avi" || extension == "flv") return true
+        val extractor = MediaExtractor()
+        return try {
+            extractor.setDataSource(this, uri, emptyMap())
+            val mimes = ArrayList<String?>()
+            val durations = ArrayList<Long?>()
+            for (i in 0 until extractor.trackCount) {
+                val format = extractor.getTrackFormat(i)
+                mimes += runCatching { format.getString(MediaFormat.KEY_MIME) }.getOrNull()
+                durations += runCatching {
+                    if (format.containsKey(MediaFormat.KEY_DURATION)) {
+                        format.getLong(MediaFormat.KEY_DURATION)
+                    } else null
+                }.getOrNull()
+            }
+            // TS may carry no duration; video track + head/length gates stand.
+            if (extension == "ts") {
+                mimes.any { it?.startsWith("video/") == true }
+            } else {
+                extractorVerdict(mimes, durations)
+            }
+        } catch (_: Throwable) {
+            false
+        } finally {
+            runCatching { extractor.release() }
+        }
+    }
+
+    private fun markPartialKeepBytes(
+        id: String, downloaded: Long, total: Long, reason: String, kind: String,
+    ) {
+        repo.markPartial(id, downloaded, total, reason, errorKind = kind)
+        repo.entity(id)?.let { notifyPartial(it, downloaded, total) }
     }
 
     /**
@@ -1337,7 +1439,7 @@ class DownloadService : Service() {
      * and the temp file so the next resume seeds again.
      */
     private suspend fun seedSingleFromJournal(id: String, entry: DeviceDownloadEntity) {
-        val journal = repo.loadSegmentJournal(id)?.takeIf { it.totalBytes == entry.bytesTotal }
+        val journal = repo.loadSegmentJournal(id)?.takeIf { it.matchesCopy(entry.copyId, entry.bytesTotal) }
         val tempFile = segmentTempFile(id)
         val prefix = journal?.contiguousPrefixBytes() ?: 0L
         if (prefix <= 0L || !tempFile.exists() || tempFile.length() < prefix) {
@@ -1396,11 +1498,21 @@ class DownloadService : Service() {
      * stays on a failed copy so a retry still reuses the bytes.
      */
     private suspend fun adoptWatchedBytes(id: String, entry: DeviceDownloadEntity) {
-        val decision = runCatching { adoption.decide(entry.handle, entry.printLabel) }.getOrNull()
-            ?: return
+        val decision = runCatching {
+            adoption.decide(
+                entry.handle, entry.printLabel,
+                downloadCopyId = entry.copyId,
+                downloadExactTotal = entry.exactTotalBytes
+                    ?: entry.bytesTotal.takeIf { entry.totalFrozen && it > 0L },
+            )
+        }.getOrNull() ?: return
         val reuse = decision as? ReuseDecision.Reuse ?: return
         runCatching { cacheCoordinator.pinForDownload(KeepIdentity.sourceKeyFor(entry.handle)) }
-        seedCachePrefix(id, entry, reuse)
+        if (reuse.journal != null) {
+            seedCacheRanges(id, entry, reuse)
+        } else {
+            seedCachePrefix(id, entry, reuse)
+        }
     }
 
     /**
@@ -1448,6 +1560,48 @@ class DownloadService : Service() {
         }
     }
 
+    /** Watched missing-parts: copy cached ranges into segment temp,
+     * save journal; segmented engine fetches only missing chunks. */
+    private suspend fun seedCacheRanges(
+        id: String, entry: DeviceDownloadEntity, reuse: ReuseDecision.Reuse,
+    ) {
+        val journal = reuse.journal ?: return
+        if (!reuse.cacheFile.exists()) return
+        try {
+            val tempFile = segmentTempFile(id)
+            tempFile.parentFile?.mkdirs()
+            java.io.RandomAccessFile(tempFile, "rw").use { temp ->
+                temp.setLength(journal.totalBytes)
+                java.io.RandomAccessFile(reuse.cacheFile, "r").use { cache ->
+                    val buffer = ByteArray(CHUNK_BYTES)
+                    for (range in reuse.ranges) {
+                        var pos = range.start
+                        val end = minOf(range.endExclusive, journal.totalBytes)
+                        if (pos < 0 || end <= pos || end > cache.length()) continue
+                        cache.seek(pos); temp.seek(pos)
+                        while (pos < end) {
+                            coroutineContext.ensureActive()
+                            val read = cache.read(
+                                buffer, 0,
+                                minOf(buffer.size.toLong(), end - pos).toInt(),
+                            )
+                            if (read < 0) break
+                            temp.write(buffer, 0, read)
+                            pos += read
+                        }
+                    }
+                }
+            }
+            repo.saveSegmentJournal(id, journal)
+            repo.markReused(id, journal.bytesDownloaded())
+            repo.adoptProvenTotal(id, journal.totalBytes)
+            repo.markProgress(id, journal.bytesDownloaded(), journal.totalBytes)
+        } catch (failure: Throwable) {
+            if (failure is CancellationException) throw failure
+            clearSegmentState(id)
+        }
+    }
+
     /**
      * R3: segmented parallel download into a pre-allocated temp file, merged
      * into the MediaStore destination only when every segment is done. The
@@ -1464,8 +1618,10 @@ class DownloadService : Service() {
         val total = entry.bytesTotal
         val tempFile = segmentTempFile(id)
         tempFile.parentFile?.mkdirs()
-        var latestJournal = repo.loadSegmentJournal(id)?.takeIf { it.totalBytes == total }
-            ?: SegmentJournal.fresh(total, planChunks(total)).also {
+        var latestJournal = repo.loadSegmentJournal(id)
+            ?.takeIf { it.matchesCopy(entry.copyId, total) }
+            ?.withCopy(entry.copyId)
+            ?: SegmentJournal.fresh(total, planChunks(total), entry.copyId).also {
                 repo.saveSegmentJournal(id, it)
             }
         // 3956 merge-rename kill window: journal complete but temp
@@ -1509,7 +1665,7 @@ class DownloadService : Service() {
                 val now = SystemClock.elapsedRealtime()
                 if (now - lastPersist >= NOTIFY_INTERVAL_MS) {
                     lastPersist = now
-                    repo.saveSegmentJournal(id, snapshot)
+                    repo.saveSegmentJournal(id, snapshot.withCopy(entry.copyId))
                     repo.markProgress(id, done, total)
                     notifyProgress(id, entry, done, total)
                 }
@@ -1518,13 +1674,13 @@ class DownloadService : Service() {
             // Pause keeps everything: the temp file and the journal are the
             // resume proof. The repo's byte count is display-only; the journal
             // is what the next run trusts.
-            repo.saveSegmentJournal(id, latestJournal)
+            repo.saveSegmentJournal(id, latestJournal.withCopy(entry.copyId))
             repo.entity(id)?.let { repo.markPaused(id, downloaded) }
             throw cancelled
         }
         return when (outcome) {
             is SegmentedOutcome.Complete -> {
-                repo.saveSegmentJournal(id, outcome.journal)
+                repo.saveSegmentJournal(id, outcome.journal.withCopy(entry.copyId))
                 mergeSegmented(id, entry, tempFile, total, outcome.contentType)
                 dataUsageTracker.flush()
                 serverSettingsRepository.clearDownloadDeferral(id)
@@ -1538,7 +1694,7 @@ class DownloadService : Service() {
                 ) {
                     return outcome
                 }
-                repo.saveSegmentJournal(id, outcome.journal)
+                repo.saveSegmentJournal(id, outcome.journal.withCopy(entry.copyId))
                 val reason = "${outcome.missingSegments.size} of " +
                     "${outcome.journal.segments.size} parts did not finish."
                 repo.markPartial(id, outcome.journal.bytesDownloaded(), total, reason)
@@ -1562,7 +1718,7 @@ class DownloadService : Service() {
                 // The seed in download() reads the journal — save the
                 // engine's latest snapshot so the prefix it computes is
                 // current, not up to one persist interval stale.
-                repo.saveSegmentJournal(id, latestJournal)
+                repo.saveSegmentJournal(id, latestJournal.withCopy(entry.copyId))
                 outcome
             }
         }
@@ -1584,10 +1740,10 @@ class DownloadService : Service() {
     ) {
         val defect = completionDefect(total, total, contentType, entry.fileName)
         if (defect != null) {
-            clearSegmentState(id)
-            repo.markFailed(id, total, total, defect, errorKind = DeviceDownloadErrorKind.INCOMPLETE_FILE)
-            repo.entity(id)?.let { repo.deleteOutput(it) }
-            repo.entity(id)?.let { notifyFailed(it, total, total) }
+            markPartialKeepBytes(
+                id, total, total, "$defect Bytes kept; resume to retry.",
+                DeviceDownloadErrorKind.INCOMPLETE_FILE,
+            )
             return
         }
         val target = prepareOutput(entry)
@@ -1637,14 +1793,12 @@ class DownloadService : Service() {
             repo.markPaused(id, total)
             throw cancelled
         } catch (failure: Throwable) {
-            clearSegmentState(id)
-            repo.markFailed(
+            markPartialKeepBytes(
                 id, total, total,
-                failure.message?.takeIf { it.isNotBlank() }
-                    ?: "The download could not be saved.",
-                errorKind = DeviceDownloadErrorKind.SAVE_FAILED,
+                (failure.message?.takeIf { it.isNotBlank() }
+                    ?: "The download could not be saved.") + " Bytes kept; resume to retry.",
+                DeviceDownloadErrorKind.SAVE_FAILED,
             )
-            repo.entity(id)?.let { notifyFailed(it, total, total) }
             return
         }
         // 3 Dec 2026 (inventory 1-18): the merged file must be the whole
@@ -1654,41 +1808,44 @@ class DownloadService : Service() {
         // savedLengthMismatch).
         val savedLength = outputLength(target)
         if (savedLengthMismatch(savedLength, total)) {
-            clearSegmentState(id)
-            repo.markFailed(
+            markPartialKeepBytes(
                 id, total, total,
-                "Saved file is $savedLength of $total bytes.",
-                errorKind = DeviceDownloadErrorKind.SAVE_FAILED,
+                "Saved file is $savedLength of $total bytes. Bytes kept; resume to retry.",
+                DeviceDownloadErrorKind.SAVE_FAILED,
             )
-            repo.entity(id)?.let { repo.deleteOutput(it) }
-            repo.entity(id)?.let { notifyFailed(it, total, total) }
             return
         }
         // 3 Dec 2026 (inventory 1-18): the bytes must be a video container
         // — a stale/corrupt temp file can pass the byte-count gate and
         // still be unparseable by ExoPlayer on local Play. Never READY on
         // a mismatch; the output is deleted so a resume starts clean.
-        if (!containerHeadLooksLikeVideo(readHeadBytes(target.uri))) {
-            clearSegmentState(id)
-            repo.markFailed(
+        if (!containerHeadLooksLikeVideo(readHeadBytes(target.uri)) ||
+            !extractorProvesPlayable(target.uri)
+        ) {
+            markPartialKeepBytes(
                 id, total, total,
-                "Saved file is not a playable video.",
-                errorKind = DeviceDownloadErrorKind.INCOMPLETE_FILE,
+                "Saved file could not be proven playable. Bytes kept; resume to retry.",
+                DeviceDownloadErrorKind.INCOMPLETE_FILE,
             )
-            repo.entity(id)?.let { repo.deleteOutput(it) }
-            repo.entity(id)?.let { notifyFailed(it, total, total) }
             return
         }
-        val (finalUri, finalMime) = renameToProvenContainer(id, entry, target)
-        if (!finalizeOutput(finalUri, finalMime)) {
-            clearSegmentState(id)
-            repo.markFailed(
+        val renamed = renameToProvenContainer(id, entry, target)
+        if (renamed == null) {
+            markPartialKeepBytes(
                 id, total, total,
-                "The download could not be saved.",
-                errorKind = DeviceDownloadErrorKind.SAVE_FAILED,
+                repo.entity(id)?.renameWarning
+                    ?: "Download could not be saved under its real format. Bytes kept; resume to retry.",
+                DeviceDownloadErrorKind.SAVE_FAILED,
             )
-            repo.entity(id)?.let { repo.deleteOutput(it) }
-            repo.entity(id)?.let { notifyFailed(it, total, total) }
+            return
+        }
+        val (finalUri, finalMime) = renamed
+        if (!finalizeOutput(finalUri, finalMime)) {
+            markPartialKeepBytes(
+                id, total, total,
+                "The download could not be saved. Bytes kept; resume to retry.",
+                DeviceDownloadErrorKind.SAVE_FAILED,
+            )
             return
         }
         repo.markReady(id, total, total, finalUri.toString())
@@ -1906,22 +2063,38 @@ class DownloadService : Service() {
                 streamEndedCleanly = true,
             )
             if (gateFailure != null) {
-                repo.markFailed(id, downloaded, total, gateFailure.message, errorKind = gateFailure.kind)
-                repo.entity(id)?.let { repo.deleteOutput(it) }
-                repo.resetResume(id)
-                repo.entity(id)?.let { notifyFailed(it, downloaded, total) }
+                markPartialKeepBytes(
+                    id, downloaded, total,
+                    gateFailure.message + " Bytes kept; resume to retry.",
+                    gateFailure.kind,
+                )
                 return@withContext
             }
-            val (finalUri, finalMime) = renameToProvenContainer(id, entry, target)
-            if (!finalizeOutput(finalUri, finalMime)) {
-                repo.markFailed(
+            if (!extractorProvesPlayable(target.uri)) {
+                markPartialKeepBytes(
                     id, downloaded, total,
-                    "The download could not be saved.",
-                    errorKind = DeviceDownloadErrorKind.SAVE_FAILED,
+                    "Saved file could not be proven playable. Bytes kept; resume to retry.",
+                    DeviceDownloadErrorKind.INCOMPLETE_FILE,
                 )
-                repo.entity(id)?.let { repo.deleteOutput(it) }
-                repo.resetResume(id)
-                repo.entity(id)?.let { notifyFailed(it, downloaded, total) }
+                return@withContext
+            }
+            val renamed = renameToProvenContainer(id, entry, target)
+            if (renamed == null) {
+                markPartialKeepBytes(
+                    id, downloaded, total,
+                    repo.entity(id)?.renameWarning
+                        ?: "Download could not be saved under its real format. Bytes kept; resume to retry.",
+                    DeviceDownloadErrorKind.SAVE_FAILED,
+                )
+                return@withContext
+            }
+            val (finalUri, finalMime) = renamed
+            if (!finalizeOutput(finalUri, finalMime)) {
+                markPartialKeepBytes(
+                    id, downloaded, total,
+                    "The download could not be saved. Bytes kept; resume to retry.",
+                    DeviceDownloadErrorKind.SAVE_FAILED,
+                )
                 return@withContext
             }
             repo.markReady(id, downloaded, total, finalUri.toString())
@@ -2245,7 +2418,8 @@ class DownloadService : Service() {
         val ledger = repo.entity(entry.id) ?: entry
         val frozenTotal = ledger.bytesTotal.takeIf { it > 0 } ?: total
         val percent = if (frozenTotal > 0) {
-            ((downloaded * 100) / frozenTotal).toInt().coerceIn(0, 100)
+            ((downloaded * 100) / frozenTotal).toInt()
+                .coerceIn(0, if (state == DeviceDownloadState.READY) 100 else 99)
         } else {
             0
         }
@@ -2445,7 +2619,8 @@ class DownloadService : Service() {
         ): String {
             if (downloaded <= 0L && total <= 0L) return "Downloading — starting…"
             val percent = if (total > 0) {
-                "${((downloaded * 100) / total).toInt().coerceIn(0, 100)}% · "
+                // Downloading text only: cap at 99 until READY proof.
+                "${((downloaded * 100) / total).toInt().coerceIn(0, 99)}% · "
             } else {
                 ""
             }
@@ -2741,6 +2916,14 @@ class DownloadService : Service() {
          * so only a known mismatch fails the save. Pure, so a unit test
          * pins it.
          */
+        /** Phase C pure extractor verdict. */
+        internal fun extractorVerdict(
+            trackMimes: List<String?>,
+            durationsUs: List<Long?>,
+        ): Boolean =
+            trackMimes.any { it?.startsWith("video/") == true } &&
+                durationsUs.any { (it ?: 0L) > 0L }
+
         internal fun savedLengthMismatch(savedLength: Long, total: Long): Boolean =
             savedLength >= 0 && savedLength != total
 

@@ -1,0 +1,33 @@
+package com.raddstream.app.player
+
+import com.raddstream.app.data.QualityCategory
+
+/**
+ * Phase C: ONE quality-default resolver for Detail, Play, Download and
+ * batch. Remembered/explicit pick wins when its category exists; else
+ * the owner Auto default (480p category) fitted to the ladder by
+ * [AutoDefaultQuality.clampToLadder]. No surface invents 720p while
+ * another starts 480p for the same title/copy.
+ */
+object QualityDefaultResolver {
+    fun resolveBand(rememberedBand: String?, availableBands: List<String>): String? {
+        val bands = availableBands.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+        if (bands.isEmpty()) return null
+        val remembered = rememberedBand?.trim()
+            ?.takeIf { it.isNotEmpty() && !it.equals(LadderForScope.AUTO, ignoreCase = true) }
+        if (remembered != null) {
+            bands.firstOrNull { QualityCategory.sameCategory(it, remembered) }?.let { return it }
+        }
+        val target = AutoDefaultQuality.autoDefaultBand(isTablet = false, isSlowNetwork = false)
+        return AutoDefaultQuality.clampToLadder(target, bands)
+            ?: bands.minByOrNull { QualityCategory.heightOf(it) ?: Int.MAX_VALUE }
+    }
+
+    fun resolveOption(
+        rememberedBand: String?,
+        options: List<QualityOption>,
+    ): QualityOption? {
+        val band = resolveBand(rememberedBand, options.map { it.band }) ?: return null
+        return options.firstOrNull { QualityCategory.sameCategory(it.band, band) }
+    }
+}

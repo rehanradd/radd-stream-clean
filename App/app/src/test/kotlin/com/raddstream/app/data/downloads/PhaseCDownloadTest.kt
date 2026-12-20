@@ -1,0 +1,103 @@
+package com.raddstream.app.data.downloads
+
+import com.raddstream.app.network.models.LinkState
+import com.raddstream.app.player.QualityDefaultResolver
+import com.raddstream.app.viewmodel.verifiedDownloadOptions
+import com.raddstream.app.network.models.VerifiedDownloadQuality
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class PhaseCDownloadTest {
+    @Test fun resumeDifferentCopyRestartsSameCopyContinues() {
+        assertTrue(resumeMustRestartForCopy(1L, 2L, 100L))
+        assertFalse(resumeMustRestartForCopy(1L, 1L, 100L))
+        assertFalse(resumeMustRestartForCopy(1L, 2L, 0L))
+        assertTrue(resumeMustRestartForCopy(1L, 1L, 100L, 1000L, 2000L))
+    }
+
+    @Test fun journalKeyedByCopyAndTotalOldDecodes() {
+        val ranges = planChunks(100_000_000L)
+        val journal = SegmentJournal.fresh(100_000_000L, ranges, copyId = 42L)
+        val decoded = SegmentJournal.decode(journal.encode())!!
+        assertEquals(42L, decoded.copyId)
+        assertTrue(decoded.matchesCopy(42L, 100_000_000L))
+        assertFalse(decoded.matchesCopy(43L, 100_000_000L))
+        assertFalse(decoded.matchesCopy(42L, 99L))
+        val old = SegmentJournal.decode(
+            "100000000|" + ranges.joinToString(",") {
+                "${it.index}:${it.start}-${it.endExclusive}:0"
+            },
+        )!!
+        assertNull(old.copyId)
+    }
+
+    @Test fun percentCapped99UntilReadyAndEtaUnknownOnOverflow() {
+        fun row(state: DeviceDownloadState, done: Long, total: Long) = DeviceDownload(
+            id = "x", title = "T", printLabel = "480p", state = state,
+            bytesDownloaded = done, bytesTotal = total, localUri = null,
+            mimeType = "video/mp4", fileName = "t.mp4",
+        )
+        assertEquals(99, row(DeviceDownloadState.DOWNLOADING, 150L, 100L).percent)
+        assertEquals(99, row(DeviceDownloadState.PARTIAL, 100L, 100L).percent)
+        assertEquals(100, row(DeviceDownloadState.READY, 100L, 100L).percent)
+        assertNull(DownloadSpeed.etaSeconds(4_000_000L, 5_000_000L, 100_000L))
+        assertTrue(
+            DownloadService.downloadNotificationText(900L, 900L, 0L, null)
+                .contains("99%"),
+        )
+    }
+
+    @Test fun extractorVerdictNeedsVideoAndDuration() {
+        assertTrue(
+            DownloadService.extractorVerdict(
+                listOf("video/avc", "audio/mp4a"), listOf(3_600_000_000L, null),
+            ),
+        )
+        assertFalse(DownloadService.extractorVerdict(listOf("audio/mp4a"), listOf(10L)))
+        assertFalse(DownloadService.extractorVerdict(listOf("video/avc"), listOf(0L)))
+        assertFalse(DownloadService.extractorVerdict(emptyList(), emptyList()))
+    }
+
+    @Test fun oneDefaultResolverRememberedWinsElse480Category() {
+        val bands = listOf("1080p", "720p", "540p")
+        assertEquals("540p", QualityDefaultResolver.resolveBand(null, bands))
+        assertEquals("720p", QualityDefaultResolver.resolveBand("720p", bands))
+        assertEquals("540p", QualityDefaultResolver.resolveBand("480p", bands))
+    }
+
+    @Test fun twinDoesNotDonateSizeHostProtocol() {
+        val primary = VerifiedDownloadQuality(
+            quality = "480p", streamId = "h7", copyId = 7L, recipeId = "r7",
+            sizeBytes = null, host = null, protocol = null,
+        )
+        val twin = VerifiedDownloadQuality(
+            quality = "480p", streamId = "h8", copyId = 8L, recipeId = "r8",
+            sizeBytes = 900_000_000L, host = "TwinHost", protocol = "progressive",
+        )
+        val option = verifiedDownloadOptions(listOf(primary, twin)).single()
+        assertNull(option.sizeBytes)
+        assertNull(option.hostLabel)
+        assertNull(option.protocol)
+        assertEquals(7L, option.copyId)
+        assertEquals("r7", option.recipeId)
+    }
+
+    @Test fun availableStateAccepted() {
+        assertEquals(LinkState.ACTIVE, LinkState.fromWire("available"))
+        assertEquals(LinkState.ACTIVE, LinkState.fromWire("proven"))
+    }
+
+    @Test fun reuseJournalSameCopyOnlyMissingChunks() {
+        val total = 100_000_000L
+        val journal = reuseJournal(
+            "32", "32", total, total, listOf(CachedRange(0L, 40_000_000L)),
+        )!!
+        assertEquals(32L, journal.copyId)
+        assertTrue(journal.bytesDownloaded() > 0L)
+        assertTrue(journal.missingIndices().isNotEmpty())
+        assertNull(reuseJournal("31", "32", total, total, listOf(CachedRange(0L, 1L))))
+    }
+}

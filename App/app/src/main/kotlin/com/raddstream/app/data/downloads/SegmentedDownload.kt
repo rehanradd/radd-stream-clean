@@ -167,7 +167,17 @@ data class SegmentState(val range: SegmentRange, val downloadedBytes: Long, val 
  * A corrupt journal decodes to null and the download re-plans from scratch;
  * it never trusts bytes it cannot prove.
  */
-data class SegmentJournal(val totalBytes: Long, val segments: List<SegmentState>) {
+data class SegmentJournal(
+    val totalBytes: Long,
+    val segments: List<SegmentState>,
+    /** Phase C journal identity: exact copy that owns these ranges. */
+    val copyId: Long? = null,
+) {
+    fun matchesCopy(copyId: Long?, total: Long): Boolean =
+        totalBytes == total && (this.copyId == null || copyId == null || this.copyId == copyId)
+
+    fun withCopy(copyId: Long?): SegmentJournal = copy(copyId = copyId ?: this.copyId)
+
 
     fun bytesDownloaded(): Long = segments.sumOf { it.downloadedBytes }
 
@@ -201,6 +211,10 @@ data class SegmentJournal(val totalBytes: Long, val segments: List<SegmentState>
     }
 
     fun encode(): String = buildString {
+        // v2 identity prefix; old v1 journals still decode (copyId null).
+        append("v2:")
+        append(copyId ?: 0L)
+        append(':')
         append(totalBytes)
         append('|')
         segments.joinTo(this, ",") { s ->
@@ -209,15 +223,30 @@ data class SegmentJournal(val totalBytes: Long, val segments: List<SegmentState>
     }
 
     companion object {
-        fun fresh(totalBytes: Long, ranges: List<SegmentRange>): SegmentJournal =
-            SegmentJournal(totalBytes, ranges.map { SegmentState(it, 0L, false) })
+        fun fresh(
+            totalBytes: Long,
+            ranges: List<SegmentRange>,
+            copyId: Long? = null,
+        ): SegmentJournal =
+            SegmentJournal(totalBytes, ranges.map { SegmentState(it, 0L, false) }, copyId)
 
         fun decode(raw: String?): SegmentJournal? {
             if (raw.isNullOrBlank()) return null
             return runCatching {
                 val bar = raw.indexOf('|')
                 if (bar < 0) return null
-                val total = raw.substring(0, bar).toLongOrNull()?.takeIf { it > 0 } ?: return null
+                val head = raw.substring(0, bar)
+                val copyId: Long?
+                val total: Long
+                if (head.startsWith("v2:")) {
+                    val parts = head.removePrefix("v2:").split(":")
+                    if (parts.size != 2) return null
+                    copyId = parts[0].toLongOrNull()?.takeIf { it > 0 }
+                    total = parts[1].toLongOrNull()?.takeIf { it > 0 } ?: return null
+                } else {
+                    copyId = null
+                    total = head.toLongOrNull()?.takeIf { it > 0 } ?: return null
+                }
                 val segments = raw.substring(bar + 1).split(",").map { part ->
                     val colon = part.split(":")
                     if (colon.size != 3) return null
@@ -238,10 +267,27 @@ data class SegmentJournal(val totalBytes: Long, val segments: List<SegmentState>
                     expect = s.range.endExclusive
                 }
                 if (expect != total) return null
-                SegmentJournal(total, segments.sortedBy { it.range.index })
+                SegmentJournal(total, segments.sortedBy { it.range.index }, copyId)
             }.getOrNull()
         }
     }
+}
+
+/** Phase C resume decision: never append a different copy. */
+internal fun resumeMustRestartForCopy(
+    storedCopyId: Long?,
+    winnerCopyId: Long?,
+    bytesOnDisk: Long,
+    storedExactTotal: Long? = null,
+    winnerExactTotal: Long? = null,
+): Boolean {
+    if (bytesOnDisk <= 0L) return false
+    if (storedCopyId != null && winnerCopyId != null && storedCopyId != winnerCopyId) return true
+    if (storedExactTotal != null && winnerExactTotal != null &&
+        storedExactTotal > 0L && winnerExactTotal > 0L &&
+        storedExactTotal != winnerExactTotal
+    ) return true
+    return false
 }
 
 /** Why one segment fetch failed — the engine's retry/fallback decision rides on this, not on text. */
@@ -889,5 +935,5 @@ fun reuseJournal(
         }
         SegmentState(chunk, doneBytes, doneBytes == chunk.length)
     }
-    return SegmentJournal(downloadSize, states)
+    return SegmentJournal(downloadSize, states, downloadCopyId.toLongOrNull())
 }

@@ -76,6 +76,8 @@ data class WirePlayRequest(
      * never be served such a winner. */
     @SerializedName("mega_decrypt")
     val megaDecrypt: Boolean = false,
+    @SerializedName("copy_id") val copyId: Long? = null,
+    val quality: String? = null,
 )
 
 /**
@@ -102,6 +104,9 @@ data class DownloadPrepareRequest(
     // 9 s, so a cold 720p pick read "No download" falsely. Null =
     // Auto, all bands.
     val quality: String? = null,
+    /** Phase A/C: exact copy requested; server must never substitute. */
+    @SerializedName("copy_id") val copyId: Long? = null,
+    @SerializedName("episode_id") val episodeId: Int? = null,
 )
 
 data class DownloadPrepareResponse(
@@ -120,6 +125,10 @@ data class DownloadPrepareResponse(
     val recommendedRecipeId: String? = null,
     @SerializedName("report_endpoint")
     val reportEndpoint: String? = null,
+    val reason: String? = null,
+    val code: String? = null,
+    @SerializedName("quality_unavailable") val qualityUnavailable: Boolean? = null,
+    @SerializedName("copy_unavailable") val copyUnavailable: Boolean? = null,
 )
 
 data class VerifiedDownloadQuality(
@@ -171,6 +180,16 @@ data class VerifiedDownloadQuality(
     val reportEndpoint: String? = null,
     /** 3856: host label for this download copy, when served. */
     val host: String? = null,
+    @SerializedName("serving_status") val servingStatus: String? = null,
+    @SerializedName("link_proven") val linkProven: Boolean? = null,
+    @SerializedName("host_proven") val hostProven: Boolean? = null,
+    @SerializedName("proof_level") val proofLevel: String? = null,
+    @SerializedName("link_status") val linkStatus: String? = null,
+    @SerializedName("host_status") val hostStatus: String? = null,
+    @SerializedName("registry_enabled") val registryEnabled: Boolean? = null,
+    @SerializedName("hosts_enabled") val hostsEnabled: Boolean? = null,
+    @SerializedName("serving_conflict") val servingConflict: Boolean? = null,
+    @SerializedName("can_download_proven") val canDownloadProven: Boolean? = null,
 )
 
 /**
@@ -233,6 +252,9 @@ data class WirePlayResponse(
     /** The rank-1 recipe id, repeated for convenience. */
     @SerializedName("recommended_recipe_id")
     val recommendedRecipeId: String? = null,
+    val code: String? = null,
+    @SerializedName("quality_unavailable") val qualityUnavailable: Boolean? = null,
+    @SerializedName("copy_unavailable") val copyUnavailable: Boolean? = null,
 ) {
     /**
      * The server-ranked candidates become the failover order, in the order the server
@@ -455,6 +477,18 @@ data class WirePlayCandidate(
     val tracks: List<WireSubtitleTrack> = emptyList(),
     /** 3856: host label for display, when served. */
     val host: String? = null,
+    @SerializedName("copy_id") val copyId: Long? = null,
+    @SerializedName("recipe_id") val recipeId: String? = null,
+    @SerializedName("serving_status") val servingStatus: String? = null,
+    @SerializedName("link_proven") val linkProven: Boolean? = null,
+    @SerializedName("host_proven") val hostProven: Boolean? = null,
+    @SerializedName("proof_level") val proofLevel: String? = null,
+    @SerializedName("link_status") val linkStatus: String? = null,
+    @SerializedName("host_status") val hostStatus: String? = null,
+    @SerializedName("registry_enabled") val registryEnabled: Boolean? = null,
+    @SerializedName("hosts_enabled") val hostsEnabled: Boolean? = null,
+    @SerializedName("serving_conflict") val servingConflict: Boolean? = null,
+    @SerializedName("can_download_proven") val canDownloadProven: Boolean? = null,
 ) {
     fun toDomain(baseUrl: String, qualityLabel: String): Rendition = Rendition(
         linkId = linkId,

@@ -47,14 +47,27 @@ class HlsFilePlaylistTest {
     }
 
     @Test
-    fun `highest bandwidth variant wins`() {
-        assertEquals("high.m3u8", HlsFilePlaylist.pickHighestBandwidthVariant(master))
+    fun `540 variant is 480 category and null band never highest`() {
+        val m = """
+            #EXTM3U
+            #EXT-X-STREAM-INF:BANDWIDTH=800000,RESOLUTION=640x360
+            low.m3u8
+            #EXT-X-STREAM-INF:BANDWIDTH=1800000,RESOLUTION=960x540
+            mid540.m3u8
+            #EXT-X-STREAM-INF:BANDWIDTH=5000000,RESOLUTION=1920x1080
+            high.m3u8
+        """.trimIndent()
+        assertEquals("mid540.m3u8", HlsFilePlaylist.pickVariantForBand(m, "480p"))
+        assertEquals("mid540.m3u8", HlsFilePlaylist.pickVariantForBand(m, "SD"))
+        assertNull(HlsFilePlaylist.pickVariantForBand(m, null))
+        assertNull(HlsFilePlaylist.pickVariantForBand(m, ""))
+        assertNull(HlsFilePlaylist.pickVariantForBand(m, "unspecified"))
     }
 
     @Test
     fun `a media playlist has no variants`() {
         assertTrue(HlsFilePlaylist.parseMasterVariants(media).isEmpty())
-        assertNull(HlsFilePlaylist.pickHighestBandwidthVariant(media))
+        assertNull(HlsFilePlaylist.pickVariantForBand(media, "480p"))
     }
 
     @Test
@@ -213,7 +226,7 @@ class HlsFilePlaylistTest {
     fun `variant pick stays at or below picked band`() {
         assertEquals("mid.m3u8", HlsFilePlaylist.pickVariantForBand(master, "720p"))
         assertEquals("low.m3u8", HlsFilePlaylist.pickVariantForBand(master, "480p"))
-        assertEquals("high.m3u8", HlsFilePlaylist.pickVariantForBand(master, null))
+        assertNull(HlsFilePlaylist.pickVariantForBand(master, null))
         assertNull(HlsFilePlaylist.pickVariantForBand(master, "240p"))
     }
 

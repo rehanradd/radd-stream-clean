@@ -342,7 +342,7 @@ enum class LinkState(val wire: String) {
 
     companion object {
         fun fromWire(raw: String?): LinkState = when (raw?.trim()?.lowercase()) {
-            "active", "ok", "alive", "working", "live" -> ACTIVE
+            "active", "available", "proven", "ok", "alive", "working", "live" -> ACTIVE
             "dead", "down", "broken", "offline", "fail", "failed", "unavailable" -> DEAD
             "expired" -> EXPIRED
             "unchecked" -> UNCHECKED

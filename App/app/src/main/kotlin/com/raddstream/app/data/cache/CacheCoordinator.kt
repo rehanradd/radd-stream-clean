@@ -26,6 +26,15 @@ data class ResolvedSource(
     val sizeBytes: Long?,
 )
 
+/** Phase C HLS keep resolution: variant, intentional master-for-renditions,
+ * media playlist itself, or refuse. Null variant must never mean master. */
+internal sealed class HlsVariantResolution {
+    data class Variant(val url: String, val estimate: Long?) : HlsVariantResolution()
+    data class MasterForRenditions(val estimate: Long?) : HlsVariantResolution()
+    data class MediaPlaylist(val estimate: Long?) : HlsVariantResolution()
+    data object Refuse : HlsVariantResolution()
+}
+
 /** Injected by the wiring layer so the cache never depends on `CatalogRepository` directly. */
 fun interface SourceResolver {
     suspend fun reResolve(sourceKey: String, releaseId: Long): ResolvedSource?
@@ -400,13 +409,19 @@ class CacheCoordinator(
             // variant: 480+720+1080 = ~3x bytes/time, the 39KB/s Keep).
             // Separate-audio/subtitle masters keep master (renditions
             // included offline; variant-only would drop them).
-            val (variantUrl, manifestEstimate) =
-                resolveVariantAndEstimate(manifestUrl, manifestHeaders, task.band ?: recipePlan?.band)
-            if (variantUrl != null) {
-                UrlHeaderRegistry.shared.register(variantUrl, manifestHeaders)
-                return driveMedia3Hls(task, variantUrl, manifestHeaders, recipePlan != null, manifestEstimate)
+            return when (val resolution = resolveVariantAndEstimate(
+                manifestUrl, manifestHeaders, task.band ?: recipePlan?.band,
+            )) {
+                is HlsVariantResolution.Variant -> {
+                    UrlHeaderRegistry.shared.register(resolution.url, manifestHeaders)
+                    driveMedia3Hls(task, resolution.url, manifestHeaders, recipePlan != null, resolution.estimate)
+                }
+                is HlsVariantResolution.MasterForRenditions ->
+                    driveMedia3Hls(task, manifestUrl, manifestHeaders, recipePlan != null, resolution.estimate)
+                is HlsVariantResolution.MediaPlaylist ->
+                    driveMedia3Hls(task, manifestUrl, manifestHeaders, recipePlan != null, resolution.estimate)
+                HlsVariantResolution.Refuse -> FetchOutcome.RETRY_LATER
             }
-            return driveMedia3Hls(task, manifestUrl, manifestHeaders, recipePlan != null, manifestEstimate)
         }
         val workDir = File(storage.openForWrite(task.sourceKey, task.totalSizeBytes.takeIf { it > 0 }).parentFile, task.sourceKey)
         val result = hlsBuffer.run(
@@ -501,38 +516,37 @@ class CacheCoordinator(
     }
 
     /**
-     * Variant URL for the tapped band (null = keep the master/media
-     * URL) plus the manifest total estimate for that variant — one
-     * master fetch, one variant fetch, both already needed shapes.
+     * Variant for the tapped quality category plus manifest estimate.
+     * Master with no category variant = Refuse, never keep master.
      */
     private suspend fun resolveVariantAndEstimate(
         manifestUrl: String, headers: Map<String, String>, band: String?,
-    ): Pair<String?, Long?> = withContext(Dispatchers.IO) {
+    ): HlsVariantResolution = withContext(Dispatchers.IO) {
         runCatching {
             val text = fetchPlaylistText(manifestUrl, headers)
-                ?: return@runCatching null to null
+                ?: return@runCatching HlsVariantResolution.Refuse
             if (!HlsFilePlaylist.isMaster(text)) {
-                return@runCatching null to manifestTotalBytes(text)
+                return@runCatching HlsVariantResolution.MediaPlaylist(manifestTotalBytes(text))
             }
             val variant = HlsFilePlaylist.variantForBand(text, band)
-                ?: return@runCatching null to null
+                ?: return@runCatching HlsVariantResolution.Refuse
             if (variant.audioGroup != null || variant.subtitlesGroup != null) {
-                // Estimate still names the variant's size; rendition
-                // bytes grow the frozen total only if they pass it.
                 val variantText = fetchPlaylistText(
                     java.net.URI(manifestUrl).resolve(variant.uri).toString(), headers,
                 )
-                return@runCatching null to variantText?.let {
-                    manifestTotalBytes(it, variant.bandwidth, variant.averageBandwidth)
-                }
+                return@runCatching HlsVariantResolution.MasterForRenditions(
+                    variantText?.let {
+                        manifestTotalBytes(it, variant.bandwidth, variant.averageBandwidth)
+                    },
+                )
             }
             val variantUrl = java.net.URI(manifestUrl).resolve(variant.uri).toString()
             val variantText = fetchPlaylistText(variantUrl, headers)
             val estimate = variantText?.let {
                 manifestTotalBytes(it, variant.bandwidth, variant.averageBandwidth)
             }
-            variantUrl to estimate
-        }.getOrDefault(null to null)
+            HlsVariantResolution.Variant(variantUrl, estimate)
+        }.getOrDefault(HlsVariantResolution.Refuse)
     }
 
     private fun fetchPlaylistText(url: String, headers: Map<String, String>): String? =
