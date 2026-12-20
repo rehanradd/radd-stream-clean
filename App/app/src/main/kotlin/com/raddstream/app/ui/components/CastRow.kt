@@ -34,6 +34,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.raddstream.app.images.ImageSurface
+import com.raddstream.app.ui.layout.CardGeometry
 import com.raddstream.app.ui.theme.brandSp
 
 /**
@@ -78,7 +79,7 @@ fun CastRow(
         )
         LazyRow(
             horizontalArrangement = Arrangement.spacedBy(16.dp),
-            contentPadding = PaddingValues(end = 16.dp),
+            contentPadding = PaddingValues(start = 2.dp, end = 16.dp),
         ) {
             // 3834 Lane C: scraped cast lists repeat names — duplicate
             // LazyRow keys crash, and the same face twice is noise.
@@ -134,7 +135,7 @@ private fun CastPerson(actor: String, photoUrl: String?, character: String? = nu
     var photoFailed by remember(actor, photoUrl) { mutableStateOf(false) }
     Column(
         modifier = Modifier
-            .width(100.dp) // batch4: fewer truncated names
+            .width(CardGeometry.CAST_CARD_WIDTH_DP.dp) // Limrun 20 Dec: cast names clipped at 100dp
             .clip(RoundedCornerShape(24.dp))
             .clickable(onClick = onClick, role = Role.Button)
             // The whole item is one button named for the actor; the
@@ -192,7 +193,7 @@ private fun CastPerson(actor: String, photoUrl: String?, character: String? = nu
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
             textAlign = TextAlign.Center,
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
         )
         character?.trim()?.takeIf { it.isNotEmpty() }?.let { role ->
             Text(

@@ -66,8 +66,22 @@ data class WireAvailability(
     val stream: Boolean? = null,
     val download: Boolean? = null,
     val any: Boolean? = null,
+    /** Phase A: "available" (legacy "proven" also accepted by parsers). */
     val state: String? = null,
-)
+    @SerializedName("serving_status") val servingStatus: String? = null,
+    @SerializedName("link_proven") val linkProven: Boolean? = null,
+    @SerializedName("host_proven") val hostProven: Boolean? = null,
+    @SerializedName("proof_level") val proofLevel: String? = null,
+    @SerializedName("link_status") val linkStatus: String? = null,
+    @SerializedName("host_status") val hostStatus: String? = null,
+    @SerializedName("registry_enabled") val registryEnabled: Boolean? = null,
+    @SerializedName("hosts_enabled") val hostsEnabled: Boolean? = null,
+    @SerializedName("serving_conflict") val servingConflict: Boolean? = null,
+    @SerializedName("can_download_proven") val canDownloadProven: Boolean? = null,
+) {
+    val isAvailable: Boolean get() = any == true || stream == true || download == true ||
+        state?.trim()?.lowercase() in setOf("available", "proven", "active")
+}
 
 /** The entitlement block of a grid item: only the model is ever served. */
 data class WireEntitlementRef(
@@ -393,6 +407,19 @@ data class WireDetailLink(
      * ciphertext the app must decrypt on-device. Null/absent = plain bytes.
      * The value names the scheme, never the hoster. */
     val decrypt: String? = null,
+    @SerializedName("copy_id") val copyId: Long? = null,
+    @SerializedName("recipe_id") val recipeId: String? = null,
+    val host: String? = null,
+    @SerializedName("serving_status") val servingStatus: String? = null,
+    @SerializedName("link_proven") val linkProven: Boolean? = null,
+    @SerializedName("host_proven") val hostProven: Boolean? = null,
+    @SerializedName("proof_level") val proofLevel: String? = null,
+    @SerializedName("link_status") val linkStatus: String? = null,
+    @SerializedName("host_status") val hostStatus: String? = null,
+    @SerializedName("registry_enabled") val registryEnabled: Boolean? = null,
+    @SerializedName("hosts_enabled") val hostsEnabled: Boolean? = null,
+    @SerializedName("serving_conflict") val servingConflict: Boolean? = null,
+    @SerializedName("can_download_proven") val canDownloadProven: Boolean? = null,
 ) {
     /**
      * A v1-shaped [SourceDetail]: the detail screen, the player and the

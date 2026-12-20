@@ -47,6 +47,9 @@ object CardGeometry {
      */
     const val RAIL_CARD_WIDTH_DP: Int = 100
 
+    /** Cast tile width: names clipped at rail width on Limrun 20 Dec. */
+    const val CAST_CARD_WIDTH_DP: Int = 112
+
     /**
      * Home rail card width by window width (launch polish, 13 Dec 2026).
      * Home is the shop window: its posters run one step larger than the

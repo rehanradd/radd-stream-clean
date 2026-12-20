@@ -1,5 +1,9 @@
 package com.raddstream.app.data.cache
 
+import com.raddstream.app.data.downloads.CachedRange
+import com.raddstream.app.data.downloads.SegmentJournal
+import com.raddstream.app.data.downloads.reuseJournal
+import com.raddstream.app.player.recipe.RecipePlanCodec
 import java.io.File
 
 /**
@@ -18,8 +22,15 @@ import java.io.File
  * copying the prefix, and deleting the cache task on success.
  */
 sealed interface ReuseDecision {
-    /** Copy [prefixBytes] from [cacheFile] into the download, then fetch the rest. */
-    data class Reuse(val cacheFile: File, val prefixBytes: Long, val totalBytes: Long) : ReuseDecision
+    /** Copy cached ranges from [cacheFile]; journal fetches only missing chunks. */
+    data class Reuse(
+        val cacheFile: File,
+        val prefixBytes: Long,
+        val totalBytes: Long,
+        val ranges: List<CachedRange> = emptyList(),
+        val journal: SegmentJournal? = null,
+        val copyId: Long? = null,
+    ) : ReuseDecision
 
     /** No cache task, no verified prefix, or HLS — full download from 0. */
     data object NoReuse : ReuseDecision
@@ -52,7 +63,12 @@ class SmartDownloadAdoption(
      *    task's total. Only the contiguous prefix [0, prefix) is ever
      *    copied — never the pre-allocated zero tail.
      */
-    suspend fun decide(handle: String, printLabel: String): ReuseDecision {
+    suspend fun decide(
+        handle: String,
+        printLabel: String,
+        downloadCopyId: Long? = null,
+        downloadExactTotal: Long? = null,
+    ): ReuseDecision {
         if (handle.isBlank()) return ReuseDecision.NoReuse
         val sourceKey = KeepIdentity.sourceKeyFor(handle)
         val task = taskDao.getBySourceKey(sourceKey) ?: return ReuseDecision.NoReuse
@@ -75,10 +91,36 @@ class SmartDownloadAdoption(
             if (task.stateEnum == CacheTaskState.COMPLETED) task.downloadedBytes else 0L,
         )
         if (prefix <= 0L) return ReuseDecision.NoReuse
+        // Phase C: watched reuse only same exact copy + exact size.
+        // Handle/label alone is not identity proof.
+        val watchedCopyId = RecipePlanCodec.decode(task.recipePlanJson)
+            ?.remintRecipe()?.copyId
+        if (downloadCopyId != null || downloadExactTotal != null) {
+            if (watchedCopyId == null || watchedCopyId != downloadCopyId) {
+                return ReuseDecision.NoReuse
+            }
+            if (downloadExactTotal == null || downloadExactTotal <= 0L ||
+                task.totalSizeBytes != downloadExactTotal
+            ) {
+                return ReuseDecision.NoReuse
+            }
+        }
         val file = fileDao.getBySourceKey(sourceKey)
             .mapNotNull { it.path.takeIf { path -> path.isNotBlank() }?.let { path -> File(path) } }
             .firstOrNull { it.exists() && it.length() >= prefix }
             ?: return ReuseDecision.NoReuse
-        return ReuseDecision.Reuse(file, prefix, task.totalSizeBytes)
+        val ranges = runCatching { manifestDao.getForTask(task.id) }.getOrDefault(emptyList())
+            .map { CachedRange(it.start, it.end) }
+            .filter { it.endExclusive > it.start }
+            .ifEmpty { listOf(CachedRange(0L, prefix)) }
+        val journal = if (downloadCopyId != null && downloadExactTotal != null) {
+            reuseJournal(
+                watchedCopyId?.toString(), downloadCopyId.toString(),
+                task.totalSizeBytes, downloadExactTotal, ranges,
+            )
+        } else null
+        return ReuseDecision.Reuse(
+            file, prefix, task.totalSizeBytes, ranges, journal, watchedCopyId,
+        )
     }
 }

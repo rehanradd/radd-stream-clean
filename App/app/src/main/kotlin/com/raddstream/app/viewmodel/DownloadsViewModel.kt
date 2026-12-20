@@ -156,7 +156,10 @@ data class KeptItem(
     val totalApprox: Boolean = false,
 ) {
     val progress: Float
-        get() = if (bytesTotal > 0) (bytesDownloaded.toFloat() / bytesTotal.toFloat()).coerceIn(0f, 1f) else 0f
+        get() = if (bytesTotal > 0) {
+            (bytesDownloaded.toFloat() / bytesTotal.toFloat())
+                .coerceIn(0f, if (state == KeepState.READY || state == KeepState.EXPIRING) 1f else 0.99f)
+        } else 0f
 
     /** Seconds until this keep finishes at the live rate, or null while calculating. */
     val etaSeconds: Long?
@@ -200,7 +203,10 @@ data class KeptItem(
 
     /** Whole-file percent for the downloading line; null when the size was never learned. */
     val percent: Int?
-        get() = if (bytesTotal > 0) (progress * 100).toInt().coerceIn(0, 100) else null
+        get() = if (bytesTotal > 0) {
+            (progress * 100).toInt()
+                .coerceIn(0, if (state == KeepState.READY || state == KeepState.EXPIRING) 100 else 99)
+        } else null
 
     /**
      * A row may be tapped to play only while bytes are on the device AND the engine has a

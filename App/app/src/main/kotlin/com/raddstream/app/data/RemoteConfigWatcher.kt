@@ -3,6 +3,7 @@ package com.raddstream.app.data
 import com.raddstream.app.data.probe.ProbeConfig
 import com.raddstream.app.di.CacheScope
 import com.raddstream.app.network.DynamicServerDiscovery
+import com.raddstream.app.network.PanelKnobs
 import com.raddstream.app.network.models.VipRemoteConfig
 import com.raddstream.app.player.AdCadenceGovernor
 import com.raddstream.app.repository.CatalogRepository
@@ -143,7 +144,7 @@ class RemoteConfigWatcher @Inject constructor(
         val flags = config.featureFlags
         settings.saveRemoteFlags(
             maintenanceMode = config.maintenanceMode,
-            downloadsEnabled = flags.downloads,
+            downloadsEnabled = flags.downloads && PanelKnobs.downloadsEnabled(config.control),
             sharingEnabled = flags.sharing,
             searchEnabled = flags.search,
             pureCinemaEnabled = flags.pureCinema,

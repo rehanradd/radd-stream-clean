@@ -7,6 +7,8 @@ import androidx.paging.PagingData
 import androidx.paging.cachedIn
 import androidx.paging.filter
 import com.raddstream.app.data.ServerSettingsRepository
+import com.raddstream.app.data.cache.ConnectivityProbe
+import com.raddstream.app.data.cache.NetworkClass
 import com.raddstream.app.data.local.CatalogFtsDao
 import com.raddstream.app.data.local.SyncedProgressDao
 import com.raddstream.app.data.local.WatchHistoryDao
@@ -19,10 +21,10 @@ import com.raddstream.app.network.models.WireText
 import com.raddstream.app.network.models.WorkType
 import com.raddstream.app.player.PastedText
 import com.raddstream.app.player.classifyPastedText
-import com.raddstream.app.repository.CATALOG_PAGING_CONFIG
 import com.raddstream.app.repository.CatalogPageMeta
 import com.raddstream.app.repository.CatalogPagingSource
 import com.raddstream.app.repository.CatalogRepository
+import com.raddstream.app.repository.catalogPagingConfig
 import com.raddstream.app.repository.FavoritesRepository
 import com.raddstream.app.sync.SyncAccountRepository
 import com.raddstream.app.ui.components.UserWords
@@ -393,6 +395,15 @@ internal fun effectiveTypeChip(selectedType: String?, groups: List<TypeGroup>): 
  */
 internal fun effectiveSearchType(type: String?): String? = if (type == "kpop") null else type
 
+/**
+ * Whether scheduleSearch must hit the server. A blank query with a real
+ * type chip (Series/Movies/Anime) IS a search; blank + no type / kpop
+ * preset is discovery. Pure for the Limrun Series-void regression test.
+ */
+internal fun searchShouldRun(query: String, filters: SearchFilters): Boolean =
+    query.isNotBlank() || filters.anyServerFilterActive ||
+        (filters.type != null && filters.type != "kpop")
+
 data class SearchUiState(
     val query: String = "",
     /** 3856: explicit external-set id — bumped ONLY by recent/suggestion/voice/clear/preset, never by typing or results landing. The field owns its text and ignores same-id echoes. */
@@ -492,6 +503,8 @@ data class SearchUiState(
      * when the flag flips.
      */
     val kidsMode: Boolean = false,
+    /** Live offline flag for the cached-screen banner + Retry. */
+    val isOffline: Boolean = false,
 ) {
     /**
      * MX #7 — Kids Lock: recents, suggestions, local rows, trending and
@@ -612,6 +625,8 @@ class SearchViewModel @Inject constructor(
     private val watchHistoryDao: WatchHistoryDao? = null,
     private val syncedProgressDao: SyncedProgressDao? = null,
     private val favoritesRepository: FavoritesRepository? = null,
+    /** Live connectivity; null in hand-built tests (banner stays off). */
+    private val connectivityProbe: ConnectivityProbe? = null,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(SearchUiState())
@@ -654,10 +669,11 @@ class SearchViewModel @Inject constructor(
         // rebuilds the results from page 1 with the filter on — a search
         // in progress never keeps serving unfiltered rows.
         settingsRepository.kidsModeActive,
-    ) { params, kids -> params to kids }
-        .flatMapLatest { (params, kids) ->
+        settingsRepository.panelControl,
+    ) { params, kids, panel -> Triple(params, kids, panel.searchResultLimit) }
+        .flatMapLatest { (params, kids, pageSize) ->
             Pager(
-                config = CATALOG_PAGING_CONFIG,
+                config = catalogPagingConfig(pageSize),
                 pagingSourceFactory = {
                     // The generation this source belongs to: a fresh search
                     // scheduled while its first page is in flight supersedes
@@ -759,6 +775,13 @@ class SearchViewModel @Inject constructor(
     }
 
     init {
+        connectivityProbe?.let { probe ->
+            viewModelScope.launch {
+                probe.observe().collect { networkClass ->
+                    _uiState.update { it.copy(isOffline = networkClass == NetworkClass.NONE) }
+                }
+            }
+        }
         // The rail is a history, not a session scratch pad: hydrate from the persisted list
         // and keep following it, so a second device state (e.g. a reset) cannot leave the
         // screen showing queries the store no longer holds.
@@ -1328,13 +1351,16 @@ class SearchViewModel @Inject constructor(
         val state = _uiState.value
         val query = state.query.trim()
         val filters = state.filters
-        if (query.isBlank() && !filters.anyServerFilterActive && filters.type != "anime") {
+        // Limrun 20 Dec: Series/Movies chip on a blank query fell into the
+        // no-search branch, left a stale firstPageTotal, and painted
+        // "1 result" over a black void. Any real type chip is a search.
+        if (!searchShouldRun(query, filters)) {
             searchParams.value = null
             firstPageFailed = false
             hasFirstPageResults = false
             _uiState.update {
                 it.copy(
-                    serverTotal = 0, totalCapped = false, hasSearched = false,
+                    serverTotal = 0, totalCapped = false, firstPageTotal = 0, hasSearched = false,
                     isFuzzy = false, showExactOnly = false, didYouMean = null,
                     localResults = emptyList(), localResultsQuery = "",
                 )
@@ -1350,7 +1376,7 @@ class SearchViewModel @Inject constructor(
             hasFirstPageResults = false
             _uiState.update {
                 it.copy(
-                    serverTotal = 0, totalCapped = false, hasSearched = false,
+                    serverTotal = 0, totalCapped = false, firstPageTotal = 0, hasSearched = false,
                     isFuzzy = false, showExactOnly = false, suggestions = emptyList(),
                     didYouMean = null, localResults = emptyList(), localResultsQuery = "",
                 )

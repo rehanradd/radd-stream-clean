@@ -2,11 +2,17 @@ package com.raddstream.app.data.cache
 
 import android.content.Context
 import android.net.ConnectivityManager
+import android.net.Network
 import android.net.NetworkCapabilities
+import android.net.NetworkRequest
 import android.os.Build
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
 
 /**
  * Maps the device's live connectivity onto the one coarse signal the scheduler cares about —
@@ -25,6 +31,31 @@ class ConnectivityProbe @Inject constructor(
 ) {
 
     fun current(): NetworkClass = current(context)
+
+    /**
+     * Live connectivity for offline signalling: emits now, then on every
+     * network gain/loss/capability change. Airplane mode toggled while a
+     * cached screen is open must flip its banner without a reload.
+     */
+    fun observe(): Flow<NetworkClass> = callbackFlow {
+        trySend(current())
+        val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+        if (cm == null) {
+            awaitClose { }
+            return@callbackFlow
+        }
+        val callback = object : ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(network: Network) { trySend(current()) }
+            override fun onLost(network: Network) { trySend(current()) }
+            override fun onCapabilitiesChanged(network: Network, caps: NetworkCapabilities) {
+                trySend(current())
+            }
+        }
+        val registered = runCatching {
+            cm.registerNetworkCallback(NetworkRequest.Builder().build(), callback)
+        }.isSuccess
+        awaitClose { if (registered) runCatching { cm.unregisterNetworkCallback(callback) } }
+    }.distinctUntilChanged()
 
     /**
      * The platform's estimated first-hop downstream bandwidth in kbps, or 0

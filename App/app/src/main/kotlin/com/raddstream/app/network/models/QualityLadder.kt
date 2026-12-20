@@ -61,11 +61,25 @@ data class LadderLink(
     val host: String? = null,
     /** 3864: ranked phone-mint recipes for this copy, when served. */
     val recipes: List<WireRecipe> = emptyList(),
+    @SerializedName("copy_id") val copyId: Long? = null,
+    @SerializedName("link_id") val linkId: Long? = null,
+    @SerializedName("recipe_id") val recipeId: String? = null,
+    @SerializedName("serving_status") val servingStatus: String? = null,
+    @SerializedName("link_proven") val linkProven: Boolean? = null,
+    @SerializedName("host_proven") val hostProven: Boolean? = null,
+    @SerializedName("proof_level") val proofLevel: String? = null,
+    @SerializedName("link_status") val linkStatus: String? = null,
+    @SerializedName("host_status") val hostStatus: String? = null,
+    @SerializedName("registry_enabled") val registryEnabled: Boolean? = null,
+    @SerializedName("hosts_enabled") val hostsEnabled: Boolean? = null,
+    @SerializedName("serving_conflict") val servingConflict: Boolean? = null,
+    @SerializedName("can_download_proven") val canDownloadProven: Boolean? = null,
 ) {
     val bestUrl: String? get() = playUrl?.trim()?.takeIf { WireText.isHttpUrl(it) }
     val isEphemeral: Boolean get() = isTemporary == true
     val isResumableLink: Boolean get() = isResumable == true
-    val isDead: Boolean get() = status == "dead" || status == "expired"
+    val isDead: Boolean get() = listOf(status, linkStatus, servingStatus)
+        .any { it?.trim()?.lowercase() in setOf("dead", "expired", "unavailable", "blocked") }
 }
 
 /**
@@ -130,6 +144,19 @@ data class LadderTier(
     @SerializedName("exact_height")
     val exactHeight: Int? = null,
     val container: String? = null,
+    @SerializedName("copy_id") val copyId: Long? = null,
+    @SerializedName("link_id") val linkId: Long? = null,
+    @SerializedName("recipe_id") val recipeId: String? = null,
+    @SerializedName("serving_status") val servingStatus: String? = null,
+    @SerializedName("link_proven") val linkProven: Boolean? = null,
+    @SerializedName("host_proven") val hostProven: Boolean? = null,
+    @SerializedName("proof_level") val proofLevel: String? = null,
+    @SerializedName("link_status") val linkStatus: String? = null,
+    @SerializedName("host_status") val hostStatus: String? = null,
+    @SerializedName("registry_enabled") val registryEnabled: Boolean? = null,
+    @SerializedName("hosts_enabled") val hostsEnabled: Boolean? = null,
+    @SerializedName("serving_conflict") val servingConflict: Boolean? = null,
+    @SerializedName("can_download_proven") val canDownloadProven: Boolean? = null,
 )
 
 /** The ladder's own pointer: the rung `Auto` starts at, and the handle it uses. */

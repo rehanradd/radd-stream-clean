@@ -50,4 +50,15 @@ class Revyl3424SearchTypeFilterTest {
         assertFalse(SearchUiState(filters = SearchFilters(type = "kpop")).hasSearchIntent)
         assertTrue(SearchUiState(query = "wednesday", filters = SearchFilters()).hasSearchIntent)
     }
+
+    @Test
+    fun `blank series chip runs a search not stale count void`() {
+        // Limrun 20 Dec: "1 result" over black void, reproduced twice.
+        assertTrue(searchShouldRun("", SearchFilters(type = "series")))
+        assertTrue(searchShouldRun("", SearchFilters(type = "movie")))
+        assertTrue(searchShouldRun("", SearchFilters(type = "anime")))
+        assertFalse(searchShouldRun("", SearchFilters()))
+        assertFalse(searchShouldRun("", SearchFilters(type = "kpop")))
+        assertTrue(searchShouldRun("wednesday", SearchFilters()))
+    }
 }

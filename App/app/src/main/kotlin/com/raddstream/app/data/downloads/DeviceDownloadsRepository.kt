@@ -226,16 +226,27 @@ data class DeviceDownload(
     /** 3941 flaw 1: sidecar URIs, paired with [sidecarLabels] by
      *  index — staged to the player on local play. */
     val sidecarUris: List<String> = emptyList(),
+    /** Phase C exact copy identity; null = old/unknown row. */
+    val copyId: Long? = null,
+    val recipeId: String? = null,
+    val exactTotalBytes: Long? = null,
+    /** Rename to proven container failed; file name/MIME may lie. */
+    val renameWarning: String? = null,
 ) {
     val progress: Float
         get() = if (bytesTotal > 0) {
-            (bytesDownloaded.toFloat() / bytesTotal.toFloat()).coerceIn(0f, 1f)
+            // Phase C: never paint 100% before READY proof.
+            (bytesDownloaded.toFloat() / bytesTotal.toFloat())
+                .coerceIn(0f, if (state == DeviceDownloadState.READY) 1f else 0.99f)
         } else {
             0f
         }
 
     val percent: Int?
-        get() = if (bytesTotal > 0) (progress * 100).toInt().coerceIn(0, 100) else null
+        get() = if (bytesTotal > 0) {
+            (progress * 100).toInt()
+                .coerceIn(0, if (state == DeviceDownloadState.READY) 100 else 99)
+        } else null
 
     val playing: Boolean get() = state == DeviceDownloadState.READY && !localUri.isNullOrBlank()
     /**
@@ -546,6 +557,12 @@ data class DeviceDownloadEntity(
      * tolerates the missing field on old rows (0).
      */
     val bytesAtLastAttempt: Long = 0L,
+    /** Phase C: winning exact copy/recipe at first mint. Gson old rows null. */
+    val copyId: Long? = null,
+    val recipeId: String? = null,
+    /** Proven exact total only; estimates never land here. */
+    val exactTotalBytes: Long? = null,
+    val renameWarning: String? = null,
 ) {
     fun downloadScope(): DownloadScope = DownloadScope(
         season = season,
@@ -936,14 +953,20 @@ class DeviceDownloadsRepository @Inject constructor(
         preparingId: String? = null,
         recipePlan: RecipePlan? = null,
         protocol: String? = null,
+        copyId: Long? = null,
+        recipeId: String? = null,
     ): DeviceDownloadResult {
         // Recipe HLS belongs to Save-as-file transfer, same copy/band.
         if (recipePlan != null && (protocol == "hls" || recipePlan.protocol == "hls")) {
             return enqueueHlsFile(handle, title, printLabel, posterUrl, fileName, band,
-                recipePlan.remintRecipe()?.headers.orEmpty(), resolvedMeta, scope, preparingId, recipePlan)
+                recipePlan.remintRecipe()?.headers.orEmpty(), resolvedMeta, scope, preparingId, recipePlan,
+                copyId = copyId ?: recipePlan.remintRecipe()?.copyId,
+                recipeId = recipeId ?: recipePlan.recommendedRecipeId)
         }
         return enqueueProgressive(handle, title, printLabel, posterUrl, backupHandles, fileName,
-            band, resolvedMeta, scope, preparingId, recipePlan, protocol)
+            band, resolvedMeta, scope, preparingId, recipePlan, protocol,
+            copyId = copyId ?: recipePlan?.remintRecipe()?.copyId,
+            recipeId = recipeId ?: recipePlan?.recommendedRecipeId)
     }
 
     private suspend fun enqueueProgressive(
@@ -951,6 +974,7 @@ class DeviceDownloadsRepository @Inject constructor(
         backupHandles: List<String> = emptyList(), fileName: String? = null, band: String? = null,
         resolvedMeta: StreamResponse? = null, scope: DownloadScope? = null,
         preparingId: String? = null, recipePlan: RecipePlan? = null, protocol: String? = null,
+        copyId: Long? = null, recipeId: String? = null,
     ): DeviceDownloadResult = withContext(Dispatchers.IO) {
         if (handle.isBlank()) return@withContext DeviceDownloadResult.Refused(
             "This copy has no address to download.",
@@ -1111,6 +1135,9 @@ class DeviceDownloadsRepository @Inject constructor(
             totalFrozen = (meta.fileSizeBytes ?: 0L) > 0L,
             totalApprox = (meta.fileSizeBytes ?: 0L) <= 0L &&
                 (preparing?.bytesTotal ?: 0L) > 0L,
+            copyId = copyId ?: preparing?.copyId,
+            recipeId = recipeId ?: preparing?.recipeId,
+            exactTotalBytes = meta.fileSizeBytes?.takeIf { it > 0L } ?: preparing?.exactTotalBytes,
         )
         // Single-writer: recompute against the CURRENT ledger under
         // the lock — a pause that landed during the long resolve
@@ -1187,6 +1214,8 @@ class DeviceDownloadsRepository @Inject constructor(
         // 3714: adopt the tap-time preparing row, as in [enqueue].
         preparingId: String? = null,
         recipePlan: RecipePlan? = null,
+        copyId: Long? = null,
+        recipeId: String? = null,
     ): DeviceDownloadResult = withContext(Dispatchers.IO) {
         if (handle.isBlank()) return@withContext DeviceDownloadResult.Refused(
             "This copy has no address to download.",
@@ -1219,6 +1248,8 @@ class DeviceDownloadsRepository @Inject constructor(
                             httpHeaders = headers.ifEmpty {
                                 recipePlan?.remintRecipe()?.headers.orEmpty()
                             },
+                            copyId = copyId ?: recipePlan?.remintRecipe()?.copyId ?: it.copyId,
+                            recipeId = recipeId ?: recipePlan?.recommendedRecipeId ?: it.recipeId,
                         )
                     }
                 }
@@ -1323,6 +1354,9 @@ class DeviceDownloadsRepository @Inject constructor(
             hostName = recipePlan?.hostName() ?: preparing?.hostName,
             totalFrozen = false,
             totalApprox = (preparing?.bytesTotal ?: 0L) > 0L,
+            copyId = copyId ?: recipePlan?.remintRecipe()?.copyId ?: preparing?.copyId,
+            recipeId = recipeId ?: recipePlan?.recommendedRecipeId ?: preparing?.recipeId,
+            exactTotalBytes = preparing?.exactTotalBytes,
         )
         // Single-writer: recompute against the CURRENT ledger under
         // the lock — a pause that landed during the long resolve
@@ -1784,7 +1818,10 @@ class DeviceDownloadsRepository @Inject constructor(
             return current.bytesTotal == total
         }
         update(id) {
-            it.copy(bytesTotal = total, totalFrozen = true, totalApprox = false)
+            it.copy(
+                bytesTotal = total, totalFrozen = true, totalApprox = false,
+                exactTotalBytes = total,
+            )
         }
         return true
     }
@@ -2033,15 +2070,30 @@ class DeviceDownloadsRepository @Inject constructor(
     internal fun updateRecipeMint(
         id: String, url: String, headers: Map<String, String>,
         hostName: String? = null,
+        copyId: Long? = null,
+        recipeId: String? = null,
+        exactTotalBytes: Long? = null,
     ) {
         // Row host = host that actually minted (fallback/mirror wins
         // over the recommended preview), never stale sheet host.
+        // Phase C: winning copy/recipe persisted at first mint; a
+        // later different winner is handled by reset, never splice.
         update(id) {
             it.copy(
                 url = url, httpHeaders = headers,
                 hostName = RecipePlan.cleanHostName(hostName) ?: it.hostName,
+                copyId = copyId ?: it.copyId,
+                recipeId = recipeId?.takeIf { r -> r.isNotBlank() } ?: it.recipeId,
+                exactTotalBytes = exactTotalBytes?.takeIf { t -> t > 0L } ?: it.exactTotalBytes,
+                bytesTotal = exactTotalBytes?.takeIf { t -> t > 0L } ?: it.bytesTotal,
+                totalFrozen = if ((exactTotalBytes ?: 0L) > 0L) true else it.totalFrozen,
+                totalApprox = if ((exactTotalBytes ?: 0L) > 0L) false else it.totalApprox,
             )
         }
+    }
+
+    internal fun recordRenameWarning(id: String, warning: String?) {
+        update(id) { it.copy(renameWarning = warning) }
     }
 
     @Synchronized
@@ -2096,6 +2148,8 @@ class DeviceDownloadsRepository @Inject constructor(
                 // final size. A frozen approximate total above the
                 // real file must not paint as the saved size.
                 bytesTotal = if (downloaded > 0L) downloaded else total,
+                exactTotalBytes = if (downloaded > 0L) downloaded else total.takeIf { it > 0L },
+                renameWarning = null,
                 totalFrozen = true,
                 totalApprox = false,
                 localUri = localUri,
@@ -2119,7 +2173,7 @@ class DeviceDownloadsRepository @Inject constructor(
 
     /** Drops the resume offset when the destination cannot append; bytes restart from zero. */
     @Synchronized
-    internal fun resetResume(id: String) {
+    internal fun resetResume(id: String, clearCopyIdentity: Boolean = false) {
         // A restart from zero invalidates the segment journal too: its ranges
         // describe bytes of a download that no longer exists.
         clearSegmentJournal(id)
@@ -2132,7 +2186,16 @@ class DeviceDownloadsRepository @Inject constructor(
         // Restart bytes, not truth: the frozen total (exact or ≈)
         // stays painted — one denominator for the whole download.
         update(id) {
-            it.copy(bytesDownloaded = 0L, reusedBytes = 0L)
+            if (clearCopyIdentity) {
+                it.copy(
+                    bytesDownloaded = 0L, reusedBytes = 0L,
+                    copyId = null, recipeId = null, exactTotalBytes = null,
+                    bytesTotal = 0L, totalFrozen = false, totalApprox = false,
+                    renameWarning = null,
+                )
+            } else {
+                it.copy(bytesDownloaded = 0L, reusedBytes = 0L)
+            }
         }
     }
 
@@ -2303,6 +2366,10 @@ class DeviceDownloadsRepository @Inject constructor(
         totalApprox = totalApprox && state != DeviceDownloadState.READY,
         sidecarLabels = sidecarFileNames,
         sidecarUris = sidecarUris,
+        copyId = copyId,
+        recipeId = recipeId,
+        exactTotalBytes = exactTotalBytes,
+        renameWarning = renameWarning,
     )
 
     /** Live (speed, ETA) per download, for the foreground notification. */
@@ -2556,6 +2623,10 @@ internal fun convertedDownloadEntity(
         sidecarFileNames = emptyList(),
         sidecarUris = emptyList(),
         hostName = fallback.hostName ?: entity.hostName,
+        copyId = null,
+        recipeId = null,
+        exactTotalBytes = fallback.sizeBytes.takeIf { fallback.sizeExact && it > 0L },
+        renameWarning = null,
         error = null,
         errorKind = null,
     )

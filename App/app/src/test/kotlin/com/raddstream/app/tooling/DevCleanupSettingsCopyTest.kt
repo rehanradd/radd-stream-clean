@@ -243,7 +243,7 @@ class DevCleanupSettingsCopyTest {
     @Test
     fun `the painted version line carries name and build number`() {
         // Limrun 3472: version name + build number in the painted line.
-        assertEquals("Version ${Brand.versionName} (${Brand.versionCode})", aboutVersionLine())
+        assertTrue(aboutVersionLine(), aboutVersionLine().startsWith("Version ${Brand.versionName} (${Brand.versionCode})"))
         val details = aboutBuildDetailsLine()
         assertTrue(details, details.contains(Brand.versionCode.toString()))
         assertTrue(details, details.endsWith(Brand.schemeName))

@@ -25,13 +25,19 @@ import kotlinx.coroutines.CancellationException
  * RemoteMediator + Room as source of truth comes after S3c, NOT in this
  * slice: this is a network-only source.
  */
-internal val CATALOG_PAGING_CONFIG = PagingConfig(
-    pageSize = 20,
-    prefetchDistance = 10,
-    enablePlaceholders = true,
-    initialLoadSize = 50,
-    maxSize = 200,
-)
+internal val CATALOG_PAGING_CONFIG = catalogPagingConfig(20)
+
+/** Panel catalog_page_size / search_result_limit drive the page size. */
+internal fun catalogPagingConfig(pageSize: Int): PagingConfig {
+    val size = pageSize.coerceIn(5, 100)
+    return PagingConfig(
+        pageSize = size,
+        prefetchDistance = (size / 2).coerceAtLeast(1),
+        enablePlaceholders = true,
+        initialLoadSize = maxOf(50, size),
+        maxSize = maxOf(200, size * 10),
+    )
+}
 
 /**
  * The key for one page of a catalog list. The server has two pagination

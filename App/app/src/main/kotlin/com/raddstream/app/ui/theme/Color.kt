@@ -140,7 +140,7 @@ val RaddOnCoralContainer   = brandColor(BuildConfig.BRAND_COLORS_DARK_ON_SECONDA
 // Download-vs-stream affordance and quiet progress accents. A cool blue that
 // says "moving to device", never confused with the jade "watch now".
 
-/** tideIndigo — download arrow, offline badge text. 8.8:1 vs 950. */
+/** Jade tertiary — download arrow, offline badge text. Jade only (20 Dec). */
 val RaddTideIndigo       = brandColor(BuildConfig.BRAND_COLORS_DARK_TERTIARY)
 val RaddTideContainerDark = brandColor(BuildConfig.BRAND_COLORS_DARK_TERTIARY_CONTAINER)
 val RaddOnTideContainer   = brandColor(BuildConfig.BRAND_COLORS_DARK_ON_TERTIARY_CONTAINER)
@@ -169,11 +169,11 @@ val RaddHealthDeadPill   = Color(0xFF3A1417)
 
 // ── 7. ACTION affordances: keep-for-offline ─────────────────────────────────
 /** downloadLabel — "Keep offline" pill text on Tide container. 7.8:1. */
-val RaddDownloadPill     = Color(0xFF16233B)
+val RaddDownloadPill     = Color(0xFF0D2C24)
 /** Continue Watching card container: jade-tinted charcoal (exact-copy). */
 val RaddContinueCard     = Color(0xFF141A17)
-/** downloadLabel text = RaddTideBlue: 7.8:1 vs RaddDownloadPill. */
-val RaddTideBlue         = Color(0xFF8FB8FF)
+/** downloadLabel text: jade tint on the jade download pill. */
+val RaddTideBlue         = Color(0xFF89E9C3)
 
 // ── 8. PRINT / QUALITY badges (BluRay > WEB-DL > HDR flavor > CAM) ─────────
 // Badges over ARTWORK always sit on RaddArtScrim (see §10). Ratios below are
@@ -378,10 +378,10 @@ data class PlayerChromeTheme(
  * [Color.Black] and painting a state with it. Selected states keep the
  * jade tint ([RaddCurrent500]); nothing here is a state colour.
  */
-/** MX-style player accent (owner order 14 Dec, from his MX videos):
- *  blue sliders/checks/radios inside the player only; app jade unchanged. */
-val MxBlue: Color = Color(0xFF2196F3)
-val MxVolumeHot: Color = Color(0xFFE53935)
+/** Player accent: jade #2BC79A everywhere (owner jade-only rule, 20 Dec).
+ *  Name kept for call sites; value is brand jade, never blue/red. */
+val MxBlue: Color = Color(0xFF2BC79A)
+val MxVolumeHot: Color = Color(0xFF55E0B5)
 
 object PlayerOnVideo {
     /** Full white: titles, icons, times, the rung — the only text over video. */

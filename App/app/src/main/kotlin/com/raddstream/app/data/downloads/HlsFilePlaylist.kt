@@ -1,10 +1,11 @@
 package com.raddstream.app.data.downloads
 
+import com.raddstream.app.data.QualityCategory
 import java.security.MessageDigest
 
 /**
  * Pure HLS parsing for the HLS-to-file downloader (AirFlix pattern, §6 item 2):
- * follow the master playlist (max 3 levels), pick the highest-bandwidth variant, require
+ * follow the master playlist (max 3 levels), pick the picked quality-category variant, require
  * VOD, fetch segments sequentially, decrypt AES-128 in transit, honour #EXT-X-BYTERANGE.
  *
  * No networking and no Android here: parsing is pure so unit tests pin it; the transfer
@@ -172,35 +173,32 @@ object HlsFilePlaylist {
         return out
     }
 
-    /** The highest-bandwidth variant's URI, or null when the playlist names none. */
-    fun pickHighestBandwidthVariant(text: String): String? =
-        parseMasterVariants(text).maxByOrNull { it.bandwidth }?.uri
-
     /**
-     * Variant for a picked band: highest known height at/below the band,
-     * tie-broken by bandwidth; never a known variant above the band. If no
-     * variant carries RESOLUTION, the lowest-bandwidth variant is the only
-     * choice that cannot be proven to exceed the band by size alone. If every
-     * known variant is above the band, return null so the caller refuses
-     * instead of downloading a bigger file than picked. Unknown band keeps
-     * the old highest-bandwidth behaviour.
+     * Variant for a picked quality CATEGORY: 540 is 480 class, 692 is
+     * 720 class, 1040 is 1080 class (QualityCategory spans). Highest
+     * category at/below the picked category, then exact height, then
+     * bandwidth. Null/unknown band returns null — never highest, never
+     * whole-master size by accident. If no variant carries RESOLUTION,
+     * lowest bandwidth is the only choice not proven to exceed band.
+     * If every known variant category is above picked, null = refuse.
      */
     fun pickVariantForBand(text: String, band: String?): String? = variantForBand(text, band)?.uri
 
     fun variantForBand(text: String, band: String?): HlsFileVariant? {
         val variants = parseMasterVariants(text)
         if (variants.isEmpty()) return null
-        val wanted = bandHeight(band) ?: return variants.maxByOrNull { it.bandwidth }
+        val wantedLabel = QualityCategory.labelOf(band) ?: return null
+        val wantedRank = QualityCategory.heightOf(wantedLabel) ?: return null
         val known = variants.filter { it.bandHeight > 0 }
         if (known.isEmpty()) return variants.minByOrNull { it.bandwidth }
-        return known.filter { it.bandHeight <= wanted }
-            .maxWithOrNull(compareBy<HlsFileVariant> { it.bandHeight }.thenBy { it.bandwidth })
-    }
-
-    fun bandHeight(band: String?): Int? {
-        val key = band?.trim()?.lowercase().orEmpty()
-        if (key == "4k" || key == "uhd") return 2160
-        return key.removeSuffix("p").toIntOrNull()?.takeIf { it > 0 }
+        fun rank(v: HlsFileVariant): Int =
+            QualityCategory.heightOf(QualityCategory.labelForHeight(v.bandHeight)) ?: Int.MAX_VALUE
+        return known.filter { rank(it) <= wantedRank }
+            .maxWithOrNull(
+                compareBy<HlsFileVariant> { rank(it) }
+                    .thenBy { it.bandHeight }
+                    .thenBy { it.bandwidth },
+            )
     }
 
 

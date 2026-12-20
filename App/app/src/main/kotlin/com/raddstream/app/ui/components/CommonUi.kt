@@ -7,6 +7,7 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -453,7 +454,8 @@ fun ShimmerBox(
     }
     if (!gateOpen) { Box(modifier.clearAndSetSemantics { }); return }
     val reduceMotion = rememberReduceMotion()
-    val base = MaterialTheme.colorScheme.surfaceVariant
+    // Brighter than the page so loading reads as loading, not black void.
+    val base = MaterialTheme.colorScheme.surfaceContainerHigh
     if (reduceMotion) {
         if (bandOnly) {
             Box(modifier.clearAndSetSemantics { })
@@ -616,7 +618,7 @@ fun PosterCellSkeleton(
 private const val SHIMMER_PERIOD_MS = 1_400
 
 /** The shimmer band's default strength; the hero skeleton asks for more. */
-private const val SHIMMER_HIGHLIGHT_ALPHA = 0.16f
+private const val SHIMMER_HIGHLIGHT_ALPHA = 0.28f
 
 /**
  * S5: a spinner that appears only for a wait that lasts — the
@@ -1151,7 +1153,7 @@ private fun ChannelCardSkeleton() {
     }
 }
 
-private const val SKELETON_CELLS = 12
+private const val SKELETON_CELLS = 6
 
 @Composable
 fun EmptyState(
@@ -1162,12 +1164,17 @@ fun EmptyState(
     action: @Composable (() -> Unit)? = null,
     fillScreen: Boolean = true,
 ) {
+    // Limrun 20 Dec: empty states sat in a large dead black void. The state
+    // now paints its own raised surface with a jade hairline, so the eye
+    // lands on explanation + action, never a ghost card / blank screen.
+    val surfaceModifier = Modifier
+        .background(MaterialTheme.colorScheme.surfaceContainer, RoundedCornerShape(24.dp))
+        .border(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f), RoundedCornerShape(24.dp))
+        .padding(horizontal = 24.dp, vertical = 24.dp)
     val containerModifier = if (fillScreen) {
-        modifier.fillMaxSize().padding(32.dp)
+        modifier.fillMaxSize().padding(24.dp).then(surfaceModifier)
     } else {
-        // Spacious pass (7 Dec 2026): the wrapped empty state's vertical
-        // padding tightens 20→16dp.
-        modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 16.dp)
+        modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).then(surfaceModifier)
     }
     Box(containerModifier, contentAlignment = Alignment.Center) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -1193,6 +1200,37 @@ fun EmptyState(
             if (action != null) {
                 Spacer(Modifier.height(16.dp))
                 action()
+            }
+        }
+    }
+}
+
+/**
+ * Offline signalling (Limrun 20 Dec): cached Home/Search must say they are
+ * offline and offer one retry action. Jade hairline, plain words.
+ */
+@Composable
+fun OfflineBanner(onRetry: () -> Unit, modifier: Modifier = Modifier) {
+    Surface(
+        modifier = modifier.fillMaxWidth()
+            .border(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f), RaddTokens.Shape.Input)
+            .testTag("offlineBanner")
+            .semantics { liveRegion = LiveRegionMode.Polite },
+        shape = RaddTokens.Shape.Input,
+        color = MaterialTheme.colorScheme.surfaceContainer,
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = RaddTokens.Space.Md, vertical = RaddTokens.Space.Sm),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = "Offline \u2014 showing saved titles only.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.weight(1f),
+            )
+            TextButton(onClick = onRetry, modifier = Modifier.heightIn(min = 48.dp)) {
+                Text("Retry")
             }
         }
     }

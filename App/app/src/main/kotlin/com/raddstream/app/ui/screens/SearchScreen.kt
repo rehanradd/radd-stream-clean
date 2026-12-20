@@ -162,6 +162,7 @@ import com.raddstream.app.ui.components.EmptyState
 import com.raddstream.app.ui.components.InlineLoadFailure
 import com.raddstream.app.ui.components.ErrorState
 import com.raddstream.app.ui.components.MediaRail
+import com.raddstream.app.ui.components.OfflineBanner
 import com.raddstream.app.ui.components.PosterCard
 import com.raddstream.app.ui.components.PosterCellSkeleton
 import com.raddstream.app.ui.components.SearchResultsSkeleton
@@ -747,6 +748,10 @@ fun SearchScreen(
                 // stay empty until results arrive — the screen never
                 // apologises for a missing feature inside the feature.
 
+                if (state.isOffline) {
+                    OfflineBanner(onRetry = { pagingItems.retry() })
+                    Spacer(Modifier.height(8.dp))
+                }
                 Box(Modifier.weight(1f).fillMaxWidth()) {
                 SearchContent(
                     state = state,
@@ -2560,7 +2565,7 @@ internal fun SearchNoResultsContent(
                     .clip(CircleShape)
                     .border(
                         width = 1.5.dp,
-                        color = MaterialTheme.colorScheme.tertiary,
+                        color = MaterialTheme.colorScheme.primary,
                         shape = CircleShape,
                     ),
                 contentAlignment = Alignment.Center,
@@ -2568,7 +2573,7 @@ internal fun SearchNoResultsContent(
                 Icon(
                     painterResource(R.drawable.ic_tab_search),
                     contentDescription = null,
-                    tint = MaterialTheme.colorScheme.tertiary,
+                    tint = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.size(64.dp),
                 )
             }
@@ -2861,6 +2866,15 @@ internal fun SearchContent(
             onSurpriseMe = surpriseMe,
             )
         }
+        groups.isEmpty() && !state.hasSearched && !isRefreshing -> EmptyState(
+            title = "No titles to show",
+            message = "Pick a filter or search a title.",
+            action = {
+                OutlinedButton(onClick = onResetFilters, modifier = Modifier.heightIn(min = 48.dp)) {
+                    Text("Clear filters", style = MaterialTheme.typography.labelMedium)
+                }
+            },
+        )
         state.isFuzzy && state.showExactOnly -> EmptyState(
             // Exact-only on a fuzzy page is the empty state: every row the
             // server sent is one-edit-away, so there is nothing exact to

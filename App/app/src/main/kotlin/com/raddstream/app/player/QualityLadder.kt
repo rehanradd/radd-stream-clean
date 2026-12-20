@@ -1,5 +1,6 @@
 package com.raddstream.app.player
 
+import com.raddstream.app.data.QualityCategory
 import com.raddstream.app.data.UserRegion
 import com.raddstream.app.network.models.LadderTier
 import com.raddstream.app.network.models.LinkClassification
@@ -84,6 +85,11 @@ data class QualityOption(
     val protocol: String? = null,
     /** 3856: host label the ladder wire named for this copy, if any. */
     val hostLabel: String? = null,
+    /** Phase C copy identity: server copy/link id for THIS primary copy.
+     * Null = server did not name it; never borrowed from a twin. */
+    val copyId: Long? = null,
+    /** Recipe that mints this primary copy, when named. */
+    val recipeId: String? = null,
 ) {
     /** A rung you can only keep: the card says it out loud instead of failing quietly. */
     val downloadOnly: Boolean get() = !playsHere && !isProviderPage
@@ -432,7 +438,8 @@ object QualityLadder {
     internal fun dedupeBands(options: List<QualityOption>): List<QualityOption> {
         val byBand = LinkedHashMap<String, QualityOption>()
         for (option in options) {
-            val key = option.band.trim().lowercase()
+            // Category key: 540p and 480p are one 480 class row.
+            val key = QualityCategory.labelOf(option.band) ?: option.band.trim().lowercase()
             val existing = byBand[key]
             if (existing == null) {
                 byBand[key] = option
@@ -442,17 +449,13 @@ object QualityLadder {
                 byBand[key] = existing.copy(
                     backupHandles = backups,
                     copies = maxOf(existing.copies, 1 + backups.size),
-                    // 3669: winner with no measured size hid the sheet
-                    // size while its same-band twin carried one.
-                    sizeBytes = existing.sizeBytes ?: option.sizeBytes,
-                    hostLabel = existing.hostLabel ?: option.hostLabel,
-                    audioLanguages = existing.audioLanguages.ifEmpty { option.audioLanguages },
-                    // 3864: same-band twins are other HOSTS — merge their
-                    // recipes, never keep only the first host's plan.
+                    // Phase C twin truth: size/host/protocol/tracks/headers
+                    // belong to the primary copy only. Unknown stays
+                    // unknown; a twin is fallback, never a donor.
+                    // Same-band twins are other HOSTS — merge their
+                    // recipes as fallback, never keep only first plan.
                     recipePlan = existing.recipePlan?.mergedWith(option.recipePlan)
                         ?: option.recipePlan,
-                    headers = existing.headers.ifEmpty { option.headers },
-                    subtitleLanguages = existing.subtitleLanguages.ifEmpty { option.subtitleLanguages },
                 )
             }
         }
@@ -550,6 +553,10 @@ object QualityLadder {
                 playability = null,
             ),
             hostLabel = winner.host ?: host,
+            copyId = winner.copyId ?: copyId
+                ?: recipes.firstOrNull { it.recipeId == recommendedRecipeId }?.copyId
+                ?: winner.recipes.firstOrNull()?.copyId,
+            recipeId = recommendedRecipeId ?: winner.recipes.firstOrNull()?.recipeId,
             // 3864: tier/link recipes ride the rung so Detail can name
             // and offer every host, and Play/Download can mint them.
             recipePlan = (recipes + winner.recipes)

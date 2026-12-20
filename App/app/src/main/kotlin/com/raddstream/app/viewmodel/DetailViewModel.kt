@@ -3055,7 +3055,7 @@ class DetailViewModel @Inject constructor(
                     continue
                 }
                 if (verified.recipePlan != null && false) {
-                    when (val outcome = deviceDownloads.enqueueHlsFile(verified.streamId, title, verified.title, _uiState.value.post?.posterUrl, fileName = verified.fileName, band = verified.band, scope = downloadScope(target.season, target.episode), preparingId = preparingId, recipePlan = verified.recipePlan)) {
+                    when (val outcome = deviceDownloads.enqueueHlsFile(verified.streamId, title, verified.title, _uiState.value.post?.posterUrl, fileName = verified.fileName, band = verified.band, scope = downloadScope(target.season, target.episode), preparingId = preparingId, recipePlan = verified.recipePlan, copyId = verified.copyId, recipeId = verified.recipeId)) {
                         is DeviceDownloadResult.Enqueued -> started++
                         is DeviceDownloadResult.NeedsPermission -> { deviceDownloads.markPreparingFailed(preparingId, "Storage permission is needed to save this download."); _navEvents.tryEmit(DetailNavigationEvent.DownloadNeedsPermission); return@launch }
                         is DeviceDownloadResult.Refused -> { deviceDownloads.markPreparingFailed(preparingId, outcome.message); refused++ }
@@ -3098,7 +3098,7 @@ class DetailViewModel @Inject constructor(
                         }
                         is FreeSpaceVerdict.Ok -> Unit
                     }
-                    when (val outcome = deviceDownloads.enqueue(verified.streamId, title, verified.title, _uiState.value.post?.posterUrl, emptyList(), fileName = verified.fileName, band = verified.band, resolvedMeta = null, scope = downloadScope(target.season, target.episode), preparingId = preparingId, recipePlan = verified.recipePlan, protocol = verified.protocol)) {
+                    when (val outcome = deviceDownloads.enqueue(verified.streamId, title, verified.title, _uiState.value.post?.posterUrl, emptyList(), fileName = verified.fileName, band = verified.band, resolvedMeta = null, scope = downloadScope(target.season, target.episode), preparingId = preparingId, recipePlan = verified.recipePlan, protocol = verified.protocol, copyId = verified.copyId, recipeId = verified.recipeId)) {
                         is DeviceDownloadResult.Enqueued -> {
                             if (outcome.download.state == DeviceDownloadState.READY) {
                                 alreadyDownloaded++
@@ -3185,7 +3185,7 @@ class DetailViewModel @Inject constructor(
                 // Reuse-proven-play-link (Dec 2026): the descriptor the
                 // resolve above already fetched rides along, so the tap
                 // costs one metadata ask instead of two.
-                when (val outcome = deviceDownloads.enqueue(choice.handle, title, option.title, _uiState.value.post?.posterUrl, choice.remainingBackups, band = option.band, resolvedMeta = choice.meta, scope = downloadScope(target.season, target.episode), preparingId = preparingId, recipePlan = option.recipePlan, protocol = option.protocol)) {
+                when (val outcome = deviceDownloads.enqueue(choice.handle, title, option.title, _uiState.value.post?.posterUrl, choice.remainingBackups, band = option.band, resolvedMeta = choice.meta, scope = downloadScope(target.season, target.episode), preparingId = preparingId, recipePlan = option.recipePlan, protocol = option.protocol, copyId = option.copyId, recipeId = option.recipeId)) {
                     is DeviceDownloadResult.Enqueued -> {
                         if (outcome.download.state == DeviceDownloadState.READY) {
                             alreadyDownloaded++

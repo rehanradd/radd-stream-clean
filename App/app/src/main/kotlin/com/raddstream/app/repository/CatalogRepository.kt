@@ -456,6 +456,13 @@ class CatalogRepository @Inject constructor(
         return person
     }
 
+    /** Panel page-size defaults; an explicit caller limit always wins. */
+    private suspend fun panelLimit(explicit: Int?, search: Boolean): Int {
+        if (explicit != null) return explicit
+        val panel = runCatching { settingsRepository.panelControl.first() }.getOrNull()
+        return if (search) panel?.searchResultLimit ?: 20 else panel?.catalogPageSize ?: 20
+    }
+
     suspend fun getPosts(
         query: String? = null,
         type: String? = null,
@@ -467,8 +474,9 @@ class CatalogRepository @Inject constructor(
         freeOnly: Boolean? = null,
         workRef: String? = null,
         page: Int = 1,
-        limit: Int = 20,
+        limit: Int? = null,
     ): PostsResponse {
+        val limit = panelLimit(limit, search = !query.isNullOrBlank())
         // Fix 4: a query-bearing page is a search answer (5 min), any
         // other list is a browse answer (10 min) — the same page the
         // v2 routes cache, under the same TTLs, so a repeat search or a
@@ -576,12 +584,10 @@ class CatalogRepository @Inject constructor(
      * the silence means "no titles match".
      */
     suspend fun suggest(query: String): List<SuggestItem>? {
-        if (query.trim().length < 2) return emptyList()
         return runCatching {
-            val limit = runCatching {
-                settingsRepository.panelControl.first().searchSuggestions
-            }.getOrDefault(5)
-            apiProvider.current().suggest(query.trim(), limit = limit).items
+            val panel = runCatching { settingsRepository.panelControl.first() }.getOrNull()
+            if (query.trim().length < (panel?.searchMinChars ?: 1)) return@runCatching emptyList()
+            apiProvider.current().suggest(query.trim(), limit = panel?.searchSuggestions ?: 5).items
         }.getOrNull()
     }
 
@@ -836,10 +842,11 @@ class CatalogRepository @Inject constructor(
     suspend fun browseWorksV2(
         type: String? = null,
         sort: String? = null,
-        limit: Int = 20,
+        limit: Int? = null,
         cursor: String? = null,
         industries: List<String>? = null,
     ): V2BrowsePage? {
+        val limit = panelLimit(limit, search = false)
         // Fix 4: a browse page is a browse answer (10 min) — revisiting a
         // rail, or paging back to a page already walked, answers from the
         // cache. A null (any failure) still stores nothing.
@@ -892,7 +899,7 @@ class CatalogRepository @Inject constructor(
     suspend fun searchWorksV2(
         query: String,
         sort: String? = null,
-        limit: Int = 20,
+        limit: Int? = null,
         cursor: String? = null,
         type: String? = null,
         genres: List<String>? = null,
@@ -900,6 +907,7 @@ class CatalogRepository @Inject constructor(
         qualities: List<String>? = null,
         languages: List<String>? = null,
     ): V2BrowsePage? {
+        val limit = panelLimit(limit, search = true)
         // Fix 4: a search page is a search answer (5 min) — re-running the
         // same query, or paging back to a page already walked, answers
         // from the cache. A null (any failure) still stores nothing.
@@ -1290,7 +1298,13 @@ class CatalogRepository @Inject constructor(
      * that used to work must never turn into an error for a call that is only an
      * upgrade. A ceiling on the wait is the caller's job, not this one's.
      */
-    suspend fun playV2(releaseId: Int, prefer: String? = null, legacyReleaseId: Boolean = true): V2PlayResult? {
+    suspend fun playV2(
+        releaseId: Int,
+        prefer: String? = null,
+        legacyReleaseId: Boolean = true,
+        copyId: Long? = null,
+        quality: String? = null,
+    ): V2PlayResult? {
         // Session 123: the call carries the viewer's sync key when signed in,
         // so the server's quality-gate mint refusal can exempt a VIP caller.
         // A guest sends no header at all. The key is read here, not passed
@@ -1308,6 +1322,8 @@ class CatalogRepository @Inject constructor(
                     // map. The caller names the universe; the default stays
                     // legacy, for the v1 detail that hands those out.
                     legacyReleaseId = legacyReleaseId,
+                    copyId = copyId,
+                    quality = quality,
                     // This client decrypts aes-ctr copies on-device, so the
                     // server may rank such a copy as the winner for it.
                     megaDecrypt = true,
@@ -1319,6 +1335,7 @@ class CatalogRepository @Inject constructor(
         } catch (_: IOException) {
             return null
         }
+        if (response.copyUnavailable == true || response.qualityUnavailable == true) return null
         if (!response.playable) return null
         // Hybrid recipe engine (10 Dec 2026): a recipe-only answer has no
         // stream candidates — the file URL is minted at play time — so an
@@ -1360,7 +1377,13 @@ class CatalogRepository @Inject constructor(
      * null: it is the honest "nothing verified", and the caller disables the
      * button on it. A ceiling on the wait is the caller's job, not this one's.
      */
-    suspend fun prepareDownload(releaseId: Int, legacyReleaseId: Boolean, quality: String? = null): DownloadPrepareResponse? {
+    suspend fun prepareDownload(
+        releaseId: Int,
+        legacyReleaseId: Boolean,
+        quality: String? = null,
+        copyId: Long? = null,
+        episodeId: Int? = null,
+    ): DownloadPrepareResponse? {
         // Session 123: the call carries the viewer's sync key when signed in,
         // so the server's quality-gate mint refusal can exempt a VIP caller.
         // A guest sends no header at all. The key is read here, not passed
@@ -1374,6 +1397,8 @@ class CatalogRepository @Inject constructor(
                     releaseId = releaseId,
                     legacyReleaseId = legacyReleaseId,
                     quality = quality,
+                    copyId = copyId,
+                    episodeId = episodeId,
                 ),
                 authorization = authorization,
             )
@@ -1383,9 +1408,14 @@ class CatalogRepository @Inject constructor(
             response.copy(
                 qualities = response.qualities.map { q ->
                     q.copy(
-                        // 3864: union, never either/or — a quality carrying
-                        // only vidout dropped top-level cineverse/vidrift.
-                        recipes = (q.recipes + response.recipes)
+                        // Top-level recipes ride only their own copy/category:
+                        // another copy recipe must never ride this quality.
+                        recipes = (q.recipes + response.recipes.filter { r ->
+                            val copyOk = r.copyId == null || r.copyId == q.copyId || r.copyId == q.linkId
+                            val bandOk = r.band == null ||
+                                com.raddstream.app.data.QualityCategory.sameCategory(r.band, q.quality ?: q.band)
+                            copyOk && bandOk
+                        })
                             .distinctBy { it.recipeId ?: "${it.host}-${it.rank}-${it.band}" }
                             .sortedBy { it.rank ?: Int.MAX_VALUE },
                         protocol = q.protocol ?: response.protocol

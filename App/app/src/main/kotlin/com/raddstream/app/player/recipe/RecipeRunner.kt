@@ -70,14 +70,25 @@ class RecipeRunner(
         plan: RecipePlan,
         protocol: String?,
         perRecipeTimeoutMs: Long = DEFAULT_PER_RECIPE_TIMEOUT_MS,
+        pinnedRecipeId: String? = null,
+        pinnedCopyId: Long? = null,
     ): MintAttempt {
         val wanted = protocol?.lowercase()?.takeIf { it.isNotBlank() }
             ?: plan.protocol?.lowercase()
-        val recipes = plan.ordered().filter {
+        val all = plan.ordered().filter {
             wanted == null || it.protocol.equals(wanted, true)
         }
-        if (recipes.isEmpty()) return MintAttempt.AllFailed(emptyList())
-        return mintInOrder(plan, recipes, perRecipeTimeoutMs)
+        if (all.isEmpty()) return MintAttempt.AllFailed(emptyList())
+        // Phase C resume: same recipe/copy first. Race only after it.
+        val pinned = all.filter {
+            (!pinnedRecipeId.isNullOrBlank() && it.recipeId == pinnedRecipeId) ||
+                (pinnedCopyId != null && it.copyId == pinnedCopyId)
+        }
+        val recipes = if (pinned.isEmpty()) all else pinned + all.filterNot { it in pinned }
+        return mintInOrder(
+            plan, recipes, perRecipeTimeoutMs,
+            headStartMs = if (pinned.isEmpty()) 0L else MANUAL_HEAD_START_MS,
+        )
     }
 
     /**

@@ -45,7 +45,8 @@ class CatalogHelpersTest {
         val zeroTotal = KeptItem("2", "T", "1080p", bytesDownloaded = 0, bytesTotal = 0, state = KeepState.QUEUED, expiresAtMillis = null)
         assertEquals(0f, zeroTotal.progress, 0f)
         val overflow = KeptItem("3", "T", "1080p", bytesDownloaded = 200, bytesTotal = 100, state = KeepState.DOWNLOADING, expiresAtMillis = null)
-        assertEquals(1f, overflow.progress, 0f)
+        // Phase C: cap 99 until READY, never painted 100% early.
+        assertEquals(0.99f, overflow.progress, 0f)
     }
 
     @Test

@@ -212,7 +212,7 @@ class HlsFileDownloaderTest {
     }
 
     @Test
-    fun `a master playlist follows the highest bandwidth variant`() = runBlocking {
+    fun `a master playlist without a band refuses instead of following highest`() = runBlocking {
         val master = """
             #EXTM3U
             #EXT-X-STREAM-INF:BANDWIDTH=800000
@@ -232,10 +232,9 @@ class HlsFileDownloaderTest {
             bytes = mapOf("https://example.invalid/seg0.ts" to "AAAA".toByteArray()),
         )
         val sink = MemorySink()
+        // Phase C: null band never grabs highest/whole master.
         val outcome = downloader(fetcher).download(playlistUrl, sink, null) {}
-        assertTrue(outcome is HlsFileOutcome.Complete)
-        assertEquals(listOf(playlistUrl, "https://example.invalid/high.m3u8"), fetcher.textRequests)
-        assertEquals("AAAA", sink.bytes().toString(Charsets.UTF_8))
+        assertTrue(outcome !is HlsFileOutcome.Complete)
     }
 
     @Test

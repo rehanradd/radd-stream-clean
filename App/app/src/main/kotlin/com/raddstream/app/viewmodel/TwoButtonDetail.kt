@@ -10,6 +10,7 @@ import com.raddstream.app.network.models.VerifiedDownloadQuality
 import com.raddstream.app.player.DataSaver
 import com.raddstream.app.player.LadderForScope
 import com.raddstream.app.player.LadderRung
+import com.raddstream.app.player.QualityDefaultResolver
 import com.raddstream.app.player.QualityLadder
 import com.raddstream.app.player.QualityOption
 import com.raddstream.app.player.StreamCategory
@@ -273,9 +274,10 @@ data class QualitySheetRow(
     // shown. Any future server recipe host joins invisibly.
     val detailLine: String
         get() = listOfNotNull(
-            sizeLine?.let { "≈ $it" },
+            // Unknown is labelled, never blank and never borrowed.
+            sizeLine?.let { "\u2248 $it" } ?: "Size unknown",
             downloadNote,
-        ).joinToString(" · ")
+        ).joinToString(" \u00b7 ")
 }
 
 /**
@@ -343,10 +345,11 @@ fun sheetRowsFor(
     for ((_, group) in byCategory) {
         // Best copy in category: playable, alive, sized, recipe plan.
         val option = group.sortedWith(
+            // Size is NOT a representative criterion: picking the sized
+            // twin would borrow its size for the primary copy's row.
             compareByDescending<QualityOption> { it.playsHere }
                 .thenByDescending { it.streamId.isNotBlank() }
                 .thenByDescending { it.recipePlan != null }
-                .thenByDescending { it.sizeBytes != null }
                 .thenByDescending { bandHeight(it.band) },
         ).first().let { rep ->
             // Merge same-category twins: every host/copy stays in
@@ -359,7 +362,7 @@ fun sheetRowsFor(
             rep.copy(
                 recipePlan = plan,
                 backupHandles = (rep.backupHandles + group.flatMap { it.backupHandles }).distinct(),
-                sizeBytes = rep.sizeBytes ?: group.firstNotNullOfOrNull { it.sizeBytes },
+                // Twin truth: primary size/host/protocol only; unknown stays unknown.
             )
         }
         val locked = !VipQualityGate.allowsBand(option.band, premiumAccess, freeQualityCap) ||
@@ -451,8 +454,7 @@ fun recommendedBandFor(
             !( !premiumAccess && VipQualityGate.isPremiumLabel(option.title, freeQualityCap) )
     }
     val pool = free.ifEmpty { ladder.options }
-    return pool.firstOrNull { it.band.trim().lowercase() == "720p" }?.band
-        ?: pool.firstOrNull { it.playsHere }?.band
+    return QualityDefaultResolver.resolveBand(selectedBand, pool.map { it.band })
         ?: pool.firstOrNull()?.band
 }
 
@@ -705,9 +707,11 @@ fun verifiedDownloadOptions(
     // count, not a video file) is no size at all, never "513 B".
     val byBand = LinkedHashMap<String, QualityOption>()
     for (quality in qualities) {
+        if (!quality.canDownload) continue
         val band = quality.quality?.trim()?.takeIf { it.isNotEmpty() } ?: continue
         val handle = quality.streamId?.trim()?.takeIf { it.isNotEmpty() } ?: continue
-        val key = band.lowercase()
+        // Category key: 540p and 480p are one 480 class row.
+        val key = QualityCategory.labelOf(band) ?: band.lowercase()
         val existing = byBand[key]
         if (existing != null) {
             val backups = (existing.backupHandles + handle).distinct()
@@ -730,19 +734,7 @@ fun verifiedDownloadOptions(
                 backupHandles = backups,
                 copies = 1 + backups.size,
                 recipePlan = existing.recipePlan?.mergedWith(twinPlan) ?: twinPlan,
-                headers = existing.headers.ifEmpty { quality.httpHeaders },
-                sizeBytes = existing.sizeBytes
-                    ?: (quality.sizeBytes ?: quality.sizeEstimateBytes)
-                        ?.takeIf { it >= 1_000_000 },
-                // 3872: a twin that named its host/protocol must not be
-                // swallowed by a first copy that named neither — the row
-                // read Host/Size unknown while proof sat in the twin.
-                hostLabel = existing.hostLabel ?: quality.host
-                    ?: twinPlan?.ordered()?.firstOrNull()?.host
-                        ?.let { com.raddstream.app.player.recipe.RecipePlan.cleanHostName(it) }
-                    ?: twinPlan?.hostName(),
-                protocol = existing.protocol ?: quality.protocol
-                    ?: quality.recipes.firstOrNull()?.protocol,
+                // Twin truth: primary size/host/protocol/headers only.
             )
             continue
         }
@@ -807,9 +799,10 @@ fun verifiedDownloadOptions(
             fileName = quality.filename?.trim()?.takeIf { it.isNotEmpty() },
             recipePlan = recipePlan,
             protocol = protocol,
-            hostLabel = quality.host ?: recipePlan?.ordered()?.firstOrNull()?.host
-                ?.let { com.raddstream.app.player.recipe.RecipePlan.cleanHostName(it) }
-                ?: recipePlan?.hostName(),
+            hostLabel = quality.host ?: recipePlan?.hostName(),
+            copyId = quality.copyId ?: quality.linkId
+                ?: quality.recipes.firstOrNull { it.recipeId == quality.recipeId }?.copyId,
+            recipeId = quality.recipeId,
         )
     }
     return byBand.values.toList()
@@ -833,21 +826,23 @@ fun unifyProvenLadder(selector: LadderForScope, verified: LadderForScope): Ladde
             ?: return@map sel
         sel.copy(
             streamId = ver.streamId.ifBlank { sel.streamId },
-            sizeBytes = ver.sizeBytes ?: sel.sizeBytes,
+            sizeBytes = ver.sizeBytes,
             backupHandles = (ver.backupHandles + sel.backupHandles + sel.streamId)
                 .filter { it.isNotBlank() && it != ver.streamId }.distinct(),
             playsHere = sel.playsHere || ver.playsHere,
             resumable = sel.resumable || ver.resumable,
             copies = maxOf(sel.copies, ver.copies),
-            streamCategory = ver.streamCategory ?: sel.streamCategory,
+            streamCategory = ver.streamCategory,
             isProviderPage = sel.isProviderPage && ver.streamId.isBlank(),
-            headers = ver.headers.ifEmpty { sel.headers },
-            fileName = ver.fileName ?: sel.fileName,
+            headers = ver.headers,
+            fileName = ver.fileName,
             // 3872: union hosts — verified-only vidout must not drop
             // the selector's cineverse/vidrift (or vice versa).
             recipePlan = ver.recipePlan?.mergedWith(sel.recipePlan) ?: sel.recipePlan,
-            protocol = ver.protocol ?: sel.protocol,
-            hostLabel = ver.hostLabel ?: sel.hostLabel,
+            protocol = ver.protocol,
+            hostLabel = ver.hostLabel,
+            copyId = ver.copyId,
+            recipeId = ver.recipeId,
         )
     }.toMutableList()
     for (ver in verified.options) {
@@ -921,8 +916,8 @@ fun directDownloadOption(
         val carried = com.raddstream.app.player.PlayerAuditPolicy.manualBandCarry(
             manual, keepable.map { it.band },
         )
+        // Explicit pick with no carried band = unavailable, never first-copy substitute.
         return keepable.firstOrNull { carried != null && sameBand(it.band, carried) }
-            ?: keepable.first()
     }
     val recommended = recommendedBandFor(
         ladder.copy(options = keepable),
@@ -945,7 +940,6 @@ fun directBatchBand(
     val manual = selectedBand?.takeIf { it.isNotBlank() && it != LadderForScope.AUTO }
     if (manual != null) {
         return com.raddstream.app.player.PlayerAuditPolicy.manualBandCarry(manual, bands)
-            ?: bands.first()
     }
     return batchRecommendedBand(bands, dataSaver, onWifi) ?: bands.first()
 }
@@ -993,21 +987,16 @@ fun ladderForEpisodeScope(
  * at the best rung this viewer may take.
  */
 fun firstTapOption(ladder: LadderForScope): QualityOption? {
-    // Instant start (14 Dec device proof): Auto's server pointer is the
-    // BEST rung (Endgame 2160p) and starting there burned 70s before any
-    // frame. First tap starts 720p (480p next), resumable/seekable first,
-    // more copies first; Auto climbs in-player once playing. An explicit
-    // pick never reaches here (selectedRungFor handles it first).
+    // One default resolver: same band Download/batch choose. Within
+    // that band, resumable/seekable first, more copies first.
     val playable = ladder.options.filter {
         it.playsHere && !it.isProviderPage && it.streamId.isNotBlank()
     }
     if (playable.isEmpty()) return null
-    fun bandRank(band: String) = when (band.lowercase()) {
-        "720p" -> 0; "480p" -> 1; "1080p" -> 2; "sd" -> 3; else -> 4
-    }
-    return playable.sortedWith(
-        compareBy<QualityOption> { bandRank(it.band) }
-            .thenByDescending { it.resumable }
+    val band = QualityDefaultResolver.resolveBand(null, playable.map { it.band })
+    val pool = playable.filter { sameBand(it.band, band) }.ifEmpty { playable }
+    return pool.sortedWith(
+        compareByDescending<QualityOption> { it.resumable }
             .thenByDescending { it.copies }
             .thenBy { it.sizeBytes ?: Long.MAX_VALUE },
     ).first()
@@ -1054,11 +1043,8 @@ fun resolveEpisodePlayBand(
         else bands.firstOrNull { sameBand(it, band) }
     }
     if (pick != null) return pick
-    // Instant start: Auto episode starts 720p/480p, never 2160p first.
-    val hlsAuto = ladder.autoOption?.takeIf { isHlsOption(it) }?.band
-    val autoBand = hlsAuto ?: listOf("720p", "480p", "1080p")
-        .firstOrNull { want -> bands.any { it.equals(want, true) } }
-        ?: ladder.effectiveAutoBand ?: bands.first()
+    // One default resolver, same as Download/batch.
+    val autoBand = QualityDefaultResolver.resolveBand(null, bands) ?: bands.first()
     return DataSaver.capBand(autoBand, bands, dataSaver, onWifi)
 }
 
@@ -1136,7 +1122,7 @@ fun batchRecommendedBand(
     onWifi: Boolean,
 ): String? {
     if (bands.isEmpty()) return null
-    val preferred = if (bands.any { it.equals("720p", ignoreCase = true) }) "720p" else bands.first()
+    val preferred = QualityDefaultResolver.resolveBand(null, bands) ?: bands.first()
     return DataSaver.capBand(preferred, bands, dataSaver, onWifi)
 }
 

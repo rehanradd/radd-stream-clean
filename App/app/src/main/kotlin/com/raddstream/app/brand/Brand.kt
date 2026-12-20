@@ -88,6 +88,8 @@ object Brand {
     val tagline: String get() = string("identity.tagline").ifBlank { BuildConfig.BRAND_IDENTITY_TAGLINE }
     val versionName: String get() = BuildConfig.VERSION_NAME
     val versionCode: Int get() = BuildConfig.VERSION_CODE
+    /** Exact source commit stamped at build time; "unknown" when unstamped. */
+    val buildCommit: String get() = BuildConfig.BUILD_COMMIT
     val applicationId: String get() = BuildConfig.APPLICATION_ID
 
     // ── Copy strings ─────────────────────────────────────────────────────────
