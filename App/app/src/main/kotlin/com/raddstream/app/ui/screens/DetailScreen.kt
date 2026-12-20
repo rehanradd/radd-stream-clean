@@ -1535,7 +1535,7 @@ internal fun DetailContent(
     // same work) must not reset scroll mid-page; a new title still
     // starts at the top.
     val detailListState = remember(detailListStateKey(post)) { LazyListState() }
-    var previousDetailId by remember { mutableStateOf(post.id) }
+    var previousDetailId by remember { mutableStateOf(0) }
     LaunchedEffect(post.id) {
         if (shouldResetDetailScroll(previousDetailId, post.id)) {
             detailListState.scrollToItem(0)
@@ -2439,7 +2439,7 @@ internal fun detailListStateKey(post: PostDetail): String =
  * id is the same page resolving and must not jump.
  */
 internal fun shouldResetDetailScroll(previousId: Int, newId: Int): Boolean =
-    previousId > 0 && newId > 0 && previousId != newId
+    newId > 0 && previousId != newId
 
 /**
  * 3872: the year the site itself filed in the title — "Signal (2016)
