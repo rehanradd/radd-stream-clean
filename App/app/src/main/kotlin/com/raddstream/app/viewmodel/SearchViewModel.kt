@@ -551,7 +551,7 @@ data class SearchUiState(
         isFuzzy = false,
         showExactOnly = false,
     )
-    val visibleSuggestions: List<SuggestItem> get() = if (!kidsMode) suggestions else emptyList()
+    val visibleSuggestions: List<SuggestItem> get() = if (!kidsMode) suggestions.distinctBy { it.title.trim().lowercase() } else emptyList()
     val visibleLocalResults: List<LocalSearchResult> get() = if (!kidsMode) localResults else emptyList()
     // Revyl 3395 (f6): the newest feed files one film twice ("Bodycam"
     // 2026 twice, "Mcoca" 3x, "Speed Demon" 4x) — twin posts for one

@@ -331,7 +331,7 @@ fun ProfileContent(
                         ) {
                             Icon(
                                 painter = painterResource(R.drawable.ic_action_user),
-                                contentDescription = null,
+                                contentDescription = "User",
                                 tint = MaterialTheme.colorScheme.primary,
                                 modifier = Modifier.size(36.dp),
                             )
@@ -374,7 +374,7 @@ fun ProfileContent(
                             ) {
                                 Icon(
                                     painter = painterResource(R.drawable.ic_action_user),
-                                    contentDescription = null,
+                                    contentDescription = "User",
                                     tint = MaterialTheme.colorScheme.onPrimaryContainer,
                                     modifier = Modifier.size(36.dp),
                                 )
@@ -586,7 +586,7 @@ private fun ProfileHubRow(
         ) {
             Icon(
                 painter = painterResource(iconRes),
-                contentDescription = null,
+                contentDescription = "Profile",
                 tint = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.size(22.dp),
             )
@@ -616,7 +616,7 @@ private fun ProfileHubRow(
         }
         Icon(
             painter = painterResource(R.drawable.ic_action_chevron_right),
-            contentDescription = null,
+            contentDescription = "Chevron right",
             tint = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.size(24.dp),
         )

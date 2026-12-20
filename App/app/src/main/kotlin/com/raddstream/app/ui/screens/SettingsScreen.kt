@@ -793,7 +793,7 @@ internal fun SettingsContent(
                 leadingIcon = {
                     Icon(
                         painter = painterResource(R.drawable.ic_action_search),
-                        contentDescription = null,
+                        contentDescription = "Search",
                         tint = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.size(24.dp),
                     )
@@ -900,7 +900,7 @@ internal fun SettingsContent(
                             ) {
                                 Icon(
                                     painter = painterResource(R.drawable.ic_action_user),
-                                    contentDescription = null,
+                                    contentDescription = "User",
                                     tint = MaterialTheme.colorScheme.primary,
                                     modifier = Modifier.size(26.dp),
                                 )
@@ -1104,7 +1104,7 @@ internal fun SettingsContent(
                                             R.drawable.ic_action_keyboard_arrow_down
                                         },
                                     ),
-                                    contentDescription = null,
+                                    contentDescription = "Keyboard arrow up",
                                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier.size(20.dp),
                                 )
@@ -1991,7 +1991,7 @@ internal fun SettingsContent(
                                                 if (state.isTesting) {
                                                     CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary)
                                                 } else {
-                                                    Icon(painter = painterResource(R.drawable.ic_action_check), contentDescription = null, modifier = Modifier.size(18.dp))
+                                                    Icon(painter = painterResource(R.drawable.ic_action_check), contentDescription = "Check", modifier = Modifier.size(18.dp))
                                                     Spacer(Modifier.width(8.dp))
                                                     Text("Save")
                                                 }
@@ -2098,7 +2098,7 @@ internal fun SettingsContent(
                         ) {
                             Icon(
                                 painter = painterResource(R.drawable.ic_action_cloud_off),
-                                contentDescription = null,
+                                contentDescription = "Cloud off",
                                 tint = MaterialTheme.colorScheme.error,
                                 modifier = Modifier.size(28.dp),
                             )
@@ -2160,7 +2160,7 @@ private fun SettingsGroupHeader(
         ) {
             Icon(
                 painter = painterResource(iconRes),
-                contentDescription = null,
+                contentDescription = "Settings",
                 tint = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.size(19.dp),
             )
@@ -2278,7 +2278,7 @@ private fun SettingsIconTile(@DrawableRes iconRes: Int, size: androidx.compose.u
     ) {
         Icon(
             painter = painterResource(iconRes),
-            contentDescription = null,
+            contentDescription = "Settings",
             tint = MaterialTheme.colorScheme.primary,
             modifier = Modifier.size(20.dp),
         )
@@ -2344,7 +2344,7 @@ private fun SettingsNavRow(
             }
             Icon(
                 painter = painterResource(R.drawable.ic_action_chevron_right),
-                contentDescription = null,
+                contentDescription = "Chevron right",
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.size(20.dp),
             )
@@ -2844,7 +2844,7 @@ internal fun SwitchRow(
                 {
                     Icon(
                         painter = painterResource(R.drawable.ic_action_check),
-                        contentDescription = null,
+                        contentDescription = "Check",
                         modifier = Modifier.size(16.dp),
                     )
                 }
@@ -2894,7 +2894,7 @@ internal fun AccountNavRow(
             ) {
                 Icon(
                     painter = painterResource(iconRes),
-                    contentDescription = null,
+                    contentDescription = "Settings",
                     tint = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.size(20.dp),
                 )
@@ -2909,7 +2909,7 @@ internal fun AccountNavRow(
                 )
                 Icon(
                     painter = painterResource(R.drawable.ic_action_chevron_right),
-                    contentDescription = null,
+                    contentDescription = "Chevron right",
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.size(18.dp),
                 )
@@ -3203,7 +3203,7 @@ internal fun ContactDialog(
                 ) {
                     Icon(
                         painter = painterResource(R.drawable.ic_action_mail),
-                        contentDescription = null,
+                        contentDescription = "Mail",
                         tint = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.size(32.dp),
                     )
@@ -3246,7 +3246,7 @@ internal fun ContactDialog(
                     )
                     Icon(
                         painter = painterResource(R.drawable.ic_action_copy),
-                        contentDescription = null,
+                        contentDescription = "Copy",
                         tint = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.size(20.dp),
                     )

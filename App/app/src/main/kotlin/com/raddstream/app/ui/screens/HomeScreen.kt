@@ -1894,7 +1894,7 @@ private fun StartWatchingPlaceholder(onBrowse: () -> Unit) {
     ) {
         Icon(
             painter = painterResource(R.drawable.ic_action_history),
-            contentDescription = null,
+            contentDescription = "History",
             tint = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.size(20.dp), // token-exempt: icon size, not spacing
         )
@@ -2090,7 +2090,7 @@ private fun KidsModeBanner(
     ) {
         Icon(
             painter = painterResource(R.drawable.ic_action_lock),
-            contentDescription = null,
+            contentDescription = "Lock",
             tint = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.size(18.dp), // token-exempt: icon size, not spacing
         )

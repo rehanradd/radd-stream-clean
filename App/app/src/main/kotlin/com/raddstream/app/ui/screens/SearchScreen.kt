@@ -1027,7 +1027,7 @@ internal fun SearchField(
         leadingIcon = {
             Icon(
                 painterResource(R.drawable.ic_tab_search),
-                contentDescription = null,
+                contentDescription = "Search",
                 tint = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.size(24.dp),
             )
@@ -1302,7 +1302,7 @@ private fun SurpriseMeButton(
     ) {
         Icon(
             painterResource(R.drawable.ic_action_shuffle),
-            contentDescription = null,
+            contentDescription = "Shuffle",
             modifier = Modifier.size(16.dp),
         )
         Spacer(Modifier.width(6.dp))
@@ -1736,7 +1736,7 @@ internal fun FilterRail(
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                     // S8 (round 2): the house sliders glyph, not the Material default Tune icon.
-                    Icon(painterResource(R.drawable.ic_action_sliders), contentDescription = null, modifier = Modifier.size(18.dp))
+                    Icon(painterResource(R.drawable.ic_action_sliders), contentDescription = "Sliders", modifier = Modifier.size(18.dp))
                     // Video-audit #38: labelMedium, like every other chip.
                     Text(filtersLabel, style = MaterialTheme.typography.labelMedium)
                 }
@@ -1847,7 +1847,7 @@ internal fun FilterRail(
                     trailingIcon = {
                         Icon(
                             painterResource(R.drawable.ic_action_close),
-                            contentDescription = null,
+                            contentDescription = "Close",
                             modifier = Modifier.size(18.dp),
                         )
                     },
@@ -1909,7 +1909,7 @@ internal fun RecentsList(
                 Icon(
                     // S8 (round 2): the house history glyph, not the Material default History icon.
                     painterResource(R.drawable.ic_action_history),
-                    contentDescription = null,
+                    contentDescription = "History",
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.size(20.dp),
                 )
@@ -1984,7 +1984,7 @@ internal fun LocalSearchResults(
             ) {
                 CatalogImage(
                     url = result.posterUrl,
-                    contentDescription = null, // the title beside it says which title this is
+                    contentDescription = "Search", // the title beside it says which title this is
                     modifier = Modifier
                         .width(44.dp)
                         .aspectRatio(CardGeometry.POSTER_ASPECT)
@@ -2346,7 +2346,7 @@ internal fun SearchContinueWatchingRow(
         if (thumbUrl != null) {
             CatalogImage(
                 url = thumbUrl,
-                contentDescription = null, // the title beside it says which title this is
+                contentDescription = "Search", // the title beside it says which title this is
                 fallbackLabel = null,
                 slotAspect = CardGeometry.POSTER_ASPECT,
                 fitWideArt = true,
@@ -2438,7 +2438,7 @@ private fun SeeAllButton(onClick: () -> Unit, tag: String) {
         Icon(
             // S8 (round 2): the house chevron glyph, not the Material default ChevronRight icon.
             painterResource(R.drawable.ic_action_chevron_right),
-            contentDescription = null,
+            contentDescription = "Chevron right",
             tint = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.size(18.dp),
         )
@@ -2572,7 +2572,7 @@ internal fun SearchNoResultsContent(
             ) {
                 Icon(
                     painterResource(R.drawable.ic_tab_search),
-                    contentDescription = null,
+                    contentDescription = "Search",
                     tint = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.size(64.dp),
                 )
@@ -2882,7 +2882,7 @@ internal fun SearchContent(
             title = "No exact matches",
             message = "No exact match for \"${state.query}\".",
             // S8 (round 2): the house search glyph, not the Material default Search icon.
-            icon = { Icon(painterResource(R.drawable.ic_tab_search), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(40.dp)) },
+            icon = { Icon(painterResource(R.drawable.ic_tab_search), contentDescription = "Search", tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(40.dp)) },
             action = {
                 OutlinedButton(onClick = onShowCloseMatches) { Text("Show close matches", style = MaterialTheme.typography.labelMedium) }
             },
@@ -3238,7 +3238,7 @@ internal fun FilterSheetBody(
                         {
                             Icon(
                                 painter = painterResource(R.drawable.ic_action_check),
-                                contentDescription = null,
+                                contentDescription = "Check",
                                 modifier = Modifier.size(16.dp),
                             )
                         }
@@ -3514,7 +3514,7 @@ private fun FacetHeader(title: String, @DrawableRes icon: Int?) {
         if (icon != null) {
             Icon(
                 painterResource(icon),
-                contentDescription = null,
+                contentDescription = "Search",
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.size(20.dp),
             )
