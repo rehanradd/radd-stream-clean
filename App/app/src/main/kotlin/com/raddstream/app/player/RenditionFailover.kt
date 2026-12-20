@@ -447,7 +447,7 @@ internal fun humanizeErrorSummary(raw: String): String {
         trimmed.contains("max_ranks") ->
             return "Couldn't play this. Try another quality."
         trimmed.contains("link expired before load") ->
-            return "This link expired. Retry to get a fresh one."
+            return "This is no longer available. Please try again."
     }
     if (!raw.contains("ERROR_CODE_")) return raw
     return when {
