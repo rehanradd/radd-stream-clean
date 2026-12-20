@@ -130,6 +130,20 @@ fun brandCleartextHosts(): List<String> {
 val versionNameFromEnv = System.getenv("VERSION_NAME") ?: brand("identity.version.name", "0.1.0")
 val versionCodeFromEnv = System.getenv("VERSION_CODE")?.toIntOrNull()
     ?: brandInt("identity.version.code", 1)
+// Build identity truth (Limrun 20 Dec): versionCode alone read "(1)" on every
+// clobbered debug APK, so a screenshot could not name its build. Stamp the
+// exact commit from CI env, else the local git HEAD; "unknown" stays honest.
+val buildCommit: String = listOf("BUILD_COMMIT", "GITHUB_SHA")
+    .firstNotNullOfOrNull { System.getenv(it)?.trim()?.takeIf(String::isNotEmpty) }
+    ?.take(7)
+    ?: runCatching {
+        val proc = ProcessBuilder("git", "rev-parse", "--short=7", "HEAD")
+            .directory(rootDir.parentFile).redirectErrorStream(true).start()
+        proc.inputStream.bufferedReader().readText().trim()
+            .also { proc.waitFor() }
+    }.getOrDefault("")
+        .takeIf { it.matches(Regex("[0-9a-fA-F]{7,40}")) }
+    ?: "unknown"
 
 val brandApplicationId = brand("identity.application.id", "com.raddstream.app")
 val brandDebugSuffix = brand("identity.application.id.debug.suffix", ".debug")
@@ -266,6 +280,7 @@ android {
         targetSdk     = 35
         versionCode   = versionCodeFromEnv
         versionName   = versionNameFromEnv
+        buildConfigField("String", "BUILD_COMMIT", "\"$buildCommit\"")
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables.useSupportLibrary = true

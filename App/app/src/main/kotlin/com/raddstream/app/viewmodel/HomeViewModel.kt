@@ -965,6 +965,7 @@ class HomeViewModel @Inject constructor(
     private val routeDecisions = HomeRouteDecisions()
 
     init {
+        observeConnectivity()
         observeContinueWatching()
         observeFavorites()
         observeDownloadsForYou()
@@ -1015,6 +1016,15 @@ class HomeViewModel @Inject constructor(
      * the slot and answers `None` when it cannot, and a `None` costs this screen exactly the work of
      * one suspended call — no placeholder, no spinner, no held catalog.
      */
+    /** Live offline flag: airplane mode flips the banner without a reload. */
+    private fun observeConnectivity() {
+        viewModelScope.launch {
+            connectivityProbe.observe().collect { networkClass ->
+                _uiState.update { it.copy(isOffline = networkClass == NetworkClass.NONE) }
+            }
+        }
+    }
+
     private fun askAppOpenAd() {
         viewModelScope.launch {
             val adFree = adFreeReader.isAdFree()

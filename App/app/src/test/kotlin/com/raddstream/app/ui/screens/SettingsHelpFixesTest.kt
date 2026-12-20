@@ -90,7 +90,9 @@ class SettingsHelpFixesTest {
     fun `about version line carries version name and build number`() {
         // Limrun 3472: "Version 0.1.0" alone never said which build.
         val line = aboutVersionLine()
-        assertEquals("Version ${Brand.versionName} (${Brand.versionCode})", line)
+        assertEquals(aboutVersionLine(Brand.versionName, Brand.versionCode, Brand.buildCommit), line)
+        assertEquals("Version 0.1.0 (1) \u2022 3a58d56", aboutVersionLine("0.1.0", 1, "3a58d56"))
+        assertEquals("Version 0.1.0 (1)", aboutVersionLine("0.1.0", 1, "unknown"))
         assertFalse("no scheme name in the painted line, was: $line", line.endsWith(Brand.schemeName))
     }
 

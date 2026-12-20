@@ -46,7 +46,7 @@ class LaneC3872Test {
     }
 
     @Test
-    fun verifiedTwinHostAndSizeAreNotSwallowed() {
+    fun verifiedTwinHostKeptButSizeNotBorrowed() {
         val options = verifiedDownloadOptions(
             listOf(
                 VerifiedDownloadQuality(quality = "720p", streamId = "v1"),
@@ -58,7 +58,7 @@ class LaneC3872Test {
         )
         assertEquals(1, options.size)
         assertEquals("vidout", options.single().hostName)
-        assertEquals(700_000_000L, options.single().sizeBytes)
+        assertNull(options.single().sizeBytes)
     }
 
     @Test

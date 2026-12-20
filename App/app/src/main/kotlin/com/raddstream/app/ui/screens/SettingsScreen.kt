@@ -2744,7 +2744,14 @@ internal fun audioLevelPercent(level: Float): String =
  * behind a tap on the line ([aboutBuildDetailsLine]).
  */
 internal fun aboutVersionLine(): String =
-    "Version ${Brand.versionName} (${Brand.versionCode})"
+    aboutVersionLine(Brand.versionName, Brand.versionCode, Brand.buildCommit)
+
+/** Pure form: commit rides along only when the build actually stamped one. */
+internal fun aboutVersionLine(versionName: String, versionCode: Int, buildCommit: String): String {
+    val commit = buildCommit.trim().takeIf { it.isNotEmpty() && it != "unknown" }
+    return if (commit == null) "Version $versionName ($versionCode)"
+    else "Version $versionName ($versionCode) \u2022 $commit"
+}
 
 /**
  * Limrun 3472: the debug harness (Resolve/Press/Diagnostics) shows
@@ -2760,7 +2767,7 @@ internal fun showDebugHarness(debugBuild: Boolean, buildDetailsShown: Boolean): 
  * line plus the theme name.
  */
 internal fun aboutBuildDetailsLine(): String =
-    "Version ${Brand.versionName} (${Brand.versionCode}) • ${Brand.schemeName}"
+    "${aboutVersionLine()} \u2022 ${Brand.schemeName}"
 
 @Composable
 internal fun SwitchRow(

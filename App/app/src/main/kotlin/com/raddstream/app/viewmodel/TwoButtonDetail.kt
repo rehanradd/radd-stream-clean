@@ -273,9 +273,10 @@ data class QualitySheetRow(
     // shown. Any future server recipe host joins invisibly.
     val detailLine: String
         get() = listOfNotNull(
-            sizeLine?.let { "≈ $it" },
+            // Unknown is labelled, never blank and never borrowed.
+            sizeLine?.let { "\u2248 $it" } ?: "Size unknown",
             downloadNote,
-        ).joinToString(" · ")
+        ).joinToString(" \u00b7 ")
 }
 
 /**
@@ -343,10 +344,11 @@ fun sheetRowsFor(
     for ((_, group) in byCategory) {
         // Best copy in category: playable, alive, sized, recipe plan.
         val option = group.sortedWith(
+            // Size is NOT a representative criterion: picking the sized
+            // twin would borrow its size for the primary copy's row.
             compareByDescending<QualityOption> { it.playsHere }
                 .thenByDescending { it.streamId.isNotBlank() }
                 .thenByDescending { it.recipePlan != null }
-                .thenByDescending { it.sizeBytes != null }
                 .thenByDescending { bandHeight(it.band) },
         ).first().let { rep ->
             // Merge same-category twins: every host/copy stays in
@@ -359,7 +361,9 @@ fun sheetRowsFor(
             rep.copy(
                 recipePlan = plan,
                 backupHandles = (rep.backupHandles + group.flatMap { it.backupHandles }).distinct(),
-                sizeBytes = rep.sizeBytes ?: group.firstNotNullOfOrNull { it.sizeBytes },
+                // Size truth: primary copy only. A twin's size must never
+                // promise this copy's download size (Limrun 20 Dec).
+                sizeBytes = rep.sizeBytes,
             )
         }
         val locked = !VipQualityGate.allowsBand(option.band, premiumAccess, freeQualityCap) ||
@@ -731,12 +735,11 @@ fun verifiedDownloadOptions(
                 copies = 1 + backups.size,
                 recipePlan = existing.recipePlan?.mergedWith(twinPlan) ?: twinPlan,
                 headers = existing.headers.ifEmpty { quality.httpHeaders },
-                sizeBytes = existing.sizeBytes
-                    ?: (quality.sizeBytes ?: quality.sizeEstimateBytes)
-                        ?.takeIf { it >= 1_000_000 },
+                // Primary copy size only; twin size never borrowed.
+                sizeBytes = existing.sizeBytes,
                 // 3872: a twin that named its host/protocol must not be
                 // swallowed by a first copy that named neither — the row
-                // read Host/Size unknown while proof sat in the twin.
+                // read Host unknown while proof sat in the twin; size stays primary-only.
                 hostLabel = existing.hostLabel ?: quality.host
                     ?: twinPlan?.ordered()?.firstOrNull()?.host
                         ?.let { com.raddstream.app.player.recipe.RecipePlan.cleanHostName(it) }

@@ -108,6 +108,7 @@ import com.raddstream.app.ui.components.EmptyState
 import com.raddstream.app.ui.components.ErrorState
 import com.raddstream.app.ui.components.HeroCarousel
 import com.raddstream.app.ui.components.HeroSkeleton
+import com.raddstream.app.ui.components.OfflineBanner
 import com.raddstream.app.ui.components.InlineLoadFailure
 import com.raddstream.app.ui.components.MediaRail
 import com.raddstream.app.ui.components.PosterCard
@@ -624,7 +625,6 @@ internal fun HomeContent(
     val favoriteWorkRefs = state.favoriteWorkRefs
     val facets = state.facets
     val shownRows = visibleHomeRows(state.visibleSections, visibleContinueWatching.isNotEmpty())
-    val hasSaved = visibleContinueWatching.isNotEmpty() || anyVisible
     // The banner rides the first rail that actually has rows, so it is real
     // catalog data and not a hand-picked fake "featured" set — except a
     // stale panel hero loses the slot to "Recently added" ([selectHeroSection]):
@@ -882,7 +882,7 @@ internal fun HomeContent(
             // are adult surfaces — offline/sync facts still show.
             val trialDays = if (kidsMode) null else state.trialDaysRemaining
             val showStatusStrip = (!kidsMode && state.broadcasts.isNotEmpty()) ||
-                (state.isOffline && hasSaved) ||
+                state.isOffline ||
                 trialDays != null ||
                 (showSyncLine && !syncDismissed)
             if (showStatusStrip) {
@@ -900,9 +900,9 @@ internal fun HomeContent(
                         Spacer(Modifier.height(RaddTokens.Space.Sm))
                     }
                 }
-                if (state.isOffline && hasSaved) {
+                if (state.isOffline) {
                     item(key = "statusOffline") {
-                        OfflineBanner()
+                        OfflineBanner(onRetry = onRefresh, modifier = Modifier.padding(horizontal = RaddTokens.Space.Gutter))
                         Spacer(Modifier.height(RaddTokens.Space.Sm))
                     }
                 }
@@ -1868,30 +1868,7 @@ private fun openDownload(context: Context, url: String): Boolean = try {
  * quiet. A broadcast is plain text from the panel — never a link, never a button —
  * so there is nothing to tap except the dismiss.
  */
-/**
- * The offline strip. It only renders when something saved is on screen —
- * an offline phone with nothing saved gets the error state, not a banner
- * over a blank page. The copy says what is true: the rails below are the
- * network's and may have failed, while Continue Watching is this device's
- * own saved titles and still plays.
- */
-@Composable
-private fun OfflineBanner() {
-    Surface(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = RaddTokens.Space.Gutter),
-        shape = RaddTokens.Shape.Input,
-        color = MaterialTheme.colorScheme.surfaceVariant,
-    ) {
-        Text(
-            text = "Offline — saved titles only.",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(horizontal = RaddTokens.Space.Md, vertical = RaddTokens.Space.Md),
-        )
-    }
-}
+/** Offline strip: shared OfflineBanner in CommonUi (text + Retry). */
 
 /**
  * B3 (home review, Nov 2026): the empty Continue Watching rail — one

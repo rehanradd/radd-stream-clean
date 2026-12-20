@@ -169,13 +169,31 @@ class TwoButtonDetailTest {
             val bands = rows.map { it.band }
             assertTrue(bands.containsAll(listOf("1080p", "720p", "480p")))
             assertEquals("≈ 1.1 GB", rows.first { it.band == "1080p" }.detailLine)
-            assertEquals("", rows.first { it.band == "720p" }.detailLine)
+            assertEquals("Size unknown", rows.first { it.band == "720p" }.detailLine)
             assertEquals("≈ 400 MB", rows.first { it.band == "480p" }.detailLine)
         }
         val browse = sheetRowsFor(hosted, QualitySheetMode.BROWSE, premiumAccess = true, freeQualityCap = "720p")
         assertEquals(listOf("auto", "1080p", "720p", "480p"), browse.map { it.band })
         // Auto names the copy Auto actually plays (720p streamwish).
-        assertEquals("", browse.first().detailLine)
+        assertEquals("Size unknown", browse.first().detailLine)
+    }
+
+    @Test
+    fun sheetRowNeverBorrowsTwinSize() {
+        // Primary 720p copy has no size; its same-category twin does.
+        // The row must say Size unknown, never the twin's 700 MB.
+        val twins = LadderForScope(
+            options = listOf(
+                option("720p", streamId = "primary"),
+                option("720p", streamId = "twin", sizeBytes = 700_000_000L),
+            ),
+            autoBand = "720p",
+            downloadOnlyBands = emptyList(),
+        )
+        val row = sheetRowsFor(twins, QualitySheetMode.DOWNLOAD, premiumAccess = true, freeQualityCap = "720p")
+            .first { it.band == "720p" }
+        assertNull(row.sizeLine)
+        assertEquals("Size unknown", row.detailLine)
     }
 
     @Test

@@ -149,6 +149,7 @@ import com.raddstream.app.ui.components.NotificationPermissionAsk
 import com.raddstream.app.ui.components.shouldAskNotificationPermission
 import com.raddstream.app.ui.components.CapabilityChip
 import com.raddstream.app.ui.components.CastRow
+import com.raddstream.app.ui.components.EmptyState
 import com.raddstream.app.ui.components.CatalogImage
 import com.raddstream.app.ui.components.FallbackTone
 import com.raddstream.app.ui.components.DetailBodySkeleton
@@ -2097,7 +2098,9 @@ internal fun DetailContent(
                     MediaRail(
                         items = similarTitles,
                         key = { it.id },
-                        contentPadding = PaddingValues(0.dp),
+                        // Third card must peek with fade + end room, not clip hard.
+                        contentPadding = PaddingValues(end = 16.dp),
+                        edgeFade = true,
                     ) { similar ->
                         // 3685: stagger hid cards up to 400ms (blank
                         // rail). Paint at once; skeleton already waited.
@@ -2563,12 +2566,19 @@ private fun DetailTitleBlock(
             },
             // 3849: start inset — bold display glyphs clipped first letter
             // (Poison -> OISON) at the column edge.
-            modifier = Modifier.fillMaxWidth().padding(start = 2.dp)
+            modifier = Modifier.fillMaxWidth().padding(start = 2.dp, end = 8.dp)
                 .semantics { contentDescription = "Title: $titleText" },
         )
         val meta = detailMetaParts(post, seasonCount, matchPercent, quality, seasonLabel)
         if (meta.isNotEmpty()) {
-            Text(meta.joinToString(" · "), style = MaterialTheme.typography.labelLarge.copy(shadow = textShadow), color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.92f))
+            Text(
+                meta.joinToString(" \u00b7 "),
+                style = MaterialTheme.typography.labelLarge.copy(shadow = textShadow),
+                color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.92f),
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.fillMaxWidth().padding(end = 8.dp),
+            )
         }
         // Spacious pass (Dec 2026): the VIP/Free pill stands alone on
         // this row now — the ★ rating folded into the meta line above,
@@ -3794,6 +3804,13 @@ internal fun DetailQualitySheetContent(
             }
         }
         if (sheet.nextEpisodeRow == null && sheet.wholeSeasonRow == null) {
+            if (sheet.rows.isEmpty()) {
+                EmptyState(
+                    title = "No quality options",
+                    message = "No copy is available for this title yet.",
+                    fillScreen = false,
+                )
+            }
             for (row in sheet.rows) {
                 DetailQualityRowView(
                     row = row,
