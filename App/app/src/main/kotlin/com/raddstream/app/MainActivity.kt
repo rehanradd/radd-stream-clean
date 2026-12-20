@@ -589,9 +589,16 @@ class MainActivity : ComponentActivity() {
      */
     private fun takeLocalVideoFrom(source: Intent?) {
         val data = source?.data ?: return
+        val playable = runCatching {
+            val name = (data.lastPathSegment ?: "local-video.mp4").substringAfterLast("/")
+            val dir = java.io.File(cacheDir, "local-open").apply { mkdirs() }
+            val out = java.io.File(dir, name.ifBlank { "local-video.mp4" })
+            contentResolver.openInputStream(data)?.use { inp -> out.outputStream().use { inp.copyTo(it) } } ?: error("no stream")
+            Uri.fromFile(out)
+        }.getOrDefault(data)
         val open = LocalVideoOpen.from(
-            scheme = data.scheme,
-            address = data.toString(),
+            scheme = playable.scheme,
+            address = playable.toString(),
             mimeType = source.type ?: resolvedType(data),
             lastPathSegment = data.lastPathSegment,
             nonce = ++localOpenNonce,
