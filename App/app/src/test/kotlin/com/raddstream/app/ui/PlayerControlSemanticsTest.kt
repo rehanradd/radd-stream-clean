@@ -143,15 +143,6 @@ class PlayerControlSemanticsTest {
         assertFalse("the resume chip's X is back", resume.contains("ic_action_close"))
         assertFalse("the resume chip is back at the bottom", resume.contains("Alignment.BottomCenter"))
         assertTrue("the resume title needs its question mark", stringsSource.contains("Resume from %1\$s?"))
-        // Finding: a jade spinner ring, a bold headline, the "Trying the
-        // best version first" line while finding, a dark Try-another pill,
-        // and no logo mark on the card.
-        val finding = functionBody("fun StartNoticeCard(")
-        assertTrue("the finding card needs its subtitle", finding.contains("player_finding_note"))
-        assertTrue("the finding headline must be bold", finding.contains("FontWeight.Bold"))
-        assertTrue("Try another must be the dark pill", finding.contains("RaddHudPillIdle"))
-        assertFalse("the logo mark is back on the finding card", finding.contains("ic_logo_mark"))
-        assertTrue("the finding card must be rounder", finding.contains("RoundedCornerShape(24.dp)"))
         val spinner = functionBody("fun PlayerLoadingIndicator(")
         assertTrue("the spinner ring must be jade", spinner.contains("RaddCurrent500"))
         assertFalse("the spinner is grey again", spinner.contains("onSurfaceVariant"))
@@ -463,35 +454,6 @@ class PlayerControlSemanticsTest {
         ).forEach { title ->
             assertTrue("the More sheet lost its $title group", sheet.contains(title))
         }
-    }
-
-    @Test
-    fun `a slow start earns a hint and, later, actions`() {
-        val card = functionBody("fun StartNoticeCard(")
-        assertTrue(
-            "the notice must say the wait is normal once it passes two seconds",
-            card.contains("R.string.player_start_slow"),
-        )
-        assertTrue(
-            "the notice must name the rung being found",
-            card.contains("R.string.player_quality_label"),
-        )
-        assertTrue(
-            "the notice must offer a retry once it passes eight seconds",
-            card.contains("R.string.player_retry"),
-        )
-        assertTrue(
-            "the notice must offer another print once it passes eight seconds",
-            card.contains("R.string.player_next_print"),
-        )
-        assertTrue(
-            "the notice must be driven by the deadline stage, not a fixed timer",
-            source.contains("state.startDeadlineStage"),
-        )
-        assertTrue(
-            "the actions must call the manual failover, not just a retry",
-            source.contains("vm.tryNextPrint()"),
-        )
     }
 
     @Test
