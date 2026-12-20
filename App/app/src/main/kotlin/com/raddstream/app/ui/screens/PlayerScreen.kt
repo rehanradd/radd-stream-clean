@@ -1288,7 +1288,7 @@ private fun PlayerScreenContent(
             // Session 123 (PL-1): while the countdown runs the ended overlay is
             // the countdown, not the buttons — one clear action, Cancel.
             val countdown = state.autoplayCountdownSeconds
-                    if (countdown == null) {
+            if (countdown == null) {
                 EndedButtons(
                     chrome,
                     showNextEpisode = state.endedHasNextEpisode,
