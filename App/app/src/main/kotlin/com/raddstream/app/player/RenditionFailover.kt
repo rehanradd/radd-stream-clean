@@ -381,7 +381,7 @@ fun lockedCopyDecision(
     }
     if (hopIndex < 0) return FailoverDecision.Handoff(
         HandoffWhy.STALLED,
-        "This copy stopped playing. Retry it, change quality, or try the next print.",
+        "Playback paused. Please try again, or choose another quality.",
         when (decision) {
             is FailoverDecision.Advance -> decision.record
             is FailoverDecision.AdvanceBackup -> decision.record
@@ -401,7 +401,7 @@ fun lockedCopyDecision(
     } else {
         FailoverDecision.Handoff(
             HandoffWhy.STALLED,
-            "This copy stopped playing. Retry it, change quality, or try the next print.",
+            "Playback paused. Please try again, or choose another quality.",
             record.copy(action = "locked copy — no automatic hop"),
         )
     }

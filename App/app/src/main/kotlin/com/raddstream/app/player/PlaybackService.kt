@@ -2727,7 +2727,7 @@ class PlaybackService : MediaSessionService() {
             ) {
                 FailoverDecision.Handoff(
                     HandoffWhy.STALLED,
-                    "This copy stopped playing. Retry it, change quality, or try the next print.",
+                    "Playback paused. Please try again, or choose another quality.",
                     null,
                 )
             } else {
