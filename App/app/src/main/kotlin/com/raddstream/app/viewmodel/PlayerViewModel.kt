@@ -1756,7 +1756,7 @@ class PlayerViewModel @Inject constructor(
                             _ui.update {
                                 it.copy(
                                     startElapsedMs = elapsed,
-                                    deadlineGiveUp = elapsed >= StartDeadline.GIVE_UP_AFTER_MS,
+                                    deadlineGiveUp = elapsed >= StartDeadline.GIVE_UP_AFTER_MS && it.playback.streamId != "local" && !isLocalPlaybackUri(it.playback.playUrl),
                                     // 3902: timeout settles tracks as
                                     // unavailable, not Checking forever.
                                     tracksKnown = it.tracksKnown ||
@@ -3337,6 +3337,7 @@ class PlayerViewModel @Inject constructor(
         preloadPlayer = player
         val listener = object : Player.Listener {
             override fun onPlayerError(error: PlaybackException) {
+        Log.e("RaddPlayer", "playback error local=" + isLocalPlaybackUri(_ui.value.playback.playUrl) + " code=" + error.errorCodeName, error)
                 loaderError = true
             }
 
