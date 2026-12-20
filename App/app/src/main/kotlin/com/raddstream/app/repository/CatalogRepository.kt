@@ -456,6 +456,13 @@ class CatalogRepository @Inject constructor(
         return person
     }
 
+    /** Panel page-size defaults; an explicit caller limit always wins. */
+    private suspend fun panelLimit(explicit: Int?, search: Boolean): Int {
+        if (explicit != null) return explicit
+        val panel = runCatching { settingsRepository.panelControl.first() }.getOrNull()
+        return if (search) panel?.searchResultLimit ?: 20 else panel?.catalogPageSize ?: 20
+    }
+
     suspend fun getPosts(
         query: String? = null,
         type: String? = null,
@@ -467,8 +474,9 @@ class CatalogRepository @Inject constructor(
         freeOnly: Boolean? = null,
         workRef: String? = null,
         page: Int = 1,
-        limit: Int = 20,
+        limit: Int? = null,
     ): PostsResponse {
+        val limit = panelLimit(limit, search = !query.isNullOrBlank())
         // Fix 4: a query-bearing page is a search answer (5 min), any
         // other list is a browse answer (10 min) — the same page the
         // v2 routes cache, under the same TTLs, so a repeat search or a
@@ -576,12 +584,10 @@ class CatalogRepository @Inject constructor(
      * the silence means "no titles match".
      */
     suspend fun suggest(query: String): List<SuggestItem>? {
-        if (query.trim().length < 2) return emptyList()
         return runCatching {
-            val limit = runCatching {
-                settingsRepository.panelControl.first().searchSuggestions
-            }.getOrDefault(5)
-            apiProvider.current().suggest(query.trim(), limit = limit).items
+            val panel = runCatching { settingsRepository.panelControl.first() }.getOrNull()
+            if (query.trim().length < (panel?.searchMinChars ?: 1)) return@runCatching emptyList()
+            apiProvider.current().suggest(query.trim(), limit = panel?.searchSuggestions ?: 5).items
         }.getOrNull()
     }
 
@@ -836,10 +842,11 @@ class CatalogRepository @Inject constructor(
     suspend fun browseWorksV2(
         type: String? = null,
         sort: String? = null,
-        limit: Int = 20,
+        limit: Int? = null,
         cursor: String? = null,
         industries: List<String>? = null,
     ): V2BrowsePage? {
+        val limit = panelLimit(limit, search = false)
         // Fix 4: a browse page is a browse answer (10 min) — revisiting a
         // rail, or paging back to a page already walked, answers from the
         // cache. A null (any failure) still stores nothing.
@@ -892,7 +899,7 @@ class CatalogRepository @Inject constructor(
     suspend fun searchWorksV2(
         query: String,
         sort: String? = null,
-        limit: Int = 20,
+        limit: Int? = null,
         cursor: String? = null,
         type: String? = null,
         genres: List<String>? = null,
@@ -900,6 +907,7 @@ class CatalogRepository @Inject constructor(
         qualities: List<String>? = null,
         languages: List<String>? = null,
     ): V2BrowsePage? {
+        val limit = panelLimit(limit, search = true)
         // Fix 4: a search page is a search answer (5 min) — re-running the
         // same query, or paging back to a page already walked, answers
         // from the cache. A null (any failure) still stores nothing.

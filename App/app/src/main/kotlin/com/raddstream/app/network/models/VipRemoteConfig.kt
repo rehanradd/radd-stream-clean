@@ -178,13 +178,13 @@ data class VipRemoteConfig(
     val premiumIncluded: Boolean = false,
     @SerializedName("premium_model")
     val premiumModel: String = "",
-    /** Panel control plane (42 knobs); app-relevant subset decoded. */
+    /** Panel control plane: 44 live keys, 26 app keys decoded here, 18 server-only (PanelKnobs). */
     val control: PanelControl = PanelControl(),
     @SerializedName("region_order")
     val regionOrder: List<String> = emptyList(),
 )
 
-/** Panel `control{}` subset the app consumes; absent = shipped defaults. */
+/** Panel `control{}` app subset: exact live wire names only. Server-only keys are listed in PanelKnobs.serverOnlyKeys and deliberately not decoded. */
 data class PanelControl(
     @SerializedName("default_region") val defaultRegion: String? = null,
     @SerializedName("default_audio_language") val defaultAudioLanguage: String? = null,
@@ -192,42 +192,26 @@ data class PanelControl(
     @SerializedName("subtitle_default_on") val subtitleDefaultOn: Int? = null,
     @SerializedName("autoplay_next") val autoplayNext: Int? = null,
     @SerializedName("config_poll_s") val configPollSeconds: Int? = null,
-    @SerializedName("seek_step_s") val seekStepSeconds: Int? = null,
+    @SerializedName("race_hosts") val raceHosts: Int? = null,
     @SerializedName("stall_switch_s") val stallSwitchSeconds: Int? = null,
     @SerializedName("first_frame_timeout_s") val firstFrameTimeoutSeconds: Int? = null,
-    @SerializedName("suggest_limit") val suggestLimit: Int? = null,
-    @SerializedName("ban_enforcement") val banEnforcement: Int? = null,
-    @SerializedName("device_limit") val deviceLimit: Int? = null,
-    @SerializedName("kill_switch_download") val killSwitchDownload: Int? = null,
-    @SerializedName("kill_switch_scraper") val killSwitchScraper: Int? = null,
-    @SerializedName("kill_switch_search") val killSwitchSearch: Int? = null,
-    @SerializedName("catalog_page_size") val catalogPageSize: Int? = null,
-    @SerializedName("hero_source") val heroSource: String? = null,
-    @SerializedName("hide_unproven") val hideUnproven: Int? = null,
-    @SerializedName("min_recipes_visible") val minRecipesVisible: Int? = null,
-    @SerializedName("exploration_rate_pct") val explorationRatePct: Int? = null,
-    @SerializedName("search_min_chars") val searchMinChars: Int? = null,
-    @SerializedName("search_persons") val searchPersons: Int? = null,
-    @SerializedName("search_result_limit") val searchResultLimit: Int? = null,
-    @SerializedName("race_hosts") val raceHosts: Int? = null,
-    @SerializedName("speed_max_x100") val speedMaxX100: Int? = null,
-    @SerializedName("download_parts") val downloadParts: Int? = null,
+    @SerializedName("seek_step_s") val seekStepSeconds: Int? = null,
+    @SerializedName("speed_max") val speedMax: Int? = null,
+    @SerializedName("download_parts_max") val downloadPartsMax: Int? = null,
     @SerializedName("download_chunk_mb") val downloadChunkMb: Int? = null,
-    @SerializedName("download_parallel") val downloadParallel: Int? = null,
+    @SerializedName("max_parallel_downloads") val maxParallelDownloads: Int? = null,
     @SerializedName("download_default_quality") val downloadDefaultQuality: String? = null,
-    @SerializedName("guest_download_limit") val guestDownloadLimit: Int? = null,
-    @SerializedName("trial_days") val trialDays: Int? = null,
+    @SerializedName("search_min_chars") val searchMinChars: Int? = null,
+    @SerializedName("search_result_limit") val searchResultLimit: Int? = null,
+    @SerializedName("search_persons_enabled") val searchPersonsEnabled: Int? = null,
+    @SerializedName("suggest_limit") val suggestLimit: Int? = null,
+    @SerializedName("catalog_page_size") val catalogPageSize: Int? = null,
+    @SerializedName("ad_preroll_gap_min") val adPrerollGapMin: Int? = null,
+    @SerializedName("ad_native_every_posters") val adNativeEveryPosters: Int? = null,
+    @SerializedName("ad_daily_cap") val adDailyCap: Int? = null,
     @SerializedName("rewarded_vip_hours") val rewardedVipHours: Int? = null,
-    @SerializedName("ads_daily_cap") val adsDailyCap: Int? = null,
-    @SerializedName("ads_native_every") val adsNativeEvery: Int? = null,
-    @SerializedName("ads_preroll_gap_s") val adsPrerollGapSeconds: Int? = null,
-    @SerializedName("device_limit_note") val deviceLimitNote: String? = null,
-    @SerializedName("scraper_max_concurrent") val scraperMaxConcurrent: Int? = null,
-    @SerializedName("scraper_delay_ms") val scraperDelayMs: Int? = null,
-    @SerializedName("success_weight") val successWeight: Double? = null,
-    @SerializedName("fail_weight_timeout") val failWeightTimeout: Double? = null,
-    @SerializedName("fail_weight_http") val failWeightHttp: Double? = null,
-    @SerializedName("fail_weight_parse") val failWeightParse: Double? = null,
+    @SerializedName("kill_switch_play") val killSwitchPlay: Int? = null,
+    @SerializedName("kill_switch_download") val killSwitchDownload: Int? = null,
 )
 
 data class AppTuning(

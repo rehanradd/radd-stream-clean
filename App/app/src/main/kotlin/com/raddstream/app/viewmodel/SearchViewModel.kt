@@ -19,10 +19,10 @@ import com.raddstream.app.network.models.WireText
 import com.raddstream.app.network.models.WorkType
 import com.raddstream.app.player.PastedText
 import com.raddstream.app.player.classifyPastedText
-import com.raddstream.app.repository.CATALOG_PAGING_CONFIG
 import com.raddstream.app.repository.CatalogPageMeta
 import com.raddstream.app.repository.CatalogPagingSource
 import com.raddstream.app.repository.CatalogRepository
+import com.raddstream.app.repository.catalogPagingConfig
 import com.raddstream.app.repository.FavoritesRepository
 import com.raddstream.app.sync.SyncAccountRepository
 import com.raddstream.app.ui.components.UserWords
@@ -654,10 +654,11 @@ class SearchViewModel @Inject constructor(
         // rebuilds the results from page 1 with the filter on — a search
         // in progress never keeps serving unfiltered rows.
         settingsRepository.kidsModeActive,
-    ) { params, kids -> params to kids }
-        .flatMapLatest { (params, kids) ->
+        settingsRepository.panelControl,
+    ) { params, kids, panel -> Triple(params, kids, panel.searchResultLimit) }
+        .flatMapLatest { (params, kids, pageSize) ->
             Pager(
-                config = CATALOG_PAGING_CONFIG,
+                config = catalogPagingConfig(pageSize),
                 pagingSourceFactory = {
                     // The generation this source belongs to: a fresh search
                     // scheduled while its first page is in flight supersedes

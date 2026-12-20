@@ -1,6 +1,7 @@
 package com.raddstream.app.data
 
 import com.raddstream.app.network.models.AppTuning
+import com.raddstream.app.network.PanelKnobs
 import com.raddstream.app.network.models.PanelControl
 
 /**
@@ -31,6 +32,22 @@ data class PanelControlState(
     val stallSwitchSeconds: Int = 10,
     val firstFrameTimeoutSeconds: Int = 8,
     val regionOrder: List<String> = emptyList(),
+    val catalogPageSize: Int = 20,
+    val raceHosts: Int = 3,
+    val speedMax: Float = 4f,
+    val downloadPartsMax: Int = 8,
+    val downloadChunkMb: Int = 4,
+    val maxParallelDownloads: Int = 1,
+    val downloadDefaultQuality: String = "480p",
+    val searchMinChars: Int = 1,
+    val searchResultLimit: Int = 20,
+    val searchPersonsEnabled: Boolean = true,
+    val adPrerollGapMin: Int = 25,
+    val adNativeEveryPosters: Int = 12,
+    val adDailyCap: Int = 0,
+    val rewardedVipHours: Int = 4,
+    val playEnabled: Boolean = true,
+    val downloadsEnabled: Boolean = true,
 ) {
     val seekMs: Long get() = seekSeconds.coerceIn(5, 60) * 1_000L
 
@@ -47,22 +64,38 @@ object PanelControlPolicy {
     ): PanelControlState = PanelControlState(
         // control seek_step_s is the newer knob; app_tuning seek_seconds
         // is the older spelling. Either panel save must work.
-        seekSeconds = (control.seekStepSeconds ?: tuning.seekSeconds ?: 10).coerceIn(5, 60),
+        seekSeconds = if (control.seekStepSeconds != null) PanelKnobs.seekStepSeconds(control) else (tuning.seekSeconds ?: 10).coerceIn(5, 60),
         subtitleSizeSp = (tuning.subtitleSizeSp ?: 16).coerceIn(10, 32),
         railCards = (tuning.railCards ?: 20).coerceIn(3, 50),
-        searchSuggestions = (control.suggestLimit ?: tuning.searchSuggestions ?: 5).coerceIn(1, 20),
+        searchSuggestions = if (control.suggestLimit != null) PanelKnobs.suggestLimit(control) else (tuning.searchSuggestions ?: 5).coerceIn(1, 20),
         adultGate = (tuning.adultGate ?: 1) != 0,
         externalSubsEnabled = (tuning.externalSubsEnabled ?: 1) != 0,
         downloadWifiOnlyDefault = (tuning.downloadWifiOnlyDefault ?: 0) != 0,
-        defaultRegion = UserRegion.normalize(control.defaultRegion),
-        defaultAudioLanguage = control.defaultAudioLanguage?.takeIf { it.isNotBlank() } ?: "hi",
-        defaultSubtitleLanguage = control.defaultSubtitleLanguage?.takeIf { it.isNotBlank() } ?: "en",
-        subtitleDefaultOn = (control.subtitleDefaultOn ?: 1) != 0,
-        autoplayNext = (control.autoplayNext ?: 1) != 0,
-        configPollSeconds = (control.configPollSeconds ?: 300).coerceIn(60, 3600),
-        stallSwitchSeconds = (control.stallSwitchSeconds ?: 10).coerceIn(3, 60),
-        firstFrameTimeoutSeconds = (control.firstFrameTimeoutSeconds ?: 8).coerceIn(3, 30),
+        defaultRegion = UserRegion.normalize(PanelKnobs.defaultRegion(control)),
+        defaultAudioLanguage = PanelKnobs.defaultAudioLanguage(control),
+        defaultSubtitleLanguage = PanelKnobs.defaultSubtitleLanguage(control),
+        subtitleDefaultOn = PanelKnobs.subtitleDefaultOn(control),
+        autoplayNext = PanelKnobs.autoplayNext(control),
+        configPollSeconds = PanelKnobs.configPollSeconds(control),
+        stallSwitchSeconds = PanelKnobs.stallSwitchSeconds(control),
+        firstFrameTimeoutSeconds = PanelKnobs.firstFrameTimeoutSeconds(control),
         regionOrder = regionOrder,
+        catalogPageSize = PanelKnobs.catalogPageSize(control),
+        raceHosts = PanelKnobs.raceHosts(control),
+        speedMax = PanelKnobs.speedMax(control),
+        downloadPartsMax = PanelKnobs.downloadPartsMax(control),
+        downloadChunkMb = PanelKnobs.downloadChunkMb(control),
+        maxParallelDownloads = PanelKnobs.maxParallelDownloads(control),
+        downloadDefaultQuality = PanelKnobs.downloadDefaultQuality(control),
+        searchMinChars = PanelKnobs.searchMinChars(control),
+        searchResultLimit = PanelKnobs.searchResultLimit(control),
+        searchPersonsEnabled = PanelKnobs.searchPersonsEnabled(control),
+        adPrerollGapMin = PanelKnobs.adPrerollGapMin(control),
+        adNativeEveryPosters = PanelKnobs.adNativeEveryPosters(control),
+        adDailyCap = PanelKnobs.adDailyCap(control),
+        rewardedVipHours = PanelKnobs.rewardedVipHours(control),
+        playEnabled = PanelKnobs.playEnabled(control),
+        downloadsEnabled = PanelKnobs.downloadsEnabled(control),
     )
 
     /**

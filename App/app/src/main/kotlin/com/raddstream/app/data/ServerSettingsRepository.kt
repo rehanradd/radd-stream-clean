@@ -730,6 +730,22 @@ class ServerSettingsRepository @Inject constructor(
             configPollSeconds = preferences[PANEL_POLL_S_KEY] ?: 300,
             regionOrder = preferences[PANEL_REGION_ORDER_KEY]
                 ?.split(",")?.filter { it.isNotBlank() } ?: emptyList(),
+            catalogPageSize = preferences[PANEL_CATALOG_PAGE_SIZE_KEY] ?: 20,
+            raceHosts = preferences[PANEL_RACE_HOSTS_KEY] ?: 3,
+            downloadPartsMax = preferences[PANEL_DOWNLOAD_PARTS_MAX_KEY] ?: 8,
+            downloadChunkMb = preferences[PANEL_DOWNLOAD_CHUNK_MB_KEY] ?: 4,
+            maxParallelDownloads = preferences[PANEL_MAX_PARALLEL_DOWNLOADS_KEY] ?: 1,
+            searchMinChars = preferences[PANEL_SEARCH_MIN_CHARS_KEY] ?: 1,
+            searchResultLimit = preferences[PANEL_SEARCH_RESULT_LIMIT_KEY] ?: 20,
+            adPrerollGapMin = preferences[PANEL_AD_PREROLL_GAP_MIN_KEY] ?: 25,
+            adNativeEveryPosters = preferences[PANEL_AD_NATIVE_EVERY_KEY] ?: 12,
+            adDailyCap = preferences[PANEL_AD_DAILY_CAP_KEY] ?: 0,
+            rewardedVipHours = preferences[PANEL_REWARDED_VIP_HOURS_KEY] ?: 4,
+            speedMax = preferences[PANEL_SPEED_MAX_KEY] ?: 4f,
+            downloadDefaultQuality = preferences[PANEL_DOWNLOAD_DEFAULT_QUALITY_KEY] ?: "480p",
+            searchPersonsEnabled = preferences[PANEL_SEARCH_PERSONS_KEY] ?: true,
+            playEnabled = preferences[PANEL_PLAY_ENABLED_KEY] ?: true,
+            downloadsEnabled = preferences[PANEL_DOWNLOADS_ENABLED_KEY] ?: true,
         )
     }
 
@@ -751,6 +767,22 @@ class ServerSettingsRepository @Inject constructor(
             preferences[PANEL_FIRST_FRAME_KEY] = state.firstFrameTimeoutSeconds
             preferences[PANEL_POLL_S_KEY] = state.configPollSeconds
             preferences[PANEL_REGION_ORDER_KEY] = state.regionOrder.joinToString(",")
+            preferences[PANEL_CATALOG_PAGE_SIZE_KEY] = state.catalogPageSize
+            preferences[PANEL_RACE_HOSTS_KEY] = state.raceHosts
+            preferences[PANEL_DOWNLOAD_PARTS_MAX_KEY] = state.downloadPartsMax
+            preferences[PANEL_DOWNLOAD_CHUNK_MB_KEY] = state.downloadChunkMb
+            preferences[PANEL_MAX_PARALLEL_DOWNLOADS_KEY] = state.maxParallelDownloads
+            preferences[PANEL_SEARCH_MIN_CHARS_KEY] = state.searchMinChars
+            preferences[PANEL_SEARCH_RESULT_LIMIT_KEY] = state.searchResultLimit
+            preferences[PANEL_AD_PREROLL_GAP_MIN_KEY] = state.adPrerollGapMin
+            preferences[PANEL_AD_NATIVE_EVERY_KEY] = state.adNativeEveryPosters
+            preferences[PANEL_AD_DAILY_CAP_KEY] = state.adDailyCap
+            preferences[PANEL_REWARDED_VIP_HOURS_KEY] = state.rewardedVipHours
+            preferences[PANEL_SPEED_MAX_KEY] = state.speedMax
+            preferences[PANEL_DOWNLOAD_DEFAULT_QUALITY_KEY] = state.downloadDefaultQuality
+            preferences[PANEL_SEARCH_PERSONS_KEY] = state.searchPersonsEnabled
+            preferences[PANEL_PLAY_ENABLED_KEY] = state.playEnabled
+            preferences[PANEL_DOWNLOADS_ENABLED_KEY] = state.downloadsEnabled
         }
     }
 
@@ -1663,6 +1695,22 @@ class ServerSettingsRepository @Inject constructor(
         private val PANEL_AUTOPLAY_NEXT_KEY = booleanPreferencesKey("panel_autoplay_next")
         private val PANEL_POLL_S_KEY = intPreferencesKey("panel_config_poll_s")
         private val PANEL_REGION_ORDER_KEY = stringPreferencesKey("panel_region_order")
+        private val PANEL_CATALOG_PAGE_SIZE_KEY = intPreferencesKey("panel_catalog_page_size")
+        private val PANEL_RACE_HOSTS_KEY = intPreferencesKey("panel_race_hosts")
+        private val PANEL_DOWNLOAD_PARTS_MAX_KEY = intPreferencesKey("panel_download_parts_max")
+        private val PANEL_DOWNLOAD_CHUNK_MB_KEY = intPreferencesKey("panel_download_chunk_mb")
+        private val PANEL_MAX_PARALLEL_DOWNLOADS_KEY = intPreferencesKey("panel_max_parallel_downloads")
+        private val PANEL_SEARCH_MIN_CHARS_KEY = intPreferencesKey("panel_search_min_chars")
+        private val PANEL_SEARCH_RESULT_LIMIT_KEY = intPreferencesKey("panel_search_result_limit")
+        private val PANEL_AD_PREROLL_GAP_MIN_KEY = intPreferencesKey("panel_ad_preroll_gap_min")
+        private val PANEL_AD_NATIVE_EVERY_KEY = intPreferencesKey("panel_ad_native_every_posters")
+        private val PANEL_AD_DAILY_CAP_KEY = intPreferencesKey("panel_ad_daily_cap")
+        private val PANEL_REWARDED_VIP_HOURS_KEY = intPreferencesKey("panel_rewarded_vip_hours")
+        private val PANEL_SPEED_MAX_KEY = floatPreferencesKey("panel_speed_max")
+        private val PANEL_DOWNLOAD_DEFAULT_QUALITY_KEY = stringPreferencesKey("panel_download_default_quality")
+        private val PANEL_SEARCH_PERSONS_KEY = booleanPreferencesKey("panel_search_persons_enabled")
+        private val PANEL_PLAY_ENABLED_KEY = booleanPreferencesKey("panel_play_enabled")
+        private val PANEL_DOWNLOADS_ENABLED_KEY = booleanPreferencesKey("panel_downloads_enabled")
         private val VIP_ACTIVE_KEY = booleanPreferencesKey("vip_active")
         private val VIP_UNTIL_KEY = doublePreferencesKey("vip_until")
         private val VIP_PENDING_CLAIM_KEY = booleanPreferencesKey("vip_pending_claim")

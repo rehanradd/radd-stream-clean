@@ -91,4 +91,25 @@ class PanelControlPolicyTest {
         assertTrue(update!!.required)
         assertFalse(AppUpdate.from(cfg, currentVersionCode = 5000) != null)
     }
+
+    @Test
+    fun `app control keys resolve into state`() {
+        val s = PanelControlPolicy.resolve(
+            AppTuning(),
+            PanelControl(
+                catalogPageSize = 21, raceHosts = 5, speedMax = 250,
+                downloadPartsMax = 6, downloadChunkMb = 8, maxParallelDownloads = 3,
+                downloadDefaultQuality = "720p", searchMinChars = 2, searchResultLimit = 40,
+                searchPersonsEnabled = 0, adDailyCap = 9, adNativeEveryPosters = 7,
+                adPrerollGapMin = 30, rewardedVipHours = 12,
+                killSwitchPlay = 1, killSwitchDownload = 1,
+            ),
+        )
+        assertEquals(21, s.catalogPageSize); assertEquals(5, s.raceHosts)
+        assertEquals(2.5f, s.speedMax); assertEquals(6, s.downloadPartsMax)
+        assertEquals(3, s.maxParallelDownloads); assertEquals("720p", s.downloadDefaultQuality)
+        assertEquals(40, s.searchResultLimit); assertFalse(s.searchPersonsEnabled)
+        assertEquals(9, s.adDailyCap); assertEquals(12, s.rewardedVipHours)
+        assertFalse(s.playEnabled); assertFalse(s.downloadsEnabled)
+    }
 }

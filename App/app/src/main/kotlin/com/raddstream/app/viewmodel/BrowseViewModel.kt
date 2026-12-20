@@ -11,9 +11,9 @@ import com.raddstream.app.data.ServerSettingsRepository
 import com.raddstream.app.network.models.Post
 import com.raddstream.app.player.AdCadenceGovernor
 import com.raddstream.app.player.AdSurface
-import com.raddstream.app.repository.CATALOG_PAGING_CONFIG
 import com.raddstream.app.repository.CatalogPagingSource
 import com.raddstream.app.repository.CatalogRepository
+import com.raddstream.app.repository.catalogPagingConfig
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.flow.Flow
@@ -145,10 +145,11 @@ class BrowseViewModel @Inject constructor(
     val pagingData: Flow<PagingData<Post>> = combine(
         settingsRepository.kidsModeActive,
         _sort,
-    ) { kids, sort -> kids to sort }
-        .flatMapLatest { (kids, sort) ->
+        settingsRepository.panelControl,
+    ) { kids, sort, panel -> Triple(kids, sort, panel.catalogPageSize) }
+        .flatMapLatest { (kids, sort, pageSize) ->
             Pager(
-                config = CATALOG_PAGING_CONFIG,
+                config = catalogPagingConfig(pageSize),
                 pagingSourceFactory = {
                     CatalogPagingSource(
                         loadV2 = { cursor, limit ->
