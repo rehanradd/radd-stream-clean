@@ -594,9 +594,9 @@ class MainActivity : ComponentActivity() {
             val name = (data.lastPathSegment ?: "local-video.mp4").substringAfterLast("/")
             val dir = java.io.File(cacheDir, "local-open").apply { mkdirs() }
             val out = java.io.File(dir, name.ifBlank { "local-video.mp4" })
-            contentResolver.openInputStream(data)?.use { inp -> out.outputStream().use { inp.copyTo(it) } } ?: error("no stream")
+            (contentResolver.openInputStream(data) ?: data.path?.let { java.io.File(it).inputStream() })?.use { inp -> out.outputStream().use { inp.copyTo(it) } } ?: error("no stream")
             Uri.fromFile(out)
-        }.getOrDefault(data)
+        }.onFailure { Log.e("RaddLocal", "copy failed", it) }.getOrDefault(data)
         Log.i("RaddLocal", "playable=" + playable + " data=" + data); val open = LocalVideoOpen.from(
             scheme = playable.scheme,
             address = playable.toString(),
