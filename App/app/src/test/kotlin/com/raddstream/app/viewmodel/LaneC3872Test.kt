@@ -46,7 +46,7 @@ class LaneC3872Test {
     }
 
     @Test
-    fun verifiedTwinHostKeptButSizeNotBorrowed() {
+    fun verifiedTwinHostAndSizeNotBorrowed() {
         val options = verifiedDownloadOptions(
             listOf(
                 VerifiedDownloadQuality(quality = "720p", streamId = "v1"),
@@ -57,7 +57,8 @@ class LaneC3872Test {
             ),
         )
         assertEquals(1, options.size)
-        assertEquals("vidout", options.single().hostName)
+        // Twin truth: primary host unknown stays unknown.
+        assertNull(options.single().hostName)
         assertNull(options.single().sizeBytes)
     }
 

@@ -290,12 +290,12 @@ class TwoButtonDetailTest {
     fun downloadRecommendedBandPrefersThePickedBand() {
         // 480p beats the ladder's own 720p recommendation when picked.
         assertEquals("480p", downloadRecommendedBand(ladder(), "480p", premiumAccess = false, freeQualityCap = "720p"))
-        // A locked pick (1080p over the 720p free cap) falls back.
-        assertEquals("720p", downloadRecommendedBand(ladder(), "1080p", premiumAccess = false, freeQualityCap = "720p"))
+        // A locked pick falls back to the one Auto default (480p).
+        assertEquals("480p", downloadRecommendedBand(ladder(), "1080p", premiumAccess = false, freeQualityCap = "720p"))
         // A stale pick and Auto both fall back to the ladder's answer.
-        assertEquals("720p", downloadRecommendedBand(ladder(), "4K", premiumAccess = false, freeQualityCap = "720p"))
-        assertEquals("720p", downloadRecommendedBand(ladder(), LadderForScope.AUTO, premiumAccess = false, freeQualityCap = "720p"))
-        assertEquals("720p", downloadRecommendedBand(ladder(), null, premiumAccess = false, freeQualityCap = "720p"))
+        assertEquals("480p", downloadRecommendedBand(ladder(), "4K", premiumAccess = false, freeQualityCap = "720p"))
+        assertEquals("480p", downloadRecommendedBand(ladder(), LadderForScope.AUTO, premiumAccess = false, freeQualityCap = "720p"))
+        assertEquals("480p", downloadRecommendedBand(ladder(), null, premiumAccess = false, freeQualityCap = "720p"))
         assertNull(downloadRecommendedBand(LadderForScope.EMPTY, "480p", premiumAccess = false, freeQualityCap = "720p"))
     }
 
@@ -1120,8 +1120,9 @@ class TwoButtonDetailTest {
             freeQualityCap = "720p",
         )
         assertEquals(listOf("auto", "720p", "480p"), rows.map { it.band })
-        assertEquals(listOf("tok720", "tok720", "tok480"), rows.map { it.option?.streamId })
-        assertEquals(listOf("Show 720p.mkv", "Show 720p.mkv", "Show 480p.mkv"), rows.map { it.option?.fileName })
+        // One default resolver: Auto row is the 480p copy.
+        assertEquals(listOf("tok480", "tok720", "tok480"), rows.map { it.option?.streamId })
+        assertEquals(listOf("Show 480p.mkv", "Show 720p.mkv", "Show 480p.mkv"), rows.map { it.option?.fileName })
         assertTrue(rows.none { it.isDead })
     }
 

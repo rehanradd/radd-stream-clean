@@ -34,6 +34,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.raddstream.app.images.ImageSurface
+import com.raddstream.app.ui.layout.CardGeometry
 import com.raddstream.app.ui.theme.brandSp
 
 /**
@@ -134,7 +135,7 @@ private fun CastPerson(actor: String, photoUrl: String?, character: String? = nu
     var photoFailed by remember(actor, photoUrl) { mutableStateOf(false) }
     Column(
         modifier = Modifier
-            .width(112.dp) // Limrun 20 Dec: cast names clipped at 100dp
+            .width(CardGeometry.CAST_CARD_WIDTH_DP.dp) // Limrun 20 Dec: cast names clipped at 100dp
             .clip(RoundedCornerShape(24.dp))
             .clickable(onClick = onClick, role = Role.Button)
             // The whole item is one button named for the actor; the

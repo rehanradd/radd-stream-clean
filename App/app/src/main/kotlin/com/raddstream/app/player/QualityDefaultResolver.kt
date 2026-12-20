@@ -19,6 +19,9 @@ object QualityDefaultResolver {
             bands.firstOrNull { QualityCategory.sameCategory(it, remembered) }?.let { return it }
         }
         val target = AutoDefaultQuality.autoDefaultBand(isTablet = false, isSlowNetwork = false)
+        // Category first: 540p is the 480 class even though its nominal
+        // bitrate is unspecified, so clamp alone would skip it for 720p.
+        bands.firstOrNull { QualityCategory.sameCategory(it, target) }?.let { return it }
         return AutoDefaultQuality.clampToLadder(target, bands)
             ?: bands.minByOrNull { QualityCategory.heightOf(it) ?: Int.MAX_VALUE }
     }

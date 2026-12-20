@@ -799,7 +799,7 @@ fun verifiedDownloadOptions(
             fileName = quality.filename?.trim()?.takeIf { it.isNotEmpty() },
             recipePlan = recipePlan,
             protocol = protocol,
-            hostLabel = quality.host,
+            hostLabel = quality.host ?: recipePlan?.hostName(),
             copyId = quality.copyId ?: quality.linkId
                 ?: quality.recipes.firstOrNull { it.recipeId == quality.recipeId }?.copyId,
             recipeId = quality.recipeId,
