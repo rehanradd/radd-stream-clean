@@ -123,17 +123,8 @@ class PlayerControlSemanticsTest {
      */
     @Test
     fun `popups match the Stitch sheets`() {
-        // Up-next: a bottom card with a jade countdown ring, "Up next:
-        // S2:E5" bold, an X, and Cancel + Play now pills. The old
-        // centred pill + text buttons are gone.
-        val upNext = functionBody("fun AutoplayCountdownCard(")
-        assertTrue("the up-next pill must sit bottom-right above FIT", upNext.contains("Alignment.BottomEnd"))
-        assertTrue("the pill must read the countdown seconds", upNext.contains("player_next_episode_countdown"))
-        assertTrue("the pill needs the next-episode label", upNext.contains("player_next_episode_countdown"))
-        assertTrue("the card needs its X", upNext.contains("ic_action_close"))
-        assertTrue("the pill tap is Play now", upNext.contains("player_autoplay_play_now"))
-        assertFalse("the old countdown sentence is back", upNext.contains("player_autoplay_countdown"))
-        assertFalse("the old centred layout is back", upNext.contains("CenterHorizontally"))
+        // Zero centre cards: autoplay countdown card removed.
+        assertFalse(source.contains("AutoplayCountdownCard"))
         // Resume: a centred card with a jade Resume pill and a dark Start
         // over pill. The old bottom chip and its X are gone.
         val resume = functionBody("fun ResumeChip(")

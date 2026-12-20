@@ -603,7 +603,7 @@ private fun PlayerScreenContent(
     // and the card is tappable. Immersive re-engages when the card
     // leaves (retry resumes, or keep-waiting dismisses it) and the
     // first frame is in.
-    val blockingCardVisible = !state.isPlaying && (state.giveUp != null || state.deadlineGiveUp ||
+    val blockingCardVisible = !state.isPlaying && !state.isBuffering && (state.giveUp != null || state.deadlineGiveUp ||
         state.connectionError != null || state.isOffline)
     // 3718: a sheet open when the give-up card lands sits UNDER its
     // dialog window — invisible, flag still set — then resurrects on
@@ -1147,7 +1147,7 @@ private fun PlayerScreenContent(
         // store-driven, the deadline card is state-driven.
         val backToDetails = { vm.dismissGiveUp(); vm.dismissDeadlineGiveUp(); onBackClick() }
 
-        state.giveUp?.takeIf { !state.isPlaying }?.let { (message, why) ->
+        state.giveUp?.takeIf { !state.isPlaying && !state.isBuffering }?.let { (message, why) ->
             GiveUpCard(
                 message = message,
                 why = why,
@@ -1183,7 +1183,7 @@ private fun PlayerScreenContent(
                     null
                 },
             )
-        } ?: if (state.deadlineGiveUp && !state.isPlaying) {
+        } ?: if (state.deadlineGiveUp && !state.isPlaying && !state.isBuffering) {
             // The 30 s hard deadline (§5 P5): no candidate failed, but none produced a
             // frame in time. The card is the same one the service shows, with the timeout
             // reason and the third action the plan promises — try another print now.
@@ -1224,7 +1224,7 @@ private fun PlayerScreenContent(
         // exclusive — they used to stack on the same failure, two cards saying
         // the same thing in different words. The give-up card is the one that
         // stays; the connection error owns only the failures it does not cover.
-        if (state.connectionError != null && state.giveUp == null && !state.deadlineGiveUp && !state.isPlaying) {
+        if (state.connectionError != null && state.giveUp == null && !state.deadlineGiveUp && !state.isPlaying && !state.isBuffering) {
             state.connectionError?.let { err ->
                 ConnectionErrorCard(err, onRetry = { vm.retryCurrentCandidates() },
                     hostName = null,
@@ -1245,7 +1245,7 @@ private fun PlayerScreenContent(
         // 3849 overlap: offline + connection-error cards both centred
         // with no plate = text over text. One blocking card only.
         if (state.isOffline && state.giveUp == null && !state.deadlineGiveUp &&
-            state.connectionError == null && !state.isPlaying) {
+            state.connectionError == null && !state.isPlaying && !state.isBuffering) {
             OfflineCard(onRetry = { vm.retryCurrentCandidates() })
         }
 
@@ -1288,19 +1288,7 @@ private fun PlayerScreenContent(
             // Session 123 (PL-1): while the countdown runs the ended overlay is
             // the countdown, not the buttons — one clear action, Cancel.
             val countdown = state.autoplayCountdownSeconds
-            if (countdown != null) {
-                AutoplayCountdownCard(
-                    chrome,
-                    secondsLeft = countdown,
-                    onCancel = { vm.cancelAutoplayCountdown() },
-                    nextEpisodeTitle = state.nextEpisodeTitle,
-                    nextEpisodeSeason = state.nextEpisodeSeason,
-                    nextEpisodeEpisode = state.nextEpisodeEpisode,
-                    onPlayNow = { vm.requestNextEpisode() },
-                    previews = state.postPlayPreviews,
-                    onPreviewClick = { preview -> vm.openPost(preview.postId) },
-                )
-            } else {
+            if (countdown == null) {
                 EndedButtons(
                     chrome,
                     showNextEpisode = state.endedHasNextEpisode,

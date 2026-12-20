@@ -227,78 +227,6 @@ private fun PostPlayPreviewRow(
     }
 }
 
-/**
- * The autoplay-next countdown (Session 123, PL-1): what the viewer sees for
- * the ten seconds after an episode ends — now the up-next end card (Stitch
- * popups mockup), a bottom card, not a centred one: a thin jade ring
- * counting the seconds down around the "10s", "Up next: S2:E5" bold with
- * the episode title under it, an X that cancels, and two pills: Cancel
- * (dark) and Play now (jade).
- *
- * Session 126 (PL-12): the countdown names the episode it is counting toward,
- * and Play now skips the wait — the countdown is a convenience, not a hold.
- * PL-8 (player polish): the countdown is a heads-up, not a fuse — at zero
- * it yields to the EndedButtons instead of advancing, so the next episode
- * starts only on an explicit tap. The 10s countdown and the off switch are
- * untouched — only what zero does changed. The ring reads the same total
- * the countdown was started with ([AUTOPLAY_COUNTDOWN_SECONDS]), never a
- * second number.
- */
-@Composable
-internal fun AutoplayCountdownCard(
-    chrome: PlayerChromeTheme,
-    secondsLeft: Int,
-    onCancel: () -> Unit,
-    nextEpisodeTitle: String? = null,
-    nextEpisodeSeason: Int? = null,
-    nextEpisodeEpisode: Int? = null,
-    onPlayNow: (() -> Unit)? = null,
-    // REA #1: the "More to watch" tiles — see EndedButtons.
-    previews: List<PostPlayPreview> = emptyList(),
-    onPreviewClick: (PostPlayPreview) -> Unit = {},
-) {
-    val seasonEpisode = if (nextEpisodeSeason != null && nextEpisodeEpisode != null) {
-        stringResource(R.string.player_season_episode, nextEpisodeSeason, nextEpisodeEpisode)
-    } else {
-        null
-    }
-    val headline = if (seasonEpisode != null) {
-        stringResource(
-            R.string.player_up_next_title,
-            stringResource(R.string.player_up_next),
-            seasonEpisode,
-        )
-    } else {
-        stringResource(R.string.player_up_next)
-    }
-    // b3753 exact-copy Next-episode pill: 141x30 visual, bottom-right
-    // above FIT; seconds ride in the label so countdown stays honest.
-    val playNowLabel = stringResource(R.string.player_autoplay_play_now)
-    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomEnd) {
-        Surface(
-            color = Color.Black.copy(alpha = 0.55f),
-            shape = RoundedCornerShape(999.dp),
-            modifier = Modifier.padding(end = 64.dp, bottom = 46.dp)
-                .height(44.dp).clickableNoRipple { onPlayNow?.invoke() }
-                .semantics { contentDescription = playNowLabel },
-        ) {
-            Row(
-                Modifier.padding(vertical = 7.dp, horizontal = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                Icon(painter = painterResource(R.drawable.ic_player_skip_next), contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
-                Text(
-                    text = stringResource(R.string.player_next_episode_countdown, secondsLeft),
-                    color = Color.White, fontSize = brandSp(12), maxLines = 1,
-                )
-                IconButton(onClick = onCancel, modifier = Modifier.size(24.dp)) {
-                    Icon(painterResource(R.drawable.ic_action_close), stringResource(R.string.player_close), tint = Color.White.copy(alpha = 0.85f), modifier = Modifier.size(14.dp))
-                }
-            }
-        }
-    }
-}
 @Composable
 // P7 (player fixes, verify-first): the card already had the S4 bones —
 // error icon, plain-words body — and the one breach was the Retry: an
@@ -323,16 +251,7 @@ internal fun ConnectionErrorCard(message: String, onRetry: () -> Unit, onChangeQ
                 textAlign = TextAlign.Start,
                 modifier = Modifier.fillMaxWidth(),
             )
-            if (!hostName.isNullOrBlank()) {
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    stringResource(R.string.player_host, hostName),
-                    color = Color.White.copy(alpha = 0.7f),
-                    fontSize = brandSp(12),
-                    textAlign = TextAlign.Start,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
+
             Spacer(Modifier.height(12.dp))
 Button(
                 onClick = onRetry,
@@ -371,87 +290,7 @@ Button(
 // sees the Live TV list), so the honest fallback is the way back to the
 // list itself, where the viewer picks another channel instead of
 // retrying the same stalled one. Only composed for live.
-@Composable
-internal fun StuckBufferCard(
-    bufferedPct: Int?,
-    onRetry: () -> Unit,
-    onPlay480p: (() -> Unit)?,
-    onBrowseChannels: (() -> Unit)? = null,
-) {
-    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        Surface(
-            color = RaddPlayerStage,
-            shape = MaterialTheme.shapes.medium,
-            modifier = Modifier.fillMaxWidth(0.86f),
-        ) {
-            Column(
-                Modifier.padding(horizontal = 20.dp, vertical = 18.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                Text(
-                    stringResource(R.string.player_still_loading),
-                    color = Color.White,
-                    fontSize = brandSp(14),
-                    textAlign = TextAlign.Center,
-                )
-                bufferedPct?.let { pct ->
-                    Spacer(Modifier.height(6.dp))
-                    Text(
-                        stringResource(R.string.player_buffering_percent, pct),
-                        color = Color.White.copy(alpha = 0.7f),
-                        fontSize = brandSp(12),
-                        textAlign = TextAlign.Center,
-                    )
-                }
-                Spacer(Modifier.height(14.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(
-                        onClick = onRetry,
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = RaddCurrent500,
-                            contentColor = Color.Black,
-                        ),
-                        shape = RoundedCornerShape(28.dp),
-                        modifier = Modifier.heightIn(min = MinControlTarget),
-                    ) {
-                        Text(
-                            stringResource(R.string.player_retry),
-                            fontWeight = FontWeight.SemiBold,
-                        )
-                    }
-                    if (onPlay480p != null) {
-                        OutlinedButton(
-                            onClick = onPlay480p,
-                            colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White),
-                            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.4f)),
-                            shape = RoundedCornerShape(28.dp),
-                            modifier = Modifier.heightIn(min = MinControlTarget),
-                        ) {
-                            Text(
-                                stringResource(R.string.player_play_480p),
-                                fontWeight = FontWeight.SemiBold,
-                            )
-                        }
-                    }
-                    if (onBrowseChannels != null) {
-                        OutlinedButton(
-                            onClick = onBrowseChannels,
-                            colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White),
-                            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.4f)),
-                            shape = RoundedCornerShape(28.dp),
-                            modifier = Modifier.heightIn(min = MinControlTarget),
-                        ) {
-                            Text(
-                                stringResource(R.string.player_browse_channels),
-                                fontWeight = FontWeight.SemiBold,
-                            )
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
+
 
 // PL-3: an offline start or an offline failure shows this immediately, with
 // Retry — not just the 30-second deadline card. Waiting half a minute to be
