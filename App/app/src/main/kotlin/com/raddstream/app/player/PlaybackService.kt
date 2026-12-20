@@ -1312,7 +1312,7 @@ class PlaybackService : MediaSessionService() {
                 "local-load scheme=${effectiveRendition.playback.playUrl?.substringBefore(':')} startMs=$startMs",
             )
         }
-        Log.i("RaddLocal", "mediaItem=" + item.localConfiguration?.uri + " mime=" + item.localConfiguration?.mimeType); exo.setMediaItem(item, startMs.coerceAtLeast(0L))
+        exo.setMediaItem(item, startMs.coerceAtLeast(0L))
         // Batch6+8: honour play/pause intent across reloads, set
         // BEFORE prepare so a paused quality switch never flashes
         // playing (research: playWhenReady before prepare).

@@ -6,8 +6,6 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -28,7 +26,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -157,39 +154,6 @@ internal fun GiveUpCard(
                 onChangeQuality?.let {
                     OutlinedButton(onClick = it, modifier = Modifier.fillMaxWidth().height(40.dp), shape = RoundedCornerShape(999.dp)) {
                         Text(stringResource(R.string.player_manual_quality), color = RaddCurrent500, fontSize = brandSp(14), fontWeight = FontWeight.SemiBold, maxLines = 1, textAlign = TextAlign.Center)
-                    }
-                }
-                OutlinedButton(onClick = onBackToDetails, modifier = Modifier.fillMaxWidth().height(40.dp), shape = RoundedCornerShape(999.dp)) {
-                    Text(stringResource(R.string.player_back_to_details), color = Color.White, fontSize = brandSp(14), maxLines = 1, textAlign = TextAlign.Center)
-                }
-                @OptIn(ExperimentalLayoutApi::class)
-                FlowRow(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterHorizontally),
-                    verticalArrangement = Arrangement.spacedBy(0.dp),
-                ) {
-                    onTryAnother?.let {
-                        TextButton(onClick = it, modifier = Modifier.height(32.dp)) {
-                            Text(stringResource(R.string.player_next_print), color = Color.White.copy(alpha = 0.85f), fontSize = brandSp(12), maxLines = 1)
-                        }
-                    }
-                    onPlaySomething?.let {
-                        TextButton(onClick = it, modifier = Modifier.height(32.dp)) {
-                            Text(stringResource(R.string.player_play_something), color = Color.White.copy(alpha = 0.85f), fontSize = brandSp(12), maxLines = 1)
-                        }
-                    }
-                    TextButton(onClick = onExternal, modifier = Modifier.height(32.dp)) {
-                        Text(stringResource(R.string.player_open_external), color = Color.White.copy(alpha = 0.85f), fontSize = brandSp(12), maxLines = 1)
-                    }
-                    if (why == HandoffWhy.EXPIRED_LINK) {
-                        onHomeClick?.let { goHome ->
-                            TextButton(onClick = goHome, modifier = Modifier.height(32.dp)) {
-                                Text(stringResource(R.string.player_home), color = RaddCurrent500, fontSize = brandSp(12), maxLines = 1)
-                            }
-                        }
-                    }
-                    TextButton(onClick = onDismiss, modifier = Modifier.height(32.dp)) {
-                        Text(stringResource(R.string.player_keep_waiting), color = Color.White.copy(alpha = 0.7f), fontSize = brandSp(12), maxLines = 1)
                     }
                 }
             }

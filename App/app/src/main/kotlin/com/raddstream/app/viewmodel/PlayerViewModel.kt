@@ -2124,7 +2124,7 @@ class PlayerViewModel @Inject constructor(
         ) { awaitingNewItem = false; return }
         // 3926: classify the copy (HLS keep manifest / .ts save / file),
         // never blanket-progressive — see localPlaybackProtocolMime.
-        Log.i("RaddLocal", "clean=" + clean); val (localProtocol, mime) = localPlaybackProtocolMime(clean)
+        val (localProtocol, mime) = localPlaybackProtocolMime(clean)
         val bundle = PlaybackBundle(
             session = SessionInfo(id = "local-${clean.hashCode().toString(16)}"),
             target = PlayTarget(
