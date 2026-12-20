@@ -587,7 +587,7 @@ class PlaybackService : MediaSessionService() {
                 OfflineSidecarMediaSourceFactory(
                     DefaultMediaSourceFactory(dataFactory, buildSchemeAwarePlayerExtractorsFactory())
                         .setLoadErrorHandlingPolicy(RedirectorLoadErrorPolicy()),
-                    sidecarsForUri = { uri -> offlineSidecarsFor(uri) },
+                    sidecarsForUri = { uri -> offlineSidecarsFor(uri) }, localDelegate = DefaultMediaSourceFactory(DefaultDataSource.Factory(this), buildSchemeAwarePlayerExtractorsFactory()),
                 ),
             )
             .setLoadControl(loadControl())

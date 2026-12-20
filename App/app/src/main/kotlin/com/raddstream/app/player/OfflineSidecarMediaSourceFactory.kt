@@ -32,9 +32,12 @@ import androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy
 class OfflineSidecarMediaSourceFactory(
     private val delegate: MediaSourceFactory,
     private val sidecarsForUri: (String) -> List<OfflineSidecar>,
+    private val localDelegate: MediaSourceFactory? = null,
 ) : MediaSourceFactory {
 
     override fun createMediaSource(mediaItem: MediaItem): MediaSource {
+        val uri0 = mediaItem.localConfiguration?.uri?.toString().orEmpty()
+        if (localDelegate != null && isLocalPlaybackUri(uri0)) return localDelegate.createMediaSource(mediaItem)
         val videoSource = delegate.createMediaSource(mediaItem)
         val uri = mediaItem.localConfiguration?.uri?.toString() ?: return videoSource
         val audioSidecars = sidecarsForUri(uri)
