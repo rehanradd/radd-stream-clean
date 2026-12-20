@@ -9,7 +9,6 @@
          Brand.copy stays for brand VOICE (the product's name, the share template,
          the update and offline notices); this vocabulary is functional, not brand. -->
     <string name="player_audio_title">Audio</string>
-    <string name="player_host">Host: %1$s</string>
     <string name="player_audio_only_active">Audio only</string>
     <string name="player_audio_only_paused">Audio only — paused</string>
     <string name="player_brightness">Brightness %1$d%%</string>
@@ -62,7 +61,6 @@
          player_pause_centre ("Pause video"), which exists for the same reason. -->
     <string name="player_play_centre">Play video</string>
     <string name="player_buffering">Buffering…</string>
-    <string name="player_buffering_percent">Buffering… %1$d%%</string>
     <!-- MX #4 (Skip Intro / Skip Recap): the button's label per segment type.
          Four distinct values — the player_* duplicate-value test fails two
          entries that say the same thing, even when both are used. -->
@@ -116,7 +114,6 @@
     <string name="player_next_print">Next print</string>
     <!-- Round 2 (P12): the stuck-rebuffer card — a stall past 5 s stops
          being "Buffering…" and says so, with two ways out. -->
-    <string name="player_still_loading">Still loading — slow connection</string>
     <string name="player_play_480p">Play at 480p</string>
     <string name="player_browse_channels">Browse channels</string>
     <string name="player_giveup_download_only">Download only</string>
