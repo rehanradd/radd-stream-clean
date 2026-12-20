@@ -1,5 +1,6 @@
 package com.raddstream.app.player
 
+import com.raddstream.app.data.QualityCategory
 import com.raddstream.app.data.UserRegion
 import com.raddstream.app.network.models.LadderTier
 import com.raddstream.app.network.models.LinkClassification
@@ -437,7 +438,8 @@ object QualityLadder {
     internal fun dedupeBands(options: List<QualityOption>): List<QualityOption> {
         val byBand = LinkedHashMap<String, QualityOption>()
         for (option in options) {
-            val key = option.band.trim().lowercase()
+            // Category key: 540p and 480p are one 480 class row.
+            val key = QualityCategory.labelOf(option.band) ?: option.band.trim().lowercase()
             val existing = byBand[key]
             if (existing == null) {
                 byBand[key] = option

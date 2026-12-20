@@ -100,4 +100,17 @@ class PhaseCDownloadTest {
         assertTrue(journal.missingIndices().isNotEmpty())
         assertNull(reuseJournal("31", "32", total, total, listOf(CachedRange(0L, 1L))))
     }
+
+    @Test fun categoryDedupeAndServingTruthFilter() {
+        val a = VerifiedDownloadQuality(quality = "540p", streamId = "h540", copyId = 1L)
+        val b = VerifiedDownloadQuality(quality = "480p", streamId = "h480", copyId = 2L)
+        assertEquals(1, verifiedDownloadOptions(listOf(a, b)).size)
+        val conflict = VerifiedDownloadQuality(
+            quality = "720p", streamId = "hx", servingConflict = true, hostsEnabled = false,
+        )
+        assertFalse(conflict.canServe)
+        assertTrue(verifiedDownloadOptions(listOf(conflict)).isEmpty())
+        // Legacy payload, no explicit fields: still serves.
+        assertTrue(a.canDownload)
+    }
 }

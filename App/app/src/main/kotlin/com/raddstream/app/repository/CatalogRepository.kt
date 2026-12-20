@@ -1408,9 +1408,14 @@ class CatalogRepository @Inject constructor(
             response.copy(
                 qualities = response.qualities.map { q ->
                     q.copy(
-                        // 3864: union, never either/or — a quality carrying
-                        // only vidout dropped top-level cineverse/vidrift.
-                        recipes = (q.recipes + response.recipes)
+                        // Top-level recipes ride only their own copy/category:
+                        // another copy recipe must never ride this quality.
+                        recipes = (q.recipes + response.recipes.filter { r ->
+                            val copyOk = r.copyId == null || r.copyId == q.copyId || r.copyId == q.linkId
+                            val bandOk = r.band == null ||
+                                com.raddstream.app.data.QualityCategory.sameCategory(r.band, q.quality ?: q.band)
+                            copyOk && bandOk
+                        })
                             .distinctBy { it.recipeId ?: "${it.host}-${it.rank}-${it.band}" }
                             .sortedBy { it.rank ?: Int.MAX_VALUE },
                         protocol = q.protocol ?: response.protocol

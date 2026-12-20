@@ -190,7 +190,17 @@ data class VerifiedDownloadQuality(
     @SerializedName("hosts_enabled") val hostsEnabled: Boolean? = null,
     @SerializedName("serving_conflict") val servingConflict: Boolean? = null,
     @SerializedName("can_download_proven") val canDownloadProven: Boolean? = null,
-)
+) {
+    /** Phase A serving truth: explicit conflict/disabled/dead never serves.
+     * Legacy payloads (all null) keep serving; conditional serves labelled,
+     * [canDownloadProven] false alone never blocks a conditional copy. */
+    val canServe: Boolean get() =
+        servingConflict != true && hostsEnabled != false && registryEnabled != false &&
+            linkStatus?.lowercase() !in setOf("dead", "blocked", "disabled") &&
+            hostStatus?.lowercase() !in setOf("dead", "blocked", "disabled") &&
+            servingStatus?.lowercase() !in setOf("blocked", "dead", "disabled")
+    val canDownload: Boolean get() = canServe
+}
 
 /**
  * POST /api/v2/play response — the shape the server ACTUALLY sends

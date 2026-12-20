@@ -707,9 +707,11 @@ fun verifiedDownloadOptions(
     // count, not a video file) is no size at all, never "513 B".
     val byBand = LinkedHashMap<String, QualityOption>()
     for (quality in qualities) {
+        if (!quality.canDownload) continue
         val band = quality.quality?.trim()?.takeIf { it.isNotEmpty() } ?: continue
         val handle = quality.streamId?.trim()?.takeIf { it.isNotEmpty() } ?: continue
-        val key = band.lowercase()
+        // Category key: 540p and 480p are one 480 class row.
+        val key = QualityCategory.labelOf(band) ?: band.lowercase()
         val existing = byBand[key]
         if (existing != null) {
             val backups = (existing.backupHandles + handle).distinct()
@@ -914,8 +916,8 @@ fun directDownloadOption(
         val carried = com.raddstream.app.player.PlayerAuditPolicy.manualBandCarry(
             manual, keepable.map { it.band },
         )
+        // Explicit pick with no carried band = unavailable, never first-copy substitute.
         return keepable.firstOrNull { carried != null && sameBand(it.band, carried) }
-            ?: keepable.first()
     }
     val recommended = recommendedBandFor(
         ladder.copy(options = keepable),
@@ -938,7 +940,6 @@ fun directBatchBand(
     val manual = selectedBand?.takeIf { it.isNotBlank() && it != LadderForScope.AUTO }
     if (manual != null) {
         return com.raddstream.app.player.PlayerAuditPolicy.manualBandCarry(manual, bands)
-            ?: bands.first()
     }
     return batchRecommendedBand(bands, dataSaver, onWifi) ?: bands.first()
 }
