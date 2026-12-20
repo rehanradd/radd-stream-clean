@@ -585,7 +585,7 @@ class DownloadService : Service() {
                         }
                     }
                     repo.markFailed(id, entry.bytesDownloaded, entry.bytesTotal,
-                        "Couldn't prepare this download. Please try again."",
+                        "Couldn't prepare this download. Please try again.",
                         errorKind = DeviceDownloadErrorKind.HOST_REFUSED)
                     return@withContext
                 }
@@ -888,7 +888,7 @@ class DownloadService : Service() {
                         }
                         repo.markFailed(
                             id, written, 0L,
-                            "Couldn't prepare this download. Please try again."",
+                            "Couldn't prepare this download. Please try again.",
                             errorKind = DeviceDownloadErrorKind.HOST_REFUSED,
                         )
                         repo.entity(id)?.let { notifyFailed(it, written, 0L) }
