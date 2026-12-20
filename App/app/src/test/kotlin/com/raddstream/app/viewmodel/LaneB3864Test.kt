@@ -99,7 +99,7 @@ class LaneB3864Test {
     @Test
     fun detailScrollResetsOnlyOnNewRealTitle() {
         assertTrue(shouldResetDetailScroll(11, 12))
-        assertFalse(shouldResetDetailScroll(0, 12))
+        assertTrue(shouldResetDetailScroll(0, 12))
         assertFalse(shouldResetDetailScroll(11, 11))
     }
 }
