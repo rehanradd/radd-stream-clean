@@ -1,7 +1,14 @@
 package com.raddstream.app.network.models
 
+import com.google.gson.JsonDeserializationContext
+import com.google.gson.JsonDeserializer
+import com.google.gson.JsonElement
+import com.google.gson.annotations.JsonAdapter
 import com.google.gson.annotations.SerializedName
+import java.lang.reflect.Type
 import java.util.Calendar
+class FlexibleStringDeserializer : JsonDeserializer<String> { override fun deserialize(json: JsonElement?, typeOfT: Type?, context: JsonDeserializationContext?): String? = when { json == null || json.isJsonNull -> null; json.isJsonArray -> json.asJsonArray.mapNotNull { if (it.isJsonNull) null else it.asString }.joinToString(", ").ifBlank { null }; json.isJsonPrimitive -> json.asString; else -> null } }
+
 
 /**
  * M3 (home review, Nov 2026): the year a tile or header prints. Measured
@@ -210,7 +217,7 @@ data class Post(
     @SerializedName("tmdb_id")
     val tmdbId: Int? = null,
     /** TEXT; in practice either CSV ("Action, Drama") or a JSON-array string ("[\"A, B\"]"). */
-    val genres: String? = null,
+    @JsonAdapter(FlexibleStringDeserializer::class) val genres: String? = null,
     val industry: String? = null,
     val country: String? = null,
     val language: String? = null,
@@ -475,7 +482,7 @@ data class PostDetail(
     val imdbId: String? = null,
     @SerializedName("tmdb_id")
     val tmdbId: Int? = null,
-    val genres: String? = null,
+    @JsonAdapter(FlexibleStringDeserializer::class) val genres: String? = null,
     val synopsis: String? = null,
     /**
      * `posts.cast_names` — the scraped cast list as one raw string
@@ -486,7 +493,7 @@ data class PostDetail(
      * detail screen shows no cast section at all.
      */
     @SerializedName("cast_names")
-    val castNames: String? = null,
+    @JsonAdapter(FlexibleStringDeserializer::class) val castNames: String? = null,
     /**
      * 3902: credited cast with photo + character (sample/new DB).
      * New keys, never the legacy `cast` key whose shape drifts
