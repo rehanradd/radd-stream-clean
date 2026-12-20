@@ -3,6 +3,7 @@ package com.raddstream.app
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
+import android.util.Log
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -596,7 +597,7 @@ class MainActivity : ComponentActivity() {
             contentResolver.openInputStream(data)?.use { inp -> out.outputStream().use { inp.copyTo(it) } } ?: error("no stream")
             Uri.fromFile(out)
         }.getOrDefault(data)
-        val open = LocalVideoOpen.from(
+        Log.i("RaddLocal", "playable=" + playable + " data=" + data); val open = LocalVideoOpen.from(
             scheme = playable.scheme,
             address = playable.toString(),
             mimeType = source.type ?: resolvedType(data),
