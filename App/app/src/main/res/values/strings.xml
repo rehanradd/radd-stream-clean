@@ -109,7 +109,6 @@
     <string name="player_off">off</string>
     <string name="player_play_again">Play again from 0:00</string>
     <string name="player_retry">Retry</string>
-    <string name="player_retry_same_copy">Retry</string>
     <string name="player_manual_quality">Change quality</string>
     <!-- Round 2 (P12): the stuck-rebuffer card — a stall past 5 s stops
          being "Buffering…" and says so, with two ways out. -->

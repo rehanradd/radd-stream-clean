@@ -149,7 +149,7 @@ internal fun GiveUpCard(
                     shape = RoundedCornerShape(999.dp),
                     modifier = Modifier.fillMaxWidth().height(40.dp),
                 ) {
-                    Text(stringResource(R.string.player_retry_same_copy), fontWeight = FontWeight.SemiBold, fontSize = brandSp(14), maxLines = 1, textAlign = TextAlign.Center)
+                    Text(stringResource(R.string.player_retry), fontWeight = FontWeight.SemiBold, fontSize = brandSp(14), maxLines = 1, textAlign = TextAlign.Center)
                 }
                 onChangeQuality?.let {
                     OutlinedButton(onClick = it, modifier = Modifier.fillMaxWidth().height(40.dp), shape = RoundedCornerShape(999.dp)) {
