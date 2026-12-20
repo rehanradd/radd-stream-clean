@@ -227,68 +227,6 @@ private fun PostPlayPreviewRow(
     }
 }
 
-/**
- * The autoplay-next countdown (Session 123, PL-1): what the viewer sees for
- * the ten seconds after an episode ends — now the up-next end card (Stitch
- * popups mockup), a bottom card, not a centred one: a thin jade ring
- * counting the seconds down around the "10s", "Up next: S2:E5" bold with
- * the episode title under it, an X that cancels, and two pills: Cancel
- * (dark) and Play now (jade).
- *
- * Session 126 (PL-12): the countdown names the episode it is counting toward,
- * and Play now skips the wait — the countdown is a convenience, not a hold.
- * PL-8 (player polish): the countdown is a heads-up, not a fuse — at zero
- * it yields to the EndedButtons instead of advancing, so the next episode
- * starts only on an explicit tap. The 10s countdown and the off switch are
- * untouched — only what zero does changed. The ring reads the same total
- * the countdown was started with ([AUTOPLAY_COUNTDOWN_SECONDS]), never a
- * second number.
- */
-@Composable
-,
-) {
-    val seasonEpisode = if (nextEpisodeSeason != null && nextEpisodeEpisode != null) {
-        stringResource(R.string.player_season_episode, nextEpisodeSeason, nextEpisodeEpisode)
-    } else {
-        null
-    }
-    val headline = if (seasonEpisode != null) {
-        stringResource(
-            R.string.player_up_next_title,
-            stringResource(R.string.player_up_next),
-            seasonEpisode,
-        )
-    } else {
-        stringResource(R.string.player_up_next)
-    }
-    // b3753 exact-copy Next-episode pill: 141x30 visual, bottom-right
-    // above FIT; seconds ride in the label so countdown stays honest.
-    val playNowLabel = stringResource(R.string.player_autoplay_play_now)
-    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomEnd) {
-        Surface(
-            color = Color.Black.copy(alpha = 0.55f),
-            shape = RoundedCornerShape(999.dp),
-            modifier = Modifier.padding(end = 64.dp, bottom = 46.dp)
-                .height(44.dp).clickableNoRipple { onPlayNow?.invoke() }
-                .semantics { contentDescription = playNowLabel },
-        ) {
-            Row(
-                Modifier.padding(vertical = 7.dp, horizontal = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                Icon(painter = painterResource(R.drawable.ic_player_skip_next), contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
-                Text(
-                    text = stringResource(R.string.player_next_episode_countdown, secondsLeft),
-                    color = Color.White, fontSize = brandSp(12), maxLines = 1,
-                )
-                IconButton(onClick = onCancel, modifier = Modifier.size(24.dp)) {
-                    Icon(painterResource(R.drawable.ic_action_close), stringResource(R.string.player_close), tint = Color.White.copy(alpha = 0.85f), modifier = Modifier.size(14.dp))
-                }
-            }
-        }
-    }
-}
 @Composable
 // P7 (player fixes, verify-first): the card already had the S4 bones —
 // error icon, plain-words body — and the one breach was the Retry: an
