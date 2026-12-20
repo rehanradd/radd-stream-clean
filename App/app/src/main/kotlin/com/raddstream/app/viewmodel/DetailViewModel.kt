@@ -3865,8 +3865,8 @@ class DetailViewModel @Inject constructor(
                 // timeout lands on the error + Retry path, never a
                 // forever-skeleton. (TimeoutCancellationException must be
                 // caught before CancellationException: it IS one.)
-                val resp = withTimeout(12_000) { // Revyl 3424: above server 10s deadline
-                    catalogRepository.getRelated(workId = seedPostId, page = 1, limit = 30)
+                val resp = withTimeout(25_000) { // Revyl 3424: above server 10s deadline
+                    catalogRepository.getRelated(workId = seedPostId, page = 1, limit = 12)
                 }
                 // MX #7 — Kids Lock: similar titles pass the same rule —
                 // a related row is still a row on the screen.
@@ -3882,9 +3882,8 @@ class DetailViewModel @Inject constructor(
                     ?: "couldn't load similar titles"
                 emptyList()
             }
-            _uiState.update {
-                it.copy(
-                    similarTitles = items,
+            Log.w("DetailSimilar", "seed=" + seedPostId + " cause=" + loadCause + " items=" + items.size)
+            _uiState.update {                it.copy(                    similarTitles = items,
                     similarLoading = false,
                     similarLoadCause = loadCause,
                 )
