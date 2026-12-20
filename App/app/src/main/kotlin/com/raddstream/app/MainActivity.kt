@@ -448,6 +448,7 @@ class MainActivity : ComponentActivity() {
                             theme = operatorTheme,
                             autoplayPreviews = autoplayPreviewsEffective,
                             kidsMode = kidsModeActive == true,
+                        onboardingOverlayVisible = disclaimerUnsettled,
                             openRequest = pendingLocalOpen,
                             onOpenConsumed = { pendingLocalOpen = null },
                             deepLinkRequest = pendingDeepLink,

@@ -185,8 +185,8 @@ internal fun bottomBarVisibleForRoute(route: String?): Boolean = route in tabRou
  * Search's imePadding alone lifts content clear of the keyboard.
  * Pure, so the rule is pinned without a keyboard.
  */
-internal fun bottomBarVisible(route: String?, imeVisible: Boolean): Boolean =
-    bottomBarVisibleForRoute(route) && !imeVisible
+internal fun bottomBarVisible(route: String?, imeVisible: Boolean, onboardingOverlayVisible: Boolean = false): Boolean =
+    bottomBarVisibleForRoute(route) && !imeVisible && !onboardingOverlayVisible
 
 /**
  * Kids Lock route gate: the destinations a kid may stand on. Home /
@@ -595,6 +595,7 @@ fun RaddStreamNavGraph(
      *  offers the PIN-guarded exit. Off, every route below is exactly the
      *  app it was — the flag changes nothing. */
     kidsMode: Boolean = false,
+    onboardingOverlayVisible: Boolean = false,
     kidsLockViewModel: KidsLockViewModel = hiltViewModel(),
     posterPrefetchViewModel: PosterPrefetchViewModel = hiltViewModel(),
 ) {
@@ -736,7 +737,7 @@ fun RaddStreamNavGraph(
     // them with no tab to leave by. Detail/player still hide it
     // (immersive), and returning restores the same selected tab.
     val imeVisible = WindowInsets.isImeVisible
-    val showBottomBar = bottomBarVisible(currentRoute, imeVisible)
+    val showBottomBar = bottomBarVisible(currentRoute, imeVisible, onboardingOverlayVisible)
 
     // Revyl 3413: a tab switch dismisses the keyboard and clears
     // focus first. A field left focused on the tab being left (the
@@ -868,7 +869,7 @@ fun RaddStreamNavGraph(
                 } else if (targetState.destination.route in tabRoutes) {
                     // P0-3: landing on a tab — the incoming leg of the
                     // fade-through, no direction.
-                    fadeIn(animationSpec = tween(TabFadeInMs, easing = RaddMotion.EmphasizedDecelerate))
+                    fadeIn(initialAlpha = 0.25f, animationSpec = tween(TabFadeInMs, easing = RaddMotion.EmphasizedDecelerate))
                 } else if (targetState.destination.route in playerRoutes) {
                     // P0-3: the player fades through, never slides.
                     fadeIn(animationSpec = tween(PlayerFadeMs, easing = RaddMotion.EmphasizedDecelerate))
@@ -899,7 +900,7 @@ fun RaddStreamNavGraph(
                 } else if (initialState.destination.route in tabRoutes) {
                     // P0-3: leaving a tab — the outgoing leg of the
                     // fade-through, a quick fade out.
-                    fadeOut(animationSpec = tween(TabFadeOutMs))
+                    fadeOut(targetAlpha = 0.25f, animationSpec = tween(TabFadeOutMs))
                 } else if (initialState.destination.route in playerRoutes) {
                     // P0-3: leaving the player — fade-through out.
                     fadeOut(animationSpec = tween(PlayerFadeMs, easing = RaddMotion.EmphasizedAccelerate))
@@ -917,7 +918,7 @@ fun RaddStreamNavGraph(
                     fadeIn(animationSpec = tween(RaddMotion.FadeWhenReduced))
                 } else if (targetState.destination.route in tabRoutes) {
                     // P0-3: back onto a tab — fade-through in.
-                    fadeIn(animationSpec = tween(TabFadeInMs, easing = RaddMotion.EmphasizedDecelerate))
+                    fadeIn(initialAlpha = 0.25f, animationSpec = tween(TabFadeInMs, easing = RaddMotion.EmphasizedDecelerate))
                 } else if (targetState.destination.route in playerRoutes) {
                     // P0-3: back to the player — fade-through in.
                     fadeIn(animationSpec = tween(PlayerFadeMs, easing = RaddMotion.EmphasizedDecelerate))
@@ -934,7 +935,7 @@ fun RaddStreamNavGraph(
                 } else if (initialState.destination.route in tabRoutes) {
                     // P0-3: popping a tab root — the outgoing leg of the
                     // fade-through.
-                    fadeOut(animationSpec = tween(TabFadeOutMs))
+                    fadeOut(targetAlpha = 0.25f, animationSpec = tween(TabFadeOutMs))
                 } else if (initialState.destination.route in playerRoutes) {
                     // Revyl 3424: instant cut — fading made pillarbox bars
                     // translucent and Detail text peeked through them.
