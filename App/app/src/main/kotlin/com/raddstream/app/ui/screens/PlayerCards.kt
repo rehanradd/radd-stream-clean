@@ -352,7 +352,6 @@ Button(
 // sees the Live TV list), so the honest fallback is the way back to the
 // list itself, where the viewer picks another channel instead of
 // retrying the same stalled one. Only composed for live.
-@Composable
 
 
 // PL-3: an offline start or an offline failure shows this immediately, with
