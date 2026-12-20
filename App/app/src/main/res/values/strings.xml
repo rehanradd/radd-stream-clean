@@ -111,7 +111,6 @@
     <string name="player_retry">Retry</string>
     <string name="player_retry_same_copy">Retry same copy</string>
     <string name="player_manual_quality">Change quality</string>
-    <string name="player_next_print">Next print</string>
     <!-- Round 2 (P12): the stuck-rebuffer card — a stall past 5 s stops
          being "Buffering…" and says so, with two ways out. -->
     <string name="player_giveup_download_only">Download only</string>
@@ -125,7 +124,6 @@
     <string name="player_giveup_gate_refused">This quality needs VIP</string>
     <string name="player_giveup_rate_limited">The server asked us to slow down</string>
     <string name="player_giveup_stalled">Playback stalled</string>
-    <string name="player_home">Home</string>
     <string name="player_up_next">Up next</string>
     <string name="player_share_moment">Share a moment</string>
     <string name="player_data_saver">Data Saver</string>
@@ -184,15 +182,11 @@
     <!-- REA #4 (Netflix, Nov 2026): the one-tap shuffle — a weighted random
          pick from the "For you" pool, on the Home row header and on the
          player give-up card. -->
-    <string name="player_play_something">Play Something</string>
     <string name="player_start_giveup_message">This version didn\'t start in time.</string>
     <string name="player_first_frame">Started in %1$s</string>
-    <string name="player_open_external">Open in other player</string>
     <string name="player_close">Close</string>
-    <string name="player_keep_waiting">Keep waiting</string>
     <!-- Removal candidate 14 (player polish): the keep action's home in More. -->
     <string name="player_keep_offline">Keep for offline</string>
-    <string name="player_back_to_details">Back to details</string>
     <string name="player_subtitles_for_colour">%1$s subtitles</string>
     <string name="player_selected_suffix">, selected</string>
     <string name="player_start_over">Start over</string>
@@ -458,4 +452,5 @@
     <string name="actor_role_actor">Actor</string>
     <string name="actor_role_director">Director</string>
     <string name="detail_director_title">Director</string>
+    <string name="home_play_something">Play something</string>
 </resources>

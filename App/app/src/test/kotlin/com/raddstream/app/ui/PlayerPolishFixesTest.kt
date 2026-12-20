@@ -145,7 +145,7 @@ class PlayerPolishFixesTest {
         assertTrue(notices.contains("dismissOnClickOutside = false"))
         // 3797: compact no-scroll card — Keep waiting is a compact
         // secondary on the card, no footer reserve / scroll cap.
-        assertTrue(notices.contains("player_keep_waiting"))
+        assertFalse(notices.contains("player_keep_waiting"))
         assertTrue(notices.contains("screenHeightDp - 32"))
     }
 

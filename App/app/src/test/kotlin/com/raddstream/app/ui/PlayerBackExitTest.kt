@@ -151,8 +151,8 @@ class PlayerBackExitTest {
         // no scroll stack clipping Change quality in landscape.
         assertTrue(giveUpCardBody.contains("player_retry_same_copy"))
         assertTrue(giveUpCardBody.contains("player_manual_quality"))
-        assertTrue(giveUpCardBody.contains("player_back_to_details"))
-        assertTrue(giveUpCardBody.contains("player_keep_waiting"))
+        assertFalse(giveUpCardBody.contains("player_back_to_details"))
+        assertFalse(giveUpCardBody.contains("player_keep_waiting"))
         // 3797: compact card, no scroll at all — primaries always
         // visible inside heightIn(max = screen - 32).
         assertFalse("3797 give-up card must not scroll", giveUpCardBody.contains(".verticalScroll("))
@@ -186,13 +186,9 @@ class PlayerBackExitTest {
     }
 
     @Test
-    fun `give-up card offers all five actions`() {
+    fun `give-up card offers retry and quality only`() {
         listOf(
-            "player_retry",
-            "player_next_print",
-            "player_open_external",
-            "player_back_to_details",
-            "player_keep_waiting",
+            "player_retry", "player_manual_quality",
         ).forEach { action ->
             assertTrue("GiveUpCard must offer $action", giveUpCardBody.contains(action))
         }

@@ -49,14 +49,6 @@ class PlayerGiveUpCardTest {
     }
 
     @Test
-    fun backToDetailsIsDisplayedAndFiresItsCallback() {
-        card()
-        compose.onNodeWithText("Back to details").assertIsDisplayed()
-        compose.onNodeWithText("Back to details").performClick()
-        assertTrue("Tapping Back to details must fire onBackToDetails", backToDetailsFired)
-    }
-
-    @Test
     fun retryAndChangeQualityAreFullWidthNotTruncated() {
         // 3777: half-width Ellipsis rows clipped "Change quality".
         card()
@@ -77,18 +69,8 @@ class PlayerGiveUpCardTest {
         // all on the card at once, nothing below a scroll fold.
         card()
         listOf(
-            "Retry same copy", "Change quality", "Back to details",
-            "Next print", "Keep waiting",
+            "Retry same copy", "Change quality",
         ).forEach { compose.onNodeWithText(it).assertIsDisplayed() }
     }
 
-    @Test
-    fun backToDetailsSitsSecondAfterRetry() {
-        card()
-        val retryTop = compose.onNodeWithText("Retry same copy").fetchSemanticsNode().boundsInRoot.top
-        val backTop = compose.onNodeWithText("Back to details").fetchSemanticsNode().boundsInRoot.top
-        val anotherTop = compose.onNodeWithText("Next print").fetchSemanticsNode().boundsInRoot.top
-        assertTrue("Back to details must sit below Retry", backTop > retryTop)
-        assertTrue("Back to details must sit above Next print", backTop < anotherTop)
-    }
 }
