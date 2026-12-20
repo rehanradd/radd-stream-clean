@@ -2269,7 +2269,7 @@ private fun PlaySomethingButton(onClick: () -> Unit) {
     ) {
         Icon(
             painter = painterResource(R.drawable.ic_action_shuffle),
-            contentDescription = stringResource(R.string.player_play_something),
+            contentDescription = stringResource(R.string.home_play_something),
             tint = MaterialTheme.colorScheme.primary,
             modifier = Modifier.size(24.dp), // token-exempt: icon size, not spacing
         )

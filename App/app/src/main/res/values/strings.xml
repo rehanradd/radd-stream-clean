@@ -452,5 +452,5 @@
     <string name="actor_role_actor">Actor</string>
     <string name="actor_role_director">Director</string>
     <string name="detail_director_title">Director</string>
-    <string name="player_play_something">Play something</string>
+    <string name="home_play_something">Play something</string>
 </resources>
