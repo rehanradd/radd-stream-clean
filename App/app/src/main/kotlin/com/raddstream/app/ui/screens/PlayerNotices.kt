@@ -146,7 +146,6 @@ internal fun GiveUpCard(
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
-
                 Button(
                     onClick = onRetry,
                     colors = ButtonDefaults.buttonColors(containerColor = RaddCurrent500, contentColor = Color.Black),

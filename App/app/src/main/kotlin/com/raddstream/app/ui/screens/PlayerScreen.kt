@@ -82,7 +82,98 @@ import androidx.media3.ui.PlayerView
 import androidx.media3.ui.SubtitleView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
-import androidx.lifecycle.L,
+import androidx.lifecycle.LifecycleOwner
+import com.raddstream.app.R
+import com.raddstream.app.network.models.Post
+import com.raddstream.app.player.AspectMode
+import com.raddstream.app.player.CacheAffordance
+import com.raddstream.app.player.initialBrightnessBase
+import com.raddstream.app.player.GestureMapper
+import com.raddstream.app.player.HandoffWhy
+import com.raddstream.app.player.PlayerAuditPolicy
+import com.raddstream.app.player.PlayerCenterFeedback
+import com.raddstream.app.player.PlayerOrientation
+import com.raddstream.app.player.PipModeState
+import com.raddstream.app.player.PlayerUiState
+import com.raddstream.app.player.playerBottomChromeVisible
+import com.raddstream.app.player.playerCenterFeedback
+import com.raddstream.app.player.playerDisplayTitle
+import com.raddstream.app.player.showInPlaybackNext
+import com.raddstream.app.player.ScrubThumbnails
+import com.raddstream.app.player.SpriteThumbnailCache
+import com.raddstream.app.player.requestSpriteCapture
+import com.raddstream.app.player.StartDeadline
+import com.raddstream.app.player.StartDeadlineStage
+import com.raddstream.app.player.StartPhase
+import com.raddstream.app.player.SubtitleColor
+import com.raddstream.app.player.SubtitleEdge
+import com.raddstream.app.player.SubtitleFont
+import com.raddstream.app.player.SubtitleUiSettings
+import com.raddstream.app.player.subtitles.SyncOffsetSheet
+import com.raddstream.app.ui.components.CatalogImage
+import com.raddstream.app.ui.components.KidsForgotPinDialog
+import com.raddstream.app.ui.components.PinPadDialog
+import com.raddstream.app.ui.components.rememberReduceMotion
+import com.raddstream.app.ui.theme.MxBlue
+import com.raddstream.app.ui.theme.RaddCaptionPlateArgb
+import com.raddstream.app.ui.theme.RaddCurrent500
+import com.raddstream.app.ui.theme.RaddMotion
+import com.raddstream.app.ui.theme.PlayerChromeTheme
+import com.raddstream.app.ui.theme.RaddNarrationCheck
+import com.raddstream.app.ui.theme.RaddNarrationPlate
+import com.raddstream.app.ui.theme.RaddPlayerSnackbarPlate
+import com.raddstream.app.ui.theme.RaddPlayerStage
+import com.raddstream.app.ui.theme.brandSp
+import com.raddstream.app.viewmodel.KidsLockViewModel
+import com.raddstream.app.viewmodel.KidsPinOutcome
+import com.raddstream.app.viewmodel.PlayerViewModel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+
+/**
+ * The MX-style player screen (PLAYER_SPEC.md §2). Decomposed into small composables so every
+ * zone is readable in isolation:
+ *
+ *  - [PlayerSurface] — Media3 `PlayerView` with `useController=false`; aspect + subtitle
+ *    styling only (all chrome is Compose).
+ *  - [GestureOverlay] — the researched gesture table (PLAYER_SPEC §2.1), decisions delegated
+ *    to the pure `GestureMapper`; tap / boost-release / drag / pinch live in independent
+ *    `pointerInput` lanes so they never fight over events.
+ *  - [TopBar] / [CenterSpinner] / [BottomControls] — three-zone fading chrome with the MX
+ *    bottom button row (subtitles, audio, speed, lock, ±10s, frame-step, next episode,
+ *    sleep, aspect, rotate, audio-only, stereo-select, cinema, PiP).
+ *  - [EdgeHud] — what the same three zones collapse to in Ghost mode
+ *    ([com.raddstream.app.player.ViewMode.PURE_CINEMA]): no pause scrim, no centre button,
+ *    only edge chips and a 2dp progress line.
+ *  - Sheets/dialogs — speed, sleep timer (fade-out), subtitle settings (sync applies to
+ *    both render paths), tracks, prints + failover log, resume prompt, pack calibration,
+ *    play-from, give-up card with the four §5 handoff reasons.
+ *  - [SubtitleOverlay] — custom-rendered external SRT/VTT (delay read straight from the
+ *    settings); embedded and Media3-parsed tracks get the same delay from the service's
+ *    decoder wrapper.
+ *  - Keep status — the signature "watching → keeping" affordance, fed by
+ *    `ProgressiveCacheEngine` snapshots through [CacheAffordance], lives in
+ *    the Downloads tab (removal candidate 14, player polish): the player
+ *    time row's copy duplicated it, so the row is the time row again, and
+ *    the keep action itself is More → "Keep for offline".
+ *
+ * Entry points: the `streamId`/`title` route the NavGraph uses (an opaque handle of ours,
+ * never an upstream address), plus a title-only overload for bundle-driven navigation.
+ */
+/**
+ * Controls auto-hide after 8 s of uninterrupted playback (3487 field
+ * report: 5 s faded before the viewer finished reading the title /
+ * reaching the seekbar; 3 s before that hid them before the title
+ * could be read at all). Any interaction resets the clock.
+ */
+internal const val PLAYER_CONTROLS_AUTO_HIDE_MS: Long = 8_000L
+
+@Composable
+fun PlayerScreen(
+    streamId: String,
+    title: String,
+    onBackClick: () -> Unit,
+    onPlayNextEpisode: (workKey: String?, postId: Int?, season: Int, episode: Int) -> Unit = { _, _, _, _ -> },
     /** REA #1: a post-play preview tile was tapped — open that title's Detail. */
     onOpenPost: (Int) -> Unit = {},
     localUri: String? = null,
@@ -712,7 +803,24 @@ private fun PlayerScreenContent(
 
 
         // 3 — gesture plane. In PiP only surface+subs render; system tap expands.
-        ,
+        if (!inPipState) GestureOverlay(
+            state = state,
+            vm = vm,
+            // 3487: while the bottom chrome is up, its band (seekbar +
+            // control row) is excluded from the gesture plane so a
+            // scrubber drag seeks instead of re-timing subtitles.
+            bottomChromeVisible = !state.locked && playerBottomChromeVisible(
+                controlsVisible = controlsVisible,
+                startPhase = state.startPhase,
+                blockingCardVisible = blockingCardVisible,
+                resumeOfferVisible = state.resumeOfferMs != null,
+            ),
+            controlsVisible = controlsVisible,
+            onToggleControls = {
+                // 3685: paused controls stay — tap only re-shows/resets.
+                controlsVisible = PlayerAuditPolicy.controlsAfterTap(controlsVisible, state.isPlaying)
+                interactTick = System.nanoTime()
+            },
             onBrightness = { frac ->
                 if (brightnessHolder[0] < 0f) {
                     // PL-9: the drag starts where the screen already is — the window's
@@ -827,7 +935,104 @@ private fun PlayerScreenContent(
         // P5 (player fixes): the chrome fades ride the M3 Expressive effects
         // springs via RaddMotion — fastEffects in, defaultEffects out — and
         // Ghost mode's edge strip fades with them instead of cutting in/out
-        // on a plain `
+        // on a plain `if`. (MaterialTheme.motionScheme itself is internal in
+        // the pinned material3 1.4.0; wiring it is the BOM-bump follow-up.)
+        val inPip = inPipState
+        val chromeVisible = !inPip && (controlsVisible || state.startPhase != StartPhase.NONE)
+        // Launch fix (13 Dec 2026): ONE centre narrator at a time, and
+        // the bottom group stands down while a card owns the screen —
+        // see playerCenterFeedback / playerBottomChromeVisible. The top
+        // bar above still forces visible during a start (Back must
+        // always be reachable); only the bottom stack yields.
+        val centerFeedback = playerCenterFeedback(
+            startPhase = state.startPhase,
+            startDeadlineStage = state.startDeadlineStage,
+            isBuffering = state.isBuffering || state.isBufferingPaused,
+            isPlaying = state.isPlaying,
+            blockingCardVisible = blockingCardVisible,
+            feedbackVisible = bufferingFeedbackVisible,
+        )
+        val bottomChromeVisible = playerBottomChromeVisible(
+            controlsVisible = controlsVisible,
+            startPhase = state.startPhase,
+            blockingCardVisible = blockingCardVisible,
+            resumeOfferVisible = state.resumeOfferMs != null,
+        )
+        val reduceMotion = rememberReduceMotion()
+        // Round 6: the chrome fades AND scales (expressive effects spec) —
+        // the bars settle in from 0.97 instead of only fading. Under
+        // reduced motion the scale is dropped (30ms crossfade only). The
+        // settled state is unchanged (alpha 1, scale 1), so the Paparazzi
+        // goldens do not move.
+        val chromeEnter = if (reduceMotion) fadeIn(tween(REDUCED_MOTION_FADE_MS)) else fadeIn(RaddMotion.fastEffects()) + scaleIn(RaddMotion.fastEffects(), initialScale = 0.97f)
+        val chromeExit = if (reduceMotion) fadeOut(tween(REDUCED_MOTION_FADE_MS)) else fadeOut(RaddMotion.defaultEffects()) + scaleOut(RaddMotion.defaultEffects(), targetScale = 0.97f)
+        // The zoom chip pops a little harder (0.9, anchored top-end) so its
+        // appear/disappear reads on a small target.
+        val chipEnter = if (reduceMotion) fadeIn(tween(REDUCED_MOTION_FADE_MS)) else fadeIn(RaddMotion.fastEffects()) + scaleIn(RaddMotion.fastEffects(), initialScale = 0.9f, transformOrigin = TransformOrigin(1f, 0f))
+        val chipExit = if (reduceMotion) fadeOut(tween(REDUCED_MOTION_FADE_MS)) else fadeOut(RaddMotion.defaultEffects()) + scaleOut(RaddMotion.defaultEffects(), targetScale = 0.9f, transformOrigin = TransformOrigin(1f, 0f))
+        if (!state.locked) {
+            if (state.pureCinema) {
+                AnimatedVisibility(
+                    visible = chromeVisible,
+                    enter = chromeEnter,
+                    exit = chromeExit,
+                ) {
+                    EdgeHud(state = state, onBack = onBackClick, onPlayFromStart = { vm.playFrom(0) }, onTogglePlayPause = { vm.togglePlayPause() }, onToggleViewMode = { vm.toggleViewMode() }, onLock = { vm.setLocked(true) })
+                }
+            } else {
+                AnimatedVisibility(
+                    visible = chromeVisible,
+                    enter = chromeEnter,
+                    exit = chromeExit,
+                ) {
+                    TopBar(state = state, onBack = onBackClick, onShowSleepSheet = { vm.showSleepSheet() }, onShowQualitySheet = { vm.showQualitySheet() }, onShowSubtitleSheet = { vm.showSubtitleSheet() }, onShowAudioSheet = { vm.showTracksSheet() }, onShowMoreSheet = { vm.showMoreSheet() }, onEnterPip = launchPip, onShowQueueSheet = { vm.showQueueSheet() }, onActivity = { interactTick = System.nanoTime() })
+                }
+                // P10 (round 2): the zoom-reset chip — a visible way back
+                // to Fit while zoomed. PL-4 (player polish): it stays
+                // visible while zoomed, NOT riding the chrome visibility —
+                // the old chip hid with the bars after 3 s, which is
+                // exactly when an accidental pinch leaves the viewer
+                // cropped with no hint how to undo it. It never shows at
+                // FIT, locked, or in Ghost mode (that branch has no chip
+                // at all). The 80dp top clearance sits it just below the
+                // top bar.
+                AnimatedVisibility(
+                    visible = state.aspect != AspectMode.FIT && !inPip,
+                    enter = chipEnter,
+                    exit = chipExit,
+                ) {
+                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopEnd) {
+                        ZoomResetChip(
+                            onReset = { vm.setAspect(AspectMode.FIT) },
+                            modifier = Modifier.padding(top = 80.dp, end = 16.dp),
+                        )
+                    }
+                }
+                AnimatedVisibility(
+                    visible = bottomChromeVisible && !inPip && !state.dialogBlocking,
+                    enter = chromeEnter,
+                    exit = chromeExit,
+                ) {
+                    BottomControls(
+                        state = state,
+                        onCycleAspect = { vm.cycleAspect() },
+                        onEnterPip = launchPip,
+                        onShowQueueSheet = { vm.showQueueSheet() },
+                        onSeekTo = { vm.seekTo(it, immediate = true) },
+                        onActivity = { interactTick = System.nanoTime() },
+                        onScrubPreview = { scrubPreviewMs = it; interactTick = System.nanoTime() },
+                        onScrubCommit = {
+                            vm.seekTo(it, immediate = true)
+                            scrubPreviewMs = null
+                            interactTick = System.nanoTime()
+                        },
+                        onTogglePlayPause = { interactTick = System.nanoTime(); if (state.isEnded) vm.playFrom(0) else vm.togglePlayPause() },
+                        onPreviousEpisode = { vm.requestPreviousEpisode() },
+                        onNextEpisode = { vm.requestNextEpisode() },
+                    )
+                }
+            }
+        }
         // The bare spinner only when it is the one centre narrator: the
         // silent first seconds of a start. A mid-play stall belongs to
         // the buffering plate below (its own ring + percent), a slow
@@ -1083,7 +1288,7 @@ private fun PlayerScreenContent(
             // Session 123 (PL-1): while the countdown runs the ended overlay is
             // the countdown, not the buttons — one clear action, Cancel.
             val countdown = state.autoplayCountdownSeconds
-             else {
+                        if (countdown == null) {
                 EndedButtons(
                     chrome,
                     showNextEpisode = state.endedHasNextEpisode,
@@ -1107,7 +1312,13 @@ private fun PlayerScreenContent(
                 onStartOver = { vm.resolveResume(false) },
             )
         }
-
+        if (!inPipState) state.calibration?.let { cal ->
+            CalibrationDialog(
+                state = cal,
+                onConfirm = { episode -> vm.calibrateEpisodeStart(episode) },
+                onDismiss = { vm.dismissCalibration() },
+            )
+        }
         if (!inPipState && state.playFromDialogVisible) {
             PlayFromDialog(
                 // 3902: opens at the current position; unchanged /
