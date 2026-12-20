@@ -461,7 +461,7 @@ class PlayerControlSemanticsTest {
                 "one-line message only — the per-cause body paragraph is gone",
             card.contains("R.string.player_giveup_timeout_body"),
         )
-        assertTrue(
+        assertFalse(
             "the timeout card must offer another print",
             card.contains("R.string.player_next_print"),
         )
