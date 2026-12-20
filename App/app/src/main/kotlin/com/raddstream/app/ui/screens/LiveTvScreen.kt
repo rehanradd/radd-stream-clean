@@ -256,7 +256,7 @@ internal fun LiveTvContent(
                                 strokeWidth = 2.dp,
                             )
                         } else {
-                            Icon(painterResource(R.drawable.ic_action_refresh), contentDescription = null)
+                            Icon(painterResource(R.drawable.ic_action_refresh), contentDescription = "Refresh")
                         }
                     }
                 },
@@ -286,7 +286,7 @@ internal fun LiveTvContent(
                 icon = {
                     Icon(
                         painterResource(R.drawable.ic_action_tv),
-                        contentDescription = null,
+                        contentDescription = "Tv",
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.size(48.dp),
                     )
@@ -573,7 +573,7 @@ internal fun LiveTvChannelGrid(
                     .testTag("liveTv_backToTop")
                     .semantics { contentDescription = "Back to top" },
             ) {
-                Icon(painterResource(R.drawable.ic_action_keyboard_arrow_up), contentDescription = null)
+                Icon(painterResource(R.drawable.ic_action_keyboard_arrow_up), contentDescription = "Keyboard arrow up")
             }
         }
     }
@@ -645,7 +645,7 @@ internal fun LiveTvCategoryRow(
                             )
                             Icon(
                                 painterResource(R.drawable.ic_action_close),
-                                contentDescription = null,
+                                contentDescription = "Close",
                                 modifier = Modifier.size(16.dp),
                             )
                         }
@@ -917,7 +917,7 @@ internal fun LiveTvChannelCard(
                 ) {
                     CatalogImage(
                         url = channel.logoUrl,
-                        contentDescription = null,
+                        contentDescription = channel.name,
                         surface = ImageSurface.Still,
                         fallbackLabel = channel.name,
                         allowAnyHost = true,
@@ -987,7 +987,7 @@ internal fun LiveTvChannelCard(
             ) {
                 CatalogImage(
                     url = channel.logoUrl,
-                    contentDescription = null,
+                    contentDescription = channel.name,
                     surface = ImageSurface.Still,
                     fallbackLabel = channel.name,
                     allowAnyHost = true,
@@ -1066,7 +1066,7 @@ internal fun LiveTvChannelCard(
                 ) {
                     Icon(
                         painter = painterResource(if (isFavorite) R.drawable.ic_action_star_filled else R.drawable.ic_action_star),
-                        contentDescription = null,
+                        contentDescription = "Star filled",
                         tint = if (isFavorite) {
                             MaterialTheme.colorScheme.primary
                         } else {
