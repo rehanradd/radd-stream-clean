@@ -3733,7 +3733,7 @@ class PlayerViewModel @Inject constructor(
         // (active index is -1 until the service loads; read the bundle)
         val localCopy = isLocalPlaybackUri(resumeKey) ||
             store.bundle.value?.renditions.orEmpty().any {
-                it.playback.streamId == "local" || isLocalPlaybackUri(it.activeRendition?.playback?.playUrl.orEmpty())
+                it.playback.streamId == "local" || isLocalPlaybackUri(it.playback.playUrl.orEmpty())
             }
         val offlineNow = !localCopy &&
             connectivityProbe.current() == NetworkClass.NONE
