@@ -163,7 +163,7 @@ internal fun TopBar(
         com.raddstream.app.player.PlayerAuditPolicy.TopBarChromeMode.COMPACT -> 40.dp
         com.raddstream.app.player.PlayerAuditPolicy.TopBarChromeMode.MINIMAL -> 36.dp
     }
-    val sidePad = if (wideChrome) rail + 8.dp else (rail - 16.dp).coerceAtLeast(8.dp)
+    val sidePad = 16.dp
     // P2-6 (road to 100/100, audit B-24): a standard gradient scrim — the
     // luminance-staged scaling is gone. The top stops (0.82 → 0.35 →
     // transparent) are the long-standing scrims, now fixed: bright art no
