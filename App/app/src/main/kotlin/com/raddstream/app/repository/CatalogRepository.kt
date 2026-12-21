@@ -945,6 +945,7 @@ class CatalogRepository @Inject constructor(
                 hasMore = response.hasMore,
                 totalEstimate = response.totalEstimate,
                 totalCapped = response.totalCapped == true,
+                didYouMean = response.didYouMean,
             )
         }
     }
