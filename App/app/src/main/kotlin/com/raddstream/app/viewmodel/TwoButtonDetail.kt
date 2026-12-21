@@ -777,7 +777,7 @@ fun verifiedDownloadOptions(
             sizeBytes = (if (effectiveCategory?.kind == StreamCategory.Kind.INSTANT_STREAM) {
                 quality.sizeEstimateBytes
             } else {
-                quality.sizeBytes ?: quality.sizeEstimateBytes
+                quality.sizeBytes ?: quality.sizeEstimateBytes, copySizeBytes = quality.copySizeBytes, sizeTruth = quality.sizeTruth
             })?.takeIf { it >= 1_000_000 },
             backupHandles = backups,
             // The handle is the same kind /api/v2/play returns in its

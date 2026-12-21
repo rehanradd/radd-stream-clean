@@ -119,7 +119,7 @@ data class QualityOption(
 
     val detailLine: String
         get() = listOfNotNull(
-            sizeLine?.let { "≈ $it" } ?: "Size unknown",
+            sizeLine?.let { if (it.startsWith("Copy size")) it else "~ $it" } ?: "Size unknown",
             when {
                 playsHere -> PLAYABLE_HERE
                 isProviderPage -> PROVIDER_PAGE_ONLY
@@ -522,7 +522,7 @@ object QualityLadder {
             // per-episode), winner link measured size as fallback.
             // A sub-1MB "size" is a manifest or landing page, not the
             // video file — no size claim beats a false one.
-            sizeBytes = (sizeBytes ?: sizeEstimateBytes ?: winner.fileSizeBytes)
+            sizeBytes = (sizeBytes ?: sizeEstimateBytes ?: winner.fileSizeBytes), copySizeBytes = winner.copySizeBytes, sizeTruth = winner.sizeTruth
                 ?.takeIf { it >= 1_000_000 },
             backupHandles = backupHandles.filter { it.isNotBlank() },
             playsHere = playable && winner.playable && !winner.isDead,

@@ -555,6 +555,8 @@ data class WireResolveResponse(
     val mimeType: String? = null,
     @SerializedName("file_size_bytes")
     val fileSizeBytes: Long? = null,
+    @SerializedName("copy_size_bytes") val copySizeBytes: Long? = null,
+    @SerializedName("size_truth") val sizeTruth: String? = null,
     val resumable: Boolean? = null,
     @SerializedName("expires_in")
     val expiresIn: Long? = null,
@@ -824,7 +826,7 @@ internal fun buildOptionGroups(prints: List<WireDetailPrint>, baseUrl: String): 
                         expiresAt = link.expiresAt?.toString(),
                         isResumable = link.resumable,
                         isTemporary = link.ephemeral,
-                        fileSizeBytes = link.sizeBytes,
+                        fileSizeBytes = link.sizeBytes, copySizeBytes = link.copySizeBytes, sizeTruth = link.sizeTruth,
                         mimeType = link.contentType,
                         label = link.label,
                         decrypt = link.decrypt,
