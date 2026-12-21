@@ -192,6 +192,7 @@ data class WireBrowseResponse(
     val count: Int? = null,
     val query: String? = null,
     val sort: String? = null,
+    @SerializedName("did_you_mean") val didYouMean: String? = null,
 )
 
 /** The `images` object of a work detail (`_images`). */

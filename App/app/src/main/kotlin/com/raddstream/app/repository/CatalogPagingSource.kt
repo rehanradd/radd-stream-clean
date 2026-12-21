@@ -166,8 +166,8 @@ class CatalogPagingSource(
                     isFirstPage = true,
                     totalEstimate = v2.totalEstimate,
                     totalCapped = v2.totalCapped,
-                    isFuzzy = false,
-                    suggestion = null,
+                    isFuzzy = v2.didYouMean != null,
+                    suggestion = v2.didYouMean,
                     loadedCount = posts.size,
                 ),
             )
@@ -227,8 +227,8 @@ class CatalogPagingSource(
                 isFirstPage = false,
                 totalEstimate = page.totalEstimate,
                 totalCapped = page.totalCapped,
-                isFuzzy = false,
-                suggestion = null,
+                isFuzzy = page.didYouMean != null,
+                suggestion = page.didYouMean,
                 loadedCount = loadedCount,
             ),
         )
