@@ -26,7 +26,7 @@ class DownloadPrepareWireTest {
           "release_id": 123,
           "qualities": [
             {"quality": "720p", "filename": "Daredevil Born Again S02 720p.mkv",
-             "stream_id": "tok720", "size_bytes": 294036824},
+             "stream_id": "tok720", "size_bytes": 294036824, "copy_size_bytes": 294036824, "size_truth": "copy_exact_not_per_band", "size_is_per_band": false, "size_scope": "copy"},
             {"quality": "480p", "filename": "Daredevil Born Again S02 480p.mkv",
              "stream_id": "tok480", "size_bytes": null}
           ]
@@ -45,6 +45,10 @@ class DownloadPrepareWireTest {
         assertEquals("Daredevil Born Again S02 720p.mkv", best.filename)
         assertEquals("tok720", best.streamId)
         assertEquals(294036824L, best.sizeBytes)
+        assertEquals(294036824L, best.copySizeBytes)
+        assertEquals("copy_exact_not_per_band", best.sizeTruth)
+        assertEquals(false, best.sizeIsPerBand)
+        assertEquals("copy", best.sizeScope)
         val second = response.qualities[1]
         assertEquals("480p", second.quality)
         assertEquals("tok480", second.streamId)

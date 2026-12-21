@@ -142,6 +142,10 @@ data class VerifiedDownloadQuality(
     /** Measured size in bytes, or null when the server never measured one. */
     @SerializedName("size_bytes")
     val sizeBytes: Long? = null,
+    @SerializedName("copy_size_bytes") val copySizeBytes: Long? = null,
+    @SerializedName("size_truth") val sizeTruth: String? = null,
+    @SerializedName("size_is_per_band") val sizeIsPerBand: Boolean? = null,
+    @SerializedName("size_scope") val sizeScope: String? = null,
     @SerializedName("size_estimate_bytes")
     val sizeEstimateBytes: Long? = null,
     val band: String? = null,
@@ -458,6 +462,10 @@ data class WirePlayCandidate(
     val acceptsRanges: Boolean? = null,
     @SerializedName("size_bytes")
     val sizeBytes: Long? = null,
+    @SerializedName("copy_size_bytes") val copySizeBytes: Long? = null,
+    @SerializedName("size_truth") val sizeTruth: String? = null,
+    @SerializedName("size_is_per_band") val sizeIsPerBand: Boolean? = null,
+    @SerializedName("size_scope") val sizeScope: String? = null,
     @SerializedName("rank_score")
     val rankScore: Int? = null,
     @SerializedName("http_status")
