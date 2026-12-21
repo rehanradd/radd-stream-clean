@@ -38,8 +38,6 @@ data class LadderLink(
     val isTemporary: Boolean? = null,
     @SerializedName("file_size_bytes")
     val fileSizeBytes: Long? = null,
-    val copySizeBytes: Long? = null,
-    val sizeTruth: String? = null,
     /** The probe-measured Content-Type of the winner copy (`video/mp4`,
      * `application/vnd.apple.mpegurl`, …). Null when the copy was never probed:
      * the row then claims no stream category rather than a guessed one. */
@@ -73,6 +71,8 @@ data class LadderLink(
     @SerializedName("link_status") val linkStatus: String? = null,
     @SerializedName("host_status") val hostStatus: String? = null,
     @SerializedName("registry_enabled") val registryEnabled: Boolean? = null,
+    val copySizeBytes: Long? = null,
+    val sizeTruth: String? = null,
     @SerializedName("hosts_enabled") val hostsEnabled: Boolean? = null,
     @SerializedName("serving_conflict") val servingConflict: Boolean? = null,
     @SerializedName("can_download_proven") val canDownloadProven: Boolean? = null,
