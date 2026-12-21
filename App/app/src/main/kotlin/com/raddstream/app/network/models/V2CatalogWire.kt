@@ -422,6 +422,8 @@ data class WireDetailLink(
     @SerializedName("hosts_enabled") val hostsEnabled: Boolean? = null,
     @SerializedName("serving_conflict") val servingConflict: Boolean? = null,
     @SerializedName("can_download_proven") val canDownloadProven: Boolean? = null,
+    @SerializedName("copy_size_bytes") val copySizeBytes: Long? = null,
+    @SerializedName("size_truth") val sizeTruth: String? = null,
 ) {
     /**
      * A v1-shaped [SourceDetail]: the detail screen, the player and the
