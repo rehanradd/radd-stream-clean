@@ -119,7 +119,7 @@ data class QualityOption(
 
     val detailLine: String
         get() = listOfNotNull(
-            sizeLine?.let { if (it.startsWith("Copy size")) it else "~ $it" } ?: "Size unknown",
+            sizeLine?.let { if (it.startsWith("Copy size")) it else "≈ $it" } ?: "Size unknown",
             when {
                 playsHere -> PLAYABLE_HERE
                 isProviderPage -> PROVIDER_PAGE_ONLY
