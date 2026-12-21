@@ -390,6 +390,8 @@ data class WireDetailLink(
     val acceptsRanges: Boolean? = null,
     @SerializedName("size_bytes")
     val sizeBytes: Long? = null,
+    @SerializedName("copy_size_bytes") val copySizeBytes: Long? = null,
+    @SerializedName("size_truth") val sizeTruth: String? = null,
     @SerializedName("rank_score")
     val rankScore: Int? = null,
     @SerializedName("http_status")

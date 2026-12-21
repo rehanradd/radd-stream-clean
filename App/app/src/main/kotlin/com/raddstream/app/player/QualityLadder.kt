@@ -522,8 +522,8 @@ object QualityLadder {
             // per-episode), winner link measured size as fallback.
             // A sub-1MB "size" is a manifest or landing page, not the
             // video file — no size claim beats a false one.
-            sizeBytes = (sizeBytes ?: sizeEstimateBytes ?: winner.fileSizeBytes), copySizeBytes = winner.copySizeBytes, sizeTruth = winner.sizeTruth
-                ?.takeIf { it >= 1_000_000 },
+            (sizeBytes ?: sizeEstimateBytes ?: winner.fileSizeBytes)
+                ?.takeIf { it >= 1_000_000 }, winner.copySizeBytes, winner.sizeTruth,
             backupHandles = backupHandles.filter { it.isNotBlank() },
             playsHere = playable && winner.playable && !winner.isDead,
             resumable = winner.isResumableLink,

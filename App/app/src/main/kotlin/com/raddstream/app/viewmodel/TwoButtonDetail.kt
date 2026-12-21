@@ -774,10 +774,10 @@ fun verifiedDownloadOptions(
             // but the server's size ESTIMATE is proven band data and
             // the sheet labels it approx — dropping it made Detail
             // read Size unknown while Download named a size.
-            sizeBytes = (if (effectiveCategory?.kind == StreamCategory.Kind.INSTANT_STREAM) {
+            (if (effectiveCategory?.kind == StreamCategory.Kind.INSTANT_STREAM) {
                 quality.sizeEstimateBytes
             } else {
-                quality.sizeBytes ?: quality.sizeEstimateBytes, copySizeBytes = quality.copySizeBytes, sizeTruth = quality.sizeTruth
+                quality.sizeBytes ?: quality.sizeEstimateBytes
             })?.takeIf { it >= 1_000_000 },
             backupHandles = backups,
             // The handle is the same kind /api/v2/play returns in its
