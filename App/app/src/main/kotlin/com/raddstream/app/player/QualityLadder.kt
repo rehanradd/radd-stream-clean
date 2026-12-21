@@ -35,6 +35,8 @@ data class QualityOption(
     /** OUR OWN redirector address, null when there is none. */
     val playUrl: String?,
     val sizeBytes: Long?,
+    val copySizeBytes: Long? = null,
+    val sizeTruth: String? = null,
     /** Same-band runner-ups, handles only — the silent failover ladder. */
     val backupHandles: List<String>,
     val playsHere: Boolean,
@@ -100,7 +102,7 @@ data class QualityOption(
      * for a video file (a redirect or landing page, not the file — a 3.05 GB film once
      * arrived as 513 bytes and rendered as "≈ 513 B"). A real video is never under 1 MB.
      */
-    val sizeLine: String? get() = plausibleSizeLine(sizeBytes)
+    val sizeLine: String? get() = when (sizeTruth) { "copy_exact_not_per_band" -> plausibleSizeLine(copySizeBytes ?: sizeBytes)?.let { "Copy size $it" }; "unknown_or_estimate" -> null; else -> plausibleSizeLine(sizeBytes) }
 
     /** The row's sentence: size (or honest unknown), then what the app can do. */
     /** Host of this copy when the server named one (recipe first, then
@@ -117,7 +119,7 @@ data class QualityOption(
 
     val detailLine: String
         get() = listOfNotNull(
-            sizeLine?.let { "≈ $it" } ?: "Size unknown",
+            sizeLine?.let { if (it.startsWith("Copy size")) it else "≈ $it" } ?: "Size unknown",
             when {
                 playsHere -> PLAYABLE_HERE
                 isProviderPage -> PROVIDER_PAGE_ONLY
@@ -520,8 +522,8 @@ object QualityLadder {
             // per-episode), winner link measured size as fallback.
             // A sub-1MB "size" is a manifest or landing page, not the
             // video file — no size claim beats a false one.
-            sizeBytes = (sizeBytes ?: sizeEstimateBytes ?: winner.fileSizeBytes)
-                ?.takeIf { it >= 1_000_000 },
+            (sizeBytes ?: sizeEstimateBytes ?: winner.fileSizeBytes)
+                ?.takeIf { it >= 1_000_000 }, winner.copySizeBytes, winner.sizeTruth,
             backupHandles = backupHandles.filter { it.isNotBlank() },
             playsHere = playable && winner.playable && !winner.isDead,
             resumable = winner.isResumableLink,

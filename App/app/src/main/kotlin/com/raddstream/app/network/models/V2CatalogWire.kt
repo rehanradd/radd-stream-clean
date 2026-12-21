@@ -78,6 +78,8 @@ data class WireAvailability(
     @SerializedName("hosts_enabled") val hostsEnabled: Boolean? = null,
     @SerializedName("serving_conflict") val servingConflict: Boolean? = null,
     @SerializedName("can_download_proven") val canDownloadProven: Boolean? = null,
+    @SerializedName("copy_size_bytes") val copySizeBytes: Long? = null,
+    @SerializedName("size_truth") val sizeTruth: String? = null,
 ) {
     val isAvailable: Boolean get() = any == true || stream == true || download == true ||
         state?.trim()?.lowercase() in setOf("available", "proven", "active")
@@ -420,6 +422,8 @@ data class WireDetailLink(
     @SerializedName("hosts_enabled") val hostsEnabled: Boolean? = null,
     @SerializedName("serving_conflict") val servingConflict: Boolean? = null,
     @SerializedName("can_download_proven") val canDownloadProven: Boolean? = null,
+    @SerializedName("copy_size_bytes") val copySizeBytes: Long? = null,
+    @SerializedName("size_truth") val sizeTruth: String? = null,
 ) {
     /**
      * A v1-shaped [SourceDetail]: the detail screen, the player and the
@@ -555,6 +559,8 @@ data class WireResolveResponse(
     val mimeType: String? = null,
     @SerializedName("file_size_bytes")
     val fileSizeBytes: Long? = null,
+    @SerializedName("copy_size_bytes") val copySizeBytes: Long? = null,
+    @SerializedName("size_truth") val sizeTruth: String? = null,
     val resumable: Boolean? = null,
     @SerializedName("expires_in")
     val expiresIn: Long? = null,
@@ -824,7 +830,7 @@ internal fun buildOptionGroups(prints: List<WireDetailPrint>, baseUrl: String): 
                         expiresAt = link.expiresAt?.toString(),
                         isResumable = link.resumable,
                         isTemporary = link.ephemeral,
-                        fileSizeBytes = link.sizeBytes,
+                        fileSizeBytes = link.sizeBytes, copySizeBytes = link.copySizeBytes, sizeTruth = link.sizeTruth,
                         mimeType = link.contentType,
                         label = link.label,
                         decrypt = link.decrypt,
