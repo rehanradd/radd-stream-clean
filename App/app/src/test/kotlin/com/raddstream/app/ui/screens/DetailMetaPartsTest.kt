@@ -2,6 +2,7 @@ package com.raddstream.app.ui.screens
 
 import com.raddstream.app.network.models.PostDetail
 import org.junit.Assert.assertEquals
+import com.google.gson.Gson
 import org.junit.Test
 
 /**
@@ -211,4 +212,5 @@ class DetailMetaPartsTest {
             ),
         )
     }
+    @Test fun qualityMaxTruthShownInMeta() { val post = Gson().fromJson("{"id":6006,"quality_max":"1080p","quality_max_truth":"proven"}", PostDetail::class.java); assertTrue(detailMetaParts(post, seasonCount = 8).contains("1080p proven")) }
 }
