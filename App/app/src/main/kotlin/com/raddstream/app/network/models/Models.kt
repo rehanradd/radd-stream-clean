@@ -192,6 +192,8 @@ data class Post(
     val isAnimated: Boolean? = null,
     /** `posts.seasons` — free TEXT ("2", "S01–S03"), nullable. */
     val seasons: String? = null,
+    val qualityMax: String? = null,
+    val qualityMaxTruth: String? = null,
     @SerializedName("poster_url")
     val posterUrl: String? = null,
     /**
@@ -469,6 +471,8 @@ data class PostDetail(
     @SerializedName("content_type")
     val contentType: String? = null,
     val seasons: String? = null,
+    val qualityMax: String? = null,
+    val qualityMaxTruth: String? = null,
     @SerializedName("poster_url")
     val posterUrl: String? = null,
     /** TEXT holding a JSON array of URL strings (no width/kind metadata — API_V2.md §14). */

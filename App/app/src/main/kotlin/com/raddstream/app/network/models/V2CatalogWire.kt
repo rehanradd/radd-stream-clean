@@ -123,6 +123,7 @@ data class WireBrowseItem(
     val prints: Int? = null,
     @SerializedName("quality_max")
     val qualityMax: String? = null,
+    @SerializedName("quality_max_truth") val qualityMaxTruth: String? = null,
     @SerializedName("best_quality_score")
     val bestQualityScore: Int? = null,
     val available: WireAvailability? = null,
@@ -234,6 +235,7 @@ data class WireDetailWork(
     val seasonCount: Int? = null,
     @SerializedName("quality_max")
     val qualityMax: String? = null,
+    @SerializedName("quality_max_truth") val qualityMaxTruth: String? = null,
     @SerializedName("best_quality_score")
     val bestQualityScore: Int? = null,
 )
@@ -686,7 +688,7 @@ data class WireWorkDetailResponse(
                 ) "series" else "movie"
                 else -> detailWork.workType
             },
-            seasons = detailWork.seasonCount?.toString(),
+            seasons = detailWork.seasonCount?.toString(), qualityMax = detailWork.qualityMax, qualityMaxTruth = detailWork.qualityMaxTruth,
             posterUrl = absolutizeArtUrl(detailWork.images?.poster?.src, baseUrl),
             backdropUrls = detailWork.images?.backdrops
                 ?.mapNotNull { absolutizeArtUrl(it.src, baseUrl)?.takeIf(String::isNotBlank) }

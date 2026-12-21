@@ -2500,6 +2500,7 @@ internal fun detailMetaParts(post: PostDetail, seasonCount: Int, matchPercent: I
         // block's Languages row, where a viewer goes to change it.
         if (seasonCount == 0) formatRuntimeMinutes(post.runtimeMinutes) else null,
         if (seasonCount > 0) seasonLabel ?: "$seasonCount ${if (seasonCount == 1) "season" else "seasons"}" else null,
+        post.qualityMax?.let { it + " " + (post.qualityMaxTruth ?: "") },
     )
 
 /**
