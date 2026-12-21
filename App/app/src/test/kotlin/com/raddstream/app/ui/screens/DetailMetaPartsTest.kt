@@ -212,5 +212,5 @@ class DetailMetaPartsTest {
             ),
         )
     }
-    @Test fun qualityMaxTruthShownInMeta() { val post = Gson().fromJson("{"id":6006,"quality_max":"1080p","quality_max_truth":"proven"}", PostDetail::class.java); assertTrue(detailMetaParts(post, seasonCount = 8).contains("1080p proven")) }
+    @Test fun qualityMaxTruthShownInMeta() { val post = PostDetail(id = 6006, qualityMax = "1080p", qualityMaxTruth = "proven"); assertTrue(detailMetaParts(post, seasonCount = 8).contains("1080p proven")) }
 }
