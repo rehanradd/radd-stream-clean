@@ -2,6 +2,7 @@ package com.raddstream.app.ui.screens
 
 import com.raddstream.app.network.models.PostDetail
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import com.google.gson.Gson
 import org.junit.Test
 
@@ -212,5 +213,5 @@ class DetailMetaPartsTest {
             ),
         )
     }
-    @Test fun qualityMaxTruthShownInMeta() { val post = PostDetail(id = 6006, qualityMax = "1080p", qualityMaxTruth = "proven"); assertTrue(detailMetaParts(post, seasonCount = 8).contains("1080p proven")) }
+    @Test fun qualityMaxTruthShownInMeta() { val post = PostDetail(id = 6006, title = "The Rookie", qualityMax = "1080p", qualityMaxTruth = "proven"); assertTrue(detailMetaParts(post, seasonCount = 8).contains("1080p proven")) }
 }
