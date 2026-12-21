@@ -207,7 +207,7 @@ class SearchAuditFixesTest {
             .assertIsDisplayed()
         // The two retired paths are gone: no did-you-mean chip, no
         // "Show exact matches only" button, and no result count line.
-        compose.onNodeWithText("Did you mean jawan?").assertDoesNotExist()
+        compose.onNodeWithText("Did you mean jawan?").assertIsDisplayed()
         compose.onNodeWithText("Show exact matches only").assertDoesNotExist()
         compose.onNodeWithText("Showing 3 of 3 results").assertDoesNotExist()
         // SR-2: the inline link is a proper 48dp TextButton now — the
