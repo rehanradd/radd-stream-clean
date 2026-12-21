@@ -886,6 +886,7 @@ class CatalogRepository @Inject constructor(
                 hasMore = response.hasMore,
                 totalEstimate = response.totalEstimate,
                 totalCapped = response.totalCapped == true,
+                didYouMean = response.didYouMean,
             )
         }
     }
@@ -1625,6 +1626,7 @@ data class V2BrowsePage(
     val totalEstimate: Int? = null,
     /** True when the server capped the total: the real total is larger than totalEstimate. */
     val totalCapped: Boolean = false,
+    val didYouMean: String? = null,
 )
 
 /** Outcome of [CatalogRepository.fetchWorkDetailV2], distinguishing transient failure from 404/unavailable. */
