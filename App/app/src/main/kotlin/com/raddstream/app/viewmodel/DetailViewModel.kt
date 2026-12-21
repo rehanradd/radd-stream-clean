@@ -869,7 +869,7 @@ internal fun optimisticDetailFromPost(post: Post): PostDetail = PostDetail(
     displayTitleWire = post.displayTitleWire,
     year = post.year,
     contentType = post.contentType,
-    seasons = post.seasons,
+    seasons = post.seasons, qualityMax = post.qualityMax, qualityMaxTruth = post.qualityMaxTruth,
     posterUrl = post.posterUrl,
     backdropUrls = post.backdropUrls,
     imdbRating = post.imdbRating,

@@ -155,7 +155,7 @@ data class WireBrowseItem(
         },
         // Honest absent: unknown stays null, never a guessed false.
         isAnimated = animated ?: workType?.trim()?.equals("anime", ignoreCase = true)?.takeIf { it },
-        seasons = seasons?.toString(),
+        seasons = seasons?.toString(), qualityMax = qualityMax, qualityMaxTruth = qualityMaxTruth,
         posterUrl = absolutizeArtUrl(poster?.src, baseUrl),
         backdropUrls = backdrops.mapNotNull { absolutizeArtUrl(it.src, baseUrl) }
             .takeIf { it.isNotEmpty() }
