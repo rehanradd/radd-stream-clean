@@ -704,10 +704,6 @@ data class ReleaseDetail(
 
     /** Parsed from the `size` column, else from the label. null = no byte figure anywhere. */
     val sizeBytes: Long? get() = ReleaseLabelParsing.sizeBytesOf(printDescriptor)
-    @SerializedName("copy_size_bytes") val copySizeBytes: Long? = null,
-    @SerializedName("size_truth") val sizeTruth: String? = null,
-    @SerializedName("size_is_per_band") val sizeIsPerBand: Boolean? = null,
-    @SerializedName("size_scope") val sizeScope: String? = null,
 
     /**
      * Links of this print, best-first. When the server publishes `rank_score` on a link that
