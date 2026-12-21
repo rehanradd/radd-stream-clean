@@ -2980,6 +2980,14 @@ internal fun SearchContent(
                 // — the results themselves are the answer then — and the
                 // no-results state's own "Did you mean …?" action is
                 // untouched.
+                val suggestion = state.didYouMean?.takeIf { it.isNotBlank() && !it.equals(state.query, ignoreCase = true) }
+                if (suggestion != null) {
+                    item(key = "did-you-mean") {
+                        TextButton(onClick = { onQueryChanged(suggestion) }) {
+                            Text(text = "Did you mean $suggestion?", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
+                        }
+                    }
+                }
                 if (state.isFuzzy) {
                     item {
                         FuzzyBanner(
