@@ -424,7 +424,7 @@ internal fun LiveTvContent(
                             } else if (state.query.isNotBlank()) {
                                 Button(
                                     shape = RaddTokens.Shape.Pill,
-                                    onClick = { onQueryChanged("") },
+                                    onClick = { liveQueryEpoch++; onQueryChanged("") },
                                     modifier = Modifier.heightIn(min = 48.dp),
                                 ) { Text("Clear search") }
                             } else if (state.showFavoritesOnly) {
@@ -553,7 +553,7 @@ internal fun LiveTvChannelGrid(
             contentPadding = PaddingValues(top = 8.dp, bottom = 24.dp, start = 16.dp, end = 16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            items(channels, key = { it.id }, contentType = { "channel" }) { channel ->
+            items(channels, key = { "${it.id}|${it.streamId}|${it.name}|${it.language}" }, contentType = { "channel" }) { channel ->
                 LiveTvChannelCard(
                     channel = channel,
                     onClick = { onChannelClick(channel) },
