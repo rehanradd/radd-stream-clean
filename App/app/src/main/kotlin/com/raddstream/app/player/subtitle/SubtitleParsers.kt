@@ -40,13 +40,26 @@ sealed class SubtitleFormat(val mime: String) {
 
     companion object {
         fun fromFileNameOrMime(nameOrMime: String?): SubtitleFormat {
-            val lower = nameOrMime?.lowercase().orEmpty()
-            return when {
-                lower.endsWith(".srt") || lower.contains("subrip") || lower.contains("srt") -> SubRip
-                lower.endsWith(".vtt") || lower.contains("vtt") -> WebVtt
-                lower.endsWith(".ass") || lower.endsWith(".ssa") || lower.contains("x-ssa") ||
-                    lower.contains("substation") -> Ass
-                else -> Unknown
+            val lower = nameOrMime?.trim()?.lowercase()
+                ?.substringBefore(';')?.trim().orEmpty()
+            // Bare format names are the bundle shape ("ass", "ssa",
+            // "srt", "vtt" — SubtitleTrackInfo.format): "ass"/"ssa"
+            // matched nothing here, fell to Unknown, and the overlay
+            // parsed ASS bytes as SRT — no styled cues, usually none
+            // at all. Exact bare names first, then filename/MIME.
+            return when (lower.removePrefix(".")) {
+                "srt", "subrip" -> SubRip
+                "vtt", "webvtt" -> WebVtt
+                "ass", "ssa", "substation" -> Ass
+                else -> when {
+                    lower.endsWith(".ass") || lower.endsWith(".ssa") ||
+                        lower.contains("x-ssa") || lower.contains("x-ass") ||
+                        lower.contains("substation") -> Ass
+                    lower.endsWith(".vtt") || lower.contains("vtt") -> WebVtt
+                    lower.endsWith(".srt") || lower.contains("subrip") ||
+                        lower.contains("srt") -> SubRip
+                    else -> Unknown
+                }
             }
         }
     }

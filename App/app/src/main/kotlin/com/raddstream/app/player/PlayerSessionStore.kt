@@ -178,6 +178,32 @@ class PlayerSessionStore(
     }
 
     /**
+     * Lane 8: ONE next-episode seed claim shared by the player VM
+     * (foreground) and PlaybackService (background). Both tick at the
+     * same threshold; without this they pulled the same head twice
+     * and stole current-episode bandwidth. First claim wins; the
+     * claim stays after a landed seed (fire-once) and is released
+     * only on failure/deferral so the other owner can retry.
+     */
+    private val nextPreloadClaims = LinkedHashSet<String>()
+
+    @Synchronized
+    fun claimNextPreload(handle: String): Boolean {
+        val key = handle.trim()
+        if (key.isEmpty() || key in nextPreloadClaims) return false
+        nextPreloadClaims.add(key)
+        while (nextPreloadClaims.size > 32) {
+            nextPreloadClaims.remove(nextPreloadClaims.first())
+        }
+        return true
+    }
+
+    @Synchronized
+    fun releaseNextPreloadClaim(handle: String) {
+        nextPreloadClaims.remove(handle.trim())
+    }
+
+    /**
      * MX idea #3: the video decoder mode the player is built with. The
      * viewer's persisted choice lands here (the ViewModel loads it), a tap
      * on the top-bar chip writes here, and a decode failover writes here —

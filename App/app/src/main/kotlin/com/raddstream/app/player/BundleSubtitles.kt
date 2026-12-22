@@ -1,5 +1,6 @@
 package com.raddstream.app.player
 
+import com.raddstream.app.network.models.WireRecipe
 import com.raddstream.app.player.subtitle.OverlaySubtitleFile
 
 /**
@@ -37,18 +38,89 @@ data class BundleSubtitleOption(
  * natively instead ([PlaybackMediaItemFactory.externalsFromTracks]).
  * Nothing here is hardcoded: no languages, no hosts, no URLs.
  */
-fun bundleSubtitleOptions(tracks: TracksInfo): List<BundleSubtitleOption> =
-    tracks.subtitles.mapIndexedNotNull { index, track ->
+fun bundleSubtitleOptions(tracks: TracksInfo): List<BundleSubtitleOption> {
+    val rows = tracks.subtitles.mapIndexedNotNull { index, track ->
         val url = track.url?.takeIf { it.isNotBlank() } ?: return@mapIndexedNotNull null
         if (!PlaybackMediaItemFactory.isCustomRenderable(track.format)) return@mapIndexedNotNull null
-        BundleSubtitleOption(
+        index to BundleSubtitleOption(
             id = "bundle-sub-$index",
             language = track.language,
             label = AudioTrackMatcher.displayableLanguageTag(track.language) ?: "Subtitles",
             url = url,
             formatHint = track.format.orEmpty(),
         )
-    }.distinctBy { it.language?.lowercase()?.substringBefore('-') ?: it.label.lowercase() } // 3507: English x4 dedupe
+    }
+    // 3507: English x4 dedupe — one row per language. The survivor is
+    // the FULL track, never a forced-only track that happened to be
+    // listed first (forced = foreign-dialogue lines only; picking
+    // "English" and getting forced lines reads as broken subtitles),
+    // then the server-default track, then the earliest row. Picker
+    // order stays the server's order of the survivors.
+    val byIndex = tracks.subtitles.withIndex().associate { it.index to it.value }
+    return rows
+        .groupBy { (_, option) ->
+            AudioTrackMatcher.canonicalLanguageCode(option.language)
+                ?: option.language?.lowercase()?.substringBefore('-')
+                ?: option.label.lowercase()
+        }
+        .values
+        .map { group ->
+            group.minWith(
+                compareBy(
+                    { (index, _) -> byIndex[index]?.forced == true },
+                    { (index, _) -> byIndex[index]?.isDefault != true },
+                    { (index, _) -> index },
+                ),
+            )
+        }
+        .sortedBy { it.first }
+        .map { it.second }
+}
+
+/**
+ * Lane3 subtitle proof: the external subtitle tracks a minted recipe
+ * copy carries, in the player's own track shape.
+ *
+ * The server proves these per copy (`subtitle_tracks[].external_url`)
+ * and the wire model parsed them — but no caller ever read them, so
+ * the recipe-mint play path (the proven-copy path) staged no tracks
+ * at all and an external English SRT/VTT never reached the picker or
+ * the English-default policy. Embedded tracks (no external URL) are
+ * not staged here: Media3 reports those from the file itself, and a
+ * URL-less row can never be fetched. Top-band tracks and every
+ * quality option's tracks are merged and deduped by URL+language —
+ * bands are the same copy, so the same external file listed per band
+ * is one subtitle, not four.
+ */
+fun recipeSubtitleTracks(recipe: WireRecipe): List<SubtitleTrackInfo> {
+    val wire = recipe.subtitleTracks +
+        recipe.qualityOptions.flatMap { it.subtitleTracks }
+    return wire.mapNotNull { track ->
+        val url = track.externalUrl?.trim()?.takeIf { it.isNotEmpty() }
+            ?: return@mapNotNull null
+        // Language proof only: the declared tag, else a label/name
+        // that itself resolves to a known language — never a guess.
+        val language = track.language?.trim()?.takeIf { it.isNotEmpty() }
+            ?: listOf(track.label, track.name).firstNotNullOfOrNull { candidate ->
+                candidate?.trim()?.takeIf {
+                    // displayName is null for junk ("Subtitles",
+                    // "Track 1") — canonicalLanguageCode alone would
+                    // echo junk back as if it were a language.
+                    AudioTrackMatcher.displayName(it) != null
+                }
+            }
+        SubtitleTrackInfo(
+            language = language,
+            url = url,
+            format = track.externalFormat?.trim()?.takeIf { it.isNotEmpty() }
+                ?: track.codec?.trim()?.takeIf { it.isNotEmpty() },
+            isDefault = track.default == true,
+            forced = track.forced == true,
+        )
+    }.distinctBy {
+        (AudioTrackMatcher.canonicalLanguageCode(it.language) ?: it.language?.lowercase()) to it.url
+    }
+}
 
 /**
  * One parsed overlay file per bundle subtitle URL, for the life of one
