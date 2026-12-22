@@ -68,6 +68,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
 import com.raddstream.app.R
 import com.raddstream.app.brand.Brand
 import com.raddstream.app.player.AspectMode
@@ -376,6 +377,16 @@ internal fun TopBar(
         if (showToolIcons) IconButton(onClick = { onActivity(); onEnterPip() }, modifier = Modifier.size(targetSize)) {
             MxIcon(painterResource(R.drawable.ic_player_pip), stringResource(R.string.player_pip), Modifier.size(22.dp))
         }
+        // Lane 4 (23 Dec): cast button was missing — castAvailable was
+        // computed in the VM (server switch + Cast init + unlocked) but
+        // no chrome ever rendered it, so a TV could never be picked
+        // from the player. The route-picker button is the platform
+        // MediaRouteButton wired by CastButtonFactory; the picker
+        // itself reports "no devices". Gated on castAvailable only:
+        // receiver-less networks still get the button (PL-20).
+        if (showToolIcons && state.castAvailable) {
+            CastRouteButton(targetSize)
+        }
         val qualityLabel = state.qualityChoiceLabel?.takeIf { it.isNotBlank() }
             ?: state.qualityLabel.takeIf { it.isNotBlank() }
         val qualityDescription = qualityLabel?.let {
@@ -422,6 +433,41 @@ internal fun TopBar(
         }
     }
     }
+}
+
+/**
+ * The Cast route-picker button (MX #9). MediaRouteButton owns its own
+ * click (it opens the route chooser dialog), so no Compose click
+ * handler may replace it — that is also why it is not an IconButton.
+ * CastButtonFactory binds it to the Cast route selector and the
+ * animated connected/disconnected glyph; runCatching keeps a device
+ * whose Play Services refuse Cast from crashing the chrome (the old
+ * tap-exit crash, 3487, was the missing opaque AppCompat colorPrimary
+ * that ThemeCastButtonTest now pins). The glyph is tinted white: the
+ * platform drawable is dark and would vanish on the top scrim.
+ */
+@Composable
+internal fun CastRouteButton(targetSize: Dp) {
+    val label = stringResource(R.string.player_cast)
+    AndroidView(
+        factory = { context ->
+            androidx.mediarouter.app.MediaRouteButton(context).apply {
+                contentDescription = label
+                runCatching {
+                    com.google.android.gms.cast.framework.CastButtonFactory
+                        .setUpMediaRouteButton(context, this)
+                }
+                drawable?.mutate()?.setTint(android.graphics.Color.WHITE)
+            }
+        },
+        update = { button ->
+            button.contentDescription = label
+            button.drawable?.mutate()?.setTint(android.graphics.Color.WHITE)
+        },
+        modifier = Modifier
+            .size(targetSize)
+            .semantics { contentDescription = label },
+    )
 }
 
 /**

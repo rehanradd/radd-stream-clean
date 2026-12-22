@@ -106,6 +106,7 @@
     <string name="player_stereo_only_toggle">Stereo-only track selection</string>
     <string name="player_cinema_mode">Cinema mode</string>
     <string name="player_pip">Mini player</string>
+    <string name="player_cast">Cast to TV</string>
     <string name="player_off">off</string>
     <string name="player_play_again">Play again from 0:00</string>
     <string name="player_retry">Retry</string>

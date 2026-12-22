@@ -1,0 +1,74 @@
+package com.raddstream.app.ui
+
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.io.File
+
+/**
+ * Lane 4 (23 Dec 2026): the player cast button was missing.
+ * PlayerViewModel computed `castAvailable` (server chromecast switch +
+ * Cast framework initialised + player unlocked) and PlaybackService
+ * could transfer a session, but no chrome ever rendered a button, so
+ * a TV could never be picked from the player. This pin keeps the
+ * TopBar rendering the platform route-picker gated on that state,
+ * wired through CastButtonFactory, with a viewer label in strings.
+ * Plain JVM source scan, same style as PlayerChromeCopyTest.
+ */
+class PlayerCastButtonTest {
+
+    private val repoRoot: File by lazy {
+        var dir: File? = File("").absoluteFile
+        while (dir != null) {
+            if (File(dir, "brand.properties").isFile) return@lazy dir
+            dir = dir.parentFile
+        }
+        error("brand.properties not found above ${File("").absolutePath}")
+    }
+
+    private fun read(relative: String): String {
+        val file = File(repoRoot, relative)
+        assertTrue("$relative must exist", file.isFile)
+        return file.readText()
+    }
+
+    @Test
+    fun `top bar renders cast route picker gated on castAvailable`() {
+        val chrome = read(
+            "App/app/src/main/kotlin/com/raddstream/app/ui/screens/PlayerChrome.kt",
+        )
+        val topStart = chrome.indexOf("internal fun TopBar(")
+        val topEnd = chrome.indexOf("internal fun CastRouteButton(", topStart)
+        assertTrue("TopBar bounds missing", topStart >= 0 && topEnd > topStart)
+        val top = chrome.substring(topStart, topEnd)
+        assertTrue(
+            "TopBar must gate the cast button on state.castAvailable",
+            top.contains("state.castAvailable"),
+        )
+        assertTrue(
+            "TopBar must render CastRouteButton",
+            top.contains("CastRouteButton("),
+        )
+        assertTrue(
+            "cast button must be the platform MediaRouteButton",
+            chrome.contains("androidx.mediarouter.app.MediaRouteButton"),
+        )
+        assertTrue(
+            "cast button must be wired by CastButtonFactory",
+            chrome.contains("CastButtonFactory") &&
+                chrome.contains("setUpMediaRouteButton"),
+        )
+        assertTrue(
+            "cast button needs the player_cast label",
+            chrome.contains("R.string.player_cast"),
+        )
+    }
+
+    @Test
+    fun `cast label lives in strings`() {
+        val strings = read("App/app/src/main/res/values/strings.xml")
+        assertTrue(
+            "strings.xml must define player_cast",
+            strings.contains("<string name=\"player_cast\">Cast to TV</string>"),
+        )
+    }
+}
