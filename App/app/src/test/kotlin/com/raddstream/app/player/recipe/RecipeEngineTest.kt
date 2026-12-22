@@ -141,6 +141,45 @@ class RecipeEngineTest {
     }
 
     @Test
+    fun `minted headers are output_headers only, recipe and step headers stay mint-scoped`() = runBlocking {
+        val transport = FakeTransport(
+            mapOf("https://example.invalid/bridge" to ok("https://files.example.invalid/v.mp4")),
+        )
+        val base = recipe(
+            listOf(
+                WireRecipeStep(
+                    type = "get", url = "https://example.invalid/bridge", out = "page",
+                    headers = mapOf("X-Custom" to "step-only"),
+                ),
+                WireRecipeStep(
+                    type = "extract", from = "page.body",
+                    pattern = "https://files\\.example\\.invalid/[^\\s]+", out = "file_url",
+                ),
+            ),
+        ).copy(
+            headers = mapOf("Referer" to "https://mint.example.invalid/"),
+            outputHeaders = mapOf("Referer" to "https://files.example.invalid/"),
+        )
+        val minted = (RecipeEngine().mint(base, transport) as RecipeOutcome.Minted).minted
+        assertEquals(listOf("https://files.example.invalid/"), minted.headers.values.toList())
+    }
+
+    @Test
+    fun `a transport throwing a non-io error fails this copy, never crashes`() = runBlocking {
+        val transport = object : RecipeTransport {
+            override suspend fun fetch(request: RecipeHttpRequest): RecipeHttpResponse =
+                throw IllegalArgumentException("bad url")
+        }
+        val outcome = RecipeEngine().mint(
+            recipe(listOf(WireRecipeStep(type = "get", url = "https://example.invalid/a", out = "page"))),
+            transport,
+        )
+        val failure = (outcome as RecipeOutcome.Failed).failure
+        assertEquals(RecipeErrorClass.INVALID_RECIPE, failure.errorClass)
+        assertEquals(1, failure.failedStep)
+    }
+
+    @Test
     fun `no file_url bound fails as extract_failed`() = runBlocking {
         val transport = FakeTransport(
             mapOf("https://example.invalid/bridge" to ok("plain page, no file")),

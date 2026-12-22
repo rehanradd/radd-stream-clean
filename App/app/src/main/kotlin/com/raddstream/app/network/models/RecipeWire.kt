@@ -374,13 +374,30 @@ data class WireRecipe(
             "accept-language", "x-requested-with", "content-type",
         )
 
+        /** Secret-bearing header name in any spelling: exact secret
+         * names, a secret word as a whole `-` segment (x-refresh-token,
+         * x-bearer, x-service-key), or a secret substring. A step token
+         * must never ride a header into the player/download. */
+        fun isSecretHeaderName(name: String): Boolean {
+            val lower = name.trim().lowercase()
+            if (lower in FORBIDDEN_HEADERS) return true
+            if (lower in setOf("set-cookie", "www-authenticate")) return true
+            val secretSegments = setOf(
+                "token", "bearer", "key", "secret", "password",
+                "cookie", "auth", "session", "credential", "private",
+            )
+            if (lower.split('-').any { it in secretSegments }) return true
+            return listOf(
+                "cookie", "authorization", "api-key", "apikey", "auth",
+                "secret", "password", "session", "credential", "private",
+            ).any { it in lower }
+        }
+
         fun isAllowedHeader(name: String): Boolean {
             val lower = name.trim().lowercase()
-            if (lower in FORBIDDEN_HEADERS) return false
+            if (isSecretHeaderName(lower)) return false
             if (lower in ALLOWED_HEADERS) return true
-            if (!Regex("x-[a-z0-9][a-z0-9-]*").matches(lower)) return false
-            return listOf("cookie","authorization","api-key","apikey","auth","secret","password","session","credential","private")
-                .none { it in lower }
+            return Regex("x-[a-z0-9][a-z0-9-]*").matches(lower)
         }
         fun headerMapReason(map: Map<String,String>, allowContentType: Boolean = true): String? {
             if (map.size > MAX_HEADERS) return "too many headers (${map.size})"
@@ -391,6 +408,10 @@ data class WireRecipe(
                 if (!isAllowedHeader(lower)) return "header not allowed $name"
                 if (value.length > MAX_HEADER_VALUE_CHARS) return "header value too long $name"
                 if (value.any { it.code < 0x20 || it.code == 0x7f }) return "header value has control chars $name"
+                // Header values are never ${'$'}{var}-substituted: a template
+                // here would send a literal placeholder, or (if that ever
+                // changed) leak a step token to the final media request.
+                if ("\${" in value) return "header value must not be a template $name"
             }
             return null
         }
@@ -465,11 +486,18 @@ data class WireRecipe(
             }
         }
 
-        /** `<var>.body` or `<var>.headers.<Name>` — the only extract sources. */
+        /** `<var>.body` or `<var>.headers.<Name>` — the only extract
+         * sources. Header pick is allowed (Location etc.) but a secret
+         * response header (Set-Cookie / Authorization / *-token) is
+         * never pickable: that would be a cookie_pick by another name,
+         * and the picked value could reach file_url or a later step. */
         fun isExtractSource(from: String): Boolean {
             val parts = from.split('.')
             if (parts.size < 2 || parts[0].isBlank()) return false
-            return parts[1] == "body" || (parts[1] == "headers" && parts.size >= 3)
+            if (parts[1] == "body") return parts.size == 2
+            if (parts[1] != "headers" || parts.size < 3) return false
+            val name = parts.drop(2).joinToString(".")
+            return name.isNotBlank() && !isSecretHeaderName(name)
         }
     }
 }

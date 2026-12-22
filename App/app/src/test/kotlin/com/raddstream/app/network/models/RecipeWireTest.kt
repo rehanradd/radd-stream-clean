@@ -156,6 +156,48 @@ class RecipeWireTest {
     }
 
     @Test
+    fun `validate rejects token bearer and key x-headers but keeps plain x-headers`() {
+        for (name in listOf("X-Refresh-Token", "X-Bearer", "X-Service-Key", "X-Csrf-Token")) {
+            val r = validRecipe().copy(outputHeaders = mapOf(name to "v"))
+            assertTrue(name, r.validate() != null)
+        }
+        val ok = validRecipe().copy(
+            outputHeaders = mapOf("X-Requested-With" to "XMLHttpRequest", "X-Custom" to "1"),
+        )
+        assertNull(ok.validate())
+    }
+
+    @Test
+    fun `validate rejects secret header pick and template header value`() {
+        for (from in listOf("page.headers.Set-Cookie", "page.headers.Authorization", "page.headers.X-Access-Token")) {
+            val r = validRecipe().copy(
+                steps = listOf(
+                    WireRecipeStep(type = "get", url = "https://example.invalid/a", out = "page"),
+                    WireRecipeStep(type = "extract", from = from, pattern = "(.+)", out = "file_url"),
+                ),
+            )
+            assertTrue(from, r.validate() != null)
+        }
+        val location = validRecipe().copy(
+            steps = listOf(
+                WireRecipeStep(type = "get", url = "https://example.invalid/a", out = "page"),
+                WireRecipeStep(type = "extract", from = "page.headers.Location", pattern = "(.+)", out = "file_url"),
+            ),
+        )
+        assertNull(location.validate())
+        val templated = validRecipe().copy(outputHeaders = mapOf("Referer" to "\${token}"))
+        assertTrue(templated.validate()?.contains("template") == true)
+    }
+
+    @Test
+    fun `unknown ops safe-skip as invalid, never execute`() {
+        for (type in listOf("dispatch", "template", "json_pick", "header_pick", "cookie_pick")) {
+            val r = validRecipe().copy(steps = listOf(WireRecipeStep(type = type, out = "file_url")))
+            assertTrue(type, r.validate()?.contains("unknown type") == true)
+        }
+    }
+
+    @Test
     fun `staleness uses the server clock, never the device clock`() {
         val recipe = validRecipe()
         assertFalse(recipe.isStale(serverTimeSeconds = 1_000_000L + 86_400L))

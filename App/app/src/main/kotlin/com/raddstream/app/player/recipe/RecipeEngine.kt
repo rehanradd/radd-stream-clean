@@ -456,7 +456,11 @@ class RecipeEngine(
             MintedRecipe(
                 recipe = recipe,
                 fileUrl = fileUrl,
-                headers = (headers + HttpHeaders.sanitize(sanitizeRecipeHeaders(recipe.outputHeaders)))
+                // Final media headers are output_headers ONLY. Recipe-
+                // level and step headers are mint-scoped: merging them
+                // here leaked a step/recipe token header to the player
+                // and the downloader.
+                headers = HttpHeaders.sanitize(sanitizeRecipeHeaders(recipe.outputHeaders))
                     .filterKeys { it.trim().lowercase() != "content-type" },
                 mintedAtMs = clock(),
             ),
@@ -526,6 +530,20 @@ class RecipeEngine(
                         errorClass = RecipeErrorClass.NETWORK,
                         failedStep = stepNo,
                         detail = e.message,
+                    ),
+                )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // Bad URL/header shape from the wire (OkHttp throws
+                // IllegalArgumentException): fail this copy only so the
+                // next ranked copy is tried, never crash the title.
+                // Class name only — a message could carry a token URL.
+                return StepResult.Failed(
+                    RecipeFailure(
+                        errorClass = RecipeErrorClass.INVALID_RECIPE,
+                        failedStep = stepNo,
+                        detail = e.javaClass.simpleName,
                     ),
                 )
             }
@@ -603,6 +621,7 @@ class RecipeEngine(
             "headers" -> {
                 if (parts.size < 3) return null
                 val name = parts.drop(2).joinToString(".")
+                if (WireRecipe.isSecretHeaderName(name)) return null
                 for ((key, values) in output.headers) {
                     if (key.equals(name, ignoreCase = true)) return values.firstOrNull()
                 }

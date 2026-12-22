@@ -30,12 +30,13 @@ class StartDeadlineTest {
     @Test
     fun `five seconds earns the actions`() {
         assertEquals(StartDeadlineStage.ACTIONS, StartDeadline.stage(5_000, firstFrame = false))
-        assertEquals(StartDeadlineStage.ACTIONS, StartDeadline.stage(9_999, firstFrame = false))
+        assertEquals(StartDeadlineStage.ACTIONS, StartDeadline.stage(59_999, firstFrame = false))
     }
 
     @Test
-    fun `ten seconds with no frame gives up`() {
-        assertEquals(StartDeadlineStage.GIVE_UP, StartDeadline.stage(10_000, firstFrame = false))
+    fun `silent fallback runs to sixty seconds before give up`() {
+        assertEquals(StartDeadlineStage.ACTIONS, StartDeadline.stage(10_000, firstFrame = false))
+        assertEquals(StartDeadlineStage.GIVE_UP, StartDeadline.stage(60_000, firstFrame = false))
         assertEquals(StartDeadlineStage.GIVE_UP, StartDeadline.stage(120_000, firstFrame = false))
     }
 
@@ -145,14 +146,14 @@ class StartDeadlineTest {
     @Test
     fun `the notice elapsed line appears only past ten seconds`() {
         // P-3: a normal 2–3 s start never grows a counter; the line counts
-        // from the request, so a 12 s wait reads "Trying HD 720p · 12s".
+        // from the request, so a 12 s wait reads "12s".
         assertNull(StartDeadline.formatWaitElapsed("HD 720p", 0))
         assertNull(StartDeadline.formatWaitElapsed("HD 720p", 9_999))
         assertNull(StartDeadline.formatWaitElapsed("HD 720p", -500))
-        assertEquals("Trying HD 720p · 10s", StartDeadline.formatWaitElapsed("HD 720p", 10_000))
-        assertEquals("Trying HD 720p · 12s", StartDeadline.formatWaitElapsed("HD 720p", 12_499))
-        assertEquals("Trying HD 720p · 12s", StartDeadline.formatWaitElapsed("HD 720p", 12_999))
-        assertEquals("Trying HD 720p · 20s", StartDeadline.formatWaitElapsed("HD 720p", 20_000))
+        assertEquals("10s", StartDeadline.formatWaitElapsed("HD 720p", 10_000))
+        assertEquals("12s", StartDeadline.formatWaitElapsed("HD 720p", 12_499))
+        assertEquals("12s", StartDeadline.formatWaitElapsed("HD 720p", 12_999))
+        assertEquals("20s", StartDeadline.formatWaitElapsed("HD 720p", 20_000))
         assertEquals("12s", StartDeadline.formatWaitElapsed(null, 12_000))
         assertEquals("12s", StartDeadline.formatWaitElapsed("  ", 12_000))
     }

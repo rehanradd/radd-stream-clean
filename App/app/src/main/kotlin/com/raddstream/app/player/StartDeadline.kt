@@ -51,7 +51,7 @@ object StartDeadline {
     const val ACTIONS_AFTER_MS = 5_000L
 
     /** The hard give-up: sixty seconds with no frame. */
-    const val GIVE_UP_AFTER_MS = 10_000L
+    const val GIVE_UP_AFTER_MS = 60_000L
 
     /**
      * The service-side stall watchdog (2026-11-12 rework, raised 2026-11-13, raised again
@@ -130,8 +130,7 @@ object StartDeadline {
 
     /**
      * The start notice's elapsed line — whole seconds, shown only once the wait has
-     * passed ten seconds, so a normal 2–3 s start never grows a counter. "Trying HD
-     * 720p · 12s" with a rung, "12s" without one; null below the threshold, and the
+     * passed ten seconds, so a normal 2–3 s start never grows a counter. "12s" only — no trying, host or quality narration; null below the threshold, and the
      * card hides the line then. Counts from the request (Play press), not from the
      * URL — the resolve wait is the wait, and the stage clock starts only once
      * Media3 holds a URL.
@@ -139,8 +138,8 @@ object StartDeadline {
     fun formatWaitElapsed(rungLabel: String?, elapsedMs: Long): String? {
         val seconds = elapsedMs / 1_000L
         if (seconds < 10L) return null
-        return if (rungLabel.isNullOrBlank()) "${seconds}s"
-        else "Trying $rungLabel · ${seconds}s"
+        // Owner rule: silent fallback — never a trying/host/quality card.
+        return "${seconds}s"
     }
 
     /**
