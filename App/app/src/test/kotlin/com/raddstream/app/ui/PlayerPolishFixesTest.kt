@@ -206,23 +206,27 @@ class PlayerPolishFixesTest {
     }
 
     // PL-20 — cast gates on initialising, not on a discovered receiver; fullscreen off stays off.
-    // 3487: the cast BUTTON is gone from Home, Detail and Player - on a
-    // real device tapping it exited the app 2/2 (the framework
-    // route-picker's own click handler crashes; a setup guard cannot
-    // save it). The transfer plumbing stays for a future safe entry
-    // point, so its gating is still pinned - and no screen may grow
-    // the button back.
+    // 3487: the cast button was removed after a device tap-exit; the
+    // opaque AppCompat colorPrimary it needed is now pinned by
+    // ThemeCastButtonTest, and Lane 4 restored the button in the
+    // Player top bar only, gated on state.castAvailable (server
+    // switch + Cast initialised + unlocked). Home and Detail still
+    // compose no route-picker.
 
     @Test
-    fun `cast button is gone from every screen and fullscreen off stays off`() {
+    fun `cast button is player-only gated and fullscreen off stays off`() {
         assertTrue("the tracker must publish Cast initialising", castTracker.contains("val initialised: StateFlow<Boolean>"))
         assertTrue("the viewmodel must gate casting on initialising", viewModel.contains("castInitialised && allowed"))
         val home = read("App/app/src/main/kotlin/com/raddstream/app/ui/screens/HomeScreen.kt")
         val detail = read("App/app/src/main/kotlin/com/raddstream/app/ui/screens/DetailScreen.kt")
-        for ((name, source) in listOf("Home" to home, "Detail" to detail, "Player" to chrome)) {
+        for ((name, source) in listOf("Home" to home, "Detail" to detail)) {
             assertFalse("$name must not compose a cast route-picker", source.contains("MediaRouteButton"))
             assertFalse("$name must not set up a cast button", source.contains("CastButtonFactory"))
         }
+        assertTrue(
+            "Player cast button must stay gated on castAvailable",
+            chrome.contains("if (showToolIcons && state.castAvailable)"),
+        )
         assertTrue(
             "fullscreen off must use the default bar behaviour, not transient",
             screen.contains("BEHAVIOR_DEFAULT"),

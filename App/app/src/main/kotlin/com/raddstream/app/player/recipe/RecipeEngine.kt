@@ -642,6 +642,13 @@ class RecipeEngine(
      */
     private fun isHttpUrl(url: String): Boolean {
         if (url.any { it.isWhitespace() || it.code < 0x20 || it.code == 0x7f }) return false
+        // Empty authority (https:///v.mp4): OkHttp collapses the extra
+        // slash and reads v.mp4 as the host — a malformed minted URL
+        // must fail this copy, never reach player or download.
+        val authorityStart = url.indexOf("://")
+        if (authorityStart < 0) return false
+        val firstAuthorityChar = url.getOrNull(authorityStart + 3)
+        if (firstAuthorityChar == null || firstAuthorityChar in "/?#") return false
         val parsed = url.toHttpUrlOrNull() ?: return false
         return (parsed.scheme == "http" || parsed.scheme == "https") &&
             parsed.host.isNotBlank()

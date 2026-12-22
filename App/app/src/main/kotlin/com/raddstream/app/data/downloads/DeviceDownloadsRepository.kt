@@ -1535,7 +1535,7 @@ class DeviceDownloadsRepository @Inject constructor(
      * URL is unknown, or the proxy could not start — so the caller leaves
      * the row exactly as it was.
      */
-    private suspend fun freshDownloadUrl(handle: String, meta: StreamResponse): String? {
+    private suspend fun freshDownloadUrl(handle: String, meta: StreamResponse, band: String? = null): String? {
         if (meta.decrypt?.lowercase() == "aes-ctr") {
             // Mega AES-CTR entries take the proxy branch: their URL is a
             // loopback proxy URL, not the redirector.
@@ -1543,7 +1543,10 @@ class DeviceDownloadsRepository @Inject constructor(
         }
         val baseUrl = runCatching { apiProvider.currentBaseUrl() }.getOrNull() ?: return null
         return withVipPass(
-            downloadRedirectUrl(baseUrl, handle),
+            // Same-copy quality carry: enqueue and the backup switch
+            // name the band in &quality=, a re-resolve must too or the
+            // server may serve its own default print instead.
+            downloadRedirectUrl(baseUrl, handle, band),
             syncAccountRepository.currentVipPass(),
         )
     }
@@ -1590,7 +1593,7 @@ class DeviceDownloadsRepository @Inject constructor(
         if (meta == null || !meta.success || meta.streamId == null) return@withContext false
         if (!meta.substitutionAcceptableFor(current.handle, current.band)) return@withContext false
         if (!isSameFileAsRow(meta, current)) return@withContext false
-        val downloadUrl = freshDownloadUrl(current.handle, meta) ?: return@withContext false
+        val downloadUrl = freshDownloadUrl(current.handle, meta, current.band) ?: return@withContext false
         update(id) {
             it.copy(
                 url = downloadUrl,
@@ -1654,7 +1657,7 @@ class DeviceDownloadsRepository @Inject constructor(
         if (current?.hlsFile != true && videoMime(meta.mimeType, meta.kind) == null) {
             return false
         }
-        val downloadUrl = freshDownloadUrl(handle, meta) ?: return false
+        val downloadUrl = freshDownloadUrl(handle, meta, band) ?: return false
         // Restart from zero, unless this is the same-handle expiry retry
         // and the fresh resolve names the same file: then the offset is
         // kept and the download resumes from it. resetResume also clears

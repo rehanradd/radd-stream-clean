@@ -38,6 +38,9 @@ class B3864RecipeFallbackTest {
         recipeTtlSeconds = 86_400L,
         mintTtlSeconds = 300L,
         headers = mapOf("Referer" to "https://$host.example/"),
+        // Final-media headers ride output_headers only; recipe-level
+        // headers are mint-scoped and never leak to player/download.
+        outputHeaders = mapOf("Referer" to "https://$host.example/"),
         steps = listOf(
             WireRecipeStep(type = "get", url = "https://example.invalid/bridge-$id", out = "page"),
             WireRecipeStep(
