@@ -6296,21 +6296,30 @@ class PlayerViewModel @Inject constructor(
         val state = _ui.value
         // B2 (player-universality): hand the standing preference to
         // Media3 itself, so a rebuilt item starts on the right track
-        // without waiting for the tracks report. The manual pick stays
-        // an override, not a standing preference — only the stored /
-        // region value is written here — and the write runs before the
+        // without waiting for the tracks report. The value written is
+        // the preference in force (hand pick first, else stored/region)
+        // — and the write runs before the
         // early returns below, so "Player default" (or no preference)
         // clears a stale selector value instead of leaving it set.
-        applyPreferredAudioLanguageToSelector(
-            state.preferredAudioLanguage, state.preferredAudioFallback,
-        )
-        val preferred = (manualAudioLanguage ?: state.preferredAudioLanguage)
-            ?.takeIf { it.isNotBlank() } ?: return
+        // The hand pick is the remembered preference from the tap, so
+        // its pair fallback derives from the pick itself, never from
+        // the stale stored value: Urdu over stored Hindi falls back
+        // to Hindi, and an explicit English/Tamil pick over stored
+        // Hindi is never forced onto Urdu while its save is in flight.
+        val manual = manualAudioLanguage?.takeIf { it.isNotBlank() }
+        val preferredRaw = manual ?: state.preferredAudioLanguage
+        val fallback = if (manual != null) {
+            LanguageDefaults.fallbackFor(manual)
+        } else {
+            state.preferredAudioFallback
+        }
+        applyPreferredAudioLanguageToSelector(preferredRaw, fallback)
+        val preferred = preferredRaw?.takeIf { it.isNotBlank() } ?: return
         if (controller == null) return
         val picked = AudioTrackPolicy.pickPreferredForced(
             state.audioTrackRows(),
             preferred,
-            state.preferredAudioFallback,
+            fallback,
         ) ?: return
         // 3856: actual Media3 selection is the comparison, never UI
         // intent — intent==Hindi with Korean/Japanese actually playing

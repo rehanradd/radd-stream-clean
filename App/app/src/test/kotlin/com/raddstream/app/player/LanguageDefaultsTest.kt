@@ -72,4 +72,43 @@ class LanguageDefaultsTest {
         assertNull(LanguageDefaults.effectiveAudioFallback("Tamil", "desi_dubs"))
         assertNull(LanguageDefaults.effectiveAudioFallback("Player default", "desi_dubs"))
     }
+
+    @Test
+    fun handPickFallbackComesFromThePickNotTheStoredValue() {
+        // The in-session remembered pick: Urdu over stored Hindi must
+        // fall back to Hindi, Hindi over stored Urdu to Urdu, and an
+        // explicit English/Tamil pick gets no Urdu fallback.
+        assertEquals("Hindi", LanguageDefaults.fallbackFor("urd"))
+        assertEquals("Urdu", LanguageDefaults.fallbackFor("hi"))
+        assertNull(LanguageDefaults.fallbackFor("English"))
+        assertNull(LanguageDefaults.fallbackFor("Tamil"))
+        assertNull(LanguageDefaults.fallbackFor("Player default"))
+        assertNull(LanguageDefaults.fallbackFor(null))
+
+        val hindiOnly = listOf(AudioTrackRow("h", "hin", "Hindi", selected = true))
+        assertEquals(
+            "h",
+            AudioTrackPolicy.pickPreferredForced(
+                hindiOnly, "Urdu", LanguageDefaults.fallbackFor("Urdu"),
+            ),
+        )
+        val urduOnly = listOf(AudioTrackRow("u", "urd", "Urdu", selected = true))
+        assertEquals(
+            "u",
+            AudioTrackPolicy.pickPreferredForced(
+                urduOnly, "Hindi", LanguageDefaults.fallbackFor("Hindi"),
+            ),
+        )
+        // Explicit English/Tamil is never forced onto Urdu.
+        assertNull(
+            AudioTrackPolicy.pickPreferredForced(
+                urduOnly, "English", LanguageDefaults.fallbackFor("English"),
+            ),
+        )
+        assertNull(
+            AudioTrackPolicy.pickPreferredForced(
+                urduOnly, "Tamil", LanguageDefaults.fallbackFor("Tamil"),
+            ),
+        )
+    }
 }
