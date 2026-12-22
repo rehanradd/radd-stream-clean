@@ -2765,7 +2765,13 @@ class PlaybackService : MediaSessionService() {
 
         private fun summarize(e: PlaybackException): String {
             val causeName = e.errorCodeName
-            val detail = e.message?.substringBefore('\n')?.take(90).orEmpty()
+            // Lane 6 (23 Dec 2026): scrub the minted address out of the
+            // message BEFORE truncating — this summary goes to logcat,
+            // diagnostics and the give-up report, and a 90-char cut of a
+            // signed URL still leaked its host.
+            val detail = scrubPlayerErrorDetail(
+                e.message?.substringBefore('\n').orEmpty(),
+            ).take(90)
             return "$causeName $detail".trim()
         }
     }

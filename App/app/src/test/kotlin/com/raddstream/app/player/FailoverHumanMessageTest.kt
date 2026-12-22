@@ -145,4 +145,35 @@ class FailoverHumanMessageTest {
             decision.record?.reason,
         )
     }
+
+    @Test
+    fun `minted address is scrubbed from error detail before it can be logged`() {
+        // Lane 6 (23 Dec 2026): summarize() fed logcat/diagnostics/the
+        // give-up report with the raw first line, signed URL included.
+        val scrubbed = scrubPlayerErrorDetail(
+            "Source error https://cdn.example-host.test/v/abc.m3u8?token=fake-token-123&exp=9",
+        )
+        assertEquals("Source error [link]", scrubbed)
+        assertFalse(scrubbed.contains("example-host"))
+        assertFalse(scrubbed.contains("fake-token-123"))
+        assertEquals(
+            "failed [link] retry",
+            scrubPlayerErrorDetail("failed //cdn.example-host.test/v/abc.m3u8 retry"),
+        )
+        assertEquals(
+            "denied token=[redacted]",
+            scrubPlayerErrorDetail("denied token=fake-token-123"),
+        )
+        // Plain diagnosis words survive untouched.
+        assertEquals("Read timed out", scrubPlayerErrorDetail("Read timed out"))
+    }
+
+    @Test
+    fun `human pass-through never prints a minted address`() {
+        val out = humanizeErrorSummary(
+            "Could not open https://cdn.example-host.test/v/abc.m3u8?token=fake-token-123",
+        )
+        assertFalse(out.contains("example-host"))
+        assertFalse(out.contains("fake-token-123"))
+    }
 }

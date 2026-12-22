@@ -408,6 +408,27 @@ fun lockedCopyDecision(
 }
 
 /**
+ * Lane 6 (23 Dec 2026): a player error's first line can carry the full
+ * minted stream address (host + signed query) — Media3 source errors do.
+ * That summary is written to logcat, the diagnostics timeline and the
+ * give-up report, so the address must never ride along: host text stays
+ * hidden and a signed link is not log material. Scrub BEFORE any
+ * truncation, or a cut-off address still leaks its host. The error code
+ * and the plain words around the address survive for diagnosis.
+ */
+internal fun scrubPlayerErrorDetail(raw: String): String =
+    raw.replace(PLAYER_ERROR_URL, "[link]")
+        .replace(PLAYER_ERROR_PROTOCOL_RELATIVE_URL, "[link]")
+        .replace(PLAYER_ERROR_SECRET_PARAM) { "${it.groupValues[1]}=[redacted]" }
+        .replace(Regex("\\s+"), " ")
+        .trim()
+
+private val PLAYER_ERROR_URL = Regex("(?i)\\b[a-z][a-z0-9+.-]*://\\S+")
+private val PLAYER_ERROR_PROTOCOL_RELATIVE_URL = Regex("(?<!\\S)//\\S+")
+private val PLAYER_ERROR_SECRET_PARAM =
+    Regex("(?i)\\b(token|signature|sig|auth|x-amz-[a-z-]+)=[^\\s&\"']+")
+
+/**
  * Session 121 (P-6): human words for a raw player error summary. `PlaybackService.summarize`
  * returns ExoPlayer's `errorCodeName` plus the exception's first line — e.g.
  * "ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT ..." — which the give-up card used to print
@@ -431,7 +452,7 @@ fun lockedCopyDecision(
  * route here — this funnel works on strings, and it now speaks both.
  */
 internal fun humanizeErrorSummary(raw: String): String {
-    val trimmed = raw.trim()
+    val trimmed = scrubPlayerErrorDetail(raw.trim())
     if (trimmed.startsWith("{") || JSON_ERROR_BODY.matches(trimmed)) {
         // A wire payload, not a sentence: translate it, never print it.
         jsonErrorMessage(trimmed)?.let { return it }
@@ -449,35 +470,35 @@ internal fun humanizeErrorSummary(raw: String): String {
         trimmed.contains("link expired before load") ->
             return "This is no longer available. Please try again."
     }
-    if (!raw.contains("ERROR_CODE_")) return raw
+    if (!trimmed.contains("ERROR_CODE_")) return trimmed
     return when {
-        raw.contains("ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT") ->
+        trimmed.contains("ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT") ->
             "The connection timed out. Check your connection and try again."
-        raw.contains("ERROR_CODE_IO_NETWORK_CONNECTION_FAILED") ->
+        trimmed.contains("ERROR_CODE_IO_NETWORK_CONNECTION_FAILED") ->
             "Could not connect. Check your connection and try again."
-        raw.contains("ERROR_CODE_IO_INVALID_HTTP_CONTENT_TYPE") ->
+        trimmed.contains("ERROR_CODE_IO_INVALID_HTTP_CONTENT_TYPE") ->
             "This couldn't be played. Please try again."
         // Batch C (2026-11-14, 429-storm audit): a 429 is the server asking
         // the app to wait, not a dead link — say so, in the card's own words.
         // It must sit above the generic BAD_HTTP_STATUS branch below it.
-        raw.contains("Response code: 429") ->
+        trimmed.contains("Response code: 429") ->
             "Please wait a moment, then try again."
-        raw.contains("ERROR_CODE_IO_BAD_HTTP_STATUS") ->
+        trimmed.contains("ERROR_CODE_IO_BAD_HTTP_STATUS") ->
             "This couldn't be played. Please try again."
-        raw.contains("ERROR_CODE_IO_FILE_NOT_FOUND") ->
+        trimmed.contains("ERROR_CODE_IO_FILE_NOT_FOUND") ->
             "This is no longer available."
-        raw.contains("ERROR_CODE_IO_NO_PERMISSION") ->
+        trimmed.contains("ERROR_CODE_IO_NO_PERMISSION") ->
             "This couldn't be played. Please try again."
         // MX idea #1 (2026-11-18): a decode failure is the exact error the
         // software decoder exists to fix — it must read as a device problem,
         // not the generic "playback failed". (The ERROR_CODE_DECODER branch
         // below does not match it: "DECODING_FAILED" holds no "DECODER"
         // substring, so without this branch it fell to the generic message.)
-        raw.contains("ERROR_CODE_DECODING_FAILED") ->
+        trimmed.contains("ERROR_CODE_DECODING_FAILED") ->
             "This device could not play this video."
-        raw.contains("ERROR_CODE_DECODER") ->
+        trimmed.contains("ERROR_CODE_DECODER") ->
             "This device could not play this video."
-        raw.contains("ERROR_CODE_IO_") ->
+        trimmed.contains("ERROR_CODE_IO_") ->
             "The video could not be loaded. Check your connection and try again."
         else -> "Playback failed. Please try again, or choose another quality."
     }
