@@ -176,6 +176,26 @@ class LocalFilesViewModelTest {
         assertTrue(state.folders.isEmpty())
     }
 
+    // Lane 8 (23 Dec 2026): revalidation must not blank the library.
+    @Test
+    fun `refresh keeps folders on screen and a failed rescan keeps the last good list`() =
+        runTest(testDispatcher) {
+            fake.videos = listOf(video("content://media/1", "Movies", 100L))
+            viewModel.onPermissionResult(true)
+            advanceUntilIdle()
+            assertEquals(listOf("Movies"), viewModel.uiState.value.folders.map { it.path })
+
+            fake.failLoad = true
+            viewModel.refresh()
+            // Before the rescan lands: old folders stay, no spinner wipe.
+            assertFalse(viewModel.uiState.value.isLoading)
+            assertEquals(listOf("Movies"), viewModel.uiState.value.folders.map { it.path })
+            advanceUntilIdle()
+            // After it fails: last good list, not the retry blank state.
+            assertFalse(viewModel.uiState.value.loadFailed)
+            assertEquals(listOf("Movies"), viewModel.uiState.value.folders.map { it.path })
+        }
+
     @Test
     fun `one thumbnail per folder from its newest video`() = runTest(testDispatcher) {
         fake.videos = listOf(

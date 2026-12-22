@@ -8,9 +8,11 @@ import com.raddstream.app.data.local.LocalVideosDataSource
 import com.raddstream.app.data.local.groupVideosIntoFolders
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 data class LocalFilesUiState(
@@ -49,11 +51,35 @@ class LocalFilesViewModel @Inject constructor(
         }
     }
 
+    private var loadJob: Job? = null
+
     fun load() {
-        viewModelScope.launch {
-            val previousSelection = _uiState.value.selectedFolderPath
-            _uiState.value = LocalFilesUiState(isLoading = true)
-            runCatching { dataSource.loadVideos() }
+        // Lane 8 (23 Dec 2026): a second load (resume revalidation
+        // racing a manual refresh) cancels the first — the slower
+        // older scan must never land last and resurrect deleted files.
+        loadJob?.cancel()
+        loadJob = viewModelScope.launch {
+            val previous = _uiState.value
+            val previousSelection = previous.selectedFolderPath
+            // Keep the folders already on screen while revalidating:
+            // wiping to a spinner on every return/refresh flashed the
+            // whole library away and lost scroll for a scan that
+            // usually lands identical. Spinner only when nothing to show.
+            _uiState.value = if (previous.folders.isEmpty()) {
+                LocalFilesUiState(isLoading = true)
+            } else {
+                previous.copy(isLoading = false, loadFailed = false)
+            }
+            // runCatching would swallow the cancellation above and let
+            // the cancelled scan write state — rethrow it explicitly.
+            val result = try {
+                Result.success(dataSource.loadVideos())
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                Result.failure(failure)
+            }
+            result
                 .onSuccess { videos ->
                     val folders = groupVideosIntoFolders(videos)
                     val thumbnails = mutableMapOf<String, Bitmap>()
@@ -65,6 +91,9 @@ class LocalFilesViewModel @Inject constructor(
                     }
                     val keptSelection = previousSelection
                         ?.takeIf { path -> folders.any { it.path == path } }
+                    // A scan cancelled while loading thumbnails (which
+                    // runCatching cannot interrupt) must not write.
+                    if (!isActive) return@onSuccess
                     _uiState.value = LocalFilesUiState(
                         isLoading = false,
                         folders = folders,
@@ -73,7 +102,13 @@ class LocalFilesViewModel @Inject constructor(
                     )
                 }
                 .onFailure {
-                    _uiState.value = LocalFilesUiState(isLoading = false, loadFailed = true)
+                    // A failed RE-scan keeps the last good list; only a
+                    // first load with nothing to show gets the retry state.
+                    _uiState.value = if (previous.folders.isEmpty()) {
+                        LocalFilesUiState(isLoading = false, loadFailed = true)
+                    } else {
+                        previous.copy(isLoading = false)
+                    }
                 }
         }
     }

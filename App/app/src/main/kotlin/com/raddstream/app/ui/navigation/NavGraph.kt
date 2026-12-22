@@ -1182,9 +1182,12 @@ fun RaddStreamNavGraph(
 
             composable(Screen.MyList.route) {
                 MyListScreen(
-                    // My List is a bottom-nav tab now (13 Dec 2026):
-                    // no back arrow — the floating bar is the way out.
-                    onBackClick = null,
+                    // Lane 8 (23 Dec 2026): My List is NOT a bottom-nav
+                    // tab (bar = Home/Search/Live/Downloads/Profile) and
+                    // its route is not in tabRoutes, so the bar is hidden
+                    // here. Passing null left no visible way back — wire
+                    // the same pop every other pushed screen gets.
+                    onBackClick = { navController.popBackStack() },
                     onPostClick = { post -> navController.navigateToPost(post, posterPrefetch = posterPrefetchViewModel) },
                     // Round 6 motion infra: the shared-transition scopes —
                     // My List's posters animate into Detail's hero on this key.

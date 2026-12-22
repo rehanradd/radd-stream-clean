@@ -2,6 +2,7 @@ package com.raddstream.app.ui.screens
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -17,6 +18,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -44,6 +46,7 @@ import com.raddstream.app.R
 import com.raddstream.app.images.ImageSurface
 import com.raddstream.app.ui.components.CatalogImage
 import com.raddstream.app.ui.components.EmptyState
+import com.raddstream.app.ui.components.rememberDelayedVisible
 import com.raddstream.app.viewmodel.HistoryRow
 import com.raddstream.app.viewmodel.WatchHistoryViewModel
 
@@ -73,7 +76,8 @@ fun WatchHistoryScreen(
     val rows by viewModel.rows.collectAsState()
 
     WatchHistoryContent(
-        rows = rows,
+        rows = rows.orEmpty(),
+        isLoading = rows == null,
         onBackClick = onBackClick,
         onClearAll = { viewModel.clearAll() },
         onRemove = { viewModel.removeRow(it) },
@@ -89,6 +93,8 @@ fun WatchHistoryScreen(
 @Composable
 internal fun WatchHistoryContent(
     rows: List<HistoryRow>,
+    /** Lane 8: true until the first DB emission — never paint the empty state before it. */
+    isLoading: Boolean = false,
     onBackClick: () -> Unit,
     onClearAll: () -> Unit,
     onRemove: (HistoryRow) -> Unit,
@@ -151,7 +157,17 @@ internal fun WatchHistoryContent(
         },
         modifier = modifier,
     ) { contentPadding ->
-        if (rows.isEmpty()) {
+        if (isLoading) {
+            // Delayed spinner, same rule as LocalFiles: a load landing
+            // inside 250ms never flashes anything.
+            val showSpinner = rememberDelayedVisible(true)
+            Box(
+                modifier = Modifier.fillMaxSize().padding(contentPadding),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (showSpinner) CircularProgressIndicator()
+            }
+        } else if (rows.isEmpty()) {
             EmptyState(
                 title = "Nothing watched yet",
                 message = "Titles you watch on this phone will show up here, newest first — " +

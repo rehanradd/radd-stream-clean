@@ -40,6 +40,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -60,6 +61,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.LifecycleOwner
 import com.raddstream.app.R
 import com.raddstream.app.data.local.LocalVideoFile
 import com.raddstream.app.data.local.LocalVideoFolder
@@ -117,6 +121,33 @@ fun LocalFilesScreen(
         }
     }
     BackHandler(enabled = selectedFolder != null) { viewModel.backToFolders() }
+
+    // Lane 8 (23 Dec 2026): revalidate on return from outside the app.
+    // Granting the permission in Settings (or revoking it, or deleting
+    // a video in a file manager) happens while this composition stays
+    // alive, so LaunchedEffect(Unit) never re-ran and the screen kept
+    // showing the stale permission state / stale folders until a
+    // manual refresh. First ON_RESUME is the initial entry, already
+    // handled above — only later resumes revalidate.
+    var resumedOnce by rememberSaveable { mutableStateOf(false) }
+    DisposableEffect(context, permission) {
+        val owner = context as? LifecycleOwner
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                if (!resumedOnce) {
+                    resumedOnce = true
+                } else if (ContextCompat.checkSelfPermission(context, permission) ==
+                    PackageManager.PERMISSION_GRANTED
+                ) {
+                    viewModel.load()
+                } else {
+                    viewModel.onPermissionResult(false)
+                }
+            }
+        }
+        owner?.lifecycle?.addObserver(observer)
+        onDispose { owner?.lifecycle?.removeObserver(observer) }
+    }
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,

@@ -13,6 +13,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 /**
@@ -30,7 +31,11 @@ class WatchHistoryViewModel @Inject constructor(
     private val favoritesRepository: FavoritesRepository,
 ) : ViewModel() {
 
-    private val _rows = MutableStateFlow<List<HistoryRow>>(emptyList())
+    // Lane 8 (23 Dec 2026): null = not loaded yet. The old emptyList()
+    // initial value painted "Nothing watched yet" on every entry
+    // until Room emitted — an empty state claiming a fact the screen
+    // did not know yet. Empty is only true after the first emission.
+    private val _rows = MutableStateFlow<List<HistoryRow>?>(null)
     val rows = _rows.asStateFlow()
 
     init {
@@ -58,6 +63,28 @@ class WatchHistoryViewModel @Inject constructor(
                 .collect { merged ->
                     _rows.value = merged.map { WatchHistoryRow.of(it) }
                 }
+        }
+        // Lane 8 (23 Dec 2026): one bounded revalidation pass per
+        // visit, over the RAW ids (before the refusal filter) so a
+        // title that became proven again also returns. Before this,
+        // only saved rows were ever probed (My List), so a watched
+        // title the server stopped serving leaked in History forever.
+        // A failed pass changes nothing on screen; next visit retries.
+        viewModelScope.launch {
+            try {
+                // Synced rows carry no post id and only fold onto a
+                // local row, so the local ids are the whole set.
+                val ids = watchHistoryDao
+                    .observeRecent(WatchHistoryMerge.HISTORY_LIMIT * 2)
+                    .first()
+                    .map { it.postId }
+                    .distinct()
+                favoritesRepository.revalidatePostIds(ids)
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                // The ledger keeps what it held — same rule as My List.
+            }
         }
     }
 
