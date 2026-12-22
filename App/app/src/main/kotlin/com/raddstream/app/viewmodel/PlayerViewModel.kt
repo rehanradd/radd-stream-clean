@@ -51,6 +51,7 @@ import com.raddstream.app.player.BundleSubtitleFiles
 import com.raddstream.app.player.BundleSubtitleOption
 import com.raddstream.app.player.SubtitleHeaderProvider
 import com.raddstream.app.player.bundleSubtitleOptions
+import com.raddstream.app.player.recipeSubtitleTracks
 import com.raddstream.app.player.bundleLadderRungs
 import com.raddstream.app.player.isLocalPlaybackUri
 import com.raddstream.app.player.localPlaybackProtocolMime
@@ -2274,7 +2275,14 @@ class PlayerViewModel @Inject constructor(
     ) {
         val current = store.renditions().getOrNull(index) ?: return
         val updatedPlan = plan.copy(mintedRecipeId = minted.recipe.recipeId)
+        // Lane3 one-copy subtitles: the minted copy's own proven
+        // external tracks replace the previous copy's — keeping the
+        // old copy's SRT over a fallback print is wrong timing/
+        // language, and an empty list honestly means this copy has
+        // no external subtitles (embedded still report via Media3).
+        val mintedSubtitles = recipeSubtitleTracks(minted.recipe)
         val fresh = current.copy(
+            tracks = TracksInfo(subtitles = mintedSubtitles),
             print = current.print.copy(
                 resolution = minted.recipe.band ?: plan.band ?: current.print.resolution,
             ),
@@ -2301,7 +2309,14 @@ class PlayerViewModel @Inject constructor(
         current.playback.streamId?.takeIf { it.isNotBlank() }?.let { handle ->
             store.stageRecipePlan(handle, updatedPlan)
             store.stageHeaders(handle, minted.headers)
+            store.stageTracks(handle, mintedSubtitles)
         }
+        // New copy = new subtitle truth: re-arm the English-default
+        // and bundle-overlay policies instead of letting the old
+        // copy's honoured gate (same bundle, same track ids) skip
+        // the pick on this copy.
+        subtitleHonouredFor = null
+        bundleCustomSubtitleHonouredFor = null
         beginHostAttempt()
         _ui.update { it.copy(
             qualityBand = minted.recipe.band ?: it.qualityBand,
@@ -6604,11 +6619,34 @@ class PlayerViewModel @Inject constructor(
         // Publish every language first, before the fire-once gate: the
         // rows are what the sheet lists, and a hop that re-reports tracks
         // must not un-publish them by returning early below.
+        val previousOptions = _ui.value.bundleSubtitleTracks
         val options = bundleSubtitleOptions(rendition.tracks)
         _ui.update { it.copy(bundleSubtitleTracks = options) }
         val state = _ui.value
         val bundleKey = bingeBundleKey(bundle).orEmpty()
         val effectiveSubtitle = manualSubtitleLanguage ?: state.preferredSubtitleLanguage
+        // Lane3 one-copy: a copy swap inside the same bundle (silent
+        // fallback / manual host) keeps the bundle key, so the loaded
+        // overlay file can belong to the PREVIOUS copy. If its URL is
+        // not among this copy's options it retires here — the picked
+        // LANGUAGE preference stays, so the re-pick below loads this
+        // copy's file in that language instead of the old print's.
+        if (customSubtitleFromBundle) {
+            val loadedUrl = previousOptions
+                .firstOrNull { it.id == state.selectedSubtitleId }?.url
+            if (loadedUrl != null && options.none { it.url == loadedUrl }) {
+                customSubtitleFile = null
+                customSubtitleFromBundle = false
+                manualBundleSubtitleFor = null
+                _ui.update {
+                    it.copy(
+                        customSubtitleLoaded = null,
+                        selectedSubtitleId = it.selectedSubtitleId
+                            ?.takeUnless { id -> id.startsWith("bundle-sub-") },
+                    )
+                }
+            }
+        }
         // b3745 manual guard: a hand-picked bundle subtitle on THIS bundle
         // is never torn down/re-picked by a tracks re-report.
         if (manualBundleSubtitleFor == bundleKey && customSubtitleFromBundle) return
@@ -6621,9 +6659,12 @@ class PlayerViewModel @Inject constructor(
             }
             return
         }
+        // URLs in the key, not only row ids: bundle-sub-0 on a
+        // fallback copy is a different file than bundle-sub-0 on
+        // the copy before it, and the gate must not skip its load.
         val key = bundleKey + "|" +
             effectiveSubtitle + "|" +
-            options.joinToString(",") { it.id } + "|" +
+            options.joinToString(",") { it.id + "@" + it.url } + "|" +
             state.subtitleTracks.joinToString(",") { it.id }
         if (key == bundleCustomSubtitleHonouredFor) return
         bundleCustomSubtitleHonouredFor = key
@@ -6668,6 +6709,11 @@ class PlayerViewModel @Inject constructor(
         } ?: return
         viewModelScope.launch {
             val file = bundleSubtitleFiles.fileFor(picked) ?: return@launch
+            // Copy swapped while fetching: this file belongs to the
+            // previous copy — never paint it over the new print.
+            val stillCurrent = store.activeRendition()?.tracks?.subtitles
+                ?.any { it.url == picked.url } == true
+            if (!stillCurrent) return@launch
             // The preferred language is the overlay now, so a native track
             // Media3 default-selected in another language goes quiet —
             // otherwise two languages would render on top of each other.
