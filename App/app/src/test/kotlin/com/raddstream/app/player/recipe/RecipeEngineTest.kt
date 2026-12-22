@@ -180,6 +180,47 @@ class RecipeEngineTest {
     }
 
     @Test
+    fun `unknown ops fail this copy before any fetch, never crash the title`() = runBlocking {
+        for (type in listOf("dispatch", "template", "json_pick", "header_pick", "cookie_pick")) {
+            val transport = FakeTransport(emptyMap())
+            val outcome = RecipeEngine().mint(
+                recipe(listOf(WireRecipeStep(type = type, out = "file_url"))),
+                transport,
+            )
+            val failure = (outcome as RecipeOutcome.Failed).failure
+            assertEquals(type, RecipeErrorClass.INVALID_RECIPE, failure.errorClass)
+            assertTrue(type, transport.asked.isEmpty())
+        }
+    }
+
+    @Test
+    fun `a malformed minted file_url fails this copy, never reaches player or download`() = runBlocking {
+        for (bad in listOf(
+            "https://exa mple.invalid/v.mp4",
+            "https://",
+            "https:///v.mp4",
+            "javascript://example.invalid/v.mp4",
+        )) {
+            val transport = FakeTransport(
+                mapOf("https://example.invalid/bridge" to ok(bad)),
+            )
+            val outcome = RecipeEngine().mint(
+                recipe(
+                    listOf(
+                        WireRecipeStep(type = "get", url = "https://example.invalid/bridge", out = "page"),
+                        WireRecipeStep(
+                            type = "extract", from = "page.body",
+                            pattern = "(.+)", out = "file_url",
+                        ),
+                    ),
+                ),
+                transport,
+            )
+            assertTrue(bad, outcome is RecipeOutcome.Failed)
+        }
+    }
+
+    @Test
     fun `no file_url bound fails as extract_failed`() = runBlocking {
         val transport = FakeTransport(
             mapOf("https://example.invalid/bridge" to ok("plain page, no file")),

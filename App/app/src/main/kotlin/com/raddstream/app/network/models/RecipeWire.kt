@@ -379,17 +379,23 @@ data class WireRecipe(
          * x-bearer, x-service-key), or a secret substring. A step token
          * must never ride a header into the player/download. */
         fun isSecretHeaderName(name: String): Boolean {
-            val lower = name.trim().lowercase()
+            // Normalise separators first: X_Token / X.Token spell the
+            // same secret as X-Token and must not slip past by shape.
+            val lower = name.trim().lowercase().replace('_', '-').replace('.', '-')
             if (lower in FORBIDDEN_HEADERS) return true
             if (lower in setOf("set-cookie", "www-authenticate")) return true
             val secretSegments = setOf(
                 "token", "bearer", "key", "secret", "password",
                 "cookie", "auth", "session", "credential", "private",
+                "jwt", "csrf", "xsrf", "otp", "pin", "sign", "signature",
             )
             if (lower.split('-').any { it in secretSegments }) return true
+            // Substring too: x-token2 / x-mytoken / x-key2 carry the
+            // secret word glued to other characters, no clean segment.
             return listOf(
                 "cookie", "authorization", "api-key", "apikey", "auth",
                 "secret", "password", "session", "credential", "private",
+                "token", "bearer", "key", "jwt", "csrf", "xsrf", "signature",
             ).any { it in lower }
         }
 

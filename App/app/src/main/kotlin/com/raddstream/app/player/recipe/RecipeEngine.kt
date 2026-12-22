@@ -11,6 +11,7 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import okhttp3.Call
 import okhttp3.Callback
 import okhttp3.FormBody
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -631,9 +632,19 @@ class RecipeEngine(
         }
     }
 
+    /**
+     * A bound step / redirect / minted file URL is safe only when it
+     * really parses as http(s) with a host — a bare prefix check let
+     * `https://exa mple/v.mp4` or `https://` mint, and that bad URL
+     * then reached the player/downloader. Parse with OkHttp, the
+     * same parser the transport and downloader use: unparseable
+     * fails this copy only, the next ranked copy is tried.
+     */
     private fun isHttpUrl(url: String): Boolean {
-        val lower = url.lowercase()
-        return lower.startsWith("http://") || lower.startsWith("https://")
+        if (url.any { it.isWhitespace() || it.code < 0x20 || it.code == 0x7f }) return false
+        val parsed = url.toHttpUrlOrNull() ?: return false
+        return (parsed.scheme == "http" || parsed.scheme == "https") &&
+            parsed.host.isNotBlank()
     }
 
     /** Resolve a redirect Location against the request URL. */
