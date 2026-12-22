@@ -311,6 +311,7 @@ class MainActivity : ComponentActivity() {
             // re-arms the dialog only after three days, never on the next
             // launch.
             var consentSkippedThisLaunch by rememberSaveable { mutableStateOf(false) }
+            var disclaimerAcceptedThisLaunch by rememberSaveable { mutableStateOf(false) }
             var analyticsConsentSkippedAt by remember { mutableStateOf<Long?>(null) }
             LaunchedEffect(Unit) {
                 serverSettingsRepository.analyticsConsent
@@ -469,6 +470,7 @@ class MainActivity : ComponentActivity() {
                             disclaimer = effectiveDisclaimer,
                             confirmLabel = "I understand",
                             onConfirm = {
+                                disclaimerAcceptedThisLaunch = true
                                 activityScope.launch {
                                     serverSettingsRepository.acceptDisclaimer(effectiveDisclaimer.version)
                                 }
@@ -516,7 +518,7 @@ class MainActivity : ComponentActivity() {
                             ServerSettingsRepository.ANALYTICS_SKIP_REASK_DELAY_MS
                     } ?: false
                     if (analyticsConsentKnown && analyticsConsent == null && destination == Screen.Home.route &&
-                        disclaimerSeenVersion == effectiveDisclaimer.version && !consentSkippedThisLaunch &&
+                        disclaimerSeenVersion == effectiveDisclaimer.version && !disclaimerAcceptedThisLaunch && !consentSkippedThisLaunch &&
                         !skipCooldownActive) {
                         AnalyticsConsentDialog(
                             onAccept = {

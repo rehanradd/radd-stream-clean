@@ -48,7 +48,22 @@ data class PanelControlState(
     val rewardedVipHours: Int = 4,
     val playEnabled: Boolean = true,
     val downloadsEnabled: Boolean = true,
+    /** Shell order from panel home_section_order; empty = shipped order. */
+    val homeSectionOrder: List<String> = emptyList(),
+    /** Premium feature -> mode (0 free, 1 premium, 2 trial+premium, 3 off). Missing = free. */
+    val premiumAccessModes: Map<String, Int> = emptyMap(),
+    val audioBoostMaxPct: Int = 200,
+    val videoEnhanceDefault: Int = 0,
+    val subtitleStyleDefault: Int = 0,
+    val prewarmNextEnabled: Boolean = true,
+    val downloadQualityCapFree: Int = 1080,
+    val futureGates: Map<String, Boolean> = emptyMap(),
 ) {
+    fun futureGateEnabled(key: String): Boolean = futureGates[key] == true
+
+    fun premiumAllowed(feature: String, isPremium: Boolean, isTrial: Boolean = false): Boolean =
+        PanelKnobs.premiumAccessAllowed(premiumAccessModes[feature], isPremium, isTrial)
+
     val seekMs: Long get() = seekSeconds.coerceIn(5, 60) * 1_000L
 
     /** 16sp is the shipped 100%; panel sp maps linearly, clamped 50-200%. */
@@ -61,6 +76,7 @@ object PanelControlPolicy {
         tuning: AppTuning,
         control: PanelControl,
         regionOrder: List<String> = emptyList(),
+        homeSectionOrder: List<String> = emptyList(),
     ): PanelControlState = PanelControlState(
         // control seek_step_s is the newer knob; app_tuning seek_seconds
         // is the older spelling. Either panel save must work.
@@ -96,6 +112,40 @@ object PanelControlPolicy {
         rewardedVipHours = PanelKnobs.rewardedVipHours(control),
         playEnabled = PanelKnobs.playEnabled(control),
         downloadsEnabled = PanelKnobs.downloadsEnabled(control),
+        homeSectionOrder = homeSectionOrder.map { it.trim() }.filter { it.isNotBlank() }.distinct().take(24),
+        premiumAccessModes = mapOf(
+            "quality" to control.premiumAccessQuality, "download" to control.premiumAccessDownload,
+            "offline" to control.premiumAccessOffline, "no_ads" to control.premiumAccessNoAds,
+            "early" to control.premiumAccessEarly, "uhd_hdr" to control.premiumAccessUhdHdr,
+            "live_sports" to control.premiumAccessLiveSports, "ai_dub_sub" to control.premiumAccessAiDubSub,
+            "request_title" to control.premiumAccessRequestTitle,
+            "priority_support" to control.premiumAccessPrioritySupport,
+            "download_720" to control.premiumAccessDownload720,
+            "download_1080" to control.premiumAccessDownload1080,
+            "audio_boost" to control.premiumAccessAudioBoost,
+            "video_enhance" to control.premiumAccessVideoEnhance,
+            "subtitle_style" to control.premiumAccessSubtitleStyle,
+            "prewarm_next" to control.premiumAccessPrewarmNext,
+            "fast_start" to control.premiumAccessFastStart,
+        ).mapValues { PanelKnobs.premiumAccessMode(it.value) },
+        audioBoostMaxPct = PanelKnobs.audioBoostMaxPct(control),
+        videoEnhanceDefault = PanelKnobs.videoEnhanceDefault(control),
+        subtitleStyleDefault = PanelKnobs.subtitleStyleDefault(control),
+        prewarmNextEnabled = PanelKnobs.prewarmNextEnabled(control),
+        downloadQualityCapFree = PanelKnobs.downloadQualityCapFree(control),
+        futureGates = mapOf(
+            "future_login_enabled" to ((control.futureLoginEnabled ?: 0) != 0),
+            "future_login_otp_enabled" to ((control.futureLoginOtpEnabled ?: 0) != 0),
+            "future_permission_camera_mic_enabled" to ((control.futurePermissionCameraMicEnabled ?: 0) != 0),
+            "future_permission_contacts_enabled" to ((control.futurePermissionContactsEnabled ?: 0) != 0),
+            "future_permission_location_enabled" to ((control.futurePermissionLocationEnabled ?: 0) != 0),
+            "future_permission_media_enabled" to ((control.futurePermissionMediaEnabled ?: 0) != 0),
+            "future_permission_notifications_enabled" to ((control.futurePermissionNotificationsEnabled ?: 0) != 0),
+            "future_permissions_enabled" to ((control.futurePermissionsEnabled ?: 0) != 0),
+            "future_sms_retriever_enabled" to ((control.futureSmsRetrieverEnabled ?: 0) != 0),
+            "future_sms_user_consent_enabled" to ((control.futureSmsUserConsentEnabled ?: 0) != 0),
+            "future_tracking_enabled" to ((control.futureTrackingEnabled ?: 0) != 0),
+        ),
     )
 
     /**

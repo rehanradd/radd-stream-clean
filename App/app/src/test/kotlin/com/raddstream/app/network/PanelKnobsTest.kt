@@ -28,6 +28,8 @@ class PanelKnobsTest {
         assertEquals(25, PanelKnobs.adPrerollGapMin(c))
         assertEquals(4, PanelKnobs.rewardedVipHours(c))
         assertTrue(PanelKnobs.playEnabled(c)); assertTrue(PanelKnobs.downloadsEnabled(c))
+        assertTrue(PanelKnobs.premiumAccessAllowed(null,false)); assertFalse(PanelKnobs.premiumAccessAllowed(1,false)); assertTrue(PanelKnobs.premiumAccessAllowed(2,false,true)); assertFalse(PanelKnobs.premiumAccessAllowed(3,true))
+        assertEquals(200, PanelKnobs.audioBoostMaxPct(c)); assertTrue(PanelKnobs.prewarmNextEnabled(c)); assertEquals(1080, PanelKnobs.downloadQualityCapFree(c))
     }
     @Test fun userPickWinsButPanelCapsCap() {
         val c = PanelControl(catalogPageSize = 50, seekStepSeconds = 30, maxParallelDownloads = 2, speedMax = 200, downloadPartsMax = 4)
@@ -57,7 +59,7 @@ class PanelKnobsTest {
         val c = Gson().fromJson(
             "{\"catalog_page_size\":21,\"max_parallel_downloads\":3,\"ad_daily_cap\":9," +
             "\"ad_native_every_posters\":7,\"ad_preroll_gap_min\":30,\"download_parts_max\":6," +
-            "\"speed_max\":250,\"search_persons_enabled\":0,\"search_min_chars\":3}",
+            "\"speed_max\":250,\"premium_access_audio_boost\":1,\"audio_boost_max_pct\":180,\"search_persons_enabled\":0,\"search_min_chars\":3}",
             PanelControl::class.java,
         )
         assertEquals(21, PanelKnobs.catalogPageSize(c))
@@ -67,16 +69,40 @@ class PanelKnobsTest {
         assertEquals(30, PanelKnobs.adPrerollGapMin(c))
         assertEquals(6, PanelKnobs.downloadPartsMax(c))
         assertEquals(2.5f, PanelKnobs.speedMax(c))
+        assertEquals(1,c.premiumAccessAudioBoost); assertEquals(180,PanelKnobs.audioBoostMaxPct(c))
         assertFalse(PanelKnobs.searchPersonsEnabled(c))
         assertEquals(3, PanelKnobs.searchMinChars(c))
+    }
+    @Test fun futureTogglesDefaultOffAndSmsOrder() {
+        val off = PanelControl()
+        assertFalse(PanelKnobs.trackingAllowed(off, true))
+        assertFalse(PanelKnobs.loginAllowed(off))
+        assertEquals(PanelKnobs.SmsOtpMode.OFF, PanelKnobs.smsOtpMode(off))
+        assertFalse(PanelKnobs.permissionPromptAllowed(off, 1))
+        // Fail closed: only exact 1 enables.
+        assertFalse(PanelKnobs.futureToggle(null)); assertFalse(PanelKnobs.futureToggle(0))
+        assertFalse(PanelKnobs.futureToggle(2)); assertTrue(PanelKnobs.futureToggle(1))
+        val manual = PanelControl(futureLoginEnabled = 1, futureLoginOtpEnabled = 1)
+        assertEquals(PanelKnobs.SmsOtpMode.MANUAL, PanelKnobs.smsOtpMode(manual))
+        val consent = manual.copy(futureSmsUserConsentEnabled = 1)
+        assertEquals(PanelKnobs.SmsOtpMode.SMS_USER_CONSENT, PanelKnobs.smsOtpMode(consent))
+        val retriever = consent.copy(futureSmsRetrieverEnabled = 1)
+        assertEquals(PanelKnobs.SmsOtpMode.SMS_RETRIEVER, PanelKnobs.smsOtpMode(retriever))
+        assertFalse(PanelKnobs.broadSmsPermissionAllowed())
+        assertFalse(PanelKnobs.broadCallPermissionAllowed())
+        assertTrue(PanelKnobs.trackingAllowed(PanelControl(futureTrackingEnabled = 1), true))
+        assertFalse(PanelKnobs.trackingAllowed(PanelControl(futureTrackingEnabled = 1), false))
+        assertTrue(PanelKnobs.permissionPromptAllowed(PanelControl(futurePermissionsEnabled = 1), 1))
+        val decoded = Gson().fromJson("{\"future_sms_retriever_enabled\":1,\"future_tracking_enabled\":0}", PanelControl::class.java)
+        assertEquals(1, decoded.futureSmsRetrieverEnabled); assertEquals(0, decoded.futureTrackingEnabled)
     }
     @Test fun contractEveryLiveKeyDecodedOrServerOnly() {
         val decoded = PanelControl::class.java.declaredFields.mapNotNull {
             it.getAnnotation(SerializedName::class.java)?.value
         }.toSet()
-        assertEquals(44, PanelKnobs.liveKeys.size)
-        assertEquals(26, PanelKnobs.appKeys.size)
-        assertEquals(18, PanelKnobs.serverOnlyKeys.size)
+        assertEquals(88, PanelKnobs.liveKeys.size)
+        assertEquals(59, PanelKnobs.appKeys.size)
+        assertEquals(29, PanelKnobs.serverOnlyKeys.size)
         assertTrue(PanelKnobs.appKeys.intersect(PanelKnobs.serverOnlyKeys).isEmpty())
         assertEquals(PanelKnobs.appKeys, decoded)
         assertEquals(PanelKnobs.liveKeys, decoded + PanelKnobs.serverOnlyKeys)

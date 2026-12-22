@@ -5,11 +5,11 @@ import com.raddstream.app.network.models.VipRemoteConfig
 
 /**
  * Exact admin control contract, verified against live Frankfurt
- * control_settings (42 rows) + 2 keys injected by remote-config = 44.
+ * control_settings (86 rows) + 2 keys injected by remote-config = 88.
  *
- * App keys (26) decode in [PanelControl], resolve here with live
+ * App keys (59) decode in [PanelControl], resolve here with live
  * defaults/clamps, persist in PanelControlState, and name a consumer in
- * [consumerByKey]. Server-only keys (18) are not decoded: the server,
+ * [consumerByKey]. Server-only keys (29) are not decoded here: the server,
  * scraper or ranking side owns them, so an app field would be a lie.
  * Explicit user picks win over panel defaults; panel caps still cap.
  */
@@ -23,6 +23,8 @@ object PanelKnobs {
         "catalog_page_size",
         "ad_preroll_gap_min", "ad_native_every_posters", "ad_daily_cap", "rewarded_vip_hours",
         "kill_switch_play", "kill_switch_download",
+        "premium_access_quality", "premium_access_download", "premium_access_offline", "premium_access_no_ads", "premium_access_early", "premium_access_uhd_hdr", "premium_access_live_sports", "premium_access_ai_dub_sub", "premium_access_request_title", "premium_access_priority_support", "premium_access_download_720", "premium_access_download_1080", "premium_access_audio_boost", "premium_access_video_enhance", "premium_access_subtitle_style", "premium_access_prewarm_next", "premium_access_fast_start", "audio_boost_max_pct", "video_enhance_default", "subtitle_style_default", "prewarm_next_enabled", "download_quality_cap_free",
+        "future_tracking_enabled", "future_login_enabled", "future_login_otp_enabled", "future_sms_retriever_enabled", "future_sms_user_consent_enabled", "future_permissions_enabled", "future_permission_notifications_enabled", "future_permission_media_enabled", "future_permission_location_enabled", "future_permission_contacts_enabled", "future_permission_camera_mic_enabled",
     )
     val serverOnlyKeys = setOf(
         "guest_download_limit", "hero_source", "hide_unproven", "min_recipes_visible",
@@ -30,6 +32,9 @@ object PanelKnobs {
         "premium_trial_days", "ban_enforcement", "device_limit", "device_limit_enforced",
         "device_limit_note", "scraper_enabled", "scraper_interval_h", "scraper_max_titles_run",
         "scraper_proof_required", "kill_switch_scraper",
+        "apk_update_url", "latest_version_code", "latest_version_name",
+        "probe_enabled", "probe_frequency", "probe_batch_size", "probe_daily_cap",
+        "probe_assign_policy", "probe_assign_target", "probe_min_recheck_interval", "probe_stop",
     )
     val liveKeys: Set<String> = appKeys + serverOnlyKeys
 
@@ -61,6 +66,39 @@ object PanelKnobs {
         "rewarded_vip_hours" to "PanelControlState.rewardedVipHours",
         "kill_switch_play" to "PanelControlState.playEnabled",
         "kill_switch_download" to "RemoteConfigWatcher downloadsEnabled",
+        "premium_access_quality" to "PanelKnobs.premiumAccessAllowed/quality",
+        "premium_access_download" to "PanelKnobs.premiumAccessAllowed/download",
+        "premium_access_offline" to "PanelKnobs.premiumAccessAllowed/offline",
+        "premium_access_no_ads" to "PanelKnobs.premiumAccessAllowed/no_ads",
+        "premium_access_early" to "PanelKnobs.premiumAccessAllowed/early",
+        "premium_access_uhd_hdr" to "PanelKnobs.premiumAccessAllowed/uhd_hdr",
+        "premium_access_live_sports" to "PanelKnobs.premiumAccessAllowed/live_sports",
+        "premium_access_ai_dub_sub" to "PanelKnobs.premiumAccessAllowed/ai_dub_sub",
+        "premium_access_request_title" to "PanelKnobs.premiumAccessAllowed/request_title",
+        "premium_access_priority_support" to "PanelKnobs.premiumAccessAllowed/priority_support",
+        "premium_access_download_720" to "PanelKnobs.premiumAccessAllowed/download_720",
+        "premium_access_download_1080" to "PanelKnobs.premiumAccessAllowed/download_1080",
+        "premium_access_audio_boost" to "PanelKnobs.premiumAccessAllowed/audio_boost",
+        "premium_access_video_enhance" to "PanelKnobs.premiumAccessAllowed/video_enhance",
+        "premium_access_subtitle_style" to "PanelKnobs.premiumAccessAllowed/subtitle_style",
+        "premium_access_prewarm_next" to "PanelKnobs.premiumAccessAllowed/prewarm_next",
+        "premium_access_fast_start" to "PanelKnobs.premiumAccessAllowed/fast_start",
+        "audio_boost_max_pct" to "PanelKnobs.audioBoostMaxPct",
+        "video_enhance_default" to "PanelKnobs.videoEnhanceDefault",
+        "subtitle_style_default" to "PanelKnobs.subtitleStyleDefault",
+        "prewarm_next_enabled" to "PanelKnobs.prewarmNextEnabled",
+        "download_quality_cap_free" to "PanelKnobs.downloadQualityCapFree",
+        "future_tracking_enabled" to "PanelKnobs.trackingAllowed (panel+user consent)",
+        "future_login_enabled" to "PanelKnobs.loginAllowed",
+        "future_login_otp_enabled" to "PanelKnobs.smsOtpMode manual fallback",
+        "future_sms_retriever_enabled" to "PanelKnobs.smsOtpMode SMS_RETRIEVER first",
+        "future_sms_user_consent_enabled" to "PanelKnobs.smsOtpMode SMS_USER_CONSENT second",
+        "future_permissions_enabled" to "PanelKnobs.permissionPromptAllowed master",
+        "future_permission_notifications_enabled" to "PanelKnobs.permissionPromptAllowed/notifications",
+        "future_permission_media_enabled" to "PanelKnobs.permissionPromptAllowed/media",
+        "future_permission_location_enabled" to "PanelKnobs.permissionPromptAllowed/location",
+        "future_permission_contacts_enabled" to "PanelKnobs.permissionPromptAllowed/contacts",
+        "future_permission_camera_mic_enabled" to "PanelKnobs.permissionPromptAllowed/camera_mic",
     )
 
     fun maintenanceMessage(cfg: VipRemoteConfig): String? =
@@ -106,6 +144,33 @@ object PanelKnobs {
     fun adDailyCap(c: PanelControl) = (c.adDailyCap ?: 0).coerceIn(0, 100)
     fun rewardedVipHours(c: PanelControl) = (c.rewardedVipHours ?: 4).coerceIn(0, 24)
 
+
+    /** Premium access mode: 0 free, 1 premium, 2 trial+premium, 3 off/hidden. Default free. */
+    fun premiumAccessMode(mode: Int?) = (mode ?: 0).coerceIn(0, 3)
+    fun premiumAccessAllowed(mode: Int?, isPremium: Boolean, isTrial: Boolean = false): Boolean =
+        when (premiumAccessMode(mode)) { 0 -> true; 1 -> isPremium; 2 -> isPremium || isTrial; else -> false }
+    fun audioBoostMaxPct(c: PanelControl) = (c.audioBoostMaxPct ?: 200).coerceIn(100, 200)
+    fun videoEnhanceDefault(c: PanelControl) = (c.videoEnhanceDefault ?: 0).coerceIn(0, 3)
+    fun subtitleStyleDefault(c: PanelControl) = (c.subtitleStyleDefault ?: 0).coerceIn(0, 9)
+    fun prewarmNextEnabled(c: PanelControl) = (c.prewarmNextEnabled ?: 1) != 0
+    fun downloadQualityCapFree(c: PanelControl) = (c.downloadQualityCapFree ?: 1080).coerceIn(480, 2160)
+    /** Future toggles fail closed: only exact panel 1 enables; null/0/other = off. */
+    fun futureToggle(value: Int?) = value == 1
+    fun trackingAllowed(c: PanelControl, userConsented: Boolean) = futureToggle(c.futureTrackingEnabled) && userConsented
+    fun loginAllowed(c: PanelControl) = futureToggle(c.futureLoginEnabled)
+    enum class SmsOtpMode { OFF, MANUAL, SMS_RETRIEVER, SMS_USER_CONSENT }
+    /** Retriever first, User Consent second, manual OTP fallback; all panel-off by default. */
+    fun smsOtpMode(c: PanelControl): SmsOtpMode = when {
+        !loginAllowed(c) || !futureToggle(c.futureLoginOtpEnabled) -> SmsOtpMode.OFF
+        futureToggle(c.futureSmsRetrieverEnabled) -> SmsOtpMode.SMS_RETRIEVER
+        futureToggle(c.futureSmsUserConsentEnabled) -> SmsOtpMode.SMS_USER_CONSENT
+        else -> SmsOtpMode.MANUAL
+    }
+    /** Broad SMS/call permissions are never a panel option. */
+    fun broadSmsPermissionAllowed() = false
+    fun broadCallPermissionAllowed() = false
+    fun permissionPromptAllowed(c: PanelControl, specific: Int?) =
+        futureToggle(c.futurePermissionsEnabled) && futureToggle(specific)
     fun playEnabled(c: PanelControl) = (c.killSwitchPlay ?: 0) == 0
     fun downloadsEnabled(c: PanelControl) = (c.killSwitchDownload ?: 0) == 0
 }

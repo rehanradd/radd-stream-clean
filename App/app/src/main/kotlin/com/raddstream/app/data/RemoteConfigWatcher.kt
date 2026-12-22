@@ -160,6 +160,7 @@ class RemoteConfigWatcher @Inject constructor(
             PanelControlPolicy.resolve(
                 config.appTuning, config.control,
                 config.regionOrder.ifEmpty { config.forceUpdate.regionOrder },
+                config.homeSectionOrder,
             ),
         )
         // P1-1: the operator tab list is gone — the tab set is locked in

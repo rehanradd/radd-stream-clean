@@ -178,7 +178,7 @@ data class VipRemoteConfig(
     val premiumIncluded: Boolean = false,
     @SerializedName("premium_model")
     val premiumModel: String = "",
-    /** Panel control plane: 44 live keys, 26 app keys decoded here, 18 server-only (PanelKnobs). */
+    /** Panel control plane: 88 live keys, 59 app keys decoded here, 29 server-only (PanelKnobs). */
     val control: PanelControl = PanelControl(),
     @SerializedName("region_order")
     val regionOrder: List<String> = emptyList(),
@@ -212,6 +212,39 @@ data class PanelControl(
     @SerializedName("rewarded_vip_hours") val rewardedVipHours: Int? = null,
     @SerializedName("kill_switch_play") val killSwitchPlay: Int? = null,
     @SerializedName("kill_switch_download") val killSwitchDownload: Int? = null,
+    @SerializedName("premium_access_quality") val premiumAccessQuality: Int? = null,
+    @SerializedName("premium_access_download") val premiumAccessDownload: Int? = null,
+    @SerializedName("premium_access_offline") val premiumAccessOffline: Int? = null,
+    @SerializedName("premium_access_no_ads") val premiumAccessNoAds: Int? = null,
+    @SerializedName("premium_access_early") val premiumAccessEarly: Int? = null,
+    @SerializedName("premium_access_uhd_hdr") val premiumAccessUhdHdr: Int? = null,
+    @SerializedName("premium_access_live_sports") val premiumAccessLiveSports: Int? = null,
+    @SerializedName("premium_access_ai_dub_sub") val premiumAccessAiDubSub: Int? = null,
+    @SerializedName("premium_access_request_title") val premiumAccessRequestTitle: Int? = null,
+    @SerializedName("premium_access_priority_support") val premiumAccessPrioritySupport: Int? = null,
+    @SerializedName("premium_access_download_720") val premiumAccessDownload720: Int? = null,
+    @SerializedName("premium_access_download_1080") val premiumAccessDownload1080: Int? = null,
+    @SerializedName("premium_access_audio_boost") val premiumAccessAudioBoost: Int? = null,
+    @SerializedName("premium_access_video_enhance") val premiumAccessVideoEnhance: Int? = null,
+    @SerializedName("premium_access_subtitle_style") val premiumAccessSubtitleStyle: Int? = null,
+    @SerializedName("premium_access_prewarm_next") val premiumAccessPrewarmNext: Int? = null,
+    @SerializedName("premium_access_fast_start") val premiumAccessFastStart: Int? = null,
+    @SerializedName("audio_boost_max_pct") val audioBoostMaxPct: Int? = null,
+    @SerializedName("video_enhance_default") val videoEnhanceDefault: Int? = null,
+    @SerializedName("subtitle_style_default") val subtitleStyleDefault: Int? = null,
+    @SerializedName("prewarm_next_enabled") val prewarmNextEnabled: Int? = null,
+    @SerializedName("download_quality_cap_free") val downloadQualityCapFree: Int? = null,
+    @SerializedName("future_tracking_enabled") val futureTrackingEnabled: Int? = null,
+    @SerializedName("future_login_enabled") val futureLoginEnabled: Int? = null,
+    @SerializedName("future_login_otp_enabled") val futureLoginOtpEnabled: Int? = null,
+    @SerializedName("future_sms_retriever_enabled") val futureSmsRetrieverEnabled: Int? = null,
+    @SerializedName("future_sms_user_consent_enabled") val futureSmsUserConsentEnabled: Int? = null,
+    @SerializedName("future_permissions_enabled") val futurePermissionsEnabled: Int? = null,
+    @SerializedName("future_permission_notifications_enabled") val futurePermissionNotificationsEnabled: Int? = null,
+    @SerializedName("future_permission_media_enabled") val futurePermissionMediaEnabled: Int? = null,
+    @SerializedName("future_permission_location_enabled") val futurePermissionLocationEnabled: Int? = null,
+    @SerializedName("future_permission_contacts_enabled") val futurePermissionContactsEnabled: Int? = null,
+    @SerializedName("future_permission_camera_mic_enabled") val futurePermissionCameraMicEnabled: Int? = null,
 )
 
 data class AppTuning(

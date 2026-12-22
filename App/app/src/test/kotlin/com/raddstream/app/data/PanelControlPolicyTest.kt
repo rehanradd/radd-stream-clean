@@ -112,4 +112,24 @@ class PanelControlPolicyTest {
         assertEquals(9, s.adDailyCap); assertEquals(12, s.rewardedVipHours)
         assertFalse(s.playEnabled); assertFalse(s.downloadsEnabled)
     }
+
+    @Test
+    fun `premium shell and value knobs resolve free by default`() {
+        val free = PanelControlPolicy.resolve(AppTuning(), PanelControl(), homeSectionOrder = listOf("panel:hero", "panel:movie"))
+        assertEquals(17, free.premiumAccessModes.size)
+        assertTrue(free.premiumAccessModes.values.all { it == 0 })
+        assertTrue(free.premiumAllowed("audio_boost", isPremium = false))
+        assertEquals(listOf("panel:hero", "panel:movie"), free.homeSectionOrder)
+        assertEquals(200, free.audioBoostMaxPct); assertEquals(1080, free.downloadQualityCapFree)
+        val gated = PanelControlPolicy.resolve(
+            AppTuning(),
+            PanelControl(premiumAccessAudioBoost = 1, premiumAccessDownload1080 = 2, audioBoostMaxPct = 180),
+        )
+        assertFalse(gated.premiumAllowed("audio_boost", isPremium = false))
+        assertTrue(gated.premiumAllowed("download_1080", isPremium = false, isTrial = true))
+        assertEquals(180, gated.audioBoostMaxPct)
+        assertEquals(11, free.futureGates.size)
+        assertTrue(free.futureGates.values.none { it })
+        assertFalse(free.futureGateEnabled("future_tracking_enabled"))
+    }
 }

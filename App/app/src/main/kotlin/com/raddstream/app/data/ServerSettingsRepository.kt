@@ -746,6 +746,20 @@ class ServerSettingsRepository @Inject constructor(
             searchPersonsEnabled = preferences[PANEL_SEARCH_PERSONS_KEY] ?: true,
             playEnabled = preferences[PANEL_PLAY_ENABLED_KEY] ?: true,
             downloadsEnabled = preferences[PANEL_DOWNLOADS_ENABLED_KEY] ?: true,
+            homeSectionOrder = preferences[PANEL_HOME_ORDER_KEY]
+                ?.split(",")?.filter { it.isNotBlank() } ?: emptyList(),
+            premiumAccessModes = preferences[PANEL_PREMIUM_MODES_KEY]
+                ?.split(",")?.mapNotNull { part ->
+                    val kv = part.split("=", limit = 2)
+                    if (kv.size == 2) kv[0] to (kv[1].toIntOrNull()?.coerceIn(0, 3) ?: 0) else null
+                }?.toMap() ?: emptyMap(),
+            audioBoostMaxPct = (preferences[PANEL_AUDIO_BOOST_MAX_KEY] ?: 200).coerceIn(100, 200),
+            videoEnhanceDefault = (preferences[PANEL_VIDEO_ENHANCE_KEY] ?: 0).coerceIn(0, 3),
+            subtitleStyleDefault = (preferences[PANEL_SUBTITLE_STYLE_KEY] ?: 0).coerceIn(0, 9),
+            prewarmNextEnabled = preferences[PANEL_PREWARM_NEXT_KEY] ?: true,
+            downloadQualityCapFree = (preferences[PANEL_DL_CAP_FREE_KEY] ?: 1080).coerceIn(480, 2160),
+            futureGates = preferences[PANEL_FUTURE_GATES_KEY]
+                ?.split(",")?.filter { it.isNotBlank() }?.associateWith { true } ?: emptyMap(),
         )
     }
 
@@ -783,6 +797,16 @@ class ServerSettingsRepository @Inject constructor(
             preferences[PANEL_SEARCH_PERSONS_KEY] = state.searchPersonsEnabled
             preferences[PANEL_PLAY_ENABLED_KEY] = state.playEnabled
             preferences[PANEL_DOWNLOADS_ENABLED_KEY] = state.downloadsEnabled
+            preferences[PANEL_HOME_ORDER_KEY] = state.homeSectionOrder.joinToString(",")
+            preferences[PANEL_PREMIUM_MODES_KEY] =
+                state.premiumAccessModes.entries.joinToString(",") { "${it.key}=${it.value.coerceIn(0, 3)}" }
+            preferences[PANEL_AUDIO_BOOST_MAX_KEY] = state.audioBoostMaxPct
+            preferences[PANEL_VIDEO_ENHANCE_KEY] = state.videoEnhanceDefault
+            preferences[PANEL_SUBTITLE_STYLE_KEY] = state.subtitleStyleDefault
+            preferences[PANEL_PREWARM_NEXT_KEY] = state.prewarmNextEnabled
+            preferences[PANEL_DL_CAP_FREE_KEY] = state.downloadQualityCapFree
+            preferences[PANEL_FUTURE_GATES_KEY] =
+                state.futureGates.filterValues { it }.keys.joinToString(",")
         }
     }
 
@@ -1711,6 +1735,14 @@ class ServerSettingsRepository @Inject constructor(
         private val PANEL_SEARCH_PERSONS_KEY = booleanPreferencesKey("panel_search_persons_enabled")
         private val PANEL_PLAY_ENABLED_KEY = booleanPreferencesKey("panel_play_enabled")
         private val PANEL_DOWNLOADS_ENABLED_KEY = booleanPreferencesKey("panel_downloads_enabled")
+        private val PANEL_HOME_ORDER_KEY = stringPreferencesKey("panel_home_section_order")
+        private val PANEL_PREMIUM_MODES_KEY = stringPreferencesKey("panel_premium_access_modes")
+        private val PANEL_AUDIO_BOOST_MAX_KEY = intPreferencesKey("panel_audio_boost_max_pct")
+        private val PANEL_VIDEO_ENHANCE_KEY = intPreferencesKey("panel_video_enhance_default")
+        private val PANEL_SUBTITLE_STYLE_KEY = intPreferencesKey("panel_subtitle_style_default")
+        private val PANEL_PREWARM_NEXT_KEY = booleanPreferencesKey("panel_prewarm_next_enabled")
+        private val PANEL_DL_CAP_FREE_KEY = intPreferencesKey("panel_download_quality_cap_free")
+        private val PANEL_FUTURE_GATES_KEY = stringPreferencesKey("panel_future_gates_enabled")
         private val VIP_ACTIVE_KEY = booleanPreferencesKey("vip_active")
         private val VIP_UNTIL_KEY = doublePreferencesKey("vip_until")
         private val VIP_PENDING_CLAIM_KEY = booleanPreferencesKey("vip_pending_claim")
