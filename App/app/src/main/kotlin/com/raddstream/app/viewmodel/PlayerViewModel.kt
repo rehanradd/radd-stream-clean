@@ -3337,7 +3337,8 @@ class PlayerViewModel @Inject constructor(
         preloadPlayer = player
         val listener = object : Player.Listener {
             override fun onPlayerError(error: PlaybackException) {
-        Log.e("RaddPlayer", "playback error local=" + isLocalPlaybackUri(_ui.value.activeRendition?.playback?.playUrl.orEmpty()) + " code=" + error.errorCodeName, error)
+                // No throwable: its cause chain can carry the stream URL into logcat.
+                Log.e("RaddPlayer", "playback error local=" + isLocalPlaybackUri(_ui.value.activeRendition?.playback?.playUrl.orEmpty()) + " code=" + error.errorCodeName)
                 loaderError = true
             }
 
