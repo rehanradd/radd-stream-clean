@@ -186,6 +186,65 @@ class RecipeRunnerTest {
     }
 
     @Test
+    fun `malformed redirect fails only that copy`() = runBlocking {
+        val transport = object : RecipeTransport {
+            override suspend fun fetch(request: RecipeHttpRequest): RecipeHttpResponse =
+                when {
+                    request.url.contains("bridge-r1") -> RecipeHttpResponse(200, emptyMap(),
+                        "<a href=\"https://files.example.invalid/one.mp4\">")
+                    request.url.contains("bridge-r2") -> RecipeHttpResponse(200, emptyMap(),
+                        "<a href=\"https://files.example.invalid/two.mp4\">")
+                    request.url.endsWith("one.mp4") -> RecipeHttpResponse(302,
+                        mapOf("Location" to listOf("https://files.example.invalid/[bad.mp4")), "")
+                    else -> RecipeHttpResponse(206, emptyMap(), "x")
+                }
+        }
+        val attempt = RecipeRunner(transport = transport)
+            .mintForPlay(plan(recipe("r1", 1), recipe("r2", 2)))
+        assertEquals("r2", (attempt as RecipeRunner.MintAttempt.Minted).minted.recipe.recipeId)
+    }
+
+    @Test
+    fun `malformed HLS variant never crowns a broken winner`() = runBlocking {
+        val transport = object : RecipeTransport {
+            override suspend fun fetch(request: RecipeHttpRequest): RecipeHttpResponse =
+                when {
+                    request.url.contains("bridge-r1") -> RecipeHttpResponse(200, emptyMap(),
+                        "<a href=\"https://files.example.invalid/master.m3u8\">")
+                    request.url.contains("bridge-r2") -> RecipeHttpResponse(200, emptyMap(),
+                        "<a href=\"https://files.example.invalid/two.mp4\">")
+                    request.url.endsWith("master.m3u8") -> RecipeHttpResponse(200, emptyMap(),
+                        "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1\n[bad.m3u8\n")
+                    else -> RecipeHttpResponse(206, emptyMap(), "x")
+                }
+        }
+        val attempt = RecipeRunner(transport = transport)
+            .mintForPlay(plan(recipe("r1", 1), recipe("r2", 2)))
+        assertEquals("r2", (attempt as RecipeRunner.MintAttempt.Minted).minted.recipe.recipeId)
+    }
+
+    @Test
+    fun `segment name with a space still probes ready`() = runBlocking {
+        val transport = object : RecipeTransport {
+            override suspend fun fetch(request: RecipeHttpRequest): RecipeHttpResponse =
+                when {
+                    request.url.contains("bridge-r1") -> RecipeHttpResponse(200, emptyMap(),
+                        "<a href=\"https://files.example.invalid/master.m3u8\">")
+                    request.url.endsWith("master.m3u8") -> RecipeHttpResponse(200, emptyMap(),
+                        "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1\nvariant.m3u8\n")
+                    request.url.endsWith("variant.m3u8") -> RecipeHttpResponse(200, emptyMap(),
+                        "#EXTM3U\nseg 1.ts\n")
+                    request.url.endsWith("seg%201.ts") ->
+                        RecipeHttpResponse(206, emptyMap(), "x")
+                    else -> RecipeHttpResponse(404, emptyMap(), "no")
+                }
+        }
+        val attempt = RecipeRunner(transport = transport)
+            .mintForPlay(plan(recipe("r1", 1)))
+        assertEquals("r1", (attempt as RecipeRunner.MintAttempt.Minted).minted.recipe.recipeId)
+    }
+
+    @Test
     fun `lowest variant probe target Eetha master`() {
         val master = """
             #EXTM3U

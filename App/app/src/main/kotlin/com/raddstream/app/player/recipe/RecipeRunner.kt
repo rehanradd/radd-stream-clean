@@ -286,7 +286,11 @@ class RecipeRunner(
                     val location = response.header("Location")
                         ?: return RecipeFailure(RecipeErrorClass.HTTP_STATUS, 0, detail =
                             "probe redirect without location")
-                    url = java.net.URI(url).resolve(location).toString()
+                    // Malformed redirect fails only this copy; the
+                    // other best+2 copies keep racing silently.
+                    url = resolveProbeUrl(url, location)
+                        ?: return RecipeFailure(RecipeErrorClass.INVALID_RECIPE, 0, detail =
+                            "probe redirect malformed")
                 }
                 response.status == 200 || response.status == 206 -> {
                     val isHls = url.substringBefore('?').endsWith(".m3u8", true) ||
@@ -319,9 +323,11 @@ class RecipeRunner(
         // the deep probe timed out the sole copy.
         val variant = lowestVariantUri(masterBody)
             ?: return null // media playlist itself; segment check below via master
-        val variantUrl = runCatching {
-            java.net.URI(masterUrl).resolve(variant).toString()
-        }.getOrNull() ?: return null
+        // Malformed variant is a failed copy, never "ready": null
+        // here would crown a broken winner and stop the fallback.
+        val variantUrl = resolveProbeUrl(masterUrl, variant)
+            ?: return RecipeFailure(RecipeErrorClass.INVALID_RECIPE, 0, detail =
+                "probe variant malformed")
         val vResp = try {
             transport.fetch(RecipeHttpRequest(
                 url = variantUrl, headers = minted.headers))
@@ -338,9 +344,9 @@ class RecipeRunner(
         val segment = vResp.body.lineSequence()
             .map { it.trim() }.firstOrNull { it.isNotEmpty() && !it.startsWith("#") }
             ?: return null
-        val segUrl = runCatching {
-            java.net.URI(variantUrl).resolve(segment).toString()
-        }.getOrNull() ?: return null
+        val segUrl = resolveProbeUrl(variantUrl, segment)
+            ?: return RecipeFailure(RecipeErrorClass.INVALID_RECIPE, 0, detail =
+                "probe segment malformed")
         val sResp = try {
             transport.fetch(RecipeHttpRequest(
                 url = segUrl,
@@ -455,6 +461,23 @@ internal fun lowestVariantUri(masterBody: String): String? {
     }
     return best?.second
         ?: lines.firstOrNull { it.isNotEmpty() && !it.startsWith("#") }
+}
+
+/**
+ * Resolve a probe URL (redirect Location, HLS variant/segment).
+ * Null = truly malformed, so that copy fails and the next races.
+ * A bare space is encoded once first: some hosts serve segment
+ * names with spaces and the player encodes them, so a sole copy
+ * must not be dropped for that alone.
+ */
+internal fun resolveProbeUrl(base: String, ref: String): String? {
+    val trimmed = ref.trim()
+    if (trimmed.isEmpty()) return null
+    return runCatching { java.net.URI(base).resolve(trimmed).toString() }.getOrNull()
+        ?: runCatching {
+            java.net.URI(base.replace(" ", "%20"))
+                .resolve(trimmed.replace(" ", "%20")).toString()
+        }.getOrNull()
 }
 
 /** Play race size: best copy + 2 silent fallbacks, never more. */
