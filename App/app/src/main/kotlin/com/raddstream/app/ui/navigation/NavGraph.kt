@@ -711,10 +711,9 @@ fun RaddStreamNavGraph(
     // too (ic_action_download_filled already existed; the user filled
     // glyph is new) — Home/Search filled while the other two stayed
     // outline, so the selected state read differently per tab.
-    // Multimovies layout lesson (owner order 13 Dec 2026): floating
-    // pill bar — Home, Movies, Series, My List, Search (icon only).
-    // Movies/Series are Browse filtered by type; Live TV/Downloads/
-    // Profile stay reachable from the Home header + Live TV rail.
+    // Floating pill bar (owner order 13 Dec 2026, tabs locked
+    // 23 Dec 2026): Home · Search · Live TV · Downloads · Profile.
+    // Movies/Series/My List stay reachable from Home chips/rails.
     // Context (kids): Home + Search only — Search/Browse results are
     // kids-filtered, Downloads/Profile are unfiltered adult surfaces.
     // Bottom bar itself (jade, Home·Search·Live TV·Downloads·Profile)
