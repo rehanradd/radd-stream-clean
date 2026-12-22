@@ -1469,7 +1469,7 @@ internal fun PrintLogSheet(state: PlayerUiState, vm: PlayerViewModel) {
                 // size when the bundle knows it, a small grey "Playing" pill
                 // on the print that is playing, and the jade check.
                 val rowText = buildString {
-                    append(r.displayLabel())
+                    append(r.viewerLabel())
                     if (debugVisible) append("  ·  #").append(r.rank)
                 }
                 SwitchSourceRow(

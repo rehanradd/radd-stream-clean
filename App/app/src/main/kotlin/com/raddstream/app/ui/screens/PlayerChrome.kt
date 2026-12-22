@@ -443,8 +443,8 @@ internal fun TopBar(
  * animated connected/disconnected glyph; runCatching keeps a device
  * whose Play Services refuse Cast from crashing the chrome (the old
  * tap-exit crash, 3487, was the missing opaque AppCompat colorPrimary
- * that ThemeCastButtonTest now pins). The glyph is tinted white: the
- * platform drawable is dark and would vanish on the top scrim.
+ * that ThemeCastButtonTest now pins). MediaRouteButton exposes no
+ * drawable/tint API, so the platform glyph renders as-is.
  */
 @Composable
 internal fun CastRouteButton(targetSize: Dp) {

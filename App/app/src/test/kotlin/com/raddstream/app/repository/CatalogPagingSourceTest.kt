@@ -409,6 +409,10 @@ class CatalogPagingSourceTest {
         )
         val pager = TestPager(CATALOG_PAGING_CONFIG, source)
         assertEquals(posts(1..50), (pager.refresh() as PagingSource.LoadResult.Page).data)
-        assertEquals(posts(1..50), (pager.refresh() as PagingSource.LoadResult.Page).data)
+        // TestPager allows one refresh per generation; a reload is a
+        // new generation over the SAME source (its seen-ids must not
+        // dedupe the first page to empty).
+        val reloaded = TestPager(CATALOG_PAGING_CONFIG, source)
+        assertEquals(posts(1..50), (reloaded.refresh() as PagingSource.LoadResult.Page).data)
     }
 }

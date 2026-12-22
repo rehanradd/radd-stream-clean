@@ -23,6 +23,9 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -82,25 +85,7 @@ internal fun ContinueWatchingRow(
                 .width(CardGeometry.CONTINUE_WATCHING_ROW_THUMB_WIDTH_DP.dp)
                 .aspectRatio(CardGeometry.POSTER_ASPECT)
                 .clip(RaddTokens.Shape.Thumb) // b3745: thumb radius, not input
-            val thumbUrl = posterCandidateUrls(tile.post).firstOrNull()
-            if (thumbUrl != null) {
-                CatalogImage(
-                    url = thumbUrl,
-                    contentDescription = null,
-                    // A4-F1: the one call site missing a label — a failed
-                    // or hung thumb painted a labelless tile while the
-                    // no-URL branch below already named the title.
-                    fallbackLabel = null, // title beside thumb; shared mark-only placeholder
-                    slotAspect = CardGeometry.POSTER_ASPECT,
-                    fitWideArt = false, // 3769: crop-fill, no letterbox
-                    modifier = thumbModifier,
-                )
-            } else {
-                ImageFallbackCard(
-                    label = null,
-                    modifier = thumbModifier,
-                )
-            }
+            ContinueThumb(tile.post, thumbModifier)
             Column(
                 modifier = Modifier
                     .weight(1f)
@@ -231,19 +216,7 @@ internal fun ContinueWatchingCard(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             val thumbModifier = Modifier.width(40.dp).height(50.dp).clip(RoundedCornerShape(6.dp))
-            val thumbUrl = posterCandidateUrls(tile.post).firstOrNull()
-            if (thumbUrl != null) {
-                CatalogImage(
-                    url = thumbUrl,
-                    contentDescription = null,
-                    fallbackLabel = null,
-                    slotAspect = CardGeometry.POSTER_ASPECT,
-                    fitWideArt = false, // 3769: crop-fill, no letterbox
-                    modifier = thumbModifier,
-                )
-            } else {
-                ImageFallbackCard(label = null, modifier = thumbModifier)
-            }
+            ContinueThumb(tile.post, thumbModifier)
             Column(
                 Modifier.weight(1f).padding(start = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(2.dp),
@@ -305,5 +278,45 @@ internal fun ContinueWatchingCard(
             }
         }
         }
+    }
+}
+
+/**
+ * Lane5 (Home poster): the resume thumb walks the same candidate chain
+ * PosterCard walks — poster, backdrops, hero art. Before, only the first
+ * candidate was ever tried, so one dead/white-logo poster stranded the
+ * thumb on the branded placeholder while a good backdrop sat unused.
+ * A failed or placeholder-plate candidate advances; the last candidate
+ * keeps CatalogImage's full retry budget and its branded fallback.
+ */
+@Composable
+private fun ContinueThumb(post: com.raddstream.app.network.models.Post, modifier: Modifier) {
+    val candidates = posterCandidateUrls(post)
+    var index by remember(post.id, post.workId, candidates) { mutableStateOf(0) }
+    var placeholderArt by remember(post.id, post.workId, candidates) { mutableStateOf(false) }
+    val url = candidates.getOrNull(index.coerceAtMost(candidates.lastIndex.coerceAtLeast(0)))
+    if (url == null || placeholderArt) {
+        ImageFallbackCard(label = null, modifier = modifier)
+    } else {
+        CatalogImage(
+            url = url,
+            contentDescription = null,
+            fallbackLabel = null, // title beside thumb; shared mark-only placeholder
+            slotAspect = CardGeometry.POSTER_ASPECT,
+            fitWideArt = false, // 3769: crop-fill, no letterbox
+            modifier = modifier,
+            maxAutoRetries = if (index < candidates.lastIndex) 1 else MAX_IMAGE_AUTO_RETRIES,
+            delayedRetryEnabled = index >= candidates.lastIndex,
+            loadingDeadlineMs = if (index < candidates.lastIndex) 4_000 else IMAGE_LOADING_DEADLINE_MS,
+            onBitmap = { bitmap ->
+                placeholderArt = bitmap?.let {
+                    isWhiteLogoArt(it) || isPlaceholderHeroArt(it)
+                } ?: false
+                if (placeholderArt && index < candidates.lastIndex) {
+                    placeholderArt = false; index++
+                }
+            },
+            onLoadFailed = { if (index < candidates.lastIndex) index++ },
+        )
     }
 }

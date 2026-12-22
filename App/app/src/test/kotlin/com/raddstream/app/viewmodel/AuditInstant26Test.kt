@@ -24,7 +24,7 @@ class AuditInstant26Test {
     fun `play tap joins the in-flight pre-resolve`() {
         val detail = source("com/raddstream/app/viewmodel/DetailViewModel.kt")
         assertTrue(detail.contains("playV2InFlight"))
-        assertTrue(detail.contains("val v2 = fetchPlayV2Bundle(print)"))
+        assertTrue(detail.contains("val v2 = fetchPlayV2Bundle(print, initialPlayBand(print))"))
     }
 
     @Test

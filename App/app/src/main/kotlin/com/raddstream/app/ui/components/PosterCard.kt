@@ -499,7 +499,7 @@ fun PosterCard(
             // same filter the hero uses. A logo that loads fine used
             // to win the tile and read as a blank logo card.
             val posterCandidates = posterCandidateUrls(post)
-            var posterIndex by remember(post.id, post.workId, posterCandidates.firstOrNull()) { mutableStateOf(0) } // 3791: new first candidate (cache->live/MyList refresh) restarts; same candidate keeps index
+            var posterIndex by remember(post.id, post.workId, posterCandidates) { mutableStateOf(0) } // lane5: any candidate change (cache->live/MyList refresh, backdrop swap) restarts; a stale index past a shrunk list stranded the tile
             val posterUrl = posterCandidates.getOrNull(posterIndex.coerceAtMost(posterCandidates.lastIndex.coerceAtLeast(0)))
             // S5: the poster's own accent, sampled once its bitmap lands —
             // the loading slot paints in this colour at low alpha instead
@@ -554,7 +554,7 @@ fun PosterCard(
                     // centre-cropped into an unreadable fragment, and
                     // never a bare fitted strip over a band. A
                     // normally-shaped poster still centre-crops to fill.
-                    slotAspect = CardGeometry.POSTER_ASPECT,
+                    slotAspect = if (homeRailStyle) CardGeometry.HOME_POSTER_ASPECT else CardGeometry.POSTER_ASPECT, // lane5: home slot is 0.68, not 2:3
                     fitWideArt = false, // 3769: 2:3 poster slot crop-fills, no letterbox bars
                     fallbackLabel = null,
                     fallbackBottomClearance = rankClearance,
@@ -786,7 +786,7 @@ fun PosterCard(
         // the poster IS the card, and the rating rides as the pill above.
         // The whole text row (title + meta + badges + progress label) is
         // skipped, so a poster-only tile is exactly one poster tall.
-        Row(
+        if (!posterOnly) Row(
             // Review redesign (Nov 2026): the text sits on the page
             // background now, aligned to the poster edges — no inset,
             // no footer box.

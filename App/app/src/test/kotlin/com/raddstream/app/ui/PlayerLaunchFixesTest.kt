@@ -213,9 +213,13 @@ class PlayerLaunchFixesTest {
     @Test
     fun `unsupported tracks are labelled and cannot be picked`() {
         assertTrue(sheets.contains("player_track_unsupported_label"))
+        // Audio rows (x2 sheets) disable unsupported tracks. Subtitle
+        // rows stay enabled on purpose (3582): a text track Media3
+        // flags supported=false still renders on a manual pick, and
+        // disabling it blocked the English default.
         assertEquals(
-            "audio (x2) + subtitle rows must disable unsupported tracks",
-            3,
+            "audio rows (x2) must disable unsupported tracks",
+            2,
             Regex("enabled = track\\.supported").findAll(sheets).count(),
         )
         // The More quality row cannot be a dead tap with no ladder.

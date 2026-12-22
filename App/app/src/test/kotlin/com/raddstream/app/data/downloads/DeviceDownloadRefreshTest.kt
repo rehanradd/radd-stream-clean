@@ -150,7 +150,7 @@ class DeviceDownloadRefreshTest {
 
         val entry = repo.entity(id)!!
         assertEquals(DeviceDownloadState.QUEUED, entry.state)
-        assertEquals("https://catalog.example/api/v1/download?id=handle-1", entry.url)
+        assertEquals("https://catalog.example/api/v1/download?id=handle-1&quality=1080p", entry.url)
         assertEquals(450_000_000L, entry.bytesDownloaded)
         assertNull(entry.errorKind)
         assertEquals(callsBefore + 1, provider.resolveCalls)
@@ -174,7 +174,7 @@ class DeviceDownloadRefreshTest {
 
         val entry = repo.entity(id)!!
         assertEquals(DeviceDownloadState.QUEUED, entry.state)
-        assertEquals("https://catalog.example/api/v1/download?id=handle-1", entry.url)
+        assertEquals("https://catalog.example/api/v1/download?id=handle-1&quality=1080p", entry.url)
         assertEquals(0L, entry.bytesDownloaded)
         assertEquals(900_000_000L, entry.bytesTotal)
         assertNull(entry.errorKind)
@@ -193,7 +193,7 @@ class DeviceDownloadRefreshTest {
         assertTrue(repo.reMintSameHandle(id))
 
         val entry = repo.entity(id)!!
-        assertEquals("https://catalog.example/api/v1/download?id=handle-1", entry.url)
+        assertEquals("https://catalog.example/api/v1/download?id=handle-1&quality=1080p", entry.url)
         assertEquals(450_000_000L, entry.bytesDownloaded)
         assertEquals(DeviceDownloadState.FAILED, entry.state)
         assertEquals(1, entry.attempts)
@@ -255,7 +255,7 @@ class DeviceDownloadRefreshTest {
             val entry = repo.entity(id)!!
             assertEquals(DeviceDownloadState.FAILED, entry.state)
             assertEquals("link_expired", entry.errorKind)
-            assertEquals("https://catalog.example/api/v1/download?id=handle-1", entry.url)
+            assertEquals("https://catalog.example/api/v1/download?id=handle-1&quality=1080p", entry.url)
             assertEquals(callsBefore + 1, provider.resolveCalls)
             assertNull(shadowOf(app).nextStartedService)
         }
@@ -271,7 +271,7 @@ class DeviceDownloadRefreshTest {
         val entry = repo.entity(id)!!
         assertEquals(DeviceDownloadState.QUEUED, entry.state)
         assertEquals(callsBefore, provider.resolveCalls)
-        assertEquals("https://catalog.example/api/v1/download?id=handle-1", entry.url)
+        assertEquals("https://catalog.example/api/v1/download?id=handle-1&quality=1080p", entry.url)
         // A plain resume keeps its bytes — only a re-resolve restarts.
         assertEquals(300_000_000L, entry.bytesDownloaded)
     }
@@ -292,7 +292,7 @@ class DeviceDownloadRefreshTest {
         val entry = repo.entity(id)!!
         assertEquals(DeviceDownloadState.QUEUED, entry.state)
         assertEquals(callsBefore + 1, provider.resolveCalls)
-        assertEquals("https://catalog.example/api/v1/download?id=handle-1", entry.url)
+        assertEquals("https://catalog.example/api/v1/download?id=handle-1&quality=1080p", entry.url)
         assertEquals(0L, entry.bytesDownloaded)
         assertEquals(2, entry.attempts)
         val started = shadowOf(app).nextStartedService
@@ -373,7 +373,7 @@ class DeviceDownloadRefreshTest {
         val entry = repo.entity(id)!!
         assertEquals(DeviceDownloadState.QUEUED, entry.state)
         assertEquals("handle-2", entry.handle)
-        assertEquals("https://catalog.example/api/v1/download?id=handle-2", entry.url)
+        assertEquals("https://catalog.example/api/v1/download?id=handle-2&quality=1080p", entry.url)
         assertEquals(listOf("handle-3"), entry.backupHandles)
         assertEquals(0L, entry.bytesDownloaded)
         assertNull(entry.errorKind)
@@ -396,7 +396,7 @@ class DeviceDownloadRefreshTest {
         val entry = repo.entity(id)!!
         assertEquals(DeviceDownloadState.FAILED, entry.state)
         assertEquals("transfer_failed", entry.errorKind)
-        assertEquals("https://catalog.example/api/v1/download?id=handle-1", entry.url)
+        assertEquals("https://catalog.example/api/v1/download?id=handle-1&quality=1080p", entry.url)
         assertNull(shadowOf(app).nextStartedService)
     }
 
@@ -460,7 +460,7 @@ class DeviceDownloadRefreshTest {
         assertEquals(DeviceDownloadState.FAILED, entry.state)
         assertEquals("link_expired", entry.errorKind)
         assertEquals(callsBefore + 1, provider.resolveCalls)
-        assertEquals("https://catalog.example/api/v1/download?id=handle-1", entry.url)
+        assertEquals("https://catalog.example/api/v1/download?id=handle-1&quality=1080p", entry.url)
     }
 
     @Test
