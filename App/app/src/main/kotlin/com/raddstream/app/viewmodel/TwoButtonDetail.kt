@@ -691,6 +691,10 @@ fun downloadTapAction(prepare: DownloadPrepareState, hasLoadError: Boolean): Dow
 fun verifiedDownloadOptions(
     qualities: List<VerifiedDownloadQuality>,
     backupsByBand: Map<String, List<String>> = emptyMap(),
+    // One-tap same copy: prepare may name no size (title 1 live);
+    // the selector ladder same-band size Detail/Play show rides in
+    // so the enqueue row names honest size/ETA, never invented.
+    sizeByBand: Map<String, Long?> = emptyMap(),
     // HLS honesty (14 Dec 2026): the prepare answer carries no
     // mime/kind, so a verified playlist row used to paint as a file
     // with a size. The ladder rung of the same band knows the shape;
@@ -774,11 +778,13 @@ fun verifiedDownloadOptions(
             // but the server's size ESTIMATE is proven band data and
             // the sheet labels it approx — dropping it made Detail
             // read Size unknown while Download named a size.
-            (if (effectiveCategory?.kind == StreamCategory.Kind.INSTANT_STREAM) {
+            ((if (effectiveCategory?.kind == StreamCategory.Kind.INSTANT_STREAM) {
                 quality.sizeEstimateBytes
             } else {
                 quality.sizeBytes ?: quality.sizeEstimateBytes
-            })?.takeIf { it >= 1_000_000 },
+            }) ?: sizeByBand.entries
+                .firstOrNull { sameBand(it.key, band) }?.value)
+                ?.takeIf { it >= 1_000_000 },
             backupHandles = backups,
             // The handle is the same kind /api/v2/play returns in its
             // tiers, so it names a playable copy; these options only ever
@@ -826,7 +832,13 @@ fun unifyProvenLadder(selector: LadderForScope, verified: LadderForScope): Ladde
             ?: return@map sel
         sel.copy(
             streamId = ver.streamId.ifBlank { sel.streamId },
-            sizeBytes = ver.sizeBytes,
+            // One-tap same copy: prepare often names no size (title 1
+            // live: size/estimate absent, copy_id 1, HLS). A verified
+            // null must not wipe the selector band size Detail/Play
+            // already show, or Download reads Size unknown and its
+            // row can never name honest size/ETA. Verified wins when
+            // it actually proved one.
+            sizeBytes = ver.sizeBytes ?: sel.sizeBytes,
             backupHandles = (ver.backupHandles + sel.backupHandles + sel.streamId)
                 .filter { it.isNotBlank() && it != ver.streamId }.distinct(),
             playsHere = sel.playsHere || ver.playsHere,
@@ -834,15 +846,15 @@ fun unifyProvenLadder(selector: LadderForScope, verified: LadderForScope): Ladde
             copies = maxOf(sel.copies, ver.copies),
             streamCategory = ver.streamCategory,
             isProviderPage = sel.isProviderPage && ver.streamId.isBlank(),
-            headers = ver.headers,
-            fileName = ver.fileName,
+            headers = ver.headers.ifEmpty { sel.headers },
+            fileName = ver.fileName ?: sel.fileName,
             // 3872: union hosts — verified-only vidout must not drop
             // the selector's cineverse/vidrift (or vice versa).
             recipePlan = ver.recipePlan?.mergedWith(sel.recipePlan) ?: sel.recipePlan,
-            protocol = ver.protocol,
-            hostLabel = ver.hostLabel,
-            copyId = ver.copyId,
-            recipeId = ver.recipeId,
+            protocol = ver.protocol ?: sel.protocol,
+            hostLabel = ver.hostLabel ?: sel.hostLabel,
+            copyId = ver.copyId ?: sel.copyId,
+            recipeId = ver.recipeId ?: sel.recipeId,
         )
     }.toMutableList()
     for (ver in verified.options) {
@@ -871,8 +883,9 @@ fun verifiedDownloadLadder(
     qualities: List<VerifiedDownloadQuality>,
     backupsByBand: Map<String, List<String>> = emptyMap(),
     categoryByBand: Map<String, StreamCategory?> = emptyMap(),
+    sizeByBand: Map<String, Long?> = emptyMap(),
 ): LadderForScope {
-    val options = verifiedDownloadOptions(qualities, backupsByBand, categoryByBand)
+    val options = verifiedDownloadOptions(qualities, backupsByBand, categoryByBand, sizeByBand)
     return LadderForScope(
         options = options,
         autoBand = options.firstOrNull { it.playsHere }?.band

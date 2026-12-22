@@ -49,6 +49,39 @@ class LaneB3864Test {
     }
 
     @Test
+    fun verifiedNoSizeKeepsSelectorBandSizeForDownload() {
+        // Title 1 live prepare: HLS qualities, copy_id 1, no size or
+        // estimate. The selector band size Detail/Play show must
+        // survive the merge, else one-tap Download loses size/ETA.
+        val selector = LadderForScope(
+            options = listOf(option("720p", host = "vidout", size = 700_000_000L)),
+            autoBand = "720p", downloadOnlyBands = emptyList(),
+        )
+        val verified = verifiedDownloadLadder(
+            listOf(
+                VerifiedDownloadQuality(
+                    quality = "720p", streamId = "v-720", host = "vidout",
+                    protocol = "hls",
+                ),
+            ),
+        )
+        val unified = unifyProvenLadder(selector, verified)
+        assertEquals(700_000_000L, unified.options.single().sizeBytes)
+        assertEquals("v-720", unified.options.single().streamId)
+        // Enqueue ladder itself borrows the same-band size too.
+        val enqueue = verifiedDownloadLadder(
+            listOf(
+                VerifiedDownloadQuality(
+                    quality = "720p", streamId = "v-720", host = "vidout",
+                    protocol = "hls",
+                ),
+            ),
+            sizeByBand = mapOf("720p" to 700_000_000L),
+        )
+        assertEquals(700_000_000L, enqueue.options.single().sizeBytes)
+    }
+
+    @Test
     fun hlsEstimateSizeIsShownApproxNotUnknown() {
         val verified = verifiedDownloadLadder(
             listOf(

@@ -2728,6 +2728,12 @@ class DetailViewModel @Inject constructor(
             categoryByBand = if (selectorScopeMatches) {
                 selectorLadder().options.associate { it.band to it.streamCategory }
             } else emptyMap(),
+            // Same copy, same size: selector band size fills a
+            // prepare answer that named none (title 1 live), so the
+            // one-tap enqueue carries Detail/Play size into ETA.
+            sizeByBand = if (selectorScopeMatches) {
+                selectorLadder().options.associate { it.band to it.sizeBytes }
+            } else emptyMap(),
         )
         if (layout.isSeriesLike) {
             val next = nextUnwatchedEpisode(layout, state.episodeProgress) ?: run {
@@ -4204,7 +4210,12 @@ class DetailViewModel @Inject constructor(
                         handle = handle,
                         printLabel = printLabel,
                         title = workTitle,
-                        sizeBytes = null,
+                        // One-tap same copy: carry the rung size the
+                        // viewer saw (batch keep already does). Null
+                        // here made every recipe-HLS row total=0, so
+                        // Downloads showed no honest size and no ETA
+                        // even when prepare/ladder knew the size.
+                        sizeBytes = sizeBytes ?: playingFacts?.sizeBytes,
                         resumable = true,
                         target = KeepTarget.EngineHls,
                         posterUrl = _uiState.value.post?.posterUrl,
