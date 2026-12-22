@@ -464,17 +464,8 @@ data class VipRemoteFeatureFlags(
      */
     @SerializedName(value = "quality_gate", alternate = ["quality_gating_enabled"])
     val qualityGate: Boolean = false,
-    /**
-     * The master coins switch (2026-11-17): the server publishes `coins` in
-     * `feature_flags`, driven by its `coins_enabled` knob (default 0). Defaults
-     * FALSE like `qualityGate`, for the same reason: coins are not a feature
-     * the viewer already had, so a body that never sets it must keep coins
-     * off. The app reads nothing from it today — every coin surface is
-     * deleted, not gated — but the flag documents the served-OFF contract
-     * and is the switch the owner flips to bring coins back.
-     */
-    @SerializedName("coins")
-    val coins: Boolean = false,
+    // Coins removed for good 23 Dec 2026 by owner decision: no coins
+    // flag is decoded; a served `coins` key is simply ignored.
 )
 
 /**

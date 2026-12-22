@@ -306,37 +306,24 @@ class VipRemoteConfigTest {
     }
 
     /**
-     * Coins were removed 2026-11-17: there is no wallet or streak shape in
-     * the config any more — no screen renders a balance, and a number the
-     * app cannot explain is a number it must not invent. What survives is
-     * one reversible flag, `feature_flags.coins`, served OFF by default:
-     * the owner brings coins back by flipping it, never by shipping a new
-     * build. The app reads nothing from it today; the flag documents the
-     * served-OFF contract.
+     * Coins were removed for good 23 Dec 2026 by owner decision: no
+     * coins flag is decoded any more. A served `coins` key is an
+     * unknown key and must be ignored, never an error.
      */
     @Test
-    fun `the coins flag defaults off and follows the served body`() {
-        val absent = gson.fromJson("""{"success": true}""", VipRemoteConfig::class.java)
-        assertFalse(absent.featureFlags.coins)
-
-        val on = gson.fromJson(
+    fun `a served coins key is ignored, not decoded`() {
+        val config = gson.fromJson(
             """{"feature_flags": {"coins": true}}""",
             VipRemoteConfig::class.java,
         )
-        assertTrue(on.featureFlags.coins)
-
-        val off = gson.fromJson(
-            """{"feature_flags": {"coins": false}}""",
-            VipRemoteConfig::class.java,
-        )
-        assertFalse(off.featureFlags.coins)
+        assertFalse(config.featureFlags.qualityGate)
     }
 
     @Test
     fun `wallet and streak keys in the body are ignored, not errors`() {
         // The server may still publish coin numbers inside `engagement`;
         // the app must decode the body and simply have nowhere to put
-        // them — no crash, no wallet, no streak, coins still off.
+        // them — no crash, no wallet, no streak.
         val config = gson.fromJson(
             """
             {"wallet": {"wallet_enabled": true, "coin_reward_preroll": 5,
@@ -345,7 +332,6 @@ class VipRemoteConfigTest {
             """.trimIndent(),
             VipRemoteConfig::class.java,
         )
-        assertFalse(config.featureFlags.coins)
     }
 
     /**
@@ -377,9 +363,7 @@ class VipRemoteConfigTest {
         // Present but inert: the old body has no cadence, so the client's own caps stand.
         assertFalse(config.ads.enabled)
         assertEquals(AdCadenceLimits.SHIPPED, AdCadenceLimits.from(config.ads))
-        // No wallet or streak shape any more (removed 2026-11-17); the
-        // coins flag defaults off for a body that never named it.
-        assertFalse(config.featureFlags.coins)
+        // No wallet or streak shape any more (removed 2026-11-17).
     }
 
     /**
