@@ -2325,7 +2325,7 @@ class PlayerViewModel @Inject constructor(
             qualityAuto = if (manual) false else it.qualityAuto,
             dataSaverCappedStart = if (manual) false else it.dataSaverCappedStart,
         ) }
-        val title = _ui.value.pendingTitle ?: _ui.value.activeRendition?.displayLabel() ?: Brand.name
+        val title = _ui.value.pendingTitle ?: _ui.value.activeRendition?.viewerLabel() ?: Brand.name
         if (positionMs > 0L) resumeGuardMs = maxOf(resumeGuardMs, positionMs)
         store.requestLoad(
             title = title,
@@ -3092,7 +3092,7 @@ class PlayerViewModel @Inject constructor(
             return
         }
 
-        val title = _ui.value.pendingTitle ?: active?.displayLabel() ?: Brand.name
+        val title = _ui.value.pendingTitle ?: active?.viewerLabel() ?: Brand.name
         // Staged switch (13 Dec 2026, [StagedSwitchPolicy]): while a
         // real picture is up with a healthy cushion, the old rendition
         // KEEPS PLAYING while a muted loader proves the new rung's
@@ -3880,7 +3880,7 @@ class PlayerViewModel @Inject constructor(
     fun playFrom(positionMs: Long) {
         if (!PlayerAuditPolicy.canSeek(_ui.value.isLive, stagedLiveChannel, _ui.value.locked)) return
         cancelStagedSwitch()
-        val title = _ui.value.activeRendition?.displayLabel() ?: Brand.name
+        val title = _ui.value.activeRendition?.viewerLabel() ?: Brand.name
         val key = activeResumeKey ?: store.bundle.value?.target?.workKey ?: title
         loadNow(title, key, resumePosition = 0, override = positionMs.coerceAtLeast(0))
     }
@@ -4708,7 +4708,7 @@ class PlayerViewModel @Inject constructor(
                     handle = handle,
                     title = title,
                     printLabel = rendition.print.qualityLine()
-                        .ifBlank { rendition.displayLabel() },
+                        .ifBlank { rendition.viewerLabel() },
                     posterUrl = _ui.value.posterUrl,
                     backupHandles = if (plan != null) emptyList()
                         else rendition.playback.backupStreamIds,
@@ -4764,7 +4764,7 @@ class PlayerViewModel @Inject constructor(
         // one — the two must never double-fire the same load.
         rateLimitRetryJob?.cancel()
         rateLimitRetryJob = null
-        val title = _ui.value.activeRendition?.displayLabel() ?: Brand.name
+        val title = _ui.value.activeRendition?.viewerLabel() ?: Brand.name
         store.clearGaveUp()
         // Salaar (2026-11-13): same clock rule as [loadNow] — the retry's
         // clock arms when Media3 holds the retried URL, not at the tap.
@@ -4946,7 +4946,7 @@ class PlayerViewModel @Inject constructor(
         cancelStagedSwitch()
         val handle = _ui.value.nextPrintHandle ?: return
         val active = _ui.value.activeRendition
-        val title = _ui.value.pendingTitle ?: active?.displayLabel() ?: Brand.name
+        val title = _ui.value.pendingTitle ?: active?.viewerLabel() ?: Brand.name
         // Screenshot pass 4 (1 Dec 2026): see switchPositionMs — the
         // controller alone reports 0 on a stalled load.
         val positionMs = seekIntentMs ?: switchPositionMs()
@@ -4987,7 +4987,7 @@ class PlayerViewModel @Inject constructor(
             hidePrintSheet()
             return
         }
-        val title = _ui.value.pendingTitle ?: active?.displayLabel() ?: Brand.name
+        val title = _ui.value.pendingTitle ?: active?.viewerLabel() ?: Brand.name
         // Screenshot pass 4 (1 Dec 2026): see switchPositionMs — the
         // controller alone reports 0 on a stalled load.
         val positionMs = switchPositionMs()
@@ -6981,7 +6981,7 @@ class PlayerViewModel @Inject constructor(
                 val item = PlaybackMediaItemFactory.build(
                     rendition = rendition,
                     target = bundle.target,
-                    title = _ui.value.pendingTitle ?: rendition.displayLabel(),
+                    title = _ui.value.pendingTitle ?: rendition.viewerLabel(),
                     externalSubtitles = natives,
                 )
                 // 3487: replace the CURRENT item (the rendition index
@@ -7210,7 +7210,7 @@ class PlayerViewModel @Inject constructor(
             AutoDeletedEpisode(
                 handle = it,
                 title = _ui.value.pendingTitle ?: "Episode $episode",
-                printLabel = rendition.displayLabel(),
+                printLabel = rendition.viewerLabel(),
                 resumable = rendition.playback.resumable,
                 postId = target.id,
                 episode = episode,
@@ -7588,7 +7588,7 @@ class PlayerViewModel @Inject constructor(
                 durationMs = _ui.value.durationMs,
                 expectedTotalBytes = rendition.print.sizeBytes.takeIf { it > 0 },
                 resumable = rendition.playback.resumable || rendition.playback.acceptsRanges == true,
-                printLabel = rendition.displayLabel(),
+                printLabel = rendition.viewerLabel(),
                 // DL-4 (7 Dec 2026): the keep carries the title being kept —
                 // the staged title first, then the catalog post the sync
                 // scope names (an in-memory lookup, never a fetch), so a

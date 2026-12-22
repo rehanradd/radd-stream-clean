@@ -357,15 +357,28 @@ data class PlaybackRendition(
      * act on and all the server is willing to say. When the print names no quality at all the
      * label is "Standard quality": a rank number is never printed (dev-cleanup, Nov 2026).
      */
-    fun displayLabel(): String {
+    /**
+     * Lane9 (mockup, centre clear / no host card): the only label a
+     * viewer may ever see — quality language, never the host/step.
+     * Switch-source rows, media title fallbacks and download rows
+     * use this; silent fallback stays silent.
+     */
+    fun viewerLabel(): String {
         val quality = print.qualityLine().ifBlank { print.summary() }
         return listOfNotNull(
             quality.takeIf { it.isNotBlank() },
             playback.label?.takeIf { it.isNotBlank() },
-            // 3849: name the host when known — a verdict without it
-            // cannot say which host played/refused.
-            com.raddstream.app.player.recipe.RecipePlan.cleanHostName(playback.host),
         ).distinct().joinToString(" · ").ifBlank { "Standard quality" }
+    }
+
+    fun displayLabel(): String {
+        // Internal only (failover log / beacon / debug verdict):
+        // 3849 host naming lives here, never on a viewer surface.
+        val viewer = viewerLabel()
+        val host = com.raddstream.app.player.recipe.RecipePlan.cleanHostName(playback.host)
+            ?: return viewer
+        if (viewer.split(" · ").contains(host)) return viewer
+        return if (viewer == "Standard quality") host else "$viewer · $host"
     }
 }
 
