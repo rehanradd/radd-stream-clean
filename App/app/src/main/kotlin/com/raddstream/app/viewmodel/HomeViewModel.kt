@@ -1,5 +1,6 @@
 package com.raddstream.app.viewmodel
 
+import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.raddstream.app.brand.Brand
@@ -38,6 +39,7 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -1664,6 +1666,8 @@ class HomeViewModel @Inject constructor(
     }
 
     private var lastVisibleRetryAt = 0L
+    /** One Home top-20 warm at a time: a reload cancels the stale pass. */
+    private var homeWarmJob: Job? = null
     /** 3843: returning to Home retries failed rails once (throttled), instead of keeping trouble forever. */
     fun onHomeVisible(nowMillis: Long = System.currentTimeMillis()) {
         val state = _uiState.value
@@ -1708,12 +1712,30 @@ class HomeViewModel @Inject constructor(
                 // audio/subtitle plans cached sequential, NO mint/
                 // video preload (data/battery). Play then races
                 // cached plan instantly.
-                viewModelScope.launch {
+                // Same audio word Detail itself sends, or the warm keys a
+                // different coalesce/cache entry and Detail duplicates the
+                // request anyway (the poster-press fix). Offline warms
+                // nothing; a reload cancels the stale pass instead of
+                // stacking a second 20-title pass on the same bandwidth.
+                homeWarmJob?.cancel()
+                if (!offline) homeWarmJob = viewModelScope.launch {
+                    val startedAtMs = System.currentTimeMillis()
+                    val audio = detailWarmAudio(
+                        runCatching { settingsRepository.userRegion.first() }
+                            .getOrDefault(UserRegion.DEFAULT),
+                    )
                     val top = _uiState.value.sections.flatMap { it.items }
                     val ids = com.raddstream.app.player.PlayerAuditPolicy
                         .prewarmIds(top.map { it.id }).toSet()
-                    top.filter { it.id in ids }.distinctBy { it.id }
-                        .forEach { catalogRepository.prefetchDetailFor(it, warm = true) }
+                    val warm = top.filter { it.id in ids }.distinctBy { it.id }
+                    warm.forEach {
+                        catalogRepository.prefetchDetailFor(it, audio = audio, warm = true)
+                    }
+                    Log.i(
+                        "HomePrewarm",
+                        "warmed=" + warm.size + " audio=" + (audio ?: "none") +
+                            " ms=" + (System.currentTimeMillis() - startedAtMs),
+                    )
                 }
                 val changed = _uiState.value.sections.any { it.items != beforeItems[it.key] }
                 if (changed) saveHomeCacheIfWorthwhile()

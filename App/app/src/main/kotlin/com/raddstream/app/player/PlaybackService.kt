@@ -2071,9 +2071,21 @@ class PlaybackService : MediaSessionService() {
         val position = exo.currentPosition.coerceAtLeast(0L)
         val threshold = if (handle in servicePreloadFailedEarly) 85L else 50L
         if (position * 100L < duration * threshold) return
+        // Never steal current bandwidth: seed only while actually
+        // playing with a healthy buffer ahead (near the end the whole
+        // remainder is the buffer, so a short tail still seeds).
+        if (!exo.isPlaying || exo.playbackState != Player.STATE_READY) return
+        val bufferedAheadMs = exo.bufferedPosition - position
+        if (bufferedAheadMs < 15_000L && duration - position > 20_000L) return
         val url = streamUrlForHandle(active.playback.playUrl, handle) ?: return
         val engine = CacheEngineHolder.engine ?: return
         servicePreloadedHandles.add(handle)
+        val startedAtMs = System.currentTimeMillis()
+        Log.i(
+            "NextPreload",
+            "start pct=" + (position * 100L / duration) +
+                " bufferedAheadMs=" + bufferedAheadMs,
+        )
         scope.launch {
             try {
                 engine.seedPreview(
@@ -2086,9 +2098,17 @@ class PlaybackService : MediaSessionService() {
                         title = store.nextPreloadTitle,
                     ),
                 )
+                Log.i(
+                    "NextPreload",
+                    "done ms=" + (System.currentTimeMillis() - startedAtMs),
+                )
             } catch (cancelled: kotlinx.coroutines.CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
+                Log.i(
+                    "NextPreload",
+                    "failed ms=" + (System.currentTimeMillis() - startedAtMs),
+                )
                 // Retry at 85% if this was the 50% attempt.
                 if (threshold == 50L) {
                     servicePreloadedHandles.remove(handle)
