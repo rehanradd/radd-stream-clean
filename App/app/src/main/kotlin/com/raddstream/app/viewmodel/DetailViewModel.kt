@@ -500,6 +500,9 @@ data class PendingKeep(
     /** Recipe-first same copy: phone mints at download start/resume. */
     val recipePlan: RecipePlan? = null,
     val protocol: String? = null,
+    /** Same copy Detail=Play=Download: prepare copy_id/recipe_id, never re-derived. */
+    val copyId: Long? = null,
+    val recipeId: String? = null,
 )
 
 /**
@@ -3036,6 +3039,8 @@ class DetailViewModel @Inject constructor(
                             preparePrint.releaseId,
                             legacyReleaseId = workId < 0,
                             quality = episodeBand,
+                            // Same copy Detail/Play show for this episode.
+                            copyId = option.copyId,
                         )?.takeIf { it.ok }?.qualities.orEmpty()
                     }.orEmpty()
                     exactBandOption(
@@ -3043,6 +3048,8 @@ class DetailViewModel @Inject constructor(
                             filterPreparedQualitiesForBand(qualities, episodeBand),
                             backupsByBand = mapOf(episodeBand to option.backupHandles),
                             categoryByBand = mapOf(episodeBand to option.streamCategory),
+                            // Recipe-HLS prepare names no size: ladder size carries.
+                            sizeByBand = mapOf(episodeBand to option.sizeBytes),
                         ),
                         episodeBand,
                     )?.let { v ->
@@ -4060,6 +4067,8 @@ class DetailViewModel @Inject constructor(
             recipePlan = option.recipePlan,
             protocol = option.protocol,
             httpHeaders = option.headers,
+            copyId = option.copyId,
+            recipeId = option.recipeId,
         )
     }
 
@@ -4130,6 +4139,8 @@ class DetailViewModel @Inject constructor(
         recipePlan: RecipePlan? = null,
         protocol: String? = null,
         httpHeaders: Map<String, String> = emptyMap(),
+        copyId: Long? = null,
+        recipeId: String? = null,
     ) {
         lastDownload = handle to printLabel
         if (!downloadsEnabled) {
@@ -4230,6 +4241,8 @@ class DetailViewModel @Inject constructor(
                         preparingId = preparingId,
                         recipePlan = recipePlan,
                         protocol = recipeProtocol,
+                        copyId = copyId,
+                        recipeId = recipeId,
                     ),
                 )
                 return@launch
@@ -4261,6 +4274,8 @@ class DetailViewModel @Inject constructor(
                         // from PlaybackInfo.httpHeaders, the same source #1 wires.
                         httpHeaders = playingPlayback?.httpHeaders ?: emptyMap(),
                         preparingId = preparingId,
+                        copyId = copyId?.takeIf { playingChoice.handle == handle },
+                        recipeId = recipeId?.takeIf { playingChoice.handle == handle },
                     ),
                 )
                 return@launch
@@ -4317,6 +4332,9 @@ class DetailViewModel @Inject constructor(
                     // instead of two.
                     meta = choice.meta,
                     preparingId = preparingId,
+                    // Substituted runner-up is a different copy: drop identity.
+                    copyId = copyId?.takeIf { choice.handle == handle },
+                    recipeId = recipeId?.takeIf { choice.handle == handle },
                 ),
             )
           } catch (cancelled: CancellationException) {
@@ -4545,6 +4563,8 @@ class DetailViewModel @Inject constructor(
                     scope = pending.scope,
                     preparingId = pending.preparingId,
                     recipePlan = pending.recipePlan,
+                    copyId = pending.copyId,
+                    recipeId = pending.recipeId,
                 )
             } else {
                 deviceDownloads.enqueue(
@@ -4568,6 +4588,8 @@ class DetailViewModel @Inject constructor(
                     // redirector, different handle, Keep bytes unreusable.
                     recipePlan = pending.recipePlan,
                     protocol = pending.protocol,
+                    copyId = pending.copyId,
+                    recipeId = pending.recipeId,
                 )
             }
             when (outcome) {
@@ -5514,6 +5536,14 @@ class DetailViewModel @Inject constructor(
             // Exact pick: server hunts one band (6 s), 12 s ceiling
             // fits. Auto: server all-bands deadline is 15 s, so the
             // client must wait past it or cold titles false-None.
+            // Same copy Detail=Play=Download: ask prepare for the
+            // exact copy the selector/Play would take at the
+            // remembered quality (title 1: copy_id 1), not any
+            // same-band copy the server ranks first.
+            val selectedCopyId = directDownloadOption(
+                selectorLadder(), state.selectedBand, premiumAccess,
+                freeQualityCap, dataSaver, onWifi,
+            )?.copyId
             val pickedBand = state.selectedBand?.takeIf {
                 it != LadderForScope.AUTO && it.isNotBlank() &&
                     it.lowercase() !in setOf("unspecified", "unknown", "standard")
@@ -5528,6 +5558,7 @@ class DetailViewModel @Inject constructor(
                     // along here exactly as it does at Play-press time.
                     legacyReleaseId = workId < 0,
                     quality = pickedBand,
+                    copyId = selectedCopyId,
                 )?.takeIf { it.ok }?.qualities.orEmpty()
                 val firstFiltered = filterPreparedQualitiesForBand(first, pickedBand)
                 if (firstFiltered.isNotEmpty()) {
