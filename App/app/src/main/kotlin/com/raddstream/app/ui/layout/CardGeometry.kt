@@ -31,8 +31,12 @@ object CardGeometry {
      */
     const val POSTER_ASPECT: Float = 2f / 3f
 
-    /** Mockup 16 Dec: Home Recently posters 136dp wide, aspect 0.68. */
-    const val HOME_POSTER_ASPECT: Float = 0.68f
+    /**
+     * Home Recently posters: 136dp wide, settled poster aspect 2:3.
+     * Same ratio as [POSTER_ASPECT] so 2:3 source posters show uncropped
+     * on Home too; the old 0.68f cropped a sliver off top and bottom.
+     */
+    const val HOME_POSTER_ASPECT: Float = 2f / 3f
 
     /**
      * Rail tile width. A rail cell and its placeholder both draw from this one number.
