@@ -1,8 +1,6 @@
 package com.raddstream.app.ui.screens
 
 import android.Manifest
-import android.content.ClipData
-import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -68,7 +66,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ButtonDefaults
@@ -299,12 +296,8 @@ fun DetailScreen(
         }
     }
     var pendingPermissionAction by remember { mutableStateOf<(() -> Unit)?>(null) }
-    // 3669 Share opened Chrome: with a sole SEND handler the system
-    // chooser auto-opens it. That case lands here for Copy/Open.
-    var shareFallbackText by remember { mutableStateOf<String?>(null) }
-    fun doShare(post: PostDetail) {
-        shareTitle(context, post, onSoleHandler = { shareFallbackText = it })
-    }
+    // Share removed 23 Dec 2026 by owner decision: no share entry
+    // point on Detail (coins/share do not return).
     val notificationLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission(),
     ) {
@@ -503,16 +496,6 @@ fun DetailScreen(
                                         } else {
                                             MaterialTheme.colorScheme.onSurface
                                         },
-                                    )
-                                }
-                                Spacer(Modifier.width(8.dp))
-                            }
-                            state.post?.let { post ->
-                                DetailTopBarTarget(onClick = { doShare(post) }) {
-                                    Icon(
-                                        painterResource(R.drawable.ic_action_share_filled),
-                                        contentDescription = "Share",
-                                        tint = MaterialTheme.colorScheme.onSurface,
                                     )
                                 }
                                 Spacer(Modifier.width(8.dp))
@@ -848,7 +831,7 @@ fun DetailScreen(
                 isFavorite = state.isFavorite,
                 onToggleFavorite = viewModel::toggleFavorite,
                 matchPercent = state.matchPercent,
-                onShare = { doShare(post) },
+                onShare = {}, // share removed by owner decision
                 onReport = { showReportDialog = true },
                 browseSimilarSignal = similarScrollSignal,
                 onOpenLanguages = onOpenLanguages,
@@ -912,42 +895,6 @@ fun DetailScreen(
                 viewModel.reportBrokenStream(reason)
             },
             onDismiss = { showReportDialog = false },
-        )
-    }
-
-    shareFallbackText?.let { text ->
-        AlertDialog(
-            onDismissRequest = { shareFallbackText = null },
-            title = { Text("Share") },
-            text = { Text(text) },
-            confirmButton = {
-                Button(onClick = {
-                    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                    clipboard?.setPrimaryClip(ClipData.newPlainText("share", text))
-                    shareFallbackText = null
-                    Toast.makeText(context, "Link copied", Toast.LENGTH_SHORT).show()
-                }) { Text("Copy link") }
-            },
-            dismissButton = {
-                Row {
-                    TextButton(
-                        modifier = Modifier.heightIn(min = 48.dp),
-                        onClick = {
-                        shareFallbackText = null
-                        val url = text.lineSequence().lastOrNull { it.startsWith("http") }
-                        if (url != null) {
-                            runCatching {
-                                context.startActivity(
-                                    Intent(Intent.ACTION_VIEW, Uri.parse(url))
-                                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-                                )
-                            }
-                        }
-                        },
-                    ) { Text("Open link") }
-                    TextButton(onClick = { shareFallbackText = null }, modifier = Modifier.heightIn(min = 48.dp)) { Text("Cancel") }
-                }
-            },
         )
     }
 
