@@ -123,6 +123,7 @@ import com.raddstream.app.player.categoryCeilingHeightForBand
 import com.raddstream.app.player.clampVideoPan
 import com.raddstream.app.player.isStuckBuffering
 import com.raddstream.app.player.lockedAutoPinBand
+import com.raddstream.app.player.lockedVideoConstraint
 import com.raddstream.app.player.loopTargetMs
 import com.raddstream.app.player.mergePostPlayPreviews
 import com.raddstream.app.player.manualVideoConstraint
@@ -2607,6 +2608,11 @@ class PlayerViewModel @Inject constructor(
                 store.stagePickedBand(key, currentBand, plan.auto)
             }
         _ui.update { it.copy(qualityRungs = rungs) }
+        // Quality lock: expansion re-configured the director after
+        // applyManualVideoConstraint already ran for this tracks
+        // report — re-assert the pin on the expanded truth now, not
+        // on some later report that may never come.
+        applyManualVideoConstraint()
     }
 
     /**
@@ -2797,7 +2803,7 @@ class PlayerViewModel @Inject constructor(
                 plan.auto -> null
                 else -> plan.startBand
             }
-            applyVideoSizeConstraint(manualVideoConstraint(plan.auto, plan.startBand))
+            applyVideoSizeConstraint(lockedVideoConstraint(plan.auto, plan.startBand))
             if (plan.auto) {
                 autoRungHandle = plan.rungs.firstOrNull { it.band == plan.startBand }?.streamId ?: handle
             }
@@ -2874,7 +2880,7 @@ class PlayerViewModel @Inject constructor(
                 plan.auto -> null
                 else -> plan.startBand
             }
-        applyVideoSizeConstraint(manualVideoConstraint(plan.auto, plan.startBand))
+        applyVideoSizeConstraint(lockedVideoConstraint(plan.auto, plan.startBand))
         if (plan.auto) autoRungHandle = staged.startBand?.let { band ->
             // The same cap as the start band above: Auto's first rung is the
             // capped one on mobile data, not the staged one above it.
@@ -3040,9 +3046,11 @@ class PlayerViewModel @Inject constructor(
         // clears any "Data Saver capped the start" note, since the viewer
         // has now chosen the rung themselves.
         _ui.update { it.copy(qualitySheetVisible = false, qualityBand = rung.band, qualityAuto = auto, dataSaverCappedStart = false) }
-        // A1: a manual pick pins the in-manifest variant at this band's
-        // height; re-selecting Auto clears the pin so Media3 adapts freely
-        // again. Applied before the same-rung early return below: picking
+        // A1 + quality lock: a manual pick pins the in-manifest variant
+        // at this band's height; re-selecting Auto pins its locked band
+        // at the category ceiling — Auto chooses once and locks, it
+        // never hands the manifest back to Media3 ABR. Applied before
+        // the same-rung early return below: picking
         // the rung already playing still pins it — the old code returned
         // silently there, which would have left the variant unpinned.
         // The pin cannot fight Auto: a manual pick configures Auto off
@@ -3055,7 +3063,7 @@ class PlayerViewModel @Inject constructor(
         }
         // Viewer pick supersedes any refused-band pin.
         store.clearRefusedBandFallback()
-        applyVideoSizeConstraint(manualVideoConstraint(auto, rung.band))
+        applyVideoSizeConstraint(lockedVideoConstraint(auto, rung.band))
         if (rung.streamId == active?.playback?.streamId) {
             // Picking the rung already playing also abandons any switch
             // still staging toward another rung — the viewer changed
