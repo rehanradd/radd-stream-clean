@@ -50,6 +50,21 @@ class HomeCacheTest {
     }
 
     @Test
+    fun `pre-proven-only payloads decode to null`() {
+        // 23 Dec 2026 proven-only Home: a cache (or bundled seed) written
+        // before the order carries no version field and must never show
+        // its possibly-unproven rows again, even offline.
+        val legacy = """{"updatedAtMs":1000,"sections":[{"key":"recent","title":"Recently added","items":[{"id":1,"title":"Old"}]}]}"""
+        assertNull(decodeHomeCache(legacy))
+        assertNull(decodeHomeCache(legacy.replace("\"updatedAtMs\"", "\"version\":1,\"updatedAtMs\"")))
+        // A current payload still round-trips.
+        assertEquals(
+            HOME_CACHE_VERSION,
+            decodeHomeCache(encodeHomeCache(sections(), updatedAtMs = 1_000L))?.version,
+        )
+    }
+
+    @Test
     fun `empty sections decode to null`() {
         assertNull(decodeHomeCache(encodeHomeCache(emptyList(), updatedAtMs = 1_000L)))
     }

@@ -21,6 +21,7 @@ class BundledHomeSeedTest {
 
     private val fixture = """
         {
+          "version": 2,
           "updatedAtMs": 1764360000000,
           "sections": [
             {
@@ -102,8 +103,17 @@ class BundledHomeSeedTest {
     fun `the committed seed file is real catalog rows with real bundled art`() {
         val seedFile = committedSeedFile()
         val assetsDir = seedFile.parentFile
-        val payload = BundledHomeSeed.load { seedFile.readText() }
-            ?: error("bundled_home.json did not decode: $seedFile")
+        // 23 Dec 2026 proven-only Home: the committed Nov 2026 seed was
+        // curated before Home was proven-only and carries no version, so
+        // the gate must keep it off Home until it is regenerated from
+        // proven titles and stamped version 2. When that regeneration
+        // lands, this assertion flips back to decoding the payload and
+        // the row/art pins below run again unchanged.
+        assertNull(
+            "pre-proven bundled seed must stay gated off Home",
+            BundledHomeSeed.load { seedFile.readText() },
+        )
+        val payload = BundledHomeSeed.load { seedFile.readText() } ?: return
         assertTrue(payload.updatedAtMs > 0)
         assertEquals(
             listOf("recent", "movie", "series", "season", "most_sources"),
