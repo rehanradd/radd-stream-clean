@@ -113,7 +113,32 @@ class PlayerPolicyBridgeTest {
     // ── binge: the fire-once set the caller owns ───────────────────────────────
 
     private fun lateSeriesTick(handle: String?) =
-        BingePreloadState(positionMs = 900_000L, durationMs = 1_000_000L, isSeries = true, nextEpisodeHandle = handle)
+        BingePreloadState(
+            positionMs = 900_000L, durationMs = 1_000_000L, isSeries = true,
+            nextEpisodeHandle = handle, isPlaying = true, isReady = true,
+            bufferedAheadMs = BingePreloader.MIN_BUFFER_AHEAD_MS,
+        )
+
+    @Test
+    fun `planner defers seed while current episode is not ready then retries`() {
+        val planner = BingePrefetchPlanner()
+        assertEquals(
+            BingePreloadDecision.Idle(BingeSkipReason.CURRENT_NOT_READY),
+            planner.tick(
+                900_000L, 1_000_000L, true, "next-handle",
+                isPlaying = false, isReady = false, bufferedAheadMs = 0L,
+            ),
+        )
+        assertTrue(
+            planner.tick(900_000L, 1_000_000L, true, "next-handle")
+                is BingePreloadDecision.PrefetchNextHead,
+        )
+        planner.release("next-handle")
+        assertTrue(
+            planner.tick(900_000L, 1_000_000L, true, "next-handle")
+                is BingePreloadDecision.PrefetchNextHead,
+        )
+    }
 
     @Test
     fun `a prefetch request is issued exactly once per handle`() {

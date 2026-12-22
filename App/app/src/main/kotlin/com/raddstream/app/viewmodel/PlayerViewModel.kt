@@ -97,6 +97,7 @@ import com.raddstream.app.player.StagedSwitchPolicy
 import com.raddstream.app.player.buildSchemeAwarePlayerExtractorsFactory
 import com.raddstream.app.player.recipe.RecipeReporter
 import com.raddstream.app.player.recipe.RecipeRunner
+import com.raddstream.app.player.recipe.RecipePlan
 import com.raddstream.app.player.recipe.shouldRaceRecipePlan
 import com.raddstream.app.player.PrintInfo
 import com.raddstream.app.player.SessionInfo
@@ -411,6 +412,12 @@ class PlayerViewModel @Inject constructor(
         /** Successor print/unit id for recipe-first play API; null = handle path. */
         val releaseId: Int? = null,
         val legacyReleaseId: Boolean = true,
+        /**
+         * Exact recipe identity of this episode's copy (band, language,
+         * minted recipe). Prev/Next reuses it instead of re-finding a
+         * possibly different copy; null until a play bundle names it.
+         */
+        val recipePlan: RecipePlan? = null,
     )
 
     private var preparedNextEpisode: PreparedNextEpisode? = null
@@ -1800,7 +1807,14 @@ class PlayerViewModel @Inject constructor(
                         val tick = sleepTimer.onTick(now - lastSleepTick)
                         applySleep(tick)
                     }
-                    tickBingePreload(_ui.value.positionMs, _ui.value.durationMs)
+                    tickBingePreload(
+                        _ui.value.positionMs,
+                        _ui.value.durationMs,
+                        isPlaying = _ui.value.isPlaying,
+                        isReady = !_ui.value.isBuffering,
+                        bufferedAheadMs = (_ui.value.bufferedMs - _ui.value.positionMs)
+                            .coerceAtLeast(0L),
+                    )
                     // The playhead is NOT reported from here. This ticker only runs while the player
                     // screen is composed, so pumping the cache from it stops the moment the viewer
                     // backgrounds the app — and at this clock it would ask the engine for a task
@@ -5206,6 +5220,11 @@ class PlayerViewModel @Inject constructor(
             ?: plan.rungs.firstOrNull { it.band == plan.startBand }
             ?: plan.rungs.first()
         episodeCachePostId = postId
+        // Prev identity: cache the exact recipe plan now playing, not
+        // only its handle/rungs, so going back reopens the same copy.
+        val activeRecipePlan = bundle.recipePlan
+            ?: activeId?.let { store.peekRecipePlan(it) }
+            ?: store.peekRecipePlan(rung.streamId)
         episodeLinkCache.put(
             EpisodeLinkCache.key(postId, season, episode),
             PreparedNextEpisode(
@@ -5215,6 +5234,8 @@ class PlayerViewModel @Inject constructor(
                 backupHandles = rung.backupHandles,
                 rungs = plan.rungs, startBand = rung.band,
                 auto = plan.auto, resolved = true,
+                releaseId = activeRecipePlan?.releaseId?.toInt(),
+                recipePlan = activeRecipePlan,
             ),
             SystemClock.elapsedRealtime(),
         )
@@ -5430,11 +5451,13 @@ class PlayerViewModel @Inject constructor(
      * switch still apply: on mobile data with Wi-Fi-only on, the link stays
      * warm and the bytes wait for Wi-Fi.
      */
-    private fun tickBingePreload(positionMs: Long, durationMs: Long) {
-        // Lane 9: never steal current bandwidth — while the playing
-        // episode buffers (or sits paused) the next-episode seed waits;
-        // the tick retries every progress beat once playback is healthy.
-        if (_ui.value.isBuffering || !_ui.value.isPlaying) return
+    private fun tickBingePreload(
+        positionMs: Long,
+        durationMs: Long,
+        isPlaying: Boolean,
+        isReady: Boolean,
+        bufferedAheadMs: Long,
+    ) {
         // b3745 local/live guard + reconnect retry release.
         if (_ui.value.isLive || stagedLiveChannel) return
         if (_ui.value.activeRendition?.playback?.streamId == "local") return
@@ -5447,7 +5470,11 @@ class PlayerViewModel @Inject constructor(
         val target = bundle.target
         val episode = target.episode.takeIf { it > 0 } ?: store.currentSyncScope()?.episode ?: 0
         val isSeries = EpisodeProgression.seriesLikeWorkType(target.workType) || episode > 0
-        val decision = bingePlanner.tick(positionMs, durationMs, isSeries, nextEpisodeHandle)
+        val decision = bingePlanner.tick(
+            positionMs, durationMs, isSeries, nextEpisodeHandle,
+            isPlaying = isPlaying, isReady = isReady,
+            bufferedAheadMs = bufferedAheadMs,
+        )
         if (decision is BingePreloadDecision.PrefetchNextHead) prefetchNextEpisodeHead(decision.handle)
     }
 
@@ -5505,6 +5532,21 @@ class PlayerViewModel @Inject constructor(
             val engine = CacheEngineHolder.engine
             val onWifi = connectivityProbe.current() == NetworkClass.WIFI
             if (engine != null && !DataSaver.wifiOnlyBlocks(wifiOnlyDownloads, onWifi)) {
+                // Re-check at byte time: the probe may have taken seconds
+                // and the current episode may now be paused/buffering or
+                // thinly buffered. Defer the seed; never steal bandwidth.
+                val now = _ui.value
+                val bufferedAheadMs = (now.bufferedMs - now.positionMs).coerceAtLeast(0L)
+                val remainingMs = (now.durationMs - now.positionMs).coerceAtLeast(0L)
+                if (!now.isPlaying || now.isBuffering ||
+                    bufferedAheadMs < minOf(
+                        com.raddstream.app.player.BingePreloader.MIN_BUFFER_AHEAD_MS,
+                        remainingMs,
+                    )
+                ) {
+                    bingePlanner.release(handle)
+                    return@launch
+                }
                 val url = withVipPass(
                     streamRedirectUrl(
                         apiProvider.currentBaseUrl(), handle,
@@ -5592,6 +5634,7 @@ class PlayerViewModel @Inject constructor(
                 allowSeasonBoundary = allowSeasonBoundary,
             )
             ?: return false
+        episodeCachePostId = cachePostId
         episodeLinkCache.put(
             EpisodeLinkCache.key(cachePostId, prepared.season, prepared.episode),
             prepared, SystemClock.elapsedRealtime(),
@@ -5670,12 +5713,18 @@ class PlayerViewModel @Inject constructor(
         // Recipe-first successor: ask play API for this episode and
         // phone-mint. Never open successor through server redirector
         // when server sends recipes with no renditions (Poison E2).
+        // Prev/Next cache identity: a cached plan with a live recipe is
+        // the same copy the viewer already played — reuse it with no
+        // re-find. Only a missing/stale cached plan asks play API again.
+        val nowSeconds = System.currentTimeMillis() / 1000L
+        val cachedPlan = prepared.recipePlan
+            ?.takeIf { plan -> plan.ordered().any { !it.isStale(nowSeconds) } }
         val releaseId = prepared.releaseId
-        if (releaseId != null && releaseId > 0) {
-            val result = runCatching {
+        if (cachedPlan != null || (releaseId != null && releaseId > 0)) {
+            val result = if (cachedPlan != null) null else runCatching {
                 withTimeoutOrNull(15_000L) {
                     catalogRepository.playV2(
-                        releaseId,
+                        releaseId!!,
                         legacyReleaseId = prepared.legacyReleaseId,
                         // Next episode starts on the carried/resolved
                         // band (Auto re-evaluates to 480p default).
@@ -5685,24 +5734,43 @@ class PlayerViewModel @Inject constructor(
             }.getOrNull()
             // 3892: manual category races any host next episode;
             // Auto re-evaluates at episode start (resolved above).
-            val plan = result?.recipePlan()?.let {
+            val plan = (cachedPlan ?: result?.recipePlan())?.let {
                 if (manualBand != null) it.copy(band = carriedBand ?: manualBand) else it
             }
             // 3902: Auto/manual successor races a non-empty plan
             // whenever one arrives — candidates are only the no-plan /
             // race-all-failed fallback (staged below), never a
             // short-circuit past the other hosts.
-            if (result != null && shouldRaceRecipePlan(plan)) {
+            if (shouldRaceRecipePlan(plan)) {
                 val racePlan = plan!!
                 val runner = recipeRunner()
                 // Per-recipe budget in the runner; no whole-walk timeout.
                 val attempt = runner.mintForPlay(racePlan)
                 if (attempt is RecipeRunner.MintAttempt.Minted) {
                     val minted = attempt.minted
+                    // Cache the exact winning identity for Prev back.
+                    if (episodeCachePostId > 0) {
+                        episodeLinkCache.put(
+                            EpisodeLinkCache.key(
+                                episodeCachePostId, prepared.season, prepared.episode,
+                            ),
+                            prepared.copy(
+                                releaseId = prepared.releaseId
+                                    ?: racePlan.releaseId?.toInt(),
+                                recipePlan = racePlan.copy(
+                                    mintedRecipeId = minted.recipe.recipeId,
+                                ),
+                                resolved = true,
+                            ),
+                            SystemClock.elapsedRealtime(),
+                        )
+                    }
                     val key = store.stageDirectUrl(minted.fileUrl)
                     store.stageHeaders(key, minted.headers)
-                    store.stageCoverage(key, result.coverage)
-                    store.stageSegments(key, result.segments)
+                    result?.let {
+                        store.stageCoverage(key, it.coverage)
+                        store.stageSegments(key, it.segments)
+                    }
                     store.stageRecipePlan(
                         key,
                         racePlan.copy(mintedRecipeId = minted.recipe.recipeId),
@@ -5740,6 +5808,19 @@ class PlayerViewModel @Inject constructor(
                 // Race all-failed: candidate fallback still carries
                 // the full plan for in-player host fallback.
                 store.stageRecipePlan(openHandle, racePlan)
+                if (episodeCachePostId > 0) {
+                    episodeLinkCache.put(
+                        EpisodeLinkCache.key(
+                            episodeCachePostId, prepared.season, prepared.episode,
+                        ),
+                        prepared.copy(
+                            releaseId = prepared.releaseId
+                                ?: racePlan.releaseId?.toInt(),
+                            recipePlan = racePlan,
+                        ),
+                        SystemClock.elapsedRealtime(),
+                    )
+                }
             }
         }
         startStreamHandle(openHandle, prepared.title, startOverrideMs = startOverrideMs)

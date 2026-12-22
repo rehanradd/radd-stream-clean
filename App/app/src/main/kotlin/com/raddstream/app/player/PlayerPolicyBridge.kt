@@ -259,6 +259,9 @@ class BingePrefetchPlanner(
         durationMs: Long,
         isSeries: Boolean,
         nextEpisodeHandle: String?,
+        isPlaying: Boolean = true,
+        isReady: Boolean = true,
+        bufferedAheadMs: Long = BingePreloader.MIN_BUFFER_AHEAD_MS,
     ): BingePreloadDecision {
         val handle = nextEpisodeHandle?.trim()?.takeIf { it.isNotEmpty() }
         if (handle != null && (handle in succeeded || handle in inFlight)) {
@@ -271,7 +274,10 @@ class BingePrefetchPlanner(
             EARLY_THRESHOLD_PERCENT
         }
         val decision = BingePreloader(thresholdPercent = threshold).decide(
-            BingePreloadState(positionMs, durationMs, isSeries, nextEpisodeHandle),
+            BingePreloadState(
+                positionMs, durationMs, isSeries, nextEpisodeHandle,
+                isPlaying, isReady, bufferedAheadMs,
+            ),
             succeeded,
         )
         if (decision is BingePreloadDecision.PrefetchNextHead) inFlight.add(decision.handle)
@@ -283,6 +289,11 @@ class BingePrefetchPlanner(
         inFlight.remove(handle)
         failedEarly.remove(handle)
         succeeded.add(handle)
+    }
+
+    /** Seed deferred (current buffer went thin): retry on a later healthy tick. */
+    fun release(handle: String) {
+        inFlight.remove(handle)
     }
 
     /** Preload failed: an early (50%) failure retries at 85%; a late one is done. */
