@@ -85,6 +85,16 @@ class HttpCacheTest {
     }
 
     @Test
+    fun `sample prefixed production paths classify the same`() {
+        assertEquals(HttpCacheClass.BROWSE, httpCacheClassFor("https://code-radd.ccwu.cc/sample/api/v1/posts".toHttpUrl(), "GET"))
+        assertEquals(HttpCacheClass.BROWSE, httpCacheClassFor("https://code-radd.ccwu.cc/sample/api/v2/browse".toHttpUrl(), "GET"))
+        assertEquals(HttpCacheClass.BROWSE, httpCacheClassFor("https://code-radd.ccwu.cc/sample/api/v1/posts/70430".toHttpUrl(), "GET"))
+        assertEquals(HttpCacheClass.SEARCH, httpCacheClassFor("https://code-radd.ccwu.cc/sample/api/v2/search?q=love".toHttpUrl(), "GET"))
+        assertNull(httpCacheClassFor("https://code-radd.ccwu.cc/sample/api/v1/app/remote-config".toHttpUrl(), "GET"))
+        assertNull(httpCacheClassFor("https://code-radd.ccwu.cc/sample/api/v2/play".toHttpUrl(), "POST"))
+    }
+
+    @Test
     fun `freshness numbers`() {
         assertEquals(300, httpCacheMaxAgeSeconds(HttpCacheClass.BROWSE))
         assertEquals(60, httpCacheMaxAgeSeconds(HttpCacheClass.SEARCH))

@@ -99,7 +99,12 @@ internal enum class HttpCacheClass {
  */
 internal fun httpCacheClassFor(url: HttpUrl, method: String): HttpCacheClass? {
     if (!method.equals("GET", ignoreCase = true)) return null
-    val path = url.encodedPath
+    // Default server lives under /sample (brand.properties), so the wire
+    // path is /sample/api/... — match from the /api/ segment, exactly like
+    // readTimeoutSecondsForPath/isRetryableCatalogGet. Without this the
+    // 50 MB disk cache freshness/offline rules never applied in production.
+    val rawPath = url.encodedPath
+    val path = rawPath.substring(rawPath.indexOf("/api/").coerceAtLeast(0))
     return when {
         path == "/api/v1/posts" && url.queryParameter("q") != null -> HttpCacheClass.SEARCH
         path == "/api/v2/search" || path == "/api/v2/suggest" -> HttpCacheClass.SEARCH
