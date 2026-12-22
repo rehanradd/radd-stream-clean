@@ -1043,7 +1043,7 @@ internal fun HomeContent(
                                         .heightIn(min = 48.dp)
                                         .semantics { role = Role.Button; contentDescription = "View all Continue watching" }
                                         .clickable { onMyListClick.invoke() }
-                                        .padding(horizontal = 8.dp, vertical = 12.dp),
+                                        .padding(horizontal = 8.dp, vertical = 12.dp), // token-exempt: 48dp tap-target padding geometry
                                 )
                             }
                         } else {
