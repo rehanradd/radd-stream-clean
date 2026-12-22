@@ -420,7 +420,10 @@ fun SearchScreen(
     /** 3694 Kids hard wall: graph-known mode, OR-ed into state below. */
     kidsMode: Boolean = false,
     viewModel: SearchViewModel = hiltViewModel(),
-    liveTvViewModel: LiveTvViewModel = hiltViewModel(),
+    // Null = create lazily, only once a query can match channels (see
+    // rememberLiveChannels): injecting it here fetched the full channel
+    // list on every Search entry, blank query included.
+    liveTvViewModel: LiveTvViewModel? = null,
     /**
      * Round 6 motion infra: the shared-transition scopes the NavHost
      * passes in. Null outside navigation (Paparazzi previews, tests) —
@@ -432,7 +435,10 @@ fun SearchScreen(
     animatedVisibilityScope: AnimatedVisibilityScope? = null,
 ) {
     val rawState by viewModel.uiState.collectAsState()
-    val liveTvState by liveTvViewModel.uiState.collectAsState()
+    val liveChannels = rememberLiveChannels(
+        enabled = !kidsMode && rawState.query.trim().length >= 2,
+        provided = liveTvViewModel,
+    )
     // 3694 Kids hard wall: VM flag starts false until DataStore emits;
     // the graph-known flag filters the first frame too (fail closed).
     val state = if (kidsMode && !rawState.kidsMode) rawState.copy(kidsMode = true) else rawState
@@ -488,10 +494,14 @@ fun SearchScreen(
             searchFocusRequester.requestFocus()
             keyboardController?.show()
         }
-        if (!initialQuery.isNullOrBlank()) viewModel.runExternalQuery(initialQuery)
-        initialGenre?.let { wire -> GenreFilter.entries.firstOrNull { it.wireValue == wire }?.let { viewModel.selectGenre(it) } }
-        initialIndustry?.let { wire -> IndustryFilter.entries.firstOrNull { it.wireValue == wire }?.let { viewModel.selectIndustry(it) } }
-        initialLanguage?.let { wire -> LanguageFilter.entries.firstOrNull { it.wireValue == wire }?.let { viewModel.selectLanguage(it) } }
+        // One state write + one search for all nav args together —
+        // separate calls each scheduled their own server search.
+        viewModel.applyInitialSearch(
+            query = initialQuery,
+            genre = initialGenre?.let { wire -> GenreFilter.entries.firstOrNull { it.wireValue == wire } },
+            industry = initialIndustry?.let { wire -> IndustryFilter.entries.firstOrNull { it.wireValue == wire } },
+            language = initialLanguage?.let { wire -> LanguageFilter.entries.firstOrNull { it.wireValue == wire } },
+        )
     }
 
     // SR-1: a local row the ViewModel resolved to a page opens Detail
@@ -598,8 +608,9 @@ fun SearchScreen(
                 onBack = {
                     focusManager.clearFocus()
                     keyboardController?.hide()
-                    viewModel.clearQuery()
-                    viewModel.resetFilters()
+                    // One clear = one search; clearQuery + resetFilters
+                    // each fired an immediate search back to back.
+                    viewModel.clearSearchAndFilters()
                 },
                 focusRequester = searchFocusRequester,
             )
@@ -772,7 +783,7 @@ fun SearchScreen(
                     onOpenSettings = { dismissKeyboard(); onOpenSettings() },
                     onOpenLiveTv = { dismissKeyboard(); onOpenLiveTv() },
                     // b3765: Dunya root cause — channels collected but never passed.
-                    liveChannels = liveTvState.channels,
+                    liveChannels = liveChannels,
                     onPlayLiveChannel = { id, title -> dismissKeyboard(); onPlayLiveChannel(id, title) },
                     onSeeAllTrending = { dismissKeyboard(); onBrowse(browseTypeForSeeAll(state.filters.type)) },
                     onSeeAllRecommended = { dismissKeyboard(); onBrowse(browseTypeForSeeAll(state.filters.type)) },
@@ -900,8 +911,8 @@ private fun SearchTopBar(
     }
 }
 
-/** 3864: query debounce — text is instant, VM hears it after a pause. */
-internal const val SEARCH_FIELD_DEBOUNCE_MS = 250L
+/** 3864: the ONE query debounce — text is instant, VM hears it after this pause and searches at once (no second VM delay). */
+internal const val SEARCH_FIELD_DEBOUNCE_MS = 150L
 
 /**
  * The search field, extracted so its hint behaviour is unit-testable
@@ -1390,8 +1401,8 @@ internal fun CategoryTabs(
                     }
                     SearchCategoryTab.LANGUAGE -> {
                         listOf(
-                            LanguageFilter.HINDI, LanguageFilter.URDU, LanguageFilter.TAMIL,
-                            LanguageFilter.TELUGU, LanguageFilter.PUNJABI, LanguageFilter.ENGLISH,
+                            LanguageFilter.HINDI, LanguageFilter.URDU, LanguageFilter.PUNJABI,
+                            LanguageFilter.TAMIL, LanguageFilter.TELUGU, LanguageFilter.ENGLISH,
                         ).forEach { language ->
                             item {
                                 QuickFilterChip(
@@ -2843,7 +2854,12 @@ internal fun SearchContent(
         // the device). SR-1: a tap opens the title on Detail; the index
         // carries no id, so the ViewModel resolves it through the server
         // search first.
-        state.hasLocalResults && groups.isEmpty() -> LocalSearchResults(
+        // Proven-only: local rows are a preview while the server search
+        // is out (or the offline answer when it failed) — once it lands
+        // with zero rows the title is not proven/playable, so the honest
+        // "No matches" state owns the screen, not a stale index row.
+        state.hasLocalResults && groups.isEmpty() &&
+            (isRefreshing || !state.hasSearched || refreshState is LoadState.Error) -> LocalSearchResults(
             results = state.visibleLocalResults,
             onResultClick = onOpenLocalResult,
         )
@@ -3671,4 +3687,23 @@ internal fun LiveTvSearchEntry(onClick: () -> Unit) {
             color = MaterialTheme.colorScheme.primary,
         )
     }
+}
+
+/**
+ * Live-channel matches need the channel list, but Search entry does not:
+ * [LiveTvViewModel] refreshes the full list in init, so obtaining it
+ * unconditionally cost a channels fetch on every Search visit. It is
+ * created only once the query is long enough to match a channel name
+ * (liveChannelMatches needs 2+ chars); the ViewModelStore then keeps it,
+ * so later queries reuse it with no refetch.
+ */
+@Composable
+private fun rememberLiveChannels(
+    enabled: Boolean,
+    provided: LiveTvViewModel?,
+): List<LiveTvChannel> {
+    if (!enabled) return emptyList()
+    val viewModel = provided ?: hiltViewModel<LiveTvViewModel>()
+    val liveState by viewModel.uiState.collectAsState()
+    return liveState.channels
 }
