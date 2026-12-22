@@ -8,14 +8,14 @@ import org.junit.Test
 
 /**
  * 3777 locked chrome: Pick 3 stays gone, jade stays the primary,
- * bottom bar stays Home · Search · Downloads · Profile.
+ * bottom bar stays Home · Search · Live TV · Downloads · Profile.
  */
 class LockedChrome3777Test {
 
     @Test
     fun `bottom tabs locked exact order`() {
         assertEquals(
-            listOf("home", "search", "downloads", "profile"),
+            listOf("home", "search", "live_tv", "downloads", "profile"),
             PanelTabs.DEFAULT,
         )
     }

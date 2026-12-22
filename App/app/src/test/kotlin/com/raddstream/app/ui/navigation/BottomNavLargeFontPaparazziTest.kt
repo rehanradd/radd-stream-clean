@@ -79,6 +79,11 @@ class BottomNavLargeFontPaparazziTest {
         paparazzi.snapshot {
             val items = PanelTabs.DEFAULT.map { id ->
                 when (id) {
+                    "live_tv" -> Triple(
+                        "Live TV",
+                        ImageVector.vectorResource(R.drawable.ic_tab_live_tv),
+                        ImageVector.vectorResource(R.drawable.ic_tab_live_tv_filled),
+                    )
                     "downloads" -> Triple(
                         "Downloads",
                         ImageVector.vectorResource(R.drawable.ic_action_download),

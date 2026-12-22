@@ -18,20 +18,20 @@ package com.raddstream.app.ui.navigation
  * for Search, and no tab list exists any more that could resurrect a
  * feature the flag turned off — that rule survives the lock.
  *
- * Kids mode (NavGraph) drops Live TV and Downloads from this
- * set, leaving Home / Search / Profile.
+ * Kids mode (NavGraph) drops Live TV, Downloads and Profile from
+ * this set, leaving Home / Search.
  *
  * The function stays pure so the lock can be tested without a server.
  */
 object PanelTabs {
 
     /**
-     * The locked tab set, in locked order (Multimovies layout lesson,
-     * owner order 13 Dec 2026): Home · Search · Downloads · Profile
-     * (owner order 13 Dec 2026, revert). Movies/Series/My List stay
-     * reachable from Home chips/rails — no feature is lost.
+     * The locked tab set, in locked order: Home · Search · Live TV ·
+     * Downloads · Profile (Live TV restored to the bar, owner order
+     * 23 Dec 2026). Movies/Series/My List stay reachable from Home
+     * chips/rails — no feature is lost.
      */
-    val DEFAULT: List<String> = listOf("home", "search", "downloads", "profile")
+    val DEFAULT: List<String> = listOf("home", "search", "live_tv", "downloads", "profile")
 
     fun resolve(searchEnabled: Boolean): List<String> {
         return if (searchEnabled) DEFAULT else DEFAULT - "search"

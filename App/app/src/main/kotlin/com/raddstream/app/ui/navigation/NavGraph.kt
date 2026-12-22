@@ -162,7 +162,7 @@ internal const val BottomNavLabelTag = "bottomNavLabel"
 private val tabRoutes: Set<String> = setOf(
     Screen.Home.route,
     Screen.Search.route,
-    // 3710: Live has own back; bar overlaid landscape, no tab selected.
+    Screen.LiveTv.route,
     Screen.Downloads.route,
     Screen.Profile.route,
 )
@@ -716,13 +716,14 @@ fun RaddStreamNavGraph(
     // Profile stay reachable from the Home header + Live TV rail.
     // Context (kids): Home + Search only — Search/Browse results are
     // kids-filtered, Downloads/Profile are unfiltered adult surfaces.
-    // Bottom bar itself (jade, Home·Search·Downloads·Profile) unchanged
+    // Bottom bar itself (jade, Home·Search·Live TV·Downloads·Profile)
     // for adults; a parent unlock restores every tab.
     val bottomNavItems = PanelTabs.resolve(features.search)
         .filter { !kidsMode || it == "home" || it == "search" }
         .map { id ->
         when (id) {
             "search" -> BottomNavItem("Search", Screen.Search.route, ImageVector.vectorResource(R.drawable.ic_tab_search), selectedIcon = ImageVector.vectorResource(R.drawable.ic_tab_search_filled), navigateRoute = Screen.Search.PLAIN_ROUTE)
+            "live_tv" -> BottomNavItem("Live TV", Screen.LiveTv.route, ImageVector.vectorResource(R.drawable.ic_tab_live_tv), selectedIcon = ImageVector.vectorResource(R.drawable.ic_tab_live_tv_filled))
             "downloads" -> BottomNavItem("Downloads", Screen.Downloads.route, ImageVector.vectorResource(R.drawable.ic_action_download), selectedIcon = ImageVector.vectorResource(R.drawable.ic_action_download_filled))
             "profile" -> BottomNavItem("Profile", Screen.Profile.route, ImageVector.vectorResource(R.drawable.ic_action_user), selectedIcon = ImageVector.vectorResource(R.drawable.ic_action_user_filled))
             else -> BottomNavItem("Home", Screen.Home.route, ImageVector.vectorResource(R.drawable.ic_tab_home), selectedIcon = ImageVector.vectorResource(R.drawable.ic_tab_home_filled))
@@ -1209,8 +1210,8 @@ fun RaddStreamNavGraph(
 
             composable(Screen.LiveTv.route) {
                 LiveTvScreen(
-                    // Live TV left the bar (13 Dec 2026): back arrow
-                    // returns; header icon + Home rail are its doors.
+                    // Live TV is a bottom-bar tab again (23 Dec 2026);
+                    // back arrow still returns when entered from Home.
                     onBackClick = { navController.popBackStack() },
                     onPlayChannel = { streamId, title ->
                         // The same player route a movie uses, addressed by
