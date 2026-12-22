@@ -1,7 +1,6 @@
 package com.raddstream.app.player
 
 import com.raddstream.app.data.RegionChoices
-import com.raddstream.app.data.UserRegion
 
 /**
  * The language defaults (user order 2026-11-06): Pakistan and India watch Bollywood and
@@ -42,14 +41,25 @@ object LanguageDefaults {
     }
 
     /**
-     * The second audio language for a region whose first does not cover every file.
+     * The second audio language, derived from the language actually in force —
+     * the stored pick first, the region default only when never set.
      *
      * Hindi and Urdu are one spoken language in the films this catalog carries — a
      * Bollywood print speaks Hindustani and a Pakistani print speaks Urdu — but the tracks
      * are tagged separately (`hin` vs `urd`), so a Hindi-first viewer on an Urdu-only file
-     * would hear the player's own pick instead of the language they understand. The
-     * fallback is tried only after Hindi misses, never instead of it.
+     * (and an Urdu-first viewer on a Hindi-only file) would hear the player's own pick
+     * instead of the language they understand. The pair therefore falls back to each
+     * other in both directions, whichever region supplied or confirmed the pick.
+     *
+     * Any other language in force gets no fallback: an explicit English, Tamil or
+     * "Player default" pick is the viewer's whole instruction, and a region-only
+     * Urdu fallback used to override it on files with no track in their language.
+     * The fallback is tried only after the first language misses, never instead of it.
      */
-    fun effectiveAudioFallback(regionId: String): String? =
-        if (UserRegion.normalize(regionId) == UserRegion.DESI_DUBS) "Urdu" else null
+    fun effectiveAudioFallback(stored: String?, regionId: String): String? =
+        when (AudioTrackMatcher.canonicalLanguageCode(effectiveAudioLanguage(stored, regionId))) {
+            "hin" -> "Urdu"
+            "urd" -> "Hindi"
+            else -> null
+        }
 }
