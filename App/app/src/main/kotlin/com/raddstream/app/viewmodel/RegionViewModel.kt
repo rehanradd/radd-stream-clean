@@ -7,6 +7,7 @@ import com.raddstream.app.data.ServerSettingsRepository
 import com.raddstream.app.data.UserRegion
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
@@ -53,8 +54,10 @@ class RegionViewModel @Inject constructor(
     private var recorded: Boolean? = null
     private var saved = false
 
+    private val initJob: Job
+
     init {
-        viewModelScope.launch {
+        initJob = viewModelScope.launch {
             recorded = runCatching {
                 settingsRepository.regionChoiceRecorded.first()
             }.getOrDefault(true)
@@ -65,8 +68,8 @@ class RegionViewModel @Inject constructor(
                         .orderedRegions(panel.regionOrder))
                 }
             }
-            val stored = settingsRepository.userRegion.first()
-            if (!userTouched) {
+            val stored = runCatching { settingsRepository.userRegion.first() }.getOrNull()
+            if (!userTouched && stored != null) {
                 _ui.update { it.copy(selectedId = UserRegion.normalize(stored)) }
             }
         }
@@ -87,7 +90,14 @@ class RegionViewModel @Inject constructor(
      * onboarding reappeared on every cold start.
      */
     fun onBack(onContinue: () -> Unit) {
-        if (recorded == false) skip(onContinue) else onContinue()
+        // Onboarding audit: recorded is null until the init read lands, and
+        // null used to read as "already answered" - a fast Back on first
+        // run left the question unanswered and onboarding returned on
+        // every cold start. Wait for the read, then decide.
+        viewModelScope.launch {
+            initJob.join()
+            if (recorded == false) skip(onContinue) else onContinue()
+        }
     }
 
     /**
@@ -97,7 +107,7 @@ class RegionViewModel @Inject constructor(
      */
     fun skip(onSaved: () -> Unit) {
         select(UserRegion.DEFAULT)
-        saveAndContinue(onSaved)
+        saveAndContinue(onSaved, forceChoice = true)
     }
 
     /** The card's own words about what picking it does — never re-invented by the caller. */
@@ -109,11 +119,14 @@ class RegionViewModel @Inject constructor(
      * `region_choice_recorded`, so a swallowed failure would leave the screen reporting a success
      * that storage never got. The caller is invoked only when the write returned.
      */
-    fun saveAndContinue(onSaved: () -> Unit) {
+    fun saveAndContinue(onSaved: () -> Unit, forceChoice: Boolean = false) {
         if (_ui.value.isSaving || saved) return
-        val choice = RegionChoices.byId(_ui.value.selectedId)
         _ui.update { it.copy(isSaving = true, saveFailed = false) }
         viewModelScope.launch {
+            // Done before the stored choice lands (Settings entrance) must
+            // save that stored choice, not the shipped default. Skip forces.
+            if (!forceChoice) initJob.join()
+            val choice = RegionChoices.byId(_ui.value.selectedId)
             val stored = runCatching {
                 settingsRepository.saveRegionChoice(
                     region = choice.id,

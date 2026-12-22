@@ -9,6 +9,7 @@ import com.raddstream.app.repository.CatalogRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
@@ -42,12 +43,28 @@ class SetupViewModel @Inject constructor(
     private val _uiState = MutableStateFlow(SetupUiState(serverUrl = Brand.defaultServerUrl))
     val uiState = _uiState.asStateFlow()
 
+    // Onboarding audit: Setup is also reached from Settings/Home-error/
+    // maintenance by an install that already chose its own catalog. The
+    // arrival probe used to test (and testAndSaveServer then SAVED) the
+    // shipped default unconditionally, silently replacing that choice and
+    // purging its caches. Load the saved address first (the flow already
+    // falls back to the shipped default on a fresh install); a typed edit
+    // made before the load lands wins over it.
+    private var userEdited = false
+    private val loadJob: Job = viewModelScope.launch {
+        val saved = runCatching { settingsRepository.serverUrl.first() }.getOrNull()
+        if (!userEdited && !saved.isNullOrBlank()) {
+            _uiState.update { it.copy(serverUrl = saved) }
+        }
+    }
+
     /** Open the address field: the viewer's explicit choice to see and change it. */
     fun revealUrlField() {
         _uiState.update { it.copy(showUrlField = true) }
     }
 
     fun onServerUrlChanged(value: String) {
+        userEdited = true
         _uiState.update {
             it.copy(
                 serverUrl = value,
@@ -68,18 +85,22 @@ class SetupViewModel @Inject constructor(
      * the address to reach it would be the leak this screen exists to close.
      */
     fun retryDefault() {
-        test(Brand.defaultServerUrl)
+        // Null = address in force (saved choice, else shipped default),
+        // resolved after the saved-address load lands.
+        test(null)
     }
 
-    private fun test(submittedUrl: String) {
+    private fun test(submittedUrl: String?) {
         if (_uiState.value.isChecking) return
+        _uiState.update { it.copy(isChecking = true, message = null, isConnected = false) }
         viewModelScope.launch {
-            _uiState.update { it.copy(isChecking = true, message = null, isConnected = false) }
+            loadJob.join()
+            val url = submittedUrl ?: _uiState.value.serverUrl
             try {
-                catalogRepository.testAndSaveServer(submittedUrl)
+                catalogRepository.testAndSaveServer(url)
                 _uiState.update {
                     it.copy(
-                        serverUrl = com.raddstream.app.network.normalizeServerUrl(submittedUrl),
+                        serverUrl = com.raddstream.app.network.normalizeServerUrl(url),
                         isChecking = false,
                         isConnected = true,
                         // B1: the success line prints no count — the stored

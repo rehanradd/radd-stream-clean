@@ -465,7 +465,7 @@ class MainActivity : ComponentActivity() {
                     // disclaimer you can swipe away unread is not one. The
                     // one other way out is Decline, which says plainly why
                     // and closes the app: agreeing is the price of using it.
-                    if (disclaimerSeenVersion != null && disclaimerSeenVersion != effectiveDisclaimer.version) {
+                    if (!underMaintenance && disclaimerSeenVersion != null && disclaimerSeenVersion != effectiveDisclaimer.version) {
                         DisclaimerDialog(
                             disclaimer = effectiveDisclaimer,
                             confirmLabel = "I understand",
