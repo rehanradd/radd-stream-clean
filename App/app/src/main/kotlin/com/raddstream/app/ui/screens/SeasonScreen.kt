@@ -66,6 +66,8 @@ import com.raddstream.app.R
 import com.raddstream.app.player.QualityOption
 import com.raddstream.app.ui.components.NotificationPermissionAsk
 import com.raddstream.app.ui.components.shouldAskNotificationPermission
+import com.raddstream.app.images.ImageSurface
+import com.raddstream.app.ui.components.CatalogImage
 import com.raddstream.app.ui.components.RaddSnackbarHost
 import com.raddstream.app.ui.components.ShimmerBox
 import com.raddstream.app.ui.components.showRaddSnackbar
@@ -120,6 +122,20 @@ internal fun seasonTiles(
         SeasonTile(number = number, playable = playable, watched = watched, isNext = isNext)
     }
 }
+
+/**
+ * Lane 9 (23 Dec 2026): the season page's header art — the season's own
+ * poster/artwork first, then the work's backdrop, then its poster. The
+ * builder already resolved [com.raddstream.app.viewmodel.SeasonGroup.artworkUrl]
+ * from `season_artwork`, but no screen ever painted it, so every season
+ * page opened as bare buttons over a blank band. Pure.
+ */
+internal fun seasonHeaderArt(
+    artworkUrl: String?,
+    backdropUrl: String?,
+    posterUrl: String?,
+): String? = listOf(artworkUrl, backdropUrl, posterUrl)
+    .firstOrNull { !it.isNullOrBlank() }?.trim()
 
 /**
  * Detail redesign (Nov 2026): the season sub-page — "Season 1" and
@@ -377,6 +393,30 @@ fun SeasonScreen(
                     contentPadding = PaddingValues(horizontal = 16.dp, vertical = 16.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
+                    // Lane 9: the season art band (SEASON_ART_ASPECT was
+                    // defined for exactly this and never painted). Kids
+                    // Lock already gated the whole page above; a title
+                    // with no art at all shows no band, never a fake one.
+                    val headerArt = seasonHeaderArt(
+                        season.artworkUrl,
+                        state.post?.backdropList?.firstOrNull(),
+                        state.post?.posterUrl,
+                    )
+                    if (headerArt != null) {
+                        item {
+                            CatalogImage(
+                                url = headerArt,
+                                contentDescription = null,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .aspectRatio(CardGeometry.SEASON_ART_ASPECT)
+                                    .clip(RoundedCornerShape(16.dp)),
+                                surface = ImageSurface.Hero,
+                                fallbackLabel = postTitle,
+                                loadingDeadlineMs = 8_000L,
+                            )
+                        }
+                    }
                     // 2-button detail (Nov 2026): two buttons at the top —
                     // Play Season (the next unwatched episode, 1 tap) and
                     // Download Season (the sheet's whole-season row).

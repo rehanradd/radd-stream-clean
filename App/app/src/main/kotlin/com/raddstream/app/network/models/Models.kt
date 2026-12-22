@@ -405,7 +405,24 @@ data class PersonWork(
     val type: String? = null,
     @SerializedName("work_ref")
     val workRef: String? = null,
-)
+    /** Server rating (IMDb-or-TMDb coalesce); null when unrated. */
+    val rating: Double? = null,
+    /**
+     * Lane 9 (23 Dec 2026): the proven-only proof the person endpoint
+     * already sends on every work (`quality_truth`/`best_quality_proven`,
+     * measured live). The app used to drop both, so an unproven work
+     * painted on the Actor grid exactly like a proven one and the tile
+     * lost its quality badge. Null on a pre-proof server.
+     */
+    @SerializedName("best_quality_proven")
+    val bestQualityProven: String? = null,
+    @SerializedName("quality_truth")
+    val qualityTruth: String? = null,
+) {
+    /** True unless the server explicitly marked this work unproven. */
+    val isProvenWork: Boolean
+        get() = qualityTruth == null || qualityTruth.equals("proven", ignoreCase = true)
+}
 
 /** One credited person on a detail (cast/director), sample/new DB wire. */
 data class DetailPerson(

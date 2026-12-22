@@ -379,4 +379,36 @@ class CatalogPagingSourceTest {
         assertEquals(200, CATALOG_PAGING_CONFIG.maxSize)
         assertTrue(CATALOG_PAGING_CONFIG.enablePlaceholders)
     }
+
+    @Test
+    fun `v1 append keeps the first page size so server offsets never repeat rows`() = runTest {
+        // Lane 9: first load limit=50, append used to ask limit=20 and
+        // the server offset page 2 by 20 — rows 21-40 again.
+        val limitsAsked = mutableListOf<Int>()
+        val source = CatalogPagingSource(
+            loadV2 = { _, _ -> null },
+            loadV1 = { page, limit ->
+                limitsAsked += limit
+                v1Page(page, ((page - 1) * 50 + 1)..(page * 50), total = 150, totalPages = 3)
+            },
+        )
+        val pager = TestPager(CATALOG_PAGING_CONFIG, source)
+        pager.refresh()
+        val second = pager.append() as PagingSource.LoadResult.Page
+        assertEquals(listOf(50, 50), limitsAsked)
+        assertEquals(posts(51..100), second.data)
+    }
+
+    @Test
+    fun `reloading the first page is not deduped to empty`() = runTest {
+        // Lane 9: a dropped page scrolled back to reloads through the
+        // same source; its own ids must be forgotten first.
+        val source = CatalogPagingSource(
+            loadV2 = { _, _ -> null },
+            loadV1 = { page, _ -> v1Page(page, 1..50, total = 50, totalPages = 1) },
+        )
+        val pager = TestPager(CATALOG_PAGING_CONFIG, source)
+        assertEquals(posts(1..50), (pager.refresh() as PagingSource.LoadResult.Page).data)
+        assertEquals(posts(1..50), (pager.refresh() as PagingSource.LoadResult.Page).data)
+    }
 }

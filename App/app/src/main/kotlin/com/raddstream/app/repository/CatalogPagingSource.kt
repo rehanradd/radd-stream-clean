@@ -57,8 +57,15 @@ sealed interface CatalogPageKey {
     /** A v2 keyset page: the cursor the server handed back, and the rows before it. */
     data class V2(val cursor: String, val itemsBefore: Int) : CatalogPageKey
 
-    /** A v1 offset page: the 1-based page number, and the rows before it. */
-    data class V1(val page: Int, val itemsBefore: Int) : CatalogPageKey
+    /**
+     * A v1 offset page: the 1-based page number, the rows before it, and
+     * the server page size every v1 page of this list must keep asking
+     * for. Lane 9 (23 Dec 2026): the first load asks 50, appends asked
+     * Paging's 20, and the server offsets page 2 by (2-1)*20=20 — rows
+     * 21-40 again, deduped to an empty page, then rows skipped. The
+     * limit is part of the key so page N always offsets by the same size.
+     */
+    data class V1(val page: Int, val itemsBefore: Int, val pageSize: Int = 50) : CatalogPageKey
 }
 
 /**
@@ -112,6 +119,14 @@ class CatalogPagingSource(
     private val seenIds = mutableSetOf<Int>()
 
     /**
+     * Lane 9: ids each load key served, so reloading that key (a dropped
+     * page scrolled back to under maxSize, or a refresh restart) forgets
+     * its own ids first instead of deduping the reload to an empty page
+     * of placeholders that never fills.
+     */
+    private val idsByLoadKey = mutableMapOf<CatalogPageKey, Set<Int>>()
+
+    /**
      * The key that loads the page before each nextKey this source has
      * handed out. A page's `prevKey` is the key for the page before it, and
      * a cursor is opaque — the only place that key exists is the load that
@@ -160,7 +175,7 @@ class CatalogPagingSource(
         // titles only and only v1 matches cast names.
         val v2 = loadV2?.invoke(null, loadSize)
         if (v2 != null && v2.posts.isNotEmpty()) {
-            val posts = dedupe(v2.posts)
+            val posts = dedupeReload(CatalogPageKey.First, v2.posts)
             onPageMeta?.invoke(
                 CatalogPageMeta(
                     isFirstPage = true,
@@ -186,7 +201,7 @@ class CatalogPagingSource(
             )
         }
         val resp = loadV1(1, loadSize)
-        val posts = dedupe(resp.results)
+        val posts = dedupeReload(CatalogPageKey.First, resp.results)
         onPageMeta?.invoke(
             CatalogPageMeta(
                 isFirstPage = true,
@@ -198,8 +213,8 @@ class CatalogPagingSource(
             ),
         )
         val itemsAfter = (resp.total - posts.size).coerceAtLeast(0)
-        val more = resp.results.size >= loadSize && 1 < resp.totalPages
-        val nextKey = if (more) CatalogPageKey.V1(2, posts.size) else null
+        val more = resp.results.isNotEmpty() && 1 < resp.totalPages
+        val nextKey = if (more) CatalogPageKey.V1(2, posts.size, loadSize) else null
         return page(
             loadKey = CatalogPageKey.First,
             posts = posts,
@@ -220,7 +235,7 @@ class CatalogPagingSource(
         // mid-scroll (the BrowseViewModel rule, kept).
         val page = loadV2?.invoke(key.cursor, loadSize)
             ?: throw IllegalStateException("The catalog could not serve the next page.")
-        val posts = dedupe(page.posts)
+        val posts = dedupeReload(key, page.posts)
         val loadedCount = key.itemsBefore + posts.size
         onPageMeta?.invoke(
             CatalogPageMeta(
@@ -254,8 +269,10 @@ class CatalogPagingSource(
         key: CatalogPageKey.V1,
         loadSize: Int,
     ): LoadResult<CatalogPageKey, Post> {
-        val resp = loadV1(key.page, loadSize)
-        val posts = dedupe(resp.results)
+        // Lane 9: ask the server for the page size this list started
+        // with, never Paging's smaller append loadSize (see V1 key).
+        val resp = loadV1(key.page, key.pageSize)
+        val posts = dedupeReload(key, resp.results)
         val loadedCount = key.itemsBefore + posts.size
         onPageMeta?.invoke(
             CatalogPageMeta(
@@ -268,8 +285,8 @@ class CatalogPagingSource(
             ),
         )
         val itemsAfter = (resp.total - loadedCount).coerceAtLeast(0)
-        val more = resp.results.size >= loadSize && key.page < resp.totalPages
-        val nextKey = if (more) CatalogPageKey.V1(key.page + 1, loadedCount) else null
+        val more = resp.results.isNotEmpty() && key.page < resp.totalPages
+        val nextKey = if (more) CatalogPageKey.V1(key.page + 1, loadedCount, key.pageSize) else null
         return page(
             loadKey = key,
             posts = posts,
@@ -305,4 +322,12 @@ class CatalogPagingSource(
 
     /** First occurrence of an id wins, in this list and within one page. */
     private fun dedupe(posts: List<Post>): List<Post> = posts.filter { seenIds.add(it.id) }
+
+    /** Lane 9: forget what [loadKey] served before, then dedupe its reload. */
+    private fun dedupeReload(loadKey: CatalogPageKey, posts: List<Post>): List<Post> {
+        idsByLoadKey.remove(loadKey)?.let { seenIds.removeAll(it) }
+        val kept = dedupe(posts)
+        idsByLoadKey[loadKey] = kept.map { it.id }.toSet()
+        return kept
+    }
 }

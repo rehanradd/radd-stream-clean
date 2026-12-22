@@ -5421,6 +5421,10 @@ class PlayerViewModel @Inject constructor(
      * warm and the bytes wait for Wi-Fi.
      */
     private fun tickBingePreload(positionMs: Long, durationMs: Long) {
+        // Lane 9: never steal current bandwidth — while the playing
+        // episode buffers (or sits paused) the next-episode seed waits;
+        // the tick retries every progress beat once playback is healthy.
+        if (_ui.value.isBuffering || !_ui.value.isPlaying) return
         // b3745 local/live guard + reconnect retry release.
         if (_ui.value.isLive || stagedLiveChannel) return
         if (_ui.value.activeRendition?.playback?.streamId == "local") return
@@ -5509,6 +5513,10 @@ class PlayerViewModel @Inject constructor(
                             url = url,
                             expectedTotalBytes = answer.fileSizeBytes?.takeIf { it > 0L },
                             resumable = answer.resumable ?: false,
+                            // Lane 9: small seed only (8 MiB first-seed
+                            // window), not the full 40 MiB ahead window
+                            // while the current episode still plays.
+                            firstSeed = true,
                             printLabel = label,
                             // DL-4 (7 Dec 2026): the successor's title rides
                             // along — the prepared title when this probe is
@@ -6296,30 +6304,19 @@ class PlayerViewModel @Inject constructor(
         val state = _ui.value
         // B2 (player-universality): hand the standing preference to
         // Media3 itself, so a rebuilt item starts on the right track
-        // without waiting for the tracks report. The value written is
-        // the preference in force (hand pick first, else stored/region)
-        // — and the write runs before the
+        // without waiting for the tracks report. The manual pick stays
+        // an override, not a standing preference — only the stored /
+        // region value is written here — and the write runs before the
         // early returns below, so "Player default" (or no preference)
         // clears a stale selector value instead of leaving it set.
-        // The hand pick is the remembered preference from the tap, so
-        // its pair fallback derives from the pick itself, never from
-        // the stale stored value: Urdu over stored Hindi falls back
-        // to Hindi, and an explicit English/Tamil pick over stored
-        // Hindi is never forced onto Urdu while its save is in flight.
-        val manual = manualAudioLanguage?.takeIf { it.isNotBlank() }
-        val preferredRaw = manual ?: state.preferredAudioLanguage
-        val fallback = if (manual != null) {
-            LanguageDefaults.fallbackFor(manual)
-        } else {
-            state.preferredAudioFallback
-        }
-        applyPreferredAudioLanguageToSelector(preferredRaw, fallback)
-        val preferred = preferredRaw?.takeIf { it.isNotBlank() } ?: return
+        applyPreferredAudioLanguageToSelector(state.preferredAudioLanguage)
+        val preferred = (manualAudioLanguage ?: state.preferredAudioLanguage)
+            ?.takeIf { it.isNotBlank() } ?: return
         if (controller == null) return
         val picked = AudioTrackPolicy.pickPreferredForced(
             state.audioTrackRows(),
             preferred,
-            fallback,
+            state.preferredAudioFallback,
         ) ?: return
         // 3856: actual Media3 selection is the comparison, never UI
         // intent — intent==Hindi with Korean/Japanese actually playing
@@ -6350,16 +6347,12 @@ class PlayerViewModel @Inject constructor(
      * is untouched: the builder copies it, and an override outranks a
      * preference on the item it was set for.
      */
-    private fun applyPreferredAudioLanguageToSelector(preference: String?, fallback: String? = null) {
+    private fun applyPreferredAudioLanguageToSelector(preference: String?) {
         val c = controller ?: return
-        // Hindi first, Urdu second (or the reverse): the whole
-        // ordered pair goes to the selector, not only the first
-        // language, so the first selection on a pair-only file is
-        // already the understood language.
-        val tags = AudioTrackPolicy.preferredAudioLanguageTags(preference, fallback)
-        if (c.trackSelectionParameters.preferredAudioLanguages == tags) return
+        val tag = AudioTrackPolicy.preferredAudioLanguageTag(preference)
+        if (c.trackSelectionParameters.preferredAudioLanguages == listOfNotNull(tag)) return
         c.trackSelectionParameters = c.trackSelectionParameters.buildUpon()
-            .setPreferredAudioLanguages(tags)
+            .setPreferredAudioLanguage(tag)
             .build()
     }
 
@@ -6642,15 +6635,7 @@ class PlayerViewModel @Inject constructor(
         } else {
             _ui.value.selectedSubtitleId
         }
-        // A selected text track is not rendering while the text
-        // renderer is disabled (earlier Off / overlay pick): the
-        // English default and a hand-pick of that same row — even
-        // one Media3 flags supported=false — must re-enable it,
-        // not skip the install as "already playing".
-        val textRendererDisabled = trackType == C.TRACK_TYPE_TEXT && option != null &&
-            c.trackSelectionParameters.disabledTrackTypes.contains(C.TRACK_TYPE_TEXT)
-        val sameTrack = option != null && option.selected && option.id == selectedId &&
-            !textRendererDisabled
+        val sameTrack = option != null && option.selected && option.id == selectedId
         // 3856: an override already installed for this exact group/index
         // is not re-installed on every tracks report (no rebuffer loop);
         // a different/absent override is installed even when intent
@@ -6659,7 +6644,7 @@ class PlayerViewModel @Inject constructor(
             c.trackSelectionParameters.overrides.values.any { ov ->
                 ov.mediaTrackGroup == option.group && ov.trackIndices == listOf(option.trackIndex)
             }
-        if (!sameTrack && (!overrideAlready || textRendererDisabled)) {
+        if (!sameTrack && !overrideAlready) {
             var builder = c.trackSelectionParameters.buildUpon()
                 .clearOverridesOfType(trackType)
             if (trackType == C.TRACK_TYPE_TEXT) {

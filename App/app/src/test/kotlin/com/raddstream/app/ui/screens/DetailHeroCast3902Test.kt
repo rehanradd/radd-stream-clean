@@ -75,4 +75,23 @@ class DetailHeroCast3902Test {
         assertEquals("Aditya", detail.castPeople!!.single().character)
         assertEquals("Vishal Pandya", detail.directorPeople!!.single().name)
     }
+
+    @Test
+    fun personWorksDropUnprovenAndCarryProvenQuality() {
+        // Lane 9: live person wire carries quality_truth per work; an
+        // unproven work must not paint, a proven one keeps its badge.
+        val json = """
+            {"success":true,"error":null,"data":{"id":1,"name":"X","works":[
+              {"title_id":1,"title":"Proven","year":2024,"type":"movie","role":"actor",
+               "rating":7.5,"best_quality_proven":"1080p","quality_truth":"proven"},
+              {"title_id":2,"title":"Unproven","year":2025,"type":"movie","role":"actor",
+               "best_quality_claimed":"1080p","quality_truth":"claimed"}]}}
+        """.trimIndent()
+        val person = Gson().fromJson(json, PersonResponse::class.java).data!!
+        val (posts, roles) = personWorksToPosts(person.catalogWorks, "Actor", "Director")
+        assertEquals(listOf(1), posts.map { it.id })
+        assertEquals("1080p", posts[0].bestQuality)
+        assertEquals("7.5", posts[0].imdbRating)
+        assertNull(roles[2])
+    }
 }

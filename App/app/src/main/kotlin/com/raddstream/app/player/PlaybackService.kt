@@ -2060,6 +2060,9 @@ class PlaybackService : MediaSessionService() {
         if (handle in servicePreloadedHandles) return
         if (store.castIsCasting.value) return
         val exo = player ?: return
+        // Lane 9: never steal current bandwidth — no seed while the
+        // playing episode buffers or sits paused.
+        if (exo.playbackState != Player.STATE_READY || !exo.isPlaying) return
         val active = store.activeRendition() ?: return
         // Local/live guard: nothing to preload for a file or a channel.
         if (active.playback.streamId == "local") return
@@ -2094,6 +2097,8 @@ class PlaybackService : MediaSessionService() {
                         url = url,
                         expectedTotalBytes = null,
                         resumable = true,
+                        // Lane 9: small seed only (8 MiB), not 40 MiB.
+                        firstSeed = true,
                         printLabel = "Next episode",
                         title = store.nextPreloadTitle,
                     ),
