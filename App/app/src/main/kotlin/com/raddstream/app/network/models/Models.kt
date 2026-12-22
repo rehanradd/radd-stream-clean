@@ -261,6 +261,9 @@ data class Post(
      * open it by [id]".
      */
     val workId: Long? = null,
+    /** Server trailer link (YouTube watch/embed URL); null = no trailer, hero keeps backdrop. */
+    @SerializedName("trailer_url")
+    val trailerUrl: String? = null,
 ) {
     /** Display helper so UI never has to know that `year` is numeric on the wire. */
     val yearLabel: String? get() = displayYearLabel(year, currentCalendarYear(), releaseDate)

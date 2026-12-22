@@ -180,6 +180,8 @@ data class VipRemoteConfig(
     val premiumModel: String = "",
     /** Panel control plane: 123 live keys, 94 app keys decoded here, 29 server-only (PanelKnobs). */
     val control: PanelControl = PanelControl(),
+    /** Panel Detail/trailer block; absent = trailer hero off, backdrop hero as before. */
+    val detail: VipDetailConfig = VipDetailConfig(),
     @SerializedName("region_order")
     val regionOrder: List<String> = emptyList(),
 )
@@ -637,3 +639,24 @@ data class VipRemoteRaast(
     @SerializedName("instant_id")
     val instantId: String = "",
 )
+
+/**
+ * Panel detail block (live 23 Dec): trailer switches + hero mode.
+ * Defaults keep the shipped backdrop hero; trailer renders only when the
+ * panel enables it AND the title carries a trailer_url (see [trailerHeroOn]).
+ */
+data class VipDetailConfig(
+    @SerializedName("trailer_enabled") val trailerEnabled: Boolean = false,
+    @SerializedName("trailer_autoplay") val trailerAutoplay: Boolean = false,
+    @SerializedName("trailer_muted") val trailerMuted: Boolean = true,
+    /** 0 backdrop, 1 trailer, 2 poster. */
+    @SerializedName("hero_mode") val heroMode: Int = 0,
+    @SerializedName("home_hero_trailer") val homeHeroTrailer: Boolean = false,
+) {
+    /** True only when panel allows trailer hero and this title has a trailer link. */
+    fun trailerHeroOn(trailerUrl: String?): Boolean =
+        trailerEnabled && heroMode == 1 && !trailerUrl.isNullOrBlank()
+    /** Trailer may be offered (badge/button) even when hero stays backdrop. */
+    fun trailerOffered(trailerUrl: String?): Boolean =
+        trailerEnabled && heroMode != 2 && !trailerUrl.isNullOrBlank()
+}
