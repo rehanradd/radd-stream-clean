@@ -18,6 +18,8 @@ import android.os.Environment
 import android.os.IBinder
 import android.os.SystemClock
 import android.provider.MediaStore
+import android.system.Os
+import android.system.OsConstants
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
@@ -1755,6 +1757,10 @@ class DownloadService : Service() {
             // storage, so rename the temp into place when the
             // filesystem allows; copy only as the fallback. The
             // length/sniff gates below judge the result either way.
+            // Atomic finish: temp bytes durable BEFORE the rename
+            // that publishes them; a sync failure keeps the bytes
+            // partial (catch below), never READY over page cache.
+            if (tempFile.exists()) syncFileDurable(tempFile)
             val renamedIntoPlace = if (!target.isMediaStore) {
                 val dest = File(requireNotNull(target.uri.path))
                 dest.parentFile?.mkdirs()
@@ -1772,6 +1778,9 @@ class DownloadService : Service() {
             } else {
                 false
             }
+            if (renamedIntoPlace && !target.isMediaStore) {
+                syncParentDirBestEffort(File(requireNotNull(target.uri.path)))
+            }
             if (!renamedIntoPlace) {
                 // A failed rename may have moved nothing; if the
                 // temp is gone but the destination is short, the
@@ -1787,6 +1796,9 @@ class DownloadService : Service() {
                         }
                     }
                     out.flush()
+                    // Copy fallback gets the same durable finish;
+                    // MediaStore streams expose no fd to sync.
+                    (out as? FileOutputStream)?.fd?.sync()
                 }
             }
         } catch (cancelled: CancellationException) {
@@ -1852,6 +1864,24 @@ class DownloadService : Service() {
         tempFile.delete()
         repo.clearSegmentJournal(id)
         notifyCompleted(entry.title)
+    }
+
+    /**
+     * Best-effort fsync of a file's parent directory so the rename
+     * itself survives power loss. Some filesystems refuse it; the
+     * length/container gates and the merge kill-window recovery
+     * still judge the result, so a refusal never fails the save.
+     */
+    private fun syncParentDirBestEffort(file: File) {
+        val dir = file.parentFile ?: return
+        runCatching {
+            val fd = Os.open(dir.absolutePath, OsConstants.O_RDONLY, 0)
+            try {
+                Os.fsync(fd)
+            } finally {
+                Os.close(fd)
+            }
+        }
     }
 
     /** The app-private temp file one segmented download assembles into. */

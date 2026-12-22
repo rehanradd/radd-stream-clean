@@ -1151,7 +1151,6 @@ private fun PlayerScreenContent(
             GiveUpCard(
                 message = message,
                 why = why,
-                hostName = null,
                 onRetry = { vm.retryCurrentCandidates() },
                 onExternal = { vm.openWithExternalPlayer() },
                 onDismiss = { vm.keepWaitingAfterGiveUp() },
@@ -1191,7 +1190,6 @@ private fun PlayerScreenContent(
             GiveUpCard(
                 message = stringResource(R.string.player_start_giveup_message),
                 why = HandoffWhy.START_TIMEOUT,
-                hostName = null,
                 onRetry = { vm.retryCurrentCandidates() },
                 onExternal = { vm.openWithExternalPlayer() },
                 onDismiss = { vm.dismissDeadlineGiveUp() },
@@ -1227,7 +1225,6 @@ private fun PlayerScreenContent(
         if (state.connectionError != null && state.giveUp == null && !state.deadlineGiveUp && !state.isPlaying && !state.isBuffering) {
             state.connectionError?.let { err ->
                 ConnectionErrorCard(err, onRetry = { vm.retryCurrentCandidates() },
-                    hostName = null,
                     onChangeQuality = if (state.qualitySheetRows.isNotEmpty()) {
                         // 3849 loop: error card stayed up under the
                         // Quality panel and returned on close. Dismiss

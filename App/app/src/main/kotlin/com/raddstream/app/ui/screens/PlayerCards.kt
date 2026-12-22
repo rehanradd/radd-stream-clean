@@ -232,7 +232,8 @@ private fun PostPlayPreviewRow(
 // outlined button where the error family puts a filled pill. The pill
 // below is the fix; no title was added because the message IS the body
 // (the ViewModel's own sentence), and no second string would say it better.
-internal fun ConnectionErrorCard(message: String, onRetry: () -> Unit, onChangeQuality: (() -> Unit)? = null, hostName: String? = null) {
+// No host/step text ever (mockup): error shows only after all copies fail.
+internal fun ConnectionErrorCard(message: String, onRetry: () -> Unit, onChangeQuality: (() -> Unit)? = null) {
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         Column(
             Modifier.padding(24.dp).widthIn(max = 420.dp),

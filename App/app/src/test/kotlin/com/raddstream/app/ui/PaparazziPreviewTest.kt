@@ -769,7 +769,6 @@ class PaparazziPreviewTest {
                     onRetryReload = {},
                     isFavorite = false,
                     onToggleFavorite = {},
-                    onShare = {},
                     contentPadding = PaddingValues(0.dp),
                 )
             }
@@ -800,7 +799,6 @@ class PaparazziPreviewTest {
                     onRetryReload = {},
                     isFavorite = false,
                     onToggleFavorite = {},
-                    onShare = {},
                     contentPadding = PaddingValues(0.dp),
                 )
             }
@@ -829,7 +827,6 @@ class PaparazziPreviewTest {
                     onRetryReload = {},
                     isFavorite = true,
                     onToggleFavorite = {},
-                    onShare = {},
                     contentPadding = PaddingValues(0.dp),
                 )
             }
@@ -873,7 +870,6 @@ class PaparazziPreviewTest {
                     onRetryReload = {},
                     isFavorite = false,
                     onToggleFavorite = {},
-                    onShare = {},
                     contentPadding = PaddingValues(0.dp),
                     qualityOptions = listOf(
                         fakeQualityOption("1080p", "1080p Full HD", sizeBytes = 1_073_741_824L),
@@ -975,7 +971,6 @@ class PaparazziPreviewTest {
                     onRetryReload = {},
                     isFavorite = true,
                     onToggleFavorite = {},
-                    onShare = {},
                     contentPadding = PaddingValues(0.dp),
                 )
             }
@@ -1006,7 +1001,6 @@ class PaparazziPreviewTest {
                     onRetryReload = {},
                     isFavorite = true,
                     onToggleFavorite = {},
-                    onShare = {},
                     contentPadding = PaddingValues(0.dp),
                     qualityOptions = listOf(
                         fakeQualityOption("1080p", "1080p Full HD"),
@@ -1094,7 +1088,6 @@ class PaparazziPreviewTest {
                     onRetryReload = {},
                     isFavorite = false,
                     onToggleFavorite = {},
-                    onShare = {},
                     contentPadding = PaddingValues(0.dp),
                 )
             }
@@ -1133,7 +1126,6 @@ class PaparazziPreviewTest {
                         onRetryReload = {},
                         isFavorite = false,
                         onToggleFavorite = {},
-                        onShare = {},
                         contentPadding = PaddingValues(0.dp),
                     )
                 }
@@ -1170,7 +1162,6 @@ class PaparazziPreviewTest {
                         onRetryReload = {},
                         isFavorite = false,
                         onToggleFavorite = {},
-                        onShare = {},
                         contentPadding = PaddingValues(0.dp),
                     )
                 }

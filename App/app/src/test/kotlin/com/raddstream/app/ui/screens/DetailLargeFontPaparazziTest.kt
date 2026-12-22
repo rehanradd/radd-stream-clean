@@ -179,7 +179,6 @@ class DetailLargeFontPaparazziTest {
                         onRetryReload = {},
                         isFavorite = true,
                         onToggleFavorite = {},
-                        onShare = {},
                         contentPadding = PaddingValues(0.dp),
                     )
                 }

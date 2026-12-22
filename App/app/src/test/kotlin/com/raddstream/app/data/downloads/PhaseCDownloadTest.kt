@@ -34,6 +34,39 @@ class PhaseCDownloadTest {
         assertNull(old.copyId)
     }
 
+    @Test fun unknownCopyNeverSplicesKnownCopyBytes() {
+        val total = 100_000_000L
+        fun journal(copyId: Long?, done: Long) = SegmentJournal(
+            total,
+            listOf(SegmentState(SegmentRange(0, 0L, total), done, done == total)),
+            copyId,
+        )
+        // Exactly one side unknown + bytes = unprovable, never a match.
+        assertFalse(journal(null, 100L).matchesCopy(42L, total))
+        assertFalse(journal(42L, 100L).matchesCopy(null, total))
+        // Same known copy matches; different known copy never does,
+        // even at zero bytes.
+        assertTrue(journal(42L, 100L).matchesCopy(42L, total))
+        assertFalse(journal(42L, 0L).matchesCopy(43L, total))
+        // Zero bytes may adopt; legacy both-unknown keeps total gate.
+        assertTrue(journal(null, 0L).matchesCopy(42L, total))
+        assertTrue(journal(null, 100L).matchesCopy(null, total))
+        assertFalse(journal(null, 100L).matchesCopy(null, total - 1))
+        // withCopy stamps only a fresh journal, never launders bytes
+        // and never overwrites a known owner.
+        assertEquals(42L, journal(null, 0L).withCopy(42L).copyId)
+        assertNull(journal(null, 100L).withCopy(42L).copyId)
+        assertEquals(42L, journal(42L, 100L).withCopy(43L).copyId)
+        assertEquals(42L, journal(42L, 0L).withCopy(null).copyId)
+        // Resume: identity appearing/vanishing over bytes restarts;
+        // both unknown does not loop, exact total still guards.
+        assertTrue(resumeMustRestartForCopy(null, 42L, 100L))
+        assertTrue(resumeMustRestartForCopy(42L, null, 100L))
+        assertFalse(resumeMustRestartForCopy(null, null, 100L, total, total))
+        assertTrue(resumeMustRestartForCopy(null, null, 100L, total, total - 1))
+        assertFalse(resumeMustRestartForCopy(null, 42L, 0L))
+    }
+
     @Test fun percentCapped99UntilReadyAndEtaUnknownOnOverflow() {
         fun row(state: DeviceDownloadState, done: Long, total: Long) = DeviceDownload(
             id = "x", title = "T", printLabel = "480p", state = state,

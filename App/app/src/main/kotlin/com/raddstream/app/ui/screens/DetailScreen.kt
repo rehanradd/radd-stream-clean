@@ -135,7 +135,6 @@ import coil3.ImageLoader
 import androidx.core.content.ContextCompat
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.raddstream.app.R
-import com.raddstream.app.brand.Brand
 import com.raddstream.app.images.ImageSurface
 import com.raddstream.app.network.models.Post
 import com.raddstream.app.network.models.PostDetail
@@ -175,7 +174,6 @@ import com.raddstream.app.ui.components.showRaddSnackbar
 import com.raddstream.app.ui.layout.CardGeometry
 import com.raddstream.app.player.LadderForScope
 import com.raddstream.app.player.QualityOption
-import com.raddstream.app.ui.navigation.DeepLinks
 import com.raddstream.app.ui.theme.RaddTokens
 import com.raddstream.app.ui.theme.PressHaptics
 import com.raddstream.app.ui.theme.RaddMotion
@@ -296,8 +294,6 @@ fun DetailScreen(
         }
     }
     var pendingPermissionAction by remember { mutableStateOf<(() -> Unit)?>(null) }
-    // Share removed 23 Dec 2026 by owner decision: no share entry
-    // point on Detail (coins/share do not return).
     val notificationLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission(),
     ) {
@@ -447,13 +443,13 @@ fun DetailScreen(
                 },
                 actions = {
                     if (!state.isLoading) {
-                        // Spacious pass (Dec 2026): Save + Share live in
+                        // Spacious pass (Dec 2026): Save lives in
                         // the top-right corner now, as icon-only 48dp
                         // scrim circles — the utility row under the
                         // synopsis is gone, and nothing it carried is
-                        // lost: Save/Share are here, Report/Similar
+                        // lost: Save is here, Report/Similar
                         // stay in the More overflow below. Order:
-                        // Save, Follow (series), Share, Dislike,
+                        // Save, Follow (series), Dislike,
                         // More — 8dp between circles. Saved is a
                         // filled heart in JADE primary (never the
                         // secondary tint — it reads coral/red);
@@ -461,7 +457,7 @@ fun DetailScreen(
                         // Only once a title is actually on screen — the
                         // Kids-block refusal page shows no title
                         // actions at all, and an error page has no
-                        // title to save or share.
+                        // title to save.
                         if (state.post != null && !state.kidsBlocked) {
                             DetailTopBarTarget(onClick = viewModel::toggleFavorite) {
                                 Icon(
@@ -506,7 +502,7 @@ fun DetailScreen(
                             // (setTitleThumb): tap thumb-down to dislike, tap
                             // again to clear; jade when disliked, onSurface
                             // otherwise. Only once a title is on screen, like
-                            // Save and Share above.
+                            // Save above.
                             DetailTopBarTarget(onClick = { viewModel.setTitleThumb(-1) }) {
                                 Icon(
                                     painterResource(R.drawable.ic_action_thumb_down),
@@ -831,7 +827,6 @@ fun DetailScreen(
                 isFavorite = state.isFavorite,
                 onToggleFavorite = viewModel::toggleFavorite,
                 matchPercent = state.matchPercent,
-                onShare = {}, // share removed by owner decision
                 onReport = { showReportDialog = true },
                 browseSimilarSignal = similarScrollSignal,
                 onOpenLanguages = onOpenLanguages,
@@ -1120,7 +1115,7 @@ internal fun detailContentPadding(
 /**
  * 3496: the sticky Play/Download bar's top clearance. In flow (under
  * the hero) it needs none; once stuck to the top it must clear the
- * status bar / camera cutout AND the floating back/save/share row,
+ * status bar / camera cutout AND the floating back/save row,
  * which sits in the status-bar inset at 48dp tall - so the stuck bar
  * pads 56dp below the status-bar inset (applied by the caller via
  * statusBarsPadding). Pure, so the rule is testable.
@@ -1388,7 +1383,7 @@ internal fun DetailContent(
     onRetryReload: () -> Unit,
     /**
      * Spacious pass (Dec 2026): kept for API compatibility — the
-     * actions themselves live in the top bar now (Save/Share corner
+     * actions themselves live in the top bar now (Save corner
      * cluster, Report in the More overflow), so [DetailContent] no
      * longer reads these. Tests still pass them.
      */
@@ -1396,7 +1391,6 @@ internal fun DetailContent(
     onToggleFavorite: () -> Unit,
     /** REA #2: the "97% Match" for this title, or null when no row scored it. */
     matchPercent: Int? = null,
-    onShare: () -> Unit,
     /** Open the broken-stream report — the top-bar More menu's Report action. */
     onReport: () -> Unit = {},
     /**
@@ -1688,8 +1682,8 @@ internal fun DetailContent(
             item(key = "detail-synopsis", contentType = "detail-synopsis") { Box(pageSides) { ExpandableSynopsis(text = synopsis) } }
         }
 
-        // Spacious pass (Dec 2026): the utility row is gone — Save +
-        // Share live in the top bar's corner cluster, Report + Similar
+        // Spacious pass (Dec 2026): the utility row is gone — Save
+        // lives in the top bar's corner cluster, Report + Similar
         // in its More overflow. Nothing it carried is lost, and the
         // page keeps no second copy of any of them.
 
@@ -2277,7 +2271,7 @@ private fun DetailHeroSection(
             )
         }
         // UI-2027 lane 2: the top scrim — a black gradient from the top
-        // edge, so the floating back / save / share / dislike bar stays
+        // edge, so the floating back / save / dislike bar stays
         // readable over any artwork, bright or dark.
         Box(
             modifier = Modifier
@@ -2730,7 +2724,7 @@ private fun DetailTopBarTarget(
     // action button, inside the 48dp touch target (the Pick 3 pattern:
     // the disc reads smaller than the target it sits in). The old
     // scrim-60% disc is gone: glass reads as glass over artwork, scrim
-    // reads as a hole. Back, More, Save, Follow and Share all ride this
+    // reads as a hole. Back, More, Save, Follow and Dislike all ride this
     // one target, so the bar stays one treatment.
     Box(
         modifier = Modifier.size(48.dp),
@@ -4902,54 +4896,7 @@ internal fun detailBackdropCandidates(post: PostDetail): List<String> =
         }
         .distinct()
 
-/** Share text: cleaned title (same as Detail paints); a deep link only
- *  when a real v1 id exists — v2 rows can carry id 0, and detail/0 is a
- *  dead link, worse than no link. Blank template falls back to words. */
-internal fun shareText(post: PostDetail, template: String): String {
-    val title = detailDisplayTitle(post)
-    val head = template.ifBlank { "Check out \"$title\" in ${Brand.name}." }
-    return if (post.id > 0) head + "\n" + DeepLinks.shareDetailUri(post.id) else head
-}
-
-// ── Platform helpers (share keeps the app's own copy honest) ────────────────
-private fun shareTitle(
-    context: Context,
-    post: PostDetail,
-    onShared: () -> Unit = {},
-    onSoleHandler: (String) -> Unit = {},
-) {
-    val title = detailDisplayTitle(post)
-    val text = shareText(post, Brand.copy("share_template", "", "title" to title))
-    val intent = Intent(Intent.ACTION_SEND).apply {
-        type = "text/plain"
-        putExtra(Intent.EXTRA_SUBJECT, title)
-        putExtra(Intent.EXTRA_TEXT, text)
-        putExtra(Intent.EXTRA_TITLE, title)
-    }
-    // 3669: one handler (Chrome on the tester) means createChooser
-    // opens it directly — no sheet, wrong app. Offer Copy/Open in-app
-    // instead; a real choice still gets the Android sheet.
-    val handlers = runCatching {
-        context.packageManager.queryIntentActivities(intent, PackageManager.MATCH_DEFAULT_ONLY)
-            .map { it.activityInfo.packageName }
-            .filter { it != context.packageName }
-            .distinct()
-    }.getOrDefault(emptyList())
-    if (handlers.size <= 1) {
-        onSoleHandler(text)
-        return
-    }
-    try {
-        context.startActivity(Intent.createChooser(intent, "Share via"))
-        // The chooser firing is the share, as far as this phone can know.
-        // (Sharing used to report to the server for a coin grant; that
-        // report is gone with coins, 2026-11-17.)
-        onShared()
-    } catch (_: Exception) {
-        Toast.makeText(context, "No share target available", Toast.LENGTH_SHORT).show()
-    }
-}
-
+// ── Platform helpers ───────────────────────────────────────────────────────
 internal fun openInExternalPlayer(context: Context, url: String) {
     try {
         val intent = Intent(Intent.ACTION_VIEW).apply {

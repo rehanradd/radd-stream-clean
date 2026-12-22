@@ -276,6 +276,28 @@ class SegmentedDownloadTest {
     }
 
     @Test
+    fun `progress snapshots and final journal keep the copy identity`() = runBlocking {
+        val dir = tempDir()
+        try {
+            val temp = File(dir, "out.tmp")
+            val journal = SegmentJournal.fresh(
+                fileBytes.size.toLong(), planSegments(fileBytes.size.toLong(), 4), copyId = 42L,
+            )
+            val snapshots = mutableListOf<SegmentJournal>()
+            val outcome = engine(FakeFetcher(fileBytes))
+                .download("https://host.test/file", temp, journal) { _, snapshot ->
+                    snapshots += snapshot
+                }
+            assertTrue(outcome is SegmentedOutcome.Complete)
+            assertTrue(snapshots.isNotEmpty())
+            assertTrue(snapshots.all { it.copyId == 42L })
+            assertEquals(42L, (outcome as SegmentedOutcome.Complete).journal.copyId)
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test
     fun `a transient segment failure retries and still completes`() = runBlocking {
         val dir = tempDir()
         try {

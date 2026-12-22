@@ -173,10 +173,32 @@ data class SegmentJournal(
     /** Phase C journal identity: exact copy that owns these ranges. */
     val copyId: Long? = null,
 ) {
+    /**
+     * Same-copy lock: bytes on disk may only resume under the copy
+     * that wrote them. Both ids known must be equal; exactly one
+     * unknown with bytes present can never prove sameness, so it
+     * never matches (the old null-either-side rule spliced an
+     * unknown partial onto a known copy of the same size). Zero
+     * bytes may adopt an identity — nothing exists to splice.
+     * Both unknown is the legacy no-identity lineage of this one
+     * entry, still gated by the exact total.
+     */
     fun matchesCopy(copyId: Long?, total: Long): Boolean =
-        totalBytes == total && (this.copyId == null || copyId == null || this.copyId == copyId)
+        totalBytes == total &&
+            (this.copyId == copyId ||
+                (bytesDownloaded() == 0L && (this.copyId == null || copyId == null)))
 
-    fun withCopy(copyId: Long?): SegmentJournal = copy(copyId = copyId ?: this.copyId)
+    /**
+     * Stamp identity only onto a fresh, zero-byte journal. Never
+     * overwrite a known copy and never adopt one over existing
+     * bytes — that would launder unknown bytes as proven same-copy.
+     */
+    fun withCopy(copyId: Long?): SegmentJournal =
+        if (this.copyId == null && copyId != null && bytesDownloaded() == 0L) {
+            copy(copyId = copyId)
+        } else {
+            this
+        }
 
 
     fun bytesDownloaded(): Long = segments.sumOf { it.downloadedBytes }
@@ -273,6 +295,11 @@ data class SegmentJournal(
     }
 }
 
+/** fsync one file's bytes+size to storage; throws on failure. */
+internal fun syncFileDurable(file: File) {
+    if (file.exists()) RandomAccessFile(file, "rw").use { it.fd.sync() }
+}
+
 /** Phase C resume decision: never append a different copy. */
 internal fun resumeMustRestartForCopy(
     storedCopyId: Long?,
@@ -282,6 +309,11 @@ internal fun resumeMustRestartForCopy(
     winnerExactTotal: Long? = null,
 ): Boolean {
     if (bytesOnDisk <= 0L) return false
+    // Identity appearing or vanishing over existing bytes cannot
+    // prove the winner is the copy that wrote them — restart once
+    // rather than splice. Both unknown keeps the exact-total guard
+    // below (legacy rows must not restart-loop every resume).
+    if ((storedCopyId == null) != (winnerCopyId == null)) return true
     if (storedCopyId != null && winnerCopyId != null && storedCopyId != winnerCopyId) return true
     if (storedExactTotal != null && winnerExactTotal != null &&
         storedExactTotal > 0L && winnerExactTotal > 0L &&
@@ -490,8 +522,11 @@ class SegmentedDownloader(
             // Single-writer progress: workers report concurrently,
             // the caller's journal/usage/notify state must not race.
             synchronized(lock) {
+                // Preserve copy identity: dropping it here saved an
+                // unknown-owner journal over proven same-copy bytes.
                 val snapshot = SegmentJournal(
                     journal.totalBytes, states.values.sortedBy { it.range.index },
+                    journal.copyId,
                 )
                 onProgress(totalDone.get(), snapshot)
             }
@@ -526,9 +561,15 @@ class SegmentedDownloader(
                 }
             }.awaitAll()
         }
+        // Every segment handle is closed here; make the bytes the
+        // outcome journal claims durable before the caller persists
+        // that journal. Best-effort: the merge re-syncs strictly
+        // before the atomic rename that marks the file ready.
+        runCatching { syncFileDurable(tempFile) }
         val finalJournal = SegmentJournal(
             journal.totalBytes,
             states.values.sortedBy { it.range.index },
+            journal.copyId,
         )
         return when {
             results.any { it is SegmentResult.HostRefusedParallel } -> SegmentedOutcome.FallbackToSingle
@@ -561,6 +602,14 @@ class SegmentedDownloader(
         while (true) {
             coroutineContext.ensureActive()
             try {
+                // A retry after every byte landed (e.g. the sync
+                // below failed) must not fetch Range bytes=end-(end-1);
+                // re-sync and finish instead.
+                if (done >= segment.range.length) {
+                    syncFileDurable(tempFile)
+                    onSegmentProgress(segment.range.index, done, true)
+                    return SegmentResult.Done(segment.range.index, done)
+                }
                 RandomAccessFile(tempFile, "rw").use { raf ->
                     raf.seek(segment.range.start + done)
                     fetcher.fetch(url, segment.range, done) { buffer, offset, length ->
@@ -569,6 +618,9 @@ class SegmentedDownloader(
                         totalDone.addAndGet(length.toLong())
                         onSegmentProgress(segment.range.index, done, false)
                     }
+                    // Journal may claim these bytes only once they
+                    // are durable, not merely in the page cache.
+                    raf.fd.sync()
                     if (done != segment.range.length) {
                         return SegmentResult.Missing(segment.range.index, done)
                     }

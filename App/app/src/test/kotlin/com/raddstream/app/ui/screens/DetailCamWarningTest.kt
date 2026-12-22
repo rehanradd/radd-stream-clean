@@ -84,7 +84,6 @@ class DetailCamWarningTest {
                     onRetryReload = {},
                     isFavorite = false,
                     onToggleFavorite = {},
-                    onShare = {},
                     onReport = onReport,
                     contentPadding = PaddingValues(0.dp),
                 )

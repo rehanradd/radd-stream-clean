@@ -13,14 +13,13 @@ import com.raddstream.app.viewmodel.AccountOverviewUiState
 import com.raddstream.app.viewmodel.ActorUiState
 import com.raddstream.app.viewmodel.dataUsageUi
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
-/** Lane D (3634): hero/art/metadata, share/help/report, Kids, profile/settings. */
+/** Lane D (3634): hero/art/metadata, help/report, Kids, profile/settings. */
 @RunWith(RobolectricTestRunner::class)
 class LaneDScreensTest {
 
@@ -65,18 +64,6 @@ class LaneDScreensTest {
             listOf("https://img.test/poster.jpg", "https://img.test/back.jpg"),
             detailPosterCandidates(withPoster),
         )
-    }
-
-    @Test
-    fun shareOmitsDeadLinkForV2RowAndUsesCleanTitle() {
-        val v2 = PostDetail(id = 0, title = "Film (2026) English Movie", cleanTitle = "Film (2026) English Movie", year = 2026)
-        val text = shareText(v2, "Check out \"Film\" in RADD Stream.")
-        assertFalse(text.contains("detail/0"))
-        val v1 = shareText(v2.copy(id = 42), "")
-        assertTrue(v1.contains("Film"))
-        assertTrue(v1.contains("https://"))
-        assertTrue(v1.contains("/detail/42"))
-        assertFalse(v1.contains("radd://"))
     }
 
     @Test
