@@ -744,10 +744,18 @@ internal fun SubtitleSettingsSheet(state: PlayerUiState, vm: PlayerViewModel) {
                             // declares one, "Subtitle N" when it declares none.
                             // PL-2 + PL-4: a pick both announces itself and closes
                             // the sheet. 3872: checked = actual Media3 track.
+                            // 3582: a text track Media3 flags supported=false
+                            // still renders on a manual pick (the VM door and
+                            // SubtitleTrackPolicy both allow text), so the
+                            // sheet must not disable it or label it
+                            // unsupported — that blocked the English default
+                            // exactly when the flag lied. Audio rows keep
+                            // the supported gate above.
                             SheetRow(
-                                label = trackRowLabel(track),
+                                label = AudioTrackMatcher.displayAudioName(track.language, track.label)
+                                    ?: track.label,
                                 selected = track.id == checkedSubtitleId(state),
-                                enabled = track.supported,
+                                enabled = true,
                             ) {
                                 vm.selectSubtitleTrack(track, announce = true); vm.hideSubtitleSheet()
                             }
