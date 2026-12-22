@@ -73,7 +73,6 @@ import com.raddstream.app.ui.theme.brandSp
 internal fun GiveUpCard(
     message: String,
     why: HandoffWhy,
-    hostName: String? = null,
     onRetry: () -> Unit,
     onExternal: () -> Unit,
     onDismiss: () -> Unit,

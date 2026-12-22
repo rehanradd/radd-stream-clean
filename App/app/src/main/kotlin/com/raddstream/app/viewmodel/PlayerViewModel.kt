@@ -100,7 +100,6 @@ import com.raddstream.app.player.recipe.RecipeRunner
 import com.raddstream.app.player.recipe.shouldRaceRecipePlan
 import com.raddstream.app.player.PrintInfo
 import com.raddstream.app.player.SessionInfo
-import com.raddstream.app.player.ShareMoment
 import com.raddstream.app.player.PlayerUiState
 import com.raddstream.app.player.QualityLadder
 import com.raddstream.app.player.ResumeGuard
@@ -3525,21 +3524,6 @@ class PlayerViewModel @Inject constructor(
 
     fun hideQueueSheet() {
         _ui.update { it.copy(queueSheetVisible = false) }
-    }
-
-    /**
-     * SC.24: share a moment — the title, the timestamp, and the app's own deep link,
-     * handed to the share sheet by the screen. A local file has no stream handle to
-     * link to, so there is nothing to share: the row is hidden for local bundles and
-     * this guard is the second door.
-     */
-    fun shareMoment() {
-        val streamId = _ui.value.activeRendition?.playback?.streamId?.trim()?.takeIf { it.isNotBlank() }
-            ?: return
-        if (streamId == "local") return
-        val title = _ui.value.pendingTitle ?: _ui.value.activeRendition?.displayLabel() ?: Brand.name
-        val text = ShareMoment.shareText(title, _ui.value.positionMs, DeepLinks.shareStreamUri(streamId, title))
-        viewModelScope.launch { _events.emit(PlayerEvent.ShareMoment(text)) }
     }
 
     private fun beginBundle(
@@ -7615,13 +7599,11 @@ sealed class PlayerEvent {
     data class MessageWithUndo(val text: String) : PlayerEvent()
     data class PlayNextEpisode(val workKey: String?, val postId: Int?, val season: Int, val episode: Int) : PlayerEvent()
     data class OpenExternalPlayer(val url: String) : PlayerEvent()
-    /** SC.24: share-a-moment text for the system share sheet. */
     /**
      * REA #1: a post-play preview tile was tapped — open that title's
      * Detail. The screen owns the navigation; the VM only names the post.
      */
     data class OpenPost(val postId: Int) : PlayerEvent()
-    data class ShareMoment(val text: String) : PlayerEvent()
     /**
      * MX #7 — Kids Lock: the unlock FAB was tapped while kids mode is on.
      * The screen raises the PIN pad on this; the PIN's success unlocks

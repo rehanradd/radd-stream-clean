@@ -124,7 +124,6 @@
     <string name="player_giveup_rate_limited">The server asked us to slow down</string>
     <string name="player_giveup_stalled">Playback paused.</string>
     <string name="player_up_next">Up next</string>
-    <string name="player_share_moment">Share a moment</string>
     <string name="player_data_saver">Data Saver</string>
     <string name="player_data_saver_on">On · starts at 480p</string>
     <string name="player_playing_band">Playing %1$dp</string>

@@ -30,7 +30,7 @@ import com.raddstream.app.ui.screens.NextEpisodePill
 import com.raddstream.app.ui.screens.SkipSegmentButton
 import com.raddstream.app.ui.screens.SwitchSourceRow
 import com.raddstream.app.ui.screens.TopBar
-import com.raddstream.app.ui.screens.canShareMoment
+import com.raddstream.app.ui.screens.canOpenExternalPlayer
 import com.raddstream.app.ui.theme.RaddStreamTheme
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -239,7 +239,7 @@ class PlayerMockupTest {
         // shows only when the playing rendition carries a stream handle.
         assertTrue(
             "a stream with a handle must be shareable",
-            canShareMoment(
+            canOpenExternalPlayer(
                 vodBase().copy(
                     activeRendition = PlaybackRendition(
                         print = PrintInfo(resolution = "1080p"),
@@ -251,13 +251,13 @@ class PlayerMockupTest {
     }
 
     @Test
-    fun `a local file cannot share a moment`() {
+    fun `a local file cannot open externally`() {
         // The same rule, the other side: a local file has no handle to link
         // to, so the row hides instead of no-op'ing on tap — and a rendition
         // with no handle at all is the same case.
         assertFalse(
-            "a local streamId must not be shareable",
-            canShareMoment(
+            "a local streamId must not open externally",
+            canOpenExternalPlayer(
                 vodBase().copy(
                     activeRendition = PlaybackRendition(
                         print = PrintInfo(resolution = "1080p"),
@@ -267,8 +267,8 @@ class PlayerMockupTest {
             ),
         )
         assertFalse(
-            "a blank streamId must not be shareable",
-            canShareMoment(
+            "a blank streamId must not open externally",
+            canOpenExternalPlayer(
                 vodBase().copy(
                     activeRendition = PlaybackRendition(
                         print = PrintInfo(resolution = "1080p"),
@@ -278,8 +278,8 @@ class PlayerMockupTest {
             ),
         )
         assertFalse(
-            "a rendition with no streamId must not be shareable",
-            canShareMoment(vodBase()),
+            "a rendition with no streamId must not open externally",
+            canOpenExternalPlayer(vodBase()),
         )
     }
 

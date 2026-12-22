@@ -1116,10 +1116,10 @@ internal fun TracksSheet(state: PlayerUiState, vm: PlayerViewModel) {
  * The external-player row is enabled only when the playing rendition
  * carries a stream handle to hand over. A local file has none (streamId is
  * blank or "local"). Pure, so the sheet and the tests read the same rule.
- * (Name kept: existing tests import it. The Share row itself was removed
- * 23 Dec 2026 by owner order — Share does not return.)
+ * Share was removed 23 Dec 2026 by owner order and does not return;
+ * this gate now serves only the external-player row.
  */
-internal fun canShareMoment(state: PlayerUiState): Boolean {
+internal fun canOpenExternalPlayer(state: PlayerUiState): Boolean {
     val streamId = state.activeRendition?.playback?.streamId?.trim()
     return !streamId.isNullOrBlank() && streamId != "local"
 }
@@ -1367,7 +1367,7 @@ internal fun MoreSheet(state: PlayerUiState, vm: PlayerViewModel, onEnterPip: ()
                     vm.retryCurrentCandidates()
                 }
             }
-            SheetRow(label = stringResource(R.string.player_open_external_row), enabled = canShareMoment(state)) {
+            SheetRow(label = stringResource(R.string.player_open_external_row), enabled = canOpenExternalPlayer(state)) {
                 vm.hideMoreSheet()
                 vm.openWithExternalPlayer()
             }
