@@ -5474,6 +5474,7 @@ class PlayerViewModel @Inject constructor(
             positionMs, durationMs, isSeries, nextEpisodeHandle,
             isPlaying = isPlaying, isReady = isReady,
             bufferedAheadMs = bufferedAheadMs,
+            nowMs = SystemClock.elapsedRealtime(),
         )
         if (decision is BingePreloadDecision.PrefetchNextHead) prefetchNextEpisodeHead(decision.handle)
     }
@@ -5515,7 +5516,9 @@ class PlayerViewModel @Inject constructor(
                 bingePlanner.markFailure(handle, _ui.value.positionMs, _ui.value.durationMs)
                 return@launch
             }
-            bingePlanner.markSuccess(handle)
+            // Lane 8: probe success is only a warm link, not a landed
+            // seed. Marking success here made the thin-buffer deferral
+            // below un-retryable and "ready" fired with zero bytes.
             val prepared = preparedNextEpisode
             if (prepared != null && prepared.handle == handle) {
                 preparedNextEpisode = prepared.copy(resolved = true)
@@ -5531,7 +5534,13 @@ class PlayerViewModel @Inject constructor(
             // it just waits on the first bytes again.
             val engine = CacheEngineHolder.engine
             val onWifi = connectivityProbe.current() == NetworkClass.WIFI
-            if (engine != null && !DataSaver.wifiOnlyBlocks(wifiOnlyDownloads, onWifi)) {
+            if (engine == null || DataSaver.wifiOnlyBlocks(wifiOnlyDownloads, onWifi)) {
+                // Bytes must wait (no engine / Wi-Fi-only): defer with
+                // cooldown, claim nothing, claim no "ready".
+                bingePlanner.release(handle, SystemClock.elapsedRealtime())
+                return@launch
+            }
+            run {
                 // Re-check at byte time: the probe may have taken seconds
                 // and the current episode may now be paused/buffering or
                 // thinly buffered. Defer the seed; never steal bandwidth.
@@ -5544,7 +5553,12 @@ class PlayerViewModel @Inject constructor(
                         remainingMs,
                     )
                 ) {
-                    bingePlanner.release(handle)
+                    bingePlanner.release(handle, SystemClock.elapsedRealtime())
+                    return@launch
+                }
+                // Lane 8: service may already be seeding this head.
+                if (!store.claimNextPreload(handle)) {
+                    bingePlanner.markSuccess(handle)
                     return@launch
                 }
                 val url = withVipPass(
@@ -5561,7 +5575,7 @@ class PlayerViewModel @Inject constructor(
                     ?.takeIf { it.handle == handle }
                     ?.let { "Episode ${it.episode}" }
                     ?: "Next episode"
-                runCatching {
+                val seeded = runCatching {
                     engine.seedPreview(
                         PreviewRequest(
                             key = CacheSessionKey(renditionKey = handle, url = url),
@@ -5586,7 +5600,22 @@ class PlayerViewModel @Inject constructor(
                         ),
                     )
                 }
+                if (seeded.exceptionOrNull() is kotlinx.coroutines.CancellationException) {
+                    store.releaseNextPreloadClaim(handle)
+                    bingePlanner.release(handle, SystemClock.elapsedRealtime())
+                    throw seeded.exceptionOrNull() as kotlinx.coroutines.CancellationException
+                }
+                if (seeded.isFailure) {
+                    // Seed failed: release the shared claim and let the
+                    // planner retry (50% -> 85%); never say "ready".
+                    store.releaseNextPreloadClaim(handle)
+                    bingePlanner.markFailure(
+                        handle, _ui.value.positionMs, _ui.value.durationMs,
+                    )
+                    return@launch
+                }
             }
+            bingePlanner.markSuccess(handle)
             _events.emit(
                 PlayerEvent.Message("Next episode ready"),
             )
@@ -5745,7 +5774,14 @@ class PlayerViewModel @Inject constructor(
                 val racePlan = plan!!
                 val runner = recipeRunner()
                 // Per-recipe budget in the runner; no whole-walk timeout.
-                val attempt = runner.mintForPlay(racePlan)
+                // Lane 8 Prev identity: a cached plan knows the exact
+                // recipe that played — that copy gets the head start,
+                // the rest stay silent fallback. Fresh plans race rank.
+                val attempt = if (cachedPlan?.mintedRecipeId.isNullOrBlank()) {
+                    runner.mintForPlay(racePlan)
+                } else {
+                    runner.mintFrom(racePlan, cachedPlan!!.mintedRecipeId)
+                }
                 if (attempt is RecipeRunner.MintAttempt.Minted) {
                     val minted = attempt.minted
                     // Cache the exact winning identity for Prev back.

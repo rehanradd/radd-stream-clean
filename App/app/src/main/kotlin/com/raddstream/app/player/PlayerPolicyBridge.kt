@@ -255,6 +255,9 @@ class BingePrefetchPlanner(
     /** Handles with an attempt in flight (no duplicate concurrent pulls). */
     private val inFlight = LinkedHashSet<String>()
 
+    /** Deferred seeds (thin buffer / Wi-Fi wait): retry time per handle. */
+    private val deferredUntilMs = LinkedHashMap<String, Long>()
+
     /** Handles this planner already completed; exposed for diagnostics only. */
     fun alreadyRequested(): Set<String> = succeeded.toSet()
 
@@ -266,10 +269,16 @@ class BingePrefetchPlanner(
         isPlaying: Boolean = true,
         isReady: Boolean = true,
         bufferedAheadMs: Long = BingePreloader.MIN_BUFFER_AHEAD_MS,
+        nowMs: Long = 0L,
     ): BingePreloadDecision {
         val handle = nextEpisodeHandle?.trim()?.takeIf { it.isNotEmpty() }
         if (handle != null && (handle in succeeded || handle in inFlight)) {
             return BingePreloadDecision.Idle(BingeSkipReason.ALREADY_REQUESTED)
+        }
+        // Lane 8: a deferred seed retries after its cooldown, never on
+        // the next 200 ms progress tick (that re-probed in a loop).
+        if (handle != null && nowMs < (deferredUntilMs[handle] ?: 0L)) {
+            return BingePreloadDecision.Idle(BingeSkipReason.CURRENT_NOT_READY)
         }
         // b3745: first attempt at 50%, failed attempt retries at 85%.
         val threshold = if (handle != null && handle in failedEarly) {
@@ -292,17 +301,29 @@ class BingePrefetchPlanner(
     fun markSuccess(handle: String) {
         inFlight.remove(handle)
         failedEarly.remove(handle)
+        deferredUntilMs.remove(handle)
         succeeded.add(handle)
     }
 
-    /** Seed deferred (current buffer went thin): retry on a later healthy tick. */
-    fun release(handle: String) {
+    /**
+     * Seed deferred (current buffer went thin / bytes must wait):
+     * retry after [cooldownMs]. Lane 8: release also clears any
+     * premature success mark, or the retry could never fire.
+     */
+    fun release(handle: String, nowMs: Long = 0L, cooldownMs: Long = DEFER_COOLDOWN_MS) {
         inFlight.remove(handle)
+        succeeded.remove(handle)
+        if (nowMs > 0L && cooldownMs > 0L) {
+            deferredUntilMs[handle] = nowMs + cooldownMs
+        } else {
+            deferredUntilMs.remove(handle)
+        }
     }
 
     /** Preload failed: an early (50%) failure retries at 85%; a late one is done. */
     fun markFailure(handle: String, positionMs: Long, durationMs: Long) {
         inFlight.remove(handle)
+        deferredUntilMs.remove(handle)
         val late = durationMs > 0 && positionMs * 100L >= durationMs * BingePreloader.THRESHOLD_PERCENT
         if (late) succeeded.add(handle) else failedEarly.add(handle)
     }
@@ -316,10 +337,13 @@ class BingePrefetchPlanner(
         succeeded.clear()
         failedEarly.clear()
         inFlight.clear()
+        deferredUntilMs.clear()
     }
 
     companion object {
         const val EARLY_THRESHOLD_PERCENT = 50
+        /** Deferred-seed retry wait: long enough to stop tick churn. */
+        const val DEFER_COOLDOWN_MS = 10_000L
     }
 }
 

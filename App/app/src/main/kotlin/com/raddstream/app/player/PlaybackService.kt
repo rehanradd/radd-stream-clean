@@ -2086,6 +2086,8 @@ class PlaybackService : MediaSessionService() {
         if (bufferedAheadMs < 15_000L && duration - position > 20_000L) return
         val url = streamUrlForHandle(active.playback.playUrl, handle, replaceQuality = true) ?: return
         val engine = CacheEngineHolder.engine ?: return
+        // Lane 8: VM may already be seeding this head — never twice.
+        if (!store.claimNextPreload(handle)) return
         servicePreloadedHandles.add(handle)
         val startedAtMs = System.currentTimeMillis()
         Log.i(
@@ -2118,7 +2120,9 @@ class PlaybackService : MediaSessionService() {
                     "NextPreload",
                     "failed ms=" + (System.currentTimeMillis() - startedAtMs),
                 )
-                // Retry at 85% if this was the 50% attempt.
+                // Retry at 85% if this was the 50% attempt; the shared
+                // claim is released either way so the VM can retry too.
+                store.releaseNextPreloadClaim(handle)
                 if (threshold == 50L) {
                     servicePreloadedHandles.remove(handle)
                     servicePreloadFailedEarly.add(handle)
