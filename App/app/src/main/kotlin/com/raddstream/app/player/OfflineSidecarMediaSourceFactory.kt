@@ -36,15 +36,20 @@ class OfflineSidecarMediaSourceFactory(
 ) : MediaSourceFactory {
 
     override fun createMediaSource(mediaItem: MediaItem): MediaSource {
-        val uri0 = mediaItem.localConfiguration?.uri?.toString().orEmpty()
-        if (localDelegate != null && isLocalPlaybackUri(uri0)) return localDelegate.createMediaSource(mediaItem)
-        val videoSource = delegate.createMediaSource(mediaItem)
-        val uri = mediaItem.localConfiguration?.uri?.toString() ?: return videoSource
+        val uri = mediaItem.localConfiguration?.uri?.toString()
+        // A downloaded copy is a local URI, so the local factory must
+        // build its source — but it must NOT short-circuit the sidecar
+        // merge below: the separate-audio download's sound lives only
+        // in the sidecar, and returning early played it silent offline.
+        val baseFactory =
+            if (localDelegate != null && isLocalPlaybackUri(uri)) localDelegate else delegate
+        val videoSource = baseFactory.createMediaSource(mediaItem)
+        if (uri == null) return videoSource
         val audioSidecars = sidecarsForUri(uri)
             .filter { it.kind == OfflineSidecarKind.AUDIO }
         if (audioSidecars.isEmpty()) return videoSource
         val audioSources = audioSidecars.map { sidecar ->
-            delegate.createMediaSource(PlaybackMediaItemFactory.sidecarAudioItem(sidecar))
+            baseFactory.createMediaSource(PlaybackMediaItemFactory.sidecarAudioItem(sidecar))
         }
         // adjustPeriodTimeOffsets=true: sidecar and video start at the
         // same timeline origin (same manifest), so no offset shift.
@@ -58,10 +63,14 @@ class OfflineSidecarMediaSourceFactory(
         delegate.supportedTypes + C.CONTENT_TYPE_OTHER
 
     override fun setDrmSessionManagerProvider(provider: DrmSessionManagerProvider): MediaSource.Factory {
-        delegate.setDrmSessionManagerProvider(provider); return this
+        delegate.setDrmSessionManagerProvider(provider)
+        localDelegate?.setDrmSessionManagerProvider(provider)
+        return this
     }
 
     override fun setLoadErrorHandlingPolicy(policy: LoadErrorHandlingPolicy): MediaSource.Factory {
-        delegate.setLoadErrorHandlingPolicy(policy); return this
+        delegate.setLoadErrorHandlingPolicy(policy)
+        localDelegate?.setLoadErrorHandlingPolicy(policy)
+        return this
     }
 }
