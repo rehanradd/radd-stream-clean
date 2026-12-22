@@ -115,7 +115,6 @@ class DetailQualitySelectorTest {
                     onRetryReload = {},
                     isFavorite = false,
                     onToggleFavorite = {},
-                    onShare = {},
                     qualityOptions = qualityOptions,
                     lockedQualityBands = lockedQualityBands,
                     selectedBand = selectedBand,

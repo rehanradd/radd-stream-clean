@@ -95,7 +95,6 @@ class DetailUtilityRowTest {
                         onRetryReload = {},
                         isFavorite = false,
                         onToggleFavorite = {},
-                        onShare = {},
                         onReport = {},
                         contentPadding = PaddingValues(0.dp),
                     )

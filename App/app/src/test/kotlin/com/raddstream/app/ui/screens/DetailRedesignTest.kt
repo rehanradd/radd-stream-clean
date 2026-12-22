@@ -146,7 +146,6 @@ class DetailRedesignTest {
                     onRetryReload = {},
                     isFavorite = false,
                     onToggleFavorite = {},
-                    onShare = {},
                     contentPadding = PaddingValues(0.dp),
                 )
             }
