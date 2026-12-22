@@ -31,26 +31,45 @@ class LanguageDefaultsTest {
     fun desiDefaultsAreHindiAudioEnglishSubtitles() {
         assertEquals("Hindi", LanguageDefaults.effectiveAudioLanguage(null, "desi_dubs"))
         assertEquals("English", LanguageDefaults.effectiveSubtitleLanguage(null, "desi_dubs"))
-        assertEquals("Urdu", LanguageDefaults.effectiveAudioFallback("desi_dubs"))
+        assertEquals("Urdu", LanguageDefaults.effectiveAudioFallback(null, "desi_dubs"))
     }
 
     @Test
     fun internationalDefaultsAreEnglishAudioNoSubtitleStance() {
         assertEquals("English", LanguageDefaults.effectiveAudioLanguage(null, "international"))
         assertEquals("English", LanguageDefaults.effectiveSubtitleLanguage(null, "international"))
-        assertNull(LanguageDefaults.effectiveAudioFallback("international"))
+        assertNull(LanguageDefaults.effectiveAudioFallback(null, "international"))
     }
 
     @Test
     fun eastAsianKeepsOriginalAudioEnglishSubtitles() {
         assertNull(LanguageDefaults.effectiveAudioLanguage(null, "east_asian"))
         assertEquals("English", LanguageDefaults.effectiveSubtitleLanguage(null, "east_asian"))
-        assertNull(LanguageDefaults.effectiveAudioFallback("east_asian"))
+        assertNull(LanguageDefaults.effectiveAudioFallback(null, "east_asian"))
     }
 
     @Test
     fun unknownRegionFallsBackToDesi() {
         assertEquals("Hindi", LanguageDefaults.effectiveAudioLanguage(null, "nowhere"))
         assertEquals("English", LanguageDefaults.effectiveSubtitleLanguage(null, "nowhere"))
+    }
+
+    @Test
+    fun hindiUrduPairFallsBackBothWaysFromTheStoredPick() {
+        // Urdu-first on a Hindi-only file, Hindi-first outside the Desi region:
+        // the remembered pick carries its pair fallback with it.
+        assertEquals("Hindi", LanguageDefaults.effectiveAudioFallback("Urdu", "desi_dubs"))
+        assertEquals("Hindi", LanguageDefaults.effectiveAudioFallback("urd", "international"))
+        assertEquals("Urdu", LanguageDefaults.effectiveAudioFallback("Hindi", "international"))
+        assertEquals("Urdu", LanguageDefaults.effectiveAudioFallback("hi", "east_asian"))
+    }
+
+    @Test
+    fun explicitNonDesiPickGetsNoUrduFallback() {
+        // A stored pick is the whole instruction: no region Urdu may override
+        // an explicit English / Tamil / "Player default" choice.
+        assertNull(LanguageDefaults.effectiveAudioFallback("English", "desi_dubs"))
+        assertNull(LanguageDefaults.effectiveAudioFallback("Tamil", "desi_dubs"))
+        assertNull(LanguageDefaults.effectiveAudioFallback("Player default", "desi_dubs"))
     }
 }

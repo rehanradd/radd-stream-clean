@@ -685,7 +685,7 @@ class PlayerViewModel @Inject constructor(
             ) { region, audio, subtitle ->
                 Triple(
                     LanguageDefaults.effectiveAudioLanguage(audio, region),
-                    LanguageDefaults.effectiveAudioFallback(region),
+                    LanguageDefaults.effectiveAudioFallback(audio, region),
                     LanguageDefaults.effectiveSubtitleLanguage(subtitle, region),
                 )
             }.collect { (audio, fallback, subtitle) ->
