@@ -5216,10 +5216,21 @@ class DetailViewModel @Inject constructor(
             return null
         }
         val attempt = runCatching { holder.deferred.await() }.getOrNull() ?: return null
-        if (attempt is RecipeRunner.MintAttempt.Minted &&
-            !isPrewarmMintFresh(holder.mintedAtMs, System.currentTimeMillis())) return null
-        Log.i("DetailMintRace", "join hit minted=" +
-            (attempt is RecipeRunner.MintAttempt.Minted))
+        // All-failed best+2 / TTL-expired mint: return null so Play
+        // races fresh over the full plan (recipes past best+2 included),
+        // exactly as the start comment promises. Never a dead end that
+        // only exists because Play tapped while the prewarm ran.
+        val minted = (attempt as? RecipeRunner.MintAttempt.Minted)?.minted
+        if (minted == null || !shouldReusePrewarmMint(
+                minted = true,
+                mintedAtMs = minted.mintedAtMs,
+                nowMs = System.currentTimeMillis(),
+                mintTtlSeconds = minted.recipe.mintTtlSeconds,
+            )) {
+            Log.i("DetailMintRace", "join miss allFailedOrExpired freshRace=1")
+            return null
+        }
+        Log.i("DetailMintRace", "join hit minted=true")
         return attempt to holder.runner
     }
 

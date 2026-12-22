@@ -2492,7 +2492,10 @@ private fun rememberSearchGroups(
     } else {
         displayItems
     }
-    return remember(vetted, state.sort, state.filters) {
+    // state.query is a key: groupSearchResults ranks exact matches by
+    // it, so the same rows under a new query must regroup, not reuse
+    // the previous query's exact-first order.
+    return remember(vetted, state.sort, state.filters, state.query) {
         groupSearchResults(filterByYearRange(filterSearchFilters(vetted, state.filters), state.filters), state.sort, state.query)
     }
 }
