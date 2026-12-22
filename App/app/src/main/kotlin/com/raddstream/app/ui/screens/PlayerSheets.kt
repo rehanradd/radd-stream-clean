@@ -1113,10 +1113,11 @@ internal fun TracksSheet(state: PlayerUiState, vm: PlayerViewModel) {
 }
 
 /**
- * MX #6 (chrome diet): a moment is shareable only when the playing rendition
- * carries a stream handle to link to. A local file has none (streamId is
- * blank or "local") — the same guard `PlayerViewModel.shareMoment()` applies
- * before emitting. Pure, so the sheet and the tests read the same rule.
+ * The external-player row is enabled only when the playing rendition
+ * carries a stream handle to hand over. A local file has none (streamId is
+ * blank or "local"). Pure, so the sheet and the tests read the same rule.
+ * (Name kept: existing tests import it. The Share row itself was removed
+ * 23 Dec 2026 by owner order — Share does not return.)
  */
 internal fun canShareMoment(state: PlayerUiState): Boolean {
     val streamId = state.activeRendition?.playback?.streamId?.trim()
@@ -1359,16 +1360,6 @@ internal fun MoreSheet(state: PlayerUiState, vm: PlayerViewModel, onEnterPip: ()
             SheetRow(label = stringResource(R.string.player_prints_title)) {
                 vm.hideMoreSheet()
                 vm.showPrintSheet()
-            }
-            // MX #6 (chrome diet, quick-win F3): the row is hidden for local
-            // bundles — the VM's shareMoment() guard is the second door, and
-            // this is the first door its doc already promised. A row that can
-            // only no-op is chrome that lies.
-            if (canShareMoment(state)) {
-                SheetRow(label = stringResource(R.string.player_share_moment)) {
-                    vm.hideMoreSheet()
-                    vm.shareMoment()
-                }
             }
             if (state.giveUp != null || state.deadlineGiveUp || state.connectionError != null || state.isOffline) {
                 SheetRow(label = stringResource(R.string.player_retry_row)) {

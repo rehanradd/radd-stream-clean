@@ -50,7 +50,6 @@ import com.raddstream.app.player.PlayerGlass
 import com.raddstream.app.player.PostPlayPreview
 import com.raddstream.app.ui.components.CatalogImage
 import com.raddstream.app.ui.layout.CardGeometry
-import com.raddstream.app.ui.theme.RaddCoral400
 import com.raddstream.app.ui.theme.RaddCurrent500
 import com.raddstream.app.ui.theme.RaddPlayerStage
 import com.raddstream.app.ui.theme.PlayerChromeTheme
@@ -239,7 +238,7 @@ internal fun ConnectionErrorCard(message: String, onRetry: () -> Unit, onChangeQ
             Modifier.padding(24.dp).widthIn(max = 420.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Icon(painter = painterResource(R.drawable.ic_action_warning), contentDescription = null, tint = RaddCoral400, modifier = Modifier.size(40.dp))
+            Icon(painter = painterResource(R.drawable.ic_action_warning), contentDescription = null, tint = RaddCurrent500, modifier = Modifier.size(40.dp))
             Spacer(Modifier.height(10.dp))
             // D-47: the two failure states share one language — the give-up
             // card's body is left-aligned, so this message is too. The icon
@@ -302,7 +301,7 @@ internal fun OfflineCard(onRetry: () -> Unit) {
             Modifier.padding(24.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Icon(painter = painterResource(R.drawable.ic_action_wifi_off), contentDescription = null, tint = RaddCoral400, modifier = Modifier.size(40.dp))
+            Icon(painter = painterResource(R.drawable.ic_action_wifi_off), contentDescription = null, tint = RaddCurrent500, modifier = Modifier.size(40.dp))
             Spacer(Modifier.height(10.dp))
             Text(
                 stringResource(R.string.player_offline_title),
