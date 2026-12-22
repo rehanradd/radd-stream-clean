@@ -1121,4 +1121,20 @@ class PreResolveTest {
             preferredPrintOf(null, remembered, premiumAccess = true, freeQualityCap = "720p"),
         )
     }
+
+    @Test
+    fun prewarmMintKeyCapsAtBestPlusTwo() {
+        assertEquals(
+            prewarmMintKey(7, "720P", listOf("a", "b", "c")),
+            prewarmMintKey(7, "720p", listOf("a", "b", "c", "d")),
+        )
+        assertEquals(false, prewarmMintKey(7, "720p", listOf("a")) == prewarmMintKey(7, "480p", listOf("a")))
+    }
+
+    @Test
+    fun prewarmMintFreshnessNinetySeconds() {
+        assertEquals(true, isPrewarmMintFresh(1_000L, 91_000L))
+        assertEquals(false, isPrewarmMintFresh(1_000L, 91_001L))
+        assertEquals(false, isPrewarmMintFresh(null, 1_000L))
+    }
 }
