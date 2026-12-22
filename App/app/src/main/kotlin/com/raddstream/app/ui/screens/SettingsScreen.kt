@@ -702,7 +702,8 @@ internal fun SettingsContent(
         settingsQueryMatches(searchQuery, settingsSearchKidsLockKeywords)
     val showWatchHistory = settingsQueryMatches(searchQuery, settingsSearchWatchHistoryKeywords)
     val showOffline = settingsQueryMatches(searchQuery, settingsSearchOfflineKeywords)
-    val showShare = settingsQueryMatches(searchQuery, settingsSearchShareKeywords)
+    // 23 Dec: Wi-Fi/LAN share does not return — no share card is
+    // rendered, whatever the panel/default sharing flag says.
     val showVip = settingsQueryMatches(searchQuery, settingsSearchVipKeywords)
     val showAccount = settingsQueryMatches(searchQuery, settingsSearchAccountKeywords)
     val showHelp = settingsQueryMatches(searchQuery, settingsSearchHelpKeywords)
@@ -713,7 +714,7 @@ internal fun SettingsContent(
     val showAbout = settingsQueryMatches(searchQuery, settingsSearchAboutKeywords)
     val showAdvancedCard = settingsQueryMatches(searchQuery, settingsSearchAdvancedKeywords)
     val showPlaybackGroup = showContentPreference || showLanguages || showPlaybackDisplay || showAudio || showPlayer || showKidsLock || showWatchHistory
-    val showDownloadsGroup = (showOffline && features.downloads) || (showShare && features.sharing)
+    val showDownloadsGroup = showOffline && features.downloads
     val showAboutGroup = showHelp || showContact || showDisclaimer || showAnalytics || showProbe || showAbout || showAdvancedCard
     val showAccountGroup = (showVip && state.paywallVisible) || showAccount
     val anyCardVisible = showPlaybackGroup || showDownloadsGroup || showAboutGroup || showAccountGroup
@@ -978,10 +979,10 @@ internal fun SettingsContent(
                             }
                         }
 
-                        AccountNavRow(
-                            onOpenDashboard = onOpenDashboard,
-                            onOpenProfile = onOpenProfile,
-                        )
+                        // 23 Dec: no Dashboard/Profile tiles here — the
+                        // Profile hub (where Settings is pushed from)
+                        // already owns both doors; repeating them in
+                        // the Account card was duplicate navigation.
 
                         // ── the free days this install was granted ───────────────────────
                         account.trialSecondsLeft?.let { secondsLeft ->
@@ -1748,31 +1749,6 @@ internal fun SettingsContent(
                         }
                     }
                 }
-                if (showShare) {
-                    // ── Share kept files on the local network ──────────────────
-                    // Gone, not disabled, when the operator switched sharing off: the row would otherwise
-                    // read "on" while LanShareRunner has already closed the socket it promises to open.
-                    if (features.sharing) {
-                        // D10: the card carries its icon at the top-right, like
-                        // every other card — it had none.
-                        SettingsCard(title = "Wi-Fi sharing", iconRes = R.drawable.ic_action_share) {
-                            SwitchRow(
-                                checked = state.lanShareEnabled,
-                                onCheckedChange = actions.onSetLanShareEnabled,
-                                label = "Share downloads on Wi-Fi",
-                                iconRes = R.drawable.ic_action_share,
-                            )
-                            Text(
-                                lanShareStatusLine(state.lanShareStatus),
-                                style = settingsHelperStyle(),
-                            )
-                            Text(
-                                "Wi-Fi devices only.",
-                                style = settingsHelperStyle(),
-                            )
-                        }
-                    }
-                }
             }
 
             SettingsGroup(index = 3, visible = showAboutGroup) {
@@ -1956,11 +1932,44 @@ internal fun SettingsContent(
                                 animationSpec = if (reduceMotion) snap() else motionScheme.defaultSpatialSpec(),
                             ),
                         ) {
-                            Text(
-                                aboutBuildDetailsLine(),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
+                            Column {
+                                Text(
+                                    aboutBuildDetailsLine(),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                // 23 Dec: the debug doors were wired in
+                                // NavGraph and passed here but never
+                                // rendered. They live behind the version
+                                // tap, debug builds only; Diagnostics
+                                // also needs its bus enabled.
+                                if (showDebugHarness(BuildConfig.DEBUG, showBuildDetails)) {
+                                    SettingsNavRow(
+                                        title = "Resolve test",
+                                        subtitle = null,
+                                        iconRes = R.drawable.ic_action_check,
+                                        actionLabel = "Resolve test",
+                                        onClick = onOpenResolveTest,
+                                    )
+                                    SettingsNavRow(
+                                        title = "Press test",
+                                        subtitle = null,
+                                        iconRes = R.drawable.ic_action_sliders,
+                                        actionLabel = "Press test",
+                                        onClick = onOpenPressTest,
+                                    )
+                                    if (showDiagnostics) {
+                                        SettingsNavRow(
+                                            title = "Diagnostics",
+                                            subtitle = null,
+                                            iconRes = R.drawable.ic_action_info,
+                                            actionLabel = "Diagnostics",
+                                            onClick = onOpenDiagnostics,
+                                            divider = false,
+                                        )
+                                    }
+                                }
+                            }
                         }
                     }
                 }
