@@ -990,11 +990,13 @@ class DownloadService : Service() {
             )
             when (outcome) {
                 is HlsFileOutcome.Complete -> {
-                    output?.flush()
+                    // Lane 5: durable before the playable gates and
+                    // the READY stamp judge these bytes.
+                    syncOutput(output)
                     output?.close()
                     output = null
                     sidecarOutputs.forEach {
-                        runCatching { it.stream.flush() }
+                        runCatching { syncOutput(it.stream) }
                         closeQuietly(it.stream)
                     }
                     val proven = provenContainer(readHeadBytes(target.uri))
@@ -1467,7 +1469,9 @@ class DownloadService : Service() {
                         "temp file ended at ${prefix - remaining} of $prefix bytes",
                     )
                 }
-                out.flush()
+                // Lane 5: the prefix is claimed as resume offset
+                // below — it must survive power loss, not just close.
+                syncOutput(out)
             }
             seeded = true
             repo.setOutputUri(id, target.uri.toString())
@@ -1537,7 +1541,7 @@ class DownloadService : Service() {
                 reuse.cacheFile.inputStream().use { input ->
                     copyPrefixBytes(input, out, prefix)
                 }
-                out.flush()
+                syncOutput(out)
             }
             seeded = true
             repo.setOutputUri(id, target.uri.toString())
@@ -1594,6 +1598,8 @@ class DownloadService : Service() {
                     }
                 }
             }
+            // Lane 5: journal claims these ranges done — bytes first.
+            syncFileDurable(tempFile)
             repo.saveSegmentJournal(id, journal)
             repo.markReused(id, journal.bytesDownloaded())
             repo.adoptProvenTotal(id, journal.totalBytes)
@@ -1795,10 +1801,7 @@ class DownloadService : Service() {
                             out.write(buffer, 0, read)
                         }
                     }
-                    out.flush()
-                    // Copy fallback gets the same durable finish;
-                    // MediaStore streams expose no fd to sync.
-                    (out as? FileOutputStream)?.fd?.sync()
+                    syncOutput(out)
                 }
             }
         } catch (cancelled: CancellationException) {
@@ -2075,7 +2078,8 @@ class DownloadService : Service() {
             } finally {
                 trackCall(id, call, false)
             }
-            output?.flush()
+            // Lane 5: durable before the completion gate + READY.
+            syncOutput(output)
             output?.close()
             output = null
             // Audit critical 9: never mark a partial or empty file READY — the post-write gate
@@ -2259,6 +2263,22 @@ class DownloadService : Service() {
                 if (afd.length >= 0) afd.length else -1L
             } ?: -1L
         }.getOrDefault(-1L)
+    }
+
+    /**
+     * Lane 5 fsync/atomic: flush + fd.sync() before any claim that
+     * bytes are saved (READY stamp, seeded prefix, merged file).
+     * Both output kinds are [FileOutputStream]s — the app-private
+     * file directly, MediaStore via ParcelFileDescriptor's
+     * AutoCloseOutputStream — so the fd is always reachable. A sync
+     * failure throws: the caller's gate then keeps the row PARTIAL
+     * with bytes kept instead of stamping READY over cache-only
+     * bytes that power loss would zero.
+     */
+    private fun syncOutput(out: OutputStream?) {
+        out ?: return
+        out.flush()
+        (out as? FileOutputStream)?.fd?.sync()
     }
 
     private fun openOutput(uri: Uri, append: Boolean): OutputStream {

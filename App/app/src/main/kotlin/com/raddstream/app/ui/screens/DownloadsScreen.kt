@@ -370,13 +370,16 @@ fun DownloadsScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.weight(1f),
                         )
-                        if (state.canUndoSweep) {
+                        if (state.canUndoSweep || state.canUndoRemove) {
                             // Spacious pass (7 Dec 2026): Undo stays the
                             // notice's primary action, but as a compact
                             // text button — 48dp target, no extra
                             // horizontal padding.
                             TextButton(
-                                onClick = viewModel::undoSweep,
+                                onClick = {
+                                    if (state.canUndoRemove) viewModel.undoRemove()
+                                    else viewModel.undoSweep()
+                                },
                                 modifier = Modifier
                                     .heightIn(min = 48.dp)
                                     .semantics { contentDescription = "Undo delete" },
@@ -466,7 +469,7 @@ fun DownloadsScreen(
                                         uri, row.download.sidecarLabels, row.download.sidecarUris,
                                     )
                                     onPlayLocal(uri, row.download.title)
-                                }
+                                } ?: viewModel.reportUnplayable()
                             },
                             onPause = { viewModel.pauseDownload(row.download) },
                             onResume = { viewModel.resumeDownload(row.download) },
@@ -557,7 +560,7 @@ fun DownloadsScreen(
                                         uri, row.download.sidecarLabels, row.download.sidecarUris,
                                     )
                                     onPlayLocal(uri, row.download.title)
-                                }
+                                } ?: viewModel.reportUnplayable()
                             },
                             onPause = { viewModel.pauseDownload(row.download) },
                             onResume = { viewModel.resumeDownload(row.download) },

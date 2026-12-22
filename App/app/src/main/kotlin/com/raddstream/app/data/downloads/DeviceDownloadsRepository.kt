@@ -58,6 +58,8 @@ object DeviceDownloadErrorKind {
     const val TRANSFER_FAILED = "transfer_failed"
     const val INCOMPLETE_FILE = "incomplete_file"
     const val SAVE_FAILED = "save_failed"
+    /** Lane 5: READY row whose saved file is gone from the device. */
+    const val FILE_MISSING = "file_missing"
     /**
      * HLS-to-file (9 Dec 2026): the playlist is live, not finished — only a VOD playlist
      * can be saved as a file, so the transfer refuses before any segment moves.
@@ -1557,10 +1559,14 @@ class DeviceDownloadsRepository @Inject constructor(
      * identity the client has (the server serves no hash); same handle +
      * same band + same size is the strongest same-file proof available.
      */
-    private fun isSameFileAsRow(meta: StreamResponse, row: DeviceDownloadEntity): Boolean {
-        val freshSize = meta.fileSizeBytes?.takeIf { it > 0 } ?: return false
-        return row.bytesTotal > 0 && freshSize == row.bytesTotal
-    }
+    private fun isSameFileAsRow(meta: StreamResponse, row: DeviceDownloadEntity): Boolean =
+        resumeKeepsOffsetForResolve(
+            askedHandle = row.handle,
+            resolvedStreamId = meta.resolvedStreamId,
+            failover = meta.failover,
+            freshSizeBytes = meta.fileSizeBytes,
+            rowTotalBytes = row.bytesTotal,
+        )
 
     /**
      * Re-mint the row's own handle in place, for a download whose signed
@@ -1777,6 +1783,9 @@ class DeviceDownloadsRepository @Inject constructor(
     @Synchronized
     fun requestRemove(id: String) {
         val current = load().firstOrNull { it.id == id } ?: return
+        // Lane 5: snapshot before any delete path runs, so Undo can
+        // re-queue this exact copy (see undoRemove).
+        lastRemovedEntity = current
         // PARTIAL is stopped, not writing: delete directly instead of
         // depending on the service starting to cancel a job that is not
         // running (a refused service start left the row undeletable).
@@ -1790,6 +1799,104 @@ class DeviceDownloadsRepository @Inject constructor(
         } else {
             // An active writer must close its stream before the file is deleted.
             DownloadService.cancel(context, id)
+        }
+    }
+
+    /**
+     * Lane 5 delete-undo: the last row [requestRemove] took, kept in
+     * memory so Undo can re-queue the SAME copy (handle + recipe plan
+     * + pinned copyId) under a fresh id. A fresh id can never race
+     * the old row's async service cancel/delete, which owns the old
+     * id's temp file and journal. Bytes are gone — Undo re-downloads,
+     * it never pretends the file survived.
+     */
+    @Volatile
+    private var lastRemovedEntity: DeviceDownloadEntity? = null
+
+    /** Snapshot a row about to be removed, before the row hides. */
+    internal fun snapshotRemoved(id: String) {
+        entity(id)?.let { lastRemovedEntity = it }
+    }
+
+    /** True when [undoRemove] has a removed row to re-queue. */
+    internal fun canUndoRemove(): Boolean =
+        lastRemovedEntity?.let { undoneDownloadEntity(it, "probe", 0L) != null } == true
+
+    /**
+     * Re-queue the last removed download as a fresh QUEUED row for
+     * the same copy and start the service. Returns its title, or
+     * null when there is nothing restorable (no handle and no recipe
+     * plan — re-queueing that would be a dead row).
+     */
+    @Synchronized
+    internal fun undoRemove(): String? {
+        val removed = lastRemovedEntity ?: return null
+        val restored = undoneDownloadEntity(
+            removed,
+            java.util.UUID.randomUUID().toString(),
+            System.currentTimeMillis(),
+        ) ?: return null
+        lastRemovedEntity = null
+        val entries = load() + restored
+        persist(entries, durable = true)
+        emit(entries)
+        runCatching { DownloadService.start(context, restored.id) }
+        return restored.title
+    }
+
+    /**
+     * Lane 5 offline-play truth: a READY row whose file was deleted
+     * outside the app (file manager, storage cleanup) used to keep
+     * painting "Downloaded" with no Play and a dead card tap — and
+     * no Retry, because READY cannot resume. Reconcile proves the
+     * file still opens; a provably missing file becomes FAILED at
+     * zero bytes with attempts reset (not the viewer's fault), so
+     * Retry re-downloads the same copy. An unprovable URI (unknown
+     * scheme, permission refusal) is trusted, never condemned.
+     * Returns how many rows were corrected. Call off the main thread.
+     */
+    internal fun reconcileReadyFiles(): Int {
+        var corrected = 0
+        for (entry in load().filter { it.state == DeviceDownloadState.READY }) {
+            val exists = readyFileExists(entry.localUri)
+            if (!readyFileMissing(entry.state, entry.localUri, exists)) continue
+            clearSegmentJournal(entry.id)
+            clearHlsFileCheckpoint(entry.id)
+            update(entry.id) {
+                if (it.state != DeviceDownloadState.READY) it else it.copy(
+                    state = DeviceDownloadState.FAILED,
+                    bytesDownloaded = 0L,
+                    reusedBytes = 0L,
+                    localUri = null,
+                    sidecarUris = emptyList(),
+                    attempts = 0,
+                    bytesAtLastAttempt = 0L,
+                    error = "The saved file is missing on this device.",
+                    errorKind = DeviceDownloadErrorKind.FILE_MISSING,
+                    pauseKind = null,
+                )
+            }
+            corrected++
+        }
+        return corrected
+    }
+
+    /** True/false when provable, null when the URI cannot be judged. */
+    private fun readyFileExists(localUri: String?): Boolean? {
+        val raw = localUri?.takeIf { it.isNotBlank() } ?: return false
+        val uri = runCatching { android.net.Uri.parse(raw) }.getOrNull() ?: return null
+        return when (uri.scheme?.lowercase()) {
+            "file" -> uri.path?.let { java.io.File(it).exists() }
+            "content" -> try {
+                context.contentResolver.openFileDescriptor(uri, "r")?.use { true } ?: false
+            } catch (_: java.io.FileNotFoundException) {
+                false
+            } catch (_: SecurityException) {
+                null
+            } catch (_: Exception) {
+                null
+            }
+            else -> null
         }
     }
 
@@ -2029,7 +2136,11 @@ class DeviceDownloadsRepository @Inject constructor(
 
     /** Persist a segment journal (R3) — the resume proof for one download id. */
     internal fun saveSegmentJournal(id: String, journal: SegmentJournal) {
-        prefs.edit().putString(KEY_SEGMENTS + id, journal.encode()).apply()
+        // Lane 5 fsync/atomic: the journal is the resume proof — an
+        // apply() lost to power-off while the temp bytes survived (or
+        // the reverse) splices or re-downloads. commit() is throttled
+        // by the caller to the notify interval, never per chunk.
+        prefs.edit().putString(KEY_SEGMENTS + id, journal.encode()).commit()
     }
 
     /** The stored segment journal for one download id, or null when absent or corrupt. */
@@ -2038,7 +2149,7 @@ class DeviceDownloadsRepository @Inject constructor(
 
     /** Drop a segment journal — the download finished, failed hard, or was removed. */
     internal fun clearSegmentJournal(id: String) {
-        prefs.edit().remove(KEY_SEGMENTS + id).apply()
+        prefs.edit().remove(KEY_SEGMENTS + id).commit()
     }
 
     /**
@@ -2048,7 +2159,9 @@ class DeviceDownloadsRepository @Inject constructor(
      * from the next un-fetched segment, never from zero.
      */
     internal fun saveHlsFileCheckpoint(id: String, checkpoint: HlsFileCheckpoint) {
-        prefs.edit().putString(KEY_HLS_FILE + id, checkpoint.encode()).apply()
+        // Lane 5: same durability rule as the segment journal — the
+        // checkpoint claims segments the file must really hold.
+        prefs.edit().putString(KEY_HLS_FILE + id, checkpoint.encode()).commit()
     }
 
     /** The stored HLS-file checkpoint for one download id, or null when absent or corrupt. */
@@ -2057,7 +2170,7 @@ class DeviceDownloadsRepository @Inject constructor(
 
     /** Drop an HLS-file checkpoint — the download finished, failed hard, or was removed. */
     internal fun clearHlsFileCheckpoint(id: String) {
-        prefs.edit().remove(KEY_HLS_FILE + id).apply()
+        prefs.edit().remove(KEY_HLS_FILE + id).commit()
     }
 
     /**
@@ -2235,7 +2348,11 @@ class DeviceDownloadsRepository @Inject constructor(
     @Synchronized
     private fun update(id: String, transform: (DeviceDownloadEntity) -> DeviceDownloadEntity) {
         val updated = load().map { if (it.id == id) transform(it) else it }
-        persist(updated)
+        // Lane 5: a state change (READY/PAUSED/FAILED/remove/queue)
+        // is durable before the UI hears it — apply() could lose a
+        // READY stamp to power-off and resurrect a DOWNLOADING row
+        // over a finished file. Progress ticks keep apply().
+        persist(updated, durable = true)
         emit(updated)
     }
 
@@ -2263,9 +2380,10 @@ class DeviceDownloadsRepository @Inject constructor(
     }
 
     @Synchronized
-    private fun persist(entries: List<DeviceDownloadEntity>) {
+    private fun persist(entries: List<DeviceDownloadEntity>, durable: Boolean = false) {
         memory = entries
-        prefs.edit().putString(KEY_ENTRIES, gson.toJson(entries)).apply()
+        val editor = prefs.edit().putString(KEY_ENTRIES, gson.toJson(entries))
+        if (durable) editor.commit() else editor.apply()
     }
 
     @Synchronized
@@ -2326,8 +2444,17 @@ class DeviceDownloadsRepository @Inject constructor(
         handle = handle,
         mimeType = mimeType,
         fileName = fileName,
-        bytesPerSec = liveRates[id]?.first ?: 0L,
-        etaSeconds = liveRates[id]?.second,
+        // Lane 5 size/ETA honesty: a stalled row kept painting its
+        // last speed + ETA forever (no tick arrives to clear them).
+        // Stalled means speed 0 and no ETA, like calculating.
+        bytesPerSec = honestLiveRate(
+            isStalledDownload(state, bytesDownloaded, lastBytesChange[id], System.currentTimeMillis()),
+            liveRates[id],
+        ).first,
+        etaSeconds = honestLiveRate(
+            isStalledDownload(state, bytesDownloaded, lastBytesChange[id], System.currentTimeMillis()),
+            liveRates[id],
+        ).second,
         // Phase 4 (Downloads #5): the failure reason is mapped from the
         // stable kind, never the stored string — the stored string can hold
         // raw backend words ("HTTP 404", byte counts, content types) and
@@ -2345,11 +2472,9 @@ class DeviceDownloadsRepository @Inject constructor(
         // D11: stalled only while actually downloading — a paused row keeps
         // its last mark out of the picture (dropLiveRate cleared it), and a
         // row that never moved reads as starting, not stalled.
-        stalled = state == DeviceDownloadState.DOWNLOADING &&
-            lastBytesChange[id]?.let { (movedBytes, movedAt) ->
-                movedBytes == bytesDownloaded &&
-                    System.currentTimeMillis() - movedAt > DOWNLOAD_STALL_AFTER_MS
-            } ?: false,
+        stalled = isStalledDownload(
+            state, bytesDownloaded, lastBytesChange[id], System.currentTimeMillis(),
+        ),
         // D10: the poster the enqueue site knew — null for old rows and
         // poster-less enqueues, which keep the initials tile.
         posterUrl = posterUrl,
@@ -2373,7 +2498,14 @@ class DeviceDownloadsRepository @Inject constructor(
     )
 
     /** Live (speed, ETA) per download, for the foreground notification. */
-    internal fun liveRate(id: String): Pair<Long, Long?>? = liveRates[id]
+    internal fun liveRate(id: String): Pair<Long, Long?>? {
+        val entry = entity(id) ?: return liveRates[id]
+        val stalled = isStalledDownload(
+            entry.state, entry.bytesDownloaded, lastBytesChange[id],
+            System.currentTimeMillis(),
+        )
+        return if (stalled) 0L to null else liveRates[id]
+    }
 
     private fun videoMime(declared: String?, kind: String?): String? {
         val mime = declared?.trim()?.lowercase(Locale.ROOT).orEmpty()
@@ -2596,6 +2728,94 @@ internal fun shouldTransferFallback(
     bytesDownloaded in 0..TRANSFER_FALLBACK_MAX_BYTES &&
     (errorKind == DeviceDownloadErrorKind.HOST_REFUSED ||
         errorKind == DeviceDownloadErrorKind.TRANSFER_FAILED)
+
+/**
+ * Lane 5 resume copy-lock: may a fresh resolve keep the stored byte
+ * offset? Only when it names the SAME file the bytes came from. A
+ * failover substitution is a different file even at the same band
+ * and the same byte count — appending its tail to the old copy's
+ * head splices two files, and the length/head gates can still pass
+ * the splice as READY. Size equality alone was the old proof; the
+ * substitution identity now vetoes it. Pure.
+ */
+internal fun resumeKeepsOffsetForResolve(
+    askedHandle: String,
+    resolvedStreamId: String?,
+    failover: Boolean?,
+    freshSizeBytes: Long?,
+    rowTotalBytes: Long,
+): Boolean {
+    if (failover == true) return false
+    val resolved = resolvedStreamId?.takeIf { it.isNotBlank() }
+    if (resolved != null && resolved != askedHandle) return false
+    val fresh = freshSizeBytes?.takeIf { it > 0L } ?: return false
+    return rowTotalBytes > 0L && fresh == rowTotalBytes
+}
+
+/**
+ * Lane 5: is this READY row's file provably gone? A blank URI is
+ * gone (nothing to play); [exists] null means unprovable and is
+ * trusted. Non-READY rows are never judged here. Pure.
+ */
+internal fun readyFileMissing(
+    state: DeviceDownloadState,
+    localUri: String?,
+    exists: Boolean?,
+): Boolean {
+    if (state != DeviceDownloadState.READY) return false
+    if (localUri.isNullOrBlank()) return true
+    return exists == false
+}
+
+/** Lane 5: the stall verdict, one definition for row + notification. Pure. */
+internal fun isStalledDownload(
+    state: DeviceDownloadState,
+    bytesDownloaded: Long,
+    lastMovement: Pair<Long, Long>?,
+    nowMs: Long,
+): Boolean = state == DeviceDownloadState.DOWNLOADING &&
+    lastMovement?.let { (movedBytes, movedAt) ->
+        movedBytes == bytesDownloaded && nowMs - movedAt > DOWNLOAD_STALL_AFTER_MS
+    } ?: false
+
+/** Lane 5: a stalled download has no honest speed or ETA. Pure. */
+internal fun honestLiveRate(
+    stalled: Boolean,
+    rate: Pair<Long, Long?>?,
+): Pair<Long, Long?> = if (stalled) 0L to null else (rate ?: (0L to null))
+
+/**
+ * Lane 5 delete-undo: the fresh QUEUED row Undo re-queues for a
+ * removed download — same copy identity (handle, recipe plan,
+ * pinned copyId/recipeId, band, scope, exact total), zero bytes,
+ * no file, attempts reset. Null when nothing can re-fetch it (no
+ * handle and no recipe plan): a dead row is worse than no Undo.
+ * Pure.
+ */
+internal fun undoneDownloadEntity(
+    removed: DeviceDownloadEntity,
+    newId: String,
+    nowMs: Long,
+): DeviceDownloadEntity? {
+    if (removed.handle.isBlank() && removed.recipePlanJson.isNullOrBlank()) return null
+    return removed.copy(
+        id = newId,
+        url = if (removed.recipePlanJson.isNullOrBlank()) removed.url
+            else "recipe://" + removed.handle,
+        bytesDownloaded = 0L,
+        state = DeviceDownloadState.QUEUED,
+        localUri = null,
+        enqueuedAt = nowMs,
+        error = null,
+        errorKind = null,
+        attempts = 0,
+        pauseKind = null,
+        reusedBytes = 0L,
+        sidecarUris = emptyList(),
+        bytesAtLastAttempt = 0L,
+        renameWarning = null,
+    )
+}
 
 internal fun convertedDownloadEntity(
     entity: DeviceDownloadEntity,
