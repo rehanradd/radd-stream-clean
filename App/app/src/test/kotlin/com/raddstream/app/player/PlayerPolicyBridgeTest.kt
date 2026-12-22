@@ -88,6 +88,28 @@ class PlayerPolicyBridgeTest {
         assertNull(AudioTrackPolicy.preferredAudioLanguageTag("und"))
     }
 
+    @Test
+    fun `selector list is hindi first urdu second and the reverse`() {
+        // Hindi/Urdu pair reaches Media3 as an ordered list, so an
+        // Urdu-only file starts in Urdu before any tracks report.
+        assertEquals(
+            listOf("hi", "ur"),
+            AudioTrackPolicy.preferredAudioLanguageTags("Hindi", "Urdu"),
+        )
+        assertEquals(
+            listOf("ur", "hi"),
+            AudioTrackPolicy.preferredAudioLanguageTags("Urdu", "Hindi"),
+        )
+        assertEquals(
+            listOf("en"),
+            AudioTrackPolicy.preferredAudioLanguageTags("English", null),
+        )
+        assertEquals(
+            emptyList<String>(),
+            AudioTrackPolicy.preferredAudioLanguageTags("Player default", null),
+        )
+    }
+
     // ── binge: the fire-once set the caller owns ───────────────────────────────
 
     private fun lateSeriesTick(handle: String?) =

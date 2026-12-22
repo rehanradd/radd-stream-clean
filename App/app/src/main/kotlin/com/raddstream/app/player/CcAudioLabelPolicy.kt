@@ -51,9 +51,14 @@ object CcSheetPolicy {
         val middle = when {
             hasTrack -> Row.TRACKS
             // Proven none is known even before Media3 reports.
-            provenNone || tracksKnown -> Row.NO_SUBTITLES
-            // manifest_proven (tracks exist, not yet reported) and
-            // unknown both read Checking — never "none".
+            provenNone -> Row.NO_SUBTITLES
+            // Server proved subtitle tracks exist in this copy: until
+            // one is reported/merged the sheet reads Checking, never
+            // "none" — tracksKnown only proves some group reported
+            // (video/audio), not that the text group has landed.
+            subtitleTruth == "manifest_proven" -> Row.CHECKING
+            tracksKnown -> Row.NO_SUBTITLES
+            // Unknown reads Checking — never "none".
             else -> Row.CHECKING
         }
         return Plan(
@@ -61,7 +66,11 @@ object CcSheetPolicy {
                 Row.OFF, middle, Row.ADD_FROM_DEVICE,
                 Row.SEARCH_ONLINE, Row.SYNC_OFFSET,
             ),
-            offSelected = selectedSubtitleId == null && !customLoaded,
+            // While still checking, Off is not checked either: the
+            // English default may yet land a track, and a checked
+            // Off would claim a choice nobody made.
+            offSelected = selectedSubtitleId == null && !customLoaded &&
+                middle != Row.CHECKING,
             onlineHonestNote = !onlineSearchReady,
             provenNone = provenNone && !hasTrack,
         )

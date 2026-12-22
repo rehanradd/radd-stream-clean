@@ -6301,7 +6301,9 @@ class PlayerViewModel @Inject constructor(
         // region value is written here — and the write runs before the
         // early returns below, so "Player default" (or no preference)
         // clears a stale selector value instead of leaving it set.
-        applyPreferredAudioLanguageToSelector(state.preferredAudioLanguage)
+        applyPreferredAudioLanguageToSelector(
+            state.preferredAudioLanguage, state.preferredAudioFallback,
+        )
         val preferred = (manualAudioLanguage ?: state.preferredAudioLanguage)
             ?.takeIf { it.isNotBlank() } ?: return
         if (controller == null) return
@@ -6339,12 +6341,16 @@ class PlayerViewModel @Inject constructor(
      * is untouched: the builder copies it, and an override outranks a
      * preference on the item it was set for.
      */
-    private fun applyPreferredAudioLanguageToSelector(preference: String?) {
+    private fun applyPreferredAudioLanguageToSelector(preference: String?, fallback: String? = null) {
         val c = controller ?: return
-        val tag = AudioTrackPolicy.preferredAudioLanguageTag(preference)
-        if (c.trackSelectionParameters.preferredAudioLanguages == listOfNotNull(tag)) return
+        // Hindi first, Urdu second (or the reverse): the whole
+        // ordered pair goes to the selector, not only the first
+        // language, so the first selection on a pair-only file is
+        // already the understood language.
+        val tags = AudioTrackPolicy.preferredAudioLanguageTags(preference, fallback)
+        if (c.trackSelectionParameters.preferredAudioLanguages == tags) return
         c.trackSelectionParameters = c.trackSelectionParameters.buildUpon()
-            .setPreferredAudioLanguage(tag)
+            .setPreferredAudioLanguages(tags)
             .build()
     }
 
@@ -6627,7 +6633,15 @@ class PlayerViewModel @Inject constructor(
         } else {
             _ui.value.selectedSubtitleId
         }
-        val sameTrack = option != null && option.selected && option.id == selectedId
+        // A selected text track is not rendering while the text
+        // renderer is disabled (earlier Off / overlay pick): the
+        // English default and a hand-pick of that same row — even
+        // one Media3 flags supported=false — must re-enable it,
+        // not skip the install as "already playing".
+        val textRendererDisabled = trackType == C.TRACK_TYPE_TEXT && option != null &&
+            c.trackSelectionParameters.disabledTrackTypes.contains(C.TRACK_TYPE_TEXT)
+        val sameTrack = option != null && option.selected && option.id == selectedId &&
+            !textRendererDisabled
         // 3856: an override already installed for this exact group/index
         // is not re-installed on every tracks report (no rebuffer loop);
         // a different/absent override is installed even when intent
@@ -6636,7 +6650,7 @@ class PlayerViewModel @Inject constructor(
             c.trackSelectionParameters.overrides.values.any { ov ->
                 ov.mediaTrackGroup == option.group && ov.trackIndices == listOf(option.trackIndex)
             }
-        if (!sameTrack && !overrideAlready) {
+        if (!sameTrack && (!overrideAlready || textRendererDisabled)) {
             var builder = c.trackSelectionParameters.buildUpon()
                 .clearOverridesOfType(trackType)
             if (trackType == C.TRACK_TYPE_TEXT) {

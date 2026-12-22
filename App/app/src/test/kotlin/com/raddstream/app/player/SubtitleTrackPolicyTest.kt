@@ -93,6 +93,24 @@ class SubtitleTrackPolicyTest {
         assertEquals(SubtitleTrackDecision.Select("g0-t1"), SubtitleTrackPolicy.decide(rows, "English"))
     }
 
+    @Test
+    fun `player default leaves the players own subtitle pick alone`() {
+        // Explicit "Player default" is not Off and not a language:
+        // a selected known-language track stays rendering.
+        val selected = listOf(
+            textTrack("g0-t0", language = "en", label = "English", selected = true),
+            textTrack("g0-t1", language = "hin", label = "Hindi"),
+        )
+        assertEquals(
+            SubtitleTrackDecision.LeaveAlone,
+            SubtitleTrackPolicy.decide(selected, "Player default"),
+        )
+        assertEquals(
+            SubtitleTrackDecision.LeaveAlone,
+            SubtitleTrackPolicy.decide(selected, " player default "),
+        )
+    }
+
     // ── off is a wish, not an absence ───────────────────────────────────────────
 
     @Test
