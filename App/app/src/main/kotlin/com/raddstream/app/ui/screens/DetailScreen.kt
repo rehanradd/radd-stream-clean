@@ -460,7 +460,7 @@ fun DetailScreen(
                         // synopsis is gone, and nothing it carried is
                         // lost: Save/Share are here, Report/Similar
                         // stay in the More overflow below. Order:
-                        // Save, Share, Cast (when a receiver exists),
+                        // Save, Follow (series), Share, Dislike,
                         // More — 8dp between circles. Saved is a
                         // filled heart in JADE primary (never the
                         // secondary tint — it reads coral/red);

@@ -1,6 +1,7 @@
 package com.raddstream.app.player
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -17,6 +18,13 @@ class ShareMomentTest {
     fun `a negative position is shared as zero, never a minus time`() {
         val text = ShareMoment.shareText("Nashtar", -500L, "radd://stream/abc/Nashtar")
         assertTrue(text.contains("0:00"))
+    }
+
+    @Test
+    fun `chooser needs a real choice, sole handler copies instead`() {
+        assertFalse(ShareMoment.shouldUseChooser(0))
+        assertFalse(ShareMoment.shouldUseChooser(1))
+        assertTrue(ShareMoment.shouldUseChooser(2))
     }
 
     @Test
