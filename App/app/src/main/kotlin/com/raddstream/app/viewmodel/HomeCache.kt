@@ -20,7 +20,11 @@ import com.raddstream.app.network.models.Post
  * Panel-managed sections are never cached ([cachedSectionsOf] drops them):
  * their rows come with the remote config, and a restored copy would be
  * loaded through the posts route as if it were a built-in rail. The
- * "For you" row is dropped for the same reason: its rows are computed
+ * A restored rail is dropped for the same reason again: its rows
+ * are the previous session's answer, and re-caching them after a
+ * partial refresh would stamp them fresh proven without the server
+ * re-answering that rail. The "For you" row is dropped for the
+ * same reason: its rows are computed
  * from this device's history, and a restored copy would be loaded
  * through the posts route as if it were a built-in rail. A bundled-seed
  * rail is dropped for the same reason again: its rows were authored at
@@ -55,17 +59,18 @@ internal data class CachedHomePayload(
 private val homeCacheGson = Gson()
 
 internal fun cachedSectionsOf(sections: List<HomeSection>): List<CachedHomeSection> =
-    sections.filterNot { it.panelManaged || it.forYou || it.seeded || it.genre != null }.map { section ->
-        CachedHomeSection(
-            key = section.key,
-            title = section.title,
-            type = section.type,
-            sort = section.sort,
-            relatedWorkId = section.relatedWorkId,
-            items = section.items,
-            industry = section.industry,
-        )
-    }
+    sections.filterNot { it.panelManaged || it.forYou || it.seeded || it.restored || it.genre != null }
+        .map { section ->
+            CachedHomeSection(
+                key = section.key,
+                title = section.title,
+                type = section.type,
+                sort = section.sort,
+                relatedWorkId = section.relatedWorkId,
+                items = section.items,
+                industry = section.industry,
+            )
+        }
 
 internal fun encodeHomeCache(sections: List<HomeSection>, updatedAtMs: Long): String =
     homeCacheGson.toJson(CachedHomePayload(updatedAtMs = updatedAtMs, sections = cachedSectionsOf(sections)))
@@ -86,6 +91,10 @@ internal fun restoreHomeSections(payload: CachedHomePayload): List<HomeSection> 
             relatedWorkId = cached.relatedWorkId,
             loading = false,
             industry = cached.industry,
+            // Proven-only Home (23 Dec 2026): restored rows are first
+            // paint only until the server re-answers this rail — the
+            // flag keeps [cachedSectionsOf] from re-stamping them.
+            restored = true,
             // Sweep (7 Dec 2026): a cached "Because you watch" was
             // written before the merge — it restores hidden, like the
             // live one, or it would render as a second personalised

@@ -134,6 +134,39 @@ class HomeCacheTest {
     }
 
     @Test
+    fun `restored sections are marked restored and never re-cached`() {
+        // Proven-only Home (23 Dec 2026): restored rows are first
+        // paint only. If a partial refresh re-cached a rail the
+        // server never re-answered, its stale rows would be stamped
+        // fresh proven forever, even after a title lost proven
+        // status. Mirrors the seeded rule.
+        val restored = restoreHomeSections(
+            decodeHomeCache(encodeHomeCache(sections(), updatedAtMs = 1_000L))!!,
+        )
+
+        assertTrue(restored.all { it.restored })
+        assertNull(decodeHomeCache(encodeHomeCache(restored, updatedAtMs = 2_000L)))
+    }
+
+    @Test
+    fun `a live section next to a restored one caches only the live one`() {
+        // The partial-refresh shape: one rail answered, one kept its
+        // restored rows. Only the answered rail is written back.
+        val restored = restoreHomeSections(
+            decodeHomeCache(encodeHomeCache(sections(), updatedAtMs = 1_000L))!!,
+        )
+        val live = HomeSection(
+            key = "series",
+            title = "Series",
+            type = "series",
+            items = listOf(post(7)),
+        )
+        val decoded = decodeHomeCache(encodeHomeCache(restored + live, updatedAtMs = 2_000L))
+
+        assertEquals(listOf("series"), decoded?.sections?.map { it.key })
+    }
+
+    @Test
     fun `a cached Because you watch restores hidden, never as a rail`() {
         // Sweep (7 Dec 2026): the merge folds "Because you watch" into
         // "For you" — a cache written before the merge must not resurrect

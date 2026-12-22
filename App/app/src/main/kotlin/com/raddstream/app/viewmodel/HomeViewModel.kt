@@ -431,6 +431,21 @@ data class HomeSection(
      * family titles directly and the kids filter still vets each row.
      */
     val genre: String? = null,
+    /**
+     * Proven-only Home (23 Dec 2026): true while this rail's rows came
+     * from the disk cache ([restoreHomeSections]) and the server has
+     * not re-answered this rail in this session. The rail renders for
+     * first paint exactly like a live one, but [cachedSectionsOf]
+     * drops it, so a partial refresh (one rail answers, this one
+     * fails and keeps its restored rows) can never re-stamp stale
+     * rows as fresh proven with a new timestamp — a title that lost
+     * proven status would otherwise persist on Home forever. Only a
+     * successful [HomeViewModel.loadSection] clears it, with the
+     * server's rows; copies that merely filter or re-order rows
+     * (panel merge, kids filter) keep it, because they are not a
+     * server answer for this rail.
+     */
+    val restored: Boolean = false,
 ) {
     val visible: Boolean get() = items.isNotEmpty() && error == null
 
@@ -1884,7 +1899,9 @@ class HomeViewModel @Inject constructor(
             // A live answer replaces the rail whole — including a seeded
             // rail, whose flag clears with its rows: the seed was a
             // first-open bridge, and the server's rows are the fact now.
-            markSection(section.key) { it.copy(items = results, loading = false, error = null, seeded = false) }
+            markSection(section.key) {
+                it.copy(items = results, loading = false, error = null, seeded = false, restored = false)
+            }
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Exception) {
