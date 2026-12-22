@@ -119,8 +119,10 @@ import com.raddstream.app.player.TracksInfo
 import com.raddstream.app.player.ViewMode
 import com.raddstream.app.player.abRepeatWithA
 import com.raddstream.app.player.abRepeatWithB
+import com.raddstream.app.player.categoryCeilingHeightForBand
 import com.raddstream.app.player.clampVideoPan
 import com.raddstream.app.player.isStuckBuffering
+import com.raddstream.app.player.lockedAutoPinBand
 import com.raddstream.app.player.loopTargetMs
 import com.raddstream.app.player.mergePostPlayPreviews
 import com.raddstream.app.player.manualVideoConstraint
@@ -2608,6 +2610,9 @@ class PlayerViewModel @Inject constructor(
         store.autoQuality.configure(plan.rungs, rung.band, auto)
         store.autoQuality.lock()
         store.setAutoBand(if (auto) store.autoQuality.currentBand else null)
+        // Auto-quality-lock: pin now, not only on the next tracks report —
+        // re-selecting Auto on the rung already playing fires no new report.
+        applyManualVideoConstraint()
         val scope = store.peekWorkRef(rung.streamId) ?: store.currentSyncScope()
         PlayerSessionStore.expandedBandsKey(scope?.workRef, scope?.season, scope?.episode)
             ?.let { store.stagePickedBand(it, rung.band, auto) }
@@ -6185,8 +6190,9 @@ class PlayerViewModel @Inject constructor(
     /**
      * A1 (9 Dec 2026): the band the viewer picked by hand — the pin
      * [applyManualVideoConstraint] re-asserts on every tracks report.
-     * Null while Auto owns the choice (or the title has no ladder): no
-     * pin, Media3 adapts freely inside the manifest. Set in
+     * Null while Auto owns the choice: the locked Auto band is then
+     * pinned instead (see [lockedAutoPinBand]) so Media3 ABR cannot
+     * ramp quality up/down inside the manifest mid-video. Set in
      * [selectQualityBand] and [armQualityChoices], cleared on a new bundle
      * and for a local file — a pin from one title never leaks into the next.
      */
@@ -6230,12 +6236,24 @@ class PlayerViewModel @Inject constructor(
         val refused = store.refusedBandFallback.value?.takeIf {
             it.first == _ui.value.activeRendition?.playback?.streamId
         }?.second
-        val band = manualVideoBand ?: refused
+        // Auto-quality-lock: a locked Auto choice pins its band inside
+        // the manifest too — clearing the pin under Auto let Media3 ABR
+        // start low and ramp up/down while the label read one band.
+        val director = store.autoQuality
+        val band = lockedAutoPinBand(
+            manualBand = manualVideoBand,
+            refusedBand = refused,
+            qualityAuto = _ui.value.qualityAuto,
+            directorAuto = director.isAuto(),
+            directorLocked = director.isLocked,
+            directorBand = director.currentBand,
+        )
+        val autoLockedOnly = manualVideoBand == null && refused == null && band != null
         val height = band?.let {
             maxVideoHeightForBand(it)
         }
         val exact = if (band != null && height != null) {
-            lastTracks?.let { InManifestVariant.exactOverrideForHeight(it, height) }
+            lastTracks?.let { InManifestVariant.categoryOverrideForHeight(it, height) }
         } else null
         if (exact != null) {
             // 3831 audit: manual pick pins the exact variant, not a
@@ -6254,7 +6272,7 @@ class PlayerViewModel @Inject constructor(
             return
         }
         if (band == null) {
-            // Auto: clear any exact pin + cap so Media3 adapts freely.
+            // No hand pick and no locked Auto band: clear any stale pin.
             val params = c.trackSelectionParameters
             if (params.overrides.keys.any { it.type == C.TRACK_TYPE_VIDEO }) {
                 c.trackSelectionParameters = params.buildUpon()
@@ -6262,7 +6280,16 @@ class PlayerViewModel @Inject constructor(
                     .build()
             }
         }
-        applyVideoSizeConstraint(maxVideoSizeForBand(band))
+        // No in-category variant to pin: a locked Auto band caps at its
+        // category ceiling (never the exact label height, which would
+        // exclude 540/692 variants); a hand pick keeps its exact cap.
+        applyVideoSizeConstraint(
+            if (autoLockedOnly) {
+                categoryCeilingHeightForBand(band)?.let { Int.MAX_VALUE to it }
+            } else {
+                maxVideoSizeForBand(band)
+            },
+        )
     }
 
     /**

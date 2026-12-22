@@ -5,6 +5,8 @@ import androidx.media3.common.C
 import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.common.Tracks
 import androidx.media3.common.util.UnstableApi
+import com.raddstream.app.data.QualityCategory
+import kotlin.math.abs
 
 /**
  * A2 (9 Dec 2026, player universality): the in-manifest half of an Auto rung move.
@@ -79,6 +81,37 @@ internal object InManifestVariant {
                 val height = listOf(format.width, format.height).filter { it > 0 }.minOrNull() ?: continue
                 if (height != targetHeight) continue
                 if (format.bitrate > bestBitrate) {
+                    bestBitrate = format.bitrate
+                    best = TrackSelectionOverride(group.mediaTrackGroup, listOf(i))
+                }
+            }
+        }
+        return best
+    }
+
+    /**
+     * Auto-quality-lock: pin the variant in the same quality CATEGORY as
+     * [targetHeight] (labels are categories, not exact heights: a 480p
+     * band's manifest variant may be 540, a 720p band's 692). Exact-height
+     * pinning missed those, fell back to a max cap, and Media3 adapted
+     * below the chosen band mid-video. Closest height to the target wins,
+     * ties by highest bitrate; null when no variant sits in the category.
+     */
+    fun categoryOverrideForHeight(tracks: Tracks, targetHeight: Int): TrackSelectionOverride? {
+        val category = QualityCategory.labelForHeight(targetHeight) ?: return null
+        var best: TrackSelectionOverride? = null
+        var bestDistance = Int.MAX_VALUE
+        var bestBitrate = Int.MIN_VALUE
+        for (group in tracks.groups) {
+            if (group.type != C.TRACK_TYPE_VIDEO) continue
+            for (i in 0 until group.length) {
+                if (!group.isTrackSupported(i)) continue
+                val format = group.getTrackFormat(i)
+                val height = listOf(format.width, format.height).filter { it > 0 }.minOrNull() ?: continue
+                if (QualityCategory.labelForHeight(height) != category) continue
+                val distance = abs(height - targetHeight)
+                if (distance < bestDistance || (distance == bestDistance && format.bitrate > bestBitrate)) {
+                    bestDistance = distance
                     bestBitrate = format.bitrate
                     best = TrackSelectionOverride(group.mediaTrackGroup, listOf(i))
                 }

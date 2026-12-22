@@ -288,6 +288,47 @@ fun manualVideoConstraint(auto: Boolean, band: String?): Pair<Int, Int>? =
     if (auto) null else maxVideoSizeForBand(band)
 
 /**
+ * Auto-quality-lock (owner rule): Auto chooses ONCE at start, then the
+ * same quality stays for the whole video — manual change only, no
+ * start-low/ramp-up. The director lock already stops separate-print
+ * switching; this names the band that must ALSO be pinned inside one
+ * HLS manifest, where Media3 ABR otherwise adapts freely under an Auto
+ * label. Precedence: a hand pick, then a refused-band step-down, then
+ * the locked Auto band. An unlocked or non-Auto director pins nothing.
+ */
+fun lockedAutoPinBand(
+    manualBand: String?,
+    refusedBand: String?,
+    qualityAuto: Boolean,
+    directorAuto: Boolean,
+    directorLocked: Boolean,
+    directorBand: String?,
+): String? = manualBand ?: refusedBand
+    ?: directorBand?.takeIf { qualityAuto && directorAuto && directorLocked }
+
+/**
+ * Top height of [band]'s quality category (480p -> 600, 720p -> 900):
+ * the cap for a locked Auto band whose manifest holds no variant in the
+ * category. Capping at the exact label height would exclude the very
+ * 540/692 variants the category exists for; capping at the ceiling
+ * still stops ABR climbing into the next category. Null for the top
+ * category / unknown band: nothing above to climb into, pin nothing.
+ */
+fun categoryCeilingHeightForBand(band: String?): Int? {
+    val height = maxVideoHeightForBand(band) ?: return null
+    return when (com.raddstream.app.data.QualityCategory.labelForHeight(height)) {
+        "144p" -> 180
+        "240p" -> 300
+        "360p" -> 420
+        "480p" -> 600
+        "720p" -> 900
+        "1080p" -> 1260
+        "1440p" -> 1800
+        else -> null
+    }
+}
+
+/**
  * A1: the live-variant label for the Quality sheet — "1080p · 5.8 Mbps",
  * "720p" when the manifest names no bitrate, or null when the player has
  * reported neither height nor bitrate yet. The sheet shows what is
