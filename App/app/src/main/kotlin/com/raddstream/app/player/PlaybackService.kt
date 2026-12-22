@@ -1532,7 +1532,7 @@ class PlaybackService : MediaSessionService() {
                 store.autoQuality.markPlaying(lowerBand)
                 if (store.autoQuality.isAuto()) store.setAutoBand(lowerBand)
                 store.announceRefusedBandFallback(handle, lowerBand)
-                store.announceQualityChange(lowerBand)
+                store.clearSettledBanner() // silent fallback: lower band not proven yet
                 store.appendFailover(listOf(FailoverRecord(
                     active.rank, active.releaseId, active.displayLabel(),
                     rawSummary, "refused $fromBand — trying $lowerBand same copy",
@@ -1705,7 +1705,7 @@ class PlaybackService : MediaSessionService() {
                 pendingResumeMs = preservePositionMs.takeIf { it > 0 }
                 if (preservePositionMs > 0L) resumeGuardMs = preservePositionMs
                 store.setDecoderMode(decision.targetMode)
-                store.announceDecoderFallback(decision.targetMode)
+                store.clearSettledBanner() // silent fallback: no failed/switched banner
             }
 
             is FailoverDecision.AdvanceBackup -> {
@@ -1725,9 +1725,12 @@ class PlaybackService : MediaSessionService() {
             }
 
             is FailoverDecision.Advance -> {
+                // Silent by design, same as AdvanceBackup: no banner, no
+                // host/step text, position preserved. The next copy is
+                // not playing yet, so nothing may claim it is.
                 store.appendFailover(listOf(decision.record))
                 pendingResumeMs = preservePositionMs.takeIf { it > 0 }
-                store.setActiveIndex(decision.index, announceSettled = true)
+                store.setActiveIndex(decision.index)
                 // Same growing wait as a backup hop (inventory 1-5), and the
                 // same disarm: the failed load's timers must not double-fire.
                 disarmStartWatchdog()
@@ -1840,8 +1843,9 @@ class PlaybackService : MediaSessionService() {
         // Owner lock: this start choice is final for the whole video.
         // evaluateAutoQuality/stall step-down/samples all gate on
         // isEnabled(), so nothing auto-switches quality or link on a
-        // network drop. HLS native ABR (same playlist) still adapts
-        // inside Media3; a manual pick re-configures + reloads.
+        // network drop; inside one HLS manifest the locked band is
+        // pinned by PlayerViewModel.applyManualVideoConstraint, so
+        // Media3 ABR cannot ramp either. A manual pick re-configures.
         store.autoQuality.lock()
         // A4: the meter estimate belongs to the title that produced it — a
         // stale number from the previous title must not feed the new

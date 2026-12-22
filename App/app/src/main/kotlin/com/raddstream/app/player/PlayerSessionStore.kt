@@ -224,19 +224,8 @@ class PlayerSessionStore(
         _audioDelayMs.value = delayMs
     }
 
-    /**
-     * MX idea #3: the chosen decoder could not decode this rendition, so
-     * the player fell back to the other mode once. The settled banner is
-     * the screen's own 5s transient — the same one Auto's quality moves
-     * use — and it says what happened in plain words: which decoder
-     * failed, and that playback continues in the other one.
-     */
-    fun announceDecoderFallback(mode: DecoderMode) {
-        _settledBanner.value = when (mode) {
-            DecoderMode.HARDWARE, DecoderMode.HARDWARE_PLUS -> "Software decoding failed — switched to hardware decoding"
-            DecoderMode.SOFTWARE -> "Hardware decoding failed — switched to software decoding"
-        }
-    }
+    // Silent fallback (mockup): a decoder-mode hop announces nothing.
+    // The failover log keeps the record for diagnostics only.
 
     // ── MX #9 (Cast) ─────────────────────────────────────────────────────
 
@@ -270,8 +259,8 @@ class PlayerSessionStore(
     }
 
     /**
-     * MX #9 — the banner that says playback moved to the TV. A raw string,
-     * like [announceDecoderFallback]: the settled banner is the one place
+     * MX #9 — the banner that says playback moved to the TV. A raw string:
+     * the settled banner is the one place
      * that may hold a composed sentence (the copy test ratchets
      * PlayerScreen.kt, not the store).
      */
@@ -474,15 +463,15 @@ class PlayerSessionStore(
         _bundle.value = b.copy(renditions = list.toMutableList().also { it[index] = rendition })
     }
 
-    fun setActiveIndex(index: Int, announceSettled: Boolean = false) {
+    fun setActiveIndex(index: Int) {
         _activeRenditionIndex.value = index
-        if (announceSettled) {
-            val r = activeRendition()
-            // Dev-cleanup (Nov 2026): the banner names what is playing and nothing else —
-            // the failover count is operator history, not viewer copy; it lives in the
-            // failover log only.
-            _settledBanner.value = r?.displayLabel()?.let { label -> "Playing: $label" }
-        }
+        // Silent fallback (mockup): a new candidate is not yet playing,
+        // so never announce it (the old banner said "Playing: <quality
+        // · host>" before the hop even loaded, leaking the host and
+        // lying when that copy then failed). Clear any stale banner;
+        // buffering beside the title is the only wait signal, and the
+        // error card appears only after every copy fails.
+        _settledBanner.value = null
     }
 
     fun appendFailover(records: List<FailoverRecord>) {

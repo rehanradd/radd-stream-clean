@@ -1,13 +1,17 @@
 package com.raddstream.app.player
 
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Test
 
 /**
- * Dev-cleanup (Nov 2026, D12): the settled banner names what is playing and
- * nothing else — the failover count ("after 2 failed candidates") is operator
- * history, not viewer copy, and lives in the failover log only.
+ * Silent fallback (mockup): hopping to the next copy/host, a decoder
+ * mode, or a lower refused band shows no trying/fallback banner and
+ * no host/step text. The old Advance hop announced
+ * "Playing: <quality · host>" before that copy had even loaded —
+ * leaking the host and claiming playback that might then fail.
+ * Buffering beside the title is the only wait signal; the error
+ * card appears only after every copy fails (PlayerScreen gating).
  */
 class PlayerSessionStoreSettledBannerTest {
 
@@ -16,8 +20,16 @@ class PlayerSessionStoreSettledBannerTest {
         store.installBundle(
             PlaybackBundle(
                 renditions = listOf(
-                    PlaybackRendition(rank = 1, print = PrintInfo(resolution = "1080p")),
-                    PlaybackRendition(rank = 2, print = PrintInfo(resolution = "720p")),
+                    PlaybackRendition(
+                        rank = 1,
+                        print = PrintInfo(resolution = "1080p"),
+                        playback = PlaybackInfo(host = "vidout"),
+                    ),
+                    PlaybackRendition(
+                        rank = 2,
+                        print = PrintInfo(resolution = "720p"),
+                        playback = PlaybackInfo(host = "vidrift"),
+                    ),
                 ),
             ),
         )
@@ -25,7 +37,7 @@ class PlayerSessionStoreSettledBannerTest {
     }
 
     @Test
-    fun `settling after a failed candidate names only what is playing`() {
+    fun `fallback hop to next copy is silent and names no host`() {
         val store = twoRungStore()
         store.appendFailover(
             listOf(
@@ -33,52 +45,32 @@ class PlayerSessionStoreSettledBannerTest {
                     rank = 1,
                     releaseId = 1,
                     label = "1080p",
-                    reason = "Decoder failed",
+                    reason = "This is no longer available.",
                     action = "skipped to next rank",
                 ),
             ),
         )
-        store.setActiveIndex(1, announceSettled = true)
+        store.setActiveIndex(1)
 
-        assertEquals("Playing: 720p · Standard bitrate", store.settledBanner.value)
-        assertFalse(store.settledBanner.value.orEmpty().contains("failed"))
+        assertEquals(1, store.activeRenditionIndex.value)
+        assertNull(store.settledBanner.value)
     }
 
     @Test
-    fun `settling with no failures names only what is playing`() {
+    fun `hop clears a stale banner instead of leaving a false playing claim`() {
         val store = twoRungStore()
-        store.setActiveIndex(0, announceSettled = true)
+        store.announceQualityChange("1080p")
+        assertEquals("Quality changed to 1080p", store.settledBanner.value)
 
-        assertEquals("Playing: 1080p · Standard bitrate", store.settledBanner.value)
+        store.setActiveIndex(1)
+
+        assertNull(store.settledBanner.value)
     }
 
     @Test
-    fun `settling on a print with no quality info names standard quality`() {
-        val store = PlayerSessionStore()
-        store.installBundle(
-            PlaybackBundle(
-                renditions = listOf(PlaybackRendition(rank = 1, print = PrintInfo())),
-            ),
-        )
-        store.setActiveIndex(0, announceSettled = true)
-
-        assertEquals("Playing: Standard quality", store.settledBanner.value)
-    }
-
-    @Test
-    fun `a decoder fallback says which decoder failed and that playback continues in the other`() {
-        // MX idea #3: the graceful failure tells the viewer in plain words —
-        // which decoder failed, and that playback continues in the other one.
-        val store = PlayerSessionStore()
-        store.announceDecoderFallback(DecoderMode.SOFTWARE)
-        assertEquals(
-            "Hardware decoding failed — switched to software decoding",
-            store.settledBanner.value,
-        )
-        store.announceDecoderFallback(DecoderMode.HARDWARE)
-        assertEquals(
-            "Software decoding failed — switched to hardware decoding",
-            store.settledBanner.value,
-        )
+    fun `first copy selection is silent too`() {
+        val store = twoRungStore()
+        store.setActiveIndex(0)
+        assertNull(store.settledBanner.value)
     }
 }
