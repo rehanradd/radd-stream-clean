@@ -551,6 +551,7 @@ class DownloadService : Service() {
                     if (resumeMustRestartForCopy(
                             entry.copyId, winner.copyId, entry.bytesDownloaded,
                             entry.exactTotalBytes, winner.sizeBytes,
+                            entry.recipeId, winner.recipeId,
                         )
                     ) {
                         // Different copy + bytes: restart 0, never append.
@@ -836,6 +837,11 @@ class DownloadService : Service() {
             // url is recipe:// placeholder. No server redirector/proxy.
             var playlistUrl = entry.url
             var playlistHeaders = entry.httpHeaders
+            // Lane 6: identity the checkpoint bytes must belong to;
+            // the mint winner replaces the row's name when it lands.
+            var checkpointIdentity = hlsCheckpointIdentity(
+                entry.copyId, entry.recipeId, entry.handle,
+            )
             val recipePlan = RecipePlanCodec.decode(entry.recipePlanJson)
             if (recipePlan != null) {
                 when (val attempt = RecipeRunner().mintForDownload(
@@ -847,6 +853,7 @@ class DownloadService : Service() {
                         if (resumeMustRestartForCopy(
                                 entry.copyId, winner.copyId, written,
                                 entry.exactTotalBytes, winner.sizeBytes,
+                                entry.recipeId, winner.recipeId,
                             )
                         ) {
                             closeQuietly(output); output = null
@@ -862,6 +869,9 @@ class DownloadService : Service() {
                         }
                         playlistUrl = attempt.minted.fileUrl
                         playlistHeaders = attempt.minted.headers
+                        checkpointIdentity = hlsCheckpointIdentity(
+                            winner.copyId, winner.recipeId, entry.handle,
+                        )
                         repo.updateRecipeMint(
                             id, playlistUrl, playlistHeaders, winner.host,
                             copyId = winner.copyId, recipeId = winner.recipeId,
@@ -906,6 +916,25 @@ class DownloadService : Service() {
                 repo.entity(id)?.let { notifyFailed(it, written, 0L) }
                 return@withContext
             }
+            // Lane 6 copy-lock: the structural playlist signature
+            // alone cannot prove checkpoint bytes are this copy's
+            // (same-shape copies share it). A checkpoint stamped
+            // for another identity — or a legacy unstamped one
+            // under a drive now naming a copy/recipe — restarts
+            // from zero once instead of splicing segment tails.
+            val storedCheckpoint = repo.loadHlsFileCheckpoint(id)
+            if (!hlsCheckpointMayResume(storedCheckpoint, checkpointIdentity)) {
+                closeQuietly(output); output = null
+                sidecarOutputs.forEach { closeQuietly(it.stream) }
+                repo.entity(id)?.let { repo.deleteOutput(it) }
+                repo.resetResume(id, clearCopyIdentity = true)
+                val fresh = repo.entity(id) ?: return@withContext
+                downloadHlsFile(
+                    id, fresh, allowRestart = false,
+                    allowCrossProtocol = allowCrossProtocol,
+                )
+                return@withContext
+            }
             val downloader = HlsFileDownloader(
                 OkHttpHlsFileFetcher(id),
                 HlsFileHeadersProvider { playlistHeaders },
@@ -923,7 +952,7 @@ class DownloadService : Service() {
             val outcome = downloader.download(
                 playlistUrl = playlistUrl,
                 sink = sink,
-                resume = repo.loadHlsFileCheckpoint(id),
+                resume = storedCheckpoint,
                 band = entry.band,
                 initialEstimatedTotalBytes = entry.bytesTotal.takeIf { it > written },
                 sidecarStem = entry.fileName.substringBeforeLast('.', entry.fileName),
@@ -967,6 +996,7 @@ class DownloadService : Service() {
                                 progress.signature,
                                 progress.nextSegmentIndex,
                                 progress.videoBytesDownloaded,
+                                checkpointIdentity,
                             ),
                         )
                     }

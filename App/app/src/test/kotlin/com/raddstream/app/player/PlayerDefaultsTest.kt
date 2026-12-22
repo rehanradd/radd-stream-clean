@@ -226,6 +226,25 @@ class PlayerDefaultsTest {
     }
 
     @Test
+    fun `locked Auto re-arm keeps the category cap, never clears it`() {
+        // Quality lock proof: armQualityChoices re-fires on settings /
+        // entitlement collects mid-video. Auto there must keep the
+        // category-ceiling cap — clearing it (the old
+        // manualVideoConstraint(auto=true)=null) freed Media3 ABR
+        // inside the manifest until another tracks report.
+        assertEquals(Int.MAX_VALUE to 600, lockedVideoConstraint(auto = true, band = "480p"))
+        assertEquals(Int.MAX_VALUE to 900, lockedVideoConstraint(auto = true, band = "720p"))
+        assertEquals(Int.MAX_VALUE to 1260, lockedVideoConstraint(auto = true, band = "1080p"))
+        // Top category: no ceiling above it; the exact variant
+        // override pins 2160p when tracks are known.
+        assertEquals(null, lockedVideoConstraint(auto = true, band = "2160p"))
+        assertEquals(null, lockedVideoConstraint(auto = true, band = "unknown"))
+        // A manual band still caps at its exact height.
+        assertEquals(Int.MAX_VALUE to 1080, lockedVideoConstraint(auto = false, band = "1080p"))
+        assertEquals(Int.MAX_VALUE to 480, lockedVideoConstraint(auto = false, band = "480p"))
+    }
+
+    @Test
     fun `locked Auto band pins inside the manifest, unlocked Auto pins nothing`() {
         // Auto chooses once, then locks: the chosen band must pin inside
         // one HLS manifest too, or Media3 ABR ramps under the Auto label.

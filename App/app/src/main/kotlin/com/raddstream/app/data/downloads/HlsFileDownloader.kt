@@ -91,27 +91,86 @@ interface HlsFileSink {
     fun append(bytes: ByteArray)
 }
 
-/** The durable resume proof for one HLS-file download: signature + next segment + bytes. */
+/**
+ * The durable resume proof for one HLS-file download: signature +
+ * next segment + bytes + copy identity. Lane 6: the playlist
+ * signature is structural only (signed segment URLs rotate on
+ * re-mint), so two copies with the same segment shape share it —
+ * the identity hash is what proves the checkpoint's bytes belong
+ * to the copy now resuming. Null identity = a pre-lane-6
+ * checkpoint; it may only resume under the handle lineage that
+ * wrote it (see [hlsCheckpointMayResume]).
+ */
 data class HlsFileCheckpoint(
     val signature: String,
     val nextSegmentIndex: Int,
     val downloadedBytes: Long,
+    val identity: String? = null,
 ) {
-    fun encode(): String = "$signature|$nextSegmentIndex|$downloadedBytes"
+    fun encode(): String =
+        "$signature|$nextSegmentIndex|$downloadedBytes|${identity.orEmpty()}"
 
     companion object {
         fun decode(raw: String?): HlsFileCheckpoint? {
             if (raw.isNullOrBlank()) return null
             return runCatching {
                 val parts = raw.split('|')
-                if (parts.size != 3) return null
+                if (parts.size !in 3..4) return null
                 val signature = parts[0].takeIf { it.isNotBlank() } ?: return null
                 val index = parts[1].toIntOrNull()?.takeIf { it >= 0 } ?: return null
                 val bytes = parts[2].toLongOrNull()?.takeIf { it >= 0 } ?: return null
-                HlsFileCheckpoint(signature, index, bytes)
+                val identity = parts.getOrNull(3)?.takeIf { it.isNotBlank() }
+                HlsFileCheckpoint(signature, index, bytes, identity)
             }.getOrNull()
         }
     }
+}
+
+/**
+ * Lane 6 copy identity for an HLS checkpoint: the strongest name
+ * the drive has — copyId, else recipeId, else the row handle —
+ * hashed so no raw id rides in prefs. The kind prefix is kept:
+ * a checkpoint written under a handle must not silently match a
+ * later drive that suddenly names a copy (that drive cannot prove
+ * the old bytes are that copy's). Null when nothing names it.
+ */
+internal fun hlsCheckpointIdentity(
+    copyId: Long?,
+    recipeId: String?,
+    handle: String?,
+): String? {
+    val named = when {
+        copyId != null && copyId > 0L -> "copy:$copyId"
+        !recipeId.isNullOrBlank() -> "recipe:$recipeId"
+        !handle.isNullOrBlank() -> "handle:$handle"
+        else -> return null
+    }
+    val kind = named.substringBefore(':')
+    val digest = java.security.MessageDigest.getInstance("SHA-256")
+        .digest(named.toByteArray(Charsets.UTF_8))
+    return kind + ":" + digest.joinToString("") { "%02x".format(it) }
+}
+
+/**
+ * Lane 6: may [checkpoint]'s bytes resume under [identity]?
+ * Zero bytes always may (nothing to splice). Stamped identity
+ * must match exactly. A legacy unstamped checkpoint may resume
+ * only under handle lineage — every copy/recipe switch clears
+ * the checkpoint, so unstamped bytes still on this row came from
+ * this handle; a drive now naming a copy/recipe cannot prove
+ * them and restarts once, stamping the new checkpoint.
+ */
+internal fun hlsCheckpointMayResume(
+    checkpoint: HlsFileCheckpoint?,
+    identity: String?,
+): Boolean {
+    if (checkpoint == null || checkpoint.downloadedBytes <= 0L) return true
+    // No name at all on this drive: nothing to prove against, and
+    // restarting would loop (the fresh checkpoint stamps the same
+    // nothing). Signature + exact length remain the gate.
+    if (identity == null) return true
+    val stamped = checkpoint.identity ?: return identity.startsWith("handle:")
+    return stamped == identity
 }
 
 /** One progress tick: segments done, bytes on disk, and the frozen total. */

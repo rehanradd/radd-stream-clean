@@ -1664,7 +1664,13 @@ class DeviceDownloadsRepository @Inject constructor(
         val keepOffset = keepOffsetWhenSameFile && current != null &&
             handle == current.handle && isSameFileAsRow(meta, current)
         if (!keepOffset) {
-            resetResume(id)
+            // Lane 6 copy-lock: a restart on a (possibly) different
+            // copy must not inherit the old copy's identity, headers,
+            // host label, output file or sidecars. The old partial
+            // is deleted, not left for the new drive to append to
+            // or paint as its own; identity clears with the bytes.
+            current?.let { deleteOutput(it) }
+            resetResume(id, clearCopyIdentity = true)
         }
         update(id) {
             it.copy(
@@ -1675,20 +1681,43 @@ class DeviceDownloadsRepository @Inject constructor(
                 // HLS-to-file (9 Dec 2026): the resolve's file_size_bytes is the PLAYLIST's
                 // size (~1 KB), not the title's — applying it here would paint "1 KB" on
                 // a gigabyte download and clamp progress to 100%. An HLS-file row keeps
-                // an unknown total until the service re-parses the playlist.
+                // an unknown total until the service re-parses the playlist. Lane 6:
+                // only a kept-offset same file keeps its old total; a restart's
+                // total is the new copy's, or unknown — never the old copy's.
                 bytesTotal = if (it.hlsFile) {
-                    it.bytesTotal.takeIf { total -> total > 0L } ?: 0L
-                } else {
+                    if (keepOffset) it.bytesTotal.takeIf { total -> total > 0L } ?: 0L else 0L
+                } else if (keepOffset) {
                     meta.fileSizeBytes?.takeIf { size -> size > 0 } ?: it.bytesTotal
+                } else {
+                    meta.fileSizeBytes?.takeIf { size -> size > 0 } ?: 0L
                 },
                 totalFrozen = !it.hlsFile && (meta.fileSizeBytes ?: 0L) > 0L,
-                totalApprox = it.hlsFile && it.bytesTotal > 0L,
+                totalApprox = keepOffset && it.hlsFile && it.bytesTotal > 0L,
+                copyId = if (keepOffset) it.copyId else null,
+                recipeId = if (keepOffset) it.recipeId else null,
+                exactTotalBytes = if (keepOffset) {
+                    it.exactTotalBytes
+                } else if (!it.hlsFile) {
+                    meta.fileSizeBytes?.takeIf { size -> size > 0 }
+                } else {
+                    null
+                },
+                httpHeaders = if (keepOffset) it.httpHeaders else emptyMap(),
+                hostName = if (keepOffset) it.hostName else null,
+                localUri = if (keepOffset) it.localUri else null,
+                sidecarFileNames = if (keepOffset) it.sidecarFileNames else emptyList(),
+                sidecarUris = if (keepOffset) it.sidecarUris else emptyList(),
+                renameWarning = if (keepOffset) it.renameWarning else null,
                 error = null,
                 errorKind = null,
                 pauseKind = null,
                 // D12: a re-resolved retry is a fresh start — and a counted one.
                 attempts = RetryPolicy.nextAttempt(it.attempts),
-                bytesAtLastAttempt = maxOf(it.bytesAtLastAttempt, it.bytesDownloaded),
+                bytesAtLastAttempt = maxOf(
+                    it.bytesAtLastAttempt,
+                    current?.bytesDownloaded ?: 0L,
+                    it.bytesDownloaded,
+                ),
             )
         }
         runCatching { DownloadService.start(context, id) }
@@ -1731,6 +1760,12 @@ class DeviceDownloadsRepository @Inject constructor(
      */
     internal suspend fun switchToResumableBackup(id: String): Boolean = withContext(Dispatchers.IO) {
         val entry = load().firstOrNull { it.id == id } ?: return@withContext false
+        // Lane 6: a recipe row re-mints from its plan under the
+        // pinned copy — switching its handle here would leave the
+        // plan naming the old copy under the new handle. The
+        // resume trigger already refuses recipe rows; the direct
+        // fallback call must too.
+        if (!entry.recipePlanJson.isNullOrBlank()) return@withContext false
         if (entry.backupHandles.isEmpty()) return@withContext false
         val baseUrl = runCatching { apiProvider.currentBaseUrl() }.getOrNull() ?: return@withContext false
         for ((index, backup) in entry.backupHandles.take(MAX_SWITCH_BACKUP_TRIES).withIndex()) {
@@ -1756,7 +1791,11 @@ class DeviceDownloadsRepository @Inject constructor(
             // a different file, and resetResume clears the segment journal,
             // whose ranges describe bytes of a download that no longer exists.
             // The old copy rides along last — a download that completes beats none.
-            resetResume(id)
+            // Lane 6 copy-lock: the old partial, identity, headers, host
+            // label and sidecars die with the old copy — the new copy's
+            // bytes must never be journaled/painted as the old copy's.
+            deleteOutput(entry)
+            resetResume(id, clearCopyIdentity = true)
             update(id) {
                 it.copy(
                     url = downloadUrl,
@@ -1769,10 +1808,21 @@ class DeviceDownloadsRepository @Inject constructor(
                     bytesTotal = meta.fileSizeBytes?.takeIf { size -> size > 0 } ?: 0L,
                     totalFrozen = (meta.fileSizeBytes ?: 0L) > 0L,
                     totalApprox = false,
+                    copyId = null,
+                    recipeId = null,
+                    exactTotalBytes = meta.fileSizeBytes?.takeIf { size -> size > 0 },
+                    httpHeaders = emptyMap(),
+                    hostName = null,
+                    localUri = null,
+                    sidecarFileNames = emptyList(),
+                    sidecarUris = emptyList(),
+                    renameWarning = null,
                     error = null,
                     errorKind = null,
                     attempts = RetryPolicy.nextAttempt(it.attempts),
-                bytesAtLastAttempt = maxOf(it.bytesAtLastAttempt, it.bytesDownloaded),
+                    bytesAtLastAttempt = maxOf(
+                        it.bytesAtLastAttempt, entry.bytesDownloaded, it.bytesDownloaded,
+                    ),
                 )
             }
             return@withContext true

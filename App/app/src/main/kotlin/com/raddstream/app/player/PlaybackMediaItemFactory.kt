@@ -25,6 +25,9 @@ data class ExternalSubtitle(
      * match it. A SAF-picked file has no declared language, so it stays null.
      */
     val language: String? = null,
+    /** Server-proved default/forced flags, carried to Media3 selection flags. */
+    val isDefault: Boolean = false,
+    val forced: Boolean = false,
 )
 
 /**
@@ -195,29 +198,62 @@ object PlaybackMediaItemFactory {
         MediaItem.SubtitleConfiguration.Builder(Uri.parse(url))
             // Batch8 research: stable id so track identity survives
             // re-reports/reloads (unflagged embedded/external tracks
-            // are not auto-picked; policy forces the override).
-            .setId("ext-sub-${language ?: "und"}-$label")
+            // are not auto-picked; policy forces the override). The
+            // URL hash keeps two same-language externals (full +
+            // forced, SDH + plain) from sharing one identity.
+            .setId("ext-sub-${language ?: "und"}-$label-${url.hashCode().toString(16)}")
             .setMimeType(mimeForFormat(formatHint))
             .setLabel(label)
             // G7: the language tag — without it Media3 reports the track
             // language-less and the sheet/policy cannot name or match it.
             .apply { language?.let { setLanguage(it) } }
+            // Server-proved default/forced reach Media3: a forced
+            // track is foreign-dialogue only and must never read as
+            // the plain default subtitle.
+            .setSelectionFlags(
+                (if (isDefault) C.SELECTION_FLAG_DEFAULT else 0) or
+                    (if (forced) C.SELECTION_FLAG_FORCED else 0),
+            )
+            .setRoleFlags(C.ROLE_FLAG_SUBTITLE)
             .build()
 
-    fun mimeForFormat(format: String?): String = when (format?.lowercase()) {
-        "srt", "subrip" -> MimeTypes.APPLICATION_SUBRIP
-        "vtt", "webvtt" -> MimeTypes.TEXT_VTT
-        "ass", "ssa", "substation" -> MimeTypes.TEXT_SSA
-        "ttml", "dfxp", "stpp" -> MimeTypes.APPLICATION_TTML
+    /**
+     * One spelling for a subtitle format, whatever the server sent:
+     * bare extension ("srt", ".ass"), codec name ("subrip", "webvtt",
+     * "substation"), MIME ("text/vtt", "application/ttml+xml"), or
+     * any of those with parameters ("text/vtt; charset=utf-8").
+     * Exact-match routing sent every non-bare spelling to the wrong
+     * renderer with a SubRip mime — a VTT declared as a MIME type
+     * failed to parse natively instead of rendering in the overlay.
+     * Returns the canonical short name, or null when unrecognised.
+     */
+    fun normalizedSubtitleFormat(format: String?): String? {
+        val raw = format?.trim()?.lowercase()
+            ?.substringBefore(';')?.trim()
+            ?.removePrefix(".")
+            ?.takeIf { it.isNotEmpty() } ?: return null
+        return when (raw) {
+            "srt", "subrip", "application/subrip", "application/x-subrip",
+            "text/subrip", "text/x-subrip" -> "srt"
+            "vtt", "webvtt", "text/vtt", "text/webvtt" -> "vtt"
+            "ass", "ssa", "substation", "text/x-ssa", "text/x-ass",
+            "application/x-ssa", "application/x-ass" -> "ass"
+            "ttml", "dfxp", "stpp", "application/ttml+xml",
+            "text/ttml", "application/ttml" -> "ttml"
+            else -> null
+        }
+    }
+
+    fun mimeForFormat(format: String?): String = when (normalizedSubtitleFormat(format)) {
+        "vtt" -> MimeTypes.TEXT_VTT
+        "ass" -> MimeTypes.TEXT_SSA
+        "ttml" -> MimeTypes.APPLICATION_TTML
         else -> MimeTypes.APPLICATION_SUBRIP // sniffed at parse time; SubRip is the safest default
     }
 
     /** Formats our custom overlay renderer supports (delay/offset/styling path). */
     fun isCustomRenderable(format: String?): Boolean =
-        format?.lowercase() in setOf(
-            "srt", "subrip", "vtt", "webvtt", "srt; charset=utf-8",
-            "ass", "ssa", "substation",
-        )
+        normalizedSubtitleFormat(format) in setOf("srt", "vtt", "ass")
 
     /**
      * Bundle subtitle tracks (Gap A3) as the externals [build] takes: the
@@ -253,6 +289,8 @@ object PlaybackMediaItemFactory {
                 // G7: the declared language, canonicalised so "hi", "hin"
                 // and "Hindi" all arrive at Media3 as the same tag.
                 language = AudioTrackMatcher.canonicalLanguageCode(track.language),
+                isDefault = track.isDefault,
+                forced = track.forced,
             )
         }
 }

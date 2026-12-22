@@ -71,6 +71,7 @@ import com.raddstream.app.player.PreviewRequest
 import com.raddstream.app.player.QualityLadder
 import com.raddstream.app.player.QualityOption
 import com.raddstream.app.player.SubtitleTrackInfo
+import com.raddstream.app.player.recipeSubtitleTracks
 import com.raddstream.app.player.recipe.MintedRecipe
 import com.raddstream.app.player.recipe.RecipePlan
 import com.raddstream.app.player.recipe.RecipeReporter
@@ -6457,6 +6458,11 @@ class DetailViewModel @Inject constructor(
         val title = _uiState.value.post?.let { it.cleanTitle ?: it.title } ?: "Stream"
         val key = PlayerSessionStore.Instance.stageDirectUrl(minted.fileUrl)
         PlayerSessionStore.Instance.stageHeaders(key, minted.headers)
+        // Lane3: this copy's proven external subtitles ride the key
+        // exactly like the candidate path's winner tracks — without
+        // this the recipe path (the proven-copy path) opened with no
+        // external subtitle rows and no English-default pick.
+        PlayerSessionStore.Instance.stageTracks(key, recipeSubtitleTracks(minted.recipe))
         PlayerSessionStore.Instance.stageCoverage(key, result.coverage)
         PlayerSessionStore.Instance.stageSegments(key, result.segments)
         PlayerSessionStore.Instance.stageRecipePlan(key, plan.copy(mintedRecipeId = minted.recipe.recipeId))

@@ -288,6 +288,23 @@ fun manualVideoConstraint(auto: Boolean, band: String?): Pair<Int, Int>? =
     if (auto) null else maxVideoSizeForBand(band)
 
 /**
+ * Quality-lock constraint for a (re-)arm or a quality pick: a manual
+ * band caps at its exact height; a locked Auto band caps at its
+ * category ceiling. Auto must never clear the cap here — re-arm fires
+ * on settings/entitlement collects mid-video, and clearing let Media3
+ * ABR ramp inside the manifest until (unless) another tracks report
+ * re-pinned it. The exact in-category variant override, when tracks
+ * are known, still replaces this cap in applyManualVideoConstraint.
+ * Top category (2160p) has no ceiling: null, the override pins it.
+ */
+fun lockedVideoConstraint(auto: Boolean, band: String?): Pair<Int, Int>? =
+    if (auto) {
+        categoryCeilingHeightForBand(band)?.let { Int.MAX_VALUE to it }
+    } else {
+        maxVideoSizeForBand(band)
+    }
+
+/**
  * Auto-quality-lock (owner rule): Auto chooses ONCE at start, then the
  * same quality stays for the whole video — manual change only, no
  * start-low/ramp-up. The director lock already stops separate-print
