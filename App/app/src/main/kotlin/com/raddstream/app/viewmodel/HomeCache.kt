@@ -9,8 +9,14 @@ import com.raddstream.app.network.models.Post
  * them instead of opening on skeletons.
  *
  * The payload is the app's own cache file, not a wire format: plain Gson
- * field names, no versioning — a payload that fails to decode is dropped
- * and the network load proceeds, so a corrupt cache can never blank Home.
+ * field names plus one version gate ([HOME_CACHE_VERSION]) — a payload
+ * that fails to decode, or was written before the proven-only Home
+ * (23 Dec 2026: Home shows only proven titles, unproven hidden), is
+ * dropped and the network load proceeds, so a corrupt or pre-proven
+ * cache can never blank Home or resurrect an unproven title. The same
+ * gate covers the bundled seed, which shares this payload shape: the
+ * Nov 2026 seed carries no version, so it stays gated off until it is
+ * regenerated from proven titles and stamped with the current version.
  * Panel-managed sections are never cached ([cachedSectionsOf] drops them):
  * their rows come with the remote config, and a restored copy would be
  * loaded through the posts route as if it were a built-in rail. The
@@ -31,9 +37,19 @@ internal data class CachedHomeSection(
     val industry: String? = null,
 )
 
+/**
+ * 2 = proven-only Home (23 Dec 2026). Payloads with no version (every
+ * cache and the bundled seed written before that order) decode as 0
+ * through Gson and are rejected: their rows were curated before Home
+ * was proven-only, so showing them would put unproven titles back on
+ * Home until the live load replaced them — and forever, offline.
+ */
+internal const val HOME_CACHE_VERSION = 2
+
 internal data class CachedHomePayload(
     val updatedAtMs: Long,
     val sections: List<CachedHomeSection> = emptyList(),
+    val version: Int = HOME_CACHE_VERSION,
 )
 
 private val homeCacheGson = Gson()
@@ -57,7 +73,7 @@ internal fun encodeHomeCache(sections: List<HomeSection>, updatedAtMs: Long): St
 internal fun decodeHomeCache(json: String): CachedHomePayload? =
     runCatching {
         homeCacheGson.fromJson(json, CachedHomePayload::class.java)
-    }.getOrNull()?.takeIf { it.sections.isNotEmpty() }
+    }.getOrNull()?.takeIf { it.version == HOME_CACHE_VERSION && it.sections.isNotEmpty() }
 
 internal fun restoreHomeSections(payload: CachedHomePayload): List<HomeSection> =
     payload.sections.map { cached ->
