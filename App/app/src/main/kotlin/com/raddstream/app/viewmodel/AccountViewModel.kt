@@ -119,6 +119,16 @@ internal fun AccountOverviewUiState.signedOutState(): AccountOverviewUiState = c
     lastSeenAt = null,
 )
 
+/**
+ * Audit (23 Dec 2026): the ViewModel starts LOADING, never as a guest.
+ * The old default state (isLoading=false, signedIn=false) painted the
+ * Guest card for a signed-in viewer until the signed-in flow emitted.
+ * The signed-out collector clears this via [signedOutState]; a signed-in
+ * viewer goes through [AccountViewModel.refresh]. Fake states in tests
+ * keep the plain default, so goldens are unchanged.
+ */
+internal val accountOverviewInitialState = AccountOverviewUiState(isLoading = true)
+
 @HiltViewModel
 class AccountViewModel @Inject constructor(
     private val syncAccountRepository: SyncAccountRepository,
@@ -130,7 +140,7 @@ class AccountViewModel @Inject constructor(
     private val syncedProgressDao: SyncedProgressDao,
 ) : ViewModel() {
 
-    private val _uiState = MutableStateFlow(AccountOverviewUiState())
+    private val _uiState = MutableStateFlow(accountOverviewInitialState)
     val uiState = _uiState.asStateFlow()
 
     init {

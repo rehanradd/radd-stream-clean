@@ -256,6 +256,58 @@ internal fun settingsQueryMatches(query: String, title: String, vararg keywords:
 }
 
 /**
+ * Audit (23 Dec 2026): the search keywords for every card, as data the
+ * tests can read. The first entry is the card title the matcher takes;
+ * the rest are its keywords. Every painted title/label must be findable
+ * by its own words — before this, searching the exact painted words
+ * "Wi-Fi sharing", "Contact us", "Advanced settings", "Privacy",
+ * "Auto PiP" or "Auto-play next episode" returned No results, because
+ * the keyword lists never contained those words.
+ */
+internal val settingsSearchContentPreferenceKeywords = listOf("content preference", "region", "watch", "change")
+internal val settingsSearchLanguagesKeywords = listOf("languages", "audio", "subtitles", "subtitle", "language")
+internal val settingsSearchDisplayKeywords = listOf(
+    "playback display", "display", "image quality", "battery saver", "mobile data",
+    "data saver", "downloads kept", "dynamic colour", "wallpaper", "posters on mobile data",
+    "keep previews for", "data used", "thumbnails",
+)
+internal val settingsSearchAudioKeywords = listOf("audio", "audio level", "volume boost", "boost", "sound", "loud")
+internal val settingsSearchPlayerKeywords = listOf(
+    "player", "autoplay", "auto-play next episode", "auto-play home previews",
+    "picture-in-picture", "pip", "mini player", "default quality", "subtitle size",
+)
+internal val settingsSearchKidsLockKeywords = listOf("kids lock", "family", "pin", "child", "mode")
+internal val settingsSearchWatchHistoryKeywords = listOf("watch history", "watched", "history")
+internal val settingsSearchOfflineKeywords = listOf(
+    "offline", "downloads", "download only on wi-fi", "wifi", "delete watched downloads",
+    "smart downloads", "budget", "open downloads", "storage", "auto-download limit",
+)
+internal val settingsSearchShareKeywords = listOf(
+    "wi-fi sharing", "share downloads on wi-fi", "share", "sharing", "network", "lan", "devices", "wifi",
+)
+internal val settingsSearchVipKeywords = listOf("premium", "vip", "membership", "upgrade", "prices")
+internal val settingsSearchAccountKeywords = listOf(
+    "account", "sign in", "create account", "sign out", "sync", "code", "label",
+    "phone", "pin", "dashboard", "profile", "guest",
+)
+internal val settingsSearchHelpKeywords = listOf("help", "read")
+internal val settingsSearchContactKeywords = listOf(
+    "contact us", "contact", "email", "write", "report", "problem", "payment", "takedown",
+)
+internal val settingsSearchDisclaimerKeywords = listOf("disclaimer", "read", "legal")
+internal val settingsSearchPrivacyKeywords = listOf(
+    "privacy", "anonymous", "usage totals", "analytics", "share anonymous totals", "plays", "crashes",
+)
+internal val settingsSearchProbeKeywords = listOf(
+    "link checks", "links", "working", "broken links", "help keep links working", "probe", "checks",
+)
+internal val settingsSearchAboutKeywords = listOf("about", "version", "build", "made for watching")
+internal val settingsSearchAdvancedKeywords = listOf(
+    "advanced settings", "advanced", "catalog", "server", "address", "connected",
+    "change", "save", "connection",
+)
+
+/**
  * 3902 settings-text truth: a switch subtitle states what the CURRENT
  * toggle position does, never the other position's behaviour. Data
  * Saver caps Auto's start at 480p on mobile data; a manual quality
@@ -632,31 +684,31 @@ internal fun SettingsContent(
     // ST5: which cards the query keeps — one val per card, so the group headers and
     // the cards read the same answer and a group hides when every card in it does.
     // The debug card is DEBUG-only and never filtered.
-    val showContentPreference = settingsQueryMatches(searchQuery, "content preference", "region", "watch", "change")
-    val showLanguages = settingsQueryMatches(searchQuery, "languages", "audio", "subtitles")
-    val showPlaybackDisplay = settingsQueryMatches(searchQuery, "playback display", "image quality", "battery saver", "mobile data", "data saver", "downloads kept", "dynamic colour", "wallpaper")
+    val showContentPreference = settingsQueryMatches(searchQuery, *settingsSearchContentPreferenceKeywords.toTypedArray())
+    val showLanguages = settingsQueryMatches(searchQuery, *settingsSearchLanguagesKeywords.toTypedArray())
+    val showPlaybackDisplay = settingsQueryMatches(searchQuery, *settingsSearchDisplayKeywords.toTypedArray())
     // P1-15 (audit B-18): the 0–200% audio boost lives in its own Audio
     // card now, not inside Playback & display — so it gets its own filter
     // flag, and "audio level" leaves the card above.
-    val showAudio = settingsQueryMatches(searchQuery, "audio", "audio level", "volume boost", "sound", "loud")
-    val showPlayer = settingsQueryMatches(searchQuery, "player", "autoplay", "next episode", "previews", "picture-in-picture", "default quality", "subtitle size")
+    val showAudio = settingsQueryMatches(searchQuery, *settingsSearchAudioKeywords.toTypedArray())
+    val showPlayer = settingsQueryMatches(searchQuery, *settingsSearchPlayerKeywords.toTypedArray())
     // Deep link wins over a leftover search query: searching
     // "about" then tapping Profile Kids Lock hid this card and
     // landed on Account (3647).
     val showKidsLock = scrollToKidsLock ||
-        settingsQueryMatches(searchQuery, "kids lock", "family", "pin", "child", "mode")
-    val showWatchHistory = settingsQueryMatches(searchQuery, "watch history", "watched")
-    val showOffline = settingsQueryMatches(searchQuery, "offline", "downloads", "wi-fi", "wifi", "delete watched", "smart downloads", "budget", "open downloads")
-    val showShare = settingsQueryMatches(searchQuery, "share", "network", "lan", "devices")
-    val showVip = settingsQueryMatches(searchQuery, "premium", "vip", "membership", "upgrade", "prices")
-    val showAccount = settingsQueryMatches(searchQuery, "account", "sign in", "create account", "sign out", "sync", "code", "label", "phone", "pin", "dashboard", "profile", "guest")
-    val showHelp = settingsQueryMatches(searchQuery, "help", "read")
-    val showContact = scrollToContact || settingsQueryMatches(searchQuery, "contact", "email", "write", "report", "problem", "payment", "takedown")
-    val showDisclaimer = settingsQueryMatches(searchQuery, "disclaimer", "read", "legal")
-    val showAnalytics = settingsQueryMatches(searchQuery, "anonymous", "usage totals", "analytics", "share", "plays", "crashes")
-    val showProbe = settingsQueryMatches(searchQuery, "links", "working", "broken links", "help keep", "probe", "checks")
-    val showAbout = settingsQueryMatches(searchQuery, "about", "version", "build", "made for watching")
-    val showAdvancedCard = settingsQueryMatches(searchQuery, "advanced", "catalog", "server", "address", "connected", "change", "save")
+        settingsQueryMatches(searchQuery, *settingsSearchKidsLockKeywords.toTypedArray())
+    val showWatchHistory = settingsQueryMatches(searchQuery, *settingsSearchWatchHistoryKeywords.toTypedArray())
+    val showOffline = settingsQueryMatches(searchQuery, *settingsSearchOfflineKeywords.toTypedArray())
+    val showShare = settingsQueryMatches(searchQuery, *settingsSearchShareKeywords.toTypedArray())
+    val showVip = settingsQueryMatches(searchQuery, *settingsSearchVipKeywords.toTypedArray())
+    val showAccount = settingsQueryMatches(searchQuery, *settingsSearchAccountKeywords.toTypedArray())
+    val showHelp = settingsQueryMatches(searchQuery, *settingsSearchHelpKeywords.toTypedArray())
+    val showContact = scrollToContact || settingsQueryMatches(searchQuery, *settingsSearchContactKeywords.toTypedArray())
+    val showDisclaimer = settingsQueryMatches(searchQuery, *settingsSearchDisclaimerKeywords.toTypedArray())
+    val showAnalytics = settingsQueryMatches(searchQuery, *settingsSearchPrivacyKeywords.toTypedArray())
+    val showProbe = settingsQueryMatches(searchQuery, *settingsSearchProbeKeywords.toTypedArray())
+    val showAbout = settingsQueryMatches(searchQuery, *settingsSearchAboutKeywords.toTypedArray())
+    val showAdvancedCard = settingsQueryMatches(searchQuery, *settingsSearchAdvancedKeywords.toTypedArray())
     val showPlaybackGroup = showContentPreference || showLanguages || showPlaybackDisplay || showAudio || showPlayer || showKidsLock || showWatchHistory
     val showDownloadsGroup = (showOffline && features.downloads) || (showShare && features.sharing)
     val showAboutGroup = showHelp || showContact || showDisclaimer || showAnalytics || showProbe || showAbout || showAdvancedCard
@@ -900,7 +952,7 @@ internal fun SettingsContent(
                             ) {
                                 Icon(
                                     painter = painterResource(R.drawable.ic_action_user),
-                                    contentDescription = "User",
+                                    contentDescription = null,
                                     tint = MaterialTheme.colorScheme.primary,
                                     modifier = Modifier.size(26.dp),
                                 )
@@ -2160,7 +2212,7 @@ private fun SettingsGroupHeader(
         ) {
             Icon(
                 painter = painterResource(iconRes),
-                contentDescription = "Settings",
+                contentDescription = null,
                 tint = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.size(19.dp),
             )
@@ -2278,7 +2330,7 @@ private fun SettingsIconTile(@DrawableRes iconRes: Int, size: androidx.compose.u
     ) {
         Icon(
             painter = painterResource(iconRes),
-            contentDescription = "Settings",
+            contentDescription = null,
             tint = MaterialTheme.colorScheme.primary,
             modifier = Modifier.size(20.dp),
         )
@@ -2344,7 +2396,7 @@ private fun SettingsNavRow(
             }
             Icon(
                 painter = painterResource(R.drawable.ic_action_chevron_right),
-                contentDescription = "Chevron right",
+                contentDescription = null,
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.size(20.dp),
             )
@@ -2894,7 +2946,7 @@ internal fun AccountNavRow(
             ) {
                 Icon(
                     painter = painterResource(iconRes),
-                    contentDescription = "Settings",
+                    contentDescription = null,
                     tint = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.size(20.dp),
                 )
@@ -2909,7 +2961,7 @@ internal fun AccountNavRow(
                 )
                 Icon(
                     painter = painterResource(R.drawable.ic_action_chevron_right),
-                    contentDescription = "Chevron right",
+                    contentDescription = null,
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.size(18.dp),
                 )
