@@ -93,6 +93,13 @@ object AudioTrackMatcher {
         secondFallback: String? = null,
     ): String? {
         if (tracks.isEmpty()) return null
+        // Lane4 audio proof: "Player default"/"Off" is the viewer's whole
+        // instruction. It must not fall through to a region fallback (or
+        // hunt a label that happens to say "off") and override that pick.
+        val preferredText = preferred?.trim()
+        if (preferredText.equals(PLAYER_DEFAULT, ignoreCase = true) ||
+            preferredText.equals(OFF, ignoreCase = true)
+        ) return null
         val requests = listOfNotNull(languageRequestFor(preferred), languageRequestFor(fallback), languageRequestFor(secondFallback))
             .distinctBy { it.code ?: it.name }
         for (request in requests) {
@@ -270,6 +277,30 @@ object AudioTrackMatcher {
         displayName(language)
             ?: label?.trim()?.takeIf { it.isNotEmpty() && !isRawTrackId(it) && !isSiteTagLabel(it) }
 
+    /**
+     * Lane4 audio proof: the one language a human label unambiguously
+     * names, as a canonical code — "[EN]" -> eng, "Multi Audio
+     * (Japanese)" -> jpn, "Audio - Hindi" -> hin. Null when the label
+     * names none, or names two ("Hin/Eng" is a dual-audio claim, not
+     * proof of which sound this single track carries), so a manual
+     * pick of a label-only track persists only honest language truth
+     * and the stored preference cannot revert the pick on re-report.
+     */
+    fun languageCodeFromLabel(label: String?): String? {
+        val text = label?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+        val lower = text.lowercase()
+        val found = LinkedHashSet<String>()
+        for ((code, name) in CODE_TO_NAME) {
+            if (lower.contains(name.lowercase())) found.add(code)
+        }
+        for (token in Regex("[a-z]+").findAll(lower).map { it.value }) {
+            val code = TWO_TO_THREE[token] ?: VARIANT_TO_CANONICAL[token]
+                ?: token.takeIf { CODE_TO_NAME.containsKey(it) }
+            if (code != null) found.add(code)
+        }
+        return found.singleOrNull()
+    }
+
     private val RAW_TRACK_ID = Regex("""(?i)^(audio|sub|subtitle|track|video|a|v|s)[_-]?\d+$""")
     private val SITE_TAG_LABEL = Regex("""^[^\s.]+\.[a-z0-9]{2,4}$""")
 
@@ -286,6 +317,9 @@ object AudioTrackMatcher {
 
     private fun languageRequestFor(raw: String?): LanguageRequest? {
         val text = raw?.trim()?.lowercase()?.takeIf { it.isNotEmpty() } ?: return null
+        if (text == "player default" || text == "off" || text == "und" ||
+            text == "unknown" || text == "n/a"
+        ) return null
         val code = canonicalLanguageCode(text)?.takeIf { CODE_TO_NAME.containsKey(it) }
         return LanguageRequest(code = code, name = code?.let { CODE_TO_NAME[it] } ?: text)
     }
@@ -313,7 +347,9 @@ object AudioTrackMatcher {
      */
     private fun decide(matches: List<AudioCandidate>): Pick? {
         if (matches.isEmpty()) return null
-        if (matches.any { it.selected }) return Pick.Satisfied
+        // Lane4: a selected-but-unsupported track is silence, not proof
+        // the preference is playing; a supported same-language row wins.
+        if (matches.any { it.selected && it.supported }) return Pick.Satisfied
         val usable = matches.firstOrNull { it.supported } ?: return null
         return Pick.One(usable.id)
     }
@@ -338,6 +374,12 @@ object AudioTrackMatcher {
         val text = label?.trim()?.takeIf { it.isNotEmpty() } ?: return false
         val code = request.code
         if (code == null) return matchesToken(text, request.name)
+        // Lane4: "Non-English"/"No Hindi" names the language it is NOT.
+        val lower = text.lowercase()
+        val nameLower = request.name.lowercase()
+        if (lower.contains("non-$nameLower") || lower.contains("non $nameLower") ||
+            lower.contains("no $nameLower") || lower.contains("without $nameLower")
+        ) return false
         if (text.contains(request.name, ignoreCase = true)) return true
         val short = TWO_TO_THREE.entries.firstOrNull { it.value == code }?.key
         return listOf(code, short).filterNotNull().any { matchesToken(text, it) }

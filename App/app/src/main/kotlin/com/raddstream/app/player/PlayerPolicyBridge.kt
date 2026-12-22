@@ -82,7 +82,7 @@ object AudioTrackPolicy {
         // Owner order Hindi > Urdu (region fallback) > English.
         AudioTrackMatcher.match(
             candidates(rows), preferred, fallback,
-            secondFallback = if (AudioTrackMatcher.canonicalLanguageCode(preferred) == "hin") "English" else null,
+            secondFallback = englishSecondFallback(preferred),
         )
 
     /**
@@ -94,8 +94,12 @@ object AudioTrackPolicy {
     fun pickPreferredForced(rows: List<AudioTrackRow>, preferred: String?, fallback: String? = null): String? =
         AudioTrackMatcher.matchForced(
             candidates(rows), preferred, fallback,
-            secondFallback = if (AudioTrackMatcher.canonicalLanguageCode(preferred) == "hin") "English" else null,
+            secondFallback = englishSecondFallback(preferred),
         )
+
+    // Lane4: Hindi > Urdu > English and Urdu > Hindi > English.
+    private fun englishSecondFallback(preferred: String?): String? =
+        if (AudioTrackMatcher.canonicalLanguageCode(preferred) in setOf("hin", "urd")) "English" else null
 
     fun preferredAudioLanguageTag(preference: String?): String? =
         AudioTrackMatcher.preferredAudioLanguageTag(preference)

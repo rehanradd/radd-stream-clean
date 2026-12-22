@@ -55,6 +55,15 @@ class TrackPreferencePersistenceTest {
     }
 
     @Test
+    fun `lane4 label-only forms persist and placeholders do not`() {
+        assertEquals("eng", persistedLanguageFor(option(null).copy(label = "[EN]")))
+        assertEquals("jpn", persistedLanguageFor(option("und").copy(label = "Multi Audio (Japanese)")))
+        assertEquals("hin", persistedLanguageFor(option("unknown").copy(label = "Audio - Hindi")))
+        assertNull(persistedLanguageFor(option("unknown").copy(label = "Commentary")))
+        assertNull(persistedLanguageFor(option(null).copy(label = "Hin/Eng")))
+    }
+
+    @Test
     fun `unknown label persists nothing 3831`() {
         val unknown = option(null).copy(label = "Commentary")
         assertNull(persistedLanguageFor(unknown))

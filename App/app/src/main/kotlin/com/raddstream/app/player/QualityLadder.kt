@@ -244,10 +244,15 @@ fun preferredAudioLanguages(region: String?): Set<String> =
     if (UserRegion.normalize(region) == UserRegion.DESI_DUBS) setOf("Hindi", "Urdu") else emptySet()
 
 /** True when this rung's winner carries one of the preferred languages. */
-fun carriesPreferredAudio(option: QualityOption, preferred: Set<String>): Boolean =
-    preferred.isNotEmpty() && option.audioLanguages.any { lang ->
-        preferred.any { it.equals(lang, ignoreCase = true) }
-    }
+fun carriesPreferredAudio(option: QualityOption, preferred: Set<String>): Boolean {
+    if (preferred.isEmpty()) return false
+    // Lane4: server proof spells Hindi as Hindi/hi/hin; exact-name-only
+    // matching hid proven Hindi/Urdu copies from the preferred lead.
+    val wanted = preferred.mapNotNull { AudioTrackMatcher.canonicalLanguageCode(it) }.toSet()
+    val carried = (option.audioLanguages + option.audioTracks.mapNotNull { it.language })
+        .mapNotNull { AudioTrackMatcher.canonicalLanguageCode(it) }
+    return carried.any { it in wanted }
+}
 
 /**
  * Display order only: preferred-audio rows lead, the rest keep their old

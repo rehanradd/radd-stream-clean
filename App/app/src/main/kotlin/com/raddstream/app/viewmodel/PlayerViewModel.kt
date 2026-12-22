@@ -6403,19 +6403,28 @@ class PlayerViewModel @Inject constructor(
         val state = _ui.value
         // B2 (player-universality): hand the standing preference to
         // Media3 itself, so a rebuilt item starts on the right track
-        // without waiting for the tracks report. The manual pick stays
-        // an override, not a standing preference — only the stored /
-        // region value is written here — and the write runs before the
+        // without waiting for the tracks report. The write runs before the
         // early returns below, so "Player default" (or no preference)
         // clears a stale selector value instead of leaving it set.
-        applyPreferredAudioLanguageToSelector(state.preferredAudioLanguage)
+        // Lane4 audio proof: the manual pick is the language in force
+        // from the tap, before its Settings save lands. The selector
+        // tag and the Hindi/Urdu fallback both derive from it — using
+        // the stale stored values restarted a rebuilt item in the old
+        // language and let a manual English pick fall back to Urdu.
         val preferred = (manualAudioLanguage ?: state.preferredAudioLanguage)
-            ?.takeIf { it.isNotBlank() } ?: return
+            ?.takeIf { it.isNotBlank() }
+        applyPreferredAudioLanguageToSelector(preferred)
+        if (preferred == null) return
         if (controller == null) return
+        val fallback = if (manualAudioLanguage != null) {
+            LanguageDefaults.fallbackFor(preferred)
+        } else {
+            state.preferredAudioFallback
+        }
         val picked = AudioTrackPolicy.pickPreferredForced(
             state.audioTrackRows(),
             preferred,
-            state.preferredAudioFallback,
+            fallback,
         ) ?: return
         // 3856: actual Media3 selection is the comparison, never UI
         // intent — intent==Hindi with Korean/Japanese actually playing
@@ -7812,13 +7821,17 @@ internal object TrackMapper {
  */
 internal fun persistedLanguageFor(option: TrackUiOption?): String? {
     if (option == null) return null
-    val tagged = option.language?.trim()?.takeIf { it.isNotEmpty() && it != "und" }
+    // Lane4: placeholders are not a language. Persisting "unknown"
+    // made it the standing preference and reverted the manual pick.
+    val tagged = option.language?.trim()?.takeIf {
+        it.isNotEmpty() && it.lowercase() !in setOf("und", "unknown", "n/a", "off", "player default")
+    }
     if (tagged != null) return tagged
-    // 3831 audit: label-only track ("Hindi", language=null/und) —
-    // persist the canonical code the label names, never the raw
-    // label, and nothing when the label names no known language.
-    val fromLabel = AudioTrackMatcher.canonicalLanguageCode(option.label)
-    return fromLabel?.takeIf { AudioTrackMatcher.displayName(it) != null }
+    // 3831 + Lane4: label-only track ("[EN]", "Multi Audio
+    // (Japanese)", "Audio - Hindi") — persist the one canonical code
+    // the label unambiguously names, never the raw label, and
+    // nothing when it names none or two languages.
+    return AudioTrackMatcher.languageCodeFromLabel(option.label)
 }
 
 /**
