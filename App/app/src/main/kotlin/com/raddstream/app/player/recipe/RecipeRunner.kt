@@ -65,6 +65,7 @@ class RecipeRunner(
         plan,
         plan.ordered().filter { it.recipeId !in skipRecipeIds },
         perRecipeTimeoutMs,
+        raceLimit = PLAY_RACE_MAX_RECIPES,
     )
 
     /** Download mint: protocol must match downloader. Play race may
@@ -111,6 +112,7 @@ class RecipeRunner(
         perRecipeTimeoutMs,
         // Manual/current host first: 2 s head start, then the rest race.
         headStartMs = if (startRecipeId.isNullOrBlank()) 0L else MANUAL_HEAD_START_MS,
+        raceLimit = PLAY_RACE_MAX_RECIPES,
     )
 
     /**
@@ -130,6 +132,7 @@ class RecipeRunner(
         recipes: List<WireRecipe>,
         perRecipeTimeoutMs: Long,
         headStartMs: Long = 0L,
+        raceLimit: Int? = null,
     ): MintAttempt {
         DiagnosticsBus.record(DiagnosticsEvent(0, clockMs(), DiagnosticsType.RESOLVER, DiagnosticsSeverity.INFO,
             summary = "Recipe race start: " + recipes.size + " copies, band=" + (plan.band ?: "auto"),
@@ -156,8 +159,16 @@ class RecipeRunner(
         val waves = if (sameCopy.isNotEmpty() && sameCopy.size < usable.size)
             listOf(sameCopy, usable.filter { it.downloadOnly == true })
         else listOf(usable)
-        for ((waveIndex, wave) in waves.withIndex()) {
+        var raced = 0
+        for ((waveIndex, fullWave) in waves.withIndex()) {
+            // Play races best + 2 only, across both waves: a plan may
+            // carry up to 12 recipes, and mint+probe on all of them
+            // burns bandwidth the winner needs. Download passes no
+            // limit (its mirror walk is a different lane).
+            val wave = if (raceLimit == null) fullWave
+                else fullWave.take((raceLimit - raced).coerceAtLeast(0))
             if (wave.isEmpty()) continue
+            raced += wave.size
             val winner = raceWave(plan, wave, perRecipeTimeoutMs,
                 if (waveIndex == 0) headStartMs else 0L, failures)
             if (winner != null) return MintAttempt.Minted(winner)
@@ -179,7 +190,17 @@ class RecipeRunner(
                 // Rank stagger 150ms: fast rank-1 wins, slow/refused rank-1
                 // is overtaken by the already-racing next host.
                 delay(if (index == 0) 0L else maxOf(headStartMs, index * RANK_STAGGER_MS))
-                mintAndProbe(plan, recipe, perRecipeTimeoutMs)
+                try {
+                    mintAndProbe(plan, recipe, perRecipeTimeoutMs)
+                } catch (e: CancellationException) { throw e }
+                catch (e: Exception) {
+                    // One bad recipe (malformed URL, reporter/engine
+                    // throw) must never kill the whole race: it is
+                    // just a failed copy, the others keep racing.
+                    null to AttemptFailure(recipe.recipeId, RecipeFailure(
+                        RecipeErrorClass.NETWORK, 0,
+                        detail = "recipe threw: ${e.javaClass.simpleName}"))
+                }
             }
         }
         var winner: MintedRecipe? = null
@@ -435,6 +456,9 @@ internal fun lowestVariantUri(masterBody: String): String? {
     return best?.second
         ?: lines.firstOrNull { it.isNotEmpty() && !it.startsWith("#") }
 }
+
+/** Play race size: best copy + 2 silent fallbacks, never more. */
+const val PLAY_RACE_MAX_RECIPES: Int = 3
 
 /** Manual host head start before the other hosts join the race. */
 const val MANUAL_HEAD_START_MS: Long = 2_000L
