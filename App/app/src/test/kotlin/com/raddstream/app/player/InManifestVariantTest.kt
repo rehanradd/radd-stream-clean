@@ -172,6 +172,25 @@ class InManifestVariantTest {
     }
 
     @Test
+    fun `category pin holds a 540 variant under a 480p band`() {
+        // Labels are categories: exact-height pinning missed 540, the cap
+        // fallback then let Media3 adapt below the locked Auto band.
+        val manifest = tracks(listOf(1080 to 6_000_000, 720 to 3_000_000, 540 to 1_500_000, 360 to 800_000))
+        val override = InManifestVariant.categoryOverrideForHeight(manifest, 480)
+        assertNotNull(override)
+        assertEquals(listOf(2), override!!.trackIndices)
+    }
+
+    @Test
+    fun `category pin holds a 692 variant under a 720p band and never climbs a category`() {
+        val manifest = tracks(listOf(1080 to 6_000_000, 692 to 2_800_000, 480 to 1_200_000))
+        val override = InManifestVariant.categoryOverrideForHeight(manifest, 720)
+        assertNotNull(override)
+        assertEquals(listOf(1), override!!.trackIndices)
+        assertNull(InManifestVariant.categoryOverrideForHeight(manifest, 2160))
+    }
+
+    @Test
     fun `empty tracks return null`() {
         assertNull(InManifestVariant.overrideForHeight(Tracks.EMPTY, 720))
     }

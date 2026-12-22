@@ -368,9 +368,10 @@ class AutoQualityDirector(
      * Owner decision 15 Dec 2026: Auto chooses ONCE at start, then
      * locks the same quality + same link for the whole video. A
      * network drop never auto-switches a separate print (MP4/MKV/
-     * direct); only a manual quality pick moves. Native ABR inside
-     * one true HLS playlist is Media3's own track selection and is
-     * untouched by this lock. Product paths call [lock] right after
+     * direct); only a manual quality pick moves. Inside one HLS
+     * manifest the locked band is pinned as a track override on every
+     * tracks report (PlayerViewModel.applyManualVideoConstraint), so
+     * Media3 ABR cannot ramp either. Product paths call [lock] right after
      * the start choice; configure() re-arms for the next title/pick.
      */
     @Volatile

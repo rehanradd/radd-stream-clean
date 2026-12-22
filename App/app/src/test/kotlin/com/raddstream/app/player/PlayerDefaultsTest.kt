@@ -226,6 +226,30 @@ class PlayerDefaultsTest {
     }
 
     @Test
+    fun `locked Auto band pins inside the manifest, unlocked Auto pins nothing`() {
+        // Auto chooses once, then locks: the chosen band must pin inside
+        // one HLS manifest too, or Media3 ABR ramps under the Auto label.
+        assertEquals("480p", lockedAutoPinBand(null, null, true, true, true, "480p"))
+        assertEquals(null, lockedAutoPinBand(null, null, true, true, false, "480p"))
+        assertEquals(null, lockedAutoPinBand(null, null, false, true, true, "480p"))
+        assertEquals(null, lockedAutoPinBand(null, null, true, false, true, "480p"))
+        // A hand pick and a refused-band step-down both outrank Auto.
+        assertEquals("1080p", lockedAutoPinBand("1080p", "720p", true, true, true, "480p"))
+        assertEquals("720p", lockedAutoPinBand(null, "720p", true, true, true, "480p"))
+    }
+
+    @Test
+    fun `category ceiling caps at the top of the band category`() {
+        assertEquals(600, categoryCeilingHeightForBand("480p"))
+        assertEquals(600, categoryCeilingHeightForBand("540p"))
+        assertEquals(900, categoryCeilingHeightForBand("720p"))
+        assertEquals(1260, categoryCeilingHeightForBand("1080p"))
+        assertEquals(null, categoryCeilingHeightForBand("2160p"))
+        assertEquals(null, categoryCeilingHeightForBand("unknown"))
+        assertEquals(null, categoryCeilingHeightForBand(null))
+    }
+
+    @Test
     fun `the live variant label names height and bitrate`() {
         assertEquals("1080p · 5.8 Mbps", playingVideoVariantLabel(1080, 5_800_000))
         assertEquals("720p", playingVideoVariantLabel(720, null))
