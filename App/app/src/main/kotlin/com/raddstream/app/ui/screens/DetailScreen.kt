@@ -213,6 +213,8 @@ import com.raddstream.app.viewmodel.SeasonGroup
 import com.raddstream.app.viewmodel.SeriesDownloadKind
 import com.raddstream.app.viewmodel.SeriesDownloadRow
 import com.raddstream.app.viewmodel.bandDisplayName
+import com.raddstream.app.viewmodel.copyAudioSubtitleLine
+import com.raddstream.app.viewmodel.selectedCopyOption
 import com.raddstream.app.viewmodel.formatRuntimeMinutes
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -1894,7 +1896,17 @@ internal fun DetailContent(
         // context, and the list is one short parse.
         val originalLanguages =
             WireText.listOf(post.language).map { it.trim() }.filter(::isKnownLanguage)
-        val detailsAudioLine = audioSubtitleLine(allPrints, originalLanguages)
+        // Detail lane: claim only the SELECTED copy's audio/subtitles.
+        // Aggregating every print/season claimed Hindi/Urdu/subtitles
+        // the copy Play/Download acts on may not carry. No ladder copy
+        // (print-only title): the first playable print alone, still
+        // never an aggregate.
+        val detailsAudioLine = selectedCopyOption(qualityOptions, selectedBand, lockedQualityBands)
+            ?.let { copyAudioSubtitleLine(it, originalLanguages) }
+            ?: audioSubtitleLine(
+                listOfNotNull(allPrints.firstOrNull { it.playableHere } ?: allPrints.firstOrNull()),
+                originalLanguages,
+            )
         if (detailGenreChips(post.genreList).isNotEmpty() ||
             detailsAudioLine != null || matchPercent != null
         ) {

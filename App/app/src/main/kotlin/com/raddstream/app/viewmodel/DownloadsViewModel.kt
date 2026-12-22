@@ -276,6 +276,8 @@ data class DownloadsUiState(
     val deferredDownloadIds: Set<String> = emptySet(),
     /** The notice names a sweep deletion that can still be undone (re-downloaded). */
     val canUndoSweep: Boolean = false,
+    /** Lane 5: the notice names a manual delete/cancel that Undo re-queues. */
+    val canUndoRemove: Boolean = false,
     /** D13: true while a pull-to-refresh re-read is in flight — the spinner. */
     val isRefreshing: Boolean = false,
     /**
@@ -479,6 +481,9 @@ class DownloadsViewModel @Inject constructor(
     /** Keeps the last sweep deleted, so Undo can re-queue them (fresh download, bytes are gone). */
     private var lastSwept: List<KeptItem> = emptyList()
 
+    /** Lane 5: last manually removed keep, for delete-Undo (device rows snapshot in the repo). */
+    private var lastRemovedKeep: KeptItem? = null
+
     /**
      * D15: ids of rows already finished when this ViewModel first saw
      * them — they complete silently; only a row that finishes WHILE the
@@ -592,6 +597,12 @@ class DownloadsViewModel @Inject constructor(
         viewModelScope.launch {
             _uiState.update { it.copy(storage = readStorage()) }
         }
+        viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            // Lane 5: prove READY files still exist on open, so a
+            // file deleted outside the app never paints "Downloaded"
+            // with a dead Play tap (refresh re-checks too).
+            runCatching { deviceDownloads.reconcileReadyFiles() }
+        }
         viewModelScope.launch {
             // C-5: the keeps-budget warning lives on the storage card — read it once here
             // (and again on every pull-to-refresh) so the screen warns before the budget
@@ -647,6 +658,11 @@ class DownloadsViewModel @Inject constructor(
     fun refresh() {
         viewModelScope.launch {
             _uiState.update { it.copy(isRefreshing = true, storage = readStorage()) }
+            // Lane 5 offline truth: a READY file deleted outside the
+            // app must stop painting "Downloaded" with a dead tap.
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                runCatching { deviceDownloads.reconcileReadyFiles() }
+            }
             runCatching { cacheRepository.keepsBudgetStatus() }.onSuccess { status ->
                 _uiState.update { it.copy(keepsBudget = status) }
             }
@@ -784,7 +800,8 @@ class DownloadsViewModel @Inject constructor(
 
     fun clearStatus() {
         lastSwept = emptyList()
-        _uiState.update { it.copy(statusMessage = null, canUndoSweep = false) }
+        lastRemovedKeep = null
+        _uiState.update { it.copy(statusMessage = null, canUndoSweep = false, canUndoRemove = false) }
     }
 
     /**
@@ -801,7 +818,13 @@ class DownloadsViewModel @Inject constructor(
     // --- engine actions ---
 
     fun cancel(item: KeptItem) {
-        val taskId = item.id.toLongOrNull() ?: return
+        val taskId = item.id.toLongOrNull()
+        if (taskId == null) {
+            // Lane 5 silent dead tap: say so instead of idling.
+            _uiState.update { s -> s.copy(statusMessage = "Could not cancel that download.") }
+            return
+        }
+        lastRemovedKeep = item
         // DL-6: the tap registers at once — the row leaves the list now,
         // with a notice naming it, instead of waiting on the engine's
         // delete to reach the list (the device showed ~20–30 s of nothing).
@@ -811,8 +834,9 @@ class DownloadsViewModel @Inject constructor(
             runCatching { cacheRepository.cancel(taskId) }
                 .onFailure {
                     pendingRemovedKeepIds.remove(item.id)
+                    lastRemovedKeep = null
                     reprojectKeeps()
-                    _uiState.update { s -> s.copy(statusMessage = "Could not cancel that download.") }
+                    _uiState.update { s -> s.copy(statusMessage = "Could not cancel that download.", canUndoRemove = false) }
                 }
         }
     }
@@ -826,11 +850,20 @@ class DownloadsViewModel @Inject constructor(
         val pending = if (isKeep) pendingRemovedKeepIds else pendingRemovedDeviceIds
         pending[id] = System.currentTimeMillis()
         val message = removedDownloadMessage(title, printLabel)
+        // Lane 5 delete-undo: manual delete/cancel offers Undo like
+        // the sweep always did — confirm dialog first, Undo after.
+        // A device row is undoable only when the repo snapshot can
+        // re-fetch its copy; a keep needs its stream handle.
+        val undoable = if (isKeep) {
+            lastRemovedKeep?.streamHandle?.isNotBlank() == true
+        } else {
+            deviceDownloads.canUndoRemove()
+        }
         _uiState.update { s ->
             if (isKeep) {
-                s.copy(items = s.items.filterNot { it.id == id }, statusMessage = message)
+                s.copy(items = s.items.filterNot { it.id == id }, statusMessage = message, canUndoRemove = undoable, canUndoSweep = false)
             } else {
-                s.copy(deviceDownloads = s.deviceDownloads.filterNot { it.id == id }, statusMessage = message)
+                s.copy(deviceDownloads = s.deviceDownloads.filterNot { it.id == id }, statusMessage = message, canUndoRemove = undoable, canUndoSweep = false)
             }
         }
         refreshStorageAfterDelete()
@@ -963,7 +996,11 @@ class DownloadsViewModel @Inject constructor(
     }
 
     fun retry(item: KeptItem) {
-        val taskId = item.id.toLongOrNull() ?: return
+        val taskId = item.id.toLongOrNull()
+        if (taskId == null) {
+            _uiState.update { s -> s.copy(statusMessage = "Could not resume that download.") }
+            return
+        }
         viewModelScope.launch {
             // DL-7: a Retry with no connection must say so at once — the
             // engine's resolve would only fail the same way, silently,
@@ -982,7 +1019,11 @@ class DownloadsViewModel @Inject constructor(
 
     /** Pause a keep: its bytes stay on disk and the engine leaves it alone until Resume. */
     fun pause(item: KeptItem) {
-        val taskId = item.id.toLongOrNull() ?: return
+        val taskId = item.id.toLongOrNull()
+        if (taskId == null) {
+            _uiState.update { s -> s.copy(statusMessage = "Could not pause that download.") }
+            return
+        }
         viewModelScope.launch {
             runCatching { cacheRepository.pause(taskId) }
                 .onFailure { _uiState.update { s -> s.copy(statusMessage = "Could not pause that download.") } }
@@ -992,6 +1033,13 @@ class DownloadsViewModel @Inject constructor(
     // --- public download service actions ---
 
     fun pauseDownload(item: DeviceDownload) {
+        if (!item.canPause) {
+            // Lane 5 silent dead tap: the row moved under the finger.
+            _uiState.update { s ->
+                s.copy(statusMessage = "That download is not running, so there is nothing to pause.")
+            }
+            return
+        }
         deviceDownloads.requestPause(item.id)
     }
 
@@ -1015,7 +1063,13 @@ class DownloadsViewModel @Inject constructor(
                     _uiState.update { s ->
                         s.copy(statusMessage = "Couldn't reach the server just now — try again.")
                     }
-                DeviceResumeOutcome.Started, DeviceResumeOutcome.NotResumable -> Unit
+                DeviceResumeOutcome.Started -> Unit
+                // Lane 5 silent dead tap: READY/gone rows answered
+                // with nothing at all.
+                DeviceResumeOutcome.NotResumable ->
+                    _uiState.update { s ->
+                        s.copy(statusMessage = "That download cannot be resumed. Remove it and download it again.")
+                    }
             }
         }
     }
@@ -1041,7 +1095,12 @@ class DownloadsViewModel @Inject constructor(
     /** 3834: a stalled moving row gets a real Retry — restart the
      *  transfer (bytes kept) instead of only naming the stall. */
     fun restartDownload(item: DeviceDownload) {
-        if (item.state != DeviceDownloadState.DOWNLOADING) return
+        if (item.state != DeviceDownloadState.DOWNLOADING) {
+            _uiState.update { s ->
+                s.copy(statusMessage = "That download is not running, so there is nothing to restart.")
+            }
+            return
+        }
         DownloadService.restart(context, item.id)
         _uiState.update { s ->
             s.copy(statusMessage = "Restarting that download — saved bytes are kept.")
@@ -1058,8 +1117,58 @@ class DownloadsViewModel @Inject constructor(
         // with a notice naming it. A device row that is still writing is
         // removed by the service; the pending entry keeps the row hidden
         // until the service confirms it is gone.
+        // Snapshot for Undo, hide the row at once (DL-6), then delete.
+        deviceDownloads.snapshotRemoved(item.id)
         acknowledgeRemoval(item.id, item.title, item.printLabel, isKeep = false)
         deviceDownloads.requestRemove(item.id)
+    }
+
+    /**
+     * Lane 5 delete-undo: re-queue the last manually removed
+     * download — device row from the repo snapshot (same copy), or
+     * keep from its stream handle. Bytes are gone either way; Undo
+     * downloads again and says so, never pretends otherwise.
+     */
+    fun undoRemove() {
+        val keep = lastRemovedKeep
+        lastRemovedKeep = null
+        _uiState.update { it.copy(statusMessage = null, canUndoRemove = false) }
+        val keepHandle = keep?.streamHandle?.takeIf { it.isNotBlank() }
+        if (keep != null && keepHandle != null) {
+            viewModelScope.launch {
+                val ok = runCatching {
+                    cacheRepository.keep(
+                        handle = keepHandle,
+                        title = keep.title,
+                        sizeBytes = keep.bytesTotal.takeIf { it > 0 },
+                        resumable = true,
+                        printLabel = keep.printLabel,
+                        postId = keep.postId,
+                        scope = keep.scope,
+                    )
+                }.getOrNull()
+                _uiState.update { s ->
+                    s.copy(
+                        statusMessage = if (ok is KeepOutcome.Enqueued || ok is KeepOutcome.AlreadyKept) {
+                            "Downloading ${keep.title} again."
+                        } else {
+                            "Could not re-queue that download."
+                        },
+                    )
+                }
+            }
+            return
+        }
+        val title = deviceDownloads.undoRemove()
+        _uiState.update { s ->
+            s.copy(
+                statusMessage = if (title != null) {
+                    "Downloading $title again."
+                } else {
+                    "Could not re-queue that download."
+                },
+            )
+        }
     }
 
     /**
@@ -1185,7 +1294,7 @@ class DownloadsViewModel @Inject constructor(
 
     /** The row said Play and nothing behind it is playable any more — say so instead of idling. */
     fun reportUnplayable() {
-        _uiState.update { it.copy(statusMessage = "That keep is no longer stored on this device.") }
+        _uiState.update { it.copy(statusMessage = "That download is no longer stored on this device. Refresh, then retry it.") }
     }
 
     /** The retention window's own expiry for a finished ephemeral keep; null for a permanent one. */
@@ -1251,6 +1360,7 @@ internal fun deviceFailureReasonFor(errorKind: String?): String? = when (errorKi
     "transfer_failed" -> "The connection dropped. Retry to resume where it stopped."
     "incomplete_file" -> "The download stopped before it finished."
     "save_failed" -> "Could not save the file on this device. Check storage and retry."
+    "file_missing" -> "The saved file is missing on this device. Retry to download it again."
     // HLS-to-file (9 Dec 2026): the playlist is live, not finished — only a finished
     // video can be saved as a file. A retry re-checks the playlist; a stream that has
     // since finished saves then.

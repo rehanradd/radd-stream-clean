@@ -8,8 +8,7 @@ import org.junit.Test
 /**
  * Player exact-mockup pins (23 Dec 2026): centre clear with buffering
  * beside the title, no host/trying card, Share removed, jade only
- * (never red/coral), cast route-picker stays out (device-proven crash,
- * build 3487), PiP wired from top bar and More sheet.
+ * (never red/coral), cast entry gated on castAvailable, PiP wired from top bar and More sheet.
  */
 class PlayerExactMockupTest {
 
@@ -70,11 +69,11 @@ class PlayerExactMockupTest {
     }
 
     @Test
-    fun `cast route picker stays out and pip stays wired`() {
-        // Cast entry check: the framework route-picker exited the app
-        // 2/2 on device (build 3487); no entry is re-added here.
-        assertFalse(playerSources.contains("MediaRouteButton"))
-        assertFalse(playerSources.contains("CastButton"))
+    fun `cast entry gated and pip stays wired`() {
+        // Cast entry check: TopBar renders the route-picker only when
+        // castAvailable (server switch + Cast init + unlocked).
+        assertTrue(playerSources.contains("state.castAvailable"))
+        assertTrue(playerSources.contains("CastRouteButton"))
         val screen = read("$screensDir/PlayerScreen.kt")
         assertTrue(screen.contains("onEnterPip = launchPip"))
         assertTrue(screen.contains("rememberPipLauncher"))

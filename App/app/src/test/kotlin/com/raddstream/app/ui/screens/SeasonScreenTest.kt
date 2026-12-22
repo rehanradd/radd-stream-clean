@@ -19,6 +19,7 @@ import com.raddstream.app.viewmodel.RankedLink
 import com.raddstream.app.viewmodel.RankedPrint
 import com.raddstream.app.viewmodel.SeasonGroup
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -167,5 +168,14 @@ class SeasonScreenTest {
             }
         }
         compose.onNodeWithText("Dimmed episodes have no playable copy yet.").assertIsDisplayed()
+    }
+
+    @Test
+    fun seasonHeaderArtPrefersSeasonArtworkThenBackdropThenPoster() {
+        // Lane 9: season_artwork was built but never painted.
+        assertEquals("s.jpg", seasonHeaderArt("s.jpg", "b.jpg", "p.jpg"))
+        assertEquals("b.jpg", seasonHeaderArt(null, "b.jpg", "p.jpg"))
+        assertEquals("p.jpg", seasonHeaderArt(" ", null, "p.jpg"))
+        assertNull(seasonHeaderArt(null, null, null))
     }
 }

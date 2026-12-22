@@ -176,9 +176,16 @@ data class VipUiState(
         get() = jazzCashTillId.isNotBlank() || jazzCashMobileAccount.isNotBlank() ||
             easyPaisaMobile.isNotBlank() || raastInstantId.isNotBlank()
 
-    /** Submit is live only for a loaded screen that has somewhere to pay. */
+    /**
+     * Submit is live only for a loaded screen that has somewhere to pay
+     * AND a published price for the selected plan. A handle with no price
+     * ("Not available yet") must not accept a TID: the claim would be
+     * filed against a plan the server never priced (lane-10 audit,
+     * 23 Dec 2026).
+     */
     val canSubmit: Boolean
         get() = !isLoading && loadError == null && hasPaymentHandle &&
+            priceFor(selectedPlan) > 0 &&
             pending == null && !isSubmitting
 
     /** The handle for one channel, blank when the operator has not published that one. */

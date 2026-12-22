@@ -283,11 +283,15 @@ data class WirePlayResponse(
      */
     fun toDomain(baseUrl: String): PlayBundle {
         val qualityLabel = tiers.firstOrNull()?.label ?: printLabel.orEmpty()
+        // Initial-play truth: the redirector must name the band that
+        // will actually play (&quality=), never serve its own default
+        // under an Auto/480p label.
+        val qualityBand = tiers.firstOrNull()?.band ?: auto?.band
         return PlayBundle(
             workKey = "",
             printId = releaseId,
             episodeAddress = target?.toDomain(),
-            renditions = streamCandidates.map { it.toDomain(baseUrl, qualityLabel) },
+            renditions = streamCandidates.map { it.toDomain(baseUrl, qualityLabel, qualityBand) },
             entitlement = Entitlement.freeDefault,
             expiresAt = null,
             ttlSeconds = null,
@@ -508,11 +512,11 @@ data class WirePlayCandidate(
     @SerializedName("serving_conflict") val servingConflict: Boolean? = null,
     @SerializedName("can_download_proven") val canDownloadProven: Boolean? = null,
 ) {
-    fun toDomain(baseUrl: String, qualityLabel: String): Rendition = Rendition(
+    fun toDomain(baseUrl: String, qualityLabel: String, qualityBand: String? = null): Rendition = Rendition(
         linkId = linkId,
         streamId = streamId,
         // No URL is served: the address is our own redirector for this handle.
-        playUrl = streamId?.takeIf { it.isNotBlank() }?.let { streamRedirectUrl(baseUrl, it) },
+        playUrl = streamId?.takeIf { it.isNotBlank() }?.let { streamRedirectUrl(baseUrl, it, qualityBand) },
         label = label,
         protocol = PlayProtocol.fromWire(protocol),
         playability = Playability.fromWire(playability),

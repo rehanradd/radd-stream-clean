@@ -73,6 +73,26 @@ class VipSubmissionTest {
     }
 
     @Test
+    fun `an unpriced plan cannot be submitted even with a payment handle`() {
+        // Lane-10 audit (23 Dec 2026): a published handle with no price
+        // for the selected plan showed "Not available yet" yet still
+        // accepted a TID. The gate needs both halves.
+        val handleOnly = VipUiState(
+            isLoading = false,
+            jazzCashMobileAccount = "03000000000",
+            monthlyPkr = VipViewModel.NO_PRICE_PUBLISHED,
+            yearlyPkr = 1500,
+            selectedPlan = VipPlan.MONTHLY,
+        )
+        assertFalse(handleOnly.canSubmit)
+        assertTrue(handleOnly.copy(selectedPlan = VipPlan.YEARLY).canSubmit)
+        assertTrue(handleOnly.copy(monthlyPkr = 250).canSubmit)
+        assertFalse(
+            handleOnly.copy(monthlyPkr = 250, jazzCashMobileAccount = "").canSubmit,
+        )
+    }
+
+    @Test
     fun `no outcome ever claims VIP was granted`() {
         // One sentence is enough to sell a membership the app cannot switch on, so none of
         // them may read like an activation.

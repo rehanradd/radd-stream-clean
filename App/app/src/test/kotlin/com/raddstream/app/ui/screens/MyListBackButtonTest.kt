@@ -82,15 +82,18 @@ class MyListBackButtonTest {
     }
 
     @Test
-    fun navGraphWiresMyListAsTabWithNoBackArrow() {
+    fun navGraphWiresMyListBackArrowToPop() {
         val routeStart = navGraphSource.indexOf("composable(Screen.MyList.route)")
         assertTrue("NavGraph no longer registers the My List route", routeStart >= 0)
         val blockEnd = navGraphSource.indexOf("composable(", routeStart + 1)
         assertTrue("No composable follows the My List route", blockEnd > routeStart)
         val block = navGraphSource.substring(routeStart, blockEnd)
+        // Lane 8 (23 Dec 2026): My List is not in the bottom bar and
+        // not in tabRoutes, so the bar is hidden on this route. The
+        // top-bar arrow is the visible way back and must pop.
         assertTrue(
-            "My List is a bottom-nav tab — no back arrow, the bar is the way out",
-            block.contains("onBackClick = null"),
+            "My List must wire its back arrow to popBackStack",
+            block.contains("onBackClick = { navController.popBackStack() }"),
         )
     }
 }

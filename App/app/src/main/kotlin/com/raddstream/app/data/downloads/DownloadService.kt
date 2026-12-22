@@ -990,11 +990,13 @@ class DownloadService : Service() {
             )
             when (outcome) {
                 is HlsFileOutcome.Complete -> {
-                    output?.flush()
+                    // Lane 5: durable before the playable gates and
+                    // the READY stamp judge these bytes.
+                    syncOutput(output)
                     output?.close()
                     output = null
                     sidecarOutputs.forEach {
-                        runCatching { it.stream.flush() }
+                        runCatching { syncOutput(it.stream) }
                         closeQuietly(it.stream)
                     }
                     val proven = provenContainer(readHeadBytes(target.uri))
@@ -1467,7 +1469,9 @@ class DownloadService : Service() {
                         "temp file ended at ${prefix - remaining} of $prefix bytes",
                     )
                 }
-                out.flush()
+                // Lane 5: the prefix is claimed as resume offset
+                // below — it must survive power loss, not just close.
+                syncOutput(out)
             }
             seeded = true
             repo.setOutputUri(id, target.uri.toString())
@@ -1537,7 +1541,7 @@ class DownloadService : Service() {
                 reuse.cacheFile.inputStream().use { input ->
                     copyPrefixBytes(input, out, prefix)
                 }
-                out.flush()
+                syncOutput(out)
             }
             seeded = true
             repo.setOutputUri(id, target.uri.toString())
@@ -1593,8 +1597,13 @@ class DownloadService : Service() {
                         }
                     }
                 }
+                // Seeded ranges durable before the journal claims them.
+                temp.fd.sync()
             }
-            repo.saveSegmentJournal(id, journal)
+            // Journal claims these ranges done — bytes first, then
+            // the identity-bearing journal commit.
+            syncFileDurable(tempFile)
+            repo.saveSegmentJournal(id, journal, durable = true)
             repo.markReused(id, journal.bytesDownloaded())
             repo.adoptProvenTotal(id, journal.totalBytes)
             repo.markProgress(id, journal.bytesDownloaded(), journal.totalBytes)
@@ -1624,7 +1633,9 @@ class DownloadService : Service() {
             ?.takeIf { it.matchesCopy(entry.copyId, total) }
             ?.withCopy(entry.copyId)
             ?: SegmentJournal.fresh(total, planChunks(total), entry.copyId).also {
-                repo.saveSegmentJournal(id, it)
+                // Identity durable BEFORE the first byte lands: a kill
+                // must never leave bytes owned by an unknown copy.
+                repo.saveSegmentJournal(id, it, durable = true)
             }
         // 3956 merge-rename kill window: journal complete but temp
         // already renamed into the destination. The engine would
@@ -1676,13 +1687,15 @@ class DownloadService : Service() {
             // Pause keeps everything: the temp file and the journal are the
             // resume proof. The repo's byte count is display-only; the journal
             // is what the next run trusts.
-            repo.saveSegmentJournal(id, latestJournal.withCopy(entry.copyId))
+            repo.saveSegmentJournal(id, latestJournal.withCopy(entry.copyId), durable = true)
             repo.entity(id)?.let { repo.markPaused(id, downloaded) }
             throw cancelled
         }
         return when (outcome) {
             is SegmentedOutcome.Complete -> {
-                repo.saveSegmentJournal(id, outcome.journal.withCopy(entry.copyId))
+                // Complete journal durable before the merge rename:
+                // the kill-window recovery reads exactly this proof.
+                repo.saveSegmentJournal(id, outcome.journal.withCopy(entry.copyId), durable = true)
                 mergeSegmented(id, entry, tempFile, total, outcome.contentType)
                 dataUsageTracker.flush()
                 serverSettingsRepository.clearDownloadDeferral(id)
@@ -1696,7 +1709,7 @@ class DownloadService : Service() {
                 ) {
                     return outcome
                 }
-                repo.saveSegmentJournal(id, outcome.journal.withCopy(entry.copyId))
+                repo.saveSegmentJournal(id, outcome.journal.withCopy(entry.copyId), durable = true)
                 val reason = "${outcome.missingSegments.size} of " +
                     "${outcome.journal.segments.size} parts did not finish."
                 repo.markPartial(id, outcome.journal.bytesDownloaded(), total, reason)
@@ -1720,7 +1733,7 @@ class DownloadService : Service() {
                 // The seed in download() reads the journal — save the
                 // engine's latest snapshot so the prefix it computes is
                 // current, not up to one persist interval stale.
-                repo.saveSegmentJournal(id, latestJournal.withCopy(entry.copyId))
+                repo.saveSegmentJournal(id, latestJournal.withCopy(entry.copyId), durable = true)
                 outcome
             }
         }
@@ -1771,7 +1784,9 @@ class DownloadService : Service() {
                     // judge it. Never delete it for a missing temp.
                     !tempFile.exists() && dest.exists() && dest.length() == total -> true
                     else -> {
-                        if (dest.exists()) dest.delete()
+                        // rename(2) replaces atomically; deleting the
+                        // destination first would open a kill window
+                        // with neither file present.
                         tempFile.renameTo(dest) && dest.length() == total
                     }
                 }
@@ -1795,10 +1810,7 @@ class DownloadService : Service() {
                             out.write(buffer, 0, read)
                         }
                     }
-                    out.flush()
-                    // Copy fallback gets the same durable finish;
-                    // MediaStore streams expose no fd to sync.
-                    (out as? FileOutputStream)?.fd?.sync()
+                    syncOutput(out)
                 }
             }
         } catch (cancelled: CancellationException) {
@@ -1862,7 +1874,7 @@ class DownloadService : Service() {
         }
         repo.markReady(id, total, total, finalUri.toString())
         tempFile.delete()
-        repo.clearSegmentJournal(id)
+        repo.clearSegmentJournal(id, durable = true)
         notifyCompleted(entry.title)
     }
 
@@ -2066,6 +2078,11 @@ class DownloadService : Service() {
                             val now = SystemClock.elapsedRealtime()
                             if (now - lastNotify >= NOTIFY_INTERVAL_MS) {
                                 lastNotify = now
+                                // Ledger may claim only durable bytes:
+                                // after power loss the exact-length
+                                // resume gate then re-fetches the tail
+                                // instead of restarting from zero.
+                                (stream as? FileOutputStream)?.fd?.sync()
                                 repo.markProgress(id, downloaded, total)
                                 notifyProgress(id, entry, downloaded, total)
                             }
@@ -2075,7 +2092,8 @@ class DownloadService : Service() {
             } finally {
                 trackCall(id, call, false)
             }
-            output?.flush()
+            // Lane 5: durable before the completion gate + READY.
+            syncOutput(output)
             output?.close()
             output = null
             // Audit critical 9: never mark a partial or empty file READY — the post-write gate
@@ -2259,6 +2277,22 @@ class DownloadService : Service() {
                 if (afd.length >= 0) afd.length else -1L
             } ?: -1L
         }.getOrDefault(-1L)
+    }
+
+    /**
+     * Lane 5 fsync/atomic: flush + fd.sync() before any claim that
+     * bytes are saved (READY stamp, seeded prefix, merged file).
+     * Both output kinds are [FileOutputStream]s — the app-private
+     * file directly, MediaStore via ParcelFileDescriptor's
+     * AutoCloseOutputStream — so the fd is always reachable. A sync
+     * failure throws: the caller's gate then keeps the row PARTIAL
+     * with bytes kept instead of stamping READY over cache-only
+     * bytes that power loss would zero.
+     */
+    private fun syncOutput(out: OutputStream?) {
+        out ?: return
+        out.flush()
+        (out as? FileOutputStream)?.fd?.sync()
     }
 
     private fun openOutput(uri: Uri, append: Boolean): OutputStream {

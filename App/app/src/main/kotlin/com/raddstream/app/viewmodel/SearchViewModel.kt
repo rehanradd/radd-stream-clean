@@ -174,7 +174,7 @@ enum class QualityFilter(val label: String, val wireValue: String?) {
 /**
  * UI-fix P1-H5/P1-S2: the language filter the server already answers
  * (`language=hindi` → 7 of 9 Salaar) but the app never exposed. Desi-first
- * first: Hindi, Urdu, Tamil, Telugu, Punjabi, Bengali, Marathi, Malayalam,
+ * first: Hindi, Urdu, Punjabi, Tamil, Telugu, Bengali, Marathi, Malayalam,
  * Kannada, Gujarati, then English. The v2 search route takes no language,
  * so a language search stays on the v1 route — like the free-only filter.
  */
@@ -182,9 +182,9 @@ enum class LanguageFilter(val label: String, val wireValue: String?) {
     ALL("All", null),
     HINDI("Hindi", "hindi"),
     URDU("Urdu", "urdu"),
+    PUNJABI("Punjabi", "punjabi"),
     TAMIL("Tamil", "tamil"),
     TELUGU("Telugu", "telugu"),
-    PUNJABI("Punjabi", "punjabi"),
     BENGALI("Bengali", "bengali"),
     MARATHI("Marathi", "marathi"),
     MALAYALAM("Malayalam", "malayalam"),
@@ -925,8 +925,13 @@ class SearchViewModel @Inject constructor(
             _uiState.value.filters.type
         }
         _uiState.update { it.copy(query = query, filters = it.filters.copy(type = type)) }
-        scheduleSearch()
-        scheduleSuggest()
+        // Single debounce: the field already waited out its pause before
+        // notifying (SEARCH_FIELD_DEBOUNCE_MS), so search + suggest fire
+        // now — a second VM delay only stacked 150 ms of dead time on
+        // every query (250 + 150). Filter/sort taps still debounce in
+        // scheduleSearch to coalesce rapid chip toggles.
+        scheduleSearch(immediate = true)
+        scheduleSuggest(immediate = true)
         // Feel-instant S3a/S3c: the local index answers at once, no
         // debounce — the server call above still waits out its own.
         scheduleLocalSearch()
@@ -943,6 +948,8 @@ class SearchViewModel @Inject constructor(
         // 3872: an explicit blank submit is blank — never fall back to
         // the VM's lagging prefix and record it as a recent.
         val text = if (submitted != null) submitted.trim() else _uiState.value.query
+        // A suggest still in flight must not repaint chips after Enter.
+        suggestJob?.cancel()
         _uiState.update { it.copy(query = text, suggestions = emptyList()) }
         // A pasted address is not a title: it never joins the recents rail.
         if (classifyPastedText(text) == PastedText.NotAUrl) {
@@ -952,6 +959,7 @@ class SearchViewModel @Inject constructor(
     }
 
     fun runRecent(query: String) {
+        suggestJob?.cancel()
         _uiState.update { it.copy(query = query, queryEpoch = it.queryEpoch + 1, suggestions = emptyList()) }
         recordRecent(query)
         scheduleSearch(immediate = true)
@@ -959,6 +967,7 @@ class SearchViewModel @Inject constructor(
 
     /** A suggestion is a title to search for, not a page to open: the id it carries is a work id. */
     fun runSuggestion(title: String) {
+        suggestJob?.cancel()
         // 3856: recents are SUBMITTED searches only — a suggestion tap
         // must not pollute Recent searches with a title the viewer never
         // submitted (same for did-you-mean / local-row fallback).
@@ -972,6 +981,7 @@ class SearchViewModel @Inject constructor(
      * never recorded in recents.
      */
     fun runExternalQuery(query: String) {
+        suggestJob?.cancel()
         _uiState.update { it.copy(query = query, queryEpoch = it.queryEpoch + 1, suggestions = emptyList()) }
         scheduleSearch(immediate = true)
     }
@@ -983,6 +993,7 @@ class SearchViewModel @Inject constructor(
      * never reseed/strand the field mid-edit.
      */
     fun clearQuery() {
+        suggestJob?.cancel()
         _uiState.update {
             it.copy(
                 query = "",
@@ -1083,6 +1094,37 @@ class SearchViewModel @Inject constructor(
             // persist is a silent retry-next-time, never a crash.
             runCatching { settingsRepository.saveSearchRecents(next) }
         }
+    }
+
+    /**
+     * Nav-arg entry (Home chip / actor tap): query + genre + industry +
+     * language land in ONE state write and ONE immediate search. Calling
+     * runExternalQuery + selectGenre + selectIndustry + selectLanguage
+     * in sequence fired an immediate search for the bare query, then a
+     * second debounced search once the facets landed — two server
+     * searches (and a wrong-results flash) for one tap.
+     */
+    fun applyInitialSearch(
+        query: String?,
+        genre: GenreFilter?,
+        industry: IndustryFilter?,
+        language: LanguageFilter?,
+    ) {
+        if (query.isNullOrBlank() && genre == null && industry == null && language == null) return
+        suggestJob?.cancel()
+        _uiState.update {
+            it.copy(
+                query = query?.takeIf { q -> q.isNotBlank() } ?: it.query,
+                queryEpoch = if (!query.isNullOrBlank()) it.queryEpoch + 1 else it.queryEpoch,
+                suggestions = emptyList(),
+                filters = it.filters.copy(
+                    genre = genre ?: it.filters.genre,
+                    industry = industry ?: it.filters.industry,
+                    language = language ?: it.filters.language,
+                ),
+            )
+        }
+        scheduleSearch(immediate = true)
     }
 
     fun selectType(type: String?) {
@@ -1428,7 +1470,7 @@ class SearchViewModel @Inject constructor(
      * underneath them, deduped by title, so a title the device knows never
      * waits on the network to appear as a chip.
      */
-    private fun scheduleSuggest() {
+    private fun scheduleSuggest(immediate: Boolean = false) {
         suggestJob?.cancel()
         val query = _uiState.value.query.trim()
         if (query.length < 2) {
@@ -1440,7 +1482,7 @@ class SearchViewModel @Inject constructor(
             return
         }
         suggestJob = viewModelScope.launch {
-            delay(DEBOUNCE_MS)
+            if (!immediate) delay(DEBOUNCE_MS)
             // Null is "the suggest call itself failed" (blocked route, old
             // server, dead socket) — and the chips simply stay empty, per
             // Audit #34: the screen never apologises for a missing feature

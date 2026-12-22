@@ -14,11 +14,17 @@ class BingePreloaderTest {
         positionMs: Long,
         durationMs: Long = 1_000_000L,
         handle: String? = "next-ep-handle",
+        isPlaying: Boolean = true,
+        isReady: Boolean = true,
+        bufferedAheadMs: Long = BingePreloader.MIN_BUFFER_AHEAD_MS,
     ) = BingePreloadState(
         positionMs = positionMs,
         durationMs = durationMs,
         isSeries = true,
         nextEpisodeHandle = handle,
+        isPlaying = isPlaying,
+        isReady = isReady,
+        bufferedAheadMs = bufferedAheadMs,
     )
 
     @Test
@@ -38,6 +44,29 @@ class BingePreloaderTest {
     }
 
     @Test
+    fun `paused buffering or thin buffer never seeds next episode`() {
+        for (state in listOf(
+            seriesState(positionMs = 900_000L, isPlaying = false),
+            seriesState(positionMs = 900_000L, isReady = false),
+            seriesState(positionMs = 900_000L, bufferedAheadMs = 14_999L),
+        )) {
+            val d = preloader().decide(state, emptySet())
+            assertEquals(
+                BingePreloadDecision.Idle(BingeSkipReason.CURRENT_NOT_READY), d,
+            )
+        }
+    }
+
+    @Test
+    fun `whole remaining tail buffered is healthy near the end`() {
+        val d = preloader().decide(
+            seriesState(positionMs = 995_000L, bufferedAheadMs = 5_000L),
+            emptySet(),
+        )
+        assertTrue(d is BingePreloadDecision.PrefetchNextHead)
+    }
+
+    @Test
     fun `a handle already requested is never requested again`() {
         val d = preloader().decide(seriesState(positionMs = 900_000L), setOf("next-ep-handle"))
         assertTrue(d is BingePreloadDecision.Idle)
@@ -51,6 +80,9 @@ class BingePreloaderTest {
             durationMs = 1_000_000L,
             isSeries = false,
             nextEpisodeHandle = "next-ep-handle",
+            isPlaying = true,
+            isReady = true,
+            bufferedAheadMs = BingePreloader.MIN_BUFFER_AHEAD_MS,
         )
         val d = preloader().decide(state, emptySet())
         assertTrue(d is BingePreloadDecision.Idle)

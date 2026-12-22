@@ -5,6 +5,9 @@ import androidx.test.core.app.ApplicationProvider
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import com.raddstream.app.viewmodel.liveTvHttpFailureIsDead
+import com.raddstream.app.viewmodel.liveTvHttpFailureIsTransient
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -75,5 +78,26 @@ class LiveTvDeadChannelsTest {
         val repo = repository()
         repo.markDead(0)
         assertTrue(repo.observeDeadIds().first().isEmpty())
+    }
+
+    // Lane 7: a 429/5xx must never mark a channel dead; only the
+    // server saying the handle is gone (404/410) may.
+    @Test
+    fun onlyGoneCodesMarkDead() {
+        assertTrue(liveTvHttpFailureIsDead(404))
+        assertTrue(liveTvHttpFailureIsDead(410))
+        for (code in listOf(400, 401, 403, 429, 500, 502, 503, 504)) {
+            assertFalse("code $code must not mark dead", liveTvHttpFailureIsDead(code))
+        }
+    }
+
+    @Test
+    fun busyCodesAreTransient() {
+        for (code in listOf(429, 500, 502, 503, 504)) {
+            assertTrue("code $code is transient", liveTvHttpFailureIsTransient(code))
+        }
+        for (code in listOf(400, 403, 404, 410)) {
+            assertFalse("code $code is not transient", liveTvHttpFailureIsTransient(code))
+        }
     }
 }

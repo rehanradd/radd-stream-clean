@@ -57,7 +57,20 @@ object LanguageDefaults {
      * The fallback is tried only after the first language misses, never instead of it.
      */
     fun effectiveAudioFallback(stored: String?, regionId: String): String? =
-        when (AudioTrackMatcher.canonicalLanguageCode(effectiveAudioLanguage(stored, regionId))) {
+        fallbackFor(effectiveAudioLanguage(stored, regionId))
+
+    /**
+     * The pair fallback for one language actually in force — the same
+     * rule [effectiveAudioFallback] applies to the stored/region value,
+     * exposed for the viewer's in-session hand pick. That pick is the
+     * remembered preference from the tap, before its save lands, so its
+     * fallback must be derived from the pick itself: an Urdu hand pick
+     * over a stored Hindi falls back to Hindi (not to Urdu again), and
+     * an explicit English/Tamil hand pick over a stored Hindi gets no
+     * Urdu fallback at all.
+     */
+    fun fallbackFor(language: String?): String? =
+        when (AudioTrackMatcher.canonicalLanguageCode(language)) {
             "hin" -> "Urdu"
             "urd" -> "Hindi"
             else -> null

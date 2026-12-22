@@ -117,6 +117,10 @@ internal fun personWorksToPosts(
     val roles = LinkedHashMap<Int, MutableList<String>>()
     for (w in works) {
         if (w.titleId <= 0 || w.title.isBlank()) continue
+        // Lane 9 proven-only: a work the server marked unproven never
+        // paints here (its detail 404s); a pre-proof server sends no
+        // truth field and keeps the old behaviour.
+        if (!w.isProvenWork) continue
         byId.putIfAbsent(w.titleId, w)
         personWorkRoleLabel(w, actorLabel, directorLabel).takeIf { it.isNotEmpty() }
             ?.let { label -> roles.getOrPut(w.titleId) { mutableListOf() }.let { if (label !in it) it.add(label) } }
@@ -132,6 +136,9 @@ internal fun personWorksToPosts(
                 },
                 isAnimated = w.type?.lowercase() == "anime",
                 workRef = w.workRef,
+                imdbRating = w.rating?.takeIf { it > 0 }?.toString(),
+                // Proven quality only — never the claimed label.
+                bestQuality = w.bestQualityProven?.takeIf { it.isNotBlank() },
             )
         }
     return posts to roles.mapValues { it.value.joinToString(" · ") }

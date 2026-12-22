@@ -1094,7 +1094,7 @@ class PlaybackService : MediaSessionService() {
         if (lowest == fromBand) return null
         val rung = director.rungFor(lowest) ?: return null
         if (rung.streamId == active.playback.streamId) return null
-        val newUrl = streamUrlForHandle(active.playback.playUrl, rung.streamId) ?: return null
+        val newUrl = streamUrlForHandle(active.playback.playUrl, rung.streamId, qualityBand = lowest, replaceQuality = true) ?: return null
         val swapped = active.copy(
             playback = active.playback.copy(
                 playUrl = newUrl,
@@ -2060,6 +2060,9 @@ class PlaybackService : MediaSessionService() {
         if (handle in servicePreloadedHandles) return
         if (store.castIsCasting.value) return
         val exo = player ?: return
+        // Lane 9: never steal current bandwidth — no seed while the
+        // playing episode buffers or sits paused.
+        if (exo.playbackState != Player.STATE_READY || !exo.isPlaying) return
         val active = store.activeRendition() ?: return
         // Local/live guard: nothing to preload for a file or a channel.
         if (active.playback.streamId == "local") return
@@ -2077,7 +2080,7 @@ class PlaybackService : MediaSessionService() {
         if (!exo.isPlaying || exo.playbackState != Player.STATE_READY) return
         val bufferedAheadMs = exo.bufferedPosition - position
         if (bufferedAheadMs < 15_000L && duration - position > 20_000L) return
-        val url = streamUrlForHandle(active.playback.playUrl, handle) ?: return
+        val url = streamUrlForHandle(active.playback.playUrl, handle, replaceQuality = true) ?: return
         val engine = CacheEngineHolder.engine ?: return
         servicePreloadedHandles.add(handle)
         val startedAtMs = System.currentTimeMillis()
@@ -2094,6 +2097,8 @@ class PlaybackService : MediaSessionService() {
                         url = url,
                         expectedTotalBytes = null,
                         resumable = true,
+                        // Lane 9: small seed only (8 MiB), not 40 MiB.
+                        firstSeed = true,
                         printLabel = "Next episode",
                         title = store.nextPreloadTitle,
                     ),
@@ -2314,7 +2319,7 @@ class PlaybackService : MediaSessionService() {
                 return
             }
         }
-        val newUrl = streamUrlForHandle(active.playback.playUrl, rung.streamId)
+        val newUrl = streamUrlForHandle(active.playback.playUrl, rung.streamId, qualityBand = targetBand, replaceQuality = true)
         if (newUrl == null) {
             director.markPlaying(fromBand)
             store.appendFailover(

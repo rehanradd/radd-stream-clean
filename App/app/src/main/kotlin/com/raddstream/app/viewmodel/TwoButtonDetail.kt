@@ -276,6 +276,10 @@ data class QualitySheetRow(
         get() = listOfNotNull(
             // Unknown is labelled, never blank and never borrowed.
             sizeLine?.let { "\u2248 $it" } ?: "Size unknown",
+            // Detail lane: this row IS a language copy choice — name
+            // THIS copy's audio/subtitles (never another copy's), so
+            // Hindi/Urdu/English copies are choosable before Play.
+            option?.let { copyAudioSubtitleLine(it) },
             downloadNote,
         ).joinToString(" \u00b7 ")
 }
@@ -1026,6 +1030,65 @@ fun selectedRungFor(ladder: LadderForScope, band: String?): QualityOption? {
     if (band == null || band == LadderForScope.AUTO) return firstTapOption(ladder)
     val option = ladder.optionFor(band) ?: return null
     return option.takeIf { it.playsHere && !it.isProviderPage && it.streamId.isNotBlank() }
+}
+
+/**
+ * Detail lane (23 Dec): the ONE copy Detail/Play/Download act on for
+ * the current pick — explicit band's copy, else Auto's first-tap copy.
+ * Locked/dead/provider copies never count. Null = no copy to claim
+ * audio/subtitle truth for (claim nothing, never aggregate copies).
+ */
+fun selectedCopyOption(
+    options: List<QualityOption>,
+    selectedBand: String?,
+    lockedBands: Set<String> = emptySet(),
+): QualityOption? {
+    val playable = options.filter {
+        it.playsHere && !it.isProviderPage && it.streamId.isNotBlank() &&
+            lockedBands.none { locked -> sameBand(locked, it.band) }
+    }
+    if (playable.isEmpty()) return null
+    if (selectedBand != null && selectedBand != LadderForScope.AUTO) {
+        playable.firstOrNull { sameBand(it.band, selectedBand) }?.let { return it }
+    }
+    return firstTapOption(LadderForScope(playable, null, emptyList()))
+}
+
+private fun knownTrackLanguages(values: List<String?>): List<String> =
+    values.mapNotNull { it?.trim()?.takeIf { v -> v.isNotEmpty() } }
+        .filter { it.lowercase() !in setOf("unknown", "n/a", "na", "none", "und") }
+        .distinctBy { it.lowercase() }
+
+/**
+ * Detail lane: audio/subtitle line for ONE copy only. Proven track
+ * objects win over the stored language lists; `manifest_proven_none`
+ * subtitles say "none" (a fact), unknown truth claims nothing.
+ * [originalLanguages] marks a dubbed audio track, as Detail always did.
+ */
+fun copyAudioSubtitleLine(
+    option: QualityOption,
+    originalLanguages: List<String> = emptyList(),
+): String? {
+    val audio = knownTrackLanguages(
+        option.audioTracks.map { it.language ?: it.label ?: it.name }
+            .ifEmpty { option.audioLanguages },
+    )
+    val subtitles = knownTrackLanguages(
+        option.subtitleTracks.map { it.language ?: it.label ?: it.name }
+            .ifEmpty { option.subtitleLanguages },
+    )
+    val originals = originalLanguages.map { it.trim().lowercase() }.toSet()
+    val parts = mutableListOf<String>()
+    if (audio.isNotEmpty()) {
+        parts += "Audio: " + audio.joinToString(", ") { lang ->
+            if (originals.isNotEmpty() && lang.lowercase() !in originals) "$lang (dubbed)" else lang
+        }
+    }
+    when {
+        subtitles.isNotEmpty() -> parts += "Subtitles: " + subtitles.joinToString(", ")
+        option.subtitleTruth == "manifest_proven_none" -> parts += "Subtitles: none"
+    }
+    return parts.joinToString(" \u00b7 ").ifBlank { null }
 }
 
 // ── Season quality switch (Dec 2026): one band per episode ──

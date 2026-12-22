@@ -497,6 +497,22 @@ class SegmentedDownloader(
         // a setLength ENOSPC is a failed save, never a missing segment and
         // never a row left DOWNLOADING. Any other I/O error here keeps the
         // old behaviour (it propagates to the service).
+        // Kill/power-loss guard: journal-claimed bytes are only
+        // proven while the pre-allocated temp still exists at the
+        // exact total. A missing/short temp would be zero-filled by
+        // setLength below and the claimed ranges spliced as zeros —
+        // discard the claim and fetch every range again instead.
+        val resumeJournal = if (journal.bytesDownloaded() > 0L &&
+            (!tempFile.exists() || tempFile.length() != journal.totalBytes)
+        ) {
+            SegmentJournal.fresh(
+                journal.totalBytes,
+                journal.segments.map { it.range },
+                journal.copyId,
+            )
+        } else {
+            journal
+        }
         try {
             RandomAccessFile(tempFile, "rw").use { it.setLength(journal.totalBytes) }
         } catch (io: IOException) {
@@ -509,8 +525,8 @@ class SegmentedDownloader(
             }
             throw io
         }
-        val totalDone = AtomicLong(journal.bytesDownloaded())
-        val states = journal.segments.associateBy { it.range.index }.toMutableMap()
+        val totalDone = AtomicLong(resumeJournal.bytesDownloaded())
+        val states = resumeJournal.segments.associateBy { it.range.index }.toMutableMap()
         val lock = Any()
         fun updateState(index: Int, done: Long, finished: Boolean) {
             synchronized(lock) {
@@ -540,7 +556,7 @@ class SegmentedDownloader(
         val workerState = AdaptiveWorkerGate(workers.coerceIn(1, MAX_SEGMENTS))
         val rateTracker = AdaptiveRateTracker(totalDone.get())
         val results = supervisorScope {
-            journal.segments.filter { !it.done }.map { segment ->
+            resumeJournal.segments.filter { !it.done }.map { segment ->
                 async {
                   workerState.withSlot {
                     runCatching {
@@ -598,6 +614,11 @@ class SegmentedDownloader(
         onSegmentProgress: (index: Int, done: Long, finished: Boolean) -> Unit,
     ): SegmentResult {
         var done = segment.downloadedBytes
+        // Journal-claimable bytes: only what fd.sync() has made
+        // durable. Progress snapshots persist as the resume journal,
+        // so claiming page-cache bytes would splice zero holes after
+        // power loss; resume re-fetches only the unsynced tail.
+        var synced = segment.downloadedBytes
         var attempt = 0
         while (true) {
             coroutineContext.ensureActive()
@@ -616,13 +637,18 @@ class SegmentedDownloader(
                         raf.write(buffer, offset, length)
                         done += length
                         totalDone.addAndGet(length.toLong())
-                        onSegmentProgress(segment.range.index, done, false)
+                        if (done - synced >= JOURNAL_SYNC_BYTES) {
+                            raf.fd.sync()
+                            synced = done
+                        }
+                        onSegmentProgress(segment.range.index, synced, false)
                     }
                     // Journal may claim these bytes only once they
                     // are durable, not merely in the page cache.
                     raf.fd.sync()
+                    synced = done
                     if (done != segment.range.length) {
-                        return SegmentResult.Missing(segment.range.index, done)
+                        return SegmentResult.Missing(segment.range.index, synced)
                     }
                 }
                 onSegmentProgress(segment.range.index, done, true)
@@ -638,7 +664,7 @@ class SegmentedDownloader(
                     SegmentFailureKind.RANGE_MISMATCH -> {
                         if (e.kind == SegmentFailureKind.HTTP_429) onRateLimited()
                         if (++attempt > maxRetriesPerSegment) {
-                            return SegmentResult.Missing(segment.range.index, done)
+                            return SegmentResult.Missing(segment.range.index, synced)
                         }
                         kotlinx.coroutines.delay(backoffMs(attempt, e.retryAfterMs))
                     }
@@ -651,12 +677,15 @@ class SegmentedDownloader(
                 // I/O error from the fetch is a miss, exactly as before (the
                 // old runCatching turned it into Missing without retrying).
                 if (DownloadService.isNoSpaceLeftOnDevice(io)) return SegmentResult.NoSpace
-                return SegmentResult.Missing(segment.range.index, done)
+                return SegmentResult.Missing(segment.range.index, synced)
             }
         }
     }
 
     companion object {
+        /** Fsync cadence per segment: journal claims lag writes by at most this. */
+        const val JOURNAL_SYNC_BYTES = 4L * 1024 * 1024
+
         /** Exponential backoff (1s, 2s, 4s… capped at 30s), honouring Retry-After when given. */
         fun defaultBackoffMs(attempt: Int, retryAfterMs: Long?): Long {
             retryAfterMs?.let { return it.coerceIn(0L, 60_000L) }

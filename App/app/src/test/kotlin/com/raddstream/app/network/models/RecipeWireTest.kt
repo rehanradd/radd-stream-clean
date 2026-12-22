@@ -190,6 +190,27 @@ class RecipeWireTest {
     }
 
     @Test
+    fun `validate rejects glued and reseparated secret x-header spellings`() {
+        for (name in listOf(
+            "X-Token2", "X-Mytoken", "X-Key2", "X-Bearer2", "X-Csrf",
+            "X-Jwt", "X-Signature", "X_Token", "X.Token",
+        )) {
+            val r = validRecipe().copy(outputHeaders = mapOf(name to "v"))
+            assertTrue(name, r.validate() != null)
+            assertTrue(name, WireRecipe.isSecretHeaderName(name))
+        }
+        for (from in listOf("page.headers.X-Token2", "page.headers.X_Token")) {
+            val r = validRecipe().copy(
+                steps = listOf(
+                    WireRecipeStep(type = "get", url = "https://example.invalid/a", out = "page"),
+                    WireRecipeStep(type = "extract", from = from, pattern = "(.+)", out = "file_url"),
+                ),
+            )
+            assertTrue(from, r.validate() != null)
+        }
+    }
+
+    @Test
     fun `unknown ops safe-skip as invalid, never execute`() {
         for (type in listOf("dispatch", "template", "json_pick", "header_pick", "cookie_pick")) {
             val r = validRecipe().copy(steps = listOf(WireRecipeStep(type = type, out = "file_url")))

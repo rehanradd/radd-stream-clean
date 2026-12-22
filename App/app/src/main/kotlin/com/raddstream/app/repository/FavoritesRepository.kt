@@ -63,6 +63,19 @@ class FavoritesRepository @Inject constructor(
     /** Serializes local writes so remove/undo/toggle can never overtake each other. */
     private val writeMutex = Mutex()
 
+    /** Serializes revalidation passes so My List + History opening together never double-probe. */
+    private val revalidationMutex = Mutex()
+
+    /**
+     * Lane 8 (23 Dec 2026): last answered probe per history-only id, in
+     * memory for this process. Saved rows persist their stamp in Room
+     * ([FavoritePost.checkedAt]); a watched-but-unsaved title has no row
+     * to stamp, so without this every History visit would re-probe it
+     * and burn the server token bucket. Process death forgets it — the
+     * next visit probes once, bounded, which is the safe direction.
+     */
+    private val historyCheckedAtMs = mutableMapOf<Int, Long>()
+
     fun getAllFavorites(): Flow<List<FavoritePost>> = favoriteDao.getAllFavorites()
 
     fun isFavorite(postId: Int): Flow<Boolean> = favoriteDao.isFavorite(postId)
@@ -191,7 +204,7 @@ class FavoritesRepository @Inject constructor(
      * no answer yet sort first, so an install upgrading into this build gets checked before one
      * that has been checked for weeks.
      */
-    suspend fun revalidateSavedRows(): Int {
+    suspend fun revalidateSavedRows(): Int = revalidationMutex.withLock {
         val rows = favoriteDao.favoritesOnce()
         val due = AdultPolicy.selectForRevalidation(
             rows = rows,
@@ -210,8 +223,49 @@ class FavoritesRepository @Inject constructor(
                 ),
             )
         }
-        return due.size
+        due.size
     }
+
+    /**
+     * Lane 8 (23 Dec 2026): re-ask the server about watched titles, not
+     * only saved ones. History filtered by the refusal ledger but
+     * nothing ever probed a history-only title, so a title the server
+     * stopped serving (proven-only catalog: unproven answers 404)
+     * stayed listed in History forever with a dead Detail tap — the
+     * proven leak. Same bound/TTL as saved rows; a LISTED answer also
+     * clears an old refusal, so a title that becomes proven returns.
+     * Negative ids are the v2 work sentinel, not v1 post ids, and
+     * [CatalogRepository.probePost] cannot ask about them — skipped,
+     * never guessed. UNANSWERED stamps nothing, so an outage retries
+     * on the next visit instead of going quiet for a day.
+     */
+    suspend fun revalidatePostIds(postIds: Collection<Int>): Int =
+        revalidationMutex.withLock {
+            val nowMs = System.currentTimeMillis()
+            val savedCheckedAt = favoriteDao.favoritesOnce()
+                .associate { it.id to it.checkedAt }
+            val due = historyIdsDueForRevalidation(
+                postIds = postIds,
+                checkedAtOf = { id ->
+                    listOfNotNull(historyCheckedAtMs[id], savedCheckedAt[id])
+                        .maxOrNull()
+                },
+                nowMs = nowMs,
+            )
+            for (postId in due) {
+                val probe = catalogRepository.probePost(postId)
+                val answer = AdultPolicy.serverAnswerFor(
+                    httpStatus = probe.httpStatus,
+                    bodyClaimsSuccess = probe.bodyClaimsSuccess,
+                    noAnswer = probe.noAnswer,
+                )
+                if (answer != AdultPolicy.ServerAnswer.UNANSWERED) {
+                    historyCheckedAtMs[postId] = System.currentTimeMillis()
+                }
+                recordAnswer(postId = postId, flag = null, answer = answer)
+            }
+            due.size
+        }
 
     /** Best effort, off the caller's thread, after the local write is already durable. */
     private fun report(postId: Int, workRef: String?, removal: Boolean) {
@@ -228,3 +282,19 @@ class FavoritesRepository @Inject constructor(
         }
     }
 }
+
+/**
+ * Which history ids one pass should probe: distinct positive v1 ids
+ * whose last answer has aged out, stalest first, capped by
+ * [AdultPolicy.MAX_REVALIDATION_CHECKS_PER_PASS]. Pure, so the
+ * bound/TTL/sentinel rules are unit-pinned without a server.
+ */
+internal fun historyIdsDueForRevalidation(
+    postIds: Collection<Int>,
+    checkedAtOf: (Int) -> Long?,
+    nowMs: Long,
+): List<Int> = AdultPolicy.selectForRevalidation(
+    rows = postIds.filter { it > 0 }.distinct(),
+    checkedAtOf = checkedAtOf,
+    nowMs = nowMs,
+)

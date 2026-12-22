@@ -693,10 +693,11 @@ fun RaddStreamNavGraph(
     }
 
     // P0-1/P0-2/P1-1: the tab set is locked in code — Home · Search ·
-    // Downloads · Profile (PanelTabs.resolve). There is no operator list
-    // any more: the panel's `tabs` key is gone from the app, so nothing
-    // can reorder the set or resurrect a removed tab, and Live TV is a
-    // route, not a tab (its rail lands on Home separately). The routes
+    // Live TV · Downloads · Profile (PanelTabs.resolve; Live TV
+    // restored to the bar, owner order 23 Dec 2026). There is no
+    // operator list any more: the panel's `tabs` key is gone from the
+    // app, so nothing can reorder the set or resurrect a removed tab.
+    // The routes
     // stay registered even for a tab the operator hid — a back stack
     // that already holds that screen must not name a destination the
     // graph cannot resolve.
@@ -710,10 +711,9 @@ fun RaddStreamNavGraph(
     // too (ic_action_download_filled already existed; the user filled
     // glyph is new) — Home/Search filled while the other two stayed
     // outline, so the selected state read differently per tab.
-    // Multimovies layout lesson (owner order 13 Dec 2026): floating
-    // pill bar — Home, Movies, Series, My List, Search (icon only).
-    // Movies/Series are Browse filtered by type; Live TV/Downloads/
-    // Profile stay reachable from the Home header + Live TV rail.
+    // Floating pill bar (owner order 13 Dec 2026, tabs locked
+    // 23 Dec 2026): Home · Search · Live TV · Downloads · Profile.
+    // Movies/Series/My List stay reachable from Home chips/rails.
     // Context (kids): Home + Search only — Search/Browse results are
     // kids-filtered, Downloads/Profile are unfiltered adult surfaces.
     // Bottom bar itself (jade, Home·Search·Live TV·Downloads·Profile)
@@ -1181,9 +1181,12 @@ fun RaddStreamNavGraph(
 
             composable(Screen.MyList.route) {
                 MyListScreen(
-                    // My List is a bottom-nav tab now (13 Dec 2026):
-                    // no back arrow — the floating bar is the way out.
-                    onBackClick = null,
+                    // Lane 8 (23 Dec 2026): My List is NOT a bottom-nav
+                    // tab (bar = Home/Search/Live/Downloads/Profile) and
+                    // its route is not in tabRoutes, so the bar is hidden
+                    // here. Passing null left no visible way back — wire
+                    // the same pop every other pushed screen gets.
+                    onBackClick = { navController.popBackStack() },
                     onPostClick = { post -> navController.navigateToPost(post, posterPrefetch = posterPrefetchViewModel) },
                     // Round 6 motion infra: the shared-transition scopes —
                     // My List's posters animate into Detail's hero on this key.

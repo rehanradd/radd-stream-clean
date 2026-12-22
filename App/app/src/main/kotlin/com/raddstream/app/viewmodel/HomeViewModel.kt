@@ -1735,20 +1735,34 @@ class HomeViewModel @Inject constructor(
                 homeWarmJob?.cancel()
                 if (!offline) homeWarmJob = viewModelScope.launch {
                     val startedAtMs = System.currentTimeMillis()
+                    // Never steal metered bandwidth for speculation: the
+                    // same mobile-data rule Detail's similar warm obeys.
+                    val mobileAllowed = runCatching {
+                        settingsRepository.mobileDataAllowed.first()
+                    }.getOrDefault(false)
+                    if (!com.raddstream.app.images.ImageSizingPolicy
+                            .shouldLoad(mobileAllowed, connectivityProbe.isMetered())
+                    ) return@launch
                     val audio = detailWarmAudio(
                         runCatching { settingsRepository.userRegion.first() }
                             .getOrDefault(UserRegion.DEFAULT),
                     )
                     val top = _uiState.value.sections.flatMap { it.items }
                     val ids = com.raddstream.app.player.PlayerAuditPolicy
-                        .prewarmIds(top.map { it.id }).toSet()
-                    val warm = top.filter { it.id in ids }.distinctBy { it.id }
-                    warm.forEach {
-                        catalogRepository.prefetchDetailFor(it, audio = audio, warm = true)
+                        .prewarmIds(top.map { it.id })
+                    val firstById = top.distinctBy { it.id }.associateBy { it.id }
+                    val warm = ids.mapNotNull { firstById[it] }
+                    var warmed = 0
+                    for (post in warm) {
+                        // Network turned metered mid-pass: stop, do not
+                        // keep spending the viewer's data on warm-ups.
+                        if (!mobileAllowed && connectivityProbe.isMetered()) break
+                        catalogRepository.prefetchDetailFor(post, audio = audio, warm = true)
+                        warmed++
                     }
                     Log.i(
                         "HomePrewarm",
-                        "warmed=" + warm.size + " audio=" + (audio ?: "none") +
+                        "warmed=" + warmed + " audio=" + (audio ?: "none") +
                             " ms=" + (System.currentTimeMillis() - startedAtMs),
                     )
                 }

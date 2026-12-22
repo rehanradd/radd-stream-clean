@@ -100,6 +100,20 @@ object AudioTrackPolicy {
     fun preferredAudioLanguageTag(preference: String?): String? =
         AudioTrackMatcher.preferredAudioLanguageTag(preference)
 
+    /**
+     * The ordered BCP-47 list for Media3's selector: the standing
+     * preference first, its Hindi/Urdu pair second, so a rebuilt
+     * item on an Urdu-only file starts in Urdu instead of waiting
+     * for the tracks report to correct a wrong first pick. English
+     * stays out of the selector list — it is the matcher's last
+     * resort after a report, not a standing preference.
+     */
+    fun preferredAudioLanguageTags(preference: String?, fallback: String?): List<String> =
+        listOfNotNull(
+            AudioTrackMatcher.preferredAudioLanguageTag(preference),
+            AudioTrackMatcher.preferredAudioLanguageTag(fallback),
+        ).distinct()
+
     /** The id to select when the user cycles, or null when cycling is not worth offering. */
     fun nextInCycle(rows: List<AudioTrackRow>, currentId: String?): String? =
         AudioTrackMatcher.cycle(candidates(rows), currentId)
@@ -151,6 +165,13 @@ object SubtitleTrackPolicy {
      * leaked value — it is this function refusing to assume which caller spelled off which way.
      */
     fun decide(rows: List<AudioTrackRow>, preferred: String?): SubtitleTrackDecision {
+        // "Player default" is an explicit viewer choice to keep the
+        // player's own pick — it is not a language to match (matching
+        // it found nothing and then turned a known-language selected
+        // track off), and it is not Off.
+        if (preferred?.trim().equals(PLAYER_DEFAULT, ignoreCase = true)) {
+            return SubtitleTrackDecision.LeaveAlone
+        }
         val wanted = preferred?.trim()?.takeIf { it.isNotEmpty() && !it.equals(OFF, ignoreCase = true) }
             ?: return SubtitleTrackDecision.TurnOff
         // 3582: English text track reported supported=false while
@@ -200,6 +221,9 @@ object SubtitleTrackPolicy {
 
     /** The chip-row spelling of "no subtitles", matched case-insensitively above. */
     private const val OFF = "Off"
+
+    /** The chip-row spelling of "keep the player's own pick". */
+    private const val PLAYER_DEFAULT = "Player default"
 }
 
 /**
@@ -235,6 +259,9 @@ class BingePrefetchPlanner(
         durationMs: Long,
         isSeries: Boolean,
         nextEpisodeHandle: String?,
+        isPlaying: Boolean = true,
+        isReady: Boolean = true,
+        bufferedAheadMs: Long = BingePreloader.MIN_BUFFER_AHEAD_MS,
     ): BingePreloadDecision {
         val handle = nextEpisodeHandle?.trim()?.takeIf { it.isNotEmpty() }
         if (handle != null && (handle in succeeded || handle in inFlight)) {
@@ -247,7 +274,10 @@ class BingePrefetchPlanner(
             EARLY_THRESHOLD_PERCENT
         }
         val decision = BingePreloader(thresholdPercent = threshold).decide(
-            BingePreloadState(positionMs, durationMs, isSeries, nextEpisodeHandle),
+            BingePreloadState(
+                positionMs, durationMs, isSeries, nextEpisodeHandle,
+                isPlaying, isReady, bufferedAheadMs,
+            ),
             succeeded,
         )
         if (decision is BingePreloadDecision.PrefetchNextHead) inFlight.add(decision.handle)
@@ -259,6 +289,11 @@ class BingePrefetchPlanner(
         inFlight.remove(handle)
         failedEarly.remove(handle)
         succeeded.add(handle)
+    }
+
+    /** Seed deferred (current buffer went thin): retry on a later healthy tick. */
+    fun release(handle: String) {
+        inFlight.remove(handle)
     }
 
     /** Preload failed: an early (50%) failure retries at 85%; a late one is done. */

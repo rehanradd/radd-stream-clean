@@ -17,6 +17,11 @@ data class BingePreloadState(
     val durationMs: Long,
     val isSeries: Boolean,
     val nextEpisodeHandle: String?,
+    /** Current episode truth: a paused/buffering player must never fund the next seed. */
+    val isPlaying: Boolean,
+    val isReady: Boolean,
+    /** Milliseconds already buffered ahead of the playhead. */
+    val bufferedAheadMs: Long,
 )
 
 /** Why a tick asked for nothing. For diagnostics and future tuning — never user-facing copy. */
@@ -25,6 +30,9 @@ enum class BingeSkipReason {
 
     /** durationMs <= 0: live/undefined (C.TIME_UNDEFINED) or an unprepared item. */
     DURATION_UNKNOWN,
+
+    /** Current episode is paused, buffering, or too thinly buffered to share bandwidth. */
+    CURRENT_NOT_READY,
 
     BEFORE_THRESHOLD,
     NO_NEXT_HANDLE,
@@ -87,6 +95,14 @@ class BingePreloader(
         // Media3 reports C.TIME_UNDEFINED (Long.MIN_VALUE) or 0 before duration is known;
         // neither may divide, compare or seek — treat both as "not a finite episode".
         if (state.durationMs <= 0L) return BingePreloadDecision.Idle(BingeSkipReason.DURATION_UNKNOWN)
+        // Never steal bandwidth: seed only while the current episode is
+        // actually playing, ready, and holding a healthy buffer. Near the
+        // end the whole remaining tail buffered is healthy by definition.
+        val remainingMs = (state.durationMs - state.positionMs).coerceAtLeast(0L)
+        val neededBufferMs = minOf(MIN_BUFFER_AHEAD_MS, remainingMs)
+        if (!state.isPlaying || !state.isReady || state.bufferedAheadMs < neededBufferMs) {
+            return BingePreloadDecision.Idle(BingeSkipReason.CURRENT_NOT_READY)
+        }
 
         val handle = state.nextEpisodeHandle?.trim()
         if (handle.isNullOrEmpty()) return BingePreloadDecision.Idle(BingeSkipReason.NO_NEXT_HANDLE)
@@ -108,5 +124,7 @@ class BingePreloader(
         /** ~10 MB covers the first minutes of even a high-bitrate head; enough for instant open. */
         const val DEFAULT_HEAD_BYTES = 10L * 1024 * 1024
         const val THRESHOLD_PERCENT = 85
+        /** Current-episode buffer that must exist before any next-episode seed. */
+        const val MIN_BUFFER_AHEAD_MS = 15_000L
     }
 }

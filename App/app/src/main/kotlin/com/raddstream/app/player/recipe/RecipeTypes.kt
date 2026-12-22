@@ -39,7 +39,14 @@ data class RecipeFeatureFlags(
  * Pure; allowlist names only ([WireRecipe.ALLOWED_HEADERS]).
  */
 fun sanitizeRecipeHeaders(headers: Map<String, String>): Map<String, String> =
-    headers.filterKeys { WireRecipe.isAllowedHeader(it) }
+    headers.filter { (name, value) ->
+        // Name allowlist plus value side: a `${var}` template or a
+        // control-char value never rides to transport/player/download,
+        // even if wire validation was bypassed by a stale payload.
+        WireRecipe.isAllowedHeader(name) &&
+            "\${" !in value &&
+            value.none { it.code < 0x20 || it.code == 0x7f }
+    }
 
 /** The error classes a failure report may carry (spec §3). */
 enum class RecipeErrorClass(val wire: String) {

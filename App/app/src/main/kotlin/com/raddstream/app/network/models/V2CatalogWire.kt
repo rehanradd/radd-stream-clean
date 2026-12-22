@@ -434,9 +434,9 @@ data class WireDetailLink(
      * play URL is OUR redirector for the handle — the wire carries no URL,
      * by design, and a link with no handle has nothing to play.
      */
-    fun toSourceDetail(baseUrl: String, releaseId: Long?): SourceDetail = SourceDetail(
+    fun toSourceDetail(baseUrl: String, releaseId: Long?, qualityBand: String? = null): SourceDetail = SourceDetail(
         streamId = streamId.orEmpty(),
-        playUrl = streamId?.takeIf { it.isNotBlank() }?.let { streamRedirectUrl(baseUrl, it) },
+        playUrl = streamId?.takeIf { it.isNotBlank() }?.let { streamRedirectUrl(baseUrl, it, qualityBand) },
         linkId = linkId?.toInt(),
         releaseId = releaseId?.toInt(),
         label = label,
@@ -538,7 +538,7 @@ data class WireDetailPrint(
         codec = codec,
         size = sizeBytes?.let { formatBytes(it) },
         languages = audio?.languages?.filterNotNull()?.joinToString("|"),
-        sources = links.map { it.toSourceDetail(baseUrl, releaseId) },
+        sources = links.map { it.toSourceDetail(baseUrl, releaseId, band().takeIf { b -> b != "unspecified" }) },
     )
 
     /** The quality band this print belongs on, by the server's own rule (`tiers.band_of`). */
@@ -826,7 +826,7 @@ internal fun buildOptionGroups(prints: List<WireDetailPrint>, baseUrl: String): 
                 link = winner?.let { (print, link) ->
                     LadderLink(
                         streamId = link.streamId,
-                        playUrl = link.streamId?.let { streamRedirectUrl(baseUrl, it) },
+                        playUrl = link.streamId?.let { streamRedirectUrl(baseUrl, it, band.takeIf { b -> b != "unspecified" }) },
                         kind = link.kind,
                         playable = winnerPlayable,
                         status = link.state,

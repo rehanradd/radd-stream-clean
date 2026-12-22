@@ -129,4 +129,20 @@ class CcAudioLabelPolicy3902Test {
         assertTrue(CcSheetPolicy.Row.CHECKING in proven.rows)
         assertFalse(proven.provenNone)
     }
+
+    @Test
+    fun ccProvenTracksStillCheckingAfterOtherGroupsReport() {
+        // tracksKnown only proves some group (video/audio) reported.
+        // Server-proved subtitle tracks not yet reported/merged must
+        // never read as none, and Off must not read as chosen while
+        // the English default may still land.
+        val plan = CcSheetPolicy.plan(
+            tracksKnown = true, subtitleTrackCount = 0,
+            subtitleTruth = "manifest_proven",
+        )
+        assertTrue(CcSheetPolicy.Row.CHECKING in plan.rows)
+        assertFalse(CcSheetPolicy.Row.NO_SUBTITLES in plan.rows)
+        assertFalse(plan.offSelected)
+        assertFalse(plan.provenNone)
+    }
 }
