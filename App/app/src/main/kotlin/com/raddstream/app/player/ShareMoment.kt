@@ -19,6 +19,14 @@ object ShareMoment {
      * time everywhere else. A blank title falls back to "this moment" so the text is
      * never an empty sentence.
      */
+    /**
+     * 3669, player side: with zero or one SEND handler, createChooser
+     * auto-opens that sole app (Chrome on the tester) instead of a
+     * sheet. Only a real choice gets the chooser; otherwise the caller
+     * copies the text so the tap still does something honest.
+     */
+    fun shouldUseChooser(handlerCount: Int): Boolean = handlerCount > 1
+
     fun shareText(title: String, positionMs: Long, deepLink: String): String {
         val safeTitle = title.trim().ifBlank { "this moment" }
         return "$safeTitle — ${positionMs.coerceAtLeast(0L).formatTime()}\n$deepLink"

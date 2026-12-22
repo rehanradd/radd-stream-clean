@@ -93,8 +93,9 @@
         <!-- Chromecast spike (E2 slice 3, 2026-11-18): the Cast framework
              reads this meta-data to find the OptionsProvider that names the
              receiver application. The Default Media Receiver (CC1AD845)
-             needs no Cast console registration. No cast UI exists yet —
-             see App/docs/CAST_SPIKE_20261118.md. -->
+             needs no Cast console registration. Cast route-picker UI
+             was removed 13 Dec 2026 (picker tap exited the app 2/2);
+             transfer code stays for a future safe entry point. -->
         <meta-data
             android:name="com.google.android.gms.cast.framework.OPTIONS_PROVIDER_CLASS_NAME"
             android:value="com.raddstream.app.player.RaddCastOptionsProvider" />

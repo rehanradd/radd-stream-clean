@@ -6,6 +6,8 @@ import android.app.PendingIntent
 import android.app.PictureInPictureParams
 import android.app.RemoteAction
 import android.content.ActivityNotFoundException
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.Intent
@@ -33,6 +35,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import com.raddstream.app.R
 import com.raddstream.app.player.PlayerAuditPolicy
+import com.raddstream.app.player.ShareMoment
 import com.raddstream.app.viewmodel.PlayerEvent
 import com.raddstream.app.viewmodel.PlayerViewModel
 import kotlin.math.roundToInt
@@ -99,14 +102,33 @@ internal fun PlayerEventWatcher(
  */
 internal data class PlayerSnackbar(val text: String, val showUndo: Boolean = false)
 
-// SC.24: the share chooser for a moment. No try/catch: the chooser is a system
-// activity, so unlike a video player intent it always resolves.
+// SC.24: the share chooser for a moment. Same sole-handler guard as
+// Detail share (3669): one handler means createChooser auto-opens it
+// (Chrome) with no sheet, so copy the text instead; a chooser failure
+// falls back to the same copy, never a crash or a silent no-op.
 private fun shareMoment(context: Context, text: String) {
     val intent = Intent(Intent.ACTION_SEND).apply {
         type = "text/plain"
         putExtra(Intent.EXTRA_TEXT, text)
     }
-    context.startActivity(Intent.createChooser(intent, context.getString(R.string.player_share_moment)))
+    fun copyFallback() {
+        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+        clipboard?.setPrimaryClip(ClipData.newPlainText("share", text))
+        Toast.makeText(context, "Share text copied", Toast.LENGTH_SHORT).show()
+    }
+    val handlers = runCatching {
+        context.packageManager.queryIntentActivities(intent, PackageManager.MATCH_DEFAULT_ONLY)
+            .map { it.activityInfo.packageName }
+            .filter { it != context.packageName }
+            .distinct()
+    }.getOrDefault(emptyList())
+    if (!ShareMoment.shouldUseChooser(handlers.size)) {
+        copyFallback()
+        return
+    }
+    runCatching {
+        context.startActivity(Intent.createChooser(intent, context.getString(R.string.player_share_moment)))
+    }.onFailure { copyFallback() }
 }
 
 internal const val PIP_TOGGLE_ACTION = "com.raddstream.app.PIP_TOGGLE_PLAY_PAUSE"
