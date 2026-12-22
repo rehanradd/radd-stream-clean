@@ -41,6 +41,7 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
@@ -671,6 +672,9 @@ class SearchViewModel @Inject constructor(
         settingsRepository.kidsModeActive,
         settingsRepository.panelControl,
     ) { params, kids, panel -> Triple(params, kids, panel.searchResultLimit) }
+        // panelControl re-emits on any DataStore write; an unchanged
+        // triple must not rebuild the Pager and repeat the search call.
+        .distinctUntilChanged()
         .flatMapLatest { (params, kids, pageSize) ->
             Pager(
                 config = catalogPagingConfig(pageSize),

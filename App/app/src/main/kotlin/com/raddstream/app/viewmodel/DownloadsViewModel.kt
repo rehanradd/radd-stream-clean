@@ -1280,9 +1280,9 @@ internal fun removedDownloadMessage(title: String, printLabel: String): String {
 
 /** Decimal size words, the same units the rows use (1 GB = 1,000,000,000 bytes). */
 internal fun formatDownloadSize(bytes: Long): String = when {
-    bytes >= 1_000_000_000 -> "%.1f GB".format(bytes / 1_000_000_000.0)
-    bytes >= 1_000_000 -> "%.0f MB".format(bytes / 1_000_000.0)
-    else -> "%.0f KB".format(bytes / 1_000.0)
+    bytes >= 1_000_000_000 -> "%.1f GB".format(java.util.Locale.US, bytes / 1_000_000_000.0)
+    bytes >= 1_000_000 -> "%.0f MB".format(java.util.Locale.US, bytes / 1_000_000.0)
+    else -> "%.0f KB".format(java.util.Locale.US, bytes / 1_000.0)
 }
 
 /**
