@@ -60,6 +60,8 @@ data class WireRecipeStep(
      * substitution, never JS eval. Input/output capped.
      */
     val encoding: String? = null,
+    /** Step-scoped headers: sent only on this step, never final media. */
+    val headers: Map<String, String> = emptyMap(),
 )
 
 /** One audio/subtitle track the server proved for a copy (18 Dec file truth).
@@ -137,6 +139,9 @@ data class WireRecipe(
     @SerializedName("resume_supported")
     val resumeSupported: Boolean? = null,
     val headers: Map<String, String> = emptyMap(),
+    /** Final media headers only; step tokens never leak here. */
+    @SerializedName("output_headers")
+    val outputHeaders: Map<String, String> = emptyMap(),
     val steps: List<WireRecipeStep> = emptyList(),
     /**
      * 3864 kill switch: the server can retire a recipe in place by
@@ -216,20 +221,13 @@ data class WireRecipe(
         // by construction, including spellings a denylist would miss.
         // A recipe that needs a cookie or a key to mint is a server
         // bug, not a step the app can run.
-        if (headers.size > MAX_HEADERS) return "too many headers (${headers.size})"
-        for ((name, value) in headers) {
-            val lower = name.trim().lowercase()
-            if (lower in FORBIDDEN_HEADERS) return "forbidden header $name"
-            if (lower !in ALLOWED_HEADERS) return "header not allowed $name"
-            if (value.length > MAX_HEADER_VALUE_CHARS) return "header value too long $name"
-            if (value.any { it.code < 0x20 || it.code == 0x7f }) {
-                return "header value has control chars $name"
-            }
-        }
+        headerMapReason(headers)?.let { return it }
+        headerMapReason(outputHeaders, allowContentType = false)?.let { return "output $it" }
         var delayCount = 0
         var delayTotalMs = 0L
         for ((index, s) in steps.withIndex()) {
             val n = index + 1
+            headerMapReason(s.headers)?.let { return "step $n: $it" }
             when (s.type?.trim()?.lowercase()) {
                 "get" -> {
                     if (s.url.isNullOrBlank()) return "step $n: get without url"
@@ -376,6 +374,26 @@ data class WireRecipe(
             "accept-language", "x-requested-with", "content-type",
         )
 
+        fun isAllowedHeader(name: String): Boolean {
+            val lower = name.trim().lowercase()
+            if (lower in FORBIDDEN_HEADERS) return false
+            if (lower in ALLOWED_HEADERS) return true
+            if (!Regex("x-[a-z0-9][a-z0-9-]*").matches(lower)) return false
+            return listOf("cookie","authorization","api-key","apikey","auth","secret","password","session","credential","private")
+                .none { it in lower }
+        }
+        fun headerMapReason(map: Map<String,String>, allowContentType: Boolean = true): String? {
+            if (map.size > MAX_HEADERS) return "too many headers (${map.size})"
+            for ((name, value) in map) {
+                val lower = name.trim().lowercase()
+                if (lower in FORBIDDEN_HEADERS) return "forbidden header $name"
+                if (!allowContentType && lower == "content-type") return "header not allowed $name"
+                if (!isAllowedHeader(lower)) return "header not allowed $name"
+                if (value.length > MAX_HEADER_VALUE_CHARS) return "header value too long $name"
+                if (value.any { it.code < 0x20 || it.code == 0x7f }) return "header value has control chars $name"
+            }
+            return null
+        }
         /** Secret-bearing header names: refused even before the allowlist. */
         val FORBIDDEN_HEADERS: Set<String> = setOf(
             "cookie", "authorization", "proxy-authorization",

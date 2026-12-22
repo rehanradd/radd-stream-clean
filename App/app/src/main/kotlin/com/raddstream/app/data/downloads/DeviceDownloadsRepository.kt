@@ -1083,7 +1083,7 @@ class DeviceDownloadsRepository @Inject constructor(
                 // `/api/v1/download` endpoint, not the play redirector and
                 // never a browser — the server 302s to the file and the
                 // download service follows it with Range resume.
-                downloadRedirectUrl(baseUrl, handle),
+                downloadRedirectUrl(baseUrl, handle, printLabel),
                 // Session 123: the same VIP pass rides the download URL, so
                 // a VIP download of a premium print saves instead of 402ing.
                 syncAccountRepository.currentVipPass(),
@@ -1311,7 +1311,7 @@ class DeviceDownloadsRepository @Inject constructor(
                     "Connect to a catalog server before downloading.",
                 )
             withVipPass(
-                downloadRedirectUrl(baseUrl, handle),
+                downloadRedirectUrl(baseUrl, handle, printLabel),
                 syncAccountRepository.currentVipPass(),
             )
         }
@@ -1743,7 +1743,7 @@ class DeviceDownloadsRepository @Inject constructor(
             // is per-process; a switch must not hijack it mid-download.
             if (meta.decrypt?.lowercase() == "aes-ctr") continue
             val downloadUrl = withVipPass(
-                downloadRedirectUrl(baseUrl, backup),
+                downloadRedirectUrl(baseUrl, backup, entry.band),
                 syncAccountRepository.currentVipPass(),
             )
             // Restart from zero on the new copy: the fresh resolve may name

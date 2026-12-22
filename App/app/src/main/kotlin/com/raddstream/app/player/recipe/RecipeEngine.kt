@@ -360,7 +360,7 @@ class RecipeEngine(
                         method = method,
                         fields = if (jsonBody != null) null else fields?.mapValues { it.value!! },
                         jsonBody = jsonBody,
-                        headers = headers,
+                        headers = headers + HttpHeaders.sanitize(sanitizeRecipeHeaders(step.headers)),
                         followRedirects = followRedirects,
                         expectStatus = step.expectStatus,
                         stepNo = stepNo,
@@ -456,7 +456,8 @@ class RecipeEngine(
             MintedRecipe(
                 recipe = recipe,
                 fileUrl = fileUrl,
-                headers = headers,
+                headers = (headers + HttpHeaders.sanitize(sanitizeRecipeHeaders(recipe.outputHeaders)))
+                    .filterKeys { it.trim().lowercase() != "content-type" },
                 mintedAtMs = clock(),
             ),
         )

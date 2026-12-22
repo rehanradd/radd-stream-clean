@@ -492,10 +492,12 @@ const val VIP_PASS_HEADER: String = "X-Radd-Vip-Pass"
  * This is the ONLY playable address this app ever builds, hands to an external player, or writes
  * into a download task. The server answers it with a 302, so no upstream host ever appears here.
  */
-fun streamRedirectUrl(baseUrl: String, streamId: String): String {
+fun streamRedirectUrl(baseUrl: String, streamId: String, quality: String? = null): String {
     val origin = baseUrl.trim().run { if (endsWith("/")) dropLast(1) else this }
     val handle = URLEncoder.encode(streamId.trim(), StandardCharsets.UTF_8.name())
-    return "$origin/api/v1/stream?id=$handle"
+    val q = quality?.trim()?.takeIf { it.isNotEmpty() }
+        ?.let { "&quality=" + URLEncoder.encode(it, StandardCharsets.UTF_8.name()) }.orEmpty()
+    return "$origin/api/v1/stream?id=$handle$q"
 }
 
 /**
@@ -507,10 +509,12 @@ fun streamRedirectUrl(baseUrl: String, streamId: String): String {
  * its playlist through the play redirector — a segmented keep, not a file
  * download.)
  */
-fun downloadRedirectUrl(baseUrl: String, streamId: String): String {
+fun downloadRedirectUrl(baseUrl: String, streamId: String, quality: String? = null): String {
     val origin = baseUrl.trim().run { if (endsWith("/")) dropLast(1) else this }
     val handle = URLEncoder.encode(streamId.trim(), StandardCharsets.UTF_8.name())
-    return "$origin/api/v1/download?id=$handle"
+    val q = quality?.trim()?.takeIf { it.isNotEmpty() }
+        ?.let { "&quality=" + URLEncoder.encode(it, StandardCharsets.UTF_8.name()) }.orEmpty()
+    return "$origin/api/v1/download?id=$handle$q"
 }
 
 /**

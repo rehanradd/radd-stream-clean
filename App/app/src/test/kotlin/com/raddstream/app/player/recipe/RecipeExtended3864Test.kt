@@ -175,7 +175,7 @@ class RecipeExtended3864Test {
         assertTrue(recipe(base, headers = mapOf("Cookie" to "s=1")).validate() != null)
         assertTrue(recipe(base, headers = mapOf("Authorization" to "Bearer x")).validate() != null)
         assertTrue(recipe(base, headers = mapOf("X-Api-Key" to "k")).validate() != null)
-        assertTrue(recipe(base, headers = mapOf("X-Custom-Thing" to "v")).validate() != null)
+        assertTrue(recipe(base, headers = mapOf("X-Custom-Thing" to "v")).validate() == null)
         assertNull(recipe(base, headers = mapOf("Referer" to "https://example.invalid/")).validate())
         // Secret JSON key, bad content type, bad encoding, unknown type.
         assertTrue(
