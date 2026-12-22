@@ -3002,21 +3002,22 @@ class DetailViewModel @Inject constructor(
                     refused++
                     continue
                 }
+                val opt = option
                 val title = downloadWorkTitle(_uiState.value.post)
                 // 3864: adopt the upfront row (all episodes visible
                 // from the tap); create here only as a fallback.
                 val preparingId = upfrontPreparingIds[target] ?: runCatching {
                     deviceDownloads.beginPreparingDownload(
-                        handle = option.streamId,
+                        handle = opt.streamId,
                         title = title,
-                        printLabel = option.title,
+                        printLabel = opt.title,
                         posterUrl = _uiState.value.post?.posterUrl,
-                        backupHandles = option.backupHandles,
-                        fileName = option.fileName,
-                        band = option.band,
-                        sizeBytes = option.sizeBytes,
+                        backupHandles = opt.backupHandles,
+                        fileName = opt.fileName,
+                        band = opt.band,
+                        sizeBytes = opt.sizeBytes,
                         scope = downloadScope(target.season, target.episode),
-                        hostName = option.hostName,
+                        hostName = opt.hostName,
                     )
                 }.getOrNull()
                 currentPreparingId = preparingId
@@ -3040,16 +3041,16 @@ class DetailViewModel @Inject constructor(
                             legacyReleaseId = workId < 0,
                             quality = episodeBand,
                             // Same copy Detail/Play show for this episode.
-                            copyId = option.copyId,
+                            copyId = opt.copyId,
                         )?.takeIf { it.ok }?.qualities.orEmpty()
                     }.orEmpty()
                     exactBandOption(
                         verifiedDownloadOptions(
                             filterPreparedQualitiesForBand(qualities, episodeBand),
-                            backupsByBand = mapOf(episodeBand to option.backupHandles),
-                            categoryByBand = mapOf(episodeBand to option.streamCategory),
+                            backupsByBand = mapOf(episodeBand to opt.backupHandles),
+                            categoryByBand = mapOf(episodeBand to opt.streamCategory),
                             // Recipe-HLS prepare names no size: ladder size carries.
-                            sizeByBand = mapOf(episodeBand to option.sizeBytes),
+                            sizeByBand = mapOf(episodeBand to opt.sizeBytes),
                         ),
                         episodeBand,
                     )?.let { v ->
