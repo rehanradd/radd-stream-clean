@@ -1137,4 +1137,22 @@ class PreResolveTest {
         assertEquals(false, isPrewarmMintFresh(1_000L, 91_001L))
         assertEquals(false, isPrewarmMintFresh(null, 1_000L))
     }
+
+    @Test
+    fun prewarmAllFailedNeverBlocksFreshFullRace() {
+        // Best+2 prewarm failed while Play joined it: reuse=false, so
+        // Play races fresh and recipes past best+2 still get tried.
+        assertEquals(false, shouldReusePrewarmMint(false, 1_000L, 2_000L, 300L))
+        assertEquals(true, shouldReusePrewarmMint(true, 1_000L, 2_000L, 300L))
+    }
+
+    @Test
+    fun prewarmReuseRespectsRecipeMintTtl() {
+        // Inside the 90 s cap but past a 30 s host TTL: mint fresh.
+        assertEquals(false, shouldReusePrewarmMint(true, 1_000L, 31_001L, 30L))
+        assertEquals(true, shouldReusePrewarmMint(true, 1_000L, 31_000L, 30L))
+        // No TTL served: the 90 s cap alone decides.
+        assertEquals(true, shouldReusePrewarmMint(true, 1_000L, 91_000L, null))
+        assertEquals(false, shouldReusePrewarmMint(true, 1_000L, 91_001L, null))
+    }
 }

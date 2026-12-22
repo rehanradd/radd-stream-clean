@@ -187,6 +187,23 @@ internal fun isPrewarmMintFresh(mintedAtMs: Long?, nowMs: Long): Boolean {
 }
 
 /**
+ * Play may reuse the Detail-open mint only when it actually minted and
+ * is inside both the 90 s cap and the recipe's own mint TTL. An
+ * all-failed best+2 prewarm must never block Play: the fresh race
+ * still tries every recipe past the best+2 (plans hold up to 12).
+ */
+internal fun shouldReusePrewarmMint(
+    minted: Boolean,
+    mintedAtMs: Long?,
+    nowMs: Long,
+    mintTtlSeconds: Long?,
+): Boolean {
+    if (!minted || !isPrewarmMintFresh(mintedAtMs, nowMs)) return false
+    val ttlSeconds = mintTtlSeconds?.takeIf { it > 0 } ?: return true
+    return nowMs - mintedAtMs!! <= ttlSeconds * 1000L
+}
+
+/**
  * S-11 (8 Dec 2026) — pre-resolve ALL ladder rungs, not just the best print.
  *
  * The detail-open pre-resolve covers only the best print, so any other rung
