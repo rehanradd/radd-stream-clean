@@ -1,5 +1,9 @@
 package com.raddstream.app.player.recipe
 
+import com.raddstream.app.diagnostics.DiagnosticsBus
+import com.raddstream.app.diagnostics.DiagnosticsEvent
+import com.raddstream.app.diagnostics.DiagnosticsSeverity
+import com.raddstream.app.diagnostics.DiagnosticsType
 import com.raddstream.app.network.models.WireRecipe
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
@@ -127,6 +131,9 @@ class RecipeRunner(
         perRecipeTimeoutMs: Long,
         headStartMs: Long = 0L,
     ): MintAttempt {
+        DiagnosticsBus.record(DiagnosticsEvent(0, clockMs(), DiagnosticsType.RESOLVER, DiagnosticsSeverity.INFO,
+            summary = "Recipe race start: " + recipes.size + " copies, band=" + (plan.band ?: "auto"),
+            detail = "hosts=" + recipes.joinToString(",") { it.host ?: "?" }))
         val serverTime = plan.serverTimeSeconds ?: (clockMs() / 1000L)
         val failures = ArrayList<AttemptFailure>()
         val usable = ArrayList<WireRecipe>()
@@ -222,11 +229,20 @@ class RecipeRunner(
                 result
             }
         } catch (e: CancellationException) { throw e }
-        if (minted != null) return minted to null
+        if (minted != null) {
+            DiagnosticsBus.record(DiagnosticsEvent(0, clockMs(), DiagnosticsType.RESOLVER, DiagnosticsSeverity.INFO,
+                summary = "Recipe winner: " + (recipe.host ?: "?") + " " + (recipe.protocol ?: ""),
+                detail = "steps=" + recipe.steps.size + " band=" + (plan.band ?: "auto"), host = recipe.host))
+            return minted to null
+        }
         val failure = lastFailure ?: RecipeFailure(RecipeErrorClass.TIMEOUT, 0, detail =
             "recipe timed out after ${perRecipeTimeoutMs}ms").also {
             reporter?.reportFailed(plan, recipe, it, perRecipeTimeoutMs)
         }
+        DiagnosticsBus.record(DiagnosticsEvent(0, clockMs(), DiagnosticsType.RESOLVER, DiagnosticsSeverity.WARNING,
+            summary = "Recipe failed: " + (recipe.host ?: "?"),
+            detail = "class=" + failure.errorClass + " step=" + failure.failedStep, host = recipe.host,
+            error = failure.errorClass.name))
         return null to AttemptFailure(recipe.recipeId, failure)
     }
 
