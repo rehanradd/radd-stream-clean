@@ -693,10 +693,11 @@ fun RaddStreamNavGraph(
     }
 
     // P0-1/P0-2/P1-1: the tab set is locked in code — Home · Search ·
-    // Downloads · Profile (PanelTabs.resolve). There is no operator list
-    // any more: the panel's `tabs` key is gone from the app, so nothing
-    // can reorder the set or resurrect a removed tab, and Live TV is a
-    // route, not a tab (its rail lands on Home separately). The routes
+    // Live TV · Downloads · Profile (PanelTabs.resolve; Live TV
+    // restored to the bar, owner order 23 Dec 2026). There is no
+    // operator list any more: the panel's `tabs` key is gone from the
+    // app, so nothing can reorder the set or resurrect a removed tab.
+    // The routes
     // stay registered even for a tab the operator hid — a back stack
     // that already holds that screen must not name a destination the
     // graph cannot resolve.

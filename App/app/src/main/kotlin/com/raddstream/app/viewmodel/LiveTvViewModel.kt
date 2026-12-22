@@ -214,6 +214,14 @@ class LiveTvViewModel @Inject constructor(
             } catch (error: IOException) {
                 if (attempt >= LIVE_TV_FETCH_MAX_ATTEMPTS) throw error
                 delay(LIVE_TV_FETCH_RETRY_DELAY_MS)
+            } catch (error: HttpException) {
+                // Lane 7: 429/5xx is the server busy, not the list gone —
+                // same one silent retry as a transport failure. A 4xx
+                // refusal is final and surfaces at once.
+                if (!liveTvHttpFailureIsTransient(error.code()) ||
+                    attempt >= LIVE_TV_FETCH_MAX_ATTEMPTS
+                ) throw error
+                delay(LIVE_TV_FETCH_RETRY_DELAY_MS)
             }
         }
     }
@@ -311,8 +319,16 @@ class LiveTvViewModel @Inject constructor(
             if (warmed.isSuccess) {
                 lastWarmedHandle = streamId
                 deadChannelsRepository.clearDead(channel.id)
-            } else if (warmed.exceptionOrNull() is HttpException) {
-                deadChannelsRepository.markDead(channel.id)
+            } else {
+                val error = warmed.exceptionOrNull()
+                // Lane 7 flaw fix: ANY HttpException used to mark dead —
+                // a 429 rate-limit or a 502/503 server hiccup buried a
+                // live channel dead-last in prefs forever. Only the
+                // server saying the handle is gone (404/410) is dead;
+                // 429/5xx/403 is transient and never marks.
+                if (error is HttpException && liveTvHttpFailureIsDead(error.code())) {
+                    deadChannelsRepository.markDead(channel.id)
+                }
             }
         }
     }
@@ -339,9 +355,16 @@ class LiveTvViewModel @Inject constructor(
                 onPlay(channel.streamId, channel.name)
             } else {
                 val error = result.exceptionOrNull()
+                // Lane 7: only 404/410 keeps the dead mark. A transient
+                // 429/5xx (or any other refusal) proves nothing about
+                // the channel, so the stale mark clears and the next
+                // tap can try the player for real.
+                val stillDead = error is HttpException &&
+                    liveTvHttpFailureIsDead(error.code())
+                if (!stillDead) deadChannelsRepository.clearDead(channel.id)
                 _uiState.update {
                     it.copy(
-                        deadNotice = if (error is HttpException) {
+                        deadNotice = if (stillDead) {
                             "${channel.name} is unavailable right now."
                         } else {
                             "Couldn't check ${channel.name} — check your connection and try again."
@@ -472,3 +495,15 @@ internal fun liveTvVisibleOrder(
     compareBy<LiveTvChannel> { it.id in deadChannelIds }
         .thenByDescending { it.id in favoriteChannelIds },
 )
+
+/**
+ * Lane 7 (23 Dec 2026): which HTTP failures may mark a channel dead.
+ * Only 404/410 — the server saying this handle is gone. 429 (rate
+ * limit), 5xx (server busy/broken) and 403 (account) say nothing
+ * about the channel and must never bury it in the dead set.
+ */
+internal fun liveTvHttpFailureIsDead(code: Int): Boolean = code == 404 || code == 410
+
+/** 429/5xx: worth one silent retry, never a dead mark. */
+internal fun liveTvHttpFailureIsTransient(code: Int): Boolean =
+    code == 429 || code in 500..599

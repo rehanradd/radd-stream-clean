@@ -6,6 +6,8 @@ import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 /**
  * The Live TV starred list. The same shape as the posts-side
@@ -29,8 +31,13 @@ class LiveTvFavouritesRepository @Inject constructor(
      * ViewModel's scope, so a double-tap cannot star the same id twice —
      * the second read already sees the first write.
      */
-    suspend fun toggleFavorite(channelId: Int): Boolean {
-        return if (dao.isFavorite(channelId)) {
+    // Lane 7: the read-then-write below raced under a double-tap —
+    // two coroutines could both read "not starred" and both insert,
+    // so the second tap never unstarred. One lock, one toggle at a time.
+    private val toggleLock = Mutex()
+
+    suspend fun toggleFavorite(channelId: Int): Boolean = toggleLock.withLock {
+        if (dao.isFavorite(channelId)) {
             dao.deleteById(channelId)
             false
         } else {
