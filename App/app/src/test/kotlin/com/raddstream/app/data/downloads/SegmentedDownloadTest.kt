@@ -802,4 +802,75 @@ class SegmentedDownloadTest {
         assertTrue(tracked.get()?.isCanceled() == true)
         assertEquals(0L, written)
     }
+
+    @Test
+    fun `journal claims only fsynced bytes and resume fetches the unsynced tail`() = runBlocking {
+        val dir = tempDir()
+        try {
+            val total = 12L * 1024 * 1024
+            val bytes = ByteArray(total.toInt()) { (it % 251).toByte() }
+            val temp = File(dir, "out.tmp")
+            var calls = 0
+            val dropping = object : SegmentFetcher {
+                override suspend fun probe(url: String) = RangeProbe(true, total, "video/mp4")
+                override suspend fun fetch(
+                    url: String, range: SegmentRange, alreadyDone: Long,
+                    write: (ByteArray, Int, Int) -> Unit,
+                ): Long {
+                    calls++
+                    if (calls > 1) throw SegmentFetchException(
+                        SegmentFailureKind.IO, message = "still down",
+                    )
+                    // 5 MiB land in the page cache, then the drop:
+                    // only the first JOURNAL_SYNC_BYTES were fsynced.
+                    var pos = 0
+                    while (pos < 5 * 1024 * 1024) {
+                        write(bytes, pos, 1024 * 1024)
+                        pos += 1024 * 1024
+                    }
+                    throw SegmentFetchException(SegmentFailureKind.IO, message = "dropped")
+                }
+            }
+            val journal = SegmentJournal.fresh(total, planSegments(total, 1), copyId = 42L)
+            val outcome = engine(dropping).download("https://host.test/file", temp, journal) { _, _ -> }
+            assertTrue(outcome is SegmentedOutcome.Partial)
+            val partial = (outcome as SegmentedOutcome.Partial).journal
+            assertEquals(SegmentedDownloader.JOURNAL_SYNC_BYTES, partial.bytesDownloaded())
+            assertEquals(42L, partial.copyId)
+
+            // Kill-resume from that journal: only the missing tail is
+            // fetched and the reassembled file is byte-exact.
+            val resumed = engine(FakeFetcher(bytes))
+                .download("https://host.test/file", temp, partial) { _, _ -> }
+            assertTrue(resumed is SegmentedOutcome.Complete)
+            assertTrue(bytes.contentEquals(temp.readBytes()))
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `claimed bytes with a missing temp are refetched never zero spliced`() = runBlocking {
+        val dir = tempDir()
+        try {
+            val temp = File(dir, "gone.tmp")
+            val ranges = planSegments(fileBytes.size.toLong(), 4)
+            val lying = SegmentJournal(
+                fileBytes.size.toLong(),
+                ranges.mapIndexed { index, range ->
+                    if (index == 0) SegmentState(range, range.length, true)
+                    else SegmentState(range, 0L, false)
+                },
+                copyId = 42L,
+            )
+            val fetcher = FakeFetcher(fileBytes)
+            val outcome = engine(fetcher).download("https://host.test/file", temp, lying) { _, _ -> }
+            assertTrue(outcome is SegmentedOutcome.Complete)
+            assertTrue("segment 0 must be refetched", fetcher.fetchedIndices.contains(0))
+            assertEquals(42L, (outcome as SegmentedOutcome.Complete).journal.copyId)
+            assertTrue(fileBytes.contentEquals(temp.readBytes()))
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
 }

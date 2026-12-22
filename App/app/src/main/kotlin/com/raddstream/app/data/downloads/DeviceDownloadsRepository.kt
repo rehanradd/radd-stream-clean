@@ -2134,13 +2134,19 @@ class DeviceDownloadsRepository @Inject constructor(
         }
     }
 
-    /** Persist a segment journal (R3) — the resume proof for one download id. */
-    internal fun saveSegmentJournal(id: String, journal: SegmentJournal) {
-        // Lane 5 fsync/atomic: the journal is the resume proof — an
-        // apply() lost to power-off while the temp bytes survived (or
-        // the reverse) splices or re-downloads. commit() is throttled
-        // by the caller to the notify interval, never per chunk.
-        prefs.edit().putString(KEY_SEGMENTS + id, journal.encode()).commit()
+    /**
+     * Persist a segment journal (R3) — the resume proof for one
+     * download id. [durable] commits synchronously: identity-bearing
+     * saves (fresh plan, seeded ranges, pause/partial/complete) must
+     * survive a kill before any byte they claim is trusted; rolling
+     * progress ticks stay async because a lost tick only re-fetches
+     * the synced tail it had not yet claimed.
+     */
+    internal fun saveSegmentJournal(id: String, journal: SegmentJournal, durable: Boolean = false) {
+        val edit = prefs.edit().putString(KEY_SEGMENTS + id, journal.encode())
+        // Always commit (lane 5): a lost journal/checkpoint
+        // apply() can splice or re-download after power loss.
+        edit.commit()
     }
 
     /** The stored segment journal for one download id, or null when absent or corrupt. */
@@ -2148,8 +2154,11 @@ class DeviceDownloadsRepository @Inject constructor(
         SegmentJournal.decode(prefs.getString(KEY_SEGMENTS + id, null))
 
     /** Drop a segment journal — the download finished, failed hard, or was removed. */
-    internal fun clearSegmentJournal(id: String) {
-        prefs.edit().remove(KEY_SEGMENTS + id).commit()
+    internal fun clearSegmentJournal(id: String, durable: Boolean = false) {
+        val edit = prefs.edit().remove(KEY_SEGMENTS + id)
+        // Always commit (lane 5): a lost journal/checkpoint
+        // apply() can splice or re-download after power loss.
+        edit.commit()
     }
 
     /**
