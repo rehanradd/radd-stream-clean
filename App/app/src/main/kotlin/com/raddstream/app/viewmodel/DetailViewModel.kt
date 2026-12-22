@@ -4876,7 +4876,7 @@ class DetailViewModel @Inject constructor(
      * pre-resolve fired a second identical call and discarded whichever
      * lost; now the tap joins the call already on the wire.
      */
-    private val playV2InFlight = mutableMapOf<Int, Deferred<V2PlayResult?>>()
+    private val playV2InFlight = mutableMapOf<String, Deferred<V2PlayResult?>>()
     /**
      * Detail mint race: best+2 recipes mint in parallel as soon as the
      * Detail-open bundle lands, so Play joins a finished/in-flight mint
@@ -5088,11 +5088,65 @@ class DetailViewModel @Inject constructor(
      * can never drift apart on what they ask the server for. Null (never a
      * throw) on any failure: a warm-up that fails is silent.
      */
-    private suspend fun fetchPlayV2Bundle(print: RankedPrint): V2PlayResult? {
+    /** The print's own band, or null when the wire named none. */
+    private fun printBand(print: RankedPrint): String? =
+        print.resolution.wire.takeIf { it != "unknown" }
+            ?.replace("480p_or_lower", "480p")
+
+    /**
+     * The band initial Play will actually start on (Auto locks once):
+     * an explicit pick, else the same single resolver staging uses —
+     * Auto default is the 480p category fitted to this ladder, a
+     * Settings default/manual band is honoured, Data Saver caps Auto.
+     * The play call must send THIS as quality; sending nothing (or the
+     * best print's band) minted/served the top rung under an
+     * Auto/480p label.
+     */
+    private fun initialPlayBand(print: RankedPrint): String? {
+        pendingExplicitPlayBand?.let { return it }
+        val scopeLadder = if (print.season != null && print.episodeFrom != null && !print.isPacked) {
+            ladderForEpisode(print.season, print.episodeFrom)
+        } else {
+            _uiState.value.ladder
+        }
+        val rungBands = scopeLadder.options.map { it.band }.filter { it.isNotBlank() }
+        if (rungBands.isEmpty()) return printBand(print)
+        val autoDefault = AutoDefaultQuality.clampToLadder(
+            AutoDefaultQuality.autoDefaultBand(
+                isTablet = AutoDefaultQuality.isTablet(
+                    appContext.resources.configuration.smallestScreenWidthDp,
+                ),
+                isSlowNetwork = AutoDefaultQuality.isSlowNetwork(
+                    connectivityProbe.downstreamBandwidthKbps(),
+                ),
+            ),
+            rungBands,
+        )
+        return resolveStagedStart(
+            stagedStartBand = printBand(print),
+            stagedAuto = true,
+            stagedExplicit = false,
+            defaultBand = defaultQualityBand,
+            defaultBandSet = defaultQualitySet,
+            autoDefaultBand = autoDefault,
+            rungBands = rungBands,
+            dataSaver = dataSaver,
+            onWifi = onWifi,
+        ).band
+    }
+
+    private suspend fun fetchPlayV2Bundle(
+        print: RankedPrint,
+        qualityBand: String? = null,
+    ): V2PlayResult? {
+        // Default: this print's own band (rung pre-resolve). Initial
+        // Play/top-link callers pass initialPlayBand(print) instead.
+        val quality = qualityBand ?: printBand(print)
         // Audit 2026-12-13: join-or-start. The Deferred lives on
         // viewModelScope, not the caller's job, so cancelling the rung
         // pass at Play time never kills the call Play is joining.
-        val deferred = playV2InFlight.getOrPut(print.releaseId) {
+        val inFlightKey = "${print.releaseId}|${quality.orEmpty()}"
+        val deferred = playV2InFlight.getOrPut(inFlightKey) {
             viewModelScope.async {
                 runCatching {
                     withTimeout(PRERESOLVE_TIMEOUT_MS) {
@@ -5104,13 +5158,14 @@ class DetailViewModel @Inject constructor(
                             // cache it for Play to reuse, so the universe rides
                             // along here exactly as it does at Play-press time.
                             legacyReleaseId = workId < 0,
+                            quality = quality,
                         )
                     }
                 }.getOrNull()
             }.also { d ->
                 d.invokeOnCompletion {
-                    if (playV2InFlight[print.releaseId] === d) {
-                        playV2InFlight.remove(print.releaseId)
+                    if (playV2InFlight[inFlightKey] === d) {
+                        playV2InFlight.remove(inFlightKey)
                     }
                 }
             }
@@ -5166,7 +5221,7 @@ class DetailViewModel @Inject constructor(
         // passes through unchanged.
         val warm = playStartPrint(_uiState.value.layout, best, premiumAccess, freeQualityCap) ?: return
         preresolveJob = viewModelScope.launch {
-            val result = fetchPlayV2Bundle(warm) ?: return@launch
+            val result = fetchPlayV2Bundle(warm, initialPlayBand(warm)) ?: return@launch
             if (result.bundle.renditions.isEmpty() && result.recipes.isEmpty()) return@launch
             preresolvedReleaseId = warm.releaseId
             preresolvedResult = result
@@ -5417,7 +5472,7 @@ class DetailViewModel @Inject constructor(
         val warm = bestPlayablePrintOf(layout, premiumAccess, freeQualityCap)
             ?.let { playStartPrint(layout, it, premiumAccess, freeQualityCap) } ?: return
         if (freshPreresolved(warm.releaseId) != null) return
-        val result = fetchPlayV2Bundle(warm) ?: return
+        val result = fetchPlayV2Bundle(warm, initialPlayBand(warm)) ?: return
         if (result.bundle.renditions.isEmpty() && result.recipes.isEmpty()) return
         preresolvedReleaseId = warm.releaseId
         preresolvedResult = result
@@ -6223,7 +6278,7 @@ class DetailViewModel @Inject constructor(
             // print when one is on the wire instead of firing a second
             // identical call; the shared ceiling is PRERESOLVE's, so a
             // joined call is never discarded at a shorter press timeout.
-            val v2 = fetchPlayV2Bundle(print)
+            val v2 = fetchPlayV2Bundle(print, initialPlayBand(print))
             // Hybrid recipe engine (10 Dec 2026): a recipe-only answer
             // has no renditions — the file URL is minted at Play time —
             // so the gate accepts it on its recipes, not its renditions.

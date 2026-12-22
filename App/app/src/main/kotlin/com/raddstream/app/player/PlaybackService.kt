@@ -1094,7 +1094,7 @@ class PlaybackService : MediaSessionService() {
         if (lowest == fromBand) return null
         val rung = director.rungFor(lowest) ?: return null
         if (rung.streamId == active.playback.streamId) return null
-        val newUrl = streamUrlForHandle(active.playback.playUrl, rung.streamId) ?: return null
+        val newUrl = streamUrlForHandle(active.playback.playUrl, rung.streamId, qualityBand = lowest, replaceQuality = true) ?: return null
         val swapped = active.copy(
             playback = active.playback.copy(
                 playUrl = newUrl,
@@ -2080,7 +2080,7 @@ class PlaybackService : MediaSessionService() {
         if (!exo.isPlaying || exo.playbackState != Player.STATE_READY) return
         val bufferedAheadMs = exo.bufferedPosition - position
         if (bufferedAheadMs < 15_000L && duration - position > 20_000L) return
-        val url = streamUrlForHandle(active.playback.playUrl, handle) ?: return
+        val url = streamUrlForHandle(active.playback.playUrl, handle, replaceQuality = true) ?: return
         val engine = CacheEngineHolder.engine ?: return
         servicePreloadedHandles.add(handle)
         val startedAtMs = System.currentTimeMillis()
@@ -2319,7 +2319,7 @@ class PlaybackService : MediaSessionService() {
                 return
             }
         }
-        val newUrl = streamUrlForHandle(active.playback.playUrl, rung.streamId)
+        val newUrl = streamUrlForHandle(active.playback.playUrl, rung.streamId, qualityBand = targetBand, replaceQuality = true)
         if (newUrl == null) {
             director.markPlaying(fromBand)
             store.appendFailover(

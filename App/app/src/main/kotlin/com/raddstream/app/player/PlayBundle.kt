@@ -188,14 +188,32 @@ internal fun bundleLadderRungs(bundle: PlaybackBundle): List<LadderRung> =
  * url-encoded on the way in: it is base64-ish noise from the server, and a `+` or
  * `=` in it must not become a query separator.
  */
-internal fun streamUrlForHandle(playUrl: String?, handle: String): String? {
+internal fun streamUrlForHandle(
+    playUrl: String?,
+    handle: String,
+    qualityBand: String? = null,
+    replaceQuality: Boolean = false,
+): String? {
     val url = playUrl?.trim()?.takeIf { it.isNotEmpty() } ?: return null
     val candidate = handle.trim()
     if (candidate.isEmpty()) return null
     if (!url.contains(STREAM_ROUTE)) return null
     val encoded = URLEncoder.encode(candidate, "UTF-8")
-    val rewritten = url.replaceFirst(Regex("([?&])id=[^&#]*"), "$1id=" + encoded)
+    var rewritten = url.replaceFirst(Regex("([?&])id=[^&#]*"), "$1id=" + encoded)
     if (rewritten == url) return null
+    if (replaceQuality) {
+        // Auto-lock truth: a handle swap onto another rung must not keep
+        // the old rung's &quality= (initial Auto 480p swap kept 1080p).
+        // Strip any stale quality, then name the rung actually playing;
+        // a null band strips only (caller does not know the band).
+        rewritten = rewritten.replace(Regex("([?&])quality=[^&#]*&?")) { it.groupValues[1] }
+            .replace("?&", "?").trimEnd('?', '&')
+        val band = qualityBand?.trim()?.takeIf { it.isNotEmpty() }
+        if (band != null) {
+            val sep = if ("?" in rewritten) "&" else "?"
+            rewritten += sep + "quality=" + URLEncoder.encode(band, "UTF-8")
+        }
+    }
     return rewritten.takeIf { it.contains(STREAM_ROUTE) && it.contains("id=$encoded") }
 }
 

@@ -1957,8 +1957,15 @@ class PlayerViewModel @Inject constructor(
             }
             val vipPass = syncAccountRepository.currentVipPass()
             val baseUrl = apiProvider.currentBaseUrl()
+            // Initial-play truth (Auto locks once): name the resolved
+            // start band (Auto default 480p category, or the manual
+            // pick) in &quality= — a bare handle let the server serve
+            // its best rung under an Auto/480p label, then ABR ramped.
+            val autoPlan = store.peekAutoLadder(streamId)
+            val initialBand = autoPlan?.startBand
+                ?: autoPlan?.rungs?.firstOrNull { it.streamId == streamId }?.band
             val playUrl = withVipPass(
-                streamRedirectUrl(baseUrl, streamId),
+                streamRedirectUrl(baseUrl, streamId, initialBand),
                 // Session 123: the VIP pass rides the URL because the player
                 // follows the 302 outside this process — a header cannot ride
                 // along, and the sync key must never be handed to a file host
@@ -1978,7 +1985,6 @@ class PlayerViewModel @Inject constructor(
             // not a decision worth dying on — error failover walks the
             // other rungs. A manifest-mime handle (Live TV) keeps the
             // single rung: its ladder is a channel, not a quality ladder.
-            val autoPlan = store.peekAutoLadder(streamId)
             val manifestMime = store.peekManifestMime(streamId)
             val bundle = if (autoPlan != null && manifestMime == null &&
                 autoPlan.rungs.size > 1 && autoPlan.rungs.any { it.streamId == streamId } &&
@@ -1991,7 +1997,8 @@ class PlayerViewModel @Inject constructor(
                     compareBy { it.streamId != streamId },
                 )
                 PlaybackBundle.forAutoLadder(title, orderedRungs) { handle ->
-                    withVipPass(streamRedirectUrl(baseUrl, handle), vipPass)
+                    val rungBand = orderedRungs.firstOrNull { it.streamId == handle }?.band
+                    withVipPass(streamRedirectUrl(baseUrl, handle, rungBand), vipPass)
                 }
             } else {
                 // Runner-ups of this rung, staged by the detail screen: handles only, so a
@@ -4814,6 +4821,9 @@ class PlayerViewModel @Inject constructor(
                 catalogRepository.playV2(
                     releaseId,
                     legacyReleaseId = (scope?.workId ?: 0L) <= 0L,
+                    // Locked band truth: refresh asks for the band
+                    // actually playing, never the server default.
+                    quality = manualVideoBand ?: _ui.value.qualityBand,
                 )
             }
         }.getOrNull() ?: return false
@@ -5496,7 +5506,10 @@ class PlayerViewModel @Inject constructor(
             val onWifi = connectivityProbe.current() == NetworkClass.WIFI
             if (engine != null && !DataSaver.wifiOnlyBlocks(wifiOnlyDownloads, onWifi)) {
                 val url = withVipPass(
-                    streamRedirectUrl(apiProvider.currentBaseUrl(), handle),
+                    streamRedirectUrl(
+                        apiProvider.currentBaseUrl(), handle,
+                        prepared?.takeIf { it.handle == handle }?.startBand,
+                    ),
                     // Session 123: the preview fetches bytes through the same
                     // redirector the player uses, so the same pass rides it —
                     // a VIP next episode prefetches instead of 402ing.
@@ -5624,6 +5637,7 @@ class PlayerViewModel @Inject constructor(
             .distinct()
             .forEach { store.stageTitleMeta(it, nextMeta) }
         store.stageFailover(openHandle, openBackups)
+        var nextInitialBand: String? = carriedBand ?: manualBand ?: prepared.startBand
         if (prepared.rungs.isNotEmpty()) {
             // b3745 single resolver for the successor too: manual carry is
             // explicit; otherwise resolve prepared band like Detail does.
@@ -5647,6 +5661,7 @@ class PlayerViewModel @Inject constructor(
                 resolvedStart = true,
                 autoBand = resolved?.takeIf { it.auto }?.band,
             )
+            nextInitialBand = carriedBand ?: manualBand ?: resolved?.band ?: prepared.startBand
         }
         preparedNextEpisode = null
         nextEpisodeHandle = null
@@ -5662,6 +5677,9 @@ class PlayerViewModel @Inject constructor(
                     catalogRepository.playV2(
                         releaseId,
                         legacyReleaseId = prepared.legacyReleaseId,
+                        // Next episode starts on the carried/resolved
+                        // band (Auto re-evaluates to 480p default).
+                        quality = nextInitialBand,
                     )
                 }
             }.getOrNull()

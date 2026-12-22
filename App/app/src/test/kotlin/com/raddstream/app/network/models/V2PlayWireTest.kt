@@ -96,7 +96,7 @@ class V2PlayWireTest {
         assertEquals(2, bundle.renditions.size)
         val winner = bundle.renditions[0]
         assertEquals("tok1", winner.streamId)
-        assertEquals("http://92.4.95.252/api/v1/stream?id=tok1", winner.playUrl)
+        assertEquals("http://92.4.95.252/api/v1/stream?id=tok1&quality=1080p", winner.playUrl)
         assertEquals(830, winner.linkScore)
         assertEquals(PlayProtocol.HLS, winner.protocol)
         assertEquals(Playability.STREAM, winner.playability)
