@@ -885,7 +885,7 @@ fun verifiedDownloadLadder(
     categoryByBand: Map<String, StreamCategory?> = emptyMap(),
     sizeByBand: Map<String, Long?> = emptyMap(),
 ): LadderForScope {
-    val options = verifiedDownloadOptions(qualities, backupsByBand, categoryByBand, sizeByBand)
+    val options = verifiedDownloadOptions(qualities, backupsByBand, sizeByBand = sizeByBand, categoryByBand = categoryByBand)
     return LadderForScope(
         options = options,
         autoBand = options.firstOrNull { it.playsHere }?.band

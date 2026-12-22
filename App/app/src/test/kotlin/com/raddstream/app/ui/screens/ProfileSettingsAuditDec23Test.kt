@@ -19,7 +19,7 @@ import org.junit.Test
 class ProfileSettingsAuditDec23Test {
 
     private fun matches(query: String, keywords: List<String>): Boolean =
-        settingsQueryMatches(query, *keywords.toTypedArray())
+        settingsQueryMatches(query, keywords)
 
     @Test
     fun settingsSearchFindsEveryPaintedCardTitle() {

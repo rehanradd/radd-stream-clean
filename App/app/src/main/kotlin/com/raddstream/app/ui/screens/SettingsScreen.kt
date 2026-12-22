@@ -246,6 +246,9 @@ internal const val SettingsGroupStaggerMs = 70L
  * keywords, case-insensitively. One function so the group headers and the
  * cards read the same answer, and the no-results state trusts it too.
  */
+internal fun settingsQueryMatches(query: String, titleAndKeywords: List<String>): Boolean =
+    settingsQueryMatches(query, titleAndKeywords.firstOrNull().orEmpty(), *titleAndKeywords.drop(1).toTypedArray())
+
 internal fun settingsQueryMatches(query: String, title: String, vararg keywords: String): Boolean {
     val q = query.trim().lowercase()
     if (q.isEmpty()) return true
@@ -684,31 +687,31 @@ internal fun SettingsContent(
     // ST5: which cards the query keeps — one val per card, so the group headers and
     // the cards read the same answer and a group hides when every card in it does.
     // The debug card is DEBUG-only and never filtered.
-    val showContentPreference = settingsQueryMatches(searchQuery, *settingsSearchContentPreferenceKeywords.toTypedArray())
-    val showLanguages = settingsQueryMatches(searchQuery, *settingsSearchLanguagesKeywords.toTypedArray())
-    val showPlaybackDisplay = settingsQueryMatches(searchQuery, *settingsSearchDisplayKeywords.toTypedArray())
+    val showContentPreference = settingsQueryMatches(searchQuery, settingsSearchContentPreferenceKeywords)
+    val showLanguages = settingsQueryMatches(searchQuery, settingsSearchLanguagesKeywords)
+    val showPlaybackDisplay = settingsQueryMatches(searchQuery, settingsSearchDisplayKeywords)
     // P1-15 (audit B-18): the 0–200% audio boost lives in its own Audio
     // card now, not inside Playback & display — so it gets its own filter
     // flag, and "audio level" leaves the card above.
-    val showAudio = settingsQueryMatches(searchQuery, *settingsSearchAudioKeywords.toTypedArray())
-    val showPlayer = settingsQueryMatches(searchQuery, *settingsSearchPlayerKeywords.toTypedArray())
+    val showAudio = settingsQueryMatches(searchQuery, settingsSearchAudioKeywords)
+    val showPlayer = settingsQueryMatches(searchQuery, settingsSearchPlayerKeywords)
     // Deep link wins over a leftover search query: searching
     // "about" then tapping Profile Kids Lock hid this card and
     // landed on Account (3647).
     val showKidsLock = scrollToKidsLock ||
-        settingsQueryMatches(searchQuery, *settingsSearchKidsLockKeywords.toTypedArray())
-    val showWatchHistory = settingsQueryMatches(searchQuery, *settingsSearchWatchHistoryKeywords.toTypedArray())
-    val showOffline = settingsQueryMatches(searchQuery, *settingsSearchOfflineKeywords.toTypedArray())
-    val showShare = settingsQueryMatches(searchQuery, *settingsSearchShareKeywords.toTypedArray())
-    val showVip = settingsQueryMatches(searchQuery, *settingsSearchVipKeywords.toTypedArray())
-    val showAccount = settingsQueryMatches(searchQuery, *settingsSearchAccountKeywords.toTypedArray())
-    val showHelp = settingsQueryMatches(searchQuery, *settingsSearchHelpKeywords.toTypedArray())
-    val showContact = scrollToContact || settingsQueryMatches(searchQuery, *settingsSearchContactKeywords.toTypedArray())
-    val showDisclaimer = settingsQueryMatches(searchQuery, *settingsSearchDisclaimerKeywords.toTypedArray())
-    val showAnalytics = settingsQueryMatches(searchQuery, *settingsSearchPrivacyKeywords.toTypedArray())
-    val showProbe = settingsQueryMatches(searchQuery, *settingsSearchProbeKeywords.toTypedArray())
-    val showAbout = settingsQueryMatches(searchQuery, *settingsSearchAboutKeywords.toTypedArray())
-    val showAdvancedCard = settingsQueryMatches(searchQuery, *settingsSearchAdvancedKeywords.toTypedArray())
+        settingsQueryMatches(searchQuery, settingsSearchKidsLockKeywords)
+    val showWatchHistory = settingsQueryMatches(searchQuery, settingsSearchWatchHistoryKeywords)
+    val showOffline = settingsQueryMatches(searchQuery, settingsSearchOfflineKeywords)
+    val showShare = settingsQueryMatches(searchQuery, settingsSearchShareKeywords)
+    val showVip = settingsQueryMatches(searchQuery, settingsSearchVipKeywords)
+    val showAccount = settingsQueryMatches(searchQuery, settingsSearchAccountKeywords)
+    val showHelp = settingsQueryMatches(searchQuery, settingsSearchHelpKeywords)
+    val showContact = scrollToContact || settingsQueryMatches(searchQuery, settingsSearchContactKeywords)
+    val showDisclaimer = settingsQueryMatches(searchQuery, settingsSearchDisclaimerKeywords)
+    val showAnalytics = settingsQueryMatches(searchQuery, settingsSearchPrivacyKeywords)
+    val showProbe = settingsQueryMatches(searchQuery, settingsSearchProbeKeywords)
+    val showAbout = settingsQueryMatches(searchQuery, settingsSearchAboutKeywords)
+    val showAdvancedCard = settingsQueryMatches(searchQuery, settingsSearchAdvancedKeywords)
     val showPlaybackGroup = showContentPreference || showLanguages || showPlaybackDisplay || showAudio || showPlayer || showKidsLock || showWatchHistory
     val showDownloadsGroup = (showOffline && features.downloads) || (showShare && features.sharing)
     val showAboutGroup = showHelp || showContact || showDisclaimer || showAnalytics || showProbe || showAbout || showAdvancedCard
