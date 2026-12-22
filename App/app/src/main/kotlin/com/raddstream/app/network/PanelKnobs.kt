@@ -5,9 +5,9 @@ import com.raddstream.app.network.models.VipRemoteConfig
 
 /**
  * Exact admin control contract, verified against live Frankfurt
- * control_settings (86 rows) + 2 keys injected by remote-config = 88.
+ * control_settings (121 rows) + 2 keys injected by remote-config = 123.
  *
- * App keys (59) decode in [PanelControl], resolve here with live
+ * App keys (94) decode in [PanelControl], resolve here with live
  * defaults/clamps, persist in PanelControlState, and name a consumer in
  * [consumerByKey]. Server-only keys (29) are not decoded here: the server,
  * scraper or ranking side owns them, so an app field would be a lie.
@@ -25,6 +25,7 @@ object PanelKnobs {
         "kill_switch_play", "kill_switch_download",
         "premium_access_quality", "premium_access_download", "premium_access_offline", "premium_access_no_ads", "premium_access_early", "premium_access_uhd_hdr", "premium_access_live_sports", "premium_access_ai_dub_sub", "premium_access_request_title", "premium_access_priority_support", "premium_access_download_720", "premium_access_download_1080", "premium_access_audio_boost", "premium_access_video_enhance", "premium_access_subtitle_style", "premium_access_prewarm_next", "premium_access_fast_start", "audio_boost_max_pct", "video_enhance_default", "subtitle_style_default", "prewarm_next_enabled", "download_quality_cap_free",
         "future_tracking_enabled", "future_login_enabled", "future_login_otp_enabled", "future_sms_retriever_enabled", "future_sms_user_consent_enabled", "future_permissions_enabled", "future_permission_notifications_enabled", "future_permission_media_enabled", "future_permission_location_enabled", "future_permission_contacts_enabled", "future_permission_camera_mic_enabled",
+        "ad_place_home_slider_below", "ad_place_home_rails", "ad_place_continue_watching", "ad_place_poster_grid", "ad_place_search_results", "ad_place_browse_grid", "ad_place_detail", "ad_place_detail_related", "ad_place_player_preroll", "ad_place_player_pause", "ad_place_player_midroll", "ad_place_next_episode", "ad_place_downloads", "ad_place_live_tv", "ad_place_my_list", "ad_place_profile", "ad_place_app_open", "ad_place_rewarded_vip", "ad_home_rails_every", "ad_search_every_posters", "ad_browse_every_posters", "ad_detail_related_every", "ad_midroll_every_minutes", "ad_downloads_every_items", "ad_live_tv_every_channels", "ad_max_per_hour", "ad_max_per_session", "ad_min_session_min", "ad_app_open_gap_min", "ad_skip_after_seconds", "ad_show_to_premium", "ad_show_to_trial", "premium_access_live_tv", "premium_access_cast", "premium_access_pure_cinema",
     )
     val serverOnlyKeys = setOf(
         "guest_download_limit", "hero_source", "hide_unproven", "min_recipes_visible",
@@ -99,6 +100,41 @@ object PanelKnobs {
         "future_permission_location_enabled" to "PanelKnobs.permissionPromptAllowed/location",
         "future_permission_contacts_enabled" to "PanelKnobs.permissionPromptAllowed/contacts",
         "future_permission_camera_mic_enabled" to "PanelKnobs.permissionPromptAllowed/camera_mic",
+        "ad_place_home_slider_below" to "PanelKnobs.adPlacementAllowed/ad_place_home_slider_below",
+        "ad_place_home_rails" to "PanelKnobs.adPlacementAllowed/ad_place_home_rails",
+        "ad_place_continue_watching" to "PanelKnobs.adPlacementAllowed/ad_place_continue_watching",
+        "ad_place_poster_grid" to "PanelKnobs.adPlacementAllowed/ad_place_poster_grid",
+        "ad_place_search_results" to "PanelKnobs.adPlacementAllowed/ad_place_search_results",
+        "ad_place_browse_grid" to "PanelKnobs.adPlacementAllowed/ad_place_browse_grid",
+        "ad_place_detail" to "PanelKnobs.adPlacementAllowed/ad_place_detail",
+        "ad_place_detail_related" to "PanelKnobs.adPlacementAllowed/ad_place_detail_related",
+        "ad_place_player_preroll" to "PanelKnobs.adPlacementAllowed/ad_place_player_preroll",
+        "ad_place_player_pause" to "PanelKnobs.adPlacementAllowed/ad_place_player_pause",
+        "ad_place_player_midroll" to "PanelKnobs.adPlacementAllowed/ad_place_player_midroll",
+        "ad_place_next_episode" to "PanelKnobs.adPlacementAllowed/ad_place_next_episode",
+        "ad_place_downloads" to "PanelKnobs.adPlacementAllowed/ad_place_downloads",
+        "ad_place_live_tv" to "PanelKnobs.adPlacementAllowed/ad_place_live_tv",
+        "ad_place_my_list" to "PanelKnobs.adPlacementAllowed/ad_place_my_list",
+        "ad_place_profile" to "PanelKnobs.adPlacementAllowed/ad_place_profile",
+        "ad_place_app_open" to "PanelKnobs.adPlacementAllowed/ad_place_app_open",
+        "ad_place_rewarded_vip" to "PanelKnobs.adPlacementAllowed/ad_place_rewarded_vip",
+        "ad_home_rails_every" to "PanelKnobs.adCap/ad_home_rails_every",
+        "ad_search_every_posters" to "PanelKnobs.adCap/ad_search_every_posters",
+        "ad_browse_every_posters" to "PanelKnobs.adCap/ad_browse_every_posters",
+        "ad_detail_related_every" to "PanelKnobs.adCap/ad_detail_related_every",
+        "ad_midroll_every_minutes" to "PanelKnobs.adCap/ad_midroll_every_minutes",
+        "ad_downloads_every_items" to "PanelKnobs.adCap/ad_downloads_every_items",
+        "ad_live_tv_every_channels" to "PanelKnobs.adCap/ad_live_tv_every_channels",
+        "ad_max_per_hour" to "PanelKnobs.adCap/ad_max_per_hour",
+        "ad_max_per_session" to "PanelKnobs.adCap/ad_max_per_session",
+        "ad_min_session_min" to "PanelKnobs.adCap/ad_min_session_min",
+        "ad_app_open_gap_min" to "PanelKnobs.adCap/ad_app_open_gap_min",
+        "ad_skip_after_seconds" to "PanelKnobs.adCap/ad_skip_after_seconds",
+        "ad_show_to_premium" to "PanelKnobs.adCap/ad_show_to_premium",
+        "ad_show_to_trial" to "PanelKnobs.adCap/ad_show_to_trial",
+        "premium_access_live_tv" to "PanelKnobs.premiumAccessAllowed/premium_access_live_tv",
+        "premium_access_cast" to "PanelKnobs.premiumAccessAllowed/premium_access_cast",
+        "premium_access_pure_cinema" to "PanelKnobs.premiumAccessAllowed/premium_access_pure_cinema",
     )
 
     fun maintenanceMessage(cfg: VipRemoteConfig): String? =
@@ -143,6 +179,18 @@ object PanelKnobs {
     fun adNativeEveryPosters(c: PanelControl) = (c.adNativeEveryPosters ?: 12).coerceIn(0, 100)
     fun adDailyCap(c: PanelControl) = (c.adDailyCap ?: 0).coerceIn(0, 100)
     fun rewardedVipHours(c: PanelControl) = (c.rewardedVipHours ?: 4).coerceIn(0, 24)
+
+    /** Ad place switch: exact panel 1 only; master Ads must also be on. */
+    fun adPlacementOn(value: Int?) = value == 1
+    fun adPlacementAllowed(masterAdsOn: Boolean, placeValue: Int?,
+                           isPremium: Boolean, isTrial: Boolean,
+                           showToPremium: Int?, showToTrial: Int?): Boolean {
+        if (!masterAdsOn || !adPlacementOn(placeValue)) return false
+        if (isPremium && showToPremium != 1) return false
+        if (isTrial && !isPremium && showToTrial != 1) return false
+        return true
+    }
+    fun adCap(value: Int?, default: Int, max: Int) = (value ?: default).coerceIn(0, max)
 
 
     /** Premium access mode: 0 free, 1 premium, 2 trial+premium, 3 off/hidden. Default free. */

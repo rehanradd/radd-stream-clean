@@ -29,6 +29,11 @@ class PanelKnobsTest {
         assertEquals(4, PanelKnobs.rewardedVipHours(c))
         assertTrue(PanelKnobs.playEnabled(c)); assertTrue(PanelKnobs.downloadsEnabled(c))
         assertTrue(PanelKnobs.premiumAccessAllowed(null,false)); assertFalse(PanelKnobs.premiumAccessAllowed(1,false)); assertTrue(PanelKnobs.premiumAccessAllowed(2,false,true)); assertFalse(PanelKnobs.premiumAccessAllowed(3,true))
+        assertFalse(PanelKnobs.adPlacementAllowed(true, null, false, false, 0, 0))
+        assertFalse(PanelKnobs.adPlacementAllowed(false, 1, false, false, 0, 0))
+        assertTrue(PanelKnobs.adPlacementAllowed(true, 1, false, false, 0, 0))
+        assertFalse(PanelKnobs.adPlacementAllowed(true, 1, true, false, 0, 0))
+        assertTrue(PanelKnobs.adPlacementAllowed(true, 1, true, false, 1, 0))
         assertEquals(200, PanelKnobs.audioBoostMaxPct(c)); assertTrue(PanelKnobs.prewarmNextEnabled(c)); assertEquals(1080, PanelKnobs.downloadQualityCapFree(c))
     }
     @Test fun userPickWinsButPanelCapsCap() {
@@ -100,8 +105,8 @@ class PanelKnobsTest {
         val decoded = PanelControl::class.java.declaredFields.mapNotNull {
             it.getAnnotation(SerializedName::class.java)?.value
         }.toSet()
-        assertEquals(88, PanelKnobs.liveKeys.size)
-        assertEquals(59, PanelKnobs.appKeys.size)
+        assertEquals(123, PanelKnobs.liveKeys.size)
+        assertEquals(94, PanelKnobs.appKeys.size)
         assertEquals(29, PanelKnobs.serverOnlyKeys.size)
         assertTrue(PanelKnobs.appKeys.intersect(PanelKnobs.serverOnlyKeys).isEmpty())
         assertEquals(PanelKnobs.appKeys, decoded)

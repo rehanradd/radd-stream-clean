@@ -178,7 +178,7 @@ data class VipRemoteConfig(
     val premiumIncluded: Boolean = false,
     @SerializedName("premium_model")
     val premiumModel: String = "",
-    /** Panel control plane: 88 live keys, 59 app keys decoded here, 29 server-only (PanelKnobs). */
+    /** Panel control plane: 123 live keys, 94 app keys decoded here, 29 server-only (PanelKnobs). */
     val control: PanelControl = PanelControl(),
     @SerializedName("region_order")
     val regionOrder: List<String> = emptyList(),
@@ -245,6 +245,41 @@ data class PanelControl(
     @SerializedName("future_permission_location_enabled") val futurePermissionLocationEnabled: Int? = null,
     @SerializedName("future_permission_contacts_enabled") val futurePermissionContactsEnabled: Int? = null,
     @SerializedName("future_permission_camera_mic_enabled") val futurePermissionCameraMicEnabled: Int? = null,
+    @SerializedName("ad_place_home_slider_below") val adPlaceHomeSliderBelow: Int? = null,
+    @SerializedName("ad_place_home_rails") val adPlaceHomeRails: Int? = null,
+    @SerializedName("ad_place_continue_watching") val adPlaceContinueWatching: Int? = null,
+    @SerializedName("ad_place_poster_grid") val adPlacePosterGrid: Int? = null,
+    @SerializedName("ad_place_search_results") val adPlaceSearchResults: Int? = null,
+    @SerializedName("ad_place_browse_grid") val adPlaceBrowseGrid: Int? = null,
+    @SerializedName("ad_place_detail") val adPlaceDetail: Int? = null,
+    @SerializedName("ad_place_detail_related") val adPlaceDetailRelated: Int? = null,
+    @SerializedName("ad_place_player_preroll") val adPlacePlayerPreroll: Int? = null,
+    @SerializedName("ad_place_player_pause") val adPlacePlayerPause: Int? = null,
+    @SerializedName("ad_place_player_midroll") val adPlacePlayerMidroll: Int? = null,
+    @SerializedName("ad_place_next_episode") val adPlaceNextEpisode: Int? = null,
+    @SerializedName("ad_place_downloads") val adPlaceDownloads: Int? = null,
+    @SerializedName("ad_place_live_tv") val adPlaceLiveTv: Int? = null,
+    @SerializedName("ad_place_my_list") val adPlaceMyList: Int? = null,
+    @SerializedName("ad_place_profile") val adPlaceProfile: Int? = null,
+    @SerializedName("ad_place_app_open") val adPlaceAppOpen: Int? = null,
+    @SerializedName("ad_place_rewarded_vip") val adPlaceRewardedVip: Int? = null,
+    @SerializedName("ad_home_rails_every") val adHomeRailsEvery: Int? = null,
+    @SerializedName("ad_search_every_posters") val adSearchEveryPosters: Int? = null,
+    @SerializedName("ad_browse_every_posters") val adBrowseEveryPosters: Int? = null,
+    @SerializedName("ad_detail_related_every") val adDetailRelatedEvery: Int? = null,
+    @SerializedName("ad_midroll_every_minutes") val adMidrollEveryMinutes: Int? = null,
+    @SerializedName("ad_downloads_every_items") val adDownloadsEveryItems: Int? = null,
+    @SerializedName("ad_live_tv_every_channels") val adLiveTvEveryChannels: Int? = null,
+    @SerializedName("ad_max_per_hour") val adMaxPerHour: Int? = null,
+    @SerializedName("ad_max_per_session") val adMaxPerSession: Int? = null,
+    @SerializedName("ad_min_session_min") val adMinSessionMin: Int? = null,
+    @SerializedName("ad_app_open_gap_min") val adAppOpenGapMin: Int? = null,
+    @SerializedName("ad_skip_after_seconds") val adSkipAfterSeconds: Int? = null,
+    @SerializedName("ad_show_to_premium") val adShowToPremium: Int? = null,
+    @SerializedName("ad_show_to_trial") val adShowToTrial: Int? = null,
+    @SerializedName("premium_access_live_tv") val premiumAccessLiveTv: Int? = null,
+    @SerializedName("premium_access_cast") val premiumAccessCast: Int? = null,
+    @SerializedName("premium_access_pure_cinema") val premiumAccessPureCinema: Int? = null,
 )
 
 data class AppTuning(
@@ -510,7 +545,14 @@ data class VipRemoteAds(
      */
     @SerializedName(value = "ad_skip_after_seconds", alternate = ["skippable_after_seconds", "ads_skip_seconds"])
     val skippableAfterSeconds: Int = 0,
+    /** Panel placement switches; absent = every place OFF (fail closed). */
+    val placements: Map<String, Boolean> = emptyMap(),
+    val every: Map<String, Int> = emptyMap(),
+    @SerializedName("show_to_premium") val showToPremium: Boolean = false,
+    @SerializedName("show_to_trial") val showToTrial: Boolean = false,
 ) {
+    fun placementOn(place: String): Boolean = enabled && placements[place] == true
+
     /** True when the rewarded slot has a zone to request; an empty id means "no inventory". */
     val hasRewardedInventory: Boolean
         get() = monetagRewardedZoneId.isNotBlank()
