@@ -3210,7 +3210,7 @@ class PlayerViewModel @Inject constructor(
         stagedJob = viewModelScope.launch {
             try {
                 val playUrl = withVipPass(
-                    streamRedirectUrl(apiProvider.currentBaseUrl(), rung.streamId),
+                    streamRedirectUrl(apiProvider.currentBaseUrl(), rung.streamId, rung.band),
                     syncAccountRepository.currentVipPass(),
                 )
                 if (generation != stagedGeneration) return@launch

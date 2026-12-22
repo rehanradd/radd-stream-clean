@@ -4709,7 +4709,7 @@ class DetailViewModel @Inject constructor(
         val url = if (recipePlan != null) {
             "recipe://$handle"
         } else withVipPass(
-            streamRedirectUrl(baseUrl, handle),
+            streamRedirectUrl(baseUrl, handle, band),
             // Session 123: the keep fetches bytes through the same redirector
             // the player uses, so the same pass rides it — a VIP keep of a
             // premium print downloads instead of 402ing.
@@ -5114,7 +5114,7 @@ class DetailViewModel @Inject constructor(
         val warm = playStartPrint(_uiState.value.layout, best, premiumAccess, freeQualityCap) ?: return
         preresolveJob = viewModelScope.launch {
             val result = fetchPlayV2Bundle(warm) ?: return@launch
-            if (result.bundle.renditions.isEmpty()) return@launch
+            if (result.bundle.renditions.isEmpty() && result.recipes.isEmpty()) return@launch
             preresolvedReleaseId = warm.releaseId
             preresolvedResult = result
             preresolvedAtMs = System.currentTimeMillis()
@@ -5262,7 +5262,7 @@ class DetailViewModel @Inject constructor(
         try {
             if (freshPreresolved(print.releaseId) != null) return true
             val result = fetchPlayV2Bundle(print) ?: return false
-            if (result.bundle.renditions.isEmpty()) return false
+            if (result.bundle.renditions.isEmpty() && result.recipes.isEmpty()) return false
             preresolvedRungs[print.releaseId] = PreresolvedRung(result, System.currentTimeMillis())
             result.bundle.renditions.firstOrNull()?.streamId
                 ?.takeIf { it.isNotBlank() }
@@ -5286,7 +5286,7 @@ class DetailViewModel @Inject constructor(
             ?.let { playStartPrint(layout, it, premiumAccess, freeQualityCap) } ?: return
         if (freshPreresolved(warm.releaseId) != null) return
         val result = fetchPlayV2Bundle(warm) ?: return
-        if (result.bundle.renditions.isEmpty()) return
+        if (result.bundle.renditions.isEmpty() && result.recipes.isEmpty()) return
         preresolvedReleaseId = warm.releaseId
         preresolvedResult = result
         preresolvedAtMs = System.currentTimeMillis()

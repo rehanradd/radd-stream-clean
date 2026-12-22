@@ -39,7 +39,7 @@ data class RecipeFeatureFlags(
  * Pure; allowlist names only ([WireRecipe.ALLOWED_HEADERS]).
  */
 fun sanitizeRecipeHeaders(headers: Map<String, String>): Map<String, String> =
-    headers.filterKeys { it.trim().lowercase() in WireRecipe.ALLOWED_HEADERS }
+    headers.filterKeys { WireRecipe.isAllowedHeader(it) }
 
 /** The error classes a failure report may carry (spec §3). */
 enum class RecipeErrorClass(val wire: String) {

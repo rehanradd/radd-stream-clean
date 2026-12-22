@@ -120,6 +120,14 @@ class ApiProviderTest {
             downloadRedirectUrl("https://raddstream.duckdns.org/", "tok1"),
         )
         assertEquals(
+            "https://raddstream.duckdns.org/api/v1/download?id=tok1&quality=480p",
+            downloadRedirectUrl("https://raddstream.duckdns.org", "tok1", "480p"),
+        )
+        assertEquals(
+            "https://raddstream.duckdns.org/api/v1/stream?id=tok1&quality=480p&vip=ABC123",
+            withVipPass(streamRedirectUrl("https://raddstream.duckdns.org", "tok1", "480p"), "ABC123"),
+        )
+        assertEquals(
             "https://raddstream.duckdns.org/api/v1/download?id=a%2Bb%3D",
             downloadRedirectUrl("https://raddstream.duckdns.org", "a+b="),
         )
