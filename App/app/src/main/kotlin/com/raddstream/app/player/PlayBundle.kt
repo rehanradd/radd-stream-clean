@@ -230,6 +230,13 @@ internal fun streamUrlForHandle(
 internal fun localPlaybackProtocolMime(uri: String): Pair<String, String?> {
     val clean = uri.trim().lowercase().substringBefore('#')
     val path = clean.substringBefore('?')
+    // Lane 7 offline proof: a remote http(s) address here is a completed
+    // HLS keep's manifest URL (device downloads are file/content and a
+    // progressive keep serves over loopback). Signed/redirector manifests
+    // often carry no .m3u8 extension; they are still playlists, served
+    // from the download cache offline, never progressive files.
+    val remoteManifest = (clean.startsWith("http://") || clean.startsWith("https://")) &&
+        !isLocalPlaybackUri(clean)
     return when {
         path.endsWith(".m3u8") || ".m3u8?" in clean ->
             "hls" to "application/x-mpegURL"
@@ -243,6 +250,7 @@ internal fun localPlaybackProtocolMime(uri: String): Pair<String, String?> {
         path.endsWith(".avi") -> "progressive" to "video/x-msvideo"
         path.endsWith(".mp4") || path.endsWith(".m4v") ->
             "progressive" to "video/mp4"
+        remoteManifest -> "hls" to "application/x-mpegURL"
         else -> "progressive" to null
     }
 }

@@ -234,7 +234,17 @@ sealed class Screen(val route: String) {
             "player_local/${encodeRouteArg(uri)}/${encodeRouteArg(title)}" +
                 if (startMs != 0L) "?startMs=$startMs" else ""
 
-        fun decode(encoded: String): String = decodeRouteArg(encoded)
+        /**
+         * Lane 7 offline proof: the argument Navigation hands back is
+         * ALREADY decoded once (NavType.StringType Uri.decodes path
+         * arguments), so this must NOT decode again. The second decode
+         * turned `file:///.../Example%20Film.mp4` into a space URI —
+         * the staged offline-sidecar / scope / resume keys (exact URI
+         * strings) then never matched and separate-audio downloads
+         * played silent with no CC — and mangled document content URIs
+         * (`primary%3AMovies%2Fclip.mkv`) into unopenable addresses.
+         */
+        fun decode(navigationArgument: String): String = navigationArgument
     }
 
     /** The phone's own videos (Movies/ and Download/), listed from MediaStore. */

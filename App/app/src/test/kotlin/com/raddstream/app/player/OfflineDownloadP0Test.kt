@@ -24,6 +24,19 @@ class OfflineDownloadP0Test {
         // Extensionless content URI: progressive + no mime (sniff bytes).
         assertEquals("progressive" to null,
             localPlaybackProtocolMime("content://media/external/video/media/42"))
+        // Lane 7: a completed HLS keep's manifest may be extensionless
+        // (signed CDN URL or our redirector). It is still a playlist
+        // served from the download cache offline, not a progressive file.
+        assertEquals("hls" to "application/x-mpegURL",
+            localPlaybackProtocolMime("https://cdn.example/v/manifest?sig=abc"))
+        assertEquals("hls" to "application/x-mpegURL",
+            localPlaybackProtocolMime("https://code-radd.example/api/v1/stream?id=handle1"))
+        // A progressive keep serves over loopback with no extension:
+        // that stays progressive, and a remote .mp4 stays progressive.
+        assertEquals("progressive" to null,
+            localPlaybackProtocolMime("http://127.0.0.1:8080/abc123hex"))
+        assertEquals("progressive" to "video/mp4",
+            localPlaybackProtocolMime("https://cdn.example/v/movie.mp4?sig=abc"))
     }
 
     @Test
