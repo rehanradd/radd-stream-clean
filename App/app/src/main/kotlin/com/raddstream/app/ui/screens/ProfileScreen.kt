@@ -181,6 +181,12 @@ fun ProfileContent(
         }
     }
     var showSignOutConfirm by rememberSaveable { mutableStateOf(false) }
+    // Lane5: a refresh that lands signed-out (or Kids turning on) while
+    // the confirm is open must not strand a sign-out dialog over a
+    // guest/kids profile — the bottom bar already hides in both states.
+    LaunchedEffect(state.signedIn, kidsMode) {
+        if (!state.signedIn || kidsMode) showSignOutConfirm = false
+    }
     if (showSignOutConfirm) {
         AlertDialog(
             onDismissRequest = { showSignOutConfirm = false },
@@ -402,16 +408,18 @@ fun ProfileContent(
                                     maxLines = 2,
                                     overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                                 )
-                                state.createdAt?.let { created ->
+                                state.createdAt?.let { formatAccountDay(it) }
+                                    ?.takeIf { it.isNotBlank() }?.let { created ->
                                     Text(
-                                        "Created: ${formatAccountDay(created)}",
+                                        "Created: $created",
                                         style = MaterialTheme.typography.bodyMedium,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
                                 }
-                                state.lastSeenAt?.let { seen ->
+                                state.lastSeenAt?.let { formatAccountDay(it) }
+                                    ?.takeIf { it.isNotBlank() }?.let { seen ->
                                     Text(
-                                        "Last opened: ${formatAccountDay(seen)}",
+                                        "Last opened: $seen",
                                         style = MaterialTheme.typography.bodyMedium,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
@@ -484,7 +492,9 @@ fun ProfileContent(
                     label = "My List",
                     iconRes = R.drawable.ic_tab_my_list,
                     onClick = onOpenMyList,
-                    count = state.myList.size,
+                    // Lane5: while loading the count is unknown — a
+                    // painted 0 claimed an empty list not yet read.
+                    count = if (state.isLoading) null else state.myList.size,
                 )
                 if (!kidsMode) ProfileHubRow(
                     label = "Watch history",
@@ -628,6 +638,10 @@ private fun ProfileHubRow(
 internal fun formatAccountDay(epochSeconds: Double): String {
     // NaN/Infinity from a malformed payload must not paint as 1970.
     if (!epochSeconds.isFinite() || epochSeconds <= 0.0) return ""
+    // Lane5: a far-future epoch is a malformed payload / clock skew,
+    // not an account date — paint nothing rather than a future day.
+    // One day of slack covers timezone/clock differences.
+    if (epochSeconds > System.currentTimeMillis() / 1_000.0 + 86_400.0) return ""
     return SimpleDateFormat("d MMM yyyy", Locale.getDefault())
         .format(Date((epochSeconds * 1_000).toLong()))
 }

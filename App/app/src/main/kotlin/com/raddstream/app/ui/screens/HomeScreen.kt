@@ -80,6 +80,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -711,21 +712,40 @@ internal fun HomeContent(
     // (hero + rails together) is wrong on at least one — drop it from
     // both, so each tile/hero falls back to its own backdrop instead
     // of painting another work's art. No shared poster = same lists.
-    val displayHeroItems = remember(heroItems, renderedRows) {
-        val all = heroItems + renderedRows.flatMap { it.items }
-        val shared = UserWords.sharedPosterUrls(all).keys
-        if (shared.isEmpty()) heroItems
-        else heroItems.map { if (it.posterUrl?.trim() in shared) it.copy(posterUrl = null) else it }
+    // Lane5: Continue Watching + My List strip paint posters too — a
+    // shared wrong poster there headlined the wrong art while hero/rails
+    // were guarded. One shared set across every Home surface.
+    val sharedPosterKeys = remember(heroItems, renderedRows, visibleContinueWatching, visibleSavedPosts) {
+        UserWords.sharedPosterUrls(
+            heroItems + renderedRows.flatMap { it.items } +
+                visibleContinueWatching.map { it.post } + visibleSavedPosts,
+        ).keys
     }
-    val displayRows = remember(renderedRows, heroItems) {
-        val all = heroItems + renderedRows.flatMap { it.items }
-        val shared = UserWords.sharedPosterUrls(all).keys
-        if (shared.isEmpty()) renderedRows
+    val displayHeroItems = remember(heroItems, sharedPosterKeys) {
+        if (sharedPosterKeys.isEmpty()) heroItems
+        else heroItems.map { if (it.posterUrl?.trim() in sharedPosterKeys) it.copy(posterUrl = null) else it }
+    }
+    val displayRows = remember(renderedRows, sharedPosterKeys) {
+        if (sharedPosterKeys.isEmpty()) renderedRows
         else renderedRows.map { section ->
             val items = section.items.map {
-                if (it.posterUrl?.trim() in shared) it.copy(posterUrl = null) else it
+                if (it.posterUrl?.trim() in sharedPosterKeys) it.copy(posterUrl = null) else it
             }
             if (items == section.items) section else section.copy(items = items)
+        }
+    }
+    val displayContinueWatching = remember(visibleContinueWatching, sharedPosterKeys) {
+        if (sharedPosterKeys.isEmpty()) visibleContinueWatching
+        else visibleContinueWatching.map { tile ->
+            if (tile.post.posterUrl?.trim() in sharedPosterKeys) {
+                tile.copy(post = tile.post.copy(posterUrl = null))
+            } else tile
+        }
+    }
+    val displaySavedPosts = remember(visibleSavedPosts, sharedPosterKeys) {
+        if (sharedPosterKeys.isEmpty()) visibleSavedPosts
+        else visibleSavedPosts.map {
+            if (it.posterUrl?.trim() in sharedPosterKeys) it.copy(posterUrl = null) else it
         }
     }
 
@@ -740,8 +760,10 @@ internal fun HomeContent(
     // so scrolling into a rail finds posters, not shimmer — first two
     // posters per visible rail, capped. The helper dedupes, and never
     // runs on metered data the viewer never granted.
-    LaunchedEffect(state.visibleSections) {
-        val urls = homeRailPrefetchUrls(state.visibleSections)
+    // Lane5: warm what will paint (displayRows) — raw sections warmed
+    // deduped/filtered/shared-wrong posters nobody sees.
+    LaunchedEffect(displayRows) {
+        val urls = homeRailPrefetchUrls(displayRows)
         if (urls.isNotEmpty()) prefetchPosterArt(prefetchContext, urls)
     }
 
@@ -755,8 +777,9 @@ internal fun HomeContent(
     // URL must never reach an event). The re-attach itself is backend
     // work, not an app fix.
     var reportedPosterReuse by remember { mutableStateOf(setOf<String>()) }
-    LaunchedEffect(state.visibleSections) {
-        val posts = state.visibleSections.flatMap { it.items }
+    LaunchedEffect(heroItems, renderedRows, visibleContinueWatching, visibleSavedPosts) {
+        val posts = heroItems + renderedRows.flatMap { it.items } +
+            visibleContinueWatching.map { it.post } + visibleSavedPosts
         val shared = UserWords.sharedPosterUrls(posts)
         val fresh = shared.keys - reportedPosterReuse
         if (fresh.isNotEmpty()) {
@@ -1014,7 +1037,13 @@ internal fun HomeContent(
                                     text = "View all \u203a",
                                     style = MaterialTheme.typography.labelMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.clickable { onMyListClick.invoke() }.padding(4.dp), // token-exempt: b3753 exact-copy geometry
+                                    // Lane5: 48dp tap target + button role —
+                                    // 4dp-padded text was a ~24dp dead-ish tap.
+                                    modifier = Modifier
+                                        .heightIn(min = 48.dp)
+                                        .semantics { role = Role.Button; contentDescription = "View all Continue watching" }
+                                        .clickable { onMyListClick.invoke() }
+                                        .padding(horizontal = 8.dp, vertical = 12.dp),
                                 )
                             }
                         } else {
@@ -1025,7 +1054,7 @@ internal fun HomeContent(
                         contentPadding = PaddingValues(horizontal = 10.dp), // token-exempt: b3753 exact-copy geometry
                         horizontalArrangement = Arrangement.spacedBy(5.dp), // token-exempt: b3753 exact-copy geometry
                     ) {
-                        items(visibleContinueWatching, key = { it.post.id.toString() + it.resumeLabel }) { tile ->
+                        items(displayContinueWatching, key = { it.post.id.toString() + it.resumeLabel }) { tile ->
                             ContinueWatchingCard(
                                 // b3765: 2 cards + third peek at any phone width.
                                 // 3769: with only 1-2 tiles there is no third
@@ -1036,7 +1065,7 @@ internal fun HomeContent(
                                 // and truncated nothing; mockup peek wins.
                                 cardWidth = continueCardWidthDp(
                                     screenWidthDp.toFloat(),
-                                    visibleContinueWatching.size,
+                                    displayContinueWatching.size,
                                 ).dp,
                                 tile = tile,
                                 onClick = { onPostClick(tile.post) },
@@ -1116,10 +1145,9 @@ internal fun HomeContent(
             if (visibleSavedPosts.isNotEmpty()) {
                 item(key = "myListStrip") {
                     MyListStrip(
-                        // S-2 (Dec 2026): the hoisted locals, not state —
-                        // see the shared-facts block above.
-                        savedPosts = visibleSavedPosts,
-                        continueWatching = visibleContinueWatching,
+                        // Lane5: guarded posters (shared-wrong dropped).
+                        savedPosts = displaySavedPosts,
+                        continueWatching = displayContinueWatching,
                         onPostClick = onPostClick,
                         onPlayClick = onPlayClick,
                         onSeeAll = if (kidsMode) null else onMyListClick,
