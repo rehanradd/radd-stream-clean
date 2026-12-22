@@ -171,6 +171,21 @@ internal fun isPreresolveFresh(
     return nowMs - atMs <= PRERESOLVE_FRESH_MS
 }
 
+/** Detail mint race: a minted URL is reused only briefly (host TTLs are short). */
+internal const val PREWARM_MINT_FRESH_MS: Long = 90_000L
+internal const val PREWARM_MINT_MAX_RECIPES: Int = 3
+
+/** Identity of one Detail-open mint race: same print, band and best+2 recipes. */
+internal fun prewarmMintKey(releaseId: Int, band: String?, recipeIds: List<String?>): String =
+    (listOf(releaseId.toString(), band.orEmpty().lowercase()) +
+        recipeIds.take(PREWARM_MINT_MAX_RECIPES).map { it.orEmpty() })
+        .joinToString("|")
+
+internal fun isPrewarmMintFresh(mintedAtMs: Long?, nowMs: Long): Boolean {
+    val atMs = mintedAtMs ?: return false
+    return nowMs >= atMs && nowMs - atMs <= PREWARM_MINT_FRESH_MS
+}
+
 /**
  * S-11 (8 Dec 2026) — pre-resolve ALL ladder rungs, not just the best print.
  *
