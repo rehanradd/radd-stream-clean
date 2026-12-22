@@ -639,7 +639,7 @@ fun DownloadsScreen(
                         icon = {
                             Icon(
                                 painter = painterResource(R.drawable.ic_action_download),
-                                contentDescription = "Storage",
+                                contentDescription = null,
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.size(32.dp),
                             )
@@ -1324,7 +1324,7 @@ internal fun DeviceDownloadRow(
     ) {
         Icon(
             painter = painterResource(R.drawable.ic_action_close),
-            contentDescription = "Remove download",
+            contentDescription = null,
         )
     }
     }
@@ -1779,11 +1779,17 @@ internal fun KeptItemRow(
             // starts at 56dp (4dp inset + 48dp × + 4dp gap). The 44dp top
             // padding is that 56dp minus the 12dp card padding; on a
             // taller row the centred column only pushes it further down,
-            // never up. A moving, queued or unplayable finished row has no
+            // never up. A moving or queued row has no
             // pill — the bare 48dp spacer keeps the corner × clear of the
             // title above, without growing the row the way the padded
             // column would.
-            val hasPrimaryPill = item.playable ||
+            // Finished keep: Play always shows. Tap route checks local
+            // file first, then stream handle, then honest message.
+            // Old gate used streamHandle only, hiding Play for a
+            // local-only finished keep.
+            val showPlay = item.state == KeepState.READY ||
+                item.state == KeepState.EXPIRING
+            val hasPrimaryPill = showPlay ||
                 item.state == KeepState.FAILED ||
                 item.state == KeepState.NO_SPACE ||
                 item.state == KeepState.GATED ||
@@ -1801,7 +1807,7 @@ internal fun KeptItemRow(
                     // Spacious pass (7 Dec 2026): the pause now docks to the
                     // progress-bar row and the × to the card's top-right corner,
                     // so this column holds only the primary pill.
-                    if (item.playable) {
+                    if (showPlay) {
                         OutlinedButton(
                             onClick = onPlay,
                             interactionSource = playSource,
@@ -1892,7 +1898,7 @@ internal fun KeptItemRow(
     ) {
         Icon(
             painter = painterResource(R.drawable.ic_action_close),
-            contentDescription = "Download status",
+            contentDescription = null,
         )
     }
     }
@@ -2516,7 +2522,7 @@ private fun SwipeableDownloadRow(
                     iconRes?.let {
                         Icon(
                             painter = painterResource(it),
-                            contentDescription = "Download",
+                            contentDescription = null,
                             tint = if (toEnd) MaterialTheme.colorScheme.onPrimaryContainer
                             else MaterialTheme.colorScheme.onErrorContainer,
                             modifier = Modifier.size(24.dp),

@@ -1308,4 +1308,31 @@ class DownloadsMockupTest {
         }
         compose.onNodeWithText("Downloaded · in app").assertIsDisplayed()
     }
+
+    @Test
+    fun readyKeepWithoutStreamHandleStillShowsPlay() {
+        var plays = 0
+        compose.setContent {
+            RaddStreamTheme {
+                KeptItemRow(
+                    item = keep(
+                        id = "local-only",
+                        title = "Local Only Film",
+                        printLabel = "720p",
+                        state = KeepState.READY,
+                        bytesDownloaded = 500_000_000L,
+                        bytesTotal = 500_000_000L,
+                        streamHandle = null,
+                    ),
+                    onPlay = { plays++ },
+                    onCancel = {},
+                    onRetry = {},
+                )
+            }
+        }
+        compose.onNode(hasContentDescription("Play Local Only Film"))
+            .assertIsDisplayed()
+            .performClick()
+        assertEquals(1, plays)
+    }
 }
