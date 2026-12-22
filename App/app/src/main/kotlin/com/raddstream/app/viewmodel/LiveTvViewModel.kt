@@ -134,10 +134,11 @@ class LiveTvViewModel @Inject constructor(
         // never paint twice — the cached list is de-duplicated too, so a
         // stale cache cannot resurrect a duplicate the fresh fetch removed.
         loadCache()?.let { cached ->
+            val usableCached = liveTvUsableChannels(cached.channels)
             _uiState.update {
                 it.copy(
-                    channels = deduplicateLiveTvChannels(cached.channels),
-                    categories = cached.categories.distinct(),
+                    channels = deduplicateLiveTvChannels(usableCached),
+                    categories = liveTvUsableCategories(cached.categories, usableCached),
                     showingCached = true,
                     cachedAtMillis = cached.savedAtMillis,
                 )
@@ -157,12 +158,19 @@ class LiveTvViewModel @Inject constructor(
             _uiState.update { it.copy(isLoading = true, error = null) }
             try {
                 val response = fetchChannelsWithRetry()
-                saveCache(response.channels, response.categories)
+                // Lane 9 wire guard: a 200 with success:false, a null
+                // channel list, or rows none of which can play is a
+                // broken answer, not an empty registry — it must land
+                // in the cache+error path below, never overwrite the
+                // last good list (in memory or on disk) with nothing.
+                val usable = liveTvUsableResponse(response)
+                    ?: throw IOException("live tv channels response not usable")
+                saveCache(usable.channels, usable.categories)
                 _uiState.update {
                     it.copy(
                         isLoading = false,
-                        channels = deduplicateLiveTvChannels(response.channels),
-                        categories = response.categories.distinct(),
+                        channels = deduplicateLiveTvChannels(usable.channels),
+                        categories = usable.categories,
                         error = null,
                         showingCached = false,
                         cachedAtMillis = null,
@@ -175,11 +183,12 @@ class LiveTvViewModel @Inject constructor(
                 // last good list stays on screen when there is one.
                 val cached = loadCache()
                 if (cached != null) {
+                    val usableCached = liveTvUsableChannels(cached.channels)
                     _uiState.update {
                         it.copy(
                             isLoading = false,
-                            channels = deduplicateLiveTvChannels(cached.channels),
-                            categories = cached.categories.distinct(),
+                            channels = deduplicateLiveTvChannels(usableCached),
+                            categories = liveTvUsableCategories(cached.categories, usableCached),
                             error = LIVE_TV_TROUBLE,
                             showingCached = true,
                             cachedAtMillis = cached.savedAtMillis,
@@ -507,3 +516,74 @@ internal fun liveTvHttpFailureIsDead(code: Int): Boolean = code == 404 || code =
 /** 429/5xx: worth one silent retry, never a dead mark. */
 internal fun liveTvHttpFailureIsTransient(code: Int): Boolean =
     code == 429 || code in 500..599
+
+/**
+ * Lane 9 (23 Dec 2026) wire guard: Gson can hand back nulls the Kotlin
+ * types say cannot exist — a null list, a null row, a null name or
+ * stream_id, a category filed as "News" while the chip says "news"
+ * (the exact-match category filter then shows an empty grid). Rows
+ * that cannot play (blank name or blank stream handle) drop out, text
+ * fields normalise to trimmed non-null, and the category lowercases
+ * so chip and row always agree. Pure, so the shapes pin in a test.
+ */
+internal fun liveTvUsableChannels(channels: List<LiveTvChannel?>?): List<LiveTvChannel> =
+    channels.orEmpty().filterNotNull().mapNotNull { channel ->
+        runCatching {
+            val name = channel.name.trim()
+            val streamId = channel.streamId.trim()
+            if (name.isEmpty() || streamId.isEmpty()) {
+                null
+            } else {
+                channel.copy(
+                    name = name,
+                    category = channel.category.trim().lowercase(),
+                    country = channel.country.trim(),
+                    language = channel.language.trim(),
+                    logoUrl = channel.logoUrl.trim(),
+                    streamId = streamId,
+                    httpHeaders = channel.httpHeaders
+                        ?.filterKeys { it.isNotBlank() }
+                        ?.filterValues { !it.isNullOrBlank() }
+                        .orEmpty(),
+                )
+            }
+        }.getOrNull()
+    }
+
+/**
+ * Lane 9: chip categories from the wire, trimmed and case-deduped; when
+ * the wire sends none, derive them from the channels themselves so the
+ * category row never vanishes while categorised channels are on screen.
+ */
+internal fun liveTvUsableCategories(
+    categories: List<String?>?,
+    channels: List<LiveTvChannel>,
+): List<String> {
+    val fromWire = categories.orEmpty().filterNotNull()
+        .map { it.trim().lowercase() }
+        .filter { it.isNotEmpty() }
+        .distinct()
+    if (fromWire.isNotEmpty()) return fromWire
+    return channels.map { it.category.trim().lowercase() }
+        .filter { it.isNotEmpty() }
+        .distinct()
+}
+
+/**
+ * Lane 9: the response the grid may trust, or null when the answer is
+ * broken — success:false, a null channel list, or rows sent but none
+ * usable. A genuinely empty registry (success, zero rows) stays usable
+ * and shows the honest empty state.
+ */
+internal fun liveTvUsableResponse(
+    response: LiveTvChannelsResponse?,
+): LiveTvChannelsResponse? {
+    if (response == null || !response.success) return null
+    if ((response.channels as List<*>?) == null) return null
+    val channels = liveTvUsableChannels(response.channels)
+    if (channels.isEmpty() && response.channels.isNotEmpty()) return null
+    return response.copy(
+        channels = channels,
+        categories = liveTvUsableCategories(response.categories, channels),
+    )
+}
