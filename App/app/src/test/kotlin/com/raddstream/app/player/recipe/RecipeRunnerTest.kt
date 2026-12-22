@@ -151,6 +151,41 @@ class RecipeRunnerTest {
     }
 
     @Test
+    fun `play race is best plus two only`() = runBlocking {
+        // r4 would win, but play races best+2: it is never fetched.
+        val transport = FakeTransport(
+            mapOf(
+                "https://example.invalid/bridge-r4" to "<a href=\"https://files.example.invalid/four.mp4\">",
+            ),
+        )
+        val attempt = RecipeRunner(transport = transport).mintForPlay(
+            plan(recipe("r1", 1), recipe("r2", 2), recipe("r3", 3),
+                recipe("r4", 4), recipe("r5", 5)),
+        )
+        val failed = attempt as RecipeRunner.MintAttempt.AllFailed
+        assertEquals(listOf("r1", "r2", "r3"), failed.failures.map { it.recipeId })
+        assertTrue(transport.asked.none { it.contains("bridge-r4") || it.contains("bridge-r5") })
+    }
+
+    @Test
+    fun `one throwing recipe never kills the race`() = runBlocking {
+        val transport = object : RecipeTransport {
+            override suspend fun fetch(request: RecipeHttpRequest): RecipeHttpResponse {
+                if (request.url.contains("bridge-r1")) throw IllegalStateException("bad recipe")
+                if (request.url.startsWith("https://files.example.invalid/")) {
+                    return RecipeHttpResponse(206, emptyMap(), "x")
+                }
+                return RecipeHttpResponse(200, emptyMap(),
+                    "<a href=\"https://files.example.invalid/two.mp4\">")
+            }
+        }
+        val attempt = RecipeRunner(transport = transport)
+            .mintForPlay(plan(recipe("r1", 1), recipe("r2", 2)))
+        val minted = (attempt as RecipeRunner.MintAttempt.Minted).minted
+        assertEquals("r2", minted.recipe.recipeId)
+    }
+
+    @Test
     fun `lowest variant probe target Eetha master`() {
         val master = """
             #EXTM3U
