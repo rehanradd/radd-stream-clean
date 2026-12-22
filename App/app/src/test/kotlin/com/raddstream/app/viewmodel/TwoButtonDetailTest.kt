@@ -197,6 +197,31 @@ class TwoButtonDetailTest {
     }
 
     @Test
+    fun sameBandLanguageTwinsGetSeparateTappableRows() {
+        // Detail lane 5: 720p Hindi + 720p Urdu are language copies,
+        // not background twins — each gets its own row carrying its
+        // exact option, so PLAY/DOWNLOAD can tap either copy.
+        val twins = LadderForScope(
+            options = listOf(
+                option("720p", streamId = "hindi").copy(audioLanguages = listOf("Hindi")),
+                option("720p", streamId = "urdu").copy(audioLanguages = listOf("Urdu")),
+                option("720p", streamId = "hindi2").copy(audioLanguages = listOf("Hindi")),
+            ),
+            autoBand = "720p",
+            downloadOnlyBands = emptyList(),
+        )
+        val rows = sheetRowsFor(twins, QualitySheetMode.DOWNLOAD, premiumAccess = true, freeQualityCap = "720p")
+            .filter { it.band == "720p" && !it.isAuto }
+        assertEquals(2, rows.size)
+        assertEquals(setOf("hindi", "urdu"), rows.map { it.option?.streamId }.toSet())
+        assertTrue(rows.any { it.detailLine.contains("Audio: Hindi") })
+        assertTrue(rows.any { it.detailLine.contains("Audio: Urdu") })
+        // Exactly one Recommended row in the whole sheet still.
+        val all = sheetRowsFor(twins, QualitySheetMode.BROWSE, premiumAccess = true, freeQualityCap = "720p", selectedBand = "720p")
+        assertEquals(1, all.count { it.isRecommended })
+    }
+
+    @Test
     fun batchHostLabelIsHonest() {
         assertEquals("streamwish", batchHostLabel(listOf("streamwish", "streamwish")))
         assertEquals("Multiple hosts", batchHostLabel(listOf("streamwish", "vidhide")))

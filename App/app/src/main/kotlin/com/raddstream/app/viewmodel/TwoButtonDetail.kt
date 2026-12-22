@@ -340,12 +340,27 @@ fun sheetRowsFor(
     // the same category race/fallback/download with no UI change
     // and no hardcoded host names anywhere in this layer.
     val ordered = ladder.options.sortedByBandHeight { it.band }
+    // Detail lane 5 (23 Dec): group by category AND audio-language
+    // copy. Same-band Hindi and Urdu copies are different language
+    // copies, not background twins: merging them hid the Urdu copy
+    // entirely, so it could never be tapped in PLAY/DOWNLOAD (both
+    // act on the row's exact option). Same-language twins still merge
+    // into one row with the full background race, as before. Unknown
+    // audio (empty signature) merges with unknown, never splits on a
+    // guess.
     val byCategory = LinkedHashMap<String, MutableList<QualityOption>>()
     for (option in ordered) {
-        val key = QualityCategory.labelOf(option.band)
+        val category = QualityCategory.labelOf(option.band)
             ?: option.band.trim().lowercase()
-        byCategory.getOrPut(key) { mutableListOf() } += option
+        val audioSignature = knownTrackLanguages(
+            option.audioTracks.map { it.language ?: it.label ?: it.name }
+                .ifEmpty { option.audioLanguages },
+        ).map { it.lowercase() }.sorted().joinToString(",")
+        byCategory.getOrPut("$category|$audioSignature") { mutableListOf() } += option
     }
+    // Exactly one Recommended row per sheet: with language twins both
+    // rows share the recommended band, so only the first claims it.
+    var recommendedClaimed = false
     for ((_, group) in byCategory) {
         // Best copy in category: playable, alive, sized, recipe plan.
         val option = group.sortedWith(
@@ -381,7 +396,9 @@ fun sheetRowsFor(
             copiesNote = null,
             isAuto = false,
             isRecommended = (mode == QualitySheetMode.DOWNLOAD || mode == QualitySheetMode.BROWSE) &&
-                sameBand(option.band, recommended),
+                sameBand(option.band, recommended) && !recommendedClaimed.also {
+                    if (sameBand(option.band, recommended)) recommendedClaimed = true
+                },
             isLocked = locked,
             isDead = option.streamId.isBlank(),
             isHls = hls,
