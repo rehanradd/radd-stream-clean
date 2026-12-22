@@ -13,6 +13,7 @@ import com.raddstream.app.player.AdCadenceGovernor
 import com.raddstream.app.player.AdSurface
 import com.raddstream.app.repository.CatalogPagingSource
 import com.raddstream.app.repository.CatalogRepository
+import com.raddstream.app.repository.FavoritesRepository
 import com.raddstream.app.repository.catalogPagingConfig
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
@@ -80,6 +81,19 @@ internal fun browseTitleFor(type: String?, sort: String?): String = when {
  */
 internal fun effectiveBrowseSort(sort: String?): String = sort?.takeIf { it.isNotBlank() } ?: "trending"
 
+/**
+ * Lane 8 (23 Dec 2026): one Browse tile's right to paint. History, My
+ * List and Search's Continue Watching already drop refusal-ledger ids
+ * (a title the server stopped serving — proven-only catalog, unproven
+ * answers 404); Browse was the catalog surface that did not, so a
+ * refused title kept painting from the Pager's cached pages and its
+ * tap dead-ended on Detail. V2 rows carry the negative work sentinel
+ * as [Post.id], never a v1 post id, so they can never match the
+ * ledger and pass untouched. Pure.
+ */
+internal fun browseTileVisible(post: Post, kids: Boolean, refused: Set<Int>): Boolean =
+    post.id !in refused && (!kids || KidsLock.isKidAppropriate(post))
+
 @HiltViewModel
 class BrowseViewModel @Inject constructor(
     private val savedStateHandle: SavedStateHandle,
@@ -87,6 +101,7 @@ class BrowseViewModel @Inject constructor(
     private val adCadence: AdCadenceGovernor,
     private val adFreeReader: AdFreeReader,
     private val settingsRepository: ServerSettingsRepository,
+    private val favoritesRepository: FavoritesRepository,
 ) : ViewModel() {
 
     private val type: String? = (savedStateHandle.get<String>(ARG_TYPE))?.takeIf { it.isNotBlank() && it != "all" }
@@ -143,11 +158,17 @@ class BrowseViewModel @Inject constructor(
      * from page 1 under the new order, the same way a Kids Lock flip does.
      */
     val pagingData: Flow<PagingData<Post>> = combine(
-        settingsRepository.kidsModeActive,
-        _sort,
-        settingsRepository.panelControl,
-    ) { kids, sort, panel -> Triple(kids, sort, panel.catalogPageSize) }
-        .flatMapLatest { (kids, sort, pageSize) ->
+        combine(
+            settingsRepository.kidsModeActive,
+            _sort,
+            settingsRepository.panelControl,
+        ) { kids, sort, panel -> Triple(kids, sort, panel.catalogPageSize) },
+        // Lane 8: the refusal ledger rides the Pager like Kids Lock —
+        // a title refused while browsing leaves the grid on rebuild.
+        favoritesRepository.observeRefusedIds(),
+    ) { triple, refused -> triple to refused }
+        .flatMapLatest { (triple, refused) ->
+            val (kids, sort, pageSize) = triple
             Pager(
                 config = catalogPagingConfig(pageSize),
                 pagingSourceFactory = {
@@ -171,7 +192,7 @@ class BrowseViewModel @Inject constructor(
                     )
                 },
             ).flow
-                .map { data -> if (kids) data.filter { KidsLock.isKidAppropriate(it) } else data }
+                .map { data -> data.filter { browseTileVisible(it, kids, refused) } }
                 .cachedIn(viewModelScope)
         }
 
