@@ -307,6 +307,8 @@ internal fun resumeMustRestartForCopy(
     bytesOnDisk: Long,
     storedExactTotal: Long? = null,
     winnerExactTotal: Long? = null,
+    storedRecipeId: String? = null,
+    winnerRecipeId: String? = null,
 ): Boolean {
     if (bytesOnDisk <= 0L) return false
     // Identity appearing or vanishing over existing bytes cannot
@@ -315,6 +317,15 @@ internal fun resumeMustRestartForCopy(
     // below (legacy rows must not restart-loop every resume).
     if ((storedCopyId == null) != (winnerCopyId == null)) return true
     if (storedCopyId != null && winnerCopyId != null && storedCopyId != winnerCopyId) return true
+    // Lane 6: copyId is not always minted. When both drives name a
+    // recipe and the names differ, the winner is a different copy
+    // even at the same exact size — appending its tail splices two
+    // files the length/head gates can still pass. A recipe name
+    // appearing/vanishing alone does not restart: the copyId rule
+    // above is the strong identity, and some mints name no recipe.
+    val storedRecipe = storedRecipeId?.takeIf { it.isNotBlank() }
+    val winnerRecipe = winnerRecipeId?.takeIf { it.isNotBlank() }
+    if (storedRecipe != null && winnerRecipe != null && storedRecipe != winnerRecipe) return true
     if (storedExactTotal != null && winnerExactTotal != null &&
         storedExactTotal > 0L && winnerExactTotal > 0L &&
         storedExactTotal != winnerExactTotal
@@ -377,6 +388,21 @@ interface SegmentFetcher {
         alreadyDone: Long,
         write: (ByteArray, Int, Int) -> Unit,
     ): Long
+
+    /**
+     * Lane 6: fetch with the journal's proven total, so the real
+     * fetcher can refuse a 206 whose Content-Range names a
+     * different-sized file (swapped between probe and segment, or a
+     * redirect to another copy). Default keeps test fakes on the
+     * plain fetch; [OkHttpSegmentFetcher] overrides and enforces.
+     */
+    suspend fun fetch(
+        url: String,
+        range: SegmentRange,
+        alreadyDone: Long,
+        expectedTotalBytes: Long,
+        write: (ByteArray, Int, Int) -> Unit,
+    ): Long = fetch(url, range, alreadyDone, write)
 }
 
 /** Terminal outcome of a segmented download. Every outcome carries the journal that proves it. */
@@ -560,7 +586,7 @@ class SegmentedDownloader(
                 async {
                   workerState.withSlot {
                     runCatching {
-                        downloadSegment(url, tempFile, segment, totalDone, onRateLimited = {
+                        downloadSegment(url, tempFile, segment, totalDone, journal.totalBytes, onRateLimited = {
                             workerState.adjust(adaptiveWorkers(workerState.current, 0L, rateLimited = true))
                         }) { index, done, finished ->
                             updateState(index, done, finished)
@@ -610,6 +636,7 @@ class SegmentedDownloader(
         tempFile: File,
         segment: SegmentState,
         totalDone: AtomicLong,
+        expectedTotalBytes: Long,
         onRateLimited: () -> Unit = {},
         onSegmentProgress: (index: Int, done: Long, finished: Boolean) -> Unit,
     ): SegmentResult {
@@ -633,7 +660,7 @@ class SegmentedDownloader(
                 }
                 RandomAccessFile(tempFile, "rw").use { raf ->
                     raf.seek(segment.range.start + done)
-                    fetcher.fetch(url, segment.range, done) { buffer, offset, length ->
+                    fetcher.fetch(url, segment.range, done, expectedTotalBytes) { buffer, offset, length ->
                         raf.write(buffer, offset, length)
                         done += length
                         totalDone.addAndGet(length.toLong())
@@ -773,12 +800,20 @@ internal suspend fun Call.executeCancellable(): Response = suspendCancellableCor
  * the range that was requested — "bytes <start>-<end>/<total>" with the
  * start and end matching the request. An absent or malformed header never
  * counts as a match: a 206 that will not say which bytes it carries is
- * not trusted. The total after the slash is NOT checked here — the
- * fetcher does not know the file total, and the probe owns the
- * "file changed" verdict; the start and end are the bytes' identity.
+ * not trusted. Lane 6: when [expectedTotalBytes] is proven (the
+ * journal total the probe already matched), a numeric total after
+ * the slash must equal it — a segment answering from a
+ * different-sized file (swapped after the probe, redirect to
+ * another copy) is never stitched in. "*" (server will not say)
+ * still matches on bounds alone; the probe owns that verdict.
  * Pure, so a unit test pins it.
  */
-internal fun contentRangeMatchesRange(header: String?, start: Long, end: Long): Boolean {
+internal fun contentRangeMatchesRange(
+    header: String?,
+    start: Long,
+    end: Long,
+    expectedTotalBytes: Long = 0L,
+): Boolean {
     if (header.isNullOrBlank()) return false
     // The slash and the total are part of the form — a header without
     // them ("bytes 250-499") is malformed and never counts as a match,
@@ -791,7 +826,12 @@ internal fun contentRangeMatchesRange(header: String?, start: Long, end: Long): 
     if (bounds.size != 2) return false
     val gotStart = bounds[0].toLongOrNull() ?: return false
     val gotEnd = bounds[1].toLongOrNull() ?: return false
-    return gotStart == start && gotEnd == end
+    if (gotStart != start || gotEnd != end) return false
+    if (expectedTotalBytes <= 0L) return true
+    val totalText = header.substring(slash + 1).trim()
+    if (totalText == "*") return true
+    val gotTotal = totalText.toLongOrNull() ?: return false
+    return gotTotal == expectedTotalBytes
 }
 
 /** The real [SegmentFetcher]: OkHttp Range requests against our own redirector URL. */
@@ -866,6 +906,14 @@ class OkHttpSegmentFetcher(
         range: SegmentRange,
         alreadyDone: Long,
         write: (ByteArray, Int, Int) -> Unit,
+    ): Long = fetch(url, range, alreadyDone, 0L, write)
+
+    override suspend fun fetch(
+        url: String,
+        range: SegmentRange,
+        alreadyDone: Long,
+        expectedTotalBytes: Long,
+        write: (ByteArray, Int, Int) -> Unit,
     ): Long = withContext(Dispatchers.IO) {
         val start = range.start + alreadyDone
         val request = Request.Builder()
@@ -908,6 +956,7 @@ class OkHttpSegmentFetcher(
                                 response.header("Content-Range"),
                                 start,
                                 range.endExclusive - 1,
+                                expectedTotalBytes,
                             )
                         ) {
                             throw SegmentFetchException(

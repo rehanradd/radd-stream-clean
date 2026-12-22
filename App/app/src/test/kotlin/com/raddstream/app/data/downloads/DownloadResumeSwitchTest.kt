@@ -17,6 +17,7 @@ import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -141,8 +142,14 @@ class DownloadResumeSwitchTest {
         backups: List<String>,
         bytesDownloaded: Long = 623_000_000L,
         band: String? = null,
+        copyId: Long? = null,
+        recipeId: String? = null,
     ): String = runBlocking {
-        val result = repo.enqueue(handle, "Toy Story 5", "720p", backupHandles = backups, band = band)
+        val result = repo.enqueue(
+            handle, "Toy Story 5", "720p",
+            backupHandles = backups, band = band,
+            copyId = copyId, recipeId = recipeId,
+        )
         assertTrue(result is DeviceDownloadResult.Enqueued)
         val id = (result as DeviceDownloadResult.Enqueued).download.id
         // The enqueue's own resolve is not part of the switch's count.
@@ -283,5 +290,35 @@ class DownloadResumeSwitchTest {
         assertFalse(repo.switchIfCurrentNotResumable(id))
 
         assertEquals("primary", repo.entity(id)!!.handle)
+    }
+
+    // Lane 6 (23 Dec 2026): a switch to a different copy must not
+    // inherit the old copy's identity — its bytes were journaled
+    // and painted as the old copy, and a later resume compared
+    // the winner against the wrong copyId/exact total.
+    @Test
+    fun `switch clears old copy identity and stamps new exact total`() = runBlocking {
+        provider.answers = mapOf(
+            "primary" to fileMeta("primary", resumable = false, size = 1_076_554_689L),
+            "b1" to fileMeta("b1", resumable = true, size = 890_890_071L),
+        )
+        val id = seedPaused(
+            "primary", listOf("b1"),
+            copyId = 42L, recipeId = "recipe-old",
+        )
+        assertEquals(42L, repo.entity(id)!!.copyId)
+
+        assertTrue(repo.switchIfCurrentNotResumable(id))
+
+        val after = repo.entity(id)!!
+        assertEquals("b1", after.handle)
+        assertEquals(0L, after.bytesDownloaded)
+        assertNull(after.copyId)
+        assertNull(after.recipeId)
+        assertEquals(890_890_071L, after.exactTotalBytes)
+        assertEquals(890_890_071L, after.bytesTotal)
+        assertNull(after.localUri)
+        assertTrue(after.httpHeaders.isEmpty())
+        assertNull(after.hostName)
     }
 }
