@@ -230,6 +230,14 @@ class MainActivity : ComponentActivity() {
             }
             val operatorTheme by themePreference.collectAsState(initial = PanelTheme())
 
+            // App Design puppet tokens, mirrored like the theme.
+            val panelControlPreference = remember(serverSettingsRepository) {
+                serverSettingsRepository.panelControl
+                    .catch { emit(com.raddstream.app.data.PanelControlState()) }
+            }
+            val panelControlState by panelControlPreference.collectAsState(
+                initial = com.raddstream.app.data.PanelControlState())
+
             // The viewer's own autoplay-previews switch (plan §5 step 10): it gates the
             // Home hero alongside the operator's theme flag — either one off stops the
             // carousel. Seeded on, matching the hero's own default.
@@ -352,6 +360,7 @@ class MainActivity : ComponentActivity() {
                 darkTheme = darkTheme,
                 dynamicColor = effectiveDynamicColor(dynamicColorRequested, operatorTheme.dynamicColor),
                 accent = parseAccentHex(operatorTheme.accent),
+                design = panelControlState.design,
             ) {
                 var startDestination by remember { mutableStateOf<String?>(null) }
                 LaunchedEffect(Unit) {
@@ -447,6 +456,7 @@ class MainActivity : ComponentActivity() {
                             startDestination = destination,
                             features = operatorFeatures,
                             theme = operatorTheme,
+                            design = panelControlState.design,
                             autoplayPreviews = autoplayPreviewsEffective,
                             kidsMode = kidsModeActive == true,
                         onboardingOverlayVisible = disclaimerUnsettled,

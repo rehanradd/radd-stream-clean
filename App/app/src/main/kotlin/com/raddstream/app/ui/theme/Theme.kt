@@ -13,11 +13,14 @@ import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.raddstream.app.brand.Brand
+import com.raddstream.app.data.AppDesignTokens
 
 // ═════════════════════════════════════════════════════════════════════════════
 //  RADD STREAM THEME — "CURRENT & UNDERTOW"                           v2.0
@@ -255,6 +258,9 @@ object RaddSpacing {
 // Escape hatch honored anyway: callers may pass dynamicColor = true on
 // Android 12+ (Settings toggle can expose it; it only remaps the generic M3
 // roles — every semantic Radd* token stays constant).
+/** Panel design tokens for components below the theme. */
+val LocalAppDesign = staticCompositionLocalOf { AppDesignTokens() }
+
 @Composable
 fun RaddStreamTheme(
     // Both defaults come from brand.properties ([scheme]); a re-skin can flip
@@ -266,6 +272,8 @@ fun RaddStreamTheme(
     // playable, the link-health scale) stay constant, so an accent can never
     // silently re-meaning a colour the app uses as a signal.
     accent: Color? = null,
+    /** App Design puppet tokens from admin; defaults = shipped look. */
+    design: AppDesignTokens = AppDesignTokens(),
     content: @Composable () -> Unit,
 ) {
     val context = LocalContext.current
@@ -275,26 +283,57 @@ fun RaddStreamTheme(
         darkTheme -> RaddDarkScheme
         else -> RaddLightScheme
     }
-    val colorScheme = if (accent == null) {
+    val accentScheme = if (accent == null) {
         baseScheme
     } else {
         baseScheme.copy(
             primary = accent,
             primaryContainer = mixColors(accent, baseScheme.primaryContainer),
-            // A light accent needs dark ink on it, a dark accent white: the
-            // same luminance rule the brand's own on-primary pair follows.
             onPrimary = accentOnPrimary(accent),
         )
     }
+    // Puppet tokens: only repaint when the panel moved a colour away
+    // from the shipped default, so light mode / dynamic colour keep
+    // their own scheme until the owner actually changes a token.
+    fun tokenColor(hex: String, shipped: String): Color? =
+        if (hex.equals(shipped, true)) null
+        else runCatching { brandColor(hex) }.getOrNull()
+    val dflt = AppDesignTokens()
+    val colorScheme = accentScheme.copy(
+        primary = tokenColor(design.brandColor, dflt.brandColor)
+            ?: accentScheme.primary,
+        onPrimary = tokenColor(design.onBrandColor, dflt.onBrandColor)
+            ?: accentScheme.onPrimary,
+        background = tokenColor(design.backgroundColor, dflt.backgroundColor)
+            ?: accentScheme.background,
+        onBackground = tokenColor(design.textColor, dflt.textColor)
+            ?: accentScheme.onBackground,
+        surface = tokenColor(design.surfaceColor, dflt.surfaceColor)
+            ?: accentScheme.surface,
+        onSurface = tokenColor(design.textColor, dflt.textColor)
+            ?: accentScheme.onSurface,
+        onSurfaceVariant = tokenColor(design.mutedColor, dflt.mutedColor)
+            ?: accentScheme.onSurfaceVariant,
+    )
     MaterialTheme(
         colorScheme = colorScheme,
         typography = RaddTypography,
-        shapes = RaddShapes,
+        shapes = Shapes(
+            extraSmall = RoundedCornerShape(4.dp),
+            small = RoundedCornerShape(design.posterRadiusDp.dp),
+            medium = RoundedCornerShape(design.cardRadiusDp.dp),
+            large = RoundedCornerShape((design.cardRadiusDp + 8).dp),
+            extraLarge = RoundedCornerShape((design.cardRadiusDp + 16).dp),
+        ),
         // BOM bump 2026-11-25: the M3 Expressive motion contract — M3
         // components animate on these springs; RaddMotion carries the
         // same token values for custom animations.
         motionScheme = MotionScheme.expressive(),
-        content = content,
+        content = {
+            CompositionLocalProvider(LocalAppDesign provides design) {
+                content()
+            }
+        },
     )
 }
 

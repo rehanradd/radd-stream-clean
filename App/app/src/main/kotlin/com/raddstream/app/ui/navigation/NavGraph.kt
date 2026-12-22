@@ -145,6 +145,9 @@ private data class BottomNavItem(
     val showLabel: Boolean = true,
     /** Movies/Series share the Browse route pattern; this tells them apart. */
     val browseType: String? = null,
+    /** Panel icon URL; bad/empty = built-in icon above. */
+    val iconUrl: String = "",
+    val iconShow: Boolean = true,
 )
 
 /** Test tag on a bottom-nav tab's indicator pill, so the a11y test can measure it directly. */
@@ -350,6 +353,9 @@ internal fun RowScope.BottomNavTab(
     selectedIcon: ImageVector = icon,
     /** Search paints icon-only; its label stays the spoken name. */
     showLabel: Boolean = true,
+    iconUrl: String = "",
+    iconShow: Boolean = true,
+    iconSizeDp: Int = 24,
 ) {
     val reduceMotion = rememberReduceMotion()
     // Restyle 2026-11-13: the selected icon settles onto its spring (M3
@@ -420,18 +426,38 @@ internal fun RowScope.BottomNavTab(
                     .testTag(BottomNavIndicatorTag),
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(
-                    if (selected) selectedIcon else icon,
-                    contentDescription = null,
-                    tint = if (selected) {
-                        RaddEmerald
+                if (iconShow) {
+                    if (iconUrl.isNotBlank()) {
+                        coil3.compose.SubcomposeAsyncImage(
+                            model = iconUrl,
+                            contentDescription = null,
+                            modifier = Modifier.size(iconSizeDp.dp)
+                                .graphicsLayer(scaleX = iconScale, scaleY = iconScale),
+                            error = {
+                                Icon(
+                                    if (selected) selectedIcon else icon,
+                                    contentDescription = null,
+                                    tint = if (selected) RaddEmerald
+                                        else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(iconSizeDp.dp),
+                                )
+                            },
+                        )
                     } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    },
-                    modifier = Modifier
-                        .size(24.dp) // token-exempt: icon size, not spacing
-                        .graphicsLayer(scaleX = iconScale, scaleY = iconScale),
-                )
+                        Icon(
+                            if (selected) selectedIcon else icon,
+                            contentDescription = null,
+                            tint = if (selected) {
+                                RaddEmerald
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                            modifier = Modifier
+                                .size(iconSizeDp.dp)
+                                .graphicsLayer(scaleX = iconScale, scaleY = iconScale),
+                        )
+                    }
+                }
             }
             // APP-09: shrink-to-fit. The label starts at labelMedium and
             // backs off in 15% steps while it overflows its slot, so a
@@ -581,6 +607,8 @@ fun RaddStreamNavGraph(
     features: RemoteFeatures = RemoteFeatures(),
     /** The operator's theme, for the hero knobs Home reads from it. */
     theme: PanelTheme = PanelTheme(),
+    design: com.raddstream.app.data.AppDesignTokens =
+        com.raddstream.app.data.AppDesignTokens(),
     /** The viewer's own autoplay-previews switch (plan §5 step 10): either it or the operator's hero flag being off stops the carousel. */
     autoplayPreviews: Boolean = true,
     openRequest: LocalVideoOpen? = null,
@@ -718,15 +746,38 @@ fun RaddStreamNavGraph(
     // kids-filtered, Downloads/Profile are unfiltered adult surfaces.
     // Bottom bar itself (jade, Home·Search·Live TV·Downloads·Profile)
     // for adults; a parent unlock restores every tab.
-    val bottomNavItems = PanelTabs.resolve(features.search)
+    // Puppet tabs: panel order/labels/show win; kids lock still wins
+    // over the panel. Home can never be hidden (no stranded user).
+    val orderedTabs = (design.tabOrder + PanelTabs.DEFAULT).distinct()
+        .filter { it in PanelTabs.DEFAULT }
+    val bottomNavItems = orderedTabs
+        .filter { it == "home" || design.tabShown(it) }
+        .filter { it != "search" || features.search }
+        .filter { design.featureShown(it) || it == "home" }
         .filter { !kidsMode || it == "home" || it == "search" }
         .map { id ->
+        val iconSpec = design.icon("tab_" + id)
+        val libIcon = when (iconSpec.icon) {
+            "search" -> R.drawable.ic_tab_search
+            "live_tv", "tv" -> R.drawable.ic_tab_live_tv
+            "download" -> R.drawable.ic_action_download
+            "user" -> R.drawable.ic_action_user
+            "film", "play" -> R.drawable.ic_action_film
+            "star", "award" -> R.drawable.ic_action_star
+            "heart" -> R.drawable.ic_action_favorite_border
+            "bell" -> R.drawable.ic_action_notifications
+            "settings" -> R.drawable.ic_action_sliders
+            "grid" -> R.drawable.ic_action_grid
+            "globe" -> R.drawable.ic_action_globe
+            "history" -> R.drawable.ic_action_history
+            else -> null
+        }
         when (id) {
-            "search" -> BottomNavItem("Search", Screen.Search.route, ImageVector.vectorResource(R.drawable.ic_tab_search), selectedIcon = ImageVector.vectorResource(R.drawable.ic_tab_search_filled), navigateRoute = Screen.Search.PLAIN_ROUTE)
-            "live_tv" -> BottomNavItem("Live TV", Screen.LiveTv.route, ImageVector.vectorResource(R.drawable.ic_tab_live_tv), selectedIcon = ImageVector.vectorResource(R.drawable.ic_tab_live_tv_filled))
-            "downloads" -> BottomNavItem("Downloads", Screen.Downloads.route, ImageVector.vectorResource(R.drawable.ic_action_download), selectedIcon = ImageVector.vectorResource(R.drawable.ic_action_download_filled))
-            "profile" -> BottomNavItem("Profile", Screen.Profile.route, ImageVector.vectorResource(R.drawable.ic_action_user), selectedIcon = ImageVector.vectorResource(R.drawable.ic_action_user_filled))
-            else -> BottomNavItem("Home", Screen.Home.route, ImageVector.vectorResource(R.drawable.ic_tab_home), selectedIcon = ImageVector.vectorResource(R.drawable.ic_tab_home_filled))
+            "search" -> BottomNavItem(design.tabLabel(id, "Search"), Screen.Search.route, ImageVector.vectorResource(libIcon ?: R.drawable.ic_tab_search), selectedIcon = ImageVector.vectorResource(R.drawable.ic_tab_search_filled), navigateRoute = Screen.Search.PLAIN_ROUTE, iconUrl = iconSpec.url, iconShow = design.tabIconsShow && iconSpec.show, showLabel = design.tabLabelsShow)
+            "live_tv" -> BottomNavItem(design.tabLabel(id, "Live TV"), Screen.LiveTv.route, ImageVector.vectorResource(libIcon ?: R.drawable.ic_tab_live_tv), selectedIcon = ImageVector.vectorResource(R.drawable.ic_tab_live_tv_filled), iconUrl = iconSpec.url, iconShow = design.tabIconsShow && iconSpec.show, showLabel = design.tabLabelsShow)
+            "downloads" -> BottomNavItem(design.tabLabel(id, "Downloads"), Screen.Downloads.route, ImageVector.vectorResource(libIcon ?: R.drawable.ic_action_download), selectedIcon = ImageVector.vectorResource(R.drawable.ic_action_download_filled), iconUrl = iconSpec.url, iconShow = design.tabIconsShow && iconSpec.show, showLabel = design.tabLabelsShow)
+            "profile" -> BottomNavItem(design.tabLabel(id, "Profile"), Screen.Profile.route, ImageVector.vectorResource(libIcon ?: R.drawable.ic_action_user), selectedIcon = ImageVector.vectorResource(R.drawable.ic_action_user_filled), iconUrl = iconSpec.url, iconShow = design.tabIconsShow && iconSpec.show, showLabel = design.tabLabelsShow)
+            else -> BottomNavItem(design.tabLabel(id, "Home"), Screen.Home.route, ImageVector.vectorResource(libIcon ?: R.drawable.ic_tab_home), selectedIcon = ImageVector.vectorResource(R.drawable.ic_tab_home_filled), iconUrl = iconSpec.url, iconShow = design.tabIconsShow && iconSpec.show, showLabel = design.tabLabelsShow)
         }
     }
     val currentBrowseType = navBackStackEntry?.arguments?.getString(Screen.Browse.ARG_TYPE)
@@ -738,7 +789,8 @@ fun RaddStreamNavGraph(
     // them with no tab to leave by. Detail/player still hide it
     // (immersive), and returning restores the same selected tab.
     val imeVisible = WindowInsets.isImeVisible
-    val showBottomBar = bottomBarVisible(currentRoute, imeVisible, onboardingOverlayVisible)
+    val showBottomBar = design.bottomBarShow &&
+        bottomBarVisible(currentRoute, imeVisible, onboardingOverlayVisible)
 
     // Revyl 3413: a tab switch dismisses the keyboard and clears
     // focus first. A field left focused on the tab being left (the
@@ -775,6 +827,9 @@ fun RaddStreamNavGraph(
                             selectedIcon = item.selectedIcon,
                             selected = selected,
                             showLabel = item.showLabel,
+                            iconUrl = item.iconUrl,
+                            iconShow = item.iconShow,
+                            iconSizeDp = design.iconSizeDp,
                             onClick = {
                                 // Samsung RTL retest (Issue 8): a tab tap
                                 // must never be gated on the composition-time

@@ -178,10 +178,17 @@ data class VipRemoteConfig(
     val premiumIncluded: Boolean = false,
     @SerializedName("premium_model")
     val premiumModel: String = "",
-    /** Panel control plane: 123 live keys, 94 app keys decoded here, 29 server-only (PanelKnobs). */
+    /** Panel control plane: 227 live keys, 195 app keys decoded here, 32 server-only (PanelKnobs). */
     val control: PanelControl = PanelControl(),
     /** Panel Detail/trailer block; absent = trailer hero off, backdrop hero as before. */
     val detail: VipDetailConfig = VipDetailConfig(),
+    /** App Design puppet blocks; absent = shipped look (PanelKnobs.designTokens). */
+    val design: VipDesignConfig = VipDesignConfig(),
+    val ui: VipUiConfig = VipUiConfig(),
+    val features: Map<String, Boolean> = emptyMap(),
+    /** Safe rules: whitelist data only; unknown actions ignored by the app. */
+    val rules: List<VipSafeRule> = emptyList(),
+    val helper: VipHelperConfig = VipHelperConfig(),
     @SerializedName("region_order")
     val regionOrder: List<String> = emptyList(),
 )
@@ -282,6 +289,107 @@ data class PanelControl(
     @SerializedName("premium_access_live_tv") val premiumAccessLiveTv: Int? = null,
     @SerializedName("premium_access_cast") val premiumAccessCast: Int? = null,
     @SerializedName("premium_access_pure_cinema") val premiumAccessPureCinema: Int? = null,
+    @SerializedName("design_brand_color") val designBrandColor: String? = null,
+    @SerializedName("design_accent_color") val designAccentColor: String? = null,
+    @SerializedName("design_background_color") val designBackgroundColor: String? = null,
+    @SerializedName("design_surface_color") val designSurfaceColor: String? = null,
+    @SerializedName("design_text_color") val designTextColor: String? = null,
+    @SerializedName("design_muted_color") val designMutedColor: String? = null,
+    @SerializedName("design_on_brand_color") val designOnBrandColor: String? = null,
+    @SerializedName("design_button_height_dp") val designButtonHeightDp: Int? = null,
+    @SerializedName("design_button_min_width_dp") val designButtonMinWidthDp: Int? = null,
+    @SerializedName("design_button_padding_h_dp") val designButtonPaddingHDp: Int? = null,
+    @SerializedName("design_button_text_sp") val designButtonTextSp: Int? = null,
+    @SerializedName("design_button_radius_dp") val designButtonRadiusDp: Int? = null,
+    @SerializedName("design_card_radius_dp") val designCardRadiusDp: Int? = null,
+    @SerializedName("design_poster_radius_dp") val designPosterRadiusDp: Int? = null,
+    @SerializedName("design_poster_aspect_x100") val designPosterAspectX100: Int? = null,
+    @SerializedName("design_spacing_scale_pct") val designSpacingScalePct: Int? = null,
+    @SerializedName("design_font_scale_pct") val designFontScalePct: Int? = null,
+    @SerializedName("design_hero_height_dp") val designHeroHeightDp: Int? = null,
+    @SerializedName("design_rail_title_sp") val designRailTitleSp: Int? = null,
+    @SerializedName("design_bottom_bar_height_dp") val designBottomBarHeightDp: Int? = null,
+    @SerializedName("design_icon_size_dp") val designIconSizeDp: Int? = null,
+    @SerializedName("design_chip_radius_dp") val designChipRadiusDp: Int? = null,
+    @SerializedName("ui_bottom_bar_show") val uiBottomBarShow: Int? = null,
+    @SerializedName("ui_tab_home_show") val uiTabHomeShow: Int? = null,
+    @SerializedName("ui_tab_search_show") val uiTabSearchShow: Int? = null,
+    @SerializedName("ui_tab_live_tv_show") val uiTabLiveTvShow: Int? = null,
+    @SerializedName("ui_tab_downloads_show") val uiTabDownloadsShow: Int? = null,
+    @SerializedName("ui_tab_profile_show") val uiTabProfileShow: Int? = null,
+    @SerializedName("ui_tab_labels_show") val uiTabLabelsShow: Int? = null,
+    @SerializedName("ui_tab_icons_show") val uiTabIconsShow: Int? = null,
+    @SerializedName("ui_tab_home_label") val uiTabHomeLabel: String? = null,
+    @SerializedName("ui_tab_search_label") val uiTabSearchLabel: String? = null,
+    @SerializedName("ui_tab_live_tv_label") val uiTabLiveTvLabel: String? = null,
+    @SerializedName("ui_tab_downloads_label") val uiTabDownloadsLabel: String? = null,
+    @SerializedName("ui_tab_profile_label") val uiTabProfileLabel: String? = null,
+    @SerializedName("ui_tab_order") val uiTabOrder: String? = null,
+    @SerializedName("feature_show_play") val featureShowPlay: Int? = null,
+    @SerializedName("feature_show_download") val featureShowDownload: Int? = null,
+    @SerializedName("feature_show_trailer") val featureShowTrailer: Int? = null,
+    @SerializedName("feature_show_cast") val featureShowCast: Int? = null,
+    @SerializedName("feature_show_my_list") val featureShowMyList: Int? = null,
+    @SerializedName("feature_show_search") val featureShowSearch: Int? = null,
+    @SerializedName("feature_show_live_tv") val featureShowLiveTv: Int? = null,
+    @SerializedName("feature_show_profile") val featureShowProfile: Int? = null,
+    @SerializedName("feature_show_continue_watching") val featureShowContinueWatching: Int? = null,
+    @SerializedName("feature_show_more_like_this") val featureShowMoreLikeThis: Int? = null,
+    @SerializedName("feature_show_quality") val featureShowQuality: Int? = null,
+    @SerializedName("feature_show_audio") val featureShowAudio: Int? = null,
+    @SerializedName("feature_show_subtitles") val featureShowSubtitles: Int? = null,
+    @SerializedName("feature_show_next_episode") val featureShowNextEpisode: Int? = null,
+    @SerializedName("ui_icon_tab_home") val uiIconTabHome: String? = null,
+    @SerializedName("ui_icon_tab_home_url") val uiIconTabHomeUrl: String? = null,
+    @SerializedName("ui_icon_tab_home_color") val uiIconTabHomeColor: String? = null,
+    @SerializedName("ui_icon_tab_home_show") val uiIconTabHomeShow: Int? = null,
+    @SerializedName("ui_icon_tab_search") val uiIconTabSearch: String? = null,
+    @SerializedName("ui_icon_tab_search_url") val uiIconTabSearchUrl: String? = null,
+    @SerializedName("ui_icon_tab_search_color") val uiIconTabSearchColor: String? = null,
+    @SerializedName("ui_icon_tab_search_show") val uiIconTabSearchShow: Int? = null,
+    @SerializedName("ui_icon_tab_live_tv") val uiIconTabLiveTv: String? = null,
+    @SerializedName("ui_icon_tab_live_tv_url") val uiIconTabLiveTvUrl: String? = null,
+    @SerializedName("ui_icon_tab_live_tv_color") val uiIconTabLiveTvColor: String? = null,
+    @SerializedName("ui_icon_tab_live_tv_show") val uiIconTabLiveTvShow: Int? = null,
+    @SerializedName("ui_icon_tab_downloads") val uiIconTabDownloads: String? = null,
+    @SerializedName("ui_icon_tab_downloads_url") val uiIconTabDownloadsUrl: String? = null,
+    @SerializedName("ui_icon_tab_downloads_color") val uiIconTabDownloadsColor: String? = null,
+    @SerializedName("ui_icon_tab_downloads_show") val uiIconTabDownloadsShow: Int? = null,
+    @SerializedName("ui_icon_tab_profile") val uiIconTabProfile: String? = null,
+    @SerializedName("ui_icon_tab_profile_url") val uiIconTabProfileUrl: String? = null,
+    @SerializedName("ui_icon_tab_profile_color") val uiIconTabProfileColor: String? = null,
+    @SerializedName("ui_icon_tab_profile_show") val uiIconTabProfileShow: Int? = null,
+    @SerializedName("ui_icon_btn_play") val uiIconBtnPlay: String? = null,
+    @SerializedName("ui_icon_btn_play_url") val uiIconBtnPlayUrl: String? = null,
+    @SerializedName("ui_icon_btn_play_color") val uiIconBtnPlayColor: String? = null,
+    @SerializedName("ui_icon_btn_play_show") val uiIconBtnPlayShow: Int? = null,
+    @SerializedName("ui_icon_btn_download") val uiIconBtnDownload: String? = null,
+    @SerializedName("ui_icon_btn_download_url") val uiIconBtnDownloadUrl: String? = null,
+    @SerializedName("ui_icon_btn_download_color") val uiIconBtnDownloadColor: String? = null,
+    @SerializedName("ui_icon_btn_download_show") val uiIconBtnDownloadShow: Int? = null,
+    @SerializedName("ui_icon_btn_trailer") val uiIconBtnTrailer: String? = null,
+    @SerializedName("ui_icon_btn_trailer_url") val uiIconBtnTrailerUrl: String? = null,
+    @SerializedName("ui_icon_btn_trailer_color") val uiIconBtnTrailerColor: String? = null,
+    @SerializedName("ui_icon_btn_trailer_show") val uiIconBtnTrailerShow: Int? = null,
+    @SerializedName("ui_icon_btn_cast") val uiIconBtnCast: String? = null,
+    @SerializedName("ui_icon_btn_cast_url") val uiIconBtnCastUrl: String? = null,
+    @SerializedName("ui_icon_btn_cast_color") val uiIconBtnCastColor: String? = null,
+    @SerializedName("ui_icon_btn_cast_show") val uiIconBtnCastShow: Int? = null,
+    @SerializedName("ui_icon_btn_my_list") val uiIconBtnMyList: String? = null,
+    @SerializedName("ui_icon_btn_my_list_url") val uiIconBtnMyListUrl: String? = null,
+    @SerializedName("ui_icon_btn_my_list_color") val uiIconBtnMyListColor: String? = null,
+    @SerializedName("ui_icon_btn_my_list_show") val uiIconBtnMyListShow: Int? = null,
+    @SerializedName("helper_mode_enabled") val helperModeEnabled: Int? = null,
+    @SerializedName("helper_default_on") val helperDefaultOn: Int? = null,
+    @SerializedName("helper_wifi_only_default") val helperWifiOnlyDefault: Int? = null,
+    @SerializedName("helper_charging_only_default") val helperChargingOnlyDefault: Int? = null,
+    @SerializedName("helper_daily_cap") val helperDailyCap: Int? = null,
+    @SerializedName("helper_data_mb_day") val helperDataMbDay: Int? = null,
+    @SerializedName("helper_battery_min_pct") val helperBatteryMinPct: Int? = null,
+    @SerializedName("helper_task_link_proving") val helperTaskLinkProving: Int? = null,
+    @SerializedName("helper_task_cache_refresh") val helperTaskCacheRefresh: Int? = null,
+    @SerializedName("helper_task_metadata_refresh") val helperTaskMetadataRefresh: Int? = null,
+    @SerializedName("helper_task_host_feedback") val helperTaskHostFeedback: Int? = null,
 )
 
 data class AppTuning(
@@ -660,3 +768,85 @@ data class VipDetailConfig(
     fun trailerOffered(trailerUrl: String?): Boolean =
         trailerEnabled && heroMode != 2 && !trailerUrl.isNullOrBlank()
 }
+
+
+data class VipDesignConfig(
+    @SerializedName("brand_color") val brandColor: String? = null,
+    @SerializedName("accent_color") val accentColor: String? = null,
+    @SerializedName("background_color") val backgroundColor: String? = null,
+    @SerializedName("surface_color") val surfaceColor: String? = null,
+    @SerializedName("text_color") val textColor: String? = null,
+    @SerializedName("muted_color") val mutedColor: String? = null,
+    @SerializedName("on_brand_color") val onBrandColor: String? = null,
+    @SerializedName("button_height_dp") val buttonHeightDp: Int? = null,
+    @SerializedName("button_min_width_dp") val buttonMinWidthDp: Int? = null,
+    @SerializedName("button_padding_h_dp") val buttonPaddingHDp: Int? = null,
+    @SerializedName("button_text_sp") val buttonTextSp: Int? = null,
+    @SerializedName("button_radius_dp") val buttonRadiusDp: Int? = null,
+    @SerializedName("card_radius_dp") val cardRadiusDp: Int? = null,
+    @SerializedName("poster_radius_dp") val posterRadiusDp: Int? = null,
+    @SerializedName("poster_aspect_x100") val posterAspectX100: Int? = null,
+    @SerializedName("spacing_scale_pct") val spacingScalePct: Int? = null,
+    @SerializedName("font_scale_pct") val fontScalePct: Int? = null,
+    @SerializedName("hero_height_dp") val heroHeightDp: Int? = null,
+    @SerializedName("rail_title_sp") val railTitleSp: Int? = null,
+    @SerializedName("bottom_bar_height_dp") val bottomBarHeightDp: Int? = null,
+    @SerializedName("icon_size_dp") val iconSizeDp: Int? = null,
+    @SerializedName("chip_radius_dp") val chipRadiusDp: Int? = null,
+)
+
+data class VipIconConfig(
+    val icon: String? = null, val url: String? = null,
+    val color: String? = null, val show: Boolean? = null,
+)
+
+data class VipTabConfig(val show: Boolean? = null, val label: String? = null)
+
+data class VipUiConfig(
+    @SerializedName("bottom_bar_show") val bottomBarShow: Boolean? = null,
+    @SerializedName("tab_labels_show") val tabLabelsShow: Boolean? = null,
+    @SerializedName("tab_icons_show") val tabIconsShow: Boolean? = null,
+    @SerializedName("tab_order") val tabOrder: List<String> = emptyList(),
+    val tabs: Map<String, VipTabConfig> = emptyMap(),
+    val icons: Map<String, VipIconConfig> = emptyMap(),
+)
+
+data class VipRuleWhen(
+    @SerializedName("hour_from") val hourFrom: Int? = null,
+    @SerializedName("hour_to") val hourTo: Int? = null,
+    val weekdays: List<Int> = emptyList(),
+    val country: String? = null, val language: String? = null,
+    @SerializedName("user_type") val userType: String? = null,
+    @SerializedName("min_version_code") val minVersionCode: Int? = null,
+    @SerializedName("max_version_code") val maxVersionCode: Int? = null,
+    @SerializedName("start_at") val startAt: String? = null,
+    @SerializedName("end_at") val endAt: String? = null,
+)
+
+data class VipRuleThen(
+    val action: String? = null, val target: String? = null,
+    /** String, number or boolean on the wire; read via toString. */
+    val value: Any? = null,
+)
+
+data class VipSafeRule(
+    val id: String? = null, val name: String? = null,
+    val enabled: Int? = null, val priority: Int? = null,
+    val when_: VipRuleWhen? = null,
+    @SerializedName("when") val whenBlock: VipRuleWhen? = null,
+    val then: VipRuleThen? = null,
+) {
+    val condition: VipRuleWhen get() = whenBlock ?: when_ ?: VipRuleWhen()
+}
+
+data class VipHelperConfig(
+    val enabled: Boolean? = null,
+    @SerializedName("default_on") val defaultOn: Boolean? = null,
+    @SerializedName("wifi_only_default") val wifiOnlyDefault: Boolean? = null,
+    @SerializedName("charging_only_default") val chargingOnlyDefault: Boolean? = null,
+    @SerializedName("daily_cap") val dailyCap: Int? = null,
+    @SerializedName("data_mb_day") val dataMbDay: Int? = null,
+    @SerializedName("battery_min_pct") val batteryMinPct: Int? = null,
+    @SerializedName("stop_on_playback") val stopOnPlayback: Boolean? = null,
+    val tasks: Map<String, Boolean> = emptyMap(),
+)

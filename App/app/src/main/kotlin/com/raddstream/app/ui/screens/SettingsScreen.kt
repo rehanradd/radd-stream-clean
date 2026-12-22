@@ -1866,18 +1866,31 @@ internal fun SettingsContent(
                 // checks a few video links (a few kilobytes each) so broken
                 // links get replaced. No personal information is sent. Off
                 // stops the checks and the reports; the app works the same
-                // without it. Default ON; the operator can also stop the
+                // without it. Default OFF: the user chooses (consent).
+                // The operator can also stop the
                 // whole fleet from the panel, with no app update.
                 if (showProbe) {
                     SettingsCard(title = "Link checks", iconRes = R.drawable.ic_action_refresh) {
                         Text(
-                            "Checks a few links so broken ones get replaced.",
+                            "Helper Mode is OFF until you turn it on. " +
+                                "When ON, your phone quietly checks a few " +
+                                "video links on your internet so broken " +
+                                "links get replaced. No personal data, " +
+                                "no files. It stops while you watch or " +
+                                "download. Turn it off anytime.",
                             style = settingsHelperStyle(),
                         )
+                        if (state.probeEnabled) {
+                            Text(
+                                "Helper Mode is ON now.",
+                                style = settingsHelperStyle(),
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                        }
                         SwitchRow(
                             checked = state.probeEnabled,
                             onCheckedChange = actions.onSetProbeEnabled,
-                            label = "Help keep links working",
+                            label = "Helper Mode: help keep links working",
                             iconRes = R.drawable.ic_action_check,
                         )
                     }

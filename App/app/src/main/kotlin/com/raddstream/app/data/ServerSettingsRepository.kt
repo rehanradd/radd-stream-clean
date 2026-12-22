@@ -760,6 +760,7 @@ class ServerSettingsRepository @Inject constructor(
             downloadQualityCapFree = (preferences[PANEL_DL_CAP_FREE_KEY] ?: 1080).coerceIn(480, 2160),
             futureGates = preferences[PANEL_FUTURE_GATES_KEY]
                 ?.split(",")?.filter { it.isNotBlank() }?.associateWith { true } ?: emptyMap(),
+            design = AppDesignTokens.decode(preferences[PANEL_DESIGN_KEY]),
         )
     }
 
@@ -807,6 +808,7 @@ class ServerSettingsRepository @Inject constructor(
             preferences[PANEL_DL_CAP_FREE_KEY] = state.downloadQualityCapFree
             preferences[PANEL_FUTURE_GATES_KEY] =
                 state.futureGates.filterValues { it }.keys.joinToString(",")
+            preferences[PANEL_DESIGN_KEY] = state.design.encode()
         }
     }
 
@@ -993,7 +995,7 @@ class ServerSettingsRepository @Inject constructor(
 
     /** The viewer's own "Help keep links working" switch; ON unless they turned it off. */
     override val probeUserEnabled: Flow<Boolean> = dataStore.data.map { preferences ->
-        preferences[PROBE_USER_ENABLED_KEY] ?: true
+        preferences[PROBE_USER_ENABLED_KEY] ?: false
     }
 
     suspend fun saveProbeUserEnabled(enabled: Boolean) {
@@ -1743,6 +1745,7 @@ class ServerSettingsRepository @Inject constructor(
         private val PANEL_PREWARM_NEXT_KEY = booleanPreferencesKey("panel_prewarm_next_enabled")
         private val PANEL_DL_CAP_FREE_KEY = intPreferencesKey("panel_download_quality_cap_free")
         private val PANEL_FUTURE_GATES_KEY = stringPreferencesKey("panel_future_gates_enabled")
+        private val PANEL_DESIGN_KEY = stringPreferencesKey("panel_app_design_tokens")
         private val VIP_ACTIVE_KEY = booleanPreferencesKey("vip_active")
         private val VIP_UNTIL_KEY = doublePreferencesKey("vip_until")
         private val VIP_PENDING_CLAIM_KEY = booleanPreferencesKey("vip_pending_claim")

@@ -264,7 +264,7 @@ data class SettingsUiState(
      * turns it off. Turning it off stops assignments and reports; it
      * changes nothing else about the app.
      */
-    val probeEnabled: Boolean = true,
+    val probeEnabled: Boolean = false,
     val serverConnected: Boolean? = null,
 ) {
     /** The catalog in force — see [savedServerUrl]. */

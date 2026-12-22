@@ -105,14 +105,50 @@ class PanelKnobsTest {
         val decoded = PanelControl::class.java.declaredFields.mapNotNull {
             it.getAnnotation(SerializedName::class.java)?.value
         }.toSet()
-        assertEquals(123, PanelKnobs.liveKeys.size)
-        assertEquals(94, PanelKnobs.appKeys.size)
-        assertEquals(29, PanelKnobs.serverOnlyKeys.size)
+        assertEquals(227, PanelKnobs.liveKeys.size)
+        assertEquals(195, PanelKnobs.appKeys.size)
+        assertEquals(32, PanelKnobs.serverOnlyKeys.size)
         assertTrue(PanelKnobs.appKeys.intersect(PanelKnobs.serverOnlyKeys).isEmpty())
         assertEquals(PanelKnobs.appKeys, decoded)
         assertEquals(PanelKnobs.liveKeys, decoded + PanelKnobs.serverOnlyKeys)
         // Every decoded key names a consumer; no dead decoded knob.
         assertEquals(PanelKnobs.appKeys, PanelKnobs.consumerByKey.keys)
         assertTrue(PanelKnobs.consumerByKey.values.all { it.isNotBlank() })
+    }
+
+    @Test fun designTokensDefaultsAndSafeRules() {
+        val d = PanelKnobs.designTokens(PanelControl())
+        assertEquals("#2BC79A", d.brandColor)
+        assertEquals(52, d.buttonHeightDp)
+        assertTrue(d.bottomBarShow); assertTrue(d.featureShown("play"))
+        assertEquals(listOf("home","search","live_tv","downloads","profile"), d.tabOrder)
+        val bad = PanelKnobs.designTokens(PanelControl(
+            designBrandColor = "red;evil", designButtonHeightDp = 999,
+            uiIconTabHome = "evil", uiIconTabHomeUrl = "javascript:alert(1)"))
+        assertEquals("#2BC79A", bad.brandColor)
+        assertEquals(76, bad.buttonHeightDp)
+        assertEquals("", bad.icon("tab_home").icon)
+        assertEquals("", bad.icon("tab_home").url)
+        val rules = listOf(
+            com.raddstream.app.network.models.VipSafeRule(
+                enabled = 1,
+                whenBlock = com.raddstream.app.network.models.VipRuleWhen(hourFrom = 18, hourTo = 23),
+                then = com.raddstream.app.network.models.VipRuleThen(
+                    action = "show_banner", target = "home", value = "Tonight")),
+            com.raddstream.app.network.models.VipSafeRule(
+                enabled = 1,
+                then = com.raddstream.app.network.models.VipRuleThen(
+                    action = "run_python", target = "x", value = "evil")),
+            com.raddstream.app.network.models.VipSafeRule(
+                enabled = 1,
+                then = com.raddstream.app.network.models.VipRuleThen(
+                    action = "hide_button", target = "download")),
+        )
+        val r = PanelKnobs.designTokens(PanelControl(), rules, hour = 20)
+        assertEquals("Tonight", r.bannerText)
+        assertFalse(r.featureShown("download"))
+        val codec = com.raddstream.app.data.AppDesignTokens.decode(r.encode())
+        assertEquals("Tonight", codec.bannerText)
+        assertFalse(codec.featureShown("download"))
     }
 }

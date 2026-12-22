@@ -474,12 +474,23 @@ fun PosterCard(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .aspectRatio(if (homeRailStyle) CardGeometry.HOME_POSTER_ASPECT else CardGeometry.POSTER_ASPECT)
+                .aspectRatio(
+                    com.raddstream.app.ui.theme.LocalAppDesign.current
+                        .posterAspectX100.takeIf { it != 67 }
+                        ?.let { it / 100f }
+                        ?: if (homeRailStyle) CardGeometry.HOME_POSTER_ASPECT
+                           else CardGeometry.POSTER_ASPECT)
                 // SE-4 (round 2): the card radius is the brief's 16dp
                 // (`RaddTokens.Radius.Card`), not the 8dp poster token —
                 // the tile is the card, and the 16–20dp radius is what
                 // lifts Cards off the 10/12dp cap the re-rate measured.
-                .clip(if (homeRailStyle) androidx.compose.foundation.shape.RoundedCornerShape(14.dp) else RaddTokens.Shape.Card) // token-exempt: mockup 16 Dec geometry
+                .clip(
+                    com.raddstream.app.ui.theme.LocalAppDesign.current
+                        .posterRadiusDp.takeIf { it != 16 }
+                        ?.let { androidx.compose.foundation.shape.RoundedCornerShape(it.dp) }
+                        ?: if (homeRailStyle)
+                            androidx.compose.foundation.shape.RoundedCornerShape(14.dp)
+                           else RaddTokens.Shape.Card)
                 .background(MaterialTheme.colorScheme.surfaceVariant)
                 .then(
                     if (isFocused) {

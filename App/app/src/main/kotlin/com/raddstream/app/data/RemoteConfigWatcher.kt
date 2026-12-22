@@ -161,6 +161,7 @@ class RemoteConfigWatcher @Inject constructor(
                 config.appTuning, config.control,
                 config.regionOrder.ifEmpty { config.forceUpdate.regionOrder },
                 config.homeSectionOrder,
+                config.rules,
             ),
         )
         // P1-1: the operator tab list is gone — the tab set is locked in

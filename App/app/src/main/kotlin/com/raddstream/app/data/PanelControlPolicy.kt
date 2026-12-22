@@ -58,6 +58,8 @@ data class PanelControlState(
     val prewarmNextEnabled: Boolean = true,
     val downloadQualityCapFree: Int = 1080,
     val futureGates: Map<String, Boolean> = emptyMap(),
+    /** App Design puppet tokens + safe-rule outcomes. */
+    val design: AppDesignTokens = AppDesignTokens(),
 ) {
     fun futureGateEnabled(key: String): Boolean = futureGates[key] == true
 
@@ -77,6 +79,7 @@ object PanelControlPolicy {
         control: PanelControl,
         regionOrder: List<String> = emptyList(),
         homeSectionOrder: List<String> = emptyList(),
+        rules: List<com.raddstream.app.network.models.VipSafeRule> = emptyList(),
     ): PanelControlState = PanelControlState(
         // control seek_step_s is the newer knob; app_tuning seek_seconds
         // is the older spelling. Either panel save must work.
@@ -146,6 +149,19 @@ object PanelControlPolicy {
             "future_sms_user_consent_enabled" to ((control.futureSmsUserConsentEnabled ?: 0) != 0),
             "future_tracking_enabled" to ((control.futureTrackingEnabled ?: 0) != 0),
         ),
+        design = run {
+            val cal = java.util.Calendar.getInstance()
+            PanelKnobs.designTokens(
+                control, rules,
+                hour = cal.get(java.util.Calendar.HOUR_OF_DAY),
+                weekday = cal.get(java.util.Calendar.DAY_OF_WEEK) - 1,
+                date = "%04d-%02d-%02d".format(
+                    cal.get(java.util.Calendar.YEAR),
+                    cal.get(java.util.Calendar.MONTH) + 1,
+                    cal.get(java.util.Calendar.DAY_OF_MONTH)),
+                language = PanelKnobs.defaultAudioLanguage(control),
+            )
+        },
     )
 
     /**

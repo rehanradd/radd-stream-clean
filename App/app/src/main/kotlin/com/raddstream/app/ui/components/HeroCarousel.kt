@@ -587,12 +587,18 @@ fun HeroCarousel(
                         .clickable { (onPlayClick ?: onPostClick)(heroPost) },
                     contentAlignment = Alignment.Center,
                 ) {
+                    val design = com.raddstream.app.ui.theme.LocalAppDesign.current
                     Row(
                         modifier = Modifier
-                            .height(44.dp) // token-exempt: mockup 16 Dec geometry
-                            .clip(RaddTokens.Shape.Pill)
-                            .background(RaddEmerald)
-                            .padding(horizontal = 14.dp), // token-exempt: mockup 16 Dec geometry
+                            .height(if (design.buttonHeightDp != 52)
+                                design.buttonHeightDp.dp else 44.dp)
+                            .clip(if (design.buttonRadiusDp != 14)
+                                androidx.compose.foundation.shape.RoundedCornerShape(
+                                    design.buttonRadiusDp.dp)
+                                else RaddTokens.Shape.Pill)
+                            .background(MaterialTheme.colorScheme.primary)
+                            .padding(horizontal = if (design.buttonPaddingHDp != 20)
+                                design.buttonPaddingHDp.dp else 14.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp), // token-exempt: mockup 16 Dec geometry
                     ) {
@@ -604,8 +610,9 @@ fun HeroCarousel(
                         )
                         Text(
                             text = "WATCH NOW",
-                            color = Color.Black,
-                            fontSize = brandSp(12),
+                            color = MaterialTheme.colorScheme.onPrimary,
+                            fontSize = brandSp(if (design.buttonTextSp != 16)
+                                design.buttonTextSp else 12),
                             fontWeight = FontWeight.ExtraBold,
                             maxLines = 1,
                         )

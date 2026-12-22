@@ -5,11 +5,11 @@ import com.raddstream.app.network.models.VipRemoteConfig
 
 /**
  * Exact admin control contract, verified against live Frankfurt
- * control_settings (121 rows) + 2 keys injected by remote-config = 123.
+ * control_settings (225 rows) + 2 keys injected by remote-config = 227.
  *
- * App keys (94) decode in [PanelControl], resolve here with live
+ * App keys (195) decode in [PanelControl], resolve here with live
  * defaults/clamps, persist in PanelControlState, and name a consumer in
- * [consumerByKey]. Server-only keys (29) are not decoded here: the server,
+ * [consumerByKey]. Server-only keys (32) are not decoded here: the server,
  * scraper or ranking side owns them, so an app field would be a lie.
  * Explicit user picks win over panel defaults; panel caps still cap.
  */
@@ -26,6 +26,7 @@ object PanelKnobs {
         "premium_access_quality", "premium_access_download", "premium_access_offline", "premium_access_no_ads", "premium_access_early", "premium_access_uhd_hdr", "premium_access_live_sports", "premium_access_ai_dub_sub", "premium_access_request_title", "premium_access_priority_support", "premium_access_download_720", "premium_access_download_1080", "premium_access_audio_boost", "premium_access_video_enhance", "premium_access_subtitle_style", "premium_access_prewarm_next", "premium_access_fast_start", "audio_boost_max_pct", "video_enhance_default", "subtitle_style_default", "prewarm_next_enabled", "download_quality_cap_free",
         "future_tracking_enabled", "future_login_enabled", "future_login_otp_enabled", "future_sms_retriever_enabled", "future_sms_user_consent_enabled", "future_permissions_enabled", "future_permission_notifications_enabled", "future_permission_media_enabled", "future_permission_location_enabled", "future_permission_contacts_enabled", "future_permission_camera_mic_enabled",
         "ad_place_home_slider_below", "ad_place_home_rails", "ad_place_continue_watching", "ad_place_poster_grid", "ad_place_search_results", "ad_place_browse_grid", "ad_place_detail", "ad_place_detail_related", "ad_place_player_preroll", "ad_place_player_pause", "ad_place_player_midroll", "ad_place_next_episode", "ad_place_downloads", "ad_place_live_tv", "ad_place_my_list", "ad_place_profile", "ad_place_app_open", "ad_place_rewarded_vip", "ad_home_rails_every", "ad_search_every_posters", "ad_browse_every_posters", "ad_detail_related_every", "ad_midroll_every_minutes", "ad_downloads_every_items", "ad_live_tv_every_channels", "ad_max_per_hour", "ad_max_per_session", "ad_min_session_min", "ad_app_open_gap_min", "ad_skip_after_seconds", "ad_show_to_premium", "ad_show_to_trial", "premium_access_live_tv", "premium_access_cast", "premium_access_pure_cinema",
+        "design_brand_color", "design_accent_color", "design_background_color", "design_surface_color", "design_text_color", "design_muted_color", "design_on_brand_color", "design_button_height_dp", "design_button_min_width_dp", "design_button_padding_h_dp", "design_button_text_sp", "design_button_radius_dp", "design_card_radius_dp", "design_poster_radius_dp", "design_poster_aspect_x100", "design_spacing_scale_pct", "design_font_scale_pct", "design_hero_height_dp", "design_rail_title_sp", "design_bottom_bar_height_dp", "design_icon_size_dp", "design_chip_radius_dp", "ui_bottom_bar_show", "ui_tab_home_show", "ui_tab_search_show", "ui_tab_live_tv_show", "ui_tab_downloads_show", "ui_tab_profile_show", "ui_tab_labels_show", "ui_tab_icons_show", "ui_tab_home_label", "ui_tab_search_label", "ui_tab_live_tv_label", "ui_tab_downloads_label", "ui_tab_profile_label", "ui_tab_order", "feature_show_play", "feature_show_download", "feature_show_trailer", "feature_show_cast", "feature_show_my_list", "feature_show_search", "feature_show_live_tv", "feature_show_profile", "feature_show_continue_watching", "feature_show_more_like_this", "feature_show_quality", "feature_show_audio", "feature_show_subtitles", "feature_show_next_episode", "ui_icon_tab_home", "ui_icon_tab_home_url", "ui_icon_tab_home_color", "ui_icon_tab_home_show", "ui_icon_tab_search", "ui_icon_tab_search_url", "ui_icon_tab_search_color", "ui_icon_tab_search_show", "ui_icon_tab_live_tv", "ui_icon_tab_live_tv_url", "ui_icon_tab_live_tv_color", "ui_icon_tab_live_tv_show", "ui_icon_tab_downloads", "ui_icon_tab_downloads_url", "ui_icon_tab_downloads_color", "ui_icon_tab_downloads_show", "ui_icon_tab_profile", "ui_icon_tab_profile_url", "ui_icon_tab_profile_color", "ui_icon_tab_profile_show", "ui_icon_btn_play", "ui_icon_btn_play_url", "ui_icon_btn_play_color", "ui_icon_btn_play_show", "ui_icon_btn_download", "ui_icon_btn_download_url", "ui_icon_btn_download_color", "ui_icon_btn_download_show", "ui_icon_btn_trailer", "ui_icon_btn_trailer_url", "ui_icon_btn_trailer_color", "ui_icon_btn_trailer_show", "ui_icon_btn_cast", "ui_icon_btn_cast_url", "ui_icon_btn_cast_color", "ui_icon_btn_cast_show", "ui_icon_btn_my_list", "ui_icon_btn_my_list_url", "ui_icon_btn_my_list_color", "ui_icon_btn_my_list_show", "helper_mode_enabled", "helper_default_on", "helper_wifi_only_default", "helper_charging_only_default", "helper_daily_cap", "helper_data_mb_day", "helper_battery_min_pct", "helper_task_link_proving", "helper_task_cache_refresh", "helper_task_metadata_refresh", "helper_task_host_feedback",
     )
     val serverOnlyKeys = setOf(
         "guest_download_limit", "hero_source", "hide_unproven", "min_recipes_visible",
@@ -36,6 +37,7 @@ object PanelKnobs {
         "apk_update_url", "latest_version_code", "latest_version_name",
         "probe_enabled", "probe_frequency", "probe_batch_size", "probe_daily_cap",
         "probe_assign_policy", "probe_assign_target", "probe_min_recheck_interval", "probe_stop",
+        "admin_ip_allowlist", "app_rules_enabled", "app_rules_json",
     )
     val liveKeys: Set<String> = appKeys + serverOnlyKeys
 
@@ -135,6 +137,107 @@ object PanelKnobs {
         "premium_access_live_tv" to "PanelKnobs.premiumAccessAllowed/premium_access_live_tv",
         "premium_access_cast" to "PanelKnobs.premiumAccessAllowed/premium_access_cast",
         "premium_access_pure_cinema" to "PanelKnobs.premiumAccessAllowed/premium_access_pure_cinema",
+        "design_brand_color" to "PanelKnobs.designTokens/design_brand_color",
+        "design_accent_color" to "PanelKnobs.designTokens/design_accent_color",
+        "design_background_color" to "PanelKnobs.designTokens/design_background_color",
+        "design_surface_color" to "PanelKnobs.designTokens/design_surface_color",
+        "design_text_color" to "PanelKnobs.designTokens/design_text_color",
+        "design_muted_color" to "PanelKnobs.designTokens/design_muted_color",
+        "design_on_brand_color" to "PanelKnobs.designTokens/design_on_brand_color",
+        "design_button_height_dp" to "PanelKnobs.designTokens/design_button_height_dp",
+        "design_button_min_width_dp" to "PanelKnobs.designTokens/design_button_min_width_dp",
+        "design_button_padding_h_dp" to "PanelKnobs.designTokens/design_button_padding_h_dp",
+        "design_button_text_sp" to "PanelKnobs.designTokens/design_button_text_sp",
+        "design_button_radius_dp" to "PanelKnobs.designTokens/design_button_radius_dp",
+        "design_card_radius_dp" to "PanelKnobs.designTokens/design_card_radius_dp",
+        "design_poster_radius_dp" to "PanelKnobs.designTokens/design_poster_radius_dp",
+        "design_poster_aspect_x100" to "PanelKnobs.designTokens/design_poster_aspect_x100",
+        "design_spacing_scale_pct" to "PanelKnobs.designTokens/design_spacing_scale_pct",
+        "design_font_scale_pct" to "PanelKnobs.designTokens/design_font_scale_pct",
+        "design_hero_height_dp" to "PanelKnobs.designTokens/design_hero_height_dp",
+        "design_rail_title_sp" to "PanelKnobs.designTokens/design_rail_title_sp",
+        "design_bottom_bar_height_dp" to "PanelKnobs.designTokens/design_bottom_bar_height_dp",
+        "design_icon_size_dp" to "PanelKnobs.designTokens/design_icon_size_dp",
+        "design_chip_radius_dp" to "PanelKnobs.designTokens/design_chip_radius_dp",
+        "ui_bottom_bar_show" to "PanelKnobs.designTokens/ui_bottom_bar_show",
+        "ui_tab_home_show" to "PanelKnobs.designTokens/ui_tab_home_show",
+        "ui_tab_search_show" to "PanelKnobs.designTokens/ui_tab_search_show",
+        "ui_tab_live_tv_show" to "PanelKnobs.designTokens/ui_tab_live_tv_show",
+        "ui_tab_downloads_show" to "PanelKnobs.designTokens/ui_tab_downloads_show",
+        "ui_tab_profile_show" to "PanelKnobs.designTokens/ui_tab_profile_show",
+        "ui_tab_labels_show" to "PanelKnobs.designTokens/ui_tab_labels_show",
+        "ui_tab_icons_show" to "PanelKnobs.designTokens/ui_tab_icons_show",
+        "ui_tab_home_label" to "PanelKnobs.designTokens/ui_tab_home_label",
+        "ui_tab_search_label" to "PanelKnobs.designTokens/ui_tab_search_label",
+        "ui_tab_live_tv_label" to "PanelKnobs.designTokens/ui_tab_live_tv_label",
+        "ui_tab_downloads_label" to "PanelKnobs.designTokens/ui_tab_downloads_label",
+        "ui_tab_profile_label" to "PanelKnobs.designTokens/ui_tab_profile_label",
+        "ui_tab_order" to "PanelKnobs.designTokens/ui_tab_order",
+        "feature_show_play" to "PanelKnobs.designTokens/feature_show_play",
+        "feature_show_download" to "PanelKnobs.designTokens/feature_show_download",
+        "feature_show_trailer" to "PanelKnobs.designTokens/feature_show_trailer",
+        "feature_show_cast" to "PanelKnobs.designTokens/feature_show_cast",
+        "feature_show_my_list" to "PanelKnobs.designTokens/feature_show_my_list",
+        "feature_show_search" to "PanelKnobs.designTokens/feature_show_search",
+        "feature_show_live_tv" to "PanelKnobs.designTokens/feature_show_live_tv",
+        "feature_show_profile" to "PanelKnobs.designTokens/feature_show_profile",
+        "feature_show_continue_watching" to "PanelKnobs.designTokens/feature_show_continue_watching",
+        "feature_show_more_like_this" to "PanelKnobs.designTokens/feature_show_more_like_this",
+        "feature_show_quality" to "PanelKnobs.designTokens/feature_show_quality",
+        "feature_show_audio" to "PanelKnobs.designTokens/feature_show_audio",
+        "feature_show_subtitles" to "PanelKnobs.designTokens/feature_show_subtitles",
+        "feature_show_next_episode" to "PanelKnobs.designTokens/feature_show_next_episode",
+        "ui_icon_tab_home" to "PanelKnobs.designTokens/ui_icon_tab_home",
+        "ui_icon_tab_home_url" to "PanelKnobs.designTokens/ui_icon_tab_home_url",
+        "ui_icon_tab_home_color" to "PanelKnobs.designTokens/ui_icon_tab_home_color",
+        "ui_icon_tab_home_show" to "PanelKnobs.designTokens/ui_icon_tab_home_show",
+        "ui_icon_tab_search" to "PanelKnobs.designTokens/ui_icon_tab_search",
+        "ui_icon_tab_search_url" to "PanelKnobs.designTokens/ui_icon_tab_search_url",
+        "ui_icon_tab_search_color" to "PanelKnobs.designTokens/ui_icon_tab_search_color",
+        "ui_icon_tab_search_show" to "PanelKnobs.designTokens/ui_icon_tab_search_show",
+        "ui_icon_tab_live_tv" to "PanelKnobs.designTokens/ui_icon_tab_live_tv",
+        "ui_icon_tab_live_tv_url" to "PanelKnobs.designTokens/ui_icon_tab_live_tv_url",
+        "ui_icon_tab_live_tv_color" to "PanelKnobs.designTokens/ui_icon_tab_live_tv_color",
+        "ui_icon_tab_live_tv_show" to "PanelKnobs.designTokens/ui_icon_tab_live_tv_show",
+        "ui_icon_tab_downloads" to "PanelKnobs.designTokens/ui_icon_tab_downloads",
+        "ui_icon_tab_downloads_url" to "PanelKnobs.designTokens/ui_icon_tab_downloads_url",
+        "ui_icon_tab_downloads_color" to "PanelKnobs.designTokens/ui_icon_tab_downloads_color",
+        "ui_icon_tab_downloads_show" to "PanelKnobs.designTokens/ui_icon_tab_downloads_show",
+        "ui_icon_tab_profile" to "PanelKnobs.designTokens/ui_icon_tab_profile",
+        "ui_icon_tab_profile_url" to "PanelKnobs.designTokens/ui_icon_tab_profile_url",
+        "ui_icon_tab_profile_color" to "PanelKnobs.designTokens/ui_icon_tab_profile_color",
+        "ui_icon_tab_profile_show" to "PanelKnobs.designTokens/ui_icon_tab_profile_show",
+        "ui_icon_btn_play" to "PanelKnobs.designTokens/ui_icon_btn_play",
+        "ui_icon_btn_play_url" to "PanelKnobs.designTokens/ui_icon_btn_play_url",
+        "ui_icon_btn_play_color" to "PanelKnobs.designTokens/ui_icon_btn_play_color",
+        "ui_icon_btn_play_show" to "PanelKnobs.designTokens/ui_icon_btn_play_show",
+        "ui_icon_btn_download" to "PanelKnobs.designTokens/ui_icon_btn_download",
+        "ui_icon_btn_download_url" to "PanelKnobs.designTokens/ui_icon_btn_download_url",
+        "ui_icon_btn_download_color" to "PanelKnobs.designTokens/ui_icon_btn_download_color",
+        "ui_icon_btn_download_show" to "PanelKnobs.designTokens/ui_icon_btn_download_show",
+        "ui_icon_btn_trailer" to "PanelKnobs.designTokens/ui_icon_btn_trailer",
+        "ui_icon_btn_trailer_url" to "PanelKnobs.designTokens/ui_icon_btn_trailer_url",
+        "ui_icon_btn_trailer_color" to "PanelKnobs.designTokens/ui_icon_btn_trailer_color",
+        "ui_icon_btn_trailer_show" to "PanelKnobs.designTokens/ui_icon_btn_trailer_show",
+        "ui_icon_btn_cast" to "PanelKnobs.designTokens/ui_icon_btn_cast",
+        "ui_icon_btn_cast_url" to "PanelKnobs.designTokens/ui_icon_btn_cast_url",
+        "ui_icon_btn_cast_color" to "PanelKnobs.designTokens/ui_icon_btn_cast_color",
+        "ui_icon_btn_cast_show" to "PanelKnobs.designTokens/ui_icon_btn_cast_show",
+        "ui_icon_btn_my_list" to "PanelKnobs.designTokens/ui_icon_btn_my_list",
+        "ui_icon_btn_my_list_url" to "PanelKnobs.designTokens/ui_icon_btn_my_list_url",
+        "ui_icon_btn_my_list_color" to "PanelKnobs.designTokens/ui_icon_btn_my_list_color",
+        "ui_icon_btn_my_list_show" to "PanelKnobs.designTokens/ui_icon_btn_my_list_show",
+        "helper_mode_enabled" to "PanelKnobs.designTokens/helper_mode_enabled",
+        "helper_default_on" to "PanelKnobs.designTokens/helper_default_on",
+        "helper_wifi_only_default" to "PanelKnobs.designTokens/helper_wifi_only_default",
+        "helper_charging_only_default" to "PanelKnobs.designTokens/helper_charging_only_default",
+        "helper_daily_cap" to "PanelKnobs.designTokens/helper_daily_cap",
+        "helper_data_mb_day" to "PanelKnobs.designTokens/helper_data_mb_day",
+        "helper_battery_min_pct" to "PanelKnobs.designTokens/helper_battery_min_pct",
+        "helper_task_link_proving" to "PanelKnobs.designTokens/helper_task_link_proving",
+        "helper_task_cache_refresh" to "PanelKnobs.designTokens/helper_task_cache_refresh",
+        "helper_task_metadata_refresh" to "PanelKnobs.designTokens/helper_task_metadata_refresh",
+        "helper_task_host_feedback" to "PanelKnobs.designTokens/helper_task_host_feedback",
     )
 
     fun maintenanceMessage(cfg: VipRemoteConfig): String? =
@@ -221,4 +324,198 @@ object PanelKnobs {
         futureToggle(c.futurePermissionsEnabled) && futureToggle(specific)
     fun playEnabled(c: PanelControl) = (c.killSwitchPlay ?: 0) == 0
     fun downloadsEnabled(c: PanelControl) = (c.killSwitchDownload ?: 0) == 0
+
+    // ── App Design puppet + safe rules (23 Dec 2026) ─────────────────
+    private val hexRe = Regex("^#[0-9A-Fa-f]{6}$")
+    private fun hex(v: String?, d: String) =
+        v?.trim()?.uppercase()?.takeIf { hexRe.matches(it) } ?: d
+    private fun show(v: Int?) = v != 0
+
+    /**
+     * Resolve panel design/ui/feature/icon/helper controls into tokens.
+     * Every value is clamped/validated; bad = shipped default. Safe
+     * rules then apply whitelist actions only — unknown action, target
+     * or value is ignored, never executed. No code path exists here.
+     */
+    fun designTokens(
+        c: PanelControl,
+        rules: List<com.raddstream.app.network.models.VipSafeRule> = emptyList(),
+        hour: Int = -1, weekday: Int = -1, date: String = "",
+        language: String = "", userType: String = "any",
+        country: String = "", versionCode: Int = 0,
+    ): com.raddstream.app.data.AppDesignTokens {
+        val d = com.raddstream.app.data.AppDesignTokens()
+        val tabIds = listOf("home", "search", "live_tv", "downloads", "profile")
+        val order = c.uiTabOrder?.split(",")?.map { it.trim() }
+            ?.filter { it in tabIds }?.distinct()
+            ?.takeIf { it.isNotEmpty() && "home" in it } ?: d.tabOrder
+        fun icon(target: String, choice: String?, url: String?,
+                 color: String?, showV: Int?) =
+            com.raddstream.app.data.IconSpec(
+                icon = choice?.takeIf {
+                    it in setOf("home","search","live_tv","download","user",
+                        "film","star","heart","bell","settings","grid",
+                        "globe","history","award","tv","play")
+                } ?: "",
+                url = url?.trim()?.takeIf {
+                    it.startsWith("https://") && it.length <= 500 &&
+                        it.substringBefore("?").lowercase()
+                            .let { u -> u.endsWith(".svg") ||
+                                u.endsWith(".png") || u.endsWith(".webp") }
+                } ?: "",
+                color = color?.trim()?.uppercase()
+                    ?.takeIf { hexRe.matches(it) } ?: "",
+                show = show(showV),
+            )
+        var t = d.copy(
+            brandColor = hex(c.designBrandColor, d.brandColor),
+            accentColor = hex(c.designAccentColor, d.accentColor),
+            backgroundColor = hex(c.designBackgroundColor, d.backgroundColor),
+            surfaceColor = hex(c.designSurfaceColor, d.surfaceColor),
+            textColor = hex(c.designTextColor, d.textColor),
+            mutedColor = hex(c.designMutedColor, d.mutedColor),
+            onBrandColor = hex(c.designOnBrandColor, d.onBrandColor),
+            buttonHeightDp = (c.designButtonHeightDp ?: 52).coerceIn(40, 76),
+            buttonMinWidthDp = (c.designButtonMinWidthDp ?: 120).coerceIn(64, 320),
+            buttonPaddingHDp = (c.designButtonPaddingHDp ?: 20).coerceIn(8, 48),
+            buttonTextSp = (c.designButtonTextSp ?: 16).coerceIn(12, 24),
+            buttonRadiusDp = (c.designButtonRadiusDp ?: 14).coerceIn(0, 40),
+            cardRadiusDp = (c.designCardRadiusDp ?: 16).coerceIn(0, 40),
+            posterRadiusDp = (c.designPosterRadiusDp ?: 16).coerceIn(0, 40),
+            posterAspectX100 = (c.designPosterAspectX100 ?: 67).coerceIn(50, 100),
+            spacingScalePct = (c.designSpacingScalePct ?: 100).coerceIn(80, 130),
+            fontScalePct = (c.designFontScalePct ?: 100).coerceIn(85, 130),
+            heroHeightDp = (c.designHeroHeightDp ?: 420).coerceIn(240, 640),
+            railTitleSp = (c.designRailTitleSp ?: 18).coerceIn(13, 28),
+            bottomBarHeightDp = (c.designBottomBarHeightDp ?: 64).coerceIn(52, 88),
+            iconSizeDp = (c.designIconSizeDp ?: 24).coerceIn(18, 36),
+            chipRadiusDp = (c.designChipRadiusDp ?: 20).coerceIn(0, 40),
+            bottomBarShow = show(c.uiBottomBarShow),
+            tabLabelsShow = show(c.uiTabLabelsShow),
+            tabIconsShow = show(c.uiTabIconsShow),
+            tabOrder = order,
+            tabShow = mapOf(
+                "home" to show(c.uiTabHomeShow),
+                "search" to show(c.uiTabSearchShow),
+                "live_tv" to show(c.uiTabLiveTvShow),
+                "downloads" to show(c.uiTabDownloadsShow),
+                "profile" to show(c.uiTabProfileShow),
+            ),
+            tabLabels = mapOf(
+                "home" to (c.uiTabHomeLabel ?: "Home"),
+                "search" to (c.uiTabSearchLabel ?: "Search"),
+                "live_tv" to (c.uiTabLiveTvLabel ?: "Live TV"),
+                "downloads" to (c.uiTabDownloadsLabel ?: "Downloads"),
+                "profile" to (c.uiTabProfileLabel ?: "Profile"),
+            ).mapValues { (_, v) -> v.trim().take(24) },
+            icons = mapOf(
+                "tab_home" to icon("tab_home", c.uiIconTabHome, c.uiIconTabHomeUrl, c.uiIconTabHomeColor, c.uiIconTabHomeShow),
+                "tab_search" to icon("tab_search", c.uiIconTabSearch, c.uiIconTabSearchUrl, c.uiIconTabSearchColor, c.uiIconTabSearchShow),
+                "tab_live_tv" to icon("tab_live_tv", c.uiIconTabLiveTv, c.uiIconTabLiveTvUrl, c.uiIconTabLiveTvColor, c.uiIconTabLiveTvShow),
+                "tab_downloads" to icon("tab_downloads", c.uiIconTabDownloads, c.uiIconTabDownloadsUrl, c.uiIconTabDownloadsColor, c.uiIconTabDownloadsShow),
+                "tab_profile" to icon("tab_profile", c.uiIconTabProfile, c.uiIconTabProfileUrl, c.uiIconTabProfileColor, c.uiIconTabProfileShow),
+                "btn_play" to icon("btn_play", c.uiIconBtnPlay, c.uiIconBtnPlayUrl, c.uiIconBtnPlayColor, c.uiIconBtnPlayShow),
+                "btn_download" to icon("btn_download", c.uiIconBtnDownload, c.uiIconBtnDownloadUrl, c.uiIconBtnDownloadColor, c.uiIconBtnDownloadShow),
+                "btn_trailer" to icon("btn_trailer", c.uiIconBtnTrailer, c.uiIconBtnTrailerUrl, c.uiIconBtnTrailerColor, c.uiIconBtnTrailerShow),
+                "btn_cast" to icon("btn_cast", c.uiIconBtnCast, c.uiIconBtnCastUrl, c.uiIconBtnCastColor, c.uiIconBtnCastShow),
+                "btn_my_list" to icon("btn_my_list", c.uiIconBtnMyList, c.uiIconBtnMyListUrl, c.uiIconBtnMyListColor, c.uiIconBtnMyListShow),
+            ),
+            features = mapOf(
+                "play" to show(c.featureShowPlay),
+                "download" to show(c.featureShowDownload),
+                "trailer" to show(c.featureShowTrailer),
+                "cast" to show(c.featureShowCast),
+                "my_list" to show(c.featureShowMyList),
+                "search" to show(c.featureShowSearch),
+                "live_tv" to show(c.featureShowLiveTv),
+                "profile" to show(c.featureShowProfile),
+                "continue_watching" to show(c.featureShowContinueWatching),
+                "more_like_this" to show(c.featureShowMoreLikeThis),
+                "quality" to show(c.featureShowQuality),
+                "audio" to show(c.featureShowAudio),
+                "subtitles" to show(c.featureShowSubtitles),
+                "next_episode" to show(c.featureShowNextEpisode),
+            ),
+            helperEnabled = show(c.helperModeEnabled),
+            helperWifiOnlyDefault = show(c.helperWifiOnlyDefault),
+            helperChargingOnlyDefault = c.helperChargingOnlyDefault == 1,
+            helperDailyCap = (c.helperDailyCap ?: 50).coerceIn(0, 500),
+            helperDataMbDay = (c.helperDataMbDay ?: 5).coerceIn(0, 100),
+            helperBatteryMinPct = (c.helperBatteryMinPct ?: 30).coerceIn(0, 90),
+        )
+        // Safe rules: whitelist only. Unknown = ignored.
+        val sections = setOf("hero","continue_watching","trending","movies",
+            "series","anime","hindi")
+        val buttons = setOf("play","download","trailer","cast","my_list",
+            "search","live_tv","profile")
+        for (rule in rules.sortedBy { it.priority ?: 100 }.take(50)) {
+            if (rule.enabled == 0) continue
+            val w = rule.condition
+            if (w.hourFrom != null && hour >= 0 && hour < w.hourFrom) continue
+            if (w.hourTo != null && hour >= 0 && hour > w.hourTo) continue
+            if (w.weekdays.isNotEmpty() && weekday >= 0 &&
+                weekday !in w.weekdays) continue
+            if (!w.country.isNullOrBlank() &&
+                !w.country.equals(country, true)) continue
+            if (!w.language.isNullOrBlank() &&
+                !w.language.equals(language, true)) continue
+            val ut = w.userType?.lowercase() ?: "any"
+            if (ut != "any" && ut != userType.lowercase()) continue
+            if (w.minVersionCode != null && versionCode < w.minVersionCode) continue
+            if (w.maxVersionCode != null && versionCode > 0 &&
+                versionCode > w.maxVersionCode) continue
+            if (!w.startAt.isNullOrBlank() && date.isNotBlank() &&
+                date < w.startAt) continue
+            if (!w.endAt.isNullOrBlank() && date.isNotBlank() &&
+                date > w.endAt) continue
+            val then = rule.then ?: continue
+            val target = then.target ?: continue
+            val value = then.value?.toString() ?: ""
+            t = when (then.action) {
+                "hide_section" -> if (target in sections)
+                    t.copy(hiddenSections = t.hiddenSections + target) else t
+                "show_section" -> if (target in sections)
+                    t.copy(hiddenSections = t.hiddenSections - target) else t
+                "hide_button" -> if (target in buttons)
+                    t.copy(features = t.features + (target to false)) else t
+                "show_button" -> if (target in buttons)
+                    t.copy(features = t.features + (target to true)) else t
+                "set_theme_color" -> {
+                    val col = hex(value, "")
+                    if (col.isEmpty()) t else when (target) {
+                        "brand" -> t.copy(brandColor = col)
+                        "accent" -> t.copy(accentColor = col)
+                        "background" -> t.copy(backgroundColor = col)
+                        "surface" -> t.copy(surfaceColor = col)
+                        "text" -> t.copy(textColor = col)
+                        else -> t
+                    }
+                }
+                "show_banner" -> if (target == "home")
+                    t.copy(bannerText = value.take(120)) else t
+                "show_toast" -> if (target == "app")
+                    t.copy(toastText = value.take(120)) else t
+                "open_screen" -> if (target in tabIds)
+                    t.copy(openScreen = target) else t
+                "set_section_order" -> {
+                    val parts = value.split(",").map { it.trim() }
+                        .filter { it in sections }.distinct()
+                    if (parts.isEmpty()) t
+                    else t.copy(sectionOrderOverride = parts)
+                }
+                "set_feature" -> if (target in t.features)
+                    t.copy(features = t.features +
+                        (target to (value == "1" || value == "1.0" ||
+                            value.equals("true", true)))) else t
+                "set_ads" -> t.copy(adsOverride =
+                    value == "1" || value == "1.0" ||
+                        value.equals("true", true))
+                "set_trailer" -> t.copy(trailerOverride =
+                    value == "1" || value == "1.0" ||
+                        value.equals("true", true))
+                else -> t // unknown action ignored, never executed
+            }
+        }
+        return t
+    }
 }
