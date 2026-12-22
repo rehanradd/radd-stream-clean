@@ -457,12 +457,10 @@ internal fun CastRouteButton(targetSize: Dp) {
                     com.google.android.gms.cast.framework.CastButtonFactory
                         .setUpMediaRouteButton(context, this)
                 }
-                setColorFilter(android.graphics.Color.WHITE)
             }
         },
         update = { button ->
             button.contentDescription = label
-            button.setColorFilter(android.graphics.Color.WHITE)
         },
         modifier = Modifier
             .size(targetSize)
