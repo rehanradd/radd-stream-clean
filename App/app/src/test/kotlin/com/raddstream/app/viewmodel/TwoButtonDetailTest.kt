@@ -1536,4 +1536,41 @@ class TwoButtonDetailTest {
         assertEquals("480p", directBatchBand(listOf("1080p", "480p"), "720p", false, true))
         assertEquals("480p", directBatchBand(listOf("1080p", "720p", "480p"), null, false, true))
     }
+
+    @Test
+    fun selectedCopyClaimsOnlyItsOwnAudioAndSubtitles() {
+        val hindi720 = option("720p").copy(
+            audioLanguages = listOf("Hindi"), subtitleLanguages = listOf("English"),
+        )
+        val english1080 = option("1080p").copy(
+            audioLanguages = listOf("English"), subtitleTruth = "manifest_proven_none",
+        )
+        val options = listOf(english1080, hindi720)
+        // Explicit pick: that copy only, never the other copy's tracks.
+        assertEquals(
+            "Audio: Hindi \u00b7 Subtitles: English",
+            copyAudioSubtitleLine(selectedCopyOption(options, "720p")!!),
+        )
+        assertEquals(
+            "Audio: English \u00b7 Subtitles: none",
+            copyAudioSubtitleLine(selectedCopyOption(options, "1080p")!!),
+        )
+        // Locked band is never the selected copy; unknown truth claims nothing.
+        assertEquals("720p", selectedCopyOption(options, "1080p", setOf("1080p"))?.band)
+        assertNull(copyAudioSubtitleLine(option("480p")))
+        assertNull(selectedCopyOption(emptyList(), "720p"))
+    }
+
+    @Test
+    fun qualitySheetRowNamesItsCopyLanguage() {
+        val hindi = option("720p", sizeBytes = 700_000_000L).copy(
+            audioLanguages = listOf("Hindi", "Urdu"), subtitleLanguages = listOf("English"),
+        )
+        val row = sheetRowsFor(
+            LadderForScope(listOf(hindi), "720p", emptyList()),
+            QualitySheetMode.BROWSE, premiumAccess = true, freeQualityCap = "2160p",
+        ).first { !it.isAuto }
+        assertTrue(row.detailLine.contains("Audio: Hindi, Urdu"))
+        assertTrue(row.detailLine.contains("Subtitles: English"))
+    }
 }

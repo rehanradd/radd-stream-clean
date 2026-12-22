@@ -4885,6 +4885,8 @@ class DetailViewModel @Inject constructor(
      */
     private class PrewarmMint(
         val key: String,
+        val releaseId: Int,
+        val band: String?,
         val startedAtMs: Long,
         val runner: RecipeRunner,
         val deferred: Deferred<RecipeRunner.MintAttempt>,
@@ -5221,7 +5223,7 @@ class DetailViewModel @Inject constructor(
             }
             attempt
         }
-        holder = PrewarmMint(key, startedAtMs, runner, deferred)
+        holder = PrewarmMint(key, print.releaseId, racePlan.band, startedAtMs, runner, deferred)
         prewarmMint = holder
         Log.i("DetailMintRace", "start release=" + print.releaseId +
             " band=" + (racePlan.band ?: "auto") + " recipes=" + racePlan.recipes.size)
@@ -5238,11 +5240,13 @@ class DetailViewModel @Inject constructor(
         plan: RecipePlan,
     ): Pair<RecipeRunner.MintAttempt, RecipeRunner>? {
         val holder = prewarmMint ?: return null
-        val key = prewarmMintKey(
-            print.releaseId, plan.band,
-            plan.ordered().take(PREWARM_MINT_MAX_RECIPES).map { it.recipeId },
-        )
-        if (holder.key != key) return null
+        // Detail lane: Play's plan is the bundle plan MERGED with the
+        // ladder/manual plan, so its best+2 set rarely equals the
+        // Detail-open set — exact-key join almost never hit. Join on
+        // same print + compatible band; the minted recipe itself is
+        // checked against Play's plan below before any reuse.
+        if (holder.releaseId != print.releaseId) return null
+        if (holder.band != null && plan.band != null && !sameBand(holder.band, plan.band)) return null
         if (holder.deferred.isCompleted &&
             !isPrewarmMintFresh(holder.mintedAtMs, System.currentTimeMillis())) {
             Log.i("DetailMintRace", "join miss stale")
@@ -5254,7 +5258,8 @@ class DetailViewModel @Inject constructor(
         // exactly as the start comment promises. Never a dead end that
         // only exists because Play tapped while the prewarm ran.
         val minted = (attempt as? RecipeRunner.MintAttempt.Minted)?.minted
-        if (minted == null || !shouldReusePrewarmMint(
+        if (minted == null || plan.recipeById(minted.recipe.recipeId ?: "") == null ||
+            !shouldReusePrewarmMint(
                 minted = true,
                 mintedAtMs = minted.mintedAtMs,
                 nowMs = System.currentTimeMillis(),
