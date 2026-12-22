@@ -137,7 +137,7 @@ class LiveTvViewModel @Inject constructor(
             _uiState.update {
                 it.copy(
                     channels = deduplicateLiveTvChannels(cached.channels),
-                    categories = cached.categories,
+                    categories = cached.categories.distinct(),
                     showingCached = true,
                     cachedAtMillis = cached.savedAtMillis,
                 )
@@ -162,7 +162,7 @@ class LiveTvViewModel @Inject constructor(
                     it.copy(
                         isLoading = false,
                         channels = deduplicateLiveTvChannels(response.channels),
-                        categories = response.categories,
+                        categories = response.categories.distinct(),
                         error = null,
                         showingCached = false,
                         cachedAtMillis = null,
@@ -179,7 +179,7 @@ class LiveTvViewModel @Inject constructor(
                         it.copy(
                             isLoading = false,
                             channels = deduplicateLiveTvChannels(cached.channels),
-                            categories = cached.categories,
+                            categories = cached.categories.distinct(),
                             error = LIVE_TV_TROUBLE,
                             showingCached = true,
                             cachedAtMillis = cached.savedAtMillis,
@@ -326,8 +326,11 @@ class LiveTvViewModel @Inject constructor(
      * screen says so once ([deadNotice]). A transport failure says
      * so too, without marking — the channel may be fine, the network is not.
      */
+    private var recheckJob: Job? = null
+
     fun recheckDeadChannel(channel: LiveTvChannel, onPlay: (streamId: String, title: String) -> Unit) {
-        viewModelScope.launch {
+        if (recheckJob?.isActive == true) return
+        recheckJob = viewModelScope.launch {
             val result = runCatching {
                 withTimeout(30_000) { repository.resolveStream(channel.streamId) }
             }
