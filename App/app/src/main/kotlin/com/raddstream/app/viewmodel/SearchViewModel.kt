@@ -31,6 +31,7 @@ import com.raddstream.app.ui.components.UserWords
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -645,6 +646,9 @@ class SearchViewModel @Inject constructor(
     private var suggestJob: Job? = null
     private var localSearchJob: Job? = null
 
+    /** Latest local-row resolve only: a second tap supersedes the first. */
+    private var localResolveJob: Job? = null
+
     /**
      * Feel-instant S6: the search the Pager is built for. A new value means
      * a new PagingSource — and `flatMapLatest` cancels the old source's
@@ -1022,8 +1026,16 @@ class SearchViewModel @Inject constructor(
      * local row never goes dead.
      */
     fun openLocalResult(result: LocalSearchResult) {
-        viewModelScope.launch {
+        // Double-tap / two rows tapped in flight used to launch two
+        // resolves and emit two Detail opens (duplicate Detail stack),
+        // and a resolve landing after the viewer edited or cleared the
+        // query opened Detail over the new search. Latest tap wins,
+        // and the answer is dropped if the query moved on meanwhile.
+        val queryAtTap = _uiState.value.query
+        localResolveJob?.cancel()
+        localResolveJob = viewModelScope.launch {
             val match = resolveLocalTitle(result)
+            if (!isActive || _uiState.value.query != queryAtTap) return@launch
             if (match != null) {
                 _openPostEvents.emit(match)
             } else {
