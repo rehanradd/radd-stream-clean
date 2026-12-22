@@ -46,7 +46,6 @@ import androidx.compose.ui.window.DialogProperties
 import com.raddstream.app.R
 import com.raddstream.app.player.HandoffWhy
 import com.raddstream.app.ui.components.RaddDialogTitle
-import com.raddstream.app.ui.theme.RaddCoral400
 import com.raddstream.app.ui.theme.RaddCurrent500
 import com.raddstream.app.ui.theme.RaddHudPillIdle
 import com.raddstream.app.ui.theme.RaddPlayerDialog
