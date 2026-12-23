@@ -69,7 +69,7 @@ class ScreensDesignRulesTest {
         assertTrue(source("screens/HomeScreen.kt").contains("listState.scrollToItem(0)"))
         assertTrue(source("screens/LiveTvScreen.kt").contains("gridState.scrollToItem(0)"))
         // Cast fixed height, Detail hero one title size.
-        assertTrue(source("components/CastRow.kt").contains(".height(124.dp)"))
+        assertTrue(source("components/CastRow.kt").contains(".heightIn(min = 124.dp)"))
         assertTrue(!source("screens/DetailScreen.kt").contains("else MaterialTheme.typography.displaySmall"))
         // Retry states present.
         assertTrue(source("screens/DownloadsScreen.kt").contains("Downloads did not load"))

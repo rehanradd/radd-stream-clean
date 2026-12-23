@@ -2694,6 +2694,7 @@ private fun DetailTitleBlock(
             fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.onBackground,
             maxLines = titleMaxLines,
+            minLines = 2,
             overflow = TextOverflow.Ellipsis,
             onTextLayout = { result ->
                 if (result.hasVisualOverflow && titleFontSize > titleMinFontSize) {
@@ -2703,7 +2704,7 @@ private fun DetailTitleBlock(
             },
             // 3849: start inset — bold display glyphs clipped first letter
             // (Poison -> OISON) at the column edge.
-            modifier = Modifier.fillMaxWidth().heightIn(min = RaddTokens.Component.DetailTitleMinHeight).padding(start = RaddTokens.Space.Micro, end = RaddTokens.Space.Sm)
+            modifier = Modifier.fillMaxWidth().padding(start = RaddTokens.Space.Micro, end = RaddTokens.Space.Sm)
                 .semantics { contentDescription = "Title: $titleText" },
         )
         val meta = detailMetaParts(post, seasonCount, matchPercent, quality, seasonLabel)
@@ -4758,7 +4759,7 @@ private fun DetailEntrance(
     LaunchedEffect(index) {
         if (inInspectionMode) return@LaunchedEffect
         if (index in enteredIds) return@LaunchedEffect
-        delay(minOf(index, 4) * 60L)
+        if (!reduceMotion) delay(minOf(index, 4) * 60L)
         onEntered(index)
     }
     // Round-6 motion: the stagger rides the M3 Expressive tokens.

@@ -2486,7 +2486,7 @@ private fun HomeRailSection(
     LaunchedEffect(section.key) {
         if (inInspectionMode) return@LaunchedEffect
         if (section.key in enteredIds) return@LaunchedEffect
-        delay(minOf(index, 3) * 60L)
+        if (!reduceMotion) delay(minOf(index, 3) * 60L)
         onEntered(section.key)
     }
     AnimatedVisibility(

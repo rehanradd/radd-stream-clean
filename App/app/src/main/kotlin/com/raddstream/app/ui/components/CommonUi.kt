@@ -1299,7 +1299,7 @@ fun ErrorState(
                 // configured address is simply wrong can only retry forever.
                 if (secondaryLabel != null && onSecondary != null) {
                     Spacer(Modifier.height(RaddTokens.Space.Sm))
-                    TextButton(onClick = onSecondary) { Text(secondaryLabel) }
+                    TextButton(onClick = onSecondary, modifier = Modifier.heightIn(min = 48.dp)) { Text(secondaryLabel) }
                     if (secondaryHint != null) {
                         Text(
                             text = secondaryHint,
@@ -1313,7 +1313,7 @@ fun ErrorState(
                 // error, after Retry and the server address.
                 if (tertiaryLabel != null && onTertiary != null) {
                     Spacer(Modifier.height(RaddTokens.Space.Sm))
-                    TextButton(onClick = onTertiary) { Text(tertiaryLabel) }
+                    TextButton(onClick = onTertiary, modifier = Modifier.heightIn(min = 48.dp)) { Text(tertiaryLabel) }
                 }
             }
         },

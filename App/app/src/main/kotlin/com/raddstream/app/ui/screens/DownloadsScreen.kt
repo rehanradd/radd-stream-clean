@@ -795,7 +795,7 @@ private fun DownloadRowEntrance(
     LaunchedEffect(enterId) {
         if (inInspectionMode) return@LaunchedEffect
         if (enterId in enteredIds) return@LaunchedEffect
-        delay(minOf(index, 4) * 60L)
+        if (!reduceMotion) delay(minOf(index, 4) * 60L)
         onEntered(enterId)
     }
     AnimatedVisibility(

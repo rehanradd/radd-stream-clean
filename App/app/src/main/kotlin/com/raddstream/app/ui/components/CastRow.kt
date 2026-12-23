@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -149,7 +150,7 @@ private fun CastPerson(actor: String, photoUrl: String?, character: String? = nu
     Column(
         modifier = Modifier
             .width(CardGeometry.CAST_CARD_WIDTH_DP.dp)
-            .height(124.dp)
+            .heightIn(min = 124.dp)
             .clip(RaddTokens.Shape.Group)
             .clickable(onClick = onClick, role = Role.Button)
             // The whole item is one button named for the actor; the

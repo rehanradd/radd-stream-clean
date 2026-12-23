@@ -730,9 +730,10 @@ fun RaddStreamNavGraph(
     // header door or restored stack returns Home instead of rendering.
     LaunchedEffect(currentRoute, design) {
         val gated = when (currentRoute) {
-            Screen.Search.route -> !design.featureShown("search")
-            Screen.LiveTv.route -> !design.featureShown("live_tv")
-            Screen.Downloads.route -> !design.featureShown("download")
+            Screen.Search.route -> !design.featureShown("search") || !design.tabShown("search")
+            Screen.LiveTv.route -> !design.featureShown("live_tv") || !design.tabShown("live_tv")
+            Screen.Downloads.route -> !design.featureShown("download") || !design.tabShown("downloads")
+            Screen.Profile.route -> !design.tabShown("profile")
             Screen.MyList.route -> !design.featureShown("my_list")
             else -> false
         }
@@ -825,7 +826,7 @@ fun RaddStreamNavGraph(
     val bottomNavItems = orderedTabs
         .filter { it == "home" || design.tabShown(it) }
         .filter { it != "search" || features.search }
-        .filter { design.featureShown(it) || it == "home" }
+        .filter { it == "home" || design.featureShown(if (it == "downloads") "download" else it) }
         .filter { !kidsMode || it == "home" || it == "search" }
         .map { id ->
         val iconSpec = design.icon("tab_" + id)

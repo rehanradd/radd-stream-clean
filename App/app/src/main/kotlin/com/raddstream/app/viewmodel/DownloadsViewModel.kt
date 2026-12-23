@@ -533,6 +533,7 @@ class DownloadsViewModel @Inject constructor(
      * nothing at all.
      */
     private var seenTasksEmission = false
+    private var tasksJob: kotlinx.coroutines.Job? = null
     private var seenDeviceEmission = false
     /**
      * DL-6 (7 Dec 2026): rows the viewer already removed, waiting for
@@ -617,6 +618,29 @@ class DownloadsViewModel @Inject constructor(
     /** D13: the last task rows seen, so a pull-to-refresh can re-project without waiting for the engine to emit. */
     private var lastTasks: List<CacheTaskEntity> = emptyList()
 
+    private fun collectTasks() {
+        tasksJob?.cancel()
+        tasksJob = viewModelScope.launch {
+            // 1-23: corrupt Room DB degrades to loadError + Retry re-collects.
+            cacheRepository.tasksFlow()
+                .catch {
+                    _uiState.update { s -> s.copy(loadError = "Downloads did not load. Try again.", isLoading = false) }
+                    emit(emptyList())
+                }
+                .collect { rows ->
+                    lastTasks = rows
+                    seenTasksEmission = true
+                    val items = rows.mapNotNull(::toKeptItem)
+                        .filterNot { isPendingRemoved(pendingRemovedKeepIds, it.id) }
+                    prunePendingRemoved(pendingRemovedKeepIds, rows.map { it.id.toString() }.toSet())
+                    _uiState.update { it.copy(items = items, isLoading = !seenDeviceEmission, loadError = null) }
+                    maybeRefreshStorage()
+                    noteReady()
+                    sweepWatched(items)
+                }
+        }
+    }
+
     init {
         viewModelScope.launch {
             settingsRepository.autoDeleteWatched.collect { autoDeleteWatched = it }
@@ -645,26 +669,7 @@ class DownloadsViewModel @Inject constructor(
                 _uiState.update { it.copy(keepsBudget = status) }
             }
         }
-        viewModelScope.launch {
-            // 1-23: a corrupt Room DB throws on the first query — degrade
-            // to an empty list, never crash the launch.
-            cacheRepository.tasksFlow()
-                .catch {
-                    _uiState.update { s -> s.copy(loadError = "Downloads did not load. Try again.", isLoading = false) }
-                    emit(emptyList())
-                }
-                .collect { rows ->
-                    lastTasks = rows
-                    seenTasksEmission = true
-                    val items = rows.mapNotNull(::toKeptItem)
-                        .filterNot { isPendingRemoved(pendingRemovedKeepIds, it.id) }
-                    prunePendingRemoved(pendingRemovedKeepIds, rows.map { it.id.toString() }.toSet())
-                    _uiState.update { it.copy(items = items, isLoading = !seenDeviceEmission, loadError = null) }
-                    maybeRefreshStorage()
-                    noteReady()
-                    sweepWatched(items)
-                }
-        }
+        collectTasks()
         viewModelScope.launch {
             deviceDownloads.downloads.collect { rows ->
                 seenDeviceEmission = true
@@ -692,6 +697,7 @@ class DownloadsViewModel @Inject constructor(
      * owns its rows; this screen only re-reads what it already holds.
      */
     fun refresh() {
+        if (_uiState.value.loadError != null) collectTasks()
         viewModelScope.launch {
             _uiState.update { it.copy(isRefreshing = true, loadError = null, storage = readStorage()) }
             // Lane 5 offline truth: a READY file deleted outside the

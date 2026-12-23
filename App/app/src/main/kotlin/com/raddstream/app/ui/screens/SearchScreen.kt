@@ -1242,7 +1242,7 @@ private fun QuickFilterChip(
         label = "quickChipPressScale",
     )
     // Screens batch: 48dp touch row, 34dp visual chip centred in it.
-    Box(modifier = modifier.heightIn(min = 48.dp), contentAlignment = androidx.compose.ui.Alignment.Center) {
+    Box(modifier = modifier.heightIn(min = 48.dp).clickable(onClick = onClick), contentAlignment = androidx.compose.ui.Alignment.Center) {
     FilterChip(
         colors = raddFilterChipColors(),
         selected = selected,
