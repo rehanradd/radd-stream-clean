@@ -35,7 +35,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.paging.LoadState
 import androidx.paging.compose.LazyPagingItems
@@ -56,6 +55,7 @@ import com.raddstream.app.ui.components.RaddChip
 import com.raddstream.app.ui.components.prefetchPosterArt
 import com.raddstream.app.ui.components.scrollAheadPrefetchUrls
 import com.raddstream.app.ui.theme.LocalAppDesign
+import com.raddstream.app.ui.theme.RaddTokens
 import com.raddstream.app.viewmodel.BrowseViewModel
 import com.raddstream.app.viewmodel.SearchSort
 
@@ -152,7 +152,7 @@ fun BrowseScreen(
                 // The real grid's bottom breathing is 32dp, not the
                 // skeleton's 24dp default — a short category would jump
                 // 8dp at the bottom when its rows arrived.
-                contentPadding = PaddingValues(top = 8.dp, bottom = 32.dp, start = 16.dp, end = 16.dp),
+                contentPadding = PaddingValues(top = RaddTokens.Space.Sm, bottom = RaddTokens.Space.Xxl, start = RaddTokens.Space.Lg, end = RaddTokens.Space.Lg),
             )
             refreshState is LoadState.Error && loadedCount == 0 ->
                 ErrorState(
@@ -209,9 +209,9 @@ internal fun BrowseSortRow(
         modifier = modifier
             .fillMaxWidth()
             .horizontalScroll(rememberScrollState())
-            .padding(horizontal = 16.dp, vertical = 8.dp)
+            .padding(horizontal = RaddTokens.Space.Lg, vertical = RaddTokens.Space.Sm)
             .testTag(BrowseSortRowTag),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm),
     ) {
         sorts.forEach { sort ->
             RaddChip(
@@ -255,9 +255,9 @@ internal fun BrowsePosterGrid(
         state = gridState,
         columns = CatalogGridColumns,
         modifier = modifier,
-        contentPadding = PaddingValues(top = 8.dp, bottom = 32.dp, start = 16.dp, end = 16.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
+        contentPadding = PaddingValues(top = RaddTokens.Space.Sm, bottom = RaddTokens.Space.Xxl, start = RaddTokens.Space.Lg, end = RaddTokens.Space.Lg),
+        horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Md),
+        verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Step14),
     ) {
         // Lane6: panel browse/poster grid ad placements (fail-closed
         // in adPlacementVisible; item only exists when visible).
