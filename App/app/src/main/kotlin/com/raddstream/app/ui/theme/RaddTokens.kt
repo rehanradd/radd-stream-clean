@@ -145,6 +145,27 @@ object RaddTokens {
     }
 
     /**
+     * Component sizes — geometry that belongs to one named component,
+     * not to the spacing/radius/icon scales (designer MyList drift
+     * slice, 23 Dec 2026). Each token carries its role so a same-number
+     * token from another scale is never borrowed for a different job:
+     * the 96dp pull travel is not a poster width, the 64dp empty-heart
+     * disc is not a nav tab, and the 40dp heart glyph sits between
+     * [Icon.Empty] and [Icon.Hero] by design. Values are the exact
+     * shipped dp; naming them changes no pixel. Poster geometry is
+     * deliberately not here: MyList posters stay PosterCard-owned in
+     * the CatalogGridColumns grid and the weight(1f) rail.
+     */
+    object Component {
+        /** MyList pull-to-refresh content travel at full pull: 96dp. */
+        val MyListPullTravelDistance: Dp = 96.dp
+        /** MyList empty-state heart disc (rounded square): 64dp. */
+        val MyListEmptyHeartDiscSize: Dp = 64.dp
+        /** MyList empty-state heart glyph inside its disc: 40dp. */
+        val MyListEmptyHeartGlyphSize: Dp = 40.dp
+    }
+
+    /**
      * Icon glyph sizes — one scale for the house 24dp-viewport glyphs
      * (artist lane, 23 Dec 2026). Before this, Home/Search/Detail/Downloads
      * each wrote raw `.size(N.dp)` literals and the family had drifted:

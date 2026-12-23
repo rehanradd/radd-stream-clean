@@ -127,4 +127,75 @@ class Lane9PosterStyleTest {
         )
         assertFalse("downloads percent line thinned back", "height(6.dp)" in downloads)
     }
+
+    @Test
+    fun myListDriftReadsTrueOwnersAndKeepsPosterGeometry() {
+        val myList = uiSource("screens/MyListScreen.kt")
+        val tokens = uiSource("theme/RaddTokens.kt")
+        // All 26 raw literals onto true owners at the exact shipped
+        // value, no same-number borrowing: rail gaps and page insets
+        // are Space (bottom gap Lg, horizontal inset Gutter, rail
+        // card gap RailGap), glyphs are Icon, pull travel and the
+        // empty-heart disc/glyph are Component geometry (96 is not
+        // a poster width, 64 is not a nav tab, 40 is between
+        // Icon.Empty and Icon.Hero), heart corner is Shape.Card.
+        // Nothing moves on screen.
+        for (raw in listOf(
+            "96.dp", "size(24.dp)", "padding(bottom = 16.dp)",
+            "horizontal = 16.dp", "vertical = 6.dp", "vertical = 2.dp",
+            "vertical = 4.dp", "horizontal = 12.dp", "size(18.dp)",
+            "width(4.dp)", "size(64.dp)", "RoundedCornerShape(16.dp)",
+            "size(40.dp)", "Dp = 16.dp", "vertical = 8.dp",
+            "spacedBy(8.dp)", "spacedBy(2.dp)", "spacedBy(12.dp)",
+        )) {
+            assertFalse("myList raw $raw is back", raw in myList)
+        }
+        // No numeric shape literal at all, same guard the grouped
+        // screens carry.
+        val numericShape = Regex("""RoundedCornerShape\(\s*\d""")
+        assertFalse("myList numeric shape literal is back", numericShape.containsMatchIn(myList))
+        for ((read, want) in listOf(
+            "RaddTokens.Component.MyListPullTravelDistance" to 1,
+            "size(RaddTokens.Icon.Standard)" to 1,
+            "padding(bottom = RaddTokens.Space.Lg)" to 8,
+            "horizontal = RaddTokens.Space.Gutter" to 3,
+            "vertical = RaddTokens.Space.Xxs" to 1,
+            "vertical = RaddTokens.Space.Micro" to 1,
+            "vertical = RaddTokens.Space.Xs" to 1,
+            "horizontal = RaddTokens.Space.Md" to 1,
+            "size(RaddTokens.Icon.Md)" to 1,
+            "width(RaddTokens.Space.Xs)" to 1,
+            "size(RaddTokens.Component.MyListEmptyHeartDiscSize)" to 1,
+            "clip(RaddTokens.Shape.Card)" to 2,
+            "size(RaddTokens.Component.MyListEmptyHeartGlyphSize)" to 1,
+            "Dp = RaddTokens.Space.Gutter" to 1,
+            "vertical = RaddTokens.Space.Sm" to 2,
+            "spacedBy(RaddTokens.Space.Sm)" to 2,
+            "spacedBy(RaddTokens.Space.Micro)" to 1,
+            "spacedBy(RaddTokens.Space.RailGap)" to 2,
+        )) {
+            assertEquals(
+                "myList reads $read x$want",
+                want,
+                Regex(Regex.escape(read)).findAll(myList).count(),
+            )
+        }
+        for (value in listOf(
+            "val MyListPullTravelDistance: Dp = 96.dp",
+            "val MyListEmptyHeartDiscSize: Dp = 64.dp",
+            "val MyListEmptyHeartGlyphSize: Dp = 40.dp",
+            "val Standard: Dp = 24.dp", "val Md: Dp = 18.dp",
+        )) {
+            assertTrue("token keeps exact shipped value: $value", value in tokens)
+        }
+        // Poster-first sizes preserved: posters stay PosterCard-owned
+        // in the CatalogGridColumns grid and the weight(1f) 3-up rail,
+        // grid gaps stay RailGap/Lg, no literal poster size here.
+        assertTrue("myList grid keeps catalog columns", "columns = CatalogGridColumns" in myList)
+        assertTrue(
+            "myList grid gap stays RailGap",
+            "horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.RailGap)" in myList,
+        )
+        assertTrue("myList rail posters stay weight cells", "modifier = Modifier.weight(1f)" in myList)
+    }
 }

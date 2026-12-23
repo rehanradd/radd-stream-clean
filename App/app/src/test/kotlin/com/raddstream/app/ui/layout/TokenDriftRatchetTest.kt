@@ -46,6 +46,14 @@ import java.io.File
  * ElevationRatchetTest). Integrator assemble2 23 Dec recomputed on
  * merged fb4c8c7+lane9+artist+PR32: Search 144, Detail 117,
  * Downloads 4 after icon token (incl. fb4 pinned height(8.dp) percent x2), Profile 31.
+ * Designer MyList drift slice 23 Dec (on main 6255081, MyList was
+ * not in this ratchet at all): MyList 26 -> 0 — rail bottom gaps
+ * onto Space.Lg, page insets onto Space.Gutter, half-steps onto
+ * Space.Xxs/Micro, sort/overflow glyphs onto Icon.Md/Standard,
+ * rail card gap onto Space.RailGap, empty-heart disc/glyph and
+ * pull travel onto role-named Component tokens, heart corner
+ * onto Shape.Card. Poster grid/rail sizes unchanged; MyList is
+ * now a hard 0 gate.
  *
  * Plain JUnit4, no Robolectric: reads sources from disk like
  * HomeSpacingTokenTest, runs anywhere a JDK + junit4 exist.
@@ -71,6 +79,7 @@ class TokenDriftRatchetTest {
         "App/app/src/main/kotlin/com/raddstream/app/ui/screens/DetailScreen.kt" to 117,
         "App/app/src/main/kotlin/com/raddstream/app/ui/screens/DownloadsScreen.kt" to 4,
         "App/app/src/main/kotlin/com/raddstream/app/ui/screens/ProfileScreen.kt" to 31,
+        "App/app/src/main/kotlin/com/raddstream/app/ui/screens/MyListScreen.kt" to 0,
     )
 
     private val dpLiteral = Regex("""[0-9]+(?:\.[0-9]+)?\.dp""")
