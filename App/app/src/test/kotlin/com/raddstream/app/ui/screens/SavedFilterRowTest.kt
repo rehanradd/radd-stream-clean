@@ -12,6 +12,8 @@ import com.raddstream.app.viewmodel.SavedSearchFilter
 import com.raddstream.app.viewmodel.SearchFilters
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import androidx.compose.ui.unit.dp
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -71,6 +73,15 @@ class SavedFilterRowTest {
         setRow(onRemove = { removed = it })
         compose.onNodeWithContentDescription("Remove saved filter Action · Hindi").performClick()
         assertEquals(actionHindi, removed)
+    }
+
+    @Test
+    fun savedFilterLabelTouchBoxIs48dpTall() {
+        setRow()
+        val node = compose.onNodeWithContentDescription("Apply saved filter Action · Hindi")
+            .fetchSemanticsNode()
+        val height = with(compose.density) { node.boundsInRoot.height.toDp() }
+        assertTrue("saved-filter label touch box is $height, under 48dp", height >= 48.dp)
     }
 
     @Test

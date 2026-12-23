@@ -1774,7 +1774,7 @@ internal fun HomeFilterRow(
             // b3753 exact-copy chip: 28dp pill, 12sp, tight padding so
             // the next chip peeks at 360dp (M3 FilterChip padding hid it).
             Box(
-                modifier = Modifier.height(44.dp).selectable(selected = isSelected, role = Role.Tab) { onSelect(filter) }.padding(vertical = 8.dp).clip(RaddTokens.Shape.Pill) // token-exempt: touch 44, visual chip 28
+                modifier = Modifier.height(RaddTokens.Touch.MinTarget).selectable(selected = isSelected, role = Role.Tab) { onSelect(filter) }.padding(vertical = 10.dp).clip(RaddTokens.Shape.Pill) // token-exempt: touch 48 (MinTarget), visual chip 28
                     .background(if (isSelected) RaddEmerald else androidx.compose.ui.graphics.Color.Transparent)
                     .border(1.dp, if (isSelected) RaddEmerald else MaterialTheme.colorScheme.outlineVariant, RaddTokens.Shape.Pill) // token-exempt: b3753 exact-copy geometry
                     .padding(horizontal = 12.dp) // token-exempt: b3753 exact-copy geometry
@@ -1783,9 +1783,9 @@ internal fun HomeFilterRow(
             ) {
                 Text(
                     filter.label,
-                    fontSize = androidx.compose.ui.unit.TextUnit(12f, androidx.compose.ui.unit.TextUnitType.Sp),
+                    style = MaterialTheme.typography.labelMedium,
                     fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
-                    color = if (isSelected) androidx.compose.ui.graphics.Color.Black else androidx.compose.ui.graphics.Color.White,
+                    color = if (isSelected) androidx.compose.ui.graphics.Color.Black else MaterialTheme.colorScheme.onSurface,
                     maxLines = 1,
                 )
             }

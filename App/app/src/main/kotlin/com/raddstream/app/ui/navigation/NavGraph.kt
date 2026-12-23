@@ -66,6 +66,7 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.compose.animation.ExitTransition
@@ -262,11 +263,24 @@ private const val PushSettleScale = 0.96f
  * the width and labelMedium at 1.3x needs more than a quarter of it. The
  * label backs off in 15% steps until it fits, never below this floor; the
  * ellipsis stays as the last resort for a slot narrower than the floor can
- * fit. The floor is still a readable 10sp (via brandSp, the only sanctioned
- * way to write an sp size — see BrandDriftTest), and the spoken label (the
- * tab's contentDescription) is never truncated.
+ * fit. The floor is a readable 10sp EFFECTIVE (via brandSp, the only
+ * sanctioned way to write an sp size — see BrandDriftTest), and the spoken
+ * label (the tab's contentDescription) is never truncated.
+ *
+ * Lane2b golden decision (23 Dec 2026): the old floor was a flat
+ * brandSp(8) nominal while this comment promised 10sp. Raising the flat
+ * floor to 10 would not help: at 1.3x font scale the label already starts
+ * pre-shrunk at labelSmall/1.3 (8.46sp nominal, 11sp effective), below a
+ * flat 10 floor, so the shrink guard could never fire and "Downloads"
+ * would ellipsize — the exact APP-09 flaw. The floor therefore divides by
+ * the same capped fontScale as the label itself: nominal 10sp at 1.0x,
+ * 7.69sp at 1.3x, always 10sp effective. Initial label size is unchanged,
+ * so the BottomNavLargeFontPaparazziTest golden (360dp, 1.3x, full
+ * "Downloads") stands without re-record; the floor only bites as the
+ * emergency shrink limit it always was.
  */
-private val BottomNavLabelMinFontSize = brandSp(8) // 5 tabs: Downloads must fit at 1.3x font scale
+internal fun bottomNavLabelMinFontSize(fontScale: Float): TextUnit =
+    brandSp(10) / fontScale.coerceIn(1f, 1.3f)
 
 /**
  * The bottom bar's container (density, Nov 2026). M3 1.3.0's
@@ -502,16 +516,17 @@ internal fun RowScope.BottomNavTab(
                 // trim, DetailScreen's hasVisualOverflow). The guard is the
                 // floor, and the ellipsis stays as the last resort below it.
                 onTextLayout = { result ->
+                    val labelMinFontSize = bottomNavLabelMinFontSize(fontScale)
                     if (result.lineCount > 0 && result.isLineEllipsized(0) &&
-                        labelFontSize > BottomNavLabelMinFontSize
+                        labelFontSize > labelMinFontSize
                     ) {
                         // TextUnit has operator compareTo but does not
                         // implement Comparable<TextUnit>, so the generic
                         // coerceAtLeast does not resolve on it — floor
                         // with the comparison instead (CI 45308364603).
                         val shrunk = labelFontSize * 0.85f
-                        labelFontSize = if (shrunk < BottomNavLabelMinFontSize) {
-                            BottomNavLabelMinFontSize
+                        labelFontSize = if (shrunk < labelMinFontSize) {
+                            labelMinFontSize
                         } else {
                             shrunk
                         }

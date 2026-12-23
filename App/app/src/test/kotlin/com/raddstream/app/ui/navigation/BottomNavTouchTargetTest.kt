@@ -23,6 +23,8 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.raddstream.app.ui.theme.RaddStreamTheme
+import com.raddstream.app.ui.theme.brandSp
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -115,6 +117,25 @@ class BottomNavTouchTargetTest {
                 }
             }
         }
+    }
+
+    @Test
+    fun bottomNavLabelFloorIsTenSpEffectiveAtEveryFontScale() {
+        // Lane2b golden decision: floor is 10sp effective, nominal
+        // divided by the same capped fontScale as the label pre-shrink.
+        assertEquals(brandSp(10).value, bottomNavLabelMinFontSize(1f).value, 0.01f)
+        assertEquals(
+            brandSp(10).value,
+            bottomNavLabelMinFontSize(1.3f).value * 1.3f,
+            0.01f,
+        )
+        // Above the 1.3 cap the nominal floor stops shrinking, matching
+        // the label's own capped pre-shrink.
+        assertEquals(
+            bottomNavLabelMinFontSize(1.3f).value,
+            bottomNavLabelMinFontSize(2f).value,
+            0.01f,
+        )
     }
 
     @Test

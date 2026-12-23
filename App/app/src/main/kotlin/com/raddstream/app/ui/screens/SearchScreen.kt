@@ -1489,6 +1489,11 @@ internal fun SavedFilterRow(
                 // this box at zero width and the label vanishes.
                 Box(
                     modifier = Modifier
+                        // Lane2b: label apply box meets the 48dp touch
+                        // floor itself (was ~24dp text height); the row
+                        // already renders 48dp tall via the X button, so
+                        // the visual chip does not grow.
+                        .heightIn(min = RaddTokens.Touch.MinTarget)
                         .clickable { onApply(saved) }
                         .semantics {
                             contentDescription = "Apply saved filter ${saved.label}"
