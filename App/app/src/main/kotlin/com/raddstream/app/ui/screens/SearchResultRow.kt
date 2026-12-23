@@ -121,8 +121,8 @@ internal fun SearchResultRow(
             .clip(RaddTokens.Shape.Group)
             .background(MaterialTheme.colorScheme.surfaceContainer)
             .clickable(onClick = onClick)
-            .padding(12.dp),
-        horizontalArrangement = Arrangement.spacedBy(16.dp),
+            .padding(RaddTokens.Space.Md),
+        horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Lg),
     ) {
         Box(
             modifier = Modifier
@@ -181,8 +181,8 @@ internal fun SearchResultRow(
             // Paint only: the row's spoken sentence above already says
             // the title (with its meta), so the caption must not repeat
             // it as a second node.
-            modifier = Modifier.weight(1f).padding(top = 4.dp).clearAndSetSemantics { },
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+            modifier = Modifier.weight(1f).padding(top = RaddTokens.Space.Xs).clearAndSetSemantics { },
+            verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Xxs),
         ) {
             var displayTitle by remember(title) {
                 mutableStateOf(UserWords.breakableTitle(title))
