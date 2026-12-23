@@ -17,6 +17,7 @@ import androidx.compose.material3.MaterialTheme
 import com.raddstream.app.ui.theme.RaddHeroPlaceholderHigh
 import com.raddstream.app.ui.theme.RaddHeroPlaceholderLow
 import com.raddstream.app.ui.theme.RaddStreamMark
+import com.raddstream.app.ui.theme.RaddTokens
 import kotlin.math.min
 
 /**
@@ -56,7 +57,7 @@ fun WelcomePoster(modifier: Modifier = Modifier) {
             val cy = size.height / 2f
             val base = min(size.width, size.height)
             val arcColor = Color.White.copy(alpha = 0.05f)
-            val stroke = 2.dp.toPx()
+            val stroke = RaddTokens.Border.Emphasis.toPx()
             val rOuter = base * 0.44f
             drawArc(
                 color = arcColor,

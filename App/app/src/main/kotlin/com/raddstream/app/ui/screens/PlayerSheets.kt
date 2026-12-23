@@ -1737,7 +1737,7 @@ private fun SheetRow(label: String, selected: Boolean? = null, enabled: Boolean 
         if (selected != null) {
             Box(
                 Modifier.size(20.dp)
-                    .border(2.dp, if (selected) MxBlue else Color.White.copy(alpha = 0.5f), CircleShape),
+                    .border(RaddTokens.Border.Emphasis, if (selected) MxBlue else Color.White.copy(alpha = 0.5f), CircleShape),
                 contentAlignment = Alignment.Center,
             ) {
                 if (selected) Box(Modifier.size(10.dp).background(MxBlue, CircleShape))

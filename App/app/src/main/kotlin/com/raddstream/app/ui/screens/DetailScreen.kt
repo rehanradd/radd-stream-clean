@@ -192,8 +192,6 @@ import com.raddstream.app.ui.components.isPlaceholderHeroArt
 import com.raddstream.app.ui.components.isHeroPlaceholderArtUrl
 import com.raddstream.app.ui.components.RaddTextSelection
 import androidx.compose.foundation.text.selection.SelectionContainer
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Shadow
 import com.raddstream.app.data.downloads.DeviceDownloadPauseKind
 import com.raddstream.app.data.downloads.DeviceDownloadState
 import com.raddstream.app.viewmodel.DOWNLOAD_PREPARING_LABEL
@@ -2361,7 +2359,12 @@ private fun DetailHeroSection(
                     Box(
                         Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceContainer),
                         contentAlignment = Alignment.Center,
-                    ) { CircularProgressIndicator() }
+                    ) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(RaddTokens.Spinner.Page),
+                            strokeWidth = RaddTokens.Spinner.StrokeLarge,
+                        )
+                    }
                 },
                 errorContent = {
                     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceContainer))
@@ -2614,7 +2617,7 @@ private fun DetailTitleBlock(
     /** True over hero art: title/meta carry a soft shadow over bright backdrops. */
     onArtwork: Boolean = false,
 ) {
-    val textShadow = if (onArtwork) Shadow(Color.Black.copy(alpha = 0.65f), Offset(0f, 2f), 8f) else null
+    val textShadow = if (onArtwork) RaddTokens.Elevation.TextShadow.HeroTitle else null
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         // Robo run 3: this title text is identical to the bar title above
         // it, so the big title carries its own spoken name.
@@ -2768,7 +2771,7 @@ private fun PosterHeader(
                 .clip(RaddTokens.Shape.Poster)
                 .background(MaterialTheme.colorScheme.surfaceVariant)
                 .border(
-                    width = 1.dp,
+                    width = RaddTokens.Border.Hairline,
                     color = if (posterBitmap != null) posterAccent.copy(alpha = 0.6f) else MaterialTheme.colorScheme.outlineVariant,
                     shape = RaddTokens.Shape.Poster,
                 )
@@ -2883,7 +2886,7 @@ private fun DetailTopBarTarget(
                 .size(36.dp)
                 .clip(CircleShape)
                 .background(Color.White.copy(alpha = 0.06f))
-                .border(1.dp, Color.White.copy(alpha = 0.12f), CircleShape),
+                .border(RaddTokens.Border.Hairline, Color.White.copy(alpha = 0.12f), CircleShape),
             contentAlignment = Alignment.Center,
         ) {
             IconButton(onClick = onClick, modifier = Modifier.size(RaddTokens.Touch.MinTarget)) {
@@ -3238,9 +3241,9 @@ private fun PrimaryActions(
                 // arc is gone: its fractions were stages, not progress.
                 if (playStarting) {
                     CircularProgressIndicator(
-                        modifier = Modifier.size(20.dp),
+                        modifier = Modifier.size(RaddTokens.Spinner.Primary),
                         color = MaterialTheme.colorScheme.onPrimary,
-                        strokeWidth = 2.5.dp,
+                        strokeWidth = RaddTokens.Spinner.StrokeEmphasis,
                     )
                     Spacer(Modifier.width(8.dp))
                     Text(
@@ -3319,9 +3322,9 @@ private fun PrimaryActions(
                 // pauses / resumes / retries in place.
                 if (downloadLabel == DOWNLOAD_PREPARING_LABEL) {
                     CircularProgressIndicator(
-                        modifier = Modifier.size(16.dp),
+                        modifier = Modifier.size(RaddTokens.Spinner.Inline),
                         color = MaterialTheme.colorScheme.primary,
-                        strokeWidth = 2.dp,
+                        strokeWidth = RaddTokens.Spinner.StrokeInline,
                     )
                     Spacer(Modifier.width(6.dp))
                     Text(
@@ -3335,9 +3338,9 @@ private fun PrimaryActions(
                         DeviceDownloadState.DOWNLOADING -> {
                             CircularProgressIndicator(
                                 progress = { downloadProgress.progress ?: Float.NaN },
-                                modifier = Modifier.size(18.dp),
+                                modifier = Modifier.size(RaddTokens.Spinner.Inline),
                                 color = MaterialTheme.colorScheme.primary,
-                                strokeWidth = 2.5.dp,
+                                strokeWidth = RaddTokens.Spinner.StrokeEmphasis,
                             )
                             Spacer(Modifier.width(6.dp))
                             Text(
@@ -3349,9 +3352,9 @@ private fun PrimaryActions(
                         }
                         DeviceDownloadState.QUEUED -> {
                             CircularProgressIndicator(
-                                modifier = Modifier.size(18.dp),
+                                modifier = Modifier.size(RaddTokens.Spinner.Inline),
                                 color = MaterialTheme.colorScheme.primary,
-                                strokeWidth = 2.5.dp,
+                                strokeWidth = RaddTokens.Spinner.StrokeEmphasis,
                             )
                             Spacer(Modifier.width(6.dp))
                             Text(
@@ -3977,11 +3980,11 @@ private fun DetailQualityRowView(
         color = if (row.isRecommended) MaterialTheme.colorScheme.primaryContainer
         else MaterialTheme.colorScheme.surfaceVariant,
         border = if (row.isRecommended) {
-            BorderStroke(1.dp, MaterialTheme.colorScheme.primary)
+            BorderStroke(RaddTokens.Border.Hairline, MaterialTheme.colorScheme.primary)
         } else {
             null
         },
-        shadowElevation = if (row.isRecommended) 8.dp else 0.dp,
+        shadowElevation = if (row.isRecommended) RaddTokens.Elevation.Card else RaddTokens.Elevation.None,
     ) {
         Row(
             modifier = Modifier
@@ -4072,7 +4075,7 @@ private fun DetailQualityRowView(
                                 progress = { rung.progress ?: Float.NaN },
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .height(4.dp)
+                                    .height(RaddTokens.ProgressBar.Download)
                                     .alpha(if (rung.state == DeviceDownloadState.PAUSED) 0.45f else 1f),
                                 color = MaterialTheme.colorScheme.primary,
                                 trackColor = MaterialTheme.colorScheme.surfaceVariant,

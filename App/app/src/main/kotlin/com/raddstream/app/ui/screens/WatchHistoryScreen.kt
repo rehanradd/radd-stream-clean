@@ -47,6 +47,7 @@ import com.raddstream.app.images.ImageSurface
 import com.raddstream.app.ui.components.CatalogImage
 import com.raddstream.app.ui.components.EmptyState
 import com.raddstream.app.ui.components.rememberDelayedVisible
+import com.raddstream.app.ui.theme.RaddTokens
 import com.raddstream.app.viewmodel.HistoryRow
 import com.raddstream.app.viewmodel.WatchHistoryViewModel
 
@@ -165,7 +166,10 @@ internal fun WatchHistoryContent(
                 modifier = Modifier.fillMaxSize().padding(contentPadding),
                 contentAlignment = Alignment.Center,
             ) {
-                if (showSpinner) CircularProgressIndicator()
+                if (showSpinner) CircularProgressIndicator(
+                        modifier = Modifier.size(RaddTokens.Spinner.Page),
+                        strokeWidth = RaddTokens.Spinner.StrokeLarge,
+                    )
             }
         } else if (rows.isEmpty()) {
             EmptyState(
@@ -245,7 +249,7 @@ internal fun HistoryRowItem(
                         progress = { fraction },
                         modifier = Modifier
                             .width(56.dp)
-                            .height(3.dp)
+                            .height(RaddTokens.ProgressBar.Poster)
                             .testTag("history_progress"),
                         color = MaterialTheme.colorScheme.primary,
                         trackColor = MaterialTheme.colorScheme.surfaceVariant,

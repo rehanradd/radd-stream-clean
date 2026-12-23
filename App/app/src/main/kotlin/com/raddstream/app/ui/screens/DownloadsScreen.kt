@@ -321,8 +321,8 @@ fun DownloadsScreen(
                         Surface(
                             shape = CircleShape,
                             color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                            tonalElevation = 4.dp,
-                            shadowElevation = 4.dp,
+                            tonalElevation = RaddTokens.Elevation.Raised,
+                            shadowElevation = RaddTokens.Elevation.Raised,
                         ) {
                             Box(
                                 modifier = Modifier.size(40.dp),
@@ -330,18 +330,18 @@ fun DownloadsScreen(
                             ) {
                                 if (state.isRefreshing) {
                                     CircularProgressIndicator(
-                                        modifier = Modifier.size(28.dp),
+                                        modifier = Modifier.size(RaddTokens.Spinner.Pull),
                                         color = MaterialTheme.colorScheme.primary,
                                         trackColor = MaterialTheme.colorScheme.surfaceVariant,
-                                        strokeWidth = 3.dp,
+                                        strokeWidth = RaddTokens.Spinner.StrokeLarge,
                                     )
                                 } else {
                                     CircularProgressIndicator(
                                         progress = { pullState.distanceFraction },
-                                        modifier = Modifier.size(28.dp),
+                                        modifier = Modifier.size(RaddTokens.Spinner.Pull),
                                         color = MaterialTheme.colorScheme.primary,
                                         trackColor = MaterialTheme.colorScheme.surfaceVariant,
-                                        strokeWidth = 3.dp,
+                                        strokeWidth = RaddTokens.Spinner.StrokeLarge,
                                     )
                                 }
                             }
@@ -613,6 +613,7 @@ fun DownloadsScreen(
                         )
                             HorizontalDivider(
                                 modifier = Modifier.padding(horizontal = RaddTokens.Space.Md),
+                                thickness = RaddTokens.Divider.Hairline,
                                 color = MaterialTheme.colorScheme.surfaceVariant,
                             )
                             KeptItemRow(
@@ -2301,7 +2302,7 @@ internal fun DownloadProgressBar(
 /**
  * Spacious pass (7 Dec 2026): the determinate/indeterminate progress bar
  * with the pause action docked at its right end — a 40dp glyph in a 48dp
- * target, vertically centred on the 6dp bar. Used by the downloading
+ * target, vertically centred on the thick download bar. Used by the downloading
  * branches of both row kinds; stalled rows keep the bar alone.
  */
 @Composable

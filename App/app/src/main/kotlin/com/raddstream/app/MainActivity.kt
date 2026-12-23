@@ -57,6 +57,7 @@ import com.raddstream.app.ui.screens.AnalyticsConsentDialog
 import com.raddstream.app.ui.screens.DisclaimerDialog
 import com.raddstream.app.ui.screens.MaintenanceScreen
 import com.raddstream.app.ui.theme.RaddStreamTheme
+import com.raddstream.app.ui.theme.RaddTokens
 import com.raddstream.app.ui.theme.parseAccentHex
 import com.raddstream.app.ui.theme.resolveThemeDark
 import dagger.hilt.android.AndroidEntryPoint
@@ -492,7 +493,10 @@ class MainActivity : ComponentActivity() {
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.padding(top = 6.dp, bottom = 24.dp),
                             )
-                            CircularProgressIndicator()
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(RaddTokens.Spinner.Page),
+                                strokeWidth = RaddTokens.Spinner.StrokeLarge,
+                            )
                             Text(
                                 text = stringResource(R.string.app_loading),
                                 style = MaterialTheme.typography.bodyMedium,

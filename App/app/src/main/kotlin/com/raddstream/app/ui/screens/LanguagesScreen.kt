@@ -34,6 +34,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.raddstream.app.R
+import com.raddstream.app.ui.theme.RaddTokens
 import com.raddstream.app.viewmodel.LanguagesUiState
 import com.raddstream.app.viewmodel.LanguagesViewModel
 import com.raddstream.app.viewmodel.UserPreferences
@@ -220,8 +221,9 @@ private fun LanguageOptionCard(
             options.forEachIndexed { idx, label ->
                 if (idx > 0) {
                     HorizontalDivider(
+                        thickness = RaddTokens.Divider.Hairline,
                         color = MaterialTheme.colorScheme.outlineVariant,
-                        modifier = Modifier.padding(horizontal = 16.dp),
+                        modifier = Modifier.padding(horizontal = RaddTokens.Space.Lg),
                     )
                 }
                 Row(

@@ -2197,7 +2197,7 @@ internal fun SettingsContent(
 
                                             ) {
                                                 if (state.isTesting) {
-                                                    CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary)
+                                                    CircularProgressIndicator(Modifier.size(RaddTokens.Spinner.Inline), strokeWidth = RaddTokens.Spinner.StrokeInline, color = MaterialTheme.colorScheme.onPrimary)
                                                 } else {
                                                     Icon(painter = painterResource(R.drawable.ic_action_check), contentDescription = "Check", modifier = Modifier.size(18.dp))
                                                     Spacer(Modifier.width(8.dp))
@@ -2463,7 +2463,7 @@ private fun SettingsGroup(
                 .clip(RaddTokens.Shape.Group)
                 .background(MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.82f))
                 .border(
-                    1.dp,
+                    RaddTokens.Border.Hairline,
                     MaterialTheme.colorScheme.primary.copy(alpha = 0.16f),
                     RaddTokens.Shape.Group,
                 )
@@ -2517,7 +2517,7 @@ private fun SettingsNavRow(
         if (divider) {
             HorizontalDivider(
                 color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
-                thickness = 1.dp,
+                thickness = RaddTokens.Divider.Hairline,
                 modifier = Modifier.padding(start = 52.dp),
             )
         }
@@ -2588,7 +2588,7 @@ private fun SettingsCard(
     ) {
         HorizontalDivider(
             color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
-            thickness = 1.dp,
+            thickness = RaddTokens.Divider.Hairline,
             modifier = Modifier.padding(start = if (iconRes != null) 52.dp else 0.dp),
         )
         Column(
@@ -2869,8 +2869,8 @@ private fun KidsLockCard(viewModel: KidsLockViewModel) {
 private fun BusyLabel(busy: Boolean, label: String) {
     if (busy) {
         CircularProgressIndicator(
-            Modifier.size(18.dp),
-            strokeWidth = 2.dp,
+            Modifier.size(RaddTokens.Spinner.Inline),
+            strokeWidth = RaddTokens.Spinner.StrokeInline,
             color = MaterialTheme.colorScheme.onPrimary,
         )
     } else {
@@ -3224,8 +3224,8 @@ private fun SettingsChip(
             selected = selected,
             borderColor = RaddChipBorderSoft,
             selectedBorderColor = MaterialTheme.colorScheme.primary,
-            borderWidth = 1.dp,
-            selectedBorderWidth = 1.5.dp,
+            borderWidth = RaddTokens.Border.Hairline,
+            selectedBorderWidth = RaddTokens.Border.Selected,
         ),
         selected = selected,
         onClick = onClick,
@@ -3393,7 +3393,7 @@ internal fun ContactDialog(
             modifier = Modifier.widthIn(max = 420.dp).fillMaxWidth(),
             shape = MaterialTheme.shapes.extraLarge,
             color = MaterialTheme.colorScheme.surface,
-            tonalElevation = 6.dp,
+            tonalElevation = RaddTokens.Elevation.Dialog,
         ) {
             Column(
                 modifier = Modifier

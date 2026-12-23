@@ -32,6 +32,7 @@ import com.raddstream.app.player.QualityOption
 import com.raddstream.app.player.carriesPreferredAudio
 import com.raddstream.app.player.preferredAudioFirst
 import com.raddstream.app.ui.theme.RaddMotion
+import com.raddstream.app.ui.theme.RaddTokens
 
 /**
  * The quality switch and the download card, in one row per rung — exactly one option
@@ -149,7 +150,7 @@ private fun RungRow(
     Surface(
         shape = RoundedCornerShape(corner),
         color = if (selected) MaterialTheme.colorScheme.surfaceVariant else MaterialTheme.colorScheme.surface,
-        tonalElevation = if (selected) 2.dp else 0.dp,
+        tonalElevation = if (selected) RaddTokens.Elevation.Selected else RaddTokens.Elevation.None,
         modifier = Modifier.fillMaxWidth(),
     ) {
         Row(

@@ -54,6 +54,26 @@ class RaddTokensTest {
     }
 
     @Test
+    fun elevationScaleIsTheShippedLiftFamily() {
+        // Artist lane (23 Dec 2026): the scale the screens
+        // actually shipped, named. The old aspirational
+        // Card 8 / Sheet 16 / Dialog 24 was read by no screen;
+        // dialogs lift 6dp, the bottom bar shadowed at the
+        // borrowed Space.Md 12dp, the Live TV glow at 18dp.
+        assertEquals(0.dp, RaddTokens.Elevation.None)
+        assertEquals(2.dp, RaddTokens.Elevation.Selected)
+        assertEquals(4.dp, RaddTokens.Elevation.Raised)
+        assertEquals(6.dp, RaddTokens.Elevation.Dialog)
+        assertEquals(8.dp, RaddTokens.Elevation.Card)
+        assertEquals(12.dp, RaddTokens.Elevation.BottomBar)
+        assertEquals(18.dp, RaddTokens.Elevation.Glow)
+        // Text shadows keep their exact px geometry.
+        assertEquals(6f, RaddTokens.Elevation.TextShadow.PosterRank.blurRadius)
+        assertEquals(8f, RaddTokens.Elevation.TextShadow.HeroTitle.blurRadius)
+        assertEquals(2f, RaddTokens.Elevation.TextShadow.Subtitle.blurRadius)
+    }
+
+    @Test
     fun motionKeepsOnlyThePressScale() {
         // Session 154 (T-1): the duration/easing/spring duplicates were
         // deleted — they were unused and their values did not match the
@@ -97,6 +117,64 @@ class RaddTokensTest {
         assertEquals(24.dp, RaddTokens.Icon.Standard)
         assertEquals(32.dp, RaddTokens.Icon.Empty)
         assertEquals(48.dp, RaddTokens.Icon.Hero)
+    }
+
+    @Test
+    fun spinnerScaleIsTheOneRingFamily() {
+        // Artist lane (23 Dec 2026): the ring sizes the app actually
+        // shipped, named. Detail's 16dp preparing ring snapped to
+        // Inline beside its own 18dp downloading ring; the four bare
+        // Material-default page waits and the player's Touch.MinTarget
+        // ring both read Page now.
+        assertEquals(18.dp, RaddTokens.Spinner.Inline)
+        assertEquals(20.dp, RaddTokens.Spinner.Primary)
+        assertEquals(24.dp, RaddTokens.Spinner.Standard)
+        assertEquals(28.dp, RaddTokens.Spinner.Pull)
+        assertEquals(32.dp, RaddTokens.Spinner.Append)
+        assertEquals(48.dp, RaddTokens.Spinner.Page)
+        assertEquals(2.dp, RaddTokens.Spinner.StrokeInline)
+        assertEquals(2.5.dp, RaddTokens.Spinner.StrokeEmphasis)
+        assertEquals(3.dp, RaddTokens.Spinner.StrokeLarge)
+    }
+
+    @Test
+    fun progressBarThicknessFamilyIsPinned() {
+        // Artist linear-bar lane: thickness follows the surface, and
+        // the download percent line is the one clear thick bar —
+        // Downloads, the Detail rung and the skeleton all read it.
+        assertEquals(3.dp, RaddTokens.ProgressBar.Poster)
+        assertEquals(4.dp, RaddTokens.ProgressBar.Standard)
+        assertEquals(6.dp, RaddTokens.ProgressBar.Card)
+        assertEquals(8.dp, RaddTokens.ProgressBar.Download)
+    }
+
+    @Test
+    fun dividerAndSkeletonFamiliesArePinned() {
+        // Artist skeleton/divider lane: one hairline rule line
+        // (Settings' explicit 1dp, the other eight dividers'
+        // implicit Material default made explicit), and skeleton
+        // text bars on the type scale's own line heights.
+        assertEquals(1.dp, RaddTokens.Divider.Hairline)
+        assertEquals(16.dp, RaddTokens.Skeleton.LineSmall)
+        assertEquals(20.dp, RaddTokens.Skeleton.LineMedium)
+        assertEquals(24.dp, RaddTokens.Skeleton.LineLarge)
+        assertEquals(36.dp, RaddTokens.Skeleton.LineHeadline)
+        assertEquals(
+            androidx.compose.foundation.shape.RoundedCornerShape(8.dp),
+            RaddTokens.Skeleton.BarShape,
+        )
+    }
+
+    @Test
+    fun borderStrokeFamilyIsPinned() {
+        // Artist border/stroke lane: width follows the state —
+        // hairline default, selected step, emphasis for focus /
+        // selected plan, fine for the hero canvas stroke. Same
+        // pixels as the literals they replaced; no snap.
+        assertEquals(0.75.dp, RaddTokens.Border.Fine)
+        assertEquals(1.dp, RaddTokens.Border.Hairline)
+        assertEquals(1.5.dp, RaddTokens.Border.Selected)
+        assertEquals(2.dp, RaddTokens.Border.Emphasis)
     }
 
     @Test

@@ -50,9 +50,7 @@ import androidx.compose.ui.input.pointer.changedToDown
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -482,7 +480,7 @@ fun PosterCard(
                 .then(
                     if (isFocused) {
                         Modifier.border(
-                            width = 2.dp, // token-exempt: focus-border width, not spacing
+                            width = RaddTokens.Border.Emphasis,
                             color = MaterialTheme.colorScheme.primary,
                             shape = RaddTokens.Shape.Card,
                         )
@@ -628,7 +626,7 @@ fun PosterCard(
                     Modifier
                         .align(Alignment.BottomCenter)
                         .fillMaxWidth()
-                        .height(3.dp) // token-exempt: progress-bar thickness, not spacing
+                        .height(RaddTokens.ProgressBar.Poster)
                         .background(MaterialTheme.colorScheme.scrim.copy(alpha = 0.55f)),
                 ) {
                     // My List review (Nov 2026): the bar is jade, not grey —
@@ -664,11 +662,7 @@ fun PosterCard(
                     color = MaterialTheme.colorScheme.onSurface,
                     style = MaterialTheme.typography.displayMedium.copy(
                         fontWeight = FontWeight.ExtraBold,
-                        shadow = Shadow(
-                            color = androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.6f),
-                            offset = Offset(2f, 2f),
-                            blurRadius = 6f,
-                        ),
+                        shadow = RaddTokens.Elevation.TextShadow.PosterRank,
                     ),
                     modifier = Modifier
                         .align(Alignment.BottomStart)

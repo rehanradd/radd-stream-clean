@@ -31,6 +31,19 @@ import java.io.File
  * on merged main ff7e6dc + radius b1716c8: Search 176, Detail 149,
  * Downloads 20, Profile 31 (lane9 Poster/Group kept over Thumb/Input);
  * after icon 7ad7241 measured Search 165, Detail 130, Downloads 13.
+ * (see RadiusTokenRatchetTest); the spinner-family fix then moved
+ * Search 166 -> 164, Detail 134 -> 126 and Downloads 14 -> 10 onto
+ * RaddTokens.Spinner (see SpinnerSizeRatchetTest); the linear-bar
+ * fix then moved Search 164 -> 163, Detail 126 -> 125 and
+ * Downloads 10 -> 8 onto RaddTokens.ProgressBar (see
+ * LinearBarThicknessRatchetTest); the skeleton/divider fix then
+ * moved Search 163 -> 159 (filter-divider top paddings onto
+ * Space.Xs, see SkeletonDividerRatchetTest); the border/stroke
+ * fix then moved Search 159 -> 154 and Detail 125 -> 122 onto
+ * RaddTokens.Border (see BorderStrokeRatchetTest); the
+ * elevation/shadow fix then moved Detail 122 -> 121 and
+ * Downloads 8 -> 6 onto RaddTokens.Elevation (see
+ * ElevationRatchetTest).
  *
  * Plain JUnit4, no Robolectric: reads sources from disk like
  * HomeSpacingTokenTest, runs anywhere a JDK + junit4 exist.
@@ -49,9 +62,9 @@ class TokenDriftRatchetTest {
     /** Screen file -> max non-exempt raw .dp literals allowed. Only goes down. */
     private val baselines = mapOf(
         "App/app/src/main/kotlin/com/raddstream/app/ui/screens/HomeScreen.kt" to 0,
-        "App/app/src/main/kotlin/com/raddstream/app/ui/screens/SearchScreen.kt" to 165,
-        "App/app/src/main/kotlin/com/raddstream/app/ui/screens/DetailScreen.kt" to 130,
-        "App/app/src/main/kotlin/com/raddstream/app/ui/screens/DownloadsScreen.kt" to 13,
+        "App/app/src/main/kotlin/com/raddstream/app/ui/screens/SearchScreen.kt" to 154,
+        "App/app/src/main/kotlin/com/raddstream/app/ui/screens/DetailScreen.kt" to 121,
+        "App/app/src/main/kotlin/com/raddstream/app/ui/screens/DownloadsScreen.kt" to 6,
         "App/app/src/main/kotlin/com/raddstream/app/ui/screens/ProfileScreen.kt" to 31,
     )
 

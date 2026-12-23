@@ -42,6 +42,7 @@ import com.raddstream.app.ui.theme.RaddHealthExpiredLight
 import com.raddstream.app.ui.theme.RaddHealthOk
 import com.raddstream.app.ui.theme.RaddHealthOkLight
 import com.raddstream.app.ui.theme.RaddSignalGold
+import com.raddstream.app.ui.theme.RaddTokens
 import com.raddstream.app.viewmodel.RankedPrint
 
 /**
@@ -266,7 +267,7 @@ fun CamBadge(modifier: Modifier = Modifier) {
             // CAM is its own token, not an error: a cam recording is a
             // low-quality source, not something that went wrong.
             .background(RaddCamPill)
-            .border(1.dp, RaddHealthDead, RoundedCornerShape(8.dp))
+            .border(RaddTokens.Border.Hairline, RaddHealthDead, RoundedCornerShape(8.dp))
             .padding(horizontal = 8.dp, vertical = 3.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(4.dp),

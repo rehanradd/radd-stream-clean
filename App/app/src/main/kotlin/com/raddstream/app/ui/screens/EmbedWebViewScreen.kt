@@ -205,7 +205,8 @@ fun EmbedWebViewScreen(
                             LinearProgressIndicator(
                                 drawStopIndicator = {},
                                 progress = { progress / 100f },
-                                modifier = Modifier.fillMaxWidth(),
+                                modifier = Modifier.fillMaxWidth()
+                                    .height(RaddTokens.ProgressBar.Standard),
                             )
                         }
                         if (blockedScheme) {

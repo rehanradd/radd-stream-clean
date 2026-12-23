@@ -20,6 +20,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.raddstream.app.ui.theme.LocalAppDesign
+import com.raddstream.app.ui.theme.RaddTokens
 
 /**
  * Lane 4 (23 Dec 2026): panel ad-card rendering.
@@ -110,7 +111,7 @@ fun PanelAdCard(
             .semantics { contentDescription = "Advertisement" },
         shape = RoundedCornerShape(design.cardRadiusDp.coerceIn(0, 40).dp),
         color = MaterialTheme.colorScheme.surfaceContainer,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        border = BorderStroke(RaddTokens.Border.Hairline, MaterialTheme.colorScheme.outlineVariant),
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),

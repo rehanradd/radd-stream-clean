@@ -317,14 +317,14 @@ fun SeasonScreen(
                 // layout — two button bars + tile rows — never a bare
                 // spinner or a "Loading season…" line. A shimmer that
                 // looks like the page is what the home rails already do.
-                item { ShimmerBox(modifier = Modifier.fillMaxWidth().height(48.dp), shape = RoundedCornerShape(24.dp)) }
-                item { ShimmerBox(modifier = Modifier.fillMaxWidth().height(48.dp), shape = RoundedCornerShape(24.dp)) }
+                item { ShimmerBox(modifier = Modifier.fillMaxWidth().height(48.dp), shape = RaddTokens.Shape.Group) }
+                item { ShimmerBox(modifier = Modifier.fillMaxWidth().height(48.dp), shape = RaddTokens.Shape.Group) }
                 items(4) {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         repeat(6) {
                             ShimmerBox(
                                 modifier = Modifier.weight(1f).aspectRatio(CardGeometry.SEASON_TILE_ASPECT),
-                                shape = RoundedCornerShape(12.dp),
+                                shape = RaddTokens.Shape.Input,
                             )
                         }
                     }

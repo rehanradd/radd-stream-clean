@@ -171,7 +171,7 @@ private fun CastPerson(actor: String, photoUrl: String?, character: String? = nu
                     .size(CardGeometry.CAST_PHOTO_DIAMETER_DP.dp)
                     .clip(CircleShape)
                     .border(
-                        width = 1.dp,
+                        width = RaddTokens.Border.Hairline,
                         color = MaterialTheme.colorScheme.primary.copy(alpha = 0.35f),
                         shape = CircleShape,
                     ),
@@ -218,7 +218,7 @@ private fun CastInitials(actor: String) {
             .clip(CircleShape)
             .background(MaterialTheme.colorScheme.surfaceContainer)
             .border(
-                width = 1.dp,
+                width = RaddTokens.Border.Hairline,
                 color = MaterialTheme.colorScheme.primary.copy(alpha = 0.35f),
                 shape = CircleShape,
             )

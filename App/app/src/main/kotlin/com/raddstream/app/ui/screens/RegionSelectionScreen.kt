@@ -59,6 +59,7 @@ import com.raddstream.app.data.RegionChoices
 import com.raddstream.app.ui.components.AuroraBackground
 import com.raddstream.app.ui.components.rememberReduceMotion
 import com.raddstream.app.ui.theme.RaddMotion
+import com.raddstream.app.ui.theme.RaddTokens
 import com.raddstream.app.viewmodel.RegionUiState
 import com.raddstream.app.viewmodel.RegionViewModel
 
@@ -210,9 +211,9 @@ internal fun RegionContent(
         ) {
             if (state.isSaving) {
                 CircularProgressIndicator(
-                    modifier = Modifier.size(20.dp),
+                    modifier = Modifier.size(RaddTokens.Spinner.Primary),
                     color = MaterialTheme.colorScheme.onPrimary,
-                    strokeWidth = 2.dp,
+                    strokeWidth = RaddTokens.Spinner.StrokeInline,
                 )
             } else {
                 Text("Done")
@@ -283,10 +284,10 @@ internal fun RegionChoiceCard(
         shape = RoundedCornerShape(20.dp),
         color = if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.14f) else MaterialTheme.colorScheme.surfaceContainerHigh,
         border = BorderStroke(
-            if (selected) 2.dp else 1.dp,
+            if (selected) RaddTokens.Border.Emphasis else RaddTokens.Border.Hairline,
             borderColor,
         ),
-        tonalElevation = if (selected) 2.dp else 0.dp,
+        tonalElevation = if (selected) RaddTokens.Elevation.Selected else RaddTokens.Elevation.None,
     ) {
         Row(
             modifier = Modifier

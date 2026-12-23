@@ -1006,7 +1006,7 @@ internal fun SearchField(
     TextField(
         value = controller.value,
         onValueChange = { next -> controller.onUserEdit(next) },
-        modifier = modifier.fillMaxWidth().height(60.dp).border(1.dp, MaterialTheme.colorScheme.outlineVariant, RaddTokens.Shape.Pill)
+        modifier = modifier.fillMaxWidth().height(60.dp).border(RaddTokens.Border.Hairline, MaterialTheme.colorScheme.outlineVariant, RaddTokens.Shape.Pill)
             .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
             // Limrun 3472: a hardware/emulator Enter never reached
             // onSearch — it fell through to focus traversal and landed
@@ -1303,7 +1303,7 @@ private fun SurpriseMeButton(
             .then(
                 if (pressed) {
                     Modifier.border(
-                        width = 1.5.dp,
+                        width = RaddTokens.Border.Selected,
                         color = MaterialTheme.colorScheme.primary,
                         shape = RaddTokens.Shape.Pill,
                     )
@@ -1767,8 +1767,8 @@ internal fun FilterRail(
                 selected = false,
                 borderColor = MaterialTheme.colorScheme.outlineVariant,
                 selectedBorderColor = MaterialTheme.colorScheme.outlineVariant,
-                borderWidth = 1.dp,
-                selectedBorderWidth = 1.dp,
+                borderWidth = RaddTokens.Border.Hairline,
+                selectedBorderWidth = RaddTokens.Border.Hairline,
             ),
             // Audit #54: a FilterChip is 32 dp tall — the floor was 48 dp, so
             // the chip itself carried it. Video-audit #38: 36 dp now.
@@ -2420,7 +2420,7 @@ internal fun SearchContinueWatchingRow(
                     progress = { fraction },
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(4.dp)
+                        .height(RaddTokens.ProgressBar.Standard)
                         .clip(RaddTokens.Shape.Pill) // resume percent line, round ends
                         .semantics {
                             progressBarRangeInfo = ProgressBarRangeInfo(
@@ -2587,7 +2587,7 @@ internal fun SearchNoResultsContent(
                     .size(118.dp)
                     .clip(CircleShape)
                     .border(
-                        width = 1.5.dp,
+                        width = RaddTokens.Border.Selected,
                         color = MaterialTheme.colorScheme.primary,
                         shape = CircleShape,
                     ),
@@ -3123,8 +3123,8 @@ internal fun SearchContent(
                                     contentAlignment = Alignment.Center,
                                 ) {
                                     CircularProgressIndicator(
-                                        modifier = Modifier.size(32.dp).testTag(SearchAppendSpinnerTag),
-                                        strokeWidth = 3.dp,
+                                        modifier = Modifier.size(RaddTokens.Spinner.Append).testTag(SearchAppendSpinnerTag),
+                                        strokeWidth = RaddTokens.Spinner.StrokeLarge,
                                     )
                                 }
                             }
@@ -3291,7 +3291,7 @@ internal fun FilterSheetBody(
                     modifier = Modifier.semantics { contentDescription = "Complete series only" },
                 )
             }
-            HorizontalDivider(Modifier.padding(top = 4.dp), color = MaterialTheme.colorScheme.outlineVariant)
+            HorizontalDivider(Modifier.padding(top = RaddTokens.Space.Xs), thickness = RaddTokens.Divider.Hairline, color = MaterialTheme.colorScheme.outlineVariant)
             FacetChips(
                 title = "Industry",
                 options = IndustryFilter.entries,
@@ -3358,7 +3358,7 @@ internal fun FilterSheetBody(
                         modifier = Modifier.heightIn(min = 36.dp),
                     )
                 }
-                HorizontalDivider(Modifier.padding(top = 4.dp), color = MaterialTheme.colorScheme.outlineVariant)
+                HorizontalDivider(Modifier.padding(top = RaddTokens.Space.Xs), thickness = RaddTokens.Divider.Hairline, color = MaterialTheme.colorScheme.outlineVariant)
             }
 
             FacetHeader(title = "Sort results", icon = R.drawable.ic_action_sort)
@@ -3369,7 +3369,7 @@ internal fun FilterSheetBody(
                     onSelect = onSelectSort,
                 )
             }
-            HorizontalDivider(Modifier.padding(top = 4.dp), color = MaterialTheme.colorScheme.outlineVariant)
+            HorizontalDivider(Modifier.padding(top = RaddTokens.Space.Xs), thickness = RaddTokens.Divider.Hairline, color = MaterialTheme.colorScheme.outlineVariant)
 
             FacetHeader(title = "Year range", icon = R.drawable.ic_action_calendar)
             Text(
@@ -3397,7 +3397,7 @@ internal fun FilterSheetBody(
             }
             Spacer(Modifier.height(8.dp))
         }
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        HorizontalDivider(thickness = RaddTokens.Divider.Hairline, color = MaterialTheme.colorScheme.outlineVariant)
         // SE-2 (round 2): "Save this filter" — keeps the current combination
         // as a one-tap row above the results. Disabled while nothing is
         // active (there is nothing to keep) and at the cap of 8 saved.
@@ -3545,7 +3545,7 @@ private fun <T> FacetChips(
     }
     // F10 (Batch B): a hairline under each group, so the sheet reads as
     // sections instead of one long run of chips.
-    HorizontalDivider(Modifier.padding(top = 4.dp), color = MaterialTheme.colorScheme.outlineVariant)
+    HorizontalDivider(Modifier.padding(top = RaddTokens.Space.Xs), thickness = RaddTokens.Divider.Hairline, color = MaterialTheme.colorScheme.outlineVariant)
 }
 
 /**

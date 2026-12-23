@@ -44,6 +44,7 @@ import com.raddstream.app.ui.theme.MxBlue
 import com.raddstream.app.ui.theme.RaddInk950
 import com.raddstream.app.ui.theme.RaddMotion
 import com.raddstream.app.ui.theme.RaddPlayerSheet
+import com.raddstream.app.ui.theme.RaddTokens
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -151,7 +152,7 @@ private fun PlayerSheetBody(
                     .fillMaxHeight()
                     .clip(RoundedCornerShape(topStart = 20.dp, bottomStart = 20.dp))
                     .background(RaddInk950.copy(alpha = 0.94f))
-                    .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(topStart = 20.dp, bottomStart = 20.dp)),
+                    .border(RaddTokens.Border.Hairline, Color.White.copy(alpha = 0.08f), RoundedCornerShape(topStart = 20.dp, bottomStart = 20.dp)),
             ) {
                 // Robo #10 (APK 757): this Column used to scroll itself, and
                 // every sheet it wraps scrolls itself too (SubtitleSettings,
