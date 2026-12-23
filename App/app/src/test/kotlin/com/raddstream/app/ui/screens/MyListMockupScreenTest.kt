@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.getValue
@@ -278,7 +279,7 @@ class MyListMockupScreenTest {
         val gridTitles = listOf("Beta One", "Beta Two", "Beta Three")
         compose.setContent {
             RaddStreamTheme {
-                Column(Modifier.width(390.dp)) {
+                Column(Modifier.width(390.dp).height(900.dp)) {
                     PopularRow(
                         popular = railTitles.mapIndexed { i, title -> post(i + 1, title) },
                         onPostClick = {},

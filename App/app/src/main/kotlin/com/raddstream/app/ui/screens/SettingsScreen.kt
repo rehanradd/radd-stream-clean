@@ -3389,7 +3389,7 @@ internal fun ContactDialog(
     val clipboard = LocalClipboardManager.current
     Dialog(onDismissRequest = onDismiss) {
         Surface(
-            shape = RoundedCornerShape(28.dp),
+            shape = MaterialTheme.shapes.extraLarge,
             color = MaterialTheme.colorScheme.surface,
             tonalElevation = 6.dp,
         ) {

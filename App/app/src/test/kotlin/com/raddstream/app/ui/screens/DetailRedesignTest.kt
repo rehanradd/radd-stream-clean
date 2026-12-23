@@ -232,12 +232,16 @@ class DetailRedesignTest {
         // on the dropdown deterministically. Scroll by index instead
         // (the genres test's pattern): hero(0), actions(1), quality(2),
         // synopsis(3), seasons header(4), dropdown(5), episode(6).
-        compose.onNodeWithTag(DetailContentListTag).performScrollToIndex(5)
+        // Optional items above (panel ad / download progress) shift the
+        // dropdown index, so walk the list until it composes.
+        for (i in 4..9) {
+            compose.onNodeWithTag(DetailContentListTag).performScrollToIndex(i)
+            if (compose.onAllNodesWithText("Season 1 · 1 episode").fetchSemanticsNodes().isNotEmpty()) break
+        }
         // The first season's episode is listed inline, under the dropdown.
         compose.onNodeWithText("Season 1 · 1 episode").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("Hindi audio · English subtitles").performScrollTo().assertIsDisplayed()
         // Picking Season 2 in the dropdown swaps the list to its episode.
-        compose.onNodeWithTag(DetailContentListTag).performScrollToIndex(5)
         compose.onNodeWithContentDescription("Choose season, Season 1")
             .performScrollTo().assertIsDisplayed().performSemanticsAction(SemanticsActions.OnClick)
         compose.waitUntil(timeoutMillis = 5_000) {
