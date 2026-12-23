@@ -300,12 +300,15 @@ class MyListMockupScreenTest {
                 }
             }
         }
-        fun heightFor(title: String): Float =
+        fun boundsFor(title: String) =
             compose.onNode(hasContentDescription(title, substring = true))
-                .fetchSemanticsNode().boundsInRoot.height
-        val rail = heightFor("Alpha One Two Three")
-        val grid = heightFor("Beta One Two Three")
-        assertTrue("rail card ($rail px) is not taller than the one-line card ($grid px)", rail > grid)
+                .fetchSemanticsNode().boundsInRoot
+        val railBounds = boundsFor("Alpha One Two Three")
+        val gridBounds = boundsFor("Beta One Two Three")
+        assertTrue(
+            "rail card $railBounds is not taller than the one-line card $gridBounds",
+            railBounds.height > gridBounds.height,
+        )
     }
 
     // ── My List review fixes (Nov 2026) ──────────────────────────────
