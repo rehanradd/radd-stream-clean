@@ -75,6 +75,44 @@ object DownloadConcurrency {
                 it.second == DeviceDownloadState.DOWNLOADING
         }.map { it.first }
 
+    /**
+     * Lane9c: Resume-all targets — every truly paused title, nothing
+     * else. A PREPARING row is not paused (its tap pipeline owns it and
+     * its URL is unverified), and FAILED/PARTIAL rows keep their own
+     * per-title Retry: Resume-all must not silently burn attempts on
+     * titles the viewer never paused.
+     */
+    fun resumeAllIds(
+        rows: List<Triple<String, DeviceDownloadState, String?>>,
+    ): List<String> = rows.filter {
+        it.second == DeviceDownloadState.PAUSED &&
+            it.third != DeviceDownloadPauseKind.PREPARING
+    }.map { it.first }
+
+    /** Lane9c paused-summary title; null when nothing is paused. */
+    fun pausedSummaryTitle(pausedCount: Int): String? = when {
+        pausedCount <= 0 -> null
+        pausedCount == 1 -> "1 download paused"
+        else -> "$pausedCount downloads paused"
+    }
+
+    /**
+     * Lane9c paused-summary line: up to two titles named, the rest
+     * counted, then the honest saved total. Blank titles are dropped,
+     * never invented; with no title at all the saved total stands alone.
+     */
+    fun pausedSummaryText(titles: List<String>, savedText: String): String {
+        val named = titles.map { it.trim() }.filter { it.isNotEmpty() }
+        val shown = named.take(2).joinToString(", ")
+        val more = if (named.size > 2) " +${named.size - 2} more" else ""
+        val head = (shown + more).trim()
+        return if (head.isEmpty()) "$savedText saved" else "$head · $savedText saved"
+    }
+
+    /** Lane9c: one paused title resumes by name, many resume as all. */
+    fun resumeAllActionLabel(pausedCount: Int): String =
+        if (pausedCount == 1) "Resume" else "Resume all"
+
     /** A failed title must not overwrite the shared progress notification. */
     fun terminalUsesSeparateNotification(othersActive: Boolean): Boolean = othersActive
 
