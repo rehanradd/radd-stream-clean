@@ -2772,8 +2772,9 @@ class PlaybackService : MediaSessionService() {
             // with the software decoder before hopping — but only when the
             // FFmpeg library is actually there (FfmpegSupport answers false
             // on a build without the AAR and on an ABI it did not ship).
-            val isDecodingFailed =
-                error.errorCode == PlaybackException.ERROR_CODE_DECODING_FAILED
+            // Lane8b: HEVC-unsupported / init / exceeds-capability
+            // codes are decoder failures too (see isDecoderFailure).
+            val isDecodingFailed = isDecoderFailure(error.errorCode)
             if (isDecodingFailed) {
                 // Unsupported format: light codec-pack check, setup in
                 // background if missing/old/corrupt. App stays usable;

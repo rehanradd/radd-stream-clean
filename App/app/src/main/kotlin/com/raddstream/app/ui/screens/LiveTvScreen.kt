@@ -95,7 +95,6 @@ import com.raddstream.app.ui.components.rememberDelayedVisible
 import com.raddstream.app.ui.components.raddFilterChipColors
 import com.raddstream.app.ui.components.showRaddSnackbar
 import com.raddstream.app.ui.theme.RaddTokens
-import com.raddstream.app.ui.theme.RaddEmerald
 import com.raddstream.app.ui.theme.rememberArtworkAccent
 import com.raddstream.app.viewmodel.LiveTvViewModel
 import com.raddstream.app.viewmodel.formatCacheAge
@@ -967,13 +966,13 @@ internal fun LiveTvChannelCard(
                         Box(
                             Modifier.size(6.dp)
                                 .clip(androidx.compose.foundation.shape.CircleShape)
-                                .background(if (isDead) MaterialTheme.colorScheme.onSurfaceVariant else RaddEmerald),
+                                .background(if (isDead) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.primary),
                         )
                         Text(
                             text = if (isDead) "OFF" else "LIVE",
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.ExtraBold,
-                            color = if (isDead) MaterialTheme.colorScheme.onSurfaceVariant else RaddEmerald,
+                            color = if (isDead) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.primary,
                             maxLines = 1,
                         )
                     }
