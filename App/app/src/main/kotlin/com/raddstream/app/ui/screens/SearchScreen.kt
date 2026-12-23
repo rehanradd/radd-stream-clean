@@ -294,7 +294,7 @@ internal fun FuzzyBanner(
             .fillMaxWidth()
             .clip(RoundedCornerShape(12.dp))
             .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-            .padding(horizontal = 16.dp, vertical = 12.dp)
+            .padding(horizontal = RaddTokens.Space.Lg, vertical = RaddTokens.Space.Md)
             .testTag(FuzzyBannerTag)
             .semantics { liveRegion = LiveRegionMode.Polite },
     ) {
@@ -316,7 +316,7 @@ internal fun FuzzyBanner(
                         contentDescription = "Search exact matches only"
                         onClick(label = "Search exact matches only") { onShowExactOnly(); true }
                     },
-                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                contentPadding = PaddingValues(horizontal = RaddTokens.Space.Sm, vertical = 0.dp),
             ) {
                 Text(
                     text = "search exact?",
@@ -639,7 +639,7 @@ fun SearchScreen(
                     savedFilters = state.visibleSavedFilters,
                     onApply = viewModel::applySavedFilter,
                     onRemove = viewModel::removeSavedFilter,
-                    modifier = Modifier.padding(bottom = 8.dp),
+                    modifier = Modifier.padding(bottom = RaddTokens.Space.Sm),
                 )
             }
             val pasted = classifyPastedText(state.query)
@@ -655,16 +655,16 @@ fun SearchScreen(
                             onPlayDirectUrl(pasted.url, pasted.title)
                         },
                     )
-                    Spacer(Modifier.height(8.dp))
+                    Spacer(Modifier.height(RaddTokens.Space.Sm))
                 }
                 PastedText.YouTube -> {
                     Text(
                         text = "That can't play here — search for a title instead.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                        modifier = Modifier.fillMaxWidth().padding(vertical = RaddTokens.Space.Xs),
                     )
-                    Spacer(Modifier.height(8.dp))
+                    Spacer(Modifier.height(RaddTokens.Space.Sm))
                 }
                 is PastedText.PageLink -> {
                     // A web page is not a title and not a video: this app
@@ -675,9 +675,9 @@ fun SearchScreen(
                         text = "That can't play here — search for a title instead.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                        modifier = Modifier.fillMaxWidth().padding(vertical = RaddTokens.Space.Xs),
                     )
-                    Spacer(Modifier.height(8.dp))
+                    Spacer(Modifier.height(RaddTokens.Space.Sm))
                 }
                 PastedText.NotAUrl -> {
                     // A plain title: no hint here. The search bar searches
@@ -712,10 +712,10 @@ fun SearchScreen(
                     // A4-F3: rides ScrollingChipRow now — the fade and the
                     // row are the shared component, not a hand-rolled copy.
                     ScrollingChipRow(
-                        modifier = Modifier.padding(top = 4.dp).bleedEndByGutter(),
+                        modifier = Modifier.padding(top = RaddTokens.Space.Xs).bleedEndByGutter(),
                         // Session 121 (P-14): the last suggestion chip was clipped at the
                         // right edge — the row needs the same end padding the rail gets.
-                        contentPadding = PaddingValues(start = 0.dp, end = 16.dp, top = 4.dp, bottom = 4.dp),
+                        contentPadding = PaddingValues(start = 0.dp, end = RaddTokens.Space.Lg, top = RaddTokens.Space.Xs, bottom = RaddTokens.Space.Xs),
                     ) {
                         itemsIndexed(state.visibleSuggestions, key = { _, it -> it.id }) { index, suggestion ->
                             // Round 6 (motion): the suggestion chips stagger
@@ -763,7 +763,7 @@ fun SearchScreen(
 
                 if (state.isOffline) {
                     OfflineBanner(onRetry = { pagingItems.retry() })
-                    Spacer(Modifier.height(8.dp))
+                    Spacer(Modifier.height(RaddTokens.Space.Sm))
                 }
                 Box(Modifier.weight(1f).fillMaxWidth()) {
                 SearchContent(
@@ -819,7 +819,7 @@ fun SearchScreen(
                 // because nothing on screen said where to grab it.
                 dragHandle = {
                     Box(
-                        Modifier.fillMaxWidth().padding(top = 12.dp),
+                        Modifier.fillMaxWidth().padding(top = RaddTokens.Space.Md),
                         contentAlignment = Alignment.Center,
                     ) {
                         Box(
@@ -1297,7 +1297,7 @@ private fun SurpriseMeButton(
                 Color.Transparent
             },
         ),
-        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+        contentPadding = PaddingValues(horizontal = 14.dp, vertical = RaddTokens.Space.Sm),
         modifier = modifier
             .heightIn(min = 48.dp)
             .graphicsLayer { scaleX = scale; scaleY = scale }
@@ -1318,7 +1318,7 @@ private fun SurpriseMeButton(
             contentDescription = "Shuffle",
             modifier = Modifier.size(16.dp),
         )
-        Spacer(Modifier.width(6.dp))
+        Spacer(Modifier.width(RaddTokens.Space.Xxs))
         Text("Surprise me", style = MaterialTheme.typography.labelMedium)
     }
 }
@@ -1353,7 +1353,7 @@ internal fun CategoryTabs(
                 modifier = Modifier.testTag(CategoryTabYearTag),
             )
         }
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(RaddTokens.Space.Sm))
         // S3 (round 5): the last quick chip hard-clipped at the right edge
         // ("Thrill…") — the row rides ScrollingChipRow now, so the shared
         // RowEndFade replaces the hard clip. Start stays 0 because the
@@ -1384,7 +1384,7 @@ internal fun CategoryTabs(
         ) { tab ->
             ScrollingChipRow(
                 modifier = Modifier.bleedEndByGutter(),
-                contentPadding = PaddingValues(start = 0.dp, end = 16.dp, top = 4.dp, bottom = 4.dp),
+                contentPadding = PaddingValues(start = 0.dp, end = RaddTokens.Space.Lg, top = RaddTokens.Space.Xs, bottom = RaddTokens.Space.Xs),
                 fadeTestTag = QuickChipsFadeTag,
             ) {
                 when (tab) {
@@ -1499,7 +1499,7 @@ internal fun SavedFilterRow(
                             contentDescription = "Apply saved filter ${saved.label}"
                             onClick(label = "Apply saved filter ${saved.label}") { onApply(saved); true }
                         }
-                        .padding(start = 12.dp, top = 4.dp, bottom = 4.dp),
+                        .padding(start = RaddTokens.Space.Md, top = RaddTokens.Space.Xs, bottom = RaddTokens.Space.Xs),
                     contentAlignment = Alignment.CenterStart,
                 ) {
                     Text(
@@ -1536,9 +1536,9 @@ internal fun SavedFilterRow(
 @Composable
 private fun DirectVideoRow(url: String, title: String, onPlay: () -> Unit) {
     Row(
-        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+        modifier = Modifier.fillMaxWidth().padding(vertical = RaddTokens.Space.Xs),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Md),
     ) {
         Column(Modifier.weight(1f)) {
             Text(
@@ -1729,7 +1729,7 @@ internal fun FilterRail(
     Column(modifier = Modifier.fillMaxWidth()) {
     Row(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         // Audit Search #7 (Nov 2026): this chip opens the filter sheet —
@@ -1751,7 +1751,7 @@ internal fun FilterRail(
             label = {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Xs),
                 ) {
                     // S8 (round 2): the house sliders glyph, not the Material default Tune icon.
                     Icon(painterResource(R.drawable.ic_action_sliders), contentDescription = "Sliders", modifier = Modifier.size(18.dp))
@@ -1809,7 +1809,7 @@ internal fun FilterRail(
             // Session 121 (P-29): the last chip ("Anime") was clipped at the right edge —
             // the row needs end padding; start stays 0 because the outer column already
             // pads 16 dp.
-            contentPadding = PaddingValues(start = 0.dp, end = 16.dp, top = 4.dp, bottom = 4.dp),
+            contentPadding = PaddingValues(start = 0.dp, end = RaddTokens.Space.Lg, top = RaddTokens.Space.Xs, bottom = RaddTokens.Space.Xs),
             verticalAlignment = Alignment.CenterVertically,
             rowTestTag = FilterRailRowTag,
             fadeTestTag = FilterRailFadeTag,
@@ -1854,7 +1854,7 @@ internal fun FilterRail(
         // its own — FilterRailFadeTag belongs to the type row.
         ScrollingChipRow(
             modifier = Modifier.bleedEndByGutter(),
-            contentPadding = PaddingValues(start = 0.dp, end = 16.dp, top = 8.dp, bottom = 4.dp),
+            contentPadding = PaddingValues(start = 0.dp, end = RaddTokens.Space.Lg, top = RaddTokens.Space.Sm, bottom = RaddTokens.Space.Xs),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             items(activeFilters, key = { it.kind }) { active ->
@@ -1911,7 +1911,7 @@ internal fun RecentsList(
     Column(Modifier.fillMaxWidth()) {
         SectionHeader(
             title = "Recent searches",
-            modifier = Modifier.padding(top = 8.dp),
+            modifier = Modifier.padding(top = RaddTokens.Space.Sm),
             titleStyle = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
         )
         recents.forEach { recent ->
@@ -1922,7 +1922,7 @@ internal fun RecentsList(
                     .testTag("$RecentRowTagPrefix$recent")
                     .clickable { onRunRecent(recent) },
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Md),
             ) {
                 Icon(
                     // S8 (round 2): the house history glyph, not the Material default History icon.
@@ -1980,10 +1980,10 @@ internal fun LocalSearchResults(
     ) {
         SectionHeader(
             title = "Instant results",
-            modifier = Modifier.padding(top = 8.dp),
+            modifier = Modifier.padding(top = RaddTokens.Space.Sm),
             titleStyle = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
         )
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(RaddTokens.Space.Sm))
         results.forEach { result ->
             val metaLine = remember(result) {
                 listOfNotNull(
@@ -2000,7 +2000,7 @@ internal fun LocalSearchResults(
                     // Lane9: rows breathe — posters were stacked 0dp apart.
                     .padding(vertical = RaddTokens.Space.Xs),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Md),
             ) {
                 CatalogImage(
                     url = result.posterUrl,
@@ -2015,7 +2015,7 @@ internal fun LocalSearchResults(
                     slotAspect = CardGeometry.POSTER_ASPECT,
                     fitWideArt = true,
                 )
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Micro)) {
                     Text(
                         result.title,
                         style = MaterialTheme.typography.bodyMedium,
@@ -2035,7 +2035,7 @@ internal fun LocalSearchResults(
                 }
             }
         }
-        Spacer(Modifier.height(24.dp))
+        Spacer(Modifier.height(RaddTokens.Space.Xl))
     }
 }
 
@@ -2080,20 +2080,20 @@ internal fun SearchDiscoverySkeleton(modifier: Modifier = Modifier) {
         // P1-12: the Continue Watching slot sits first — a header bar and
         // one thumb row — so the skeleton keeps the section order the
         // settled page shows.
-        Box(Modifier.fillMaxWidth().padding(top = 16.dp).padding(vertical = 8.dp)) {
+        Box(Modifier.fillMaxWidth().padding(top = RaddTokens.Space.Lg).padding(vertical = RaddTokens.Space.Sm)) {
             SkeletonBox(
                 Modifier.width(160.dp).height(24.dp),
                 shape = RoundedCornerShape(4.dp),
             )
         }
-        Spacer(Modifier.height(8.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Spacer(Modifier.height(RaddTokens.Space.Sm))
+        Row(horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Md)) {
             SkeletonBox(
                 Modifier.width(96.dp).height(144.dp),
                 shape = RoundedCornerShape(8.dp),
             )
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Spacer(Modifier.height(8.dp))
+            Column(verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm)) {
+                Spacer(Modifier.height(RaddTokens.Space.Sm))
                 SkeletonBox(
                     Modifier.fillMaxWidth(0.6f).height(16.dp),
                     shape = RoundedCornerShape(4.dp),
@@ -2114,37 +2114,37 @@ internal fun SearchDiscoverySkeleton(modifier: Modifier = Modifier) {
         // top padding — the old 20dp bars left each header 12dp short.
         // The bar carries the header's own padding, then the 8dp gap to
         // the section below it.
-        Box(Modifier.fillMaxWidth().padding(top = 16.dp).padding(vertical = 8.dp)) {
+        Box(Modifier.fillMaxWidth().padding(top = RaddTokens.Space.Lg).padding(vertical = RaddTokens.Space.Sm)) {
             SkeletonBox(
                 Modifier.width(120.dp).height(24.dp),
                 shape = RoundedCornerShape(4.dp),
             )
         }
-        Spacer(Modifier.height(8.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Spacer(Modifier.height(RaddTokens.Space.Sm))
+        Row(horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Md)) {
             repeat(4) {
                 PosterCellSkeleton(Modifier.width(cardWidthDp.dp))
             }
         }
-        Box(Modifier.fillMaxWidth().padding(top = 20.dp).padding(vertical = 8.dp)) {
+        Box(Modifier.fillMaxWidth().padding(top = RaddTokens.Space.Step20).padding(vertical = RaddTokens.Space.Sm)) {
             SkeletonBox(
                 Modifier.width(170.dp).height(24.dp),
                 shape = RoundedCornerShape(4.dp),
             )
         }
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(RaddTokens.Space.Sm))
         repeat(2) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Md),
             ) {
                 repeat(2) {
                     PosterCellSkeleton(Modifier.width(cardWidthDp.dp))
                 }
             }
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(RaddTokens.Space.Md))
         }
-        Spacer(Modifier.height(24.dp))
+        Spacer(Modifier.height(RaddTokens.Space.Xl))
     }
 }
 
@@ -2193,9 +2193,9 @@ internal fun SearchDiscoveryContent(
         if (onSurpriseMe != null && (state.visibleTrending.isNotEmpty() || state.visibleRecommended.isNotEmpty())) {
             SurpriseMeButton(
                 onClick = onSurpriseMe,
-                modifier = Modifier.padding(top = 4.dp),
+                modifier = Modifier.padding(top = RaddTokens.Space.Xs),
             )
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(RaddTokens.Space.Sm))
         }
         // P1-12 (Nov 2026): the discovery page is four sections, top to
         // bottom — "Continue watching", "Trending now" rail, "For you"
@@ -2231,11 +2231,11 @@ internal fun SearchDiscoveryContent(
                 },
                 titleStyle = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
             )
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(RaddTokens.Space.Sm))
             // The outer column already pads 16dp: the rail starts at 0 and
             // keeps 16dp at the end, so the last card never sits flush
             // against the screen edge when fully scrolled.
-            MediaRail(items = state.visibleTrending, key = { it.id }, contentPadding = PaddingValues(start = 0.dp, end = 16.dp), itemWidthDp = cardWidthDp, edgeFade = true) { post ->
+            MediaRail(items = state.visibleTrending, key = { it.id }, contentPadding = PaddingValues(start = 0.dp, end = RaddTokens.Space.Lg), itemWidthDp = cardWidthDp, edgeFade = true) { post ->
                 // Design direction (Nov 2026): a card shows poster + title
                 // + language only — the rating lives in the rich result
                 // rows and on Detail, not on cards.
@@ -2251,11 +2251,11 @@ internal fun SearchDiscoveryContent(
                 },
                 titleStyle = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
             )
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(RaddTokens.Space.Sm))
             state.visibleRecommended.chunked(2).forEach { trio ->
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Md),
                 ) {
                     trio.forEach { post ->
                         PosterCard(post = post, onClick = { onPostClick(post) }, modifier = Modifier.width(cardWidthDp.dp))
@@ -2264,7 +2264,7 @@ internal fun SearchDiscoveryContent(
                     // spacers hold the width the missing cards would take.
                     repeat(2 - trio.size) { Spacer(Modifier.width(cardWidthDp.dp)) }
                 }
-                Spacer(Modifier.height(12.dp))
+                Spacer(Modifier.height(RaddTokens.Space.Md))
             }
         }
         if (state.visibleContinueWatching.isEmpty() && state.visibleTrending.isEmpty() && state.visibleRecents.isEmpty() && state.visibleRecommended.isEmpty()) {
@@ -2281,11 +2281,11 @@ internal fun SearchDiscoveryContent(
                 textAlign = TextAlign.Center,
                 modifier = Modifier.fillMaxWidth(),
             )
-            Spacer(Modifier.height(16.dp))
+            Spacer(Modifier.height(RaddTokens.Space.Lg))
             FlowRow(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm, Alignment.CenterHorizontally),
+                verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm),
             ) {
                 quickGenreFilters(state.kidsMode).forEach { genre ->
                     RaddChip(
@@ -2297,7 +2297,7 @@ internal fun SearchDiscoveryContent(
                 }
             }
         }
-        Spacer(Modifier.height(24.dp))
+        Spacer(Modifier.height(RaddTokens.Space.Xl))
     }
 }
 
@@ -2317,16 +2317,16 @@ internal fun SearchContinueWatchingSection(
     Column(modifier) {
         SectionHeader(
             title = "Continue watching",
-            modifier = Modifier.padding(top = 16.dp),
+            modifier = Modifier.padding(top = RaddTokens.Space.Lg),
             titleStyle = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
         )
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(RaddTokens.Space.Sm))
         tiles.take(3).forEach { tile ->
             SearchContinueWatchingRow(
                 tile = tile,
                 onClick = { onPostClick(tile.post) },
             )
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(RaddTokens.Space.Sm))
         }
     }
 }
@@ -2449,7 +2449,7 @@ private fun SeeAllButton(onClick: () -> Unit, tag: String) {
     TextButton(
         onClick = onClick,
         modifier = Modifier.testTag(tag).heightIn(min = 48.dp),
-        contentPadding = PaddingValues(start = 8.dp, end = 0.dp, top = 0.dp, bottom = 0.dp),
+        contentPadding = PaddingValues(start = RaddTokens.Space.Sm, end = 0.dp, top = 0.dp, bottom = 0.dp),
     ) {
         Text(
             text = "See all",
@@ -2602,7 +2602,7 @@ internal fun SearchNoResultsContent(
                 )
             }
         }
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(RaddTokens.Space.Lg))
         Text(
             text = "No matches",
             style = MaterialTheme.typography.titleMedium,
@@ -2611,7 +2611,7 @@ internal fun SearchNoResultsContent(
             textAlign = TextAlign.Center,
             modifier = Modifier.fillMaxWidth(),
         )
-        Spacer(Modifier.height(6.dp))
+        Spacer(Modifier.height(RaddTokens.Space.Xxs))
         Text(
             text = when {
                 state.query.isNotBlank() && filterNames.isNotEmpty() ->
@@ -2627,7 +2627,7 @@ internal fun SearchNoResultsContent(
             modifier = Modifier.fillMaxWidth(),
         )
         if (state.query.isNotBlank()) {
-            Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(RaddTokens.Space.Xxs))
             Text(
                 text = "Try fewer words.",
                 style = MaterialTheme.typography.bodyMedium,
@@ -2637,7 +2637,7 @@ internal fun SearchNoResultsContent(
             )
         }
         state.didYouMean?.let { suggestion ->
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(RaddTokens.Space.Sm))
             TextButton(
                 onClick = { onRunSuggestion(suggestion) },
                 modifier = Modifier.heightIn(min = 48.dp).testTag(NoResultsDidYouMeanTag),
@@ -2649,10 +2649,10 @@ internal fun SearchNoResultsContent(
                 )
             }
         }
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(RaddTokens.Space.Lg))
         FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Md),
+            verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Md),
         ) {
             OutlinedButton(
                 onClick = { onQueryChanged("") },
@@ -2673,21 +2673,21 @@ internal fun SearchNoResultsContent(
         // a random pick from the discovery pool, so a viewer who mistyped
         // still lands on a title in one tap.
         if (onSurpriseMe != null) {
-            Spacer(Modifier.height(16.dp))
+            Spacer(Modifier.height(RaddTokens.Space.Lg))
             SurpriseMeButton(onClick = onSurpriseMe)
         }
         if (state.visibleTrending.isNotEmpty()) {
             SectionHeader(
                 title = "Trending now",
-                modifier = Modifier.padding(top = 24.dp),
+                modifier = Modifier.padding(top = RaddTokens.Space.Xl),
                 action = { SeeAllButton(onClick = onSeeAllTrending, tag = SeeAllTrendingTag) },
                 titleStyle = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
             )
-            MediaRail(items = state.visibleTrending, key = { it.id }, contentPadding = PaddingValues(start = 0.dp, end = 16.dp), itemWidthDp = cardWidthDp, edgeFade = true) { post ->
+            MediaRail(items = state.visibleTrending, key = { it.id }, contentPadding = PaddingValues(start = 0.dp, end = RaddTokens.Space.Lg), itemWidthDp = cardWidthDp, edgeFade = true) { post ->
                 PosterCard(post = post, onClick = { onPostClick(post) })
             }
         } else {
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(RaddTokens.Space.Sm))
             OutlinedButton(
                 onClick = onSeeAllTrending,
                 modifier = Modifier.heightIn(min = 48.dp).testTag(NoResultsBrowseTrendingTag),
@@ -2695,7 +2695,7 @@ internal fun SearchNoResultsContent(
                 Text("Browse trending", style = MaterialTheme.typography.labelMedium)
             }
         }
-        Spacer(Modifier.height(24.dp))
+        Spacer(Modifier.height(RaddTokens.Space.Xl))
     }
 }
 
@@ -2926,7 +2926,7 @@ internal fun SearchContent(
                 item(key = "searchResultsAd") {
                     PanelAdCard(
                         AdPlacements.SEARCH_RESULTS,
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                        modifier = Modifier.padding(horizontal = RaddTokens.Space.Lg, vertical = RaddTokens.Space.Xs),
                     )
                 }
                 }
@@ -2982,7 +2982,7 @@ internal fun SearchContent(
                             ),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(vertical = 4.dp).testTag(SearchResultCountTag),
+                            modifier = Modifier.padding(vertical = RaddTokens.Space.Xs).testTag(SearchResultCountTag),
                         )
                     }
                 }
@@ -2993,7 +2993,7 @@ internal fun SearchContent(
                 if (isRefreshing) {
                     item {
                         SkeletonBox(
-                            Modifier.fillMaxWidth(0.55f).height(20.dp).padding(vertical = 8.dp)
+                            Modifier.fillMaxWidth(0.55f).height(RaddTokens.Space.Step20).padding(vertical = RaddTokens.Space.Sm)
                                 .testTag("searchRefreshingRow"),
                             shape = RoundedCornerShape(8.dp),
                         )
@@ -3031,7 +3031,7 @@ internal fun SearchContent(
                         FuzzyBanner(
                             query = state.query,
                             onShowExactOnly = onShowExactOnly,
-                            modifier = Modifier.padding(bottom = 8.dp),
+                            modifier = Modifier.padding(bottom = RaddTokens.Space.Sm),
                         )
                     }
                 }
@@ -3101,7 +3101,7 @@ internal fun SearchContent(
                                     animatedVisibilityScope = animatedVisibilityScope,
                                 )
                             }
-                            Spacer(Modifier.height(12.dp))
+                            Spacer(Modifier.height(RaddTokens.Space.Md))
                         }
                     }
                 }
@@ -3120,7 +3120,7 @@ internal fun SearchContent(
                         if (showAppendSpinner) {
                             item(key = "search-append-spinner") {
                                 Box(
-                                    modifier = Modifier.fillMaxWidth().padding(vertical = 16.dp),
+                                    modifier = Modifier.fillMaxWidth().padding(vertical = RaddTokens.Space.Lg),
                                     contentAlignment = Alignment.Center,
                                 ) {
                                     CircularProgressIndicator(
@@ -3211,7 +3211,7 @@ internal fun FilterSheetBody(
             .fillMaxWidth()
             .imePadding()
             .navigationBarsPadding()
-            .padding(horizontal = 20.dp),
+            .padding(horizontal = RaddTokens.Space.Step20),
     ) {
         Column(
             modifier = Modifier
@@ -3226,8 +3226,8 @@ internal fun FilterSheetBody(
                 .heightIn(max = 1200.dp)
                 .weight(1f, fill = false)
                 .verticalScroll(rememberScrollState())
-                .padding(top = 4.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+                .padding(top = RaddTokens.Space.Xs),
+            verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Md),
         ) {
             // Type moved here from the rail: the rail now carries only the Type
             // chips and the Filters button, so the sheet is the one place where
@@ -3292,7 +3292,7 @@ internal fun FilterSheetBody(
                     modifier = Modifier.semantics { contentDescription = "Complete series only" },
                 )
             }
-            HorizontalDivider(Modifier.padding(top = 4.dp), color = MaterialTheme.colorScheme.outlineVariant)
+            HorizontalDivider(Modifier.padding(top = RaddTokens.Space.Xs), color = MaterialTheme.colorScheme.outlineVariant)
             FacetChips(
                 title = "Industry",
                 options = IndustryFilter.entries,
@@ -3342,8 +3342,8 @@ internal fun FilterSheetBody(
             if (!state.isVip) {
                 FacetHeader(title = "Plan", icon = R.drawable.ic_action_credit_card)
                 FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Xxs),
+                    verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Xxs),
                 ) {
                     FilterChip(
                         colors = raddFilterChipColors(),
@@ -3359,7 +3359,7 @@ internal fun FilterSheetBody(
                         modifier = Modifier.heightIn(min = 36.dp),
                     )
                 }
-                HorizontalDivider(Modifier.padding(top = 4.dp), color = MaterialTheme.colorScheme.outlineVariant)
+                HorizontalDivider(Modifier.padding(top = RaddTokens.Space.Xs), color = MaterialTheme.colorScheme.outlineVariant)
             }
 
             FacetHeader(title = "Sort results", icon = R.drawable.ic_action_sort)
@@ -3370,7 +3370,7 @@ internal fun FilterSheetBody(
                     onSelect = onSelectSort,
                 )
             }
-            HorizontalDivider(Modifier.padding(top = 4.dp), color = MaterialTheme.colorScheme.outlineVariant)
+            HorizontalDivider(Modifier.padding(top = RaddTokens.Space.Xs), color = MaterialTheme.colorScheme.outlineVariant)
 
             FacetHeader(title = "Year range", icon = R.drawable.ic_action_calendar)
             Text(
@@ -3380,7 +3380,7 @@ internal fun FilterSheetBody(
             )
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Md),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 YearField(
@@ -3396,7 +3396,7 @@ internal fun FilterSheetBody(
                     modifier = Modifier.weight(1f),
                 )
             }
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(RaddTokens.Space.Sm))
         }
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         // SE-2 (round 2): "Save this filter" — keeps the current combination
@@ -3408,7 +3408,7 @@ internal fun FilterSheetBody(
         OutlinedButton(
             onClick = onSaveFilter,
             enabled = state.hasActiveFilters && savedFilters.size < MaxSavedFilters,
-            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(top = 8.dp),
+            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(top = RaddTokens.Space.Sm),
         ) {
             Text("Save this filter")
         }
@@ -3422,13 +3422,13 @@ internal fun FilterSheetBody(
                 text = reason,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                modifier = Modifier.fillMaxWidth().padding(top = RaddTokens.Space.Xs),
             )
         }
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(top = 8.dp, bottom = 12.dp),
+                .padding(top = RaddTokens.Space.Sm, bottom = RaddTokens.Space.Md),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -3491,7 +3491,7 @@ internal fun SortOptionRow(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         RadioButton(selected = selected, onClick = null)
-        Spacer(Modifier.width(8.dp))
+        Spacer(Modifier.width(RaddTokens.Space.Sm))
         Text(sort.label)
     }
 }
@@ -3521,8 +3521,8 @@ private fun <T> FacetChips(
     // reads as one group. The 36dp chip floor stays (video-audit #38) —
     // density is the gaps, never the targets.
     FlowRow(
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
+        horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Xxs),
+        verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Xxs),
     ) {
         options.forEach { option ->
             FilterChip(
@@ -3546,7 +3546,7 @@ private fun <T> FacetChips(
     }
     // F10 (Batch B): a hairline under each group, so the sheet reads as
     // sections instead of one long run of chips.
-    HorizontalDivider(Modifier.padding(top = 4.dp), color = MaterialTheme.colorScheme.outlineVariant)
+    HorizontalDivider(Modifier.padding(top = RaddTokens.Space.Xs), color = MaterialTheme.colorScheme.outlineVariant)
 }
 
 /**
@@ -3564,7 +3564,7 @@ private fun FacetHeader(title: String, @DrawableRes icon: Int?) {
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.size(20.dp),
             )
-            Spacer(Modifier.width(8.dp))
+            Spacer(Modifier.width(RaddTokens.Space.Sm))
         }
         Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
     }
@@ -3635,9 +3635,9 @@ internal fun liveChannelMatches(query: String, channels: List<LiveTvChannel>): L
 @Composable
 private fun LiveChannelSearchRow(channel: LiveTvChannel, onClick: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 10.dp),
+        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = RaddTokens.Space.Lg, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Md),
     ) {
         Box(
             Modifier.size(44.dp).clip(RoundedCornerShape(10.dp)).background(MaterialTheme.colorScheme.surfaceVariant),
@@ -3672,15 +3672,15 @@ internal fun isLiveTvSearchQuery(query: String): Boolean {
 internal fun LiveTvSearchEntry(onClick: () -> Unit) {
     Row(
         modifier = Modifier.fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 8.dp)
+            .padding(horizontal = RaddTokens.Space.Lg, vertical = RaddTokens.Space.Sm)
             .clip(RoundedCornerShape(16.dp))
             .background(MaterialTheme.colorScheme.surfaceContainer)
             .clickable(onClick = onClick)
-            .padding(16.dp)
+            .padding(RaddTokens.Space.Lg)
             .testTag("searchLiveTvEntry")
             .semantics { contentDescription = "Live TV, watch live channels" },
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Md),
     ) {
         Box(
             Modifier.size(10.dp).clip(CircleShape)

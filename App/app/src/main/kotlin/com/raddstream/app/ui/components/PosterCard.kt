@@ -763,6 +763,16 @@ fun PosterCard(
                     }
                 }
             }
+            // Lane2c: downloaded badge is the one functional label that
+            // stays — "on this device" must read at a glance (spoken
+            // sentence already says it). Small pill, top-start.
+            if (isDownloaded) {
+                DownloadedBadge(
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .padding(RaddTokens.Space.Sm),
+                )
+            }
         }
 
         // The text row: the title, details, badges and progress are paint

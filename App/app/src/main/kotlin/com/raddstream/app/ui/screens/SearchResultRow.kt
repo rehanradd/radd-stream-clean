@@ -20,6 +20,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
@@ -123,6 +124,10 @@ internal fun SearchResultRow(
             .clickable(onClick = onClick)
             .padding(RaddTokens.Space.Md),
         horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Lg),
+        // Lane2c: poster-first row is poster-tall with a title-only
+        // column — centre the title beside the art instead of leaving
+        // a tall empty card under it (searchResults golden).
+        verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
             modifier = Modifier
@@ -181,7 +186,7 @@ internal fun SearchResultRow(
             // Paint only: the row's spoken sentence above already says
             // the title (with its meta), so the caption must not repeat
             // it as a second node.
-            modifier = Modifier.weight(1f).padding(top = RaddTokens.Space.Xs).clearAndSetSemantics { },
+            modifier = Modifier.weight(1f).clearAndSetSemantics { },
             verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Xxs),
         ) {
             var displayTitle by remember(title) {

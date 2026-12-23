@@ -9,6 +9,11 @@ on:
         required: false
         default: ""
         type: string
+      paparazzi_mode:
+        description: "Paparazzi job: verify committed goldens, or record new ones into an artifact"
+        type: choice
+        options: [verify, record]
+        default: verify
   pull_request:
     branches: [main]
 permissions:
@@ -136,3 +141,51 @@ jobs:
       - name: lint
         working-directory: App
         run: ./gradlew :app:lintDebug --parallel --build-cache
+
+  # Lane2c: Paparazzi goldens were never verified in CI — the test job's
+  # testDebugUnitTest excludes Paparazzi-rule classes (Bridge.init
+  # conflict, see App/app/build.gradle.kts), so golden drift landed
+  # silently. This job runs verifyPaparazziDebug (Paparazzi-only fork)
+  # on every push/PR. Re-record via workflow_dispatch
+  # paparazzi_mode=record, judge the artifact, commit the goldens.
+  paparazzi:
+    if: ${{ inputs.test_filter == '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: ${{ github.ref != 'refs/heads/main' }}
+      - name: Install Android SDK packages
+        run: |
+          if [ ! -d "$ANDROID_HOME/platforms/android-37.0" ]; then yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "platforms;android-37.0" "build-tools;37.0.0" > /dev/null; fi
+      - name: Write google-services.json
+        env:
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+        run: |
+          if [ -n "$GOOGLE_SERVICES_JSON" ]; then printf %s "$GOOGLE_SERVICES_JSON" | base64 -d > App/app/google-services.json; fi
+      - name: Paparazzi ${{ inputs.paparazzi_mode || 'verify' }} goldens
+        working-directory: App
+        run: ./gradlew :app:${{ inputs.paparazzi_mode || 'verify' }}PaparazziDebug --parallel --build-cache
+      - name: Upload recorded goldens
+        if: inputs.paparazzi_mode == 'record'
+        uses: actions/upload-artifact@v5
+        with:
+          name: paparazzi-snapshots
+          path: App/app/src/test/snapshots/**
+          if-no-files-found: error
+      - name: Upload Paparazzi failures
+        if: failure()
+        uses: actions/upload-artifact@v5
+        with:
+          name: paparazzi-failures
+          path: |
+            App/app/build/paparazzi/**
+            App/app/build/reports/tests/**
+            App/app/src/test/snapshots/**
+          if-no-files-found: ignore
