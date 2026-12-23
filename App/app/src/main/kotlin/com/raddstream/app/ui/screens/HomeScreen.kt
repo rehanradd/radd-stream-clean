@@ -409,6 +409,7 @@ fun HomeScreen(
             onToggleFavorite = { viewModel.toggleFavorite(it) },
             onRemoveFromContinueWatching = { viewModel.removeFromContinueWatching(it) },
             onDismissTrialNote = viewModel::dismissTrialNote,
+            onVisibleRows = viewModel::prewarmHomeVisibleRows,
             sharedTransitionScope = sharedTransitionScope,
             animatedVisibilityScope = animatedVisibilityScope,
         )
@@ -535,6 +536,8 @@ internal fun HomeContent(
     onToggleFavorite: (Post) -> Unit = {},
     onRemoveFromContinueWatching: (ResumeTile) -> Unit = {},
     onDismissTrialNote: () -> Unit = {},
+    /** Predictive queue: visible rail + neighbours warm. */
+    onVisibleRows: (List<HomeSection>, Int) -> Unit = { _, _ -> },
     /**
      * Round 6 (motion): the shared-element scopes — see [HomeScreen].
      * Both null by default; dormant until infra wires them.
@@ -846,9 +849,7 @@ internal fun HomeContent(
             // Predictive queue: visible rail + neighbours get
             // detail/recipes/mint, not posters only. Scrolling
             // on supersedes and cancels offscreen races.
-            viewModel.prewarmHomeVisibleRows(
-                currentDisplayRows, currentRailIndex,
-            )
+            onVisibleRows(currentDisplayRows, currentRailIndex)
         }
     }
 

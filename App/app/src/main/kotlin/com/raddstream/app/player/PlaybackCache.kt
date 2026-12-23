@@ -11,6 +11,7 @@ import androidx.media3.datasource.DataSpec
 import androidx.media3.datasource.cache.Cache
 import androidx.media3.datasource.cache.CacheDataSink
 import androidx.media3.datasource.cache.CacheDataSource
+import androidx.media3.datasource.cache.ContentMetadata
 import androidx.media3.datasource.cache.ContentMetadataMutations
 import androidx.media3.datasource.cache.LeastRecentlyUsedCacheEvictor
 import androidx.media3.datasource.cache.SimpleCache
@@ -151,8 +152,10 @@ object PlaybackCache {
                 runCatching {
                     cache.applyContentMetadataMutations(
                         uriString,
-                        ContentMetadataMutations()
-                            .setContentLength(totalBytes),
+                        ContentMetadataMutations().set(
+                            ContentMetadata.KEY_CONTENT_LENGTH,
+                            totalBytes,
+                        ),
                     )
                 }
             }
