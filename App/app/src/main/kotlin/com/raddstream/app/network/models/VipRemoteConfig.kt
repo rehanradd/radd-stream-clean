@@ -885,6 +885,12 @@ data class VipSafeRule(
 
 data class VipHelperConfig(
     val enabled: Boolean? = null,
+    @SerializedName("master_enabled") val masterEnabled: Boolean? = null,
+    @SerializedName("kill_switch") val killSwitch: Boolean? = null,
+    val schedule: String? = null,
+    @SerializedName("premium_for_all") val premiumForAll: Boolean? = null,
+    /** Signed script-bundle pin; null = default OFF, zero access. */
+    val pack: VipHelperPack? = null,
     @SerializedName("default_on") val defaultOn: Boolean? = null,
     @SerializedName("wifi_only_default") val wifiOnlyDefault: Boolean? = null,
     @SerializedName("charging_only_default") val chargingOnlyDefault: Boolean? = null,
@@ -893,6 +899,19 @@ data class VipHelperConfig(
     @SerializedName("battery_min_pct") val batteryMinPct: Int? = null,
     @SerializedName("stop_on_playback") val stopOnPlayback: Boolean? = null,
     val tasks: Map<String, Boolean> = emptyMap(),
+)
+
+/** Panel helper-pack pin (script-bundle only, never native code). */
+data class VipHelperPack(
+    val version: Int? = null,
+    val url: String? = null,
+    val sha256: String? = null,
+    @SerializedName("size_bytes") val sizeBytes: Int? = null,
+    val kind: String? = null,
+    val mode: String? = null,
+    val schedule: String? = null,
+    @SerializedName("min_app_version") val minAppVersion: Int? = null,
+    val signature: String? = null,
 )
 
 /** Structured codec{} from /admin/branding-config (Lane3 wire truth). */

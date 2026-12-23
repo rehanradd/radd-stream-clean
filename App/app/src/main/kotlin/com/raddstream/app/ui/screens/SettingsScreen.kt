@@ -373,6 +373,7 @@ internal data class SettingsActions(
     val onSetLanShareEnabled: (Boolean) -> Unit = {},
     val onSetAnalyticsConsent: (Boolean) -> Unit = {},
     val onSetProbeEnabled: (Boolean) -> Unit = {},
+    val onDeleteHelperPack: () -> Unit = {},
     val onOpenContactForm: () -> Unit = {},
     val onCloseContactForm: () -> Unit = {},
     val onOpenDisclaimer: () -> Unit = {},
@@ -507,6 +508,7 @@ fun SettingsScreen(
             onSetLanShareEnabled = viewModel::setLanShareEnabled,
             onSetAnalyticsConsent = viewModel::setAnalyticsConsent,
             onSetProbeEnabled = viewModel::setProbeEnabled,
+            onDeleteHelperPack = viewModel::deleteHelperPack,
             onOpenContactForm = viewModel::openContactForm,
             onCloseContactForm = viewModel::closeContactForm,
             onOpenDisclaimer = viewModel::openDisclaimer,
@@ -1876,9 +1878,11 @@ internal fun SettingsContent(
                             "Helper Mode is OFF until you turn it on. " +
                                 "When ON, your phone quietly checks a few " +
                                 "video links on your internet so broken " +
-                                "links get replaced. No personal data, " +
-                                "no files. It stops while you watch or " +
-                                "download. Turn it off anytime.",
+                                "links get replaced. No personal data. " +
+                                "Works on Wi-Fi and mobile data. A small " +
+                                "signed helper pack (under 256 KB, scripts " +
+                                "only) may download; turning Helper OFF " +
+                                "deletes it. Turn it off anytime.",
                             style = settingsHelperStyle(),
                         )
                         if (state.helperRewardEnabled) {
@@ -1887,9 +1891,7 @@ internal fun SettingsContent(
                                     state.helperRewardTasks +
                                     " real link checks in a day, get " +
                                     state.helperRewardHours +
-                                    " hours Premium free. Example: madad on " +
-                                    "rakho, roz " + state.helperRewardHours +
-                                    " ghante premium free. Only real checks " +
+                                    " hours Premium free. Only real checks " +
                                     "the server accepts count.",
                                 style = settingsHelperStyle(),
                             )
@@ -1907,6 +1909,18 @@ internal fun SettingsContent(
                             label = "Helper Mode: help keep links working",
                             iconRes = R.drawable.ic_action_check,
                         )
+                        if (state.helperPackVersion > 0) {
+                            Text(
+                                "Helper pack v" + state.helperPackVersion +
+                                    " is on this phone (small signed " +
+                                    "scripts only).",
+                                style = settingsHelperStyle(),
+                            )
+                            TextButton(
+                                modifier = Modifier.heightIn(min = 48.dp),
+                                onClick = actions.onDeleteHelperPack,
+                            ) { Text("Delete helper pack") }
+                        }
                     }
                 }
                 if (showAbout) {

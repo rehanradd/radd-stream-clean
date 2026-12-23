@@ -12,12 +12,15 @@ import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * The one owner that turns the operator's remote-config body into persisted app switches.
@@ -180,6 +183,23 @@ class RemoteConfigWatcher @Inject constructor(
                 premiumForAll = config.premiumForAll,
             ),
         )
+        // Helper pack: master OFF/kill/no pack or user OFF deletes
+        // any installed pack (zero access); ON installs only a newer
+        // verified pin. IO off the poll thread; failure keeps last
+        // good pack and never breaks the config poll.
+        runCatching {
+            val manifest = HelperPack.manifestFrom(config.helper)
+            val userOn = settings.probeUserEnabled.first()
+            val owner = ConfigSafety.isTestDevice(
+                runCatching { settings.installKey() }.getOrDefault(""),
+                config.configSafety?.testDeviceHashes ?: emptyList(),
+            )
+            withContext(Dispatchers.IO) {
+                HelperPackSync.sync(
+                    settings.helperPackStore(), manifest, userOn, owner,
+                )
+            }
+        }
         // P1-1: the operator tab list is gone — the tab set is locked in
         // code (PanelTabs) and no `tabs` value rides this body any more.
         // A body that still carries one is ignored at decode time.

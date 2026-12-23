@@ -1108,6 +1108,10 @@ class ServerSettingsRepository @Inject constructor(
         dataStore.edit { preferences -> preferences[PROBE_USER_ENABLED_KEY] = enabled }
     }
 
+    /** Optional signed helper pack store (script text only). */
+    fun helperPackStore(): HelperPackStore =
+        HelperPackStore(java.io.File(context.filesDir, "helper-pack"))
+
     /**
      * The last entitlement the ledger confirmed, mirrored here so a restart does not have to
      * wait for a round trip before it knows what this account may play. It is a CACHE of the

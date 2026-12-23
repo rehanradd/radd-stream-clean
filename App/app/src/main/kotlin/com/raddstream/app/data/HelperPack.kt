@@ -5,6 +5,7 @@ import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
 import java.security.MessageDigest
+import com.raddstream.app.network.models.VipHelperConfig
 import java.util.zip.ZipInputStream
 
 /**
@@ -286,5 +287,71 @@ class HelperPackStore(private val dir: File) {
     /** User OFF / kill switch / delete pack: remove everything. */
     fun deleteAll() {
         dir.listFiles()?.forEach { it.setWritable(true); it.delete() }
+    }
+}
+
+/**
+ * Config -> manifest. Master OFF / kill / no pack = null = zero
+ * device access, nothing downloads (default OFF).
+ */
+fun HelperPack.manifestFrom(helper: VipHelperConfig?): HelperPackManifest? {
+    if (helper == null) return null
+    val master = helper.masterEnabled == true || helper.enabled == true
+    if (!master || helper.killSwitch == true) return null
+    val pack = helper.pack ?: return null
+    val m = HelperPackManifest(
+        version = pack.version ?: 0,
+        url = pack.url ?: "",
+        sha256 = (pack.sha256 ?: "").lowercase(),
+        sizeBytes = pack.sizeBytes ?: 0,
+        kind = pack.kind?.ifEmpty { "script-bundle" } ?: "script-bundle",
+        mode = pack.mode?.ifEmpty { "test" } ?: "test",
+        schedule = pack.schedule?.ifEmpty { "weekly" } ?: "weekly",
+        minAppVersion = pack.minAppVersion ?: 0,
+        masterEnabled = true, killSwitch = false,
+    )
+    return m.takeIf { validate(it) == null }
+}
+
+/**
+ * One sync decision, called on every config poll and on the
+ * Settings toggle. Simple on/off only: no battery/Wi-Fi gates.
+ * OFF (admin master, kill, no pack, or user OFF for a published
+ * pack) deletes any installed pack. ON downloads only a newer
+ * pinned version, verifies size+SHA+whitelist, installs atomically.
+ * Test pack: owner test device only, checked before any download.
+ * Returns a short status word for Settings/logs; never throws.
+ */
+object HelperPackSync {
+    fun sync(
+        store: HelperPackStore,
+        manifest: HelperPackManifest?,
+        userOn: Boolean,
+        isOwnerTestDevice: Boolean,
+        download: (HelperPackManifest) -> ByteArray? =
+            { HelperPack.download(it) },
+    ): String {
+        if (manifest == null) {
+            val had = store.installedVersion() > 0
+            store.deleteAll()
+            return if (had) "off_deleted" else "off"
+        }
+        if (manifest.mode != "test" && !userOn) {
+            val had = store.installedVersion() > 0
+            store.deleteAll()
+            return if (had) "user_off_deleted" else "user_off"
+        }
+        // Schedule gates running, not installing a newer pin.
+        HelperPack.refuseReason(
+            manifest, userOn, isOwnerTestDevice,
+            lastRunMs = 0, nowMs = System.currentTimeMillis(),
+        )?.let { return it }
+        if (store.installedVersion() == manifest.version &&
+            store.scripts().isNotEmpty()
+        ) return "ready"
+        val data = runCatching { download(manifest) }.getOrNull()
+            ?: return "download_refused"
+        return if (store.install(manifest, data)) "installed"
+        else "install_refused"
     }
 }

@@ -197,4 +197,76 @@ class HelperPackTest {
             dir.deleteRecursively()
         }
     }
+
+    @Test fun syncDefaultOffAndUserOffDeleteZeroAccess() {
+        val dir = Files.createTempDirectory("pack").toFile()
+        val store = HelperPackStore(dir)
+        val data = goodZip()
+        val m = pack(data)
+        // User ON + published pin installs verified pack.
+        assertEquals("installed", HelperPackSync.sync(
+            store, m, userOn = true, isOwnerTestDevice = false,
+        ) { data })
+        assertEquals(1, store.installedVersion())
+        // Same version: ready, no second download.
+        assertEquals("ready", HelperPackSync.sync(
+            store, m, userOn = true, isOwnerTestDevice = false,
+        ) { throw AssertionError("must not download") })
+        // User OFF deletes everything (zero access).
+        assertEquals("user_off_deleted", HelperPackSync.sync(
+            store, m, userOn = false, isOwnerTestDevice = false,
+        ) { data })
+        assertEquals(0, store.installedVersion())
+        assertTrue(store.scripts().isEmpty())
+        // Admin OFF / no pack: off, nothing downloaded.
+        assertEquals("off", HelperPackSync.sync(
+            store, null, userOn = true, isOwnerTestDevice = false,
+        ) { throw AssertionError("must not download") })
+    }
+
+    @Test fun syncRefusesHarmfulAndTestPackNonOwner() {
+        val dir = Files.createTempDirectory("pack2").toFile()
+        val store = HelperPackStore(dir)
+        val harmful = zip(mapOf(
+            "manifest.json" to "{\"kind\":\"script-bundle\"}",
+            "x.py" to "import os\nhelper.report_result(1)\n",
+        ))
+        assertEquals("install_refused", HelperPackSync.sync(
+            store, pack(harmful), userOn = true,
+            isOwnerTestDevice = false,
+        ) { harmful })
+        assertEquals(0, store.installedVersion())
+        // Test pack: non-owner refused before download; owner installs
+        // even with user toggle off (owner test first).
+        val data = goodZip()
+        val testPack = pack(data, mode = "test")
+        assertEquals("test_owner_only", HelperPackSync.sync(
+            store, testPack, userOn = true, isOwnerTestDevice = false,
+        ) { throw AssertionError("must not download") })
+        assertEquals("installed", HelperPackSync.sync(
+            store, testPack, userOn = false, isOwnerTestDevice = true,
+        ) { data })
+    }
+
+    @Test fun manifestFromConfigGates() {
+        val data = goodZip()
+        val pin = com.raddstream.app.network.models.VipHelperPack(
+            version = 1, url = "https://example.com/pack.zip",
+            sha256 = HelperPack.sha256Hex(data), sizeBytes = data.size,
+            kind = "script-bundle", mode = "published",
+            schedule = "monthly",
+        )
+        fun cfg(master: Boolean?, kill: Boolean?) =
+            com.raddstream.app.network.models.VipHelperConfig(
+                enabled = master, masterEnabled = master,
+                killSwitch = kill, pack = pin,
+            )
+        // Default OFF / kill = null manifest = zero access.
+        assertNull(HelperPack.manifestFrom(cfg(false, false)))
+        assertNull(HelperPack.manifestFrom(cfg(true, true)))
+        assertNull(HelperPack.manifestFrom(null))
+        val m = HelperPack.manifestFrom(cfg(true, false))
+        assertNotNull(m)
+        assertEquals("monthly", m!!.schedule)
+    }
 }

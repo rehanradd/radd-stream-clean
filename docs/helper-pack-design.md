@@ -59,9 +59,14 @@ panel and app. Sample pack: harmless `sample.py` + `sample.js`
 Unit proof only (panel + app tests): build/verify, harmful/native/
 traversal/sha/size refusal, default-OFF zero access, test-owner,
 schedule, install/rollback/delete, sample Python+JS run.
-**Not device proof**: no APK build, no Limrun/device run, no live
-download in this lane. Wiring still owed by parent lane: panel
-route `/admin/api/v2/helper-pack` + render card on helper page +
-`pack` in config block; app Settings toggle → download/run/delete
-call sites. New files only were added here to avoid shared-file
-conflicts with parallel lanes.
+**Not device proof**: no Limrun/device run and no live download
+proof yet; that stays owed. Wiring completed 23 Dec (Lane 4):
+panel route `/admin/api/v2/helper-pack` (save/test/publish/
+rollback/kill, audited) + pack card on Helper Scripts page +
+`helper.pack` in remote config (master OFF/kill/draft/killed =
+null); app decodes `helper.pack`, config poll syncs the pack
+(user OFF/admin OFF deletes it, ON installs only a newer verified
+pin, test pack owner-device only), Settings toggle ON re-reads
+config at once, OFF deletes the pack, pack version + Delete show
+in Link checks. Script running stays through
+`WhitelistScriptRunner` gates; reward only for accepted work.

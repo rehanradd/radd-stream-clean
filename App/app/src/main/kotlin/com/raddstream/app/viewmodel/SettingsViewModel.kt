@@ -3,6 +3,7 @@ package com.raddstream.app.viewmodel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.raddstream.app.data.DataUsageTracker
+import com.raddstream.app.data.RemoteConfigWatcher
 import com.raddstream.app.data.ServerSettingsRepository
 import com.raddstream.app.data.Telemetry
 import com.raddstream.app.data.UserRegion
@@ -268,6 +269,8 @@ data class SettingsUiState(
     val helperRewardHours: Int = 4,
     val helperRewardTasks: Int = 10,
     val helperRewardEnabled: Boolean = true,
+    /** Installed helper-pack version; 0 = no pack on this phone. */
+    val helperPackVersion: Int = 0,
     val serverConnected: Boolean? = null,
 ) {
     /** The catalog in force — see [savedServerUrl]. */
@@ -354,6 +357,7 @@ class SettingsViewModel @Inject constructor(
     private val lanShareRunner: LanShareRunner,
     private val syncAccountRepository: SyncAccountRepository,
     private val dataUsageTracker: DataUsageTracker,
+    private val remoteConfigWatcher: RemoteConfigWatcher,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(SettingsUiState())
@@ -714,6 +718,13 @@ class SettingsViewModel @Inject constructor(
                         }
                     }
                     launch {
+                        val v = runCatching {
+                            settingsRepository.helperPackStore()
+                                .installedVersion()
+                        }.getOrDefault(0)
+                        _uiState.update { it.copy(helperPackVersion = v) }
+                    }
+                    launch {
                         settingsRepository.panelControl.collect { pc ->
                             _uiState.update { it.copy(
                                 helperRewardHours = pc.design.helperRewardHoursPerDay,
@@ -798,6 +809,17 @@ class SettingsViewModel @Inject constructor(
         viewModelScope.launch {
             try {
                 settingsRepository.saveProbeUserEnabled(enabled)
+                if (!enabled) {
+                    // User OFF = zero access: pack deleted at once.
+                    runCatching {
+                        settingsRepository.helperPackStore().deleteAll()
+                    }
+                    _uiState.update { it.copy(helperPackVersion = 0) }
+                } else {
+                    // User ON: re-read config now so a published pack
+                    // downloads without waiting for the next poll.
+                    remoteConfigWatcher.refreshNow()
+                }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
@@ -808,6 +830,14 @@ class SettingsViewModel @Inject constructor(
                     )
                 }
             }
+        }
+    }
+
+    /** Delete the optional helper pack from this phone. */
+    fun deleteHelperPack() {
+        viewModelScope.launch {
+            runCatching { settingsRepository.helperPackStore().deleteAll() }
+            _uiState.update { it.copy(helperPackVersion = 0) }
         }
     }
 
