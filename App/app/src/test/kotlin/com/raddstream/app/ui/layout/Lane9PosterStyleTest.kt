@@ -85,4 +85,38 @@ class Lane9PosterStyleTest {
         assertTrue("profile rows are concentric Card corners", "RaddTokens.Shape.Card" in profile)
         assertTrue("settings groups use the Group family", "RaddTokens.Shape.Group" in settings)
     }
+
+    @Test
+    fun searchAndDownloadsGroupedRowsShareOneFamily() {
+        val search = uiSource("screens/SearchScreen.kt")
+        val downloads = uiSource("screens/DownloadsScreen.kt")
+        // One family means no numeric shape literal at all in either
+        // screen, same guard Profile/Settings carry: grouped rows,
+        // chips, skeletons and percent lines all read RaddTokens.Shape.
+        val numericShape = Regex("""RoundedCornerShape\(\s*\d""")
+        assertFalse("search numeric shape literal is back", numericShape.containsMatchIn(search))
+        assertFalse("downloads numeric shape literal is back", numericShape.containsMatchIn(downloads))
+        assertTrue("saved-filter grouped row is the Group family", "RaddTokens.Shape.Group" in search)
+        assertTrue("search grouped rows are Card corners", "RaddTokens.Shape.Card" in search)
+        assertTrue("downloads grouped rows are Card corners", "RaddTokens.Shape.Card" in downloads)
+        assertTrue("downloads poster thumb is the Input tier", "RaddTokens.Shape.Input" in downloads)
+        // Poster-first sizes preserved: Search stays two big posters
+        // per row, the Downloads poster stays 64 wide (96 tall at the
+        // poster aspect), and the percent line stays one clear thick
+        // line with the speed line beside the row text.
+        assertTrue(
+            "search keeps two posters per row",
+            "(screenWidthDp - 44) / 2" in search,
+        )
+        assertEquals(64, CardGeometry.DOWNLOADS_ROW_THUMB_WIDTH_DP)
+        assertTrue(
+            "downloads thumb reads its geometry owner",
+            "DOWNLOADS_ROW_THUMB_WIDTH_DP" in downloads,
+        )
+        assertEquals(
+            2,
+            Regex("""height\(8\.dp\)""").findAll(downloads).count(),
+        )
+        assertFalse("downloads percent line thinned back", "height(6.dp)" in downloads)
+    }
 }
