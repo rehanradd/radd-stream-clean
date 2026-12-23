@@ -91,6 +91,16 @@ import java.io.File
  * remainder pin drops 87 -> 77: player screens 71 +
  * other 6.
  *
+ * Fifth step (stacked on 0ee1592): the inventoried
+ * other 6 — PlayerGlass 4 (glass tint 0.55 / border
+ * 0.18 named, solid arms reusing Opaque/Transparent)
+ * and NavGraph 2 (floating-bar rim 0.10, active-
+ * indicator fill 0.16) — read RaddTokens.Alpha at
+ * the same pixels, no snap, no wrong-job reuse.
+ * Both files now also stay at zero, and the
+ * remainder pin drops 77 -> 71: the mockup-locked
+ * player screens alone, untouched by this step.
+ *
  * Plain JUnit4, no Robolectric: reads sources from disk
  * like ElevationRatchetTest, runs anywhere a JDK +
  * junit4 exist.
@@ -137,6 +147,8 @@ class AlphaOpacityRatchetTest {
             "OnVideoPillFill", "KeepChip", "OnVideoChipFill",
             "OnVideoFaintText", "MarkOuterRing", "NarrationPlate",
             "OnVideoMutedText", "PlayerSnackbarPlate",
+            "NavBarRim", "NavIndicatorFill",
+            "PlayerGlassBorder", "PlayerGlassTint",
         )
         mainRoot.walkTopDown()
             .filter { it.isFile && it.extension == "kt" }
@@ -154,6 +166,10 @@ class AlphaOpacityRatchetTest {
                 // Theme layer zero since the fourth step
                 // (RaddTokens.kt itself is skipped above).
                 val inTheme = rel.contains("/ui/theme/")
+                // Other-6 files zero since the fifth step.
+                val inOtherBounded =
+                    rel.endsWith("/player/PlayerGlass.kt") ||
+                        rel.endsWith("/ui/navigation/NavGraph.kt")
                 val inBoundedScreens = listOf(
                     "SettingsScreen.kt", "DetailScreen.kt",
                     "VipUpgradeScreen.kt", "LiveTvScreen.kt",
@@ -176,7 +192,9 @@ class AlphaOpacityRatchetTest {
                     }
                     val hits = literalAlpha.findAll(line).count()
                     if (hits == 0) continue
-                    if (inComponents || inBoundedScreens || inTheme) {
+                    if (inComponents || inBoundedScreens || inTheme ||
+                        inOtherBounded
+                    ) {
                         problems += "$rel:${i + 1} raw alpha literal " +
                             "in a tokenised layer — use RaddTokens.Alpha"
                     } else {
@@ -184,15 +202,15 @@ class AlphaOpacityRatchetTest {
                     }
                 }
             }
-        // Inventoried remainder after the theme fix
-        // (every non-player screen and theme zero, locked
-        // above): player screens 71 + other 6
-        // (PlayerGlass 4, NavGraph 2).
+        // Inventoried remainder after the other-6 fix
+        // (every non-player screen, theme, PlayerGlass and
+        // NavGraph zero, locked above): mockup-locked
+        // player screens 71 alone.
         // Exact pin: new literal fails; a fixing lane lowers
         // this number in the same commit to lock the gain in.
-        if (remaining != 77) {
+        if (remaining != 71) {
             problems += "raw alpha literals outside tokenised " +
-                "layers moved to $remaining (pinned 77) — new " +
+                "layers moved to $remaining (pinned 71) — new " +
                 "literals use RaddTokens.Alpha; fixed literals " +
                 "lower the pin"
         }
@@ -205,7 +223,7 @@ class AlphaOpacityRatchetTest {
         // disc/border 0.16 sites, Opaque the conditional arms,
         // the rest as named.
         val floors = mapOf(
-            "Transparent" to 6,
+            "Transparent" to 7,
             "AuroraRingFaint" to 1,
             "FaintArt" to 2,
             "AuroraGlowFaint" to 1,
@@ -256,7 +274,7 @@ class AlphaOpacityRatchetTest {
             "DeadDim" to 1,
             "LogoPlate" to 2,
             "DialogSurface" to 1,
-            "Opaque" to 9,
+            "Opaque" to 10,
             "OnVideoPillFill" to 1,
             "KeepChip" to 3,
             "OnVideoChipFill" to 1,
@@ -265,6 +283,10 @@ class AlphaOpacityRatchetTest {
             "NarrationPlate" to 1,
             "OnVideoMutedText" to 1,
             "PlayerSnackbarPlate" to 1,
+            "NavBarRim" to 1,
+            "NavIndicatorFill" to 1,
+            "PlayerGlassBorder" to 1,
+            "PlayerGlassTint" to 1,
         )
         for ((token, floor) in floors) {
             val refs = tokenRefs[token] ?: 0

@@ -1,5 +1,7 @@
 package com.raddstream.app.player
 
+import com.raddstream.app.ui.theme.RaddTokens
+
 /**
  * BM rule 9: frosted glass on the player chrome — the honest version.
  *
@@ -16,9 +18,9 @@ package com.raddstream.app.player
 data class GlassSpec(
     /** True when the bars may use the frosted treatment; false means solid chrome. */
     val useGlass: Boolean,
-    /** Tint alpha for the bar background when glass is on; 1f when solid. */
+    /** Tint alpha for the bar background when glass is on; opaque when solid. */
     val tintAlpha: Float,
-    /** Border alpha for the 1dp edge; 0f when solid. */
+    /** Border alpha for the 1dp edge; transparent when solid. */
     val borderAlpha: Float,
 )
 
@@ -26,8 +28,16 @@ object PlayerGlass {
 
     fun spec(isLowRamDevice: Boolean): GlassSpec =
         if (isLowRamDevice) {
-            GlassSpec(useGlass = false, tintAlpha = 1f, borderAlpha = 0f)
+            GlassSpec(
+                useGlass = false,
+                tintAlpha = RaddTokens.Alpha.Opaque,
+                borderAlpha = RaddTokens.Alpha.Transparent,
+            )
         } else {
-            GlassSpec(useGlass = true, tintAlpha = 0.55f, borderAlpha = 0.18f)
+            GlassSpec(
+                useGlass = true,
+                tintAlpha = RaddTokens.Alpha.PlayerGlassTint,
+                borderAlpha = RaddTokens.Alpha.PlayerGlassBorder,
+            )
         }
 }

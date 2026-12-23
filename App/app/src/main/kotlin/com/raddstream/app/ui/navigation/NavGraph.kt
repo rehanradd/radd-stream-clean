@@ -324,7 +324,7 @@ internal fun RaddBottomBar(
                 .fillMaxWidth()
                 .border(
                     width = RaddTokens.Border.Hairline,
-                    color = Color.White.copy(alpha = 0.10f),
+                    color = Color.White.copy(alpha = RaddTokens.Alpha.NavBarRim),
                     shape = RoundedCornerShape(RaddTokens.Space.Xxl),
                 ),
         ) {
@@ -384,7 +384,7 @@ internal fun RowScope.BottomNavTab(
     // the floating-bar lesson, in Radd's jade, never red.
     val pillColor by animateColorAsState(
         targetValue = if (selected) {
-            MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
+            MaterialTheme.colorScheme.primary.copy(alpha = RaddTokens.Alpha.NavIndicatorFill)
         } else {
             Color.Transparent
         },

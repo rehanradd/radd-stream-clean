@@ -366,6 +366,17 @@ object RaddTokens {
      * adds no runtime dependency back into this object.
      * Theme now stays at zero like the component layer;
      * remainder 77 (player 71, other 6) stays pinned.
+     *
+     * Fifth step (stacked on 0ee1592, the theme step):
+     * the inventoried other 6 — PlayerGlass's tint/border
+     * spec (glass 0.55/0.18, solid arms reusing [Opaque]/
+     * [Transparent]) and NavGraph's floating-bar rim 0.10
+     * and active-indicator fill 0.16 — moved onto these
+     * names at the same pixels, no snap, no wrong-job
+     * reuse (glass tint is not [Scrim], nav rim is not
+     * [TintFaint], nav indicator is not [Glow]). Both
+     * files now stay at zero; remainder 71 is the
+     * mockup-locked player screens alone, still pinned.
      */
     object Alpha {
         /** Gradient end: glow fading to nothing. */
@@ -380,6 +391,8 @@ object RaddTokens {
         const val HaloFaint: Float = 0.07f
         /** Tint ladder, faintest: rewarded-VIP gold fill. */
         const val TintFaint: Float = 0.10f
+        /** Floating bottom-bar hairline rim, 10% white. */
+        const val NavBarRim: Float = 0.10f
         /** Tint ladder: contact/hero fills, glass disc border, pressed/ring/heart fills. */
         const val TintSoft: Float = 0.12f
         /** Tint ladder: Settings icon-tile fill. */
@@ -394,8 +407,12 @@ object RaddTokens {
         const val Glow: Float = 0.16f
         /** Tint ladder, strongest: selected chip/method/plan, avatar disc, group border. */
         const val TintStrong: Float = 0.16f
+        /** Bottom-nav active-indicator pill fill, 16% primary. */
+        const val NavIndicatorFill: Float = 0.16f
         /** Accent tint fill/border: badge, poster accent, glass edge. */
         const val Tint: Float = 0.18f
+        /** Player frosted-glass bar border, 18% edge. */
+        const val PlayerGlassBorder: Float = 0.18f
         /** Aurora primary glow. */
         const val AuroraGlow: Float = 0.20f
         /** Live TV home-rail logo glow (owner: 20%). */
@@ -448,6 +465,8 @@ object RaddTokens {
         const val PortraitRing: Float = 0.55f
         /** On-video transport disc fill, 55% black (PlayerOnVideo.chipFill). */
         const val OnVideoChipFill: Float = 0.55f
+        /** Player frosted-glass bar tint, 55% over video. */
+        const val PlayerGlassTint: Float = 0.55f
         /** Hero page-pill scrim (0.56 shipped; see family note). */
         const val HeroPillScrim: Float = 0.56f
         /** PIN key fill. */

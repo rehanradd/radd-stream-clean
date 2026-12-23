@@ -133,6 +133,13 @@ class RaddTokensTest {
         assertEquals(0.8f, RaddTokens.Alpha.NarrationPlate, 0.0001f)
         assertEquals(0.85f, RaddTokens.Alpha.OnVideoMutedText, 0.0001f)
         assertEquals(0.9f, RaddTokens.Alpha.PlayerSnackbarPlate, 0.0001f)
+        // Other 6 (stacked on 0ee1592): PlayerGlass spec
+        // and NavGraph rim/indicator at the same pixels,
+        // solid glass arms reusing Opaque/Transparent.
+        assertEquals(0.10f, RaddTokens.Alpha.NavBarRim, 0.0001f)
+        assertEquals(0.16f, RaddTokens.Alpha.NavIndicatorFill, 0.0001f)
+        assertEquals(0.18f, RaddTokens.Alpha.PlayerGlassBorder, 0.0001f)
+        assertEquals(0.55f, RaddTokens.Alpha.PlayerGlassTint, 0.0001f)
     }
 
     @Test
