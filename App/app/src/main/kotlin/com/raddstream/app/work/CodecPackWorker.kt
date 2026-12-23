@@ -149,8 +149,14 @@ class CodecPackWorker(
         private const val KEY_SIZE_MB = "size_mb"
         private const val KEY_SIZE_BYTES = "size_bytes"
         private const val KEY_SIG = "sig"
-        /** Pin the pack signing key here before publishing a pack. */
-        const val PINNED_PUBLIC_KEY_B64 = ""
+        /**
+         * Ed25519 pack signing key (X.509 DER, base64), pinned
+         * 23 Dec 2026 with codec pack v1. Private key stays on the
+         * Frankfurt VM outside git (~/private/codec-pack, 600).
+         * Signature = Ed25519 over the pack SHA-256 hex text.
+         */
+        const val PINNED_PUBLIC_KEY_B64 =
+            "MCowBQYDK2VwAyEA3MAtfBf+NcsLqduvYs+uQXCXHymYYzRv9m2UWN8objE="
 
         /** Remember panel codec config for the player error path. */
         fun rememberConfig(context: Context, tokens: AppDesignTokens) {

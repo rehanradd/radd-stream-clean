@@ -93,3 +93,30 @@ edited by another lane at audit time, so not touched here).
 3. Prove AC-3/E-AC-3/DTS playback on device with pack-only build.
 4. Measure release arm64 split APK on CI; only then claim ~30 MB.
 Until then bundled decoder ships and checker returns NONE.
+
+## Lane2 update 23 Dec 2026 ~06:15 PKT — pack v1 real, download fixed
+- User download was Dec 19 APK (96,208,789B, sha 448bdcd8...). Replaced
+  with latest green APK4182 (run 186, commit 0180ecf, 96,495,849B,
+  sha256 0b52ec15282b2db0e0f34baa1201b71ea940fea66038c18f82aee7d5509730ee),
+  chmod 644, download-back from https://code-radd.ccwu.cc/download
+  SHA matches. Versioned /download/radd-stream-4182.apk: origin 200
+  SHA match after Caddy rewrite fix; Cloudflare cached the earlier 404
+  as immutable — needs CF purge, main /download unaffected.
+- Codec pack v1 built from APK4182 NextLib .so set (7 libs/ABI),
+  Ed25519-signed over SHA-256 hex, pubkey pinned in CodecPackWorker,
+  private key Frankfurt ~/private/codec-pack (700/600, outside git).
+  Hosted https://code-radd.ccwu.cc/codec/codec-pack-v1-<abi>.zip
+  arm64-v8a 5,922,895B sha 95e61e5999339302232d5735fc4b066ea189ef736f34d814f5fd550b98d7b85a
+  armeabi-v7a 5,699,997B sha 343ac4e7d16f9efe425c28dea6338f306c93008d30f998beabcb3555b06a26f6
+  x86 6,193,930B sha abfce92de02c3a9b24c6a85646911d19e60ac9e2aee01d7e75a3ef17c0dd3923
+  x86_64 6,889,959B sha 75c6fbd80b67069d65ed3642840ca5a0181f910adc76a6396885980196b363e7
+  Signatures verified with openssl; arm64 download-back SHA matches.
+- Panel: codec_pack_signature field added (backend), arm64 pack
+  URL/version/sha/size/signature set in panel, enabled stays OFF:
+  pack native loading (unzip + System.load) is not in the app yet and
+  panel has one URL (no per-ABI selection), so ON would download a
+  .bin nothing loads. Bundled decoder still ships; checker = NONE.
+- Size measure: CI dispatch-only `size-measure` job builds release
+  minify+shrink per-ABI splits bundled vs -PcodecPackBase=true
+  (no NextLib). Debug arithmetic: arm64 split 52,563,069B; minus
+  FFmpeg 39,409,893B; release minify must cut ~9.4MB dex/res for 30MB.
