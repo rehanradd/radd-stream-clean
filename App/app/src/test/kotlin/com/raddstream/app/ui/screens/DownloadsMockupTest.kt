@@ -140,7 +140,8 @@ class DownloadsMockupTest {
         // lives on the bytes line ("45% · 450 MB / 1.0 GB") now, so the
         // meta line carries no standalone size node on a downloading row.
         compose.onNodeWithText("1080p").assertIsDisplayed()
-        compose.onNodeWithText("High bitrate").assertIsDisplayed()
+        compose.onNodeWithText("High").assertIsDisplayed() // old saved label, simple words
+        compose.onNodeWithText("High bitrate").assertDoesNotExist()
         compose.onNodeWithText("1.0 GB").assertDoesNotExist()
     }
 
@@ -1136,7 +1137,8 @@ class DownloadsMockupTest {
             }
         }
         compose.onNodeWithText("1080p").assertIsDisplayed()
-        compose.onNodeWithText("High bitrate").assertIsDisplayed()
+        compose.onNodeWithText("High").assertIsDisplayed() // old saved label, simple words
+        compose.onNodeWithText("High bitrate").assertDoesNotExist()
         compose.onNodeWithText("1.0 GB").assertDoesNotExist()
         compose.onAllNodes(hasText("1080p…")).assertCountEquals(0)
     }

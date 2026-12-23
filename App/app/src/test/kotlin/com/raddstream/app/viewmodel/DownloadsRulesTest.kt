@@ -4,6 +4,7 @@ import com.raddstream.app.data.cache.CachePriority
 import com.raddstream.app.data.cache.CacheTaskEntity
 import com.raddstream.app.data.downloads.DeviceDownload
 import com.raddstream.app.data.downloads.DeviceDownloadState
+import com.raddstream.app.data.downloads.normalizeSavedQualityLabel
 import com.raddstream.app.data.local.WatchHistoryEntity
 import com.raddstream.app.ui.screens.deviceAttemptLine
 import com.raddstream.app.ui.screens.keepActionLabel
@@ -219,8 +220,9 @@ class DownloadsRulesTest {
             state = KeepState.FAILED,
             expiresAtMillis = null,
         )
-        assertEquals("1080p · High bitrate", keep.shownPrintLabel())
-        assertEquals("Fall — 1080p · High bitrate", keep.printLabelDescription())
+        // Old saved words paint in today's simple words, no refresh.
+        assertEquals("1080p · High quality", keep.shownPrintLabel())
+        assertEquals("Fall — 1080p · High quality", keep.printLabelDescription())
     }
 
     @Test
@@ -254,6 +256,45 @@ class DownloadsRulesTest {
         )
         assertEquals(null, file.shownPrintLabel())
         assertEquals("Fall", file.printLabelDescription())
+    }
+
+    @Test
+    fun `old saved quality words read in simple words at once`() {
+        // Rows saved before the wording change: no refresh needed.
+        assertEquals("1080p · High quality", normalizeSavedQualityLabel("1080p · High bitrate"))
+        assertEquals("720p · Normal quality", normalizeSavedQualityLabel("720p · Standard bitrate"))
+        assertEquals("720p · Normal quality", normalizeSavedQualityLabel("720p · Standard quality"))
+        assertEquals("High quality", normalizeSavedQualityLabel("high BITRATE"))
+        // Bare unknown fallback stays hidden, never dressed as a claim.
+        assertEquals("Standard quality", normalizeSavedQualityLabel("Standard quality"))
+        // Today's words and other labels pass through untouched.
+        assertEquals("1080p · High quality", normalizeSavedQualityLabel("1080p · High quality"))
+        assertEquals("720p · Normal quality", normalizeSavedQualityLabel("720p · Normal quality"))
+        assertEquals("Rank #1", normalizeSavedQualityLabel("Rank #1"))
+        assertEquals("", normalizeSavedQualityLabel(""))
+        // Device rows paint and speak the same simple words as keeps.
+        val file = DeviceDownload(
+            id = "d8",
+            title = "Fall",
+            printLabel = "720p · Standard quality",
+            state = DeviceDownloadState.READY,
+            bytesDownloaded = 0L,
+            bytesTotal = 0L,
+            localUri = "content://media/fall.mp4",
+            mimeType = "video/mp4",
+            fileName = "fall.mp4",
+        )
+        assertEquals("720p · Normal quality", file.shownPrintLabel())
+        assertEquals("Fall — 720p · Normal quality", file.printLabelDescription())
+        // Old words in the title slot are still not a title, whichever
+        // wording the label beside them already carries.
+        assertEquals(
+            "Untitled download",
+            displayDownloadTitle("1080p · High bitrate", "1080p · High quality"),
+        )
+        assertEquals("Untitled download", displayDownloadTitle("Normal quality", ""))
+        assertEquals("Untitled download", displayDownloadTitle("High bitrate", ""))
+        assertEquals("Fall", displayDownloadTitle("Fall", "1080p · High bitrate"))
     }
 
     @Test
@@ -312,7 +353,12 @@ class DownloadsRulesTest {
     fun `quality badge splits the label, rank labels stay whole`() {
         // D21: the badge takes the quality token; the rest stays a label.
         // "Rank #1" is not a quality, so it stays whole (run-9 rule).
-        assertEquals("1080p" to "High bitrate", qualityBadgeParts("1080p · High bitrate"))
+        assertEquals("1080p" to "High quality", qualityBadgeParts("1080p · High bitrate"))
+        assertEquals("720p" to "Normal quality", qualityBadgeParts("720p · Standard bitrate"))
+        assertEquals("720p" to "Normal quality", qualityBadgeParts("720p · Standard quality"))
+        assertEquals(null to "Normal quality", qualityBadgeParts("Standard bitrate"))
+        // Bare unknown-quality fallback paints nothing, never old words.
+        assertEquals(null to null, qualityBadgeParts("Standard quality"))
         assertEquals("720p" to null, qualityBadgeParts("720p"))
         assertEquals("4K" to "HDR", qualityBadgeParts("4K · HDR"))
         assertEquals(null to "Rank #1", qualityBadgeParts("Rank #1"))

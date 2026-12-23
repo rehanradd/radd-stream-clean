@@ -292,7 +292,10 @@ data class DeviceDownload(
      * High bitrate", "Rank #1") still paints.
      */
     internal fun shownPrintLabel(displayTitle: String = title): String? =
-        printLabel.takeIf { it.isNotBlank() && it != displayTitle && !isUnknownQualityLabel(it) }
+        normalizeSavedQualityLabel(printLabel).takeIf {
+            it.isNotBlank() && it != displayTitle &&
+                it != normalizeSavedQualityLabel(displayTitle) && !isUnknownQualityLabel(it)
+        }
 
     /**
      * The row's spoken print label. The title rides along so two files that
@@ -317,6 +320,30 @@ internal const val UNKNOWN_QUALITY_LABEL: String = "Standard quality"
 
 internal fun isUnknownQualityLabel(label: String): Boolean =
     label.trim().equals(UNKNOWN_QUALITY_LABEL, ignoreCase = true)
+
+/**
+ * Simple words (23 Dec 2026): rows saved before the wording change still
+ * carry "High bitrate" / "Standard bitrate" / a composite "Standard
+ * quality" in the stored label, and they painted those words until the
+ * row happened to refresh. Paint and read paths run the stored label
+ * through here so an old row reads in today's words at once — "High
+ * quality" / "Normal quality" — with no refresh and no stored-row
+ * rewrite (the stored label still feeds copy matching as saved).
+ *
+ * A bare "Standard quality" is the unknown-quality fallback above, not a
+ * quality claim, so it stays as-is here and [isUnknownQualityLabel]
+ * keeps hiding it; only a composite label ("720p · Standard quality")
+ * becomes "720p · Normal quality". A real title that merely contains
+ * these words is never passed through here — callers pass quality
+ * labels only.
+ */
+internal fun normalizeSavedQualityLabel(label: String): String {
+    if (isUnknownQualityLabel(label)) return label
+    return label
+        .replace(Regex("(?i)\\bHigh bitrate\\b"), "High quality")
+        .replace(Regex("(?i)\\bStandard bitrate\\b"), "Normal quality")
+        .replace(Regex("(?i)\\bStandard quality\\b"), "Normal quality")
+}
 
 /** What one enqueue attempt did, so the caller can say something true to the viewer. */
 sealed interface DeviceDownloadResult {
@@ -2547,7 +2574,9 @@ class DeviceDownloadsRepository @Inject constructor(
     private fun DeviceDownloadEntity.toUi(): DeviceDownload = DeviceDownload(
         id = id,
         title = title.ifBlank { "Video" },
-        printLabel = printLabel,
+        // Read path: an old saved row reads in today's simple words
+        // (see normalizeSavedQualityLabel); the stored row is untouched.
+        printLabel = normalizeSavedQualityLabel(printLabel),
         state = state,
         bytesDownloaded = bytesDownloaded,
         bytesTotal = bytesTotal,
