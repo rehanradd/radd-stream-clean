@@ -57,6 +57,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -425,6 +426,23 @@ fun SeasonScreen(
                     // Downloads are locked in Kids Mode, so there is no
                     // Download button to tap there.
                     item {
+                        // Speech (23 Dec 2026): the painted Play words
+                        // are read once here so the button's one stop
+                        // can say the same truth plainly — season and
+                        // episode in full, quality only where the
+                        // paint carries it — instead of "S1 E3 · 1080p"
+                        // or a bare "Play Season" naming no season.
+                        // Download likewise names its season, apart
+                        // from the pack row's one-file Download.
+                        // Painting, taps and the 48dp floors are
+                        // unchanged; the painted words are silent
+                        // inside their stops.
+                        val playPaintedLabel = if (state.playStarting) {
+                            state.playStage
+                                ?: stringResource(R.string.detail_starting)
+                        } else {
+                            viewModel.seasonPlayLabel(season.number)
+                        }
                         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             Button(
                                 shape = RaddTokens.Shape.Pill,
@@ -433,7 +451,14 @@ fun SeasonScreen(
                                 // Detail review (Nov 2026, P1): the 48dp touch-target floor.
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .heightIn(min = 48.dp),
+                                    .heightIn(min = 48.dp)
+                                    .semantics {
+                                        contentDescription =
+                                            seasonHeaderPlaySpokenLabel(
+                                                playPaintedLabel,
+                                                season.number,
+                                            )
+                                    },
                             ) {
                                 Icon(
                                     painterResource(R.drawable.ic_player_play_filled),
@@ -441,7 +466,10 @@ fun SeasonScreen(
                                     modifier = Modifier.size(18.dp),
                                 )
                                 Spacer(Modifier.size(8.dp))
-                                Text(if (state.playStarting) state.playStage ?: stringResource(R.string.detail_starting) else viewModel.seasonPlayLabel(season.number))
+                                Text(
+                                    playPaintedLabel,
+                                    modifier = Modifier.clearAndSetSemantics { },
+                                )
                             }
                             if (!state.kidsMode) {
                                 OutlinedButton(
@@ -449,7 +477,13 @@ fun SeasonScreen(
                                     // Detail review (Nov 2026, P1): the 48dp touch-target floor.
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .heightIn(min = 48.dp),
+                                        .heightIn(min = 48.dp)
+                                        .semantics {
+                                            contentDescription =
+                                                seasonHeaderDownloadSpokenLabel(
+                                                    season.number,
+                                                )
+                                        },
                                 ) {
                                     Icon(
                                         painterResource(R.drawable.ic_action_download),
@@ -457,7 +491,10 @@ fun SeasonScreen(
                                         modifier = Modifier.size(18.dp),
                                     )
                                     Spacer(Modifier.size(8.dp))
-                                    Text("Download season")
+                                    Text(
+                                        "Download season",
+                                        modifier = Modifier.clearAndSetSemantics { },
+                                    )
                                 }
                             }
                         }
@@ -471,10 +508,41 @@ fun SeasonScreen(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
                                 seasons.sortedBy { it.number }.forEach { other ->
+                                    // Speech (23 Dec 2026): one stop
+                                    // per chip naming its season; the
+                                    // chip's own selected state says
+                                    // selected, so that word is never
+                                    // repeated in the name. The current
+                                    // season's tap does nothing, so it
+                                    // promises no Open action. No count
+                                    // rides here: the painted chip
+                                    // carries none, and the count is
+                                    // already said once on the page.
                                     FilterChip(
                                         selected = other.number == season.number,
                                         onClick = { if (other.number != season.number) onOpenSeason(other.number) },
-                                        label = { Text("Season ${other.number}") },
+                                        label = {
+                                            Text(
+                                                "Season ${other.number}",
+                                                modifier = Modifier.clearAndSetSemantics { },
+                                            )
+                                        },
+                                        modifier = Modifier.semantics {
+                                            contentDescription =
+                                                seasonChipSpokenLabel(other.number)
+                                            onClick(
+                                                label = if (other.number == season.number) {
+                                                    null
+                                                } else {
+                                                    "Open"
+                                                },
+                                            ) {
+                                                if (other.number != season.number) {
+                                                    onOpenSeason(other.number)
+                                                }
+                                                true
+                                            }
+                                        },
                                     )
                                 }
                             }
@@ -492,19 +560,58 @@ fun SeasonScreen(
                                     for (p in 0 until pageCount) {
                                         val first = tiles[p * pageSize].number
                                         val last = tiles[((p + 1) * pageSize).coerceAtMost(tiles.size) - 1].number
+                                        // Speech (23 Dec 2026): the
+                                        // painted "1–50" named no unit
+                                        // and no season; the stop says
+                                        // both once, and the chip's own
+                                        // selected state says selected.
                                         FilterChip(
                                             selected = p == page,
                                             onClick = { page = p },
-                                            label = { Text("$first–$last") },
+                                            label = {
+                                                Text(
+                                                    "$first–$last",
+                                                    modifier = Modifier.clearAndSetSemantics { },
+                                                )
+                                            },
+                                            modifier = Modifier.semantics {
+                                                contentDescription =
+                                                    seasonPageChipSpokenLabel(
+                                                        season.number,
+                                                        first,
+                                                        last,
+                                                    )
+                                                onClick(label = "Show") {
+                                                    page = p
+                                                    true
+                                                }
+                                            },
                                         )
                                     }
                                 }
                                 latestPlayable?.let { latest ->
+                                    // Speech (23 Dec 2026): the
+                                    // painted "Latest episode" named
+                                    // neither season nor episode,
+                                    // beside the header Play stop;
+                                    // the stop names both once. No
+                                    // quality rides here — this
+                                    // button is not given a band.
                                     TextButton(
                                         onClick = { viewModel.playEpisodeAtPreferredBand(season.number, latest) },
-                                        modifier = Modifier.heightIn(min = 48.dp),
+                                        modifier = Modifier.heightIn(min = 48.dp)
+                                            .semantics {
+                                                contentDescription =
+                                                    seasonLatestEpisodeSpokenLabel(
+                                                        season.number,
+                                                        latest,
+                                                    )
+                                            },
                                     ) {
-                                        Text(stringResource(R.string.detail_latest_episode))
+                                        Text(
+                                            stringResource(R.string.detail_latest_episode),
+                                            modifier = Modifier.clearAndSetSemantics { },
+                                        )
                                     }
                                 }
                             }
@@ -1188,3 +1295,101 @@ internal fun seasonPackPlaySpokenLabel(seasonNumber: Int): String =
  */
 internal fun seasonPackDownloadSpokenLabel(seasonNumber: Int): String =
     "Download Season $seasonNumber, one file"
+
+/**
+ * Season header Play speech (23 Dec 2026), pure: the painted
+ * label's own truth, said plainly once — "Play S1 E3 · 1080p"
+ * speaks "Play Season 1, Episode 3, 1080p", "Play S2 E1"
+ * speaks "Play Season 2, Episode 1", and the bare painted
+ * "Play Season" (nothing playable to name) still names this
+ * page's season. Quality rides only where the paint carries
+ * it; no band is invented and none is dropped. A starting
+ * stage ("Preparing…", "Getting it ready…", "Starting
+ * playback…", "Starting…") speaks its words once with the
+ * season, no ellipsis, and never promises an episode the
+ * stage does not name. No saved, size or count word rides
+ * here — the header button carries none of those facts.
+ */
+internal fun seasonHeaderPlaySpokenLabel(
+    paintedLabel: String,
+    seasonNumber: Int,
+): String {
+    val painted = paintedLabel.trim()
+    val episode = Regex("""^Play S(\d+) E(\d+)(?: · (.+))?$""")
+        .matchEntire(painted)
+    if (episode != null) {
+        val base = "Play Season ${episode.groupValues[1]}, " +
+            "Episode ${episode.groupValues[2]}"
+        val quality = episode.groupValues[3].trim()
+        return if (quality.isEmpty()) base else "$base, $quality"
+    }
+    if (painted == "Play Season" || painted.isEmpty()) {
+        return "Play Season $seasonNumber"
+    }
+    val stage = painted.removeSuffix("…").removeSuffix("...")
+        .replace(" · ", ", ").trim()
+    return if (stage.isEmpty()) {
+        "Play Season $seasonNumber"
+    } else {
+        "$stage, Season $seasonNumber"
+    }
+}
+
+/**
+ * Season header Download speech (23 Dec 2026), pure: its own
+ * distinct stop naming the season — "Download Season 1" —
+ * apart from the pack row's "Download Season 1, one file"
+ * and the episode sheet's per-episode Download stops, never
+ * the painted bare "Download season" that named no season.
+ * No count, saved, size or quality word rides here: the
+ * header button is given none of those facts (the sheet it
+ * opens owns them), so none is invented or promised.
+ */
+internal fun seasonHeaderDownloadSpokenLabel(seasonNumber: Int): String =
+    "Download Season $seasonNumber"
+
+/**
+ * Season chip speech (23 Dec 2026), pure: the chip names its
+ * season once — "Season 2". Selected state stays on the
+ * FilterChip itself and is announced from there, so the word
+ * selected is never repeated in the name. No episode count
+ * rides here: the painted chip carries none.
+ */
+internal fun seasonChipSpokenLabel(seasonNumber: Int): String =
+    "Season $seasonNumber"
+
+/**
+ * Season page chip speech (23 Dec 2026), pure: the painted
+ * bare range "1–50" speaks its unit and season once —
+ * "Season 1, Episodes 1 to 50", a one-episode page "Season 1,
+ * Episode 51". Selected state stays on the FilterChip itself.
+ * The range is the tiles actually on that page, exactly as
+ * painted; no total beyond the page is invented.
+ */
+internal fun seasonPageChipSpokenLabel(
+    seasonNumber: Int,
+    firstEpisode: Int,
+    lastEpisode: Int,
+): String {
+    val first = minOf(firstEpisode, lastEpisode)
+    val last = maxOf(firstEpisode, lastEpisode)
+    return if (first == last) {
+        "Season $seasonNumber, Episode $first"
+    } else {
+        "Season $seasonNumber, Episodes $first to $last"
+    }
+}
+
+/**
+ * Latest episode speech (23 Dec 2026), pure: the painted
+ * "Latest episode" names its season and episode once —
+ * "Play latest episode, Season 1, Episode 50" — apart from
+ * the header Play stop even where both taps land on the same
+ * episode. No quality word rides here; this button is not
+ * given a band and invents none.
+ */
+internal fun seasonLatestEpisodeSpokenLabel(
+    seasonNumber: Int,
+    episodeNumber: Int,
+): String =
+    "Play latest episode, Season $seasonNumber, Episode $episodeNumber"
