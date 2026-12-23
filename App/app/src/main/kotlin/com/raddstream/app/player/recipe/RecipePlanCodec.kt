@@ -35,6 +35,8 @@ object RecipePlanCodec {
         return plan.copy(
             recipes = valid,
             audioLanguages = plan.audioLanguages.orEmpty(),
+            triedRecipeIds = plan.triedRecipeIds.orEmpty()
+                .filter { it.isNotBlank() }.distinct(),
         )
     }
 }

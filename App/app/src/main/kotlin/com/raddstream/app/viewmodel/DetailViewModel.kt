@@ -77,6 +77,8 @@ import com.raddstream.app.player.recipe.RecipePlan
 import com.raddstream.app.player.recipe.RecipeReporter
 import com.raddstream.app.player.recipe.RecipeRunner
 import com.raddstream.app.player.recipe.shouldRaceRecipePlan
+import com.raddstream.app.player.recipe.RecipeWavePolicy
+import com.raddstream.app.player.recipe.raceRecipeWaves
 import com.raddstream.app.repository.CatalogRepository
 import com.raddstream.app.repository.FavoritesRepository
 import com.raddstream.app.repository.FollowedSeriesRepository
@@ -6521,6 +6523,10 @@ class DetailViewModel @Inject constructor(
             }
         val manualStartId = manualPlan?.recommendedRecipeId
             ?.takeIf { id -> plan?.recipeById(id) != null }
+        // Wave recipes: the plan that survives the mint race (final
+        // wave, tried ids, has_more) is what candidate fallback stages
+        // for Player first-frame failover — never the dead wave 1.
+        var effectivePlan = plan
         if (shouldRaceRecipePlan(plan)) {
             val racePlan = plan!!
             val runner = recipeRunner()
@@ -6531,22 +6537,54 @@ class DetailViewModel @Inject constructor(
             // at Detail open (same print/band/best+2); a manual pick
             // always races from its own host.
             val joined = if (manualStartId == null) joinDetailMintRace(print, racePlan) else null
-            val attempt = joined?.first ?: if (manualStartId != null) {
-                runner.mintFrom(racePlan, manualStartId)
-            } else {
-                runner.mintForPlay(racePlan)
-            }
             val attemptRunner = joined?.second ?: runner
-            when (attempt) {
+            // Wave recipes: wave 1 all-failed mint is NOT the end —
+            // silently fetch wave 2/3/… (next ranked batch, tried ids
+            // excluded, same print/band) and race each, until one
+            // mints or has_more_recipes says truly no more. No card.
+            // Only then does the candidate path below run.
+            val outcome = raceRecipeWaves(
+                initialPlan = racePlan,
+                runner = runner,
+                firstAttempt = {
+                    joined?.first ?: if (manualStartId != null) {
+                        runner.mintFrom(racePlan, manualStartId)
+                    } else {
+                        runner.mintForPlay(racePlan)
+                    }
+                },
+                fetchNextWave = { excludeIds ->
+                    val next = runCatching {
+                        withTimeout(PRERESOLVE_TIMEOUT_MS) {
+                            catalogRepository.playV2(
+                                print.releaseId,
+                                prefer = DataSaver.playPrefer(dataSaver, onWifi),
+                                legacyReleaseId = workId < 0,
+                                quality = racePlan.band ?: initialPlayBand(print),
+                                excludeRecipeIds = excludeIds,
+                                batchLimit = RecipeWavePolicy.BATCH_LIMIT,
+                            )
+                        }
+                    }.getOrNull()
+                    Log.i("DetailMintRace", "waveFetch exclude=" + excludeIds.size +
+                        " recipes=" + (next?.recipes?.size ?: -1) +
+                        " hasMore=" + next?.hasMoreRecipes +
+                        " total=" + next?.totalRecipes)
+                    next?.recipePlan()
+                },
+            )
+            effectivePlan = outcome.plan
+            when (val attempt = outcome.attempt) {
                 is RecipeRunner.MintAttempt.Minted -> {
-                    if (playRecipeMint(attempt.minted, racePlan, attemptRunner, result, print, external)) {
+                    if (playRecipeMint(attempt.minted, outcome.plan, attemptRunner, result, print, external)) {
                         return true
                     }
                 }
                 is RecipeRunner.MintAttempt.AllFailed -> {
-                    // Fall through to the candidate path when the server
-                    // also sent candidates; a recipe-only answer lands
-                    // on the "No verified copy" exit below.
+                    // Every wave failed / truly no more: fall through
+                    // to the candidate path when the server also sent
+                    // candidates; a recipe-only answer lands on the
+                    // "No verified copy" exit below.
                 }
             }
         }
@@ -6595,7 +6633,8 @@ class DetailViewModel @Inject constructor(
         // 3864: stage the FULL recipe plan under the winner handle. The
         // current copy is the recipe whose host matches the winner (else
         // the recommended one), so refusal falls to the NEXT rank.
-        if (plan != null) {
+        if (effectivePlan != null) {
+            val plan = effectivePlan
             val currentRecipe = plan.ordered().firstOrNull { recipe ->
                 recipe.host != null && winner.host != null &&
                     recipe.host.equals(winner.host, ignoreCase = true)

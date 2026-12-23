@@ -1307,6 +1307,8 @@ class CatalogRepository @Inject constructor(
         legacyReleaseId: Boolean = true,
         copyId: Long? = null,
         quality: String? = null,
+        excludeRecipeIds: List<String> = emptyList(),
+        batchLimit: Int? = null,
     ): V2PlayResult? {
         // Session 123: the call carries the viewer's sync key when signed in,
         // so the server's quality-gate mint refusal can exempt a VIP caller.
@@ -1327,6 +1329,10 @@ class CatalogRepository @Inject constructor(
                     legacyReleaseId = legacyReleaseId,
                     copyId = copyId,
                     quality = quality,
+                    excludeRecipeIds = excludeRecipeIds
+                        .map { it.trim() }.filter { it.isNotEmpty() }
+                        .distinct().takeIf { it.isNotEmpty() },
+                    batchLimit = batchLimit,
                     // This client decrypts aes-ctr copies on-device, so the
                     // server may rank such a copy as the winner for it.
                     megaDecrypt = true,
@@ -1368,7 +1374,9 @@ class CatalogRepository @Inject constructor(
                             recommendedRecipeId = response.recommendedRecipeId,
                             releaseId = response.releaseId,
                             band = response.tiers.firstOrNull()?.band ?: response.auto?.band,
-                            protocol = response.protocol)
+                            protocol = response.protocol,
+                            hasMoreRecipes = response.hasMoreRecipes,
+                            totalRecipes = response.totalRecipes)
     }
 
     /**
@@ -1616,6 +1624,9 @@ data class V2PlayResult(
     val releaseId: Long? = null,
     val band: String? = null,
     val protocol: String? = null,
+    /** Server: more ranked recipes past this batch (wave fetch). */
+    val hasMoreRecipes: Boolean? = null,
+    val totalRecipes: Int? = null,
 ) {
     /** The ranked recipe plan for this play, or null when there are no recipes. */
     fun recipePlan(): RecipePlan? {
@@ -1628,6 +1639,8 @@ data class V2PlayResult(
             reportEndpoint = reportEndpoint,
             recommendedRecipeId = recommendedRecipeId,
             protocol = protocol,
+            hasMoreRecipes = hasMoreRecipes,
+            totalRecipes = totalRecipes,
         )
     }
 }

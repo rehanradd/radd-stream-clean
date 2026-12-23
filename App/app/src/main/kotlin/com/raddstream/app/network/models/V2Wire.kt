@@ -78,6 +78,16 @@ data class WirePlayRequest(
     val megaDecrypt: Boolean = false,
     @SerializedName("copy_id") val copyId: Long? = null,
     val quality: String? = null,
+    /** Wave fetch: recipe ids already tried (mint/first-frame failed);
+     *  the server answers with the NEXT ranked batch, never these again.
+     *  Null/empty on the first wave (server batch default is 3). */
+    @SerializedName("exclude_recipe_ids")
+    val excludeRecipeIds: List<String>? = null,
+    @SerializedName("exclude_hosts")
+    val excludeHosts: List<String>? = null,
+    /** Recipes per batch; wave fetches ask for the same 3 as wave 1. */
+    @SerializedName("batch_limit")
+    val batchLimit: Int? = null,
 )
 
 /**
@@ -269,6 +279,14 @@ data class WirePlayResponse(
     val code: String? = null,
     @SerializedName("quality_unavailable") val qualityUnavailable: Boolean? = null,
     @SerializedName("copy_unavailable") val copyUnavailable: Boolean? = null,
+    /** More ranked recipes exist past this batch: on all-fail the app
+     *  silently asks for the next batch excluding the tried ids.
+     *  Null = older server did not say (unknown, not "none"). */
+    @SerializedName("has_more_recipes")
+    val hasMoreRecipes: Boolean? = null,
+    /** Total ranked recipes for this copy/band, when the server says. */
+    @SerializedName("total_recipes")
+    val totalRecipes: Int? = null,
 ) {
     /**
      * The server-ranked candidates become the failover order, in the order the server

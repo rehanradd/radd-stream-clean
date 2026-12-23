@@ -150,6 +150,18 @@ data class RecipePlan(
      * [wantedAudioLanguages] which tolerates that.
      */
     val audioLanguages: List<String> = emptyList(),
+    /** Wave fetch: server said more ranked recipes exist past this
+     *  batch. False = truly no more (stop, honest card/fallback);
+     *  null = server did not say (unknown — one deduped probe). */
+    val hasMoreRecipes: Boolean? = null,
+    /** Total ranked recipes for this copy/band, when served. */
+    val totalRecipes: Int? = null,
+    /** Recipe ids from earlier waves that already failed mint or
+     *  first frame in this play; excluded from the next wave fetch
+     *  so the server never re-serves a dead copy. Gson note: plans
+     *  persisted before this field decode it as null — every read
+     *  goes through orEmpty(), codec normalises too. */
+    val triedRecipeIds: List<String> = emptyList(),
 ) {
     /**
      * Recipes in try order: recommended first, then by rank — except
@@ -517,6 +529,17 @@ data class RecipePlan(
             // first plan's named languages win, else the twin's.
             audioLanguages = audioLanguages.orEmpty()
                 .ifEmpty { other.audioLanguages.orEmpty() },
+            // Wave truth must survive a merge: either side saying
+            // "more exist" wins; an explicit false only stands when
+            // neither side claims more. Tried ids union.
+            hasMoreRecipes = when {
+                hasMoreRecipes == true || other.hasMoreRecipes == true -> true
+                hasMoreRecipes == false || other.hasMoreRecipes == false -> false
+                else -> null
+            },
+            totalRecipes = totalRecipes ?: other.totalRecipes,
+            triedRecipeIds = (triedRecipeIds.orEmpty() +
+                other.triedRecipeIds.orEmpty()).distinct(),
         )
     }
 

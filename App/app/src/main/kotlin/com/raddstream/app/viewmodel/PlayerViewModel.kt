@@ -100,6 +100,8 @@ import com.raddstream.app.player.recipe.RecipeReporter
 import com.raddstream.app.player.recipe.RecipeRunner
 import com.raddstream.app.player.recipe.RecipePlan
 import com.raddstream.app.player.recipe.shouldRaceRecipePlan
+import com.raddstream.app.player.recipe.RecipeWavePolicy
+import com.raddstream.app.player.recipe.raceRecipeWaves
 import com.raddstream.app.player.PrintInfo
 import com.raddstream.app.player.SessionInfo
 import com.raddstream.app.player.PlayerUiState
@@ -1321,19 +1323,22 @@ class PlayerViewModel @Inject constructor(
                         tracksKnown = if (pair != null) true else it.tracksKnown,
                     )
                 }
-                // 3892: all first recipes failed -> automatically
-                // request more ranked recipes same title/episode/
-                // quality/language (fresh plan, tried cache evicted),
-                // race background, position preserved. Cap 3 rounds,
-                // then honest Can't play card stays.
-                if (pair != null && PlayerAuditPolicy.shouldRequestMoreRecipes(
-                        moreRecipeRounds, store.currentSyncScope()?.postId?.let { it > 0 } == true,
-                    )
+                // Wave recipes: first-frame failover exhausted ->
+                // silently request the NEXT ranked batch (tried ids
+                // excluded) same title/episode/quality/language,
+                // race it, position preserved, no new card. Stop
+                // only when has_more_recipes is false / total is
+                // reached — then the honest Can't play card stays.
+                // Unknown has_more (older plan) probes once; the
+                // exclude list + fresh-id check stops a repeat batch.
+                if (pair != null &&
+                    store.currentSyncScope()?.postId?.let { it > 0 } == true &&
+                    shouldAutoWaveFetch()
                 ) {
                     moreRecipeRounds++
                     viewModelScope.launch {
                         kotlinx.coroutines.delay(600)
-                        retryCurrentCandidates()
+                        retryCurrentCandidates(autoWave = true)
                     }
                 }
                 // PL-14 (7 Dec 2026): a rate-limit refusal on first tap
@@ -4759,7 +4764,39 @@ class PlayerViewModel @Inject constructor(
         }
     }
 
-    fun retryCurrentCandidates() {
+    /** Current play's recipe plan, wherever it was staged. */
+    private fun currentRecipePlan(): RecipePlan? {
+        val activeHandle = _ui.value.activeRendition?.playback?.streamId
+        return _ui.value.bundle?.recipePlan
+            ?: activeHandle?.let { store.peekRecipePlan(it) }
+            ?: _ui.value.bundle?.renditions.orEmpty()
+                .firstNotNullOfOrNull { rendition ->
+                    rendition.playback.streamId?.let { store.peekRecipePlan(it) }
+                }
+    }
+
+    /** Every recipe id this play has already burned: earlier waves
+     *  carried on the plan plus the current batch (minted copy +
+     *  failover hops). This is the next wave's exclude list. */
+    private fun currentWaveTriedIds(plan: RecipePlan? = currentRecipePlan()): List<String> =
+        if (plan == null) emptyList()
+        else RecipeWavePolicy.accumulateTried(
+            plan.triedRecipeIds,
+            plan.ordered().map { it.recipeId },
+        )
+
+    /** Auto wave on give-up? No plan staged = unknown truth, probe
+     *  (the old more-recipes refresh); a plan saying has_more=false
+     *  or total reached = truly no more, card stays, no fetch. */
+    private fun shouldAutoWaveFetch(): Boolean {
+        val plan = currentRecipePlan() ?: return moreRecipeRounds < RecipeWavePolicy.MAX_WAVE_FETCHES
+        return RecipeWavePolicy.shouldFetchNextWave(
+            plan.hasMoreRecipes, plan.totalRecipes,
+            currentWaveTriedIds(plan), waveFetchesSoFar = 0,
+        )
+    }
+
+    fun retryCurrentCandidates(autoWave: Boolean = false) {
         // 3926: Retry on a downloaded copy reloads THAT copy. The
         // recipe-refresh below replaced it with a network stream, so
         // airplane-mode Retry could only fail ("Can't play this copy").
@@ -4820,19 +4857,36 @@ class PlayerViewModel @Inject constructor(
             ?: _ui.value.currentSeason.takeIf { _ui.value.isSeriesScope } ?: 0
         val episode = scope?.episode?.takeIf { it > 0 }
             ?: _ui.value.currentEpisode.takeIf { _ui.value.isSeriesScope } ?: 0
+        // Wave exclude: auto wave always excludes every tried id.
+        // Manual Retry does too while more copies exist; when the
+        // server already said has_more=false a manual tap re-asks
+        // fresh (same batch may have recovered) instead of asking
+        // for a next batch that does not exist.
+        val wavePlan = currentRecipePlan()
+        val waveTried = currentWaveTriedIds(wavePlan)
+        val waveExcludeIds = if (autoWave || wavePlan == null ||
+            RecipeWavePolicy.shouldFetchNextWave(
+                wavePlan.hasMoreRecipes, wavePlan.totalRecipes, waveTried, 0,
+            )
+        ) waveTried else emptyList()
         if (postId != null && season > 0 && episode > 0) {
             episodeLinkCache.remove(EpisodeLinkCache.key(postId, season, episode))
             if (preparedNextEpisode?.season == season &&
                 preparedNextEpisode?.episode == episode
             ) preparedNextEpisode = null
             viewModelScope.launch {
-                if (!openNextEpisode(season, episode, postId, startOverrideMs = retryPositionMs)) {
+                if (!openNextEpisode(
+                        season, episode, postId,
+                        startOverrideMs = retryPositionMs,
+                        waveExcludeIds = waveExcludeIds,
+                    )
+                ) {
                     store.requestLoad(title = title, resumePositionMs = retryPositionMs, retryActive = true, freshAttempt = true)
                 }
             }
         } else if (postId != null) {
             viewModelScope.launch {
-                if (!refreshMovieRecipes(postId, retryPositionMs, title)) {
+                if (!refreshMovieRecipes(postId, retryPositionMs, title, waveExcludeIds)) {
                     store.requestLoad(title = title, resumePositionMs = retryPositionMs, retryActive = true, freshAttempt = true)
                 }
             }
@@ -4853,6 +4907,7 @@ class PlayerViewModel @Inject constructor(
         postId: Int,
         positionMs: Long,
         title: String,
+        waveExcludeIds: List<String> = emptyList(),
     ): Boolean {
         val scope = currentScopeForCarry()
         val activeHandle = _ui.value.activeRendition?.playback?.streamId
@@ -4873,7 +4928,10 @@ class PlayerViewModel @Inject constructor(
                 )
             },
         ) ?: return false
-        val result = runCatching {
+        // Wave fetch: excluding every tried id makes this answer the
+        // NEXT ranked batch, not wave 1 again. Empty exclude = manual
+        // fresh re-ask after has_more=false.
+        suspend fun fetchWave(excludeIds: List<String>) = runCatching {
             withTimeoutOrNull(15_000L) {
                 catalogRepository.playV2(
                     releaseId,
@@ -4881,18 +4939,34 @@ class PlayerViewModel @Inject constructor(
                     // Locked band truth: refresh asks for the band
                     // actually playing, never the server default.
                     quality = manualVideoBand ?: _ui.value.qualityBand,
+                    excludeRecipeIds = excludeIds,
+                    batchLimit = RecipeWavePolicy.BATCH_LIMIT,
                 )
             }
-        }.getOrNull() ?: return false
+        }.getOrNull()
+        val result = fetchWave(waveExcludeIds) ?: return false
         val manualBand = manualVideoBand
             ?: _ui.value.qualityBand.takeIf { !_ui.value.qualityAuto }
-        val plan = result.recipePlan()?.let {
-            if (manualBand != null) it.copy(band = manualBand) else it
+        val plan = result.recipePlan()?.let { fetched ->
+            val based = fetched.copy(triedRecipeIds = waveExcludeIds)
+            if (manualBand != null) based.copy(band = manualBand) else based
         }
         if (shouldRaceRecipePlan(plan)) {
             val racePlan = plan!!
             val runner = recipeRunner()
-            val attempt = runner.mintForPlay(racePlan)
+            // Mint all-failed on this wave -> next wave at once,
+            // silently, until a mint wins or truly no more.
+            val outcome = raceRecipeWaves(
+                initialPlan = racePlan,
+                runner = runner,
+                fetchNextWave = { excludeIds ->
+                    fetchWave(excludeIds)?.recipePlan()?.let { next ->
+                        if (manualBand != null) next.copy(band = manualBand) else next
+                    }
+                },
+            )
+            val attempt = outcome.attempt
+            val finalPlan = outcome.plan
             if (attempt is RecipeRunner.MintAttempt.Minted) {
                 val minted = attempt.minted
                 val key = store.stageDirectUrl(minted.fileUrl)
@@ -4901,7 +4975,7 @@ class PlayerViewModel @Inject constructor(
                 store.stageSegments(key, result.segments)
                 store.stageRecipePlan(
                     key,
-                    racePlan.copy(mintedRecipeId = minted.recipe.recipeId),
+                    finalPlan.copy(mintedRecipeId = minted.recipe.recipeId),
                 )
                 carryScopeTo(listOf(key), scope)
                 store.peekTitleMeta(activeHandle)?.let { store.stageTitleMeta(key, it) }
@@ -4920,7 +4994,7 @@ class PlayerViewModel @Inject constructor(
                         autoBand = ladder.autoBand,
                     )
                 }
-                runner.reportPlayed(racePlan, minted.recipe)
+                runner.reportPlayed(finalPlan, minted.recipe)
                 startStreamHandle(
                     key,
                     _ui.value.pendingTitle ?: title,
@@ -4928,8 +5002,10 @@ class PlayerViewModel @Inject constructor(
                 )
                 return true
             }
-            // Race all-failed: plan still stages for host fallback.
-            activeHandle?.let { store.stageRecipePlan(it, racePlan) }
+            // Every wave all-failed / truly no more: final plan
+            // (tried ids + has_more) stages so give-up knows the
+            // truth and does not re-ask for a dead batch.
+            activeHandle?.let { store.stageRecipePlan(it, finalPlan) }
             return false
         }
         // No plan: fresh candidate winner is the refresh.
@@ -5695,7 +5771,7 @@ class PlayerViewModel @Inject constructor(
      * False means no playable rung exists, and the caller falls back to the app's event
      * route rather than pretending the episode advanced.
      */
-    private suspend fun openNextEpisode(season: Int, episode: Int, postId: Int?, startOverrideMs: Long? = null, allowSeasonBoundary: Boolean = false): Boolean {
+    private suspend fun openNextEpisode(season: Int, episode: Int, postId: Int?, startOverrideMs: Long? = null, allowSeasonBoundary: Boolean = false, waveExcludeIds: List<String> = emptyList()): Boolean {
         val cachePostId = postId?.takeIf { it > 0 } ?: store.currentSyncScope()?.postId ?: episodeCachePostId
         val prepared = preparedNextEpisode
             ?.takeIf { it.season == season && it.episode == episode }
@@ -5712,11 +5788,11 @@ class PlayerViewModel @Inject constructor(
             EpisodeLinkCache.key(cachePostId, prepared.season, prepared.episode),
             prepared, SystemClock.elapsedRealtime(),
         )
-        openPrepared(prepared, startOverrideMs)
+        openPrepared(prepared, startOverrideMs, waveExcludeIds)
         return true
     }
 
-    private suspend fun openPrepared(prepared: PreparedNextEpisode, startOverrideMs: Long? = null) {
+    private suspend fun openPrepared(prepared: PreparedNextEpisode, startOverrideMs: Long? = null, waveExcludeIds: List<String> = emptyList()) {
         rememberResume()
         // Manual quality carries at OPEN time (prepared may predate the pick):
         // exact band, else highest at/below it, never silently above it. If
@@ -5790,24 +5866,32 @@ class PlayerViewModel @Inject constructor(
         // the same copy the viewer already played — reuse it with no
         // re-find. Only a missing/stale cached plan asks play API again.
         val nowSeconds = System.currentTimeMillis() / 1000L
+        // Wave retry of THIS episode: the cached plan is the dead
+        // batch — never reuse it, fetch the next batch instead.
         val cachedPlan = prepared.recipePlan
+            ?.takeIf { waveExcludeIds.isEmpty() }
             ?.takeIf { plan -> plan.ordered().any { !it.isStale(nowSeconds) } }
         val releaseId = prepared.releaseId
         if (cachedPlan != null || (releaseId != null && releaseId > 0)) {
-            val result = if (cachedPlan != null) null else runCatching {
-                withTimeoutOrNull(15_000L) {
-                    catalogRepository.playV2(
-                        releaseId!!,
-                        legacyReleaseId = prepared.legacyReleaseId,
-                        // Next episode starts on the carried/resolved
-                        // band (Auto re-evaluates to 480p default).
-                        quality = nextInitialBand,
-                    )
-                }
-            }.getOrNull()
+            suspend fun fetchWave(excludeIds: List<String>) =
+                if (releaseId == null || releaseId <= 0) null else runCatching {
+                    withTimeoutOrNull(15_000L) {
+                        catalogRepository.playV2(
+                            releaseId,
+                            legacyReleaseId = prepared.legacyReleaseId,
+                            // Next episode starts on the carried/resolved
+                            // band (Auto re-evaluates to 480p default).
+                            quality = nextInitialBand,
+                            excludeRecipeIds = excludeIds,
+                            batchLimit = RecipeWavePolicy.BATCH_LIMIT,
+                        )
+                    }
+                }.getOrNull()
+            val result = if (cachedPlan != null) null else fetchWave(waveExcludeIds)
             // 3892: manual category races any host next episode;
             // Auto re-evaluates at episode start (resolved above).
-            val plan = (cachedPlan ?: result?.recipePlan())?.let {
+            val plan = (cachedPlan ?: result?.recipePlan()
+                ?.copy(triedRecipeIds = waveExcludeIds))?.let {
                 if (manualBand != null) it.copy(band = carriedBand ?: manualBand) else it
             }
             // 3902: Auto/manual successor races a non-empty plan
@@ -5821,11 +5905,28 @@ class PlayerViewModel @Inject constructor(
                 // Lane 8 Prev identity: a cached plan knows the exact
                 // recipe that played — that copy gets the head start,
                 // the rest stay silent fallback. Fresh plans race rank.
-                val attempt = if (cachedPlan?.mintedRecipeId.isNullOrBlank()) {
-                    runner.mintForPlay(racePlan)
-                } else {
-                    runner.mintFrom(racePlan, cachedPlan!!.mintedRecipeId)
-                }
+                // Mint all-failed -> wave 2/3 silently (next ranked
+                // batch, tried excluded) before candidate fallback.
+                val outcome = raceRecipeWaves(
+                    initialPlan = racePlan,
+                    runner = runner,
+                    firstAttempt = {
+                        if (cachedPlan?.mintedRecipeId.isNullOrBlank()) {
+                            runner.mintForPlay(racePlan)
+                        } else {
+                            runner.mintFrom(racePlan, cachedPlan!!.mintedRecipeId)
+                        }
+                    },
+                    fetchNextWave = { excludeIds ->
+                        fetchWave(excludeIds)?.recipePlan()?.let { next ->
+                            if (manualBand != null) {
+                                next.copy(band = carriedBand ?: manualBand)
+                            } else next
+                        }
+                    },
+                )
+                val attempt = outcome.attempt
+                val finalPlan = outcome.plan
                 if (attempt is RecipeRunner.MintAttempt.Minted) {
                     val minted = attempt.minted
                     // Cache the exact winning identity for Prev back.
@@ -5836,8 +5937,8 @@ class PlayerViewModel @Inject constructor(
                             ),
                             prepared.copy(
                                 releaseId = prepared.releaseId
-                                    ?: racePlan.releaseId?.toInt(),
-                                recipePlan = racePlan.copy(
+                                    ?: finalPlan.releaseId?.toInt(),
+                                recipePlan = finalPlan.copy(
                                     mintedRecipeId = minted.recipe.recipeId,
                                 ),
                                 resolved = true,
@@ -5853,7 +5954,7 @@ class PlayerViewModel @Inject constructor(
                     }
                     store.stageRecipePlan(
                         key,
-                        racePlan.copy(mintedRecipeId = minted.recipe.recipeId),
+                        finalPlan.copy(mintedRecipeId = minted.recipe.recipeId),
                     )
                     // 3902: scope carries to the direct key through
                     // any handle, re-pointed at the successor episode.
@@ -5881,13 +5982,14 @@ class PlayerViewModel @Inject constructor(
                             },
                         )
                     }
-                    runner.reportPlayed(racePlan, minted.recipe)
+                    runner.reportPlayed(finalPlan, minted.recipe)
                     startStreamHandle(key, prepared.title, startOverrideMs = startOverrideMs)
                     return
                 }
-                // Race all-failed: candidate fallback still carries
-                // the full plan for in-player host fallback.
-                store.stageRecipePlan(openHandle, racePlan)
+                // Every wave all-failed / truly no more: candidate
+                // fallback carries the final plan (tried + has_more)
+                // so first-frame give-up continues/stops correctly.
+                store.stageRecipePlan(openHandle, finalPlan)
                 if (episodeCachePostId > 0) {
                     episodeLinkCache.put(
                         EpisodeLinkCache.key(
@@ -5895,8 +5997,8 @@ class PlayerViewModel @Inject constructor(
                         ),
                         prepared.copy(
                             releaseId = prepared.releaseId
-                                ?: racePlan.releaseId?.toInt(),
-                            recipePlan = racePlan,
+                                ?: finalPlan.releaseId?.toInt(),
+                            recipePlan = finalPlan,
                         ),
                         SystemClock.elapsedRealtime(),
                     )
