@@ -84,7 +84,9 @@ class HomePosterProfileLane5Test {
         val profile = source("ui/screens/ProfileScreen.kt")
         assertTrue(profile.contains("if (!state.signedIn || kidsMode) showSignOutConfirm = false"))
         assertTrue(profile.contains("count = if (state.isLoading) null else state.myList.size"))
-        assertTrue(profile.contains("takeIf { it.isNotBlank() }"))
+        assertTrue(!profile.contains("Created:"))
+        assertTrue(!profile.contains("Last opened:"))
+        assertTrue(profile.contains("state.paywallVisible && !state.isVip"))
     }
 
     private fun source(rel: String): String {
