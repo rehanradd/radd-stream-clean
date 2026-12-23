@@ -115,7 +115,7 @@ class SettingsHelpFixesTest {
         val details = aboutBuildDetailsLine()
         assertTrue(
             "the details must start with the version name and code, was: $details",
-            details.startsWith("Version ${Brand.versionName} (${Brand.versionCode})"),
+            details.startsWith("Build ${Brand.versionCode} \u2022 Version ${Brand.versionName}"),
         )
         assertTrue(
             "the details must end with the scheme name, was: $details",
