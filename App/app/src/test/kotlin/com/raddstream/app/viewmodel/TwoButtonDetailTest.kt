@@ -169,13 +169,13 @@ class TwoButtonDetailTest {
             val bands = rows.map { it.band }
             assertTrue(bands.containsAll(listOf("1080p", "720p", "480p")))
             assertEquals("≈ 1.1 GB", rows.first { it.band == "1080p" }.detailLine)
-            assertEquals("Size unknown", rows.first { it.band == "720p" }.detailLine)
+            assertEquals("", rows.first { it.band == "720p" }.detailLine)
             assertEquals("≈ 400 MB", rows.first { it.band == "480p" }.detailLine)
         }
         val browse = sheetRowsFor(hosted, QualitySheetMode.BROWSE, premiumAccess = true, freeQualityCap = "720p")
         assertEquals(listOf("auto", "1080p", "720p", "480p"), browse.map { it.band })
         // Auto names the copy Auto actually plays (720p streamwish).
-        assertEquals("Size unknown", browse.first().detailLine)
+        assertEquals("", browse.first().detailLine)
     }
 
     @Test
@@ -193,7 +193,7 @@ class TwoButtonDetailTest {
         val row = sheetRowsFor(twins, QualitySheetMode.DOWNLOAD, premiumAccess = true, freeQualityCap = "720p")
             .first { it.band == "720p" }
         assertNull(row.sizeLine)
-        assertEquals("Size unknown", row.detailLine)
+        assertEquals("", row.detailLine)
     }
 
     @Test

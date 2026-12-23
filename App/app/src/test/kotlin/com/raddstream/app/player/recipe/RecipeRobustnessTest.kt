@@ -574,7 +574,7 @@ class RecipeRobustnessTest {
         assertEquals("Quality unknown", option.title)
         assertTrue(option.playsHere)
         assertNotNull(option.recipePlan)
-        assertTrue(option.detailLine.contains("Size unknown"))
+        assertTrue(!option.detailLine.contains("Size unknown"))
         val cc = CcSheetPolicy.plan(
             tracksKnown = false, subtitleTrackCount = 0,
             subtitleTruth = "unknown",

@@ -130,7 +130,7 @@ class Lane3902DownloadsTest {
     @Test
     fun `season confirm lines name count total and skipped`() {
         assertTrue(batchConfirmLine(12, "720p", 2_000_000_000L).startsWith("12 episodes · 720p · ≈"))
-        assertTrue(batchConfirmLine(1, "Auto · 480p", null).contains("size unknown"))
+        assertEquals("1 episode · Auto · 480p", batchConfirmLine(1, "Auto · 480p", null))
         val summary = seasonDownloadSummary(downloadable = 10, skipped = 2, detail = "≈ 8 GB")
         assertTrue(summary.contains("10 episodes with a copy"))
         assertTrue(summary.contains("2 with no copy will be skipped"))

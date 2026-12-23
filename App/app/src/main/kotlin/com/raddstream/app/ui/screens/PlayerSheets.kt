@@ -45,6 +45,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
@@ -358,12 +359,21 @@ internal fun QualitySheet(state: PlayerUiState, vm: PlayerViewModel) {
     // (also in Settings) as a single label row.
     PlayerSheet(onDismiss = { vm.hideQualitySheet() }) {
         // Bounded + sticky: title and Data Saver stay put, only the
-        // rung rows scroll (max height), however many hosts/rungs.
+        // rung rows scroll. Rows cap is a share of screen height so
+        // landscape (short screen) never cuts 480p below the panel
+        // while title/Data Saver stay visible; portrait keeps 360dp.
+        val screenH = LocalConfiguration.current.screenHeightDp
+        val rowsMax = minOf(360f, screenH * 0.52f).coerceAtLeast(144f).dp
+        val actualBand = state.playingVideoHeight?.takeIf { it > 0 }
+            ?.let { com.raddstream.app.data.QualityCategory.labelForHeight(it) }
+        val actualRungExists = actualBand != null && state.qualitySheetRows.any { (rung, _) ->
+            com.raddstream.app.data.QualityCategory.sameCategory(rung.band, actualBand)
+        }
         Column(Modifier.padding(bottom = 12.dp)) {
             SheetTitle(stringResource(R.string.player_quality_title), onDismiss = { vm.hideQualitySheet() })
             Column(
                 Modifier
-                    .heightIn(max = 360.dp)
+                    .heightIn(max = rowsMax)
                     .verticalScroll(rememberScrollState()),
             ) {
                 QualityRow(
@@ -380,9 +390,19 @@ internal fun QualitySheet(state: PlayerUiState, vm: PlayerViewModel) {
                         // 3849: rung + host, so Change quality shows which
                         // host each copy is on.
                         title = label,
-                        sizeText = rung.sizeBytes?.takeIf { it > 0 }?.let { QualityOption.formatBytes(it) }
-                            ?: stringResource(R.string.detail_size_unknown),
-                        selected = !state.qualityAuto && rung.band == state.qualityBand,
+                        // Honest size only when known; omit otherwise.
+                        sizeText = rung.sizeBytes?.takeIf { it >= 1_000_000 }
+                            ?.let { QualityOption.formatBytes(it) },
+                        // Check marks the ACTUAL playing band when known
+                        // (HD picked + 360p playing + Data Saver on must
+                        // not check HD); fall back to the pick pre-frame.
+                        selected = !state.qualityAuto && if (actualRungExists) {
+                            com.raddstream.app.data.QualityCategory.sameCategory(rung.band, actualBand)
+                        } else if (actualBand != null) {
+                            false
+                        } else {
+                            rung.band == state.qualityBand
+                        },
                         onClick = { vm.selectQualityBand(rung.band) },
                     )
                 }

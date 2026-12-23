@@ -793,11 +793,13 @@ internal fun EpisodeDownloadSheet(
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.SemiBold,
                         )
-                        Text(
-                            text = row.sizeBytes?.let { QualityOption.formatBytes(it) } ?: stringResource(R.string.detail_size_unknown),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
+                        row.sizeBytes?.takeIf { it > 0 }?.let { size ->
+                            Text(
+                                text = QualityOption.formatBytes(size),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
                     }
                     if (row.downloaded) {
                         Icon(

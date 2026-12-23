@@ -700,19 +700,18 @@ data class PlayerUiState(
             val band = PlayerAuditPolicy.qualityBandLabel(
                 if (qualityAuto) autoQualityBand ?: qualityBand else qualityBand,
             )
+            // Limrun: "HD · playing 360P" with Data Saver on read as
+            // two qualities at once. Once Media3 reports the real
+            // variant, the label IS that actual band (category) —
+            // never the picked/vague band wearing a second number.
+            val actual = playingVideoHeight?.takeIf { it > 0 }
+                ?.let { com.raddstream.app.data.QualityCategory.labelForHeight(it)?.uppercase() }
             return when {
-                // 3726: a downloaded file is one fixed copy, never Auto.
-                // 3745: Downloaded only for a local file, never a stale
-                // band carried into a streaming resume.
                 band == "DOWNLOADED" && activeRendition?.playback?.streamId == "local" -> "Downloaded"
+                qualityAuto && actual != null -> "Auto · $actual"
                 qualityAuto && band != null -> "Auto · $band"
                 qualityAuto -> "Auto"
-                // 3864: manual pick label names the ACTUAL variant when
-                // it differs (Data Saver/bandwidth) — never a silent
-                // downgrade wearing the picked band's name.
-                band != null && playingVideoHeight != null && playingVideoHeight > 0 &&
-                    PlayerAuditPolicy.bandHeight(band) != playingVideoHeight ->
-                    "$band · playing ${playingVideoHeight}P"
+                actual != null -> actual
                 else -> band
             }
         }

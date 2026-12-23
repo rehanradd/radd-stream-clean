@@ -213,5 +213,6 @@ class DetailMetaPartsTest {
             ),
         )
     }
-    @Test fun qualityMaxTruthShownInMeta() { val post = PostDetail(id = 6006, title = "The Rookie", qualityMax = "1080p", qualityMaxTruth = "proven"); assertTrue(detailMetaParts(post, seasonCount = 8).contains("1080p proven")) }
+    @Test fun qualityMaxTruthShownInMeta() { val post = PostDetail(id = 6006, title = "The Rookie", qualityMax = "1080p", qualityMaxTruth = "proven"); assertTrue(detailMetaParts(post, seasonCount = 8).contains("1080p"))
+        assertTrue(detailMetaParts(post, seasonCount = 8).none { it.contains("proven") }) }
 }

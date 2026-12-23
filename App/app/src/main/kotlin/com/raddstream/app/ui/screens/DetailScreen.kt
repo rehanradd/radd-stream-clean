@@ -2070,7 +2070,9 @@ internal fun DetailContent(
                     MediaRail(
                         items = similarTitles,
                         key = { it.id },
-                        // Third card must peek with fade + end room, not clip hard.
+                        // Home-rail card is designed for 136dp; the
+                        // 100dp rail default clipped More Like titles.
+                        itemWidthDp = 136,
                         contentPadding = PaddingValues(end = 16.dp),
                         edgeFade = true,
                     ) { similar ->
@@ -2080,6 +2082,7 @@ internal fun DetailContent(
                             post = similar,
                             onClick = { onPostClick(similar) },
                             homeRailStyle = true,
+                            titleMaxLines = 2,
                         )
                     }
                 }
@@ -2583,7 +2586,10 @@ internal fun detailMetaParts(post: PostDetail, seasonCount: Int, matchPercent: I
         // block's Languages row, where a viewer goes to change it.
         if (seasonCount == 0) formatRuntimeMinutes(post.runtimeMinutes) else null,
         if (seasonCount > 0) seasonLabel ?: "$seasonCount ${if (seasonCount == 1) "season" else "seasons"}" else null,
-        post.qualityMax?.let { it + " " + (post.qualityMaxTruth ?: "") },
+        // User words only: "1080p", never server truth jargon
+        // ("1080p proven" — Limrun). Strip it even if embedded.
+        post.qualityMax?.trim()?.removeSuffix(" proven")?.removeSuffix(" Proven")
+            ?.takeIf { it.isNotBlank() },
     )
 
 /**
@@ -3710,7 +3716,10 @@ internal fun DetailQualitySheetContent(
     // (Auto + 1080/720/480 + …) is visible or one scroll away, never
     // clipped below a fold the sheet drag fights. Compact rows mean the
     // usual 4 rows fit without scrolling at all.
-    val maxSheetHeight = (LocalConfiguration.current.screenHeightDp * 0.88f).dp
+    // Leave room for drag handle + insets so the last rung (480p)
+    // is never cut below the sheet edge in landscape/portrait.
+    val screenH = LocalConfiguration.current.screenHeightDp
+    val maxSheetHeight = minOf(screenH * 0.88f, (screenH - 56).toFloat()).dp
     val sheetScrollState = rememberScrollState()
     // 3872: opens at the top even if rows land after first composition.
     LaunchedEffect(sheet.mode, sheet.season, sheet.episode) {
@@ -4020,7 +4029,7 @@ private fun DetailQualityRowView(
                 } else {
                     row.detailLine
                 }
-                details?.let {
+                details?.takeIf { it.isNotBlank() }?.let {
                     Text(
                         text = it,
                         style = MaterialTheme.typography.bodySmall,
@@ -4185,8 +4194,7 @@ internal fun batchQualityOptions(
 internal fun batchConfirmLine(count: Int, qualityLabel: String, sizeBytes: Long?): String {
     val episodes = "$count episode${if (count == 1) "" else "s"}"
     val total = sizeBytes?.takeIf { it > 0 }?.let { "≈ ${formatMiB(it)} total" }
-        ?: "size unknown"
-    return "$episodes · $qualityLabel · $total"
+    return listOfNotNull(episodes, qualityLabel, total).joinToString(" · ")
 }
 
 /** 3902: whole-season summary with skipped count named. Pure. */

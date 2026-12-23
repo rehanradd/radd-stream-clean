@@ -782,7 +782,7 @@ internal fun seasonPackKeepPrint(
 
 /** The size line of the keep-confirm dialog: a real size, or an honest unknown. */
 fun keepSizeLabel(sizeBytes: Long?): String =
-    sizeBytes?.takeIf { it > 0 }?.let { CacheAffordance.formatBytes(it) } ?: "Size unknown"
+    sizeBytes?.takeIf { it > 0 }?.let { CacheAffordance.formatBytes(it) } ?: ""
 
 /**
  * The season-download confirm's one line: how many episodes, their total
@@ -802,7 +802,7 @@ fun seasonKeepConfirmLine(pending: PendingSeasonKeep, wifiOnly: Boolean): String
         "${pending.items.size} episode${if (pending.items.size == 1) "" else "s"}"
     }
     // 3892: unknown total reads as next step, not a dead label.
-    val parts = listOf(count, pending.totalSizeBytes?.let { keepSizeLabel(it) } ?: "size per quality") +
+    val parts = listOfNotNull(count, pending.totalSizeBytes?.let { keepSizeLabel(it) }?.takeIf { it.isNotBlank() }) +
         if (wifiOnly) listOf("Wi-Fi only") else emptyList()
     return parts.joinToString(" · ")
 }

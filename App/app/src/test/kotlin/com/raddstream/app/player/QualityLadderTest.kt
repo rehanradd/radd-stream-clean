@@ -232,7 +232,7 @@ class QualityLadderTest {
         val hd = QualityLadder.from(ladder).options.first { it.band == "1080p" }
         assertEquals("≈ 1.4 GB", hd.detailLine.substringBefore(" · "))
         val unknown = QualityLadder.from(ladder.copy(tiers = listOf(tier("720p", "HD", link("h", size = null)))))
-        assertEquals("Size unknown · " + PLAYABLE_HERE, unknown.options.single().detailLine)
+        assertEquals(PLAYABLE_HERE, unknown.options.single().detailLine)
         assertEquals("1 KB", QualityOption.formatBytes(1024))
         assertEquals("1.1 GB", QualityOption.formatBytes(1024L * 1024 * 1024))
     }
@@ -265,7 +265,7 @@ class QualityLadderTest {
             ladder.copy(tiers = listOf(tier("1080p", "Full HD", link("h", size = 513))))
         ).options.single()
         assertNull(tiny.sizeLine)
-        assertEquals("Size unknown · " + PLAYABLE_HERE, tiny.detailLine)
+        assertEquals(PLAYABLE_HERE, tiny.detailLine)
         // The boundary: exactly 1 MB is a real (if tiny) file and still shows.
         val edge = QualityLadder.from(
             ladder.copy(tiers = listOf(tier("1080p", "Full HD", link("h", size = 1_000_000))))

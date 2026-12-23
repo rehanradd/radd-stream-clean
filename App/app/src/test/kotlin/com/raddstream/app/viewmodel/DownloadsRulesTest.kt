@@ -85,8 +85,8 @@ class DownloadsRulesTest {
 
     @Test
     fun `the keep-confirm size is a real size or an honest unknown`() {
-        assertEquals("Size unknown", keepSizeLabel(null))
-        assertEquals("Size unknown", keepSizeLabel(0L))
+        assertEquals("", keepSizeLabel(null))
+        assertEquals("", keepSizeLabel(0L))
         assertEquals("3 MB", keepSizeLabel(2_500_000L))
         assertEquals("1.5 GB", keepSizeLabel(1_500_000_000L))
     }

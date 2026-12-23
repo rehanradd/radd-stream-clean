@@ -218,6 +218,6 @@ class B3864RecipeFallbackTest {
             qualityAuto = false, qualityBand = "1080p", playingVideoHeight = 480,
             dataSaver = true,
         )
-        assertEquals("1080P · playing 480P", state.qualityChoiceLabel)
+        assertEquals("480P", state.qualityChoiceLabel)
     }
 }

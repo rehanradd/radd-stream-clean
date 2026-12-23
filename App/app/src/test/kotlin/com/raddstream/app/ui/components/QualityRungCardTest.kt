@@ -78,14 +78,14 @@ class QualityRungCardTest {
     @Test
     fun detailAndFactsLinesAreOneMergedLinePerRung() {
         // Spacious pass (Dec 2026): the detail line and the facts line
-        // are ONE labelSmall line now — "Size unknown · Plays here · ≈ 1.5 GB/hour" —
+        // are ONE labelSmall line now — "Plays here · ≈ 1.5 GB/hour" —
         // instead of two stacked lines. The spoken line still carries
         // its rung, so a screen reader can tell the 720p rung from the
         // 1080p one.
         showCard()
-        compose.onAllNodes(hasContentDescription("HD - X264: Size unknown · Plays here · ≈ 1.5 GB/hour"))
+        compose.onAllNodes(hasContentDescription("HD - X264: Plays here · ≈ 1.5 GB/hour"))
             .assertCountEquals(1)
-        compose.onAllNodes(hasContentDescription("Full HD · X264: Size unknown · Plays here · ≈ 3 GB/hour"))
+        compose.onAllNodes(hasContentDescription("Full HD · X264: Plays here · ≈ 3 GB/hour"))
             .assertCountEquals(1)
     }
 
@@ -96,7 +96,7 @@ class QualityRungCardTest {
         // tell the 4K row from the 480p one. The painted text stays the
         // short facts line, the same pattern as the detail lines above.
         // Spacious pass (Dec 2026): the detail line joins it — the
-        // spoken line is "<title>: Size unknown · Plays here · <audio> · <estimate>".
+        // spoken line is "<title>: Plays here · <audio> · <estimate>".
         val scope = LadderForScope(
             options = listOf(
                 option("2160p", "4K Ultra HD", audioLanguages = listOf("Hindi", "English")),
@@ -119,14 +119,14 @@ class QualityRungCardTest {
             }
         }
         // The merged line carries its rung AND its data estimate (audit #11):
-        // the spoken line is "<title>: Size unknown · Plays here · <audio> · <estimate>".
-        compose.onAllNodes(hasContentDescription("4K Ultra HD: Size unknown · Plays here · Hindi + English audio · ≈ 7–11 GB/hour"))
+        // the spoken line is "<title>: Plays here · <audio> · <estimate>".
+        compose.onAllNodes(hasContentDescription("4K Ultra HD: Plays here · Hindi + English audio · ≈ 7–11 GB/hour"))
             .assertCountEquals(1)
-        compose.onAllNodes(hasContentDescription("Full HD: Size unknown · Plays here · Hindi + English audio · ≈ 3 GB/hour"))
+        compose.onAllNodes(hasContentDescription("Full HD: Plays here · Hindi + English audio · ≈ 3 GB/hour"))
             .assertCountEquals(1)
-        compose.onAllNodes(hasContentDescription("HD: Size unknown · Plays here · Hindi + English audio · ≈ 1.5 GB/hour"))
+        compose.onAllNodes(hasContentDescription("HD: Plays here · Hindi + English audio · ≈ 1.5 GB/hour"))
             .assertCountEquals(1)
-        compose.onAllNodes(hasContentDescription("480p: Size unknown · Plays here · Hindi + English audio · ≈ 700 MB/hour"))
+        compose.onAllNodes(hasContentDescription("480p: Plays here · Hindi + English audio · ≈ 700 MB/hour"))
             .assertCountEquals(1)
     }
 

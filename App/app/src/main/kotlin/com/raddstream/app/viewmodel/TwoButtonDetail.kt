@@ -274,8 +274,9 @@ data class QualitySheetRow(
     // shown. Any future server recipe host joins invisibly.
     val detailLine: String
         get() = listOfNotNull(
-            // Unknown is labelled, never blank and never borrowed.
-            sizeLine?.let { "\u2248 $it" } ?: "Size unknown",
+            // Honest size only when known; unknown is omitted, never
+            // a "Size unknown" row repeated on every rung (Limrun).
+            sizeLine?.let { "\u2248 $it" },
             // Detail lane: this row IS a language copy choice — name
             // THIS copy's audio/subtitles (never another copy's), so
             // Hindi/Urdu/English copies are choosable before Play.
