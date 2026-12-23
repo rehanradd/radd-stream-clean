@@ -15,9 +15,10 @@ import org.junit.Test
  * the name and the exact count the tap delivers, once, in plain
  * words ("Hindi, 1,200 titles"), and the tap says only "Open".
  * The unit is titles, never movies: a facet count is every public
- * post the filter returns, shows included. Painting — chip size,
- * colours, painted short label — is unchanged, and a Navigation
- * chip still carries no selected state.
+ * post the filter returns, shows included. Colours and the
+ * painted short label are unchanged, and a Navigation chip
+ * still carries no selected state; its height floor is 48dp
+ * now (23 Dec 2026) with the Home fade pin matching at 48dp.
  */
 class BrowseChipCountsSpokenTest {
 
@@ -119,7 +120,8 @@ class BrowseChipCountsSpokenTest {
         assertTrue("tap label opt-in", "onClickLabel: String? = null" in chip)
         // Selected state kept: Filter delegates it, Navigation has none.
         assertTrue("filter selected kept", "selected = selected," in chip)
-        // Painting unchanged: pill, outline, padding, height floor.
+        // Painting: pill, outline and padding unchanged; the
+        // height floor is the 48dp tap target on both styles.
         assertTrue("pill shape unchanged", "shape = RaddTokens.Shape.Pill" in chip)
         assertTrue(
             "outline unchanged",
@@ -127,8 +129,22 @@ class BrowseChipCountsSpokenTest {
         )
         assertTrue(
             "inner padding unchanged",
-            "Box(Modifier.padding(horizontal = RaddTokens.Space.Md, vertical = RaddTokens.Space.Sm))" in chip,
+            ".padding(horizontal = RaddTokens.Space.Md, vertical = RaddTokens.Space.Sm)" in chip,
         )
-        assertTrue("48dp height floor", "heightIn(min = 48.dp)" in chip)
+        assertEquals(
+            "filter and navigation floors 48dp",
+            2,
+            chip.split(
+                "modifier.then(spokenModifier).heightIn(min = 48.dp).pressScale(pressSource)",
+            ).size - 1,
+        )
+        assertTrue(
+            "navigation label centred in floor",
+            "contentAlignment = Alignment.Center" in chip,
+        )
+        assertTrue(
+            "home fade matches pill height",
+            "ScrollingChipRow(fadeHeight = 48.dp)" in home,
+        )
     }
 }

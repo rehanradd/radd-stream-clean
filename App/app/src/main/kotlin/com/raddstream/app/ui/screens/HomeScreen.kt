@@ -2234,10 +2234,10 @@ internal fun BrowseSection(
         // last chip mid-word. A4-F3: rides [ScrollingChipRow] +
         // [RaddChip] (Navigation) now — the fade and the row are the
         // shared component, not a hand-rolled copy.
-        // Navigation pills paint ~32dp, so the fade keeps its old
-        // 36dp height here; the shared default is now the 48dp
-        // FilterChip row height (23 Dec 2026).
-        ScrollingChipRow(fadeHeight = 36.dp) { // token-exempt: navigation pill height (geometry, not spacing)
+        // Navigation pills carry the 48dp floor now (23 Dec
+        // 2026), so the fade matches the pill height exactly;
+        // the row still scrolls sideways and clips nothing.
+        ScrollingChipRow(fadeHeight = 48.dp) { // token-exempt: navigation pill height (geometry, not spacing)
             items(chips, key = { listOf(it.genre, it.industry, it.language).toString() }) { chip ->
                 RaddChip(
                     selected = false,

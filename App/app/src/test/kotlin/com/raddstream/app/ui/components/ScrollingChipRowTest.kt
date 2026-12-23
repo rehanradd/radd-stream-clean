@@ -17,13 +17,16 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertHeightIsAtLeast
+import androidx.compose.ui.test.assertHeightIsEqualTo
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
-import androidx.compose.ui.test.assertHeightIsEqualTo
-import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -154,14 +157,25 @@ class ScrollingChipRowTest {
                 RaddChip(
                     selected = false,
                     onClick = { clicks++ },
-                    label = { Text("All") },
+                    label = { Text("Hindi · 1.2k") },
                     style = RaddChipStyle.Navigation,
+                    spokenLabel = "Hindi, 1,200 titles",
+                    onClickLabel = "Open",
                     modifier = Modifier.testTag("chip_all"),
                 )
             }
         }
         compose.onNodeWithTag("chip_all").assertIsDisplayed()
-        compose.onNodeWithText("All").assertIsDisplayed()
+        // 48dp tap floor (23 Dec 2026): the pill painted ~32dp.
+        compose.onNodeWithTag("chip_all").assertHeightIsAtLeast(48.dp)
+        compose.onNodeWithText("Hindi · 1.2k").assertIsDisplayed()
+        // One spoken line, plain Open tap, no selected state.
+        compose.onNodeWithContentDescription("Hindi, 1,200 titles").assertExists()
+        assertEquals(
+            "Open",
+            compose.onNodeWithTag("chip_all")
+                .fetchSemanticsNode().config[SemanticsActions.OnClick].label,
+        )
         compose.onNodeWithTag("chip_all").performClick()
         assertEquals(1, clicks)
     }

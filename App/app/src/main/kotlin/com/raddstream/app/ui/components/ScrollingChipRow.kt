@@ -246,10 +246,10 @@ internal fun RowEndFade(
     // The fade needs an explicit height: fillMaxHeight() collapses to 0
     // here — the parent Box is wrap-content inside a scrollable column,
     // so there is no definite height to fill. The default 48dp is the
-    // height of the filter and Live TV rows (23 Dec 2026: the FilterChip
-    // floor is the 48dp tap target again); callers with shorter rows
-    // (Home's Navigation pills, its exact-copy filter row) pass their
-    // own height. The WIDTH stays 48dp — see Audit #11 below.
+    // height of the filter, Live TV and Home Browse Navigation rows
+    // (23 Dec 2026: every chip floor is the 48dp tap target again);
+    // a caller with a shorter row (Home's exact-copy filter row)
+    // passes its own height. The WIDTH stays 48dp — see Audit #11.
     //
     // Audit #11: the strip itself is 48dp wide now, not 24dp — a 24dp
     // fade on a 360dp row dims only the last sliver of the cut chip, so
@@ -382,7 +382,10 @@ enum class RaddChipStyle {
  * rides labelMedium
  * (12sp) for the same reason — a bare Text would inherit FilterChip's
  * labelLarge. Navigation is the Browse Surface pill (24dp radius,
- * transparent, 1dp outlineVariant, 12dp/8dp inner padding).
+ * transparent, 1dp outlineVariant, 12dp/8dp inner padding) with
+ * the same 48dp height floor (23 Dec 2026): the row scrolls
+ * sideways, so the taller pill clips nothing and the posters
+ * below keep their size.
  *
  * Per-screen selected fills are deliberate and survive through [colors]:
  * every screen uses [raddFilterChipColors] now (H3: Home's
@@ -503,7 +506,11 @@ fun RaddChip(
 
         RaddChipStyle.Navigation -> Surface(
             onClick = onClick,
-            modifier = modifier.then(spokenModifier).pressScale(pressSource),
+            // 48dp floor (23 Dec 2026): the pill painted ~32dp
+            // tall, under a thumb-sized stop. Same floor as the
+            // Filter style above; spoken label, plain Open tap
+            // and no selected state stay exactly as they were.
+            modifier = modifier.then(spokenModifier).heightIn(min = 48.dp).pressScale(pressSource), // token-exempt: chip height (geometry, not spacing)
             enabled = enabled,
             interactionSource = pressSource,
             shape = RaddTokens.Shape.Pill,
@@ -511,12 +518,15 @@ fun RaddChip(
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant), // token-exempt: hairline border, not spacing
             contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
         ) {
-            // E-T4: 16dp of vertical padding took the tile to >= 48dp.
-            // Video-audit #38: 8dp now — the label is already labelMedium
-            // at the one call site, so the pill is ~32dp tall. This is
-            // the Navigation style, not a FilterChip; its own height
-            // slice is still owed.
-            Box(Modifier.padding(horizontal = RaddTokens.Space.Md, vertical = RaddTokens.Space.Sm)) {
+            // The inner box carries the same 48dp floor and
+            // centres the label in it, so the words sit in the
+            // middle of the taller pill instead of riding its
+            // top edge; horizontal padding is unchanged.
+            Box(
+                modifier = Modifier.heightIn(min = 48.dp) // token-exempt: chip height (geometry, not spacing)
+                    .padding(horizontal = RaddTokens.Space.Md, vertical = RaddTokens.Space.Sm),
+                contentAlignment = Alignment.Center,
+            ) {
                 label()
             }
         }

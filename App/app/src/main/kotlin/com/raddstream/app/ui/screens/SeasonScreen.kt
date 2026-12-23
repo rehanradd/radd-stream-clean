@@ -57,6 +57,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -73,6 +74,7 @@ import com.raddstream.app.images.ImageSurface
 import com.raddstream.app.ui.components.CatalogImage
 import com.raddstream.app.ui.components.RaddSnackbarHost
 import com.raddstream.app.ui.components.ShimmerBox
+import com.raddstream.app.ui.components.raddFilterChipColors
 import com.raddstream.app.ui.components.showRaddSnackbar
 import com.raddstream.app.ui.layout.CardGeometry
 import com.raddstream.app.viewmodel.BatchEpisodeTarget
@@ -527,13 +529,16 @@ fun SeasonScreen(
                                                 modifier = Modifier.clearAndSetSemantics { },
                                             )
                                         },
+                                        // Jade fill (23 Dec 2026): the
+                                        // shared chip colours, not the
+                                        // default M3 secondary fill.
+                                        colors = raddFilterChipColors(),
                                         // 48dp floor (23 Dec 2026): the
                                         // raw chip painted ~32dp tall;
                                         // the row scrolls sideways, so
                                         // the taller chip breaks no
-                                        // layout and the words, fill
-                                        // and spoken stop stay exactly
-                                        // as they were.
+                                        // layout and the words and
+                                        // spoken stop stay as they were.
                                         modifier = Modifier.heightIn(min = 48.dp).semantics {
                                             contentDescription =
                                                 seasonChipSpokenLabel(other.number)
@@ -581,6 +586,7 @@ fun SeasonScreen(
                                                     modifier = Modifier.clearAndSetSemantics { },
                                                 )
                                             },
+                                            colors = raddFilterChipColors(),
                                             // Same 48dp floor as the
                                             // season chips above.
                                             modifier = Modifier.heightIn(min = 48.dp).semantics {

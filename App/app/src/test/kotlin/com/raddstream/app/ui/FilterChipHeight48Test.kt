@@ -16,12 +16,17 @@ import org.junit.Test
  * none either. Settings chips already carried 48dp and are
  * untouched. After: every FilterChip tap target is at least
  * 48dp tall, the shared row fade matches at 48dp, and Home's
- * Navigation pills (not FilterChips, ~32dp) keep their 36dp
- * fade — that pill's own height slice is still owed.
+ * Navigation pills (not FilterChips, ~32dp) kept their 36dp
+ * fade. Follow-up slice (same day): the Navigation pill now
+ * carries the same 48dp floor with its label centred, its
+ * Home fade pin moves 36dp to 48dp to match, and the Season
+ * season/page chips gain the shared jade colours instead of
+ * the default M3 fill.
  *
- * Painting apart from height is unchanged: jade selected fill,
- * shapes, labelMedium words, selected check, spoken labels and
- * native selected state all stay where they were. Rows scroll
+ * Painting apart from height (and that Season jade fill) is
+ * unchanged: shapes, labelMedium words, selected check,
+ * spoken labels, the plain Open tap and native selected
+ * state all stay where they were. Rows scroll
  * sideways or wrap (FlowRow), so a taller chip pushes content
  * down 12dp per row and never shrinks a poster.
  *
@@ -50,11 +55,26 @@ class FilterChipHeight48Test {
         assertTrue("spoken label opt-in kept", "spokenLabel: String? = null" in chip)
         assertTrue("selected delegated kept", "selected = selected," in chip)
         assertTrue("label size kept", "LocalTextStyle provides MaterialTheme.typography.labelMedium" in chip)
-        // Navigation pill painting untouched by this slice.
+        // Navigation pill: same 48dp floor on the surface and
+        // the inner box, label centred, padding kept, and no
+        // selected state is faked for a navigation link.
+        assertEquals(
+            "filter and navigation floors 48dp",
+            2,
+            chip.split(
+                "modifier.then(spokenModifier).heightIn(min = 48.dp).pressScale(pressSource)",
+            ).size - 1,
+        )
+        assertTrue(
+            "navigation inner box floor and centre",
+            "modifier = Modifier.heightIn(min = 48.dp)" in chip &&
+                "contentAlignment = Alignment.Center" in chip,
+        )
         assertTrue(
             "navigation padding kept",
-            "Box(Modifier.padding(horizontal = RaddTokens.Space.Md, vertical = RaddTokens.Space.Sm))" in chip,
+            ".padding(horizontal = RaddTokens.Space.Md, vertical = RaddTokens.Space.Sm)" in chip,
         )
+        assertTrue("navigation pill shape kept", "shape = RaddTokens.Shape.Pill" in chip)
     }
 
     @Test
@@ -76,6 +96,17 @@ class FilterChipHeight48Test {
         assertTrue("page selected native", "selected = p == page" in season)
         assertTrue("painted season words kept", "\"Season \${other.number}\"" in season)
         assertTrue("painted page words kept", "\"\$first–\$last\"" in season)
+        // Jade, not default M3: both raw chips carry the shared
+        // colours, imported once.
+        assertEquals(
+            "season and page chips jade",
+            2,
+            season.split("colors = raddFilterChipColors(),").size - 1,
+        )
+        assertTrue(
+            "jade colours imported",
+            "import com.raddstream.app.ui.components.raddFilterChipColors" in season,
+        )
     }
 
     @Test
@@ -122,9 +153,16 @@ class FilterChipHeight48Test {
         )
         val home = main("ui/screens/HomeScreen.kt")
         assertTrue(
-            "navigation row fade stays 36dp",
+            "navigation row fade matches 48dp pill",
+            "ScrollingChipRow(fadeHeight = 48.dp)" in home,
+        )
+        assertFalse(
+            "old 36dp navigation fade gone",
             "ScrollingChipRow(fadeHeight = 36.dp)" in home,
         )
+        // Spoken Open and no selected state ride the taller pill.
+        assertTrue("browse tap plain Open kept", "onClickLabel = \"Open\"" in home)
+        assertTrue("browse not selected kept", "selected = false" in home)
         assertTrue(
             "exact-copy home filter fade stays 28dp",
             "fadeHeight = 28.dp" in home,
