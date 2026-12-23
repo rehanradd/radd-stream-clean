@@ -1967,8 +1967,9 @@ class HomeViewModel @Inject constructor(
                 autoRace = !defaultSet,
                 // Auto ceiling 720p like Detail (APK4406 Stranger):
                 // a Home warm must never crown AUTO-1080P either.
-                autoMaxHeight = if (premium) 720
-                    else if (freeCap == "720p") 800 else 600,
+                // Free 720p cap is 720 here too — the old 800 let a
+                // Home warm crown an 800p winner Detail then joined.
+                autoMaxHeight = if (premium || freeCap == "720p") 720 else 600,
             )
         } catch (cancelled: CancellationException) {
             throw cancelled

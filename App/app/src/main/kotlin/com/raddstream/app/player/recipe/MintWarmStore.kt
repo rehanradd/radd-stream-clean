@@ -104,8 +104,21 @@ internal fun mintWarmJoinReusable(
     mintedAtMs: Long?,
     mintTtlSeconds: Long?,
     nowMs: Long,
+    winnerBand: String? = null,
+    autoMaxHeight: Int? = null,
 ): Boolean {
     if (entryReleaseId != printReleaseId) return false
+    // Warm poisoning guard: an auto-race entry joins any plan band
+    // below, so the winner's own band must be checked against the
+    // joining Play's Auto ceiling. A Home warm raced at a higher
+    // cap (or before a cap change) must never hand Play an
+    // above-ceiling winner (Stranger AUTO-1080P black); Play then
+    // races fresh and the allowed band can crown. Unknown winner
+    // band still joins — unknown quality must play.
+    if (autoMaxHeight != null) {
+        val winnerHeight = QualityCategory.heightOf(winnerBand)
+        if (winnerHeight != null && winnerHeight > autoMaxHeight) return false
+    }
     if (entryBand != null && planBand != null &&
         entryBand != MintWarmStore.AUTO_RACE_BAND &&
         !QualityCategory.sameCategory(entryBand, planBand)

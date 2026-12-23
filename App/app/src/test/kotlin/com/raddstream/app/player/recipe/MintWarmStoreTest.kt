@@ -100,9 +100,12 @@ class MintWarmStoreTest {
         mintedAtMs: Long? = 1_000_000L,
         mintTtlSeconds: Long? = 300L,
         nowMs: Long = 1_030_000L,
+        winnerBand: String? = null,
+        autoMaxHeight: Int? = null,
     ): Boolean = mintWarmJoinReusable(
         entryReleaseId, entryBand, printReleaseId, planBand,
         winnerRecipeId, planRecipeIds, mintedAtMs, mintTtlSeconds, nowMs,
+        winnerBand = winnerBand, autoMaxHeight = autoMaxHeight,
     )
 
     @Test
@@ -121,6 +124,34 @@ class MintWarmStoreTest {
         assertFalse(reusable(winnerRecipeId = "zzz"))
         assertFalse(reusable(winnerRecipeId = null))
         assertFalse(reusable(winnerRecipeId = ""))
+    }
+
+    @Test
+    fun `auto join refuses above ceiling warm winner`() {
+        // Warm poisoning: auto-race entry joins any plan band, so
+        // an 1080p/800p Home winner must not hand Auto Play a
+        // black above-ceiling copy. Unknown band still joins.
+        assertFalse(reusable(
+            entryBand = MintWarmStore.AUTO_RACE_BAND,
+            winnerBand = "1080p", autoMaxHeight = 720,
+        ))
+        assertFalse(reusable(
+            entryBand = MintWarmStore.AUTO_RACE_BAND,
+            winnerBand = "800p", autoMaxHeight = 720,
+        ))
+        assertTrue(reusable(
+            entryBand = MintWarmStore.AUTO_RACE_BAND,
+            winnerBand = "720p", autoMaxHeight = 720,
+        ))
+        assertTrue(reusable(
+            entryBand = MintWarmStore.AUTO_RACE_BAND,
+            winnerBand = null, autoMaxHeight = 720,
+        ))
+        // Manual join (no ceiling passed) is unchanged.
+        assertTrue(reusable(
+            entryBand = MintWarmStore.AUTO_RACE_BAND,
+            winnerBand = "1080p", autoMaxHeight = null,
+        ))
     }
 
     @Test

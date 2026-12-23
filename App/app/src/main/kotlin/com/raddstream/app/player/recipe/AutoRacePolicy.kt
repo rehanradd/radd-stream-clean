@@ -63,20 +63,29 @@ object AutoRacePolicy {
      *  this wait is normally absorbed before the Play tap. */
     const val INSTANT_CANDIDATE_MAX_WAIT_MS: Long = 10_000L
 
-    /** True while a >720p-only ready set must keep waiting for a
-     *  pending 720p candidate instead of crowning at grace expiry. */
+    /** True while an above-ceiling-only ready set must keep
+     *  waiting for a pending at-or-below-ceiling candidate instead
+     *  of crowning at grace expiry. The ceiling is the caller's
+     *  Auto cap (720p first-frame, 600p Data Saver/free gate), so
+     *  a truthful 720p fallback candidate under a 600p cap waits
+     *  for a pending 480p exactly as 1080p waits for 720p. */
     fun shouldWaitForInstant(
         readyHeights: List<Int>,
         instantCandidatePending: Boolean,
         waitedMs: Long,
+        maxHeight: Int = INSTANT_CROWN_HEIGHT,
     ): Boolean =
         instantCandidatePending &&
             readyHeights.isNotEmpty() &&
-            readyHeights.all { it > INSTANT_CROWN_HEIGHT } &&
+            readyHeights.all { it > maxHeight } &&
             waitedMs < INSTANT_CANDIDATE_MAX_WAIT_MS
 
-    fun graceMs(firstReadyHeight: Int, instantCandidatePending: Boolean): Long =
-        if (firstReadyHeight > INSTANT_CROWN_HEIGHT && instantCandidatePending) {
+    fun graceMs(
+        firstReadyHeight: Int,
+        instantCandidatePending: Boolean,
+        maxHeight: Int = INSTANT_CROWN_HEIGHT,
+    ): Long =
+        if (firstReadyHeight > maxHeight && instantCandidatePending) {
             INSTANT_CANDIDATE_GRACE_MS
         } else {
             HIGHER_BAND_GRACE_MS
@@ -86,18 +95,27 @@ object AutoRacePolicy {
         height: Int,
         topHeight: Int,
         hasInstantCandidate: Boolean = true,
-    ): Boolean =
-        height == INSTANT_CROWN_HEIGHT ||
-            height >= topHeight && (topHeight <= INSTANT_CROWN_HEIGHT || !hasInstantCandidate)
+        maxHeight: Int = INSTANT_CROWN_HEIGHT,
+    ): Boolean = when {
+        // Above-ceiling copy is fallback only: it crowns at once
+        // only when no at-or-below-ceiling candidate exists at
+        // all (sole-copy title must still play, honestly labelled).
+        height > maxHeight -> !hasInstantCandidate
+        height == INSTANT_CROWN_HEIGHT -> true
+        else -> height >= topHeight && topHeight <= INSTANT_CROWN_HEIGHT
+    }
 
     /** Crown score: 720p first, then lower bands in height order,
-     *  then >720p as fallback only (below 480p, above sub-480p):
-     *  any ready <=720p copy first-frames sooner than a >720p
-     *  progressive whose moov must land first, so a ready 540p
-     *  must never lose the crown to a ready 1080p. */
-    fun crownScore(height: Int): Int = when {
+     *  then above-ceiling / >720p as fallback only (below 480p,
+     *  above sub-480p): any ready allowed copy first-frames sooner
+     *  than a >720p progressive whose moov must land first, so a
+     *  ready 540p must never lose the crown to a ready 1080p, and
+     *  a ready 480p must never lose to a 720p fallback candidate
+     *  under a 600p Data Saver/free cap. */
+    fun crownScore(height: Int, maxHeight: Int = INSTANT_CROWN_HEIGHT): Int = when {
+        height > maxHeight || height > INSTANT_CROWN_HEIGHT ->
+            400 + minOf(height / 100, 79)
         height == INSTANT_CROWN_HEIGHT -> 3_000
-        height > INSTANT_CROWN_HEIGHT -> 400 + minOf(height / 100, 79)
         else -> height
     }
 
@@ -111,7 +129,9 @@ object AutoRacePolicy {
     /**
      * Expand [recipes] (rank order, language already filtered by
      * the caller) into band candidates at or below [maxHeight]
-     * (null = no ceiling). Bands come from proven quality options
+     * (null = no ceiling), plus at most one truthful fallback
+     * candidate per host when every proven band is above the
+     * ceiling (see [bandsFor]). Bands come from proven quality options
      * plus the recipe top band; a recipe with no band truth races
      * once at [fallbackBand]. HLS/DASH masters adapt inside one
      * manifest, so they race once at their highest allowed band
@@ -149,20 +169,41 @@ object AutoRacePolicy {
         fallbackBand: String?,
         maxHeight: Int?,
     ): List<Pair<String, Int>> {
-        val raw = (recipe.qualityOptions.orEmpty().mapNotNull { it.band } +
+        val known = (recipe.qualityOptions.orEmpty().mapNotNull { it.band } +
             listOfNotNull(recipe.band))
             .mapNotNull { band ->
                 val height = QualityCategory.heightOf(band) ?: return@mapNotNull null
                 band.trim() to height
             }
-            .filter { maxHeight == null || it.second <= maxHeight }
             .distinctBy { QualityCategory.labelForHeight(it.second) ?: it.first }
             .sortedByDescending { it.second }
-        val protocol = WireRecipe.normalizeProtocol(recipe.protocol)
-        if (protocol == "hls" || protocol == "dash") {
-            return raw.take(1).ifEmpty { fallbackBandList(fallbackBand, maxHeight) }
+        val allowed = known.filter { maxHeight == null || it.second <= maxHeight }
+        if (allowed.isNotEmpty()) {
+            val protocol = WireRecipe.normalizeProtocol(recipe.protocol)
+            // HLS/DASH master adapts inside one manifest: race it
+            // once at its highest allowed band.
+            return if (protocol == "hls" || protocol == "dash") {
+                allowed.take(1)
+            } else {
+                allowed
+            }
         }
-        return raw.ifEmpty { fallbackBandList(fallbackBand, maxHeight) }
+        if (known.isNotEmpty()) {
+            // Every proven band is above the Auto ceiling (e.g. a
+            // 1080p-only host under the 720p ceiling, Stranger
+            // APK4406 shape). Never invent the plan's 480p band for
+            // it: mintBandFor seeds the recipe's own 1080p tier, so
+            // the fake 480p candidate crowned after the 700 ms
+            // grace while the real 720p mint was still in flight,
+            // and the player loaded the 1080p file under an
+            // AUTO-480P label (black, ~5 MB moov). Race the lowest
+            // proven band truthfully instead — crown/wait rules
+            // keep it fallback-only behind any allowed candidate,
+            // and a sole-copy title still plays honestly labelled.
+            return listOf(known.minByOrNull { it.second }!!)
+        }
+        // No band truth at all: unknown quality must still play.
+        return fallbackBandList(fallbackBand, maxHeight)
     }
 
     private fun fallbackBandList(
@@ -185,9 +226,12 @@ object AutoRacePolicy {
      * preserved by the runner collecting in ready order and
      * maxWith keeping the first maximum on full ties).
      */
-    fun <T> crown(ready: List<Pair<Candidate, T>>): Pair<Candidate, T>? =
+    fun <T> crown(
+        ready: List<Pair<Candidate, T>>,
+        maxHeight: Int = INSTANT_CROWN_HEIGHT,
+    ): Pair<Candidate, T>? =
         ready.maxWithOrNull(
-            compareBy<Pair<Candidate, T>> { crownScore(it.first.height) }
+            compareBy<Pair<Candidate, T>> { crownScore(it.first.height, maxHeight) }
                 .thenBy { -it.first.hostIndex },
         )
 }

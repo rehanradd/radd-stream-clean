@@ -5565,6 +5565,10 @@ class DetailViewModel @Inject constructor(
                 mintedAtMs = minted.mintedAtMs,
                 mintTtlSeconds = minted.recipe.mintTtlSeconds,
                 nowMs = System.currentTimeMillis(),
+                // Auto Play never joins an above-ceiling warm
+                // winner; a manual/explicit pick joins as before.
+                winnerBand = minted.band,
+                autoMaxHeight = if (isAutoPlay(null)) autoRaceMaxHeight() else null,
             )) {
             Log.i("DetailMintRace", "join miss allFailedOrExpired freshRace=1")
             return null

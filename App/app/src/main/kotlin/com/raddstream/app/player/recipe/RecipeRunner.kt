@@ -110,6 +110,10 @@ class RecipeRunner(
         }
         val candidates = AutoRacePolicy.candidates(tier, plan.band, autoMaxHeight)
         if (candidates.isEmpty()) return null
+        // Crown/wait ceiling: an explicit Auto cap, else the 720p
+        // first-frame band. Candidates above it are truthful
+        // fallback only (1080p-only host), never fake-labelled.
+        val ceiling = autoMaxHeight ?: AutoRacePolicy.INSTANT_CROWN_HEIGHT
         // Single-height set (Auto ceiling 720p on a 720+1080 title):
         // race that exact band anyway — returning null minted the
         // plan's 480p band exact against a copy with no 480p tier.
@@ -158,12 +162,12 @@ class RecipeRunner(
                     // <=720p copy, a failed 720p, or the bound all
                     // crown here exactly as before.
                     val instantPending = pending.any { job ->
-                        candidates[jobs.indexOf(job)].height ==
-                            AutoRacePolicy.INSTANT_CROWN_HEIGHT
+                        candidates[jobs.indexOf(job)].height <= ceiling
                     }
                     val waitedMs = clockMs() - (firstReadyAtMs ?: clockMs())
                     if (!AutoRacePolicy.shouldWaitForInstant(
                             ready.map { it.first.height }, instantPending, waitedMs,
+                            maxHeight = ceiling,
                         )
                     ) break
                     graceDeadlineMs = minOf(
@@ -183,18 +187,23 @@ class RecipeRunner(
                 val (minted, failure) = result
                 if (minted != null) {
                     ready += candidate to minted
-                    if (AutoRacePolicy.shouldCrownImmediately(candidate.height, topHeight, candidates.any { it.height == AutoRacePolicy.INSTANT_CROWN_HEIGHT })) break
+                    if (AutoRacePolicy.shouldCrownImmediately(
+                            candidate.height, topHeight,
+                            hasInstantCandidate = candidates.any { it.height <= ceiling },
+                            maxHeight = ceiling,
+                        )
+                    ) break
                     if (firstReadyAtMs == null) firstReadyAtMs = clockMs()
                     if (graceDeadlineMs == null) {
-                        // Pending = a 720p job still in flight (not
-                        // ready, not failed): give its mint real
-                        // time before a >720p probe winner crowns.
+                        // Pending = an allowed-band job still in
+                        // flight (not ready, not failed): give its
+                        // mint real time before an above-ceiling
+                        // probe winner crowns.
                         val instantPending = pending.any { job ->
-                            candidates[jobs.indexOf(job)].height ==
-                                AutoRacePolicy.INSTANT_CROWN_HEIGHT
+                            candidates[jobs.indexOf(job)].height <= ceiling
                         }
                         graceDeadlineMs = clockMs() + AutoRacePolicy.graceMs(
-                            candidate.height, instantPending,
+                            candidate.height, instantPending, maxHeight = ceiling,
                         )
                     }
                 } else if (failure != null) {
@@ -204,7 +213,7 @@ class RecipeRunner(
             // Crown once, cancel every loser at once: no loser
             // keeps spending data behind the playing copy.
             jobs.forEach { it.cancel() }
-            val winner = AutoRacePolicy.crown(ready)
+            val winner = AutoRacePolicy.crown(ready, maxHeight = ceiling)
             if (winner != null) {
                 DiagnosticsBus.record(DiagnosticsEvent(0, clockMs(), DiagnosticsType.RESOLVER, DiagnosticsSeverity.INFO,
                     summary = "Auto band race winner: " + winner.first.band,

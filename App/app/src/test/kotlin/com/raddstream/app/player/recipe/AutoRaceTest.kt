@@ -193,6 +193,79 @@ class AutoRaceTest {
     }
 
     @Test
+    fun `1080 only host is truthful fallback never fake 480 candidate`() {
+        // Stranger APK4406 shape after the 720 ceiling: host 1
+        // proves only 1080p, host 2 proves 540p/720p. The old
+        // bandsFor invented a 480p candidate for host 1 (plan
+        // band), mintBandFor seeded its real 1080p tier, and that
+        // fake 480p crowned after the 700 ms grace while the
+        // 720p mint was still in flight: AUTO label, 1080p file,
+        // black. Candidates must name the proven bands only.
+        val candidates = AutoRacePolicy.candidates(
+            listOf(
+                recipe("r1", 1, listOf("1080p")),
+                recipe("r2", 2, listOf("540p", "720p")),
+            ),
+            "480p", maxHeight = 720,
+        )
+        assertEquals(listOf(1080, 720, 540), AutoRacePolicy.heights(candidates))
+        assertTrue(candidates.none { it.height == 480 })
+    }
+
+    @Test
+    fun `1080 only host ready first still crowns slower 720`() = runBlocking {
+        val transport = BandTransport(
+            mapOf("1080p" to 10L, "720p" to 3_200L, "540p" to 5_000L),
+        )
+        val attempt = RecipeRunner(transport = transport).mintForPlay(
+            plan(
+                recipe("r1", 1, listOf("1080p")),
+                recipe("r2", 2, listOf("540p", "720p")),
+            ),
+            autoRace = true, autoMaxHeight = 720,
+        )
+        val minted = (attempt as RecipeRunner.MintAttempt.Minted).minted
+        assertEquals("720p", minted.band)
+        assertTrue(minted.fileUrl.endsWith("movie-720p.mp4"))
+    }
+
+    @Test
+    fun `sole 1080 copy crowns honestly labelled`() = runBlocking {
+        val transport = BandTransport(mapOf("1080p" to 10L))
+        val attempt = RecipeRunner(transport = transport).mintForPlay(
+            plan(recipe("r1", 1, listOf("1080p"))),
+            autoRace = true, autoMaxHeight = 720,
+        )
+        val minted = (attempt as RecipeRunner.MintAttempt.Minted).minted
+        assertEquals("1080p", minted.band)
+    }
+
+    @Test
+    fun `720 fallback under 600 cap waits for slower 480`() = runBlocking {
+        // Data Saver / free gate ceiling 600: a 720p-only host is
+        // fallback only, exactly as 1080p is under 720.
+        val transport = BandTransport(mapOf("720p" to 10L, "480p" to 3_200L))
+        val attempt = RecipeRunner(transport = transport).mintForPlay(
+            plan(
+                recipe("r1", 1, listOf("720p")),
+                recipe("r2", 2, listOf("480p")),
+            ),
+            autoRace = true, autoMaxHeight = 600,
+        )
+        val minted = (attempt as RecipeRunner.MintAttempt.Minted).minted
+        assertEquals("480p", minted.band)
+        assertTrue(
+            AutoRacePolicy.crownScore(480, maxHeight = 600) >
+                AutoRacePolicy.crownScore(720, maxHeight = 600),
+        )
+        assertTrue(
+            !AutoRacePolicy.shouldCrownImmediately(
+                720, 720, hasInstantCandidate = true, maxHeight = 600,
+            ),
+        )
+    }
+
+    @Test
     fun shouldWaitForInstantOnlyForHigherOnlyReadySet() {
         assertTrue(AutoRacePolicy.shouldWaitForInstant(listOf(1080), true, 2_500L))
         assertTrue(!AutoRacePolicy.shouldWaitForInstant(listOf(1080, 540), true, 2_500L))
