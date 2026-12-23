@@ -495,7 +495,10 @@ internal fun CastRouteButton(targetSize: Dp, onActivity: () -> Unit = {}) {
                 }
                 val shown = runCatching {
                     val router = androidx.mediarouter.media.MediaRouter.getInstance(context)
-                    val selector = castSelector
+                    val selector = castSelector ?: runCatching {
+                        com.google.android.gms.cast.framework.CastContext
+                            .getSharedInstance(context).mergedSelector
+                    }.getOrNull()
                     val routes = router.routes.filter { route ->
                         !route.isDefault && !route.isBluetooth &&
                             (selector == null || selector.isEmpty || route.matchesSelector(selector))
@@ -518,26 +521,16 @@ internal fun CastRouteButton(targetSize: Dp, onActivity: () -> Unit = {}) {
                     toastNoTv()
                 }
             }
-            runCatching {
-                androidx.mediarouter.app.MediaRouteButton(context).apply {
-                    contentDescription = label
-                    runCatching {
-                        com.google.android.gms.cast.framework.CastButtonFactory
-                            .setUpMediaRouteButton(context, this)
-                        castSelector = routeSelector
-                    }
-                    setOnClickListener { showPicker() }
-                    // Long-press must never reach MediaRouteButton
-                    // internals either; same guarded picker.
-                    setOnLongClickListener { showPicker(); true }
-                }
-            }.getOrElse {
-                android.widget.Button(context).apply {
-                    text = label
-                    contentDescription = label
-                    setOnClickListener { showPicker() }
-                    setOnLongClickListener { showPicker(); true }
-                }
+            // APK4411: even with click intercepted, MediaRouteButton
+            // internals (route callbacks/icon) still ran and the app
+            // exited to home after the no-TV toast. No MediaRouteButton
+            // at all now: plain ImageButton + guarded picker above.
+            android.widget.ImageButton(context).apply {
+                contentDescription = label
+                setImageResource(R.drawable.ic_player_cast)
+                setBackgroundColor(android.graphics.Color.TRANSPARENT)
+                setOnClickListener { showPicker() }
+                setOnLongClickListener { showPicker(); true }
             }
         },
         update = { button ->

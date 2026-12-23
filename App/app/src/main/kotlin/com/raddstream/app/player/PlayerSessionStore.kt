@@ -862,8 +862,15 @@ class PlayerSessionStore(
             .map { it.trim() }.filter { it.isNotEmpty() }.distinct()
         handles.forEach { stagedAutoLadders.remove(it) }
         if (usable.isNotEmpty()) {
+            // APK4411: even if a caller stages the server 1080 pointer as
+            // Auto start, first frame caps at <=720 when such a rung is
+            // usable. Explicit manual taps are never retargeted.
+            val cappedStart = if (auto && !explicitStart &&
+                bandHeight(startBand.orEmpty()) > LadderForScope.AUTO_FIRST_FRAME_CEILING
+            ) usable.filter { bandHeight(it.band) in 1..LadderForScope.AUTO_FIRST_FRAME_CEILING }
+                .maxByOrNull { bandHeight(it.band) }?.band ?: startBand else startBand
             val plan = AutoLadderPlan(
-                usable, startBand?.takeIf { it.isNotBlank() }, auto,
+                usable, cappedStart?.takeIf { it.isNotBlank() }, auto,
                 autoBand = autoBand, explicitStart = explicitStart,
                 resolvedStart = resolvedStart,
             )

@@ -79,7 +79,8 @@ class QualityLadderTest {
         assertEquals(listOf("2160p", "1080p", "720p", "480p"), scope.options.map { it.band })
         assertEquals(listOf("4K Ultra HD", "1080p Full HD", "720p HD", "480p"), scope.options.map { it.title })
         assertEquals("1080p", scope.autoBand)
-        assertEquals("1080p", scope.autoOption?.band)
+        // APK4411: Auto first-frame caps at 720 even when server points 1080.
+        assertEquals("720p", scope.autoOption?.band)
     }
 
     @Test
@@ -104,10 +105,10 @@ class QualityLadderTest {
     @Test
     fun `auto is the server pointer and an unknown band falls back to the best`() {
         val scope = QualityLadder.from(ladder)
-        assertEquals("h-1080", scope.resolvedFor(LadderForScope.AUTO)?.streamId)
+        assertEquals("h-720", scope.resolvedFor(LadderForScope.AUTO)?.streamId)
         assertEquals("h-4k", scope.resolvedFor("2160p")?.streamId)
-        assertEquals("h-1080", scope.resolvedFor("8000p")?.streamId)
-        assertEquals("h-1080", scope.resolvedFor(null)?.streamId)
+        assertEquals("h-720", scope.resolvedFor("8000p")?.streamId)
+        assertEquals("h-720", scope.resolvedFor(null)?.streamId)
     }
 
     @Test
@@ -127,7 +128,8 @@ class QualityLadderTest {
     @Test
     fun `the effective auto band is the server pointer when nothing is gated`() {
         val scope = QualityLadder.from(ladder)
-        assertEquals("1080p", scope.effectiveAutoBand)
+        // APK4411 cap: effective Auto is 720, server pointer stays autoBand.
+        assertEquals("720p", scope.effectiveAutoBand)
     }
 
     // ── mislabeled rungs (3 Dec 2026, Doraemon) ───────────────────────
@@ -150,9 +152,9 @@ class QualityLadderTest {
             downloadOnlyBands = emptyList(),
         )
         val scope = QualityLadder.from(mislabeled)
-        assertEquals("1080p", scope.autoOption?.band)
-        assertEquals("1080p", scope.effectiveAutoBand)
-        assertEquals("h-1080", scope.autoOption?.streamId)
+        assertEquals("720p", scope.autoOption?.band)
+        assertEquals("720p", scope.effectiveAutoBand)
+        assertEquals("h-720", scope.autoOption?.streamId)
         // The ladder itself is NOT reordered — only Auto's pick moves.
         assertEquals(listOf("2160p", "1080p", "720p"), scope.options.map { it.band })
     }

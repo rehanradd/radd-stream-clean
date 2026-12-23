@@ -349,14 +349,24 @@ data class LadderForScope(
     val autoOption: QualityOption?
         get() {
             val pointed = options.firstOrNull { it.band == autoBand }
-            if (pointed != null) {
-                if (isMislabeled(pointed, options)) {
-                    autoStartOrder(options).firstOrNull { it.playsHere }?.let { return it }
-                }
-                return pointed
+            val candidate = when {
+                pointed != null && isMislabeled(pointed, options) ->
+                    autoStartOrder(options).firstOrNull { it.playsHere } ?: pointed
+                pointed != null -> pointed
+                else -> autoStartOrder(options).firstOrNull { it.playsHere }
+                    ?: options.firstOrNull()
+            } ?: return null
+            // APK4411 device proof: Auto first click went 1080P black 0:00
+            // (Stranger Things S1E1) while manual 480p played. Auto must
+            // first-frame at <=720 whenever a playable <=720 rung exists,
+            // for premium too; >720 stays manual / honest fallback only
+            // when nothing <=720 plays. Unknown band (height 0) still plays.
+            if (bandHeight(candidate.band) > AUTO_FIRST_FRAME_CEILING) {
+                autoStartOrder(options).firstOrNull {
+                    it.playsHere && bandHeight(it.band) in 1..AUTO_FIRST_FRAME_CEILING
+                }?.let { return it }
             }
-            return autoStartOrder(options).firstOrNull { it.playsHere }
-                ?: options.firstOrNull()
+            return candidate
         }
 
     /**
@@ -381,6 +391,7 @@ data class LadderForScope(
 
     companion object {
         const val AUTO = "auto"
+        const val AUTO_FIRST_FRAME_CEILING = 720
         val EMPTY = LadderForScope(emptyList(), null, emptyList())
     }
 }
