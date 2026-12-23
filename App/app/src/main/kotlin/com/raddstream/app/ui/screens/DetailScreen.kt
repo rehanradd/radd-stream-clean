@@ -2707,6 +2707,27 @@ internal fun detailPosterHeaderMetaSpokenLine(
 }
 
 /**
+ * Included pill spoken line (23 Dec 2026): what a screen reader
+ * hears for the hero pill, in plain words — the painting is
+ * unchanged. The ViewModel emits only "VIP" or "Free · up to X".
+ * "VIP" covers two truths (a VIP viewer, or a title whose better
+ * copies need VIP), so the spoken line names the plan and claims
+ * neither "included" nor "locked": "VIP plan". The free pill drops
+ * its middle dot and names what the cap caps: "Free plan, up to
+ * 720p picture quality". Any other pill text is spoken as painted,
+ * so a future producer word is never lost or mislabelled. Pure so
+ * the wording is testable without a device.
+ */
+internal fun detailIncludedPillSpokenLine(pill: String): String = when {
+    pill == "VIP" -> "VIP plan"
+    pill.startsWith("Free \u00b7 up to ") -> {
+        val cap = pill.removePrefix("Free \u00b7 up to ").trim()
+        if (cap.isEmpty()) pill else "Free plan, up to $cap picture quality"
+    }
+    else -> pill
+}
+
+/**
  * Detail review (Nov 2026, P1): the title + meta + included pill,
  * shared by the full-bleed hero overlay and the no-backdrop poster
  * header — one block, two placements, so a fix to the meta lands in
@@ -2856,7 +2877,11 @@ private fun DetailTitleBlock(
             // own colours (primaryContainer); a free viewer reads the
             // cap. The ViewModel is the only producer — it emits "VIP"
             // or "Free · up to X" — so the VIP check is an exact match
-            // on its own word.
+            // on its own word. Painting unchanged; the spoken line is
+            // plain words instead of the bare pill text (see
+            // [detailIncludedPillSpokenLine]), and Pill keeps the
+            // painted text out of the spoken tree when a label is set,
+            // so the pill is heard once.
             Pill(
                 text = pill,
                 backgroundColor = if (pill == "VIP") {
@@ -2869,6 +2894,7 @@ private fun DetailTitleBlock(
                 } else {
                     MaterialTheme.colorScheme.onSurfaceVariant
                 },
+                contentDescription = detailIncludedPillSpokenLine(pill),
             )
         }
         // P1-8 (Nov 2026): the genre chips are gone from the hero —
