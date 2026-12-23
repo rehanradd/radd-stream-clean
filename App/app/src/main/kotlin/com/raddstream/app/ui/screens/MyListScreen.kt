@@ -588,6 +588,7 @@ internal fun MyListLoadedContent(
                 filterMyList(state.favorites, filter)
             }
             val adDesign = LocalAppDesign.current
+            val adViewer = com.raddstream.app.ui.theme.LocalAdViewer.current
             LazyVerticalGrid(
                 columns = CatalogGridColumns,
                 modifier = Modifier.fillMaxSize().testTag(MyListGridTag),
@@ -765,12 +766,12 @@ internal fun MyListLoadedContent(
             // the grid's footer — the retry needs no popular titles, and
             // a failure has none, so the card never competes with a rail.
             // Lane6: panel My List ad placement, footer, fail-closed.
-            if (adDesign.adPlacementVisible(AdPlacements.MY_LIST)) {
+            if (adDesign.adPlacementVisible(AdPlacements.MY_LIST, adViewer)) {
                 item(
                     key = "my_list_ad",
                     span = { GridItemSpan(maxLineSpan) },
                 ) {
-                    PanelAdCard(AdPlacements.MY_LIST)
+                    PanelAdCard(AdPlacements.MY_LIST, adViewer)
                 }
             }
             if (state.railsLoadFailed && state.popular.isEmpty()) {

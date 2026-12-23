@@ -109,6 +109,7 @@ internal fun ActorContent(
     val displayName = state.canonicalName?.takeIf { it.isNotBlank() }
         ?: state.rawName
     val design = LocalAppDesign.current
+    val adViewer = com.raddstream.app.ui.theme.LocalAdViewer.current
     Scaffold(
         topBar = {
             TopAppBar(
@@ -234,9 +235,9 @@ internal fun ActorContent(
             // photo/name and never a pop-up. Panel-ready and fail-closed:
             // master + person placement + inventory must all be on, and
             // premium viewers see nothing unless the panel says so.
-            if (design.adPlacementVisible(AdPlacements.PERSON)) {
+            if (design.adPlacementVisible(AdPlacements.PERSON, adViewer)) {
                 item(key = "person-ad") {
-                    PanelAdCard(placement = AdPlacements.PERSON)
+                    PanelAdCard(placement = AdPlacements.PERSON, viewer = adViewer)
                 }
             }
 

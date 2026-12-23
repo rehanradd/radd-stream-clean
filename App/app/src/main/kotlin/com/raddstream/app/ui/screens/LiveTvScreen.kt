@@ -552,6 +552,7 @@ internal fun LiveTvChannelGrid(
         // Visual overhaul: compact full-width rows, not huge dark
         // grid cards — logo left, name+meta, LIVE dot, small star.
         val adDesign = com.raddstream.app.ui.theme.LocalAppDesign.current
+        val adViewer = com.raddstream.app.ui.theme.LocalAdViewer.current
         // Owner POV 23 Dec: logo-first compact grid. 673 channels in
         // tall rows = endless scroll; 3 logo cards per row, tiny name.
         LazyVerticalGrid(
@@ -562,9 +563,9 @@ internal fun LiveTvChannelGrid(
             verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm),
             horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm),
         ) {
-            if (adDesign.adPlacementVisible(AdPlacements.LIVE_TV)) {
+            if (adDesign.adPlacementVisible(AdPlacements.LIVE_TV, adViewer)) {
                 item(key = "liveTvAd", contentType = "panel-ad", span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) {
-                    PanelAdCard(AdPlacements.LIVE_TV)
+                    PanelAdCard(AdPlacements.LIVE_TV, adViewer)
                 }
             }
             items(channels, key = { "${it.id}|${it.streamId}|${it.name}|${it.language}" }, contentType = { "channel" }) { channel ->

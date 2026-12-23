@@ -251,6 +251,7 @@ internal fun BrowsePosterGrid(
     modifier: Modifier = Modifier,
 ) {
     val adDesign = LocalAppDesign.current
+    val adViewer = com.raddstream.app.ui.theme.LocalAdViewer.current
     LazyVerticalGrid(
         state = gridState,
         columns = CatalogGridColumns,
@@ -261,14 +262,14 @@ internal fun BrowsePosterGrid(
     ) {
         // Lane6: panel browse/poster grid ad placements (fail-closed
         // in adPlacementVisible; item only exists when visible).
-        if (adDesign.adPlacementVisible(AdPlacements.BROWSE_GRID)) {
+        if (adDesign.adPlacementVisible(AdPlacements.BROWSE_GRID, adViewer)) {
             item(key = "browseAd", span = { GridItemSpan(maxLineSpan) }) {
-                PanelAdCard(AdPlacements.BROWSE_GRID)
+                PanelAdCard(AdPlacements.BROWSE_GRID, adViewer)
             }
         }
-        if (adDesign.adPlacementVisible(AdPlacements.POSTER_GRID)) {
+        if (adDesign.adPlacementVisible(AdPlacements.POSTER_GRID, adViewer)) {
             item(key = "posterGridAd", span = { GridItemSpan(maxLineSpan) }) {
-                PanelAdCard(AdPlacements.POSTER_GRID)
+                PanelAdCard(AdPlacements.POSTER_GRID, adViewer)
             }
         }
         items(

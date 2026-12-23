@@ -1445,6 +1445,7 @@ internal fun DetailContent(
     animatedVisibilityScope: AnimatedVisibilityScope? = null,
 ) {
     val design = com.raddstream.app.ui.theme.LocalAppDesign.current
+    val adViewer = com.raddstream.app.ui.theme.LocalAdViewer.current
     val directorLabel = stringResource(R.string.detail_director_title)
     val allPrints = (workPrints + seasons.flatMap { it.episodes.flatMap { e -> e.prints } } + seasons.flatMap { it.packedPrints })
     // The dead end's way out: the similar rail is the last item on the
@@ -1655,9 +1656,9 @@ internal fun DetailContent(
         // before play, and the chip rail is gone with it — locked bands
         // never render as chips on this page, only as the one upgrade
         // affordance. The hero's included pill already states the tier.
-        if (design.adPlacementVisible(AdPlacements.DETAIL)) {
+        if (design.adPlacementVisible(AdPlacements.DETAIL, adViewer)) {
             item(key = "detail-ad", contentType = "panel-ad") {
-                PanelAdCard(AdPlacements.DETAIL, modifier = pageSides)
+                PanelAdCard(AdPlacements.DETAIL, adViewer, modifier = pageSides)
             }
         }
 
@@ -2048,9 +2049,9 @@ internal fun DetailContent(
             }
         }
 
-        if (design.adPlacementVisible(AdPlacements.DETAIL_RELATED)) {
+        if (design.adPlacementVisible(AdPlacements.DETAIL_RELATED, adViewer)) {
             item(key = "detail-related-ad", contentType = "panel-ad") {
-                PanelAdCard(AdPlacements.DETAIL_RELATED, modifier = pageSides)
+                PanelAdCard(AdPlacements.DETAIL_RELATED, adViewer, modifier = pageSides)
             }
         }
 

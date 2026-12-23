@@ -621,6 +621,8 @@ object PanelKnobs {
                     (v ?: ads?.every?.get(k) ?: 0).coerceIn(0, 1000)
                 }
             },
+            // Structured present wins; structured absent falls back
+            // to flat ad_show_to_* == 1; absent both = hide (false).
             adShowToPremium = ads?.showToPremium ?: (c.adShowToPremium == 1),
             adShowToTrial = ads?.showToTrial ?: (c.adShowToTrial == 1),
             adNativeInventory = ads?.hasNativeInventory ?: false,

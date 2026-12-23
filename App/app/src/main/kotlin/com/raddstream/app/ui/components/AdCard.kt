@@ -19,6 +19,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.raddstream.app.data.AdViewerState
 import com.raddstream.app.ui.theme.LocalAppDesign
 import com.raddstream.app.ui.theme.RaddTokens
 
@@ -92,19 +93,21 @@ object AdPlacements {
 /**
  * One panel ad card. Renders nothing at all when the placement is
  * off (the shipped default), so callers in spaced lists should also
- * gate the list item on `design.adPlacementVisible(placement)` to
- * avoid an empty gap.
+ * gate the list item on `design.adPlacementVisible(placement, viewer)`
+ * with the same [viewer] to avoid an empty gap. [viewer] has no
+ * default on purpose: every caller threads the root viewer state
+ * (`LocalAdViewer.current`) explicitly, so premium/trial/rewarded
+ * hiding can never silently fall back to "free viewer" again.
  */
 @Composable
 fun PanelAdCard(
     placement: String,
+    viewer: AdViewerState,
     modifier: Modifier = Modifier,
-    isPremium: Boolean = false,
-    isTrial: Boolean = false,
 ) {
     val design = LocalAppDesign.current
     if (placement !in AdPlacements.CARD_PLACEMENTS) return
-    if (!design.adPlacementVisible(placement, isPremium, isTrial)) return
+    if (!design.adPlacementVisible(placement, viewer)) return
     Surface(
         modifier = modifier
             .fillMaxWidth()

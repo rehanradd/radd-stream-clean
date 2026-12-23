@@ -22,6 +22,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import com.raddstream.app.brand.Brand
+import com.raddstream.app.data.AdViewerState
 import com.raddstream.app.data.AppDesignTokens
 
 // ═════════════════════════════════════════════════════════════════════════════
@@ -263,6 +264,10 @@ object RaddSpacing {
 /** Panel design tokens for components below the theme. */
 val LocalAppDesign = staticCompositionLocalOf { AppDesignTokens() }
 
+/** The one ad viewer state from the app root. Fail-closed default:
+ *  a subtree with no provider hides ads instead of assuming free. */
+val LocalAdViewer = staticCompositionLocalOf { AdViewerState.Unknown }
+
 @Composable
 fun RaddStreamTheme(
     // Both defaults come from brand.properties ([scheme]); a re-skin can flip
@@ -276,6 +281,8 @@ fun RaddStreamTheme(
     accent: Color? = null,
     /** App Design puppet tokens from admin; defaults = shipped look. */
     design: AppDesignTokens = AppDesignTokens(),
+    /** Ad viewer state resolved at the root; unknown hides ads. */
+    adViewer: AdViewerState = AdViewerState.Unknown,
     content: @Composable () -> Unit,
 ) {
     val context = LocalContext.current
@@ -343,6 +350,7 @@ fun RaddStreamTheme(
             )
             CompositionLocalProvider(
                 LocalAppDesign provides design,
+                LocalAdViewer provides adViewer,
                 LocalDensity provides scaledDensity,
             ) {
                 content()

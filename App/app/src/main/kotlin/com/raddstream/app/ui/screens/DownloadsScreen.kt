@@ -355,6 +355,7 @@ fun DownloadsScreen(
             modifier = Modifier.fillMaxSize().padding(contentPadding),
         ) {
         val adDesign = com.raddstream.app.ui.theme.LocalAppDesign.current
+        val adViewer = com.raddstream.app.ui.theme.LocalAdViewer.current
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(RaddTokens.Space.Gutter),
@@ -731,8 +732,8 @@ fun DownloadsScreen(
                 item { StorageCard(state.storage, keepsBudget = state.keepsBudget, onFreeUpSpace = viewModel::freeUpSpace) }
             }
             item { LocalFilesEntry(onOpenLocalFiles) }
-            if (adDesign.adPlacementVisible(AdPlacements.DOWNLOADS)) {
-                item(key = "downloadsAd") { PanelAdCard(AdPlacements.DOWNLOADS) }
+            if (adDesign.adPlacementVisible(AdPlacements.DOWNLOADS, adViewer)) {
+                item(key = "downloadsAd") { PanelAdCard(AdPlacements.DOWNLOADS, adViewer) }
             }
         }
         }

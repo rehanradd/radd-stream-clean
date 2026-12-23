@@ -22,7 +22,7 @@ class TrailerAdPremiumPolicyTest {
         val t = AppDesignTokens()
         assertFalse(t.trailerHeroOn("https://youtu.be/abcdefghijk"))
         assertFalse(t.trailerOffered("https://youtu.be/abcdefghijk"))
-        AdPlacements.ALL.forEach { assertFalse(it, t.adPlacementVisible(it)) }
+        AdPlacements.ALL.forEach { assertFalse(it, t.adPlacementVisible(it, AdViewerState.Free)) }
         assertTrue(t.premiumAllowed("download_1080"))
         assertTrue(t.premiumAllowed("live_tv"))
         assertFalse(t.premiumForAll)
@@ -83,22 +83,22 @@ class TrailerAdPremiumPolicyTest {
             adPlacements = mapOf("detail" to true, "home_rails" to false),
             adNativeInventory = true,
         )
-        assertTrue(base.adPlacementVisible("detail"))
-        assertFalse(base.adPlacementVisible("home_rails"))
-        assertFalse(base.adPlacementVisible("search_results"))
-        assertFalse(base.copy(adsMasterEnabled = false).adPlacementVisible("detail"))
-        assertFalse(base.copy(adNativeInventory = false).adPlacementVisible("detail"))
-        assertFalse(base.copy(adsOverride = false).adPlacementVisible("detail"))
+        assertTrue(base.adPlacementVisible("detail", AdViewerState.Free))
+        assertFalse(base.adPlacementVisible("home_rails", AdViewerState.Free))
+        assertFalse(base.adPlacementVisible("search_results", AdViewerState.Free))
+        assertFalse(base.copy(adsMasterEnabled = false).adPlacementVisible("detail", AdViewerState.Free))
+        assertFalse(base.copy(adNativeInventory = false).adPlacementVisible("detail", AdViewerState.Free))
+        assertFalse(base.copy(adsOverride = false).adPlacementVisible("detail", AdViewerState.Free))
         // Safe rule may arm the master, never invent a placement.
         assertTrue(base.copy(adsMasterEnabled = false, adsOverride = true)
-            .adPlacementVisible("detail"))
+            .adPlacementVisible("detail", AdViewerState.Free))
         assertFalse(base.copy(adsMasterEnabled = false, adsOverride = true)
-            .adPlacementVisible("search_results"))
+            .adPlacementVisible("search_results", AdViewerState.Free))
         // Rewarded needs rewarded inventory, not native.
         val rewarded = base.copy(adPlacements = mapOf("rewarded_vip" to true))
-        assertFalse(rewarded.adPlacementVisible("rewarded_vip"))
+        assertFalse(rewarded.adPlacementVisible("rewarded_vip", AdViewerState.Free))
         assertTrue(rewarded.copy(adRewardedInventory = true)
-            .adPlacementVisible("rewarded_vip"))
+            .adPlacementVisible("rewarded_vip", AdViewerState.Free))
     }
 
     @Test fun adCardHiddenFromPremiumAndTrialUnlessPanelSaysShow() {
@@ -107,15 +107,15 @@ class TrailerAdPremiumPolicyTest {
             adPlacements = mapOf("detail" to true),
             adNativeInventory = true,
         )
-        assertFalse(base.adPlacementVisible("detail", isPremium = true))
+        assertFalse(base.adPlacementVisible("detail", AdViewerState.Premium))
         assertTrue(base.copy(adShowToPremium = true)
-            .adPlacementVisible("detail", isPremium = true))
-        assertFalse(base.copy(premiumForAll = true).adPlacementVisible("detail"))
+            .adPlacementVisible("detail", AdViewerState.Premium))
+        assertFalse(base.copy(premiumForAll = true).adPlacementVisible("detail", AdViewerState.Free))
         assertTrue(base.copy(premiumForAll = true, adShowToPremium = true)
-            .adPlacementVisible("detail"))
-        assertFalse(base.adPlacementVisible("detail", isTrial = true))
+            .adPlacementVisible("detail", AdViewerState.Free))
+        assertFalse(base.adPlacementVisible("detail", AdViewerState.Trial))
         assertTrue(base.copy(adShowToTrial = true)
-            .adPlacementVisible("detail", isTrial = true))
+            .adPlacementVisible("detail", AdViewerState.Trial))
     }
 
     @Test fun premiumGatesRespectModesAndPremiumForAll() {
@@ -153,15 +153,15 @@ class TrailerAdPremiumPolicyTest {
         )
         assertTrue(d.trailerHeroOn("https://youtu.be/abcdefghijk"))
         assertTrue(d.trailerAutoplay); assertTrue(d.trailerMuted)
-        assertTrue(d.adPlacementVisible("detail"))
-        assertFalse(d.adPlacementVisible("home_rails"))
-        assertTrue(d.adPlacementVisible("search_results"))
+        assertTrue(d.adPlacementVisible("detail", AdViewerState.Free))
+        assertFalse(d.adPlacementVisible("home_rails", AdViewerState.Free))
+        assertTrue(d.adPlacementVisible("search_results", AdViewerState.Free))
         assertFalse(d.premiumAllowed("live_tv"))
         assertTrue(d.premiumAllowed("cast", isTrial = true))
         // Tokens round-trip through the DataStore codec.
         val back = AppDesignTokens.decode(d.encode())
         assertTrue(back.trailerHeroOn("https://youtu.be/abcdefghijk"))
-        assertTrue(back.adPlacementVisible("detail"))
+        assertTrue(back.adPlacementVisible("detail", AdViewerState.Free))
         assertFalse(back.premiumAllowed("live_tv"))
         assertEquals(d.adPlacements, back.adPlacements)
     }
@@ -181,6 +181,112 @@ class TrailerAdPremiumPolicyTest {
             """{"id":7,"title":"X","trailer_url":"https://youtu.be/abcdefghijk"}""",
             PostDetail::class.java)
         assertEquals("https://youtu.be/abcdefghijk", detail.trailerUrl)
+    }
+
+    @Test fun premiumAndTrialHiddenEveryCardPlacementUnlessPanelShows() {
+        val on = AppDesignTokens(
+            adsMasterEnabled = true,
+            adPlacements = AdPlacements.CARD_PLACEMENTS.associateWith { true },
+            adNativeInventory = true,
+        )
+        AdPlacements.CARD_PLACEMENTS.forEach { place ->
+            assertTrue(place, on.adPlacementVisible(place, AdViewerState.Free))
+            assertFalse(place, on.adPlacementVisible(place, AdViewerState.Premium))
+            assertFalse(place, on.adPlacementVisible(place, AdViewerState.Trial))
+            assertTrue(place, on.copy(adShowToPremium = true)
+                .adPlacementVisible(place, AdViewerState.Premium))
+            assertTrue(place, on.copy(adShowToTrial = true)
+                .adPlacementVisible(place, AdViewerState.Trial))
+            // Show-to-premium does not leak to trial, or the reverse.
+            assertFalse(place, on.copy(adShowToPremium = true)
+                .adPlacementVisible(place, AdViewerState.Trial))
+            assertFalse(place, on.copy(adShowToTrial = true)
+                .adPlacementVisible(place, AdViewerState.Premium))
+            // Unknown viewer hides even when the panel shows to both.
+            assertFalse(place, on.copy(adShowToPremium = true, adShowToTrial = true)
+                .adPlacementVisible(place, AdViewerState.Unknown))
+            // Rewarded ad-free pass hides even when panel shows to both.
+            val rewarded = AdViewerState.Free.copy(adFreeRewarded = true)
+            assertFalse(place, on.copy(adShowToPremium = true, adShowToTrial = true)
+                .adPlacementVisible(place, rewarded))
+        }
+        // Free viewer still needs master + placement + inventory.
+        assertFalse(on.copy(adsMasterEnabled = false)
+            .adPlacementVisible("detail", AdViewerState.Free))
+        assertFalse(on.copy(adNativeInventory = false)
+            .adPlacementVisible("detail", AdViewerState.Free))
+        assertFalse(on.copy(adPlacements = mapOf("detail" to false))
+            .adPlacementVisible("detail", AdViewerState.Free))
+    }
+
+    @Test fun structuredAbsentFallsBackToFlatShowToPremiumTrial() {
+        fun tokens(flatPremium: Int?, flatTrial: Int?, ads: VipRemoteAds) =
+            PanelKnobs.designTokens(
+                PanelControl(adShowToPremium = flatPremium, adShowToTrial = flatTrial),
+                ads = ads)
+        val baseAds = VipRemoteAds(
+            enabled = true, adsterraNativeBannerId = "zone-1",
+            placements = mapOf("detail" to true))
+        // Structured absent (null) + flat 1: honoured.
+        val flatOn = tokens(1, 1, baseAds)
+        assertTrue(flatOn.adShowToPremium); assertTrue(flatOn.adShowToTrial)
+        assertTrue(flatOn.adPlacementVisible("detail", AdViewerState.Premium))
+        assertTrue(flatOn.adPlacementVisible("detail", AdViewerState.Trial))
+        // Structured present wins over flat, both ways.
+        val structuredOff = tokens(1, 1, baseAds.copy(
+            showToPremium = false, showToTrial = false))
+        assertFalse(structuredOff.adShowToPremium)
+        assertFalse(structuredOff.adPlacementVisible("detail", AdViewerState.Premium))
+        val structuredOn = tokens(0, 0, baseAds.copy(
+            showToPremium = true, showToTrial = true))
+        assertTrue(structuredOn.adShowToPremium)
+        assertTrue(structuredOn.adPlacementVisible("detail", AdViewerState.Trial))
+        // Absent both: hides for premium/trial, free still shows.
+        val absentBoth = tokens(null, null, baseAds)
+        assertFalse(absentBoth.adShowToPremium); assertFalse(absentBoth.adShowToTrial)
+        assertFalse(absentBoth.adPlacementVisible("detail", AdViewerState.Premium))
+        assertTrue(absentBoth.adPlacementVisible("detail", AdViewerState.Free))
+        // Wire: absent structured fields decode as null, not false.
+        val decoded = Gson().fromJson(
+            "{\"ads_enabled\":true}", VipRemoteAds::class.java)
+        assertNull(decoded.showToPremium); assertNull(decoded.showToTrial)
+    }
+
+    @Test fun trialVipSplitAndRewardedResolve() {
+        val now = 1_000_000L
+        // Trial account is VIP server-side: split, never premium.
+        val trialVip = AdViewerState.resolve(
+            serverVip = true, trialSecondsLeft = 3600.0,
+            rewardedExpiresAtMs = 0L, nowMs = now)
+        assertTrue(trialVip.isTrial); assertFalse(trialVip.isPremium)
+        val on = AppDesignTokens(
+            adsMasterEnabled = true,
+            adPlacements = mapOf("detail" to true),
+            adNativeInventory = true,
+        )
+        // Governed by show_to_trial only, not show_to_premium.
+        assertFalse(on.copy(adShowToPremium = true)
+            .adPlacementVisible("detail", trialVip))
+        assertTrue(on.copy(adShowToTrial = true)
+            .adPlacementVisible("detail", trialVip))
+        // Paid VIP with no trial running is premium; guest is free.
+        val paid = AdViewerState.resolve(true, 0.0, 0L, now)
+        assertTrue(paid.isPremium); assertFalse(paid.isTrial)
+        val guest = AdViewerState.resolve(false, 0.0, 0L, now)
+        assertFalse(guest.isPremium); assertFalse(guest.isTrial)
+        assertTrue(on.adPlacementVisible("detail", guest))
+        // Rewarded pass active hides; expired does not.
+        val rewarded = AdViewerState.resolve(false, 0.0, now + 60_000L, now)
+        assertTrue(rewarded.adFreeRewarded)
+        assertFalse(on.copy(adShowToPremium = true, adShowToTrial = true)
+            .adPlacementVisible("detail", rewarded))
+        assertFalse(AdViewerState.resolve(false, 0.0, now - 1L, now).adFreeRewarded)
+        // Facts read: trial countdown from the stored pair.
+        val facts = AdViewerFacts(
+            serverVip = true, trialStoredSeconds = 7200.0,
+            trialRecordedAtMs = now, rewardedExpiresAtMs = 0L)
+        assertTrue(facts.stateAt(now + 3_600_000L).isTrial)
+        assertTrue(facts.stateAt(now + 7_300_000L).isPremium)
     }
 
     @Test fun allNineteenPlacementsNamed() {

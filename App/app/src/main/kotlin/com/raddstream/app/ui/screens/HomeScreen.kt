@@ -554,6 +554,7 @@ internal fun HomeContent(
     // screen, so no ViewModel round-trip and no reload on a tap.
     // Panel design tokens: banner, section hide/order, feature gates.
     val design = com.raddstream.app.ui.theme.LocalAppDesign.current
+    val adViewer = com.raddstream.app.ui.theme.LocalAdViewer.current
     var filterName by rememberSaveable { mutableStateOf(HomeFilter.All.name) }
     val filter = HomeFilter.entries.firstOrNull { it.name == filterName } ?: HomeFilter.All
     // P2-12 (audit B-43): the rails' entered set — the My List pattern
@@ -1043,18 +1044,18 @@ internal fun HomeContent(
         // reach (plan §0.2: "sticky category chips"). They used to scroll
         // away with the feed. ALL / MOVIES / SERIES / ANIME / KPOP filter
         // the rails in place; tapping the active chip restores ALL.
-        if (design.adPlacementVisible(AdPlacements.HOME_SLIDER_BELOW)) {
+        if (design.adPlacementVisible(AdPlacements.HOME_SLIDER_BELOW, adViewer)) {
             item(key = "homeSliderAd") {
                 PanelAdCard(
-                    AdPlacements.HOME_SLIDER_BELOW,
+                    AdPlacements.HOME_SLIDER_BELOW, adViewer,
                     modifier = Modifier.padding(horizontal = RaddTokens.Space.Gutter),
                 )
             }
         }
-        if (design.adPlacementVisible(AdPlacements.CONTINUE_WATCHING)) {
+        if (design.adPlacementVisible(AdPlacements.CONTINUE_WATCHING, adViewer)) {
             item(key = "continueWatchingAd") {
                 PanelAdCard(
-                    AdPlacements.CONTINUE_WATCHING,
+                    AdPlacements.CONTINUE_WATCHING, adViewer,
                     modifier = Modifier.padding(horizontal = RaddTokens.Space.Gutter),
                 )
             }
@@ -1214,10 +1215,10 @@ internal fun HomeContent(
                 }
             }
 
-            if (design.adPlacementVisible(AdPlacements.HOME_RAILS)) {
+            if (design.adPlacementVisible(AdPlacements.HOME_RAILS, adViewer)) {
                 item(key = "homeRailsAd") {
                     PanelAdCard(
-                        AdPlacements.HOME_RAILS,
+                        AdPlacements.HOME_RAILS, adViewer,
                         modifier = Modifier.padding(horizontal = RaddTokens.Space.Gutter),
                     )
                 }

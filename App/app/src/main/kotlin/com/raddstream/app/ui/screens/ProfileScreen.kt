@@ -535,7 +535,8 @@ fun ProfileContent(
             }
             // Lane6: panel Profile ad placement, fail-closed, never
             // in kids mode.
-            if (!kidsMode) PanelAdCard(AdPlacements.PROFILE)
+            val adViewer = com.raddstream.app.ui.theme.LocalAdViewer.current
+            if (!kidsMode) PanelAdCard(AdPlacements.PROFILE, adViewer)
             // Sign out lives in the Scaffold bottomBar above (Limrun
             // 3472) — never the clipped last row of this column.
             // Signed in with a failed refresh: the card above already shows

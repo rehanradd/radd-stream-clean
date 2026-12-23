@@ -1,0 +1,83 @@
+package com.raddstream.app.tooling
+
+import java.io.File
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * Premium/trial ad hiding died once because every PanelAdCard caller
+ * silently used the default free viewer. The viewer parameter now has
+ * no default (compile catches a missed caller); this guard pins the
+ * counts and the explicit threading so a caller cannot be dropped or
+ * re-defaulted without a red test naming it.
+ */
+class AdViewerThreadingGuardTest {
+
+    private val repoRoot: File by lazy {
+        var dir: File? = File("").absoluteFile
+        while (dir != null) {
+            if (File(dir, "brand.properties").isFile) return@lazy dir
+            dir = dir.parentFile
+        }
+        error("brand.properties not found above ${File("").absolutePath}")
+    }
+
+    private val appMain: File =
+        File(repoRoot, "App/app/src/main/kotlin/com/raddstream/app")
+
+    private fun read(path: String): String {
+        val file = File(appMain, path)
+        assertTrue("the guard has nothing to read at $path", file.isFile)
+        return file.readText()
+    }
+
+    @Test fun everyCardCallerAndGateThreadsViewer() {
+        val screens = File(appMain, "ui/screens").listFiles { f ->
+            f.extension == "kt"
+        }!!.sortedBy { it.name }
+        var cards = 0
+        var gates = 0
+        screens.forEach { file ->
+            val lines = file.readLines()
+            lines.forEachIndexed { index, line ->
+                if ("PanelAdCard(" in line) {
+                    cards++
+                    val window = lines.subList(
+                        index, minOf(index + 3, lines.size)).joinToString("\n")
+                    assertTrue(
+                        "${file.name}:${index + 1} card must thread adViewer",
+                        "adViewer" in window)
+                }
+                if (".adPlacementVisible(" in line) {
+                    gates++
+                    assertTrue(
+                        "${file.name}:${index + 1} gate must thread adViewer",
+                        "adViewer" in line)
+                }
+            }
+        }
+        // Browse x2, Home x3, Detail x2, Search, Actor(person),
+        // MyList, Profile, LiveTv, Downloads = 13 cards; gates = 12
+        // (Profile card has no list-item gate).
+        assertEquals(13, cards)
+        assertEquals(12, gates)
+    }
+
+    @Test fun noDefaultViewerAndRootResolvesState() {
+        val card = read("ui/components/AdCard.kt")
+        assertTrue("viewer: AdViewerState" in card)
+        assertFalse("isPremium: Boolean = false" in card)
+        val tokens = read("data/AppDesignTokens.kt")
+        assertTrue("viewer: AdViewerState" in tokens)
+        val theme = read("ui/theme/Theme.kt")
+        assertTrue("LocalAdViewer" in theme)
+        assertTrue("AdViewerState.Unknown" in theme)
+        val main = read("MainActivity.kt")
+        assertTrue("storedEntitlement" in main)
+        assertTrue("trialSecondsRemaining" in main)
+        assertTrue("rewardedVipExpiresAt" in main)
+        assertTrue("adViewer = adViewer" in main)
+    }
+}

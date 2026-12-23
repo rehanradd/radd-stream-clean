@@ -2938,14 +2938,15 @@ internal fun SearchContent(
         )
         else -> {
             val adDesign = com.raddstream.app.ui.theme.LocalAppDesign.current
+            val adViewer = com.raddstream.app.ui.theme.LocalAdViewer.current
             LazyColumn(
                 state = listState,
                 modifier = Modifier.fillMaxSize().testTag(SearchResultsListTag),
             ) {
-                if (adDesign.adPlacementVisible(AdPlacements.SEARCH_RESULTS)) {
+                if (adDesign.adPlacementVisible(AdPlacements.SEARCH_RESULTS, adViewer)) {
                 item(key = "searchResultsAd") {
                     PanelAdCard(
-                        AdPlacements.SEARCH_RESULTS,
+                        AdPlacements.SEARCH_RESULTS, adViewer,
                         modifier = Modifier.padding(horizontal = RaddTokens.Space.Lg, vertical = RaddTokens.Space.Xs),
                     )
                 }

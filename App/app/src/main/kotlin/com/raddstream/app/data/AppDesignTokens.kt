@@ -197,9 +197,14 @@ data class AppDesignTokens(
      */
     fun adPlacementVisible(
         placement: String,
-        isPremium: Boolean = false,
-        isTrial: Boolean = false,
+        viewer: AdViewerState,
     ): Boolean {
+        // Unknown viewer (store not answered yet) hides: treated as
+        // premium, and show-to-premium does not override unknown.
+        if (!viewer.known) return false
+        // Rewarded ad-free pass is its own promise; the panel's
+        // show-to-premium/trial switches never break it.
+        if (viewer.adFreeRewarded) return false
         if (adsOverride == false) return false
         if (!(adsOverride ?: adsMasterEnabled)) return false
         if (adPlacements[placement] != true) return false
@@ -209,9 +214,9 @@ data class AppDesignTokens(
             adNativeInventory
         }
         if (!inventory) return false
-        val effectivePremium = isPremium || premiumForAll
+        val effectivePremium = viewer.isPremium || premiumForAll
         if (effectivePremium && !adShowToPremium) return false
-        if (isTrial && !effectivePremium && !adShowToTrial) return false
+        if (viewer.isTrial && !effectivePremium && !adShowToTrial) return false
         return true
     }
 

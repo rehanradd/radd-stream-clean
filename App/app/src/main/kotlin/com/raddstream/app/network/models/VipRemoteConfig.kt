@@ -748,8 +748,12 @@ data class VipRemoteAds(
     /** Panel placement switches; absent = every place OFF (fail closed). */
     val placements: Map<String, Boolean> = emptyMap(),
     val every: Map<String, Int> = emptyMap(),
-    @SerializedName("show_to_premium") val showToPremium: Boolean = false,
-    @SerializedName("show_to_trial") val showToTrial: Boolean = false,
+    // Nullable on purpose: absent structured value must fall back to
+    // the flat control.ad_show_to_* knob in PanelKnobs. A non-null
+    // false made that fallback dead whenever an ads object was served.
+    // Absent both still hides ads from premium/trial (fail closed).
+    @SerializedName("show_to_premium") val showToPremium: Boolean? = null,
+    @SerializedName("show_to_trial") val showToTrial: Boolean? = null,
 ) {
     fun placementOn(place: String): Boolean = enabled && placements[place] == true
 

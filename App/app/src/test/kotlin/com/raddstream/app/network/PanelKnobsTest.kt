@@ -149,26 +149,26 @@ class PanelKnobsTest {
             "{\"ad_place_person\":1}", PanelControl::class.java).adPlacePerson)
         // Absent/0 + master on + nested true: never visible.
         assertFalse(tokens(null, master = true, nested = true)
-            .adPlacementVisible("person"))
+            .adPlacementVisible("person", com.raddstream.app.data.AdViewerState.Free))
         assertFalse(tokens(0, master = true, nested = true)
-            .adPlacementVisible("person"))
+            .adPlacementVisible("person", com.raddstream.app.data.AdViewerState.Free))
         // Flat 1 + master on (nested false: flat wins): visible to free.
         val on = tokens(1, master = true, nested = false)
         assertTrue(on.adPlacements["person"] == true)
-        assertTrue(on.adPlacementVisible("person"))
+        assertTrue(on.adPlacementVisible("person", com.raddstream.app.data.AdViewerState.Free))
         // Flat 1 + master off: placement recorded, never visible.
         val masterOff = tokens(1, master = false, nested = true)
         assertTrue(masterOff.adPlacements["person"] == true)
-        assertFalse(masterOff.adPlacementVisible("person"))
+        assertFalse(masterOff.adPlacementVisible("person", com.raddstream.app.data.AdViewerState.Free))
         // Premium hidden unless panel show; premium-for-all the same.
-        assertFalse(on.adPlacementVisible("person", isPremium = true))
+        assertFalse(on.adPlacementVisible("person", com.raddstream.app.data.AdViewerState.Premium))
         assertTrue(tokens(1, master = true, nested = false, showPremium = true)
-            .adPlacementVisible("person", isPremium = true))
+            .adPlacementVisible("person", com.raddstream.app.data.AdViewerState.Premium))
         assertFalse(tokens(1, master = true, nested = false,
-            premiumForAll = true).adPlacementVisible("person"))
+            premiumForAll = true).adPlacementVisible("person", com.raddstream.app.data.AdViewerState.Free))
         assertTrue(tokens(1, master = true, nested = false,
             showPremium = true, premiumForAll = true)
-            .adPlacementVisible("person"))
+            .adPlacementVisible("person", com.raddstream.app.data.AdViewerState.Free))
     }
     @Test fun contractEveryLiveKeyDecodedOrServerOnly() {
         val decoded = PanelControl::class.java.declaredFields.mapNotNull {

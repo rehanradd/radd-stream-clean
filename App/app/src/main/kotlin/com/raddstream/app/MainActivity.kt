@@ -35,6 +35,8 @@ import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.core.view.doOnPreDraw
 import com.raddstream.app.brand.Brand
+import com.raddstream.app.data.AdViewerFacts
+import com.raddstream.app.data.AdViewerState
 import com.raddstream.app.data.RemoteConfigWatcher
 import com.raddstream.app.data.RemoteFeatures
 import com.raddstream.app.data.ServerSettingsRepository
@@ -62,8 +64,10 @@ import com.raddstream.app.ui.theme.parseAccentHex
 import com.raddstream.app.ui.theme.resolveThemeDark
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
@@ -239,6 +243,44 @@ class MainActivity : ComponentActivity() {
             val panelControlState by panelControlPreference.collectAsState(
                 initial = com.raddstream.app.data.PanelControlState())
 
+            // The one ad viewer state for every panel ad card: cached
+            // server VIP + device-trial countdown + rewarded ad-free
+            // pass, resolved here at the root so no screen invents its
+            // own (drift-prone) copy. Until the store answers — or if
+            // it cannot — the viewer is Unknown and ads hide. A trial
+            // account is VIP server-side, so AdViewerState splits
+            // premium (VIP and not trial-active) from trial.
+            val adViewerFactsPreference: Flow<AdViewerFacts?> =
+                remember(serverSettingsRepository) {
+                    combine(
+                        serverSettingsRepository.storedEntitlement,
+                        serverSettingsRepository.trialSecondsRemaining,
+                        serverSettingsRepository.trialRecordedAtMs,
+                        serverSettingsRepository.rewardedVipExpiresAt,
+                    ) { entitlement, trialSeconds, trialRecordedAt, rewardedExpiresAt ->
+                        AdViewerFacts(
+                            serverVip = entitlement?.vip == true,
+                            trialStoredSeconds = trialSeconds,
+                            trialRecordedAtMs = trialRecordedAt,
+                            rewardedExpiresAtMs = rewardedExpiresAt,
+                        )
+                    }.catch { emit(null) }
+                }
+            val adViewerFacts by adViewerFactsPreference.collectAsState(initial = null)
+            var adViewerClockMs by remember { mutableStateOf(System.currentTimeMillis()) }
+            val adViewer = adViewerFacts?.stateAt(adViewerClockMs)
+                ?: AdViewerState.Unknown
+            // Trial/rewarded expiry while the app stays open flips the
+            // answer at the expiry instant, not on the next store write.
+            LaunchedEffect(adViewer.nextChangeAtMs) {
+                val next = adViewer.nextChangeAtMs
+                if (next > 0L) {
+                    val waitMs = next - System.currentTimeMillis()
+                    if (waitMs > 0L) delay(waitMs + 250L)
+                    adViewerClockMs = System.currentTimeMillis()
+                }
+            }
+
             // Codec checker every start: missing/old/corrupt pack ->
             // background setup; present+ok or bundled -> no request.
             // Never blocks the app; other formats play normally.
@@ -403,6 +445,7 @@ class MainActivity : ComponentActivity() {
                 dynamicColor = effectiveDynamicColor(dynamicColorRequested, operatorTheme.dynamicColor),
                 accent = parseAccentHex(operatorTheme.accent),
                 design = panelControlState.design,
+                adViewer = adViewer,
             ) {
                 var startDestination by remember { mutableStateOf<String?>(null) }
                 LaunchedEffect(Unit) {
