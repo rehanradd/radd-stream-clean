@@ -43,7 +43,9 @@ import java.io.File
  * RaddTokens.Border (see BorderStrokeRatchetTest); the
  * elevation/shadow fix then moved Detail 122 -> 121 and
  * Downloads 8 -> 6 onto RaddTokens.Elevation (see
- * ElevationRatchetTest).
+ * ElevationRatchetTest). Integrator assemble2 23 Dec recomputed on
+ * merged fb4c8c7+lane9+artist+PR32: Search 144, Detail 117,
+ * Downloads 5 (incl. fb4 pinned height(8.dp) percent x2), Profile 31.
  *
  * Plain JUnit4, no Robolectric: reads sources from disk like
  * HomeSpacingTokenTest, runs anywhere a JDK + junit4 exist.
@@ -62,9 +64,9 @@ class TokenDriftRatchetTest {
     /** Screen file -> max non-exempt raw .dp literals allowed. Only goes down. */
     private val baselines = mapOf(
         "App/app/src/main/kotlin/com/raddstream/app/ui/screens/HomeScreen.kt" to 0,
-        "App/app/src/main/kotlin/com/raddstream/app/ui/screens/SearchScreen.kt" to 154,
-        "App/app/src/main/kotlin/com/raddstream/app/ui/screens/DetailScreen.kt" to 121,
-        "App/app/src/main/kotlin/com/raddstream/app/ui/screens/DownloadsScreen.kt" to 6,
+        "App/app/src/main/kotlin/com/raddstream/app/ui/screens/SearchScreen.kt" to 144,
+        "App/app/src/main/kotlin/com/raddstream/app/ui/screens/DetailScreen.kt" to 117,
+        "App/app/src/main/kotlin/com/raddstream/app/ui/screens/DownloadsScreen.kt" to 5,
         "App/app/src/main/kotlin/com/raddstream/app/ui/screens/ProfileScreen.kt" to 31,
     )
 
