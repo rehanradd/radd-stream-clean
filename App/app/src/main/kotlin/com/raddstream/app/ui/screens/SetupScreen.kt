@@ -228,8 +228,8 @@ internal fun SetupScreenContent(
         ) {
             if (state.isChecking) {
                 CircularProgressIndicator(
-                    modifier = Modifier.height(18.dp),
-                    strokeWidth = 2.dp,
+                    modifier = Modifier.size(RaddTokens.Spinner.Inline),
+                    strokeWidth = RaddTokens.Spinner.StrokeInline,
                 )
             } else {
                 Text("Connect")

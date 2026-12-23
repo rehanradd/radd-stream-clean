@@ -2361,7 +2361,12 @@ private fun DetailHeroSection(
                     Box(
                         Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceContainer),
                         contentAlignment = Alignment.Center,
-                    ) { CircularProgressIndicator() }
+                    ) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(RaddTokens.Spinner.Page),
+                            strokeWidth = RaddTokens.Spinner.StrokeLarge,
+                        )
+                    }
                 },
                 errorContent = {
                     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceContainer))
@@ -3238,9 +3243,9 @@ private fun PrimaryActions(
                 // arc is gone: its fractions were stages, not progress.
                 if (playStarting) {
                     CircularProgressIndicator(
-                        modifier = Modifier.size(20.dp),
+                        modifier = Modifier.size(RaddTokens.Spinner.Primary),
                         color = MaterialTheme.colorScheme.onPrimary,
-                        strokeWidth = 2.5.dp,
+                        strokeWidth = RaddTokens.Spinner.StrokeEmphasis,
                     )
                     Spacer(Modifier.width(8.dp))
                     Text(
@@ -3319,9 +3324,9 @@ private fun PrimaryActions(
                 // pauses / resumes / retries in place.
                 if (downloadLabel == DOWNLOAD_PREPARING_LABEL) {
                     CircularProgressIndicator(
-                        modifier = Modifier.size(16.dp),
+                        modifier = Modifier.size(RaddTokens.Spinner.Inline),
                         color = MaterialTheme.colorScheme.primary,
-                        strokeWidth = 2.dp,
+                        strokeWidth = RaddTokens.Spinner.StrokeInline,
                     )
                     Spacer(Modifier.width(6.dp))
                     Text(
@@ -3335,9 +3340,9 @@ private fun PrimaryActions(
                         DeviceDownloadState.DOWNLOADING -> {
                             CircularProgressIndicator(
                                 progress = { downloadProgress.progress ?: Float.NaN },
-                                modifier = Modifier.size(18.dp),
+                                modifier = Modifier.size(RaddTokens.Spinner.Inline),
                                 color = MaterialTheme.colorScheme.primary,
-                                strokeWidth = 2.5.dp,
+                                strokeWidth = RaddTokens.Spinner.StrokeEmphasis,
                             )
                             Spacer(Modifier.width(6.dp))
                             Text(
@@ -3349,9 +3354,9 @@ private fun PrimaryActions(
                         }
                         DeviceDownloadState.QUEUED -> {
                             CircularProgressIndicator(
-                                modifier = Modifier.size(18.dp),
+                                modifier = Modifier.size(RaddTokens.Spinner.Inline),
                                 color = MaterialTheme.colorScheme.primary,
-                                strokeWidth = 2.5.dp,
+                                strokeWidth = RaddTokens.Spinner.StrokeEmphasis,
                             )
                             Spacer(Modifier.width(6.dp))
                             Text(

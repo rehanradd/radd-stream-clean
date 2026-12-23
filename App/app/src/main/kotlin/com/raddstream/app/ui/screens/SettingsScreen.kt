@@ -2197,7 +2197,7 @@ internal fun SettingsContent(
 
                                             ) {
                                                 if (state.isTesting) {
-                                                    CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary)
+                                                    CircularProgressIndicator(Modifier.size(RaddTokens.Spinner.Inline), strokeWidth = RaddTokens.Spinner.StrokeInline, color = MaterialTheme.colorScheme.onPrimary)
                                                 } else {
                                                     Icon(painter = painterResource(R.drawable.ic_action_check), contentDescription = "Check", modifier = Modifier.size(18.dp))
                                                     Spacer(Modifier.width(8.dp))
@@ -2868,8 +2868,8 @@ private fun KidsLockCard(viewModel: KidsLockViewModel) {
 private fun BusyLabel(busy: Boolean, label: String) {
     if (busy) {
         CircularProgressIndicator(
-            Modifier.size(18.dp),
-            strokeWidth = 2.dp,
+            Modifier.size(RaddTokens.Spinner.Inline),
+            strokeWidth = RaddTokens.Spinner.StrokeInline,
             color = MaterialTheme.colorScheme.onPrimary,
         )
     } else {

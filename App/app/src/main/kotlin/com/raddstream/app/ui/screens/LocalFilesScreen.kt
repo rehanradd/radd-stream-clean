@@ -191,7 +191,10 @@ fun LocalFilesScreen(
                     modifier = Modifier.fillMaxSize().padding(contentPadding),
                     contentAlignment = Alignment.Center,
                 ) {
-                    if (showSpinner) CircularProgressIndicator()
+                    if (showSpinner) CircularProgressIndicator(
+                        modifier = Modifier.size(RaddTokens.Spinner.Page),
+                        strokeWidth = RaddTokens.Spinner.StrokeLarge,
+                    )
                 }
             }
             state.needsPermission -> Column(

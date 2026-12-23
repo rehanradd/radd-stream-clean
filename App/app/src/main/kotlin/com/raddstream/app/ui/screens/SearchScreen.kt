@@ -3122,8 +3122,8 @@ internal fun SearchContent(
                                     contentAlignment = Alignment.Center,
                                 ) {
                                     CircularProgressIndicator(
-                                        modifier = Modifier.size(32.dp).testTag(SearchAppendSpinnerTag),
-                                        strokeWidth = 3.dp,
+                                        modifier = Modifier.size(RaddTokens.Spinner.Append).testTag(SearchAppendSpinnerTag),
+                                        strokeWidth = RaddTokens.Spinner.StrokeLarge,
                                     )
                                 }
                             }

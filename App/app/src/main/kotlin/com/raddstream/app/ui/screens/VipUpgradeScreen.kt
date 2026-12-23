@@ -756,8 +756,8 @@ private fun VerificationSection(state: VipUiState, viewModel: VipViewModel) {
         ) {
             if (state.isSubmitting) {
                 CircularProgressIndicator(
-                    modifier = Modifier.size(18.dp),
-                    strokeWidth = 2.dp,
+                    modifier = Modifier.size(RaddTokens.Spinner.Inline),
+                    strokeWidth = RaddTokens.Spinner.StrokeInline,
                     color = MaterialTheme.colorScheme.onPrimary,
                 )
                 Spacer(Modifier.width(8.dp))
@@ -918,8 +918,8 @@ private fun LoadingCard() {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         CircularProgressIndicator(
-            modifier = Modifier.size(24.dp),
-            strokeWidth = 2.dp,
+            modifier = Modifier.size(RaddTokens.Spinner.Standard),
+            strokeWidth = RaddTokens.Spinner.StrokeInline,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Spacer(Modifier.width(12.dp))

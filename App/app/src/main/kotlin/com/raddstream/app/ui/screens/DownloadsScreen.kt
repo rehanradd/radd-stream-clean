@@ -326,18 +326,18 @@ fun DownloadsScreen(
                             ) {
                                 if (state.isRefreshing) {
                                     CircularProgressIndicator(
-                                        modifier = Modifier.size(28.dp),
+                                        modifier = Modifier.size(RaddTokens.Spinner.Pull),
                                         color = MaterialTheme.colorScheme.primary,
                                         trackColor = MaterialTheme.colorScheme.surfaceVariant,
-                                        strokeWidth = 3.dp,
+                                        strokeWidth = RaddTokens.Spinner.StrokeLarge,
                                     )
                                 } else {
                                     CircularProgressIndicator(
                                         progress = { pullState.distanceFraction },
-                                        modifier = Modifier.size(28.dp),
+                                        modifier = Modifier.size(RaddTokens.Spinner.Pull),
                                         color = MaterialTheme.colorScheme.primary,
                                         trackColor = MaterialTheme.colorScheme.surfaceVariant,
-                                        strokeWidth = 3.dp,
+                                        strokeWidth = RaddTokens.Spinner.StrokeLarge,
                                     )
                                 }
                             }

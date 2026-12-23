@@ -100,6 +100,24 @@ class RaddTokensTest {
     }
 
     @Test
+    fun spinnerScaleIsTheOneRingFamily() {
+        // Artist lane (23 Dec 2026): the ring sizes the app actually
+        // shipped, named. Detail's 16dp preparing ring snapped to
+        // Inline beside its own 18dp downloading ring; the four bare
+        // Material-default page waits and the player's Touch.MinTarget
+        // ring both read Page now.
+        assertEquals(18.dp, RaddTokens.Spinner.Inline)
+        assertEquals(20.dp, RaddTokens.Spinner.Primary)
+        assertEquals(24.dp, RaddTokens.Spinner.Standard)
+        assertEquals(28.dp, RaddTokens.Spinner.Pull)
+        assertEquals(32.dp, RaddTokens.Spinner.Append)
+        assertEquals(48.dp, RaddTokens.Spinner.Page)
+        assertEquals(2.dp, RaddTokens.Spinner.StrokeInline)
+        assertEquals(2.5.dp, RaddTokens.Spinner.StrokeEmphasis)
+        assertEquals(3.dp, RaddTokens.Spinner.StrokeLarge)
+    }
+
+    @Test
     fun touchTargetIsFortyEight() {
         assertEquals(48.dp, RaddTokens.Touch.MinTarget)
         assertEquals(8.dp, RaddTokens.Touch.MinGap)

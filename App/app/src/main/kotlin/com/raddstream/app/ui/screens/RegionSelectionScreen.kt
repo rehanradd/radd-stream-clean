@@ -59,6 +59,7 @@ import com.raddstream.app.data.RegionChoices
 import com.raddstream.app.ui.components.AuroraBackground
 import com.raddstream.app.ui.components.rememberReduceMotion
 import com.raddstream.app.ui.theme.RaddMotion
+import com.raddstream.app.ui.theme.RaddTokens
 import com.raddstream.app.viewmodel.RegionUiState
 import com.raddstream.app.viewmodel.RegionViewModel
 
@@ -210,9 +211,9 @@ internal fun RegionContent(
         ) {
             if (state.isSaving) {
                 CircularProgressIndicator(
-                    modifier = Modifier.size(20.dp),
+                    modifier = Modifier.size(RaddTokens.Spinner.Primary),
                     color = MaterialTheme.colorScheme.onPrimary,
-                    strokeWidth = 2.dp,
+                    strokeWidth = RaddTokens.Spinner.StrokeInline,
                 )
             } else {
                 Text("Done")

@@ -253,8 +253,8 @@ internal fun LiveTvContent(
                         val showSpinner = rememberDelayedVisible(state.isLoading)
                         if (showSpinner) {
                             CircularProgressIndicator(
-                                modifier = Modifier.size(20.dp),
-                                strokeWidth = 2.dp,
+                                modifier = Modifier.size(RaddTokens.Spinner.Primary),
+                                strokeWidth = RaddTokens.Spinner.StrokeInline,
                             )
                         } else {
                             Icon(painterResource(R.drawable.ic_action_refresh), contentDescription = "Refresh")

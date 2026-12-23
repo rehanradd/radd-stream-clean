@@ -313,11 +313,11 @@ internal fun PlayerLoadingIndicator(
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         CircularProgressIndicator(
-            modifier = Modifier.size(RaddTokens.Touch.MinTarget),
+            modifier = Modifier.size(RaddTokens.Spinner.Page),
             // The ring is jade: the finding card's spinner (Stitch popups
             // mockup), and jade is the only accent anywhere in the player.
             color = RaddCurrent500,
-            strokeWidth = 3.dp,
+            strokeWidth = RaddTokens.Spinner.StrokeLarge,
         )
         if (!label.isNullOrBlank()) {
             Spacer(Modifier.height(RaddTokens.Space.Sm))

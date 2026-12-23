@@ -167,6 +167,41 @@ object RaddTokens {
     }
 
     /**
+     * Spinner sizes and strokes — one family for every circular wait
+     * (artist lane, 23 Dec 2026). Before this, the 19
+     * CircularProgressIndicator sites each wrote raw literals or no size
+     * at all: the same Detail download pill spun 16dp while preparing
+     * and 18dp while downloading, Setup sized its ring by height only,
+     * four page waits took the implicit Material default, and the
+     * player's finding ring borrowed [Touch.MinTarget] as a diameter.
+     * Exact-value sites moved onto these names (same pixels); the
+     * drifted ones snapped to the family value (16 -> [Inline],
+     * height-only -> [Inline] square, implicit default -> [Page] with
+     * [StrokeLarge], matching the player ring). Linear progress bars
+     * are a different family (bar thickness, not a ring) and stay out.
+     */
+    object Spinner {
+        /** In-button / beside-label ring (Save, Sending, download morph). */
+        val Inline: Dp = 18.dp
+        /** Primary-CTA and toolbar-action replacement ring. */
+        val Primary: Dp = 20.dp
+        /** Standalone row ring beside a loading label. */
+        val Standard: Dp = 24.dp
+        /** Pull-to-refresh ring inside its 40dp disc. */
+        val Pull: Dp = 28.dp
+        /** List-tail append ring. */
+        val Append: Dp = 32.dp
+        /** Full-page and player finding ring. */
+        val Page: Dp = 48.dp
+        /** Stroke for [Inline]/[Primary]/[Standard] rings. */
+        val StrokeInline: Dp = 2.dp
+        /** Heavier stroke on the Detail primary/download morphs. */
+        val StrokeEmphasis: Dp = 2.5.dp
+        /** Stroke for [Pull]/[Append]/[Page] rings. */
+        val StrokeLarge: Dp = 3.dp
+    }
+
+    /**
      * Elevation — the benchmark's shadows translated to Compose elevation.
      * Dialog 24, card 8, sheet 16: depth on purpose, never nested glass, and
      * a solid fallback for low-end devices (the scheme's surface tiers carry

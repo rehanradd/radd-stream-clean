@@ -27,7 +27,9 @@ import java.io.File
  * its 29 exempt exact-copy literals stay under the Home gate).
  * Artist lane 23 Dec 2026: Search 184 -> 177 and Detail 169 -> 153 after
  * the radius-family fix moved literal shapes onto RaddTokens.Shape
- * (see RadiusTokenRatchetTest).
+ * (see RadiusTokenRatchetTest); the spinner-family fix then moved
+ * Search 166 -> 164, Detail 134 -> 126 and Downloads 14 -> 10 onto
+ * RaddTokens.Spinner (see SpinnerSizeRatchetTest).
  *
  * Plain JUnit4, no Robolectric: reads sources from disk like
  * HomeSpacingTokenTest, runs anywhere a JDK + junit4 exist.
@@ -46,9 +48,9 @@ class TokenDriftRatchetTest {
     /** Screen file -> max non-exempt raw .dp literals allowed. Only goes down. */
     private val baselines = mapOf(
         "App/app/src/main/kotlin/com/raddstream/app/ui/screens/HomeScreen.kt" to 0,
-        "App/app/src/main/kotlin/com/raddstream/app/ui/screens/SearchScreen.kt" to 166,
-        "App/app/src/main/kotlin/com/raddstream/app/ui/screens/DetailScreen.kt" to 134,
-        "App/app/src/main/kotlin/com/raddstream/app/ui/screens/DownloadsScreen.kt" to 14,
+        "App/app/src/main/kotlin/com/raddstream/app/ui/screens/SearchScreen.kt" to 164,
+        "App/app/src/main/kotlin/com/raddstream/app/ui/screens/DetailScreen.kt" to 126,
+        "App/app/src/main/kotlin/com/raddstream/app/ui/screens/DownloadsScreen.kt" to 10,
         "App/app/src/main/kotlin/com/raddstream/app/ui/screens/ProfileScreen.kt" to 36,
     )
 
