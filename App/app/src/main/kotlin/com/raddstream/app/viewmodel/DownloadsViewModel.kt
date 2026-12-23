@@ -73,10 +73,11 @@ internal fun displayDownloadTitle(title: String, printLabel: String): String {
     return clean
 }
 
-/** A whole title that is only a quality word ("720p HD", "Standard quality", "4K", "Standard"). */
+/** A whole title that is only a quality word ("720p HD", "Standard quality", "4K", "Data saver"). */
 internal val QUALITY_ONLY_TITLE: Regex = Regex(
     "^(?:\\d{3,4}p(?:\\s+(?:HD|HDR|SDR|UHD|FHD))?|(?:HD|SD|FHD|UHD|4K|8K)|" +
-        "(?:Standard|High|Medium|Low|Best|Original|Normal)(?:\\s+(?:quality|bitrate))?|quality)$",
+        "(?:Standard|High|Medium|Low|Best|Original|Normal)(?:\\s+(?:quality|bitrate))?|" +
+        "Data saver|Save data|quality)$",
     RegexOption.IGNORE_CASE,
 )
 

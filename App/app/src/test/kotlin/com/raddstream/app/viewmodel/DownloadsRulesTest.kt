@@ -265,6 +265,12 @@ class DownloadsRulesTest {
         assertEquals("720p · Normal quality", normalizeSavedQualityLabel("720p · Standard bitrate"))
         assertEquals("720p · Normal quality", normalizeSavedQualityLabel("720p · Standard quality"))
         assertEquals("High quality", normalizeSavedQualityLabel("high BITRATE"))
+        // The 480p band's old saved words read as today's "Save data";
+        // the Data Saver switch name is not a quality label and no
+        // caller passes it through here.
+        assertEquals("480p · Save data", normalizeSavedQualityLabel("480p · Data saver"))
+        assertEquals("Save data", normalizeSavedQualityLabel("Data Saver"))
+        assertEquals("480p · Save data", normalizeSavedQualityLabel("480p · Save data"))
         // Bare unknown fallback stays hidden, never dressed as a claim.
         assertEquals("Standard quality", normalizeSavedQualityLabel("Standard quality"))
         // Today's words and other labels pass through untouched.
@@ -295,6 +301,26 @@ class DownloadsRulesTest {
         assertEquals("Untitled download", displayDownloadTitle("Normal quality", ""))
         assertEquals("Untitled download", displayDownloadTitle("High bitrate", ""))
         assertEquals("Fall", displayDownloadTitle("Fall", "1080p · High bitrate"))
+        // Same for the 480p band, either wording on either side.
+        assertEquals(
+            "Untitled download",
+            displayDownloadTitle("480p · Data saver", "480p · Save data"),
+        )
+        assertEquals("Untitled download", displayDownloadTitle("Data saver", ""))
+        assertEquals("Untitled download", displayDownloadTitle("Save data", ""))
+        assertEquals("Fall", displayDownloadTitle("Fall", "480p · Data saver"))
+        // A keep saved at 480p paints and speaks the new words too.
+        val keep = KeptItem(
+            id = "9",
+            title = "Fall",
+            printLabel = "480p · Data saver",
+            bytesDownloaded = 0L,
+            bytesTotal = 0L,
+            state = KeepState.FAILED,
+            expiresAtMillis = null,
+        )
+        assertEquals("480p · Save data", keep.shownPrintLabel())
+        assertEquals("Fall — 480p · Save data", keep.printLabelDescription())
     }
 
     @Test
@@ -357,6 +383,8 @@ class DownloadsRulesTest {
         assertEquals("720p" to "Normal quality", qualityBadgeParts("720p · Standard bitrate"))
         assertEquals("720p" to "Normal quality", qualityBadgeParts("720p · Standard quality"))
         assertEquals(null to "Normal quality", qualityBadgeParts("Standard bitrate"))
+        assertEquals("480p" to "Save data", qualityBadgeParts("480p · Data saver"))
+        assertEquals(null to "Save data", qualityBadgeParts("Data saver"))
         // Bare unknown-quality fallback paints nothing, never old words.
         assertEquals(null to null, qualityBadgeParts("Standard quality"))
         assertEquals("720p" to null, qualityBadgeParts("720p"))

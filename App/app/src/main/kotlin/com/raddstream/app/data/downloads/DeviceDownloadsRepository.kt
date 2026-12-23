@@ -324,11 +324,13 @@ internal fun isUnknownQualityLabel(label: String): Boolean =
 /**
  * Simple words (23 Dec 2026): rows saved before the wording change still
  * carry "High bitrate" / "Standard bitrate" / a composite "Standard
- * quality" in the stored label, and they painted those words until the
- * row happened to refresh. Paint and read paths run the stored label
- * through here so an old row reads in today's words at once — "High
- * quality" / "Normal quality" — with no refresh and no stored-row
- * rewrite (the stored label still feeds copy matching as saved).
+ * quality" / the 480p band's "Data saver" in the stored label, and they
+ * painted those words until the row happened to refresh. Paint and read
+ * paths run the stored label through here so an old row reads in today's
+ * words at once — "High quality" / "Normal quality" / "Save data" — with
+ * no refresh and no stored-row rewrite (the stored label still feeds
+ * copy matching as saved). The Data Saver switch itself keeps its name:
+ * only a saved quality label passes through here, never that setting.
  *
  * A bare "Standard quality" is the unknown-quality fallback above, not a
  * quality claim, so it stays as-is here and [isUnknownQualityLabel]
@@ -343,6 +345,7 @@ internal fun normalizeSavedQualityLabel(label: String): String {
         .replace(Regex("(?i)\\bHigh bitrate\\b"), "High quality")
         .replace(Regex("(?i)\\bStandard bitrate\\b"), "Normal quality")
         .replace(Regex("(?i)\\bStandard quality\\b"), "Normal quality")
+        .replace(Regex("(?i)\\bData saver\\b"), "Save data")
 }
 
 /** What one enqueue attempt did, so the caller can say something true to the viewer. */
