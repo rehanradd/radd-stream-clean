@@ -75,6 +75,7 @@ fun SetupScreen(
         onRevealUrlField = viewModel::revealUrlField,
         onConnected = onConnected,
         onContinue = { viewModel.continuePressed(onConnected) },
+        onContinueOffline = { viewModel.continueOffline(onConnected) },
     )
 }
 
@@ -96,6 +97,7 @@ internal fun SetupScreenContent(
     onRevealUrlField: () -> Unit,
     onConnected: (askRegion: Boolean) -> Unit,
     onContinue: () -> Unit,
+    onContinueOffline: () -> Unit = { onConnected(false) },
     modifier: Modifier = Modifier,
 ) {
     Box(modifier = modifier.fillMaxSize()) {
@@ -257,7 +259,7 @@ internal fun SetupScreenContent(
             Spacer(Modifier.height(8.dp))
             // Offline means saved titles only: no region question now —
             // the launch gate still asks on a later launch if unanswered.
-            TextButton(onClick = { onConnected(false) }) {
+            TextButton(onClick = onContinueOffline) {
                 Text("Continue offline — saved titles only")
             }
         }

@@ -54,6 +54,14 @@ class RegionViewModel @Inject constructor(
     private var recorded: Boolean? = null
     private var saved = false
 
+    // R0014: Done/Skip already latch through isSaving/saved, but Back
+    // did not. A fast double Back (Settings entrance) called
+    // onContinue twice and popped two screens, throwing the viewer
+    // past Settings. exitFired latches only when the screen really
+    // leaves, so a failed first-run save can still retry by Back.
+    private var exitFired = false
+    private var backInFlight = false
+
     private val initJob: Job
 
     init {
@@ -90,13 +98,21 @@ class RegionViewModel @Inject constructor(
      * onboarding reappeared on every cold start.
      */
     fun onBack(onContinue: () -> Unit) {
+        if (exitFired || backInFlight) return
+        backInFlight = true
         // Onboarding audit: recorded is null until the init read lands, and
         // null used to read as "already answered" - a fast Back on first
         // run left the question unanswered and onboarding returned on
         // every cold start. Wait for the read, then decide.
         viewModelScope.launch {
             initJob.join()
-            if (recorded == false) skip(onContinue) else onContinue()
+            backInFlight = false
+            if (recorded == false) {
+                skip(onContinue)
+            } else if (!exitFired) {
+                exitFired = true
+                onContinue()
+            }
         }
     }
 
@@ -137,6 +153,7 @@ class RegionViewModel @Inject constructor(
             _ui.update { it.copy(isSaving = false, saveFailed = stored.isFailure) }
             if (stored.isSuccess) {
                 saved = true
+                exitFired = true
                 recorded = true
                 onSaved()
             }
