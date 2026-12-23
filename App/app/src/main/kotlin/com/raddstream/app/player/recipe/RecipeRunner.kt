@@ -280,66 +280,8 @@ class RecipeRunner(
             // Crown once, cancel every loser at once: no loser
             // keeps spending data behind the playing copy.
             jobs.forEach { it.cancel() }
-            var winner = AutoRacePolicy.crown(ready, maxHeight = ceiling) {
+            val winner = AutoRacePolicy.crown(ready, maxHeight = ceiling) {
                 it.rangeSupported
-            }
-            if (winner == null && ready.isEmpty() &&
-                tier.size == languageOk.size
-            ) {
-                // Fallback lane: every allowed band truly failed.
-                // Only now ask the lowest above-ceiling band per
-                // host (sequential, never parallel with 720) so a
-                // proven title still plays honestly labelled
-                // instead of an error card beside a working copy.
-                val fallback = AutoRacePolicy.aboveCeilingFallback(
-                    tier, autoMaxHeight,
-                ).filter { fb ->
-                    candidates.none {
-                        it.recipe.recipeId == fb.recipe.recipeId &&
-                            it.band.equals(fb.band, ignoreCase = true)
-                    }
-                }
-                if (fallback.isNotEmpty()) {
-                    val fallbackJobs = fallback.map { candidate ->
-                        async {
-                            val result = try {
-                                mintAndProbe(
-                                    plan.copy(band = candidate.band),
-                                    candidate.recipe, perRecipeTimeoutMs,
-                                    band = candidate.band, exactBand = true,
-                                    deepProbe = true,
-                                )
-                            } catch (e: CancellationException) { throw e }
-                            catch (e: Exception) {
-                                null to AttemptFailure(
-                                    candidate.recipe.recipeId,
-                                    RecipeFailure(
-                                        RecipeErrorClass.NETWORK, 0,
-                                        detail = "recipe threw: " +
-                                            e.javaClass.simpleName,
-                                    ),
-                                )
-                            }
-                            candidate to result
-                        }
-                    }
-                    // First ready fallback plays; losers cancel.
-                    val pendingFallback = fallbackJobs.toMutableList()
-                    while (pendingFallback.isNotEmpty() && winner == null) {
-                        val done = select<Pair<Deferred<Pair<AutoRacePolicy.Candidate, Pair<MintedRecipe?, AttemptFailure?>>>, Pair<AutoRacePolicy.Candidate, Pair<MintedRecipe?, AttemptFailure?>>>> {
-                            pendingFallback.forEach { job -> job.onAwait { job to it } }
-                        }
-                        pendingFallback.remove(done.first)
-                        val (candidate, result) = done.second
-                        val (minted, failure) = result
-                        if (minted != null) {
-                            winner = candidate to minted
-                        } else if (failure != null) {
-                            failures += failure
-                        }
-                    }
-                    fallbackJobs.forEach { it.cancel() }
-                }
             }
             if (winner != null) {
                 DiagnosticsBus.record(DiagnosticsEvent(0, clockMs(), DiagnosticsType.RESOLVER, DiagnosticsSeverity.INFO,

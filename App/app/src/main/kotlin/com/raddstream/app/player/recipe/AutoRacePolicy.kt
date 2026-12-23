@@ -158,9 +158,12 @@ object AutoRacePolicy {
     ): List<Candidate> {
         // Fallback lane: ceiling 720 inside the policy, not only in
         // callers — a caller passing 1080/null raced 2160 in
-        // parallel, stealing bandwidth from the 720 mint. The
-        // lowest above-ceiling band is sequential fallback only
-        // (aboveCeilingFallback), so a failed 720 can still play.
+        // parallel, stealing bandwidth from the 720 mint. Ceiling
+        // is strict: beside an allowed band, above-ceiling is
+        // never asked, even after the allowed band fails
+        // (Stranger4414Test pins this); wave-2 brings more
+        // allowed copies instead. Sole above-ceiling copies keep
+        // their honest seed candidate from bandsFor.
         val maxHeight = minOf(maxHeight ?: INSTANT_CROWN_HEIGHT, INSTANT_CROWN_HEIGHT)
         val playable = recipes.filter { it.downloadOnly != true }
         var hosts = playable.take(MAX_HOSTS)
@@ -343,53 +346,6 @@ object AutoRacePolicy {
         ), true)
         return if (height > 480) listOf(seed(band, height), seed("480p", 480))
         else listOf(seed(band, height))
-    }
-
-    /**
-     * Sequential silent fallback after every allowed band failed:
-     * the lowest proven band above the ceiling per host (best+2),
-     * never raced in parallel with allowed bands (no bandwidth
-     * theft, never asked when 720 works). HLS/DASH masters adapt
-     * in-manifest and are excluded; seed guesses are excluded
-     * (they already raced fallback-only). Empty when no host
-     * proves an above-ceiling band.
-     */
-    fun aboveCeilingFallback(
-        recipes: List<WireRecipe>,
-        maxHeight: Int?,
-    ): List<Candidate> {
-        val ceiling = minOf(maxHeight ?: INSTANT_CROWN_HEIGHT, INSTANT_CROWN_HEIGHT)
-        return recipes.filter { it.downloadOnly != true }
-            .take(MAX_HOSTS)
-            .mapIndexedNotNull { index, recipe ->
-                val protocol = WireRecipe.normalizeProtocol(recipe.protocol)
-                if (protocol == "hls" || protocol == "dash") return@mapIndexedNotNull null
-                val recipeSeedOnly = recipe.bandTruth == "seed_unproven" ||
-                    recipe.bandTruth == "registry_claimed_unproven"
-                if (recipeSeedOnly) return@mapIndexedNotNull null
-                recipe.qualityOptions.orEmpty().mapNotNull { option ->
-                    if (option.seedOnly == true ||
-                        option.qualityTruth == "seed_unproven"
-                    ) return@mapNotNull null
-                    val band = option.band?.trim()?.takeIf { it.isNotEmpty() }
-                        ?: option.qualityCategory?.trim()?.takeIf { it.isNotEmpty() }
-                        ?: return@mapNotNull null
-                    val height = listOfNotNull(
-                        option.exactHeight?.takeIf { it > 0 },
-                        option.height?.takeIf { it > 0 },
-                        QualityCategory.heightOf(option.mintBand),
-                        QualityCategory.heightOf(option.exactBand),
-                        QualityCategory.heightOf(band),
-                        QualityCategory.heightOf(option.qualityCategory),
-                    ).maxOrNull() ?: return@mapNotNull null
-                    if (height <= ceiling) return@mapNotNull null
-                    val truthLabel = QualityCategory.labelForHeight(height)
-                    val truthBand = if (truthLabel != null &&
-                        truthLabel != QualityCategory.labelOf(band)
-                    ) truthLabel else band
-                    Candidate(recipe, truthBand, height, index)
-                }.minByOrNull { it.height }
-            }
     }
 
     /** Distinct band heights in a candidate set, high to low. */

@@ -102,14 +102,14 @@ class FallbackWatchdogCacheLaneTest {
         assertEquals("480p", ladder.effectiveAutoBand)
     }
 
-    @Test fun `race candidates clamp caller cap to 720 and keep lowest above fallback`() {
+    @Test fun `race candidates clamp caller cap to 720 strict ceiling`() {
         val recipe = WireRecipe(
             recipeId = "r1", band = "1080p", protocol = "progressive",
             qualityOptions = listOf("480p", "720p", "1080p", "2160p")
                 .map { WireQualityOption(band = it) },
         )
         // Caller passing 1080 (or null) must not race above 720
-        // in parallel at all; above-ceiling is sequential fallback.
+        // at all beside an allowed band (strict ceiling).
         for (cap in listOf(1080, null)) {
             val heights = AutoRacePolicy.heights(
                 AutoRacePolicy.candidates(listOf(recipe), "480p", maxHeight = cap),
@@ -121,13 +121,6 @@ class FallbackWatchdogCacheLaneTest {
             AutoRacePolicy.candidates(listOf(recipe), "480p", maxHeight = 600),
         )
         assertEquals(listOf(480), saver)
-        // Sequential fallback names the lowest above-ceiling band.
-        val fallback = AutoRacePolicy.aboveCeilingFallback(listOf(recipe), 720)
-        assertEquals(listOf(1080), fallback.map { it.height })
-        assertEquals(
-            listOf(720),
-            AutoRacePolicy.aboveCeilingFallback(listOf(recipe), 600).map { it.height },
-        )
         // Crown: ready 480 beats ready 1080 fallback.
         val ready480and1080 = listOf(
             AutoRacePolicy.Candidate(recipe, "480p", 480, 0) to "480p",
