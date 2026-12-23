@@ -75,7 +75,7 @@ fun Pill(
         shape = RoundedCornerShape(8.dp),
     ) {
         Box(
-            Modifier.heightIn(min = 22.dp).padding(horizontal = 8.dp, vertical = 2.dp),
+            Modifier.heightIn(min = 22.dp).padding(horizontal = RaddTokens.Space.Sm, vertical = RaddTokens.Space.Micro),
             contentAlignment = Alignment.Center,
         ) {
             Text(
@@ -268,9 +268,9 @@ fun CamBadge(modifier: Modifier = Modifier) {
             // low-quality source, not something that went wrong.
             .background(RaddCamPill)
             .border(RaddTokens.Border.Hairline, RaddHealthDead, RoundedCornerShape(8.dp))
-            .padding(horizontal = 8.dp, vertical = 3.dp),
+            .padding(horizontal = RaddTokens.Space.Sm, vertical = RaddTokens.Space.Step3),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Xs),
     ) {
         Icon(
             painterResource(R.drawable.ic_action_visibility),
@@ -327,9 +327,9 @@ fun LinkHealthChip(
             .clip(RoundedCornerShape(8.dp))
             .background(MaterialTheme.colorScheme.surfaceVariant)
             .semantics { contentDescription = desc }
-            .padding(horizontal = 8.dp, vertical = 3.dp),
+            .padding(horizontal = RaddTokens.Space.Sm, vertical = RaddTokens.Space.Step3),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Xxs),
     ) {
         Box(
             Modifier
@@ -364,7 +364,7 @@ fun RatingBadge(rating: String, modifier: Modifier = Modifier) {
         modifier = modifier
             .height(22.dp)
             .background(RaddArtScrim, RoundedCornerShape(8.dp))
-            .padding(horizontal = 6.dp),
+            .padding(horizontal = RaddTokens.Space.Xxs),
         contentAlignment = Alignment.Center,
     ) {
         Text(

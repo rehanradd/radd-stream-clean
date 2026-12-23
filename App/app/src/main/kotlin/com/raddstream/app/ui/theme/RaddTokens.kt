@@ -254,6 +254,17 @@ object RaddTokens {
      * stays mockup-locked and untouched, and MyList
      * logic, poster-first grid/rails, text and jade
      * are untouched.
+     *
+     * MediaBadges spacing lane (23 Dec 2026, stacked
+     * on MyList 492e13b): all 9 MediaBadges literals
+     * moved onto this scale at the same pixels, no
+     * snap, scale names only; the scale already held
+     * every value, so no Step token was added.
+     * Remainder 304 stays ceiling-pinned in
+     * SpacingPaddingRatchetTest; player chrome (242)
+     * stays mockup-locked and untouched, and badge
+     * logic, text, sizes, shapes, height floors and
+     * jade are untouched.
      */
     object Space {
         val Xs: Dp = RaddSpacing.xs
