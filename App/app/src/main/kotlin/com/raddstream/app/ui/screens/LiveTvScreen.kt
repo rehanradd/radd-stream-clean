@@ -1042,7 +1042,7 @@ internal fun LiveTvChannelCard(
                     ),
                 )
                 Text(
-                    text = if (isDead) stringResource(R.string.live_tv_channel_unavailable) else channelShortMetaLine(channel),
+                    text = if (isDead) stringResource(R.string.live_tv_channel_unavailable) else channelShortMetaLine(channel).substringAfter(" · ", channelShortMetaLine(channel)),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
