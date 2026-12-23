@@ -230,6 +230,26 @@ class AutoRaceTest {
     }
 
     @Test
+    fun `above ceiling best tier widens to allowed lower tier`() = runBlocking {
+        // Fresh 1080p-only copy is the best truth tier; the 720p
+        // copy is proof-stale (lower tier). Tier exclusion alone
+        // crowned 1080p under the Auto 720 ceiling: black first
+        // click. The race must widen and crown the allowed copy.
+        val transport = BandTransport(
+            mapOf("1080p" to 10L, "720p" to 300L),
+        )
+        val attempt = RecipeRunner(transport = transport).mintForPlay(
+            plan(
+                recipe("r1", 1, listOf("1080p")),
+                recipe("r2", 2, listOf("720p")).copy(proofStale = true),
+            ),
+            autoRace = true, autoMaxHeight = 720,
+        )
+        val minted = (attempt as RecipeRunner.MintAttempt.Minted).minted
+        assertEquals("720p", minted.band)
+    }
+
+    @Test
     fun `sole 1080 copy crowns honestly labelled`() = runBlocking {
         val transport = BandTransport(mapOf("1080p" to 10L))
         val attempt = RecipeRunner(transport = transport).mintForPlay(

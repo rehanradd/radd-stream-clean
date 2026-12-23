@@ -259,6 +259,39 @@ internal fun mintBandFor(recipe: WireRecipe, wanted: String?): String? {
             clean(option.band)?.let { return it }
         }
     }
+    // Nearest proven tier beats the recipe top band: manual 480p
+    // on a 1080/720/540 copy (Stranger vstream, old server seed
+    // 1080p, no band_map) seeded t=1080p under a 480p label and
+    // black-screened on the 5 MB moov; t=480p 404s on that host.
+    // The proven 540p tier is the honest mint. Seed-only options
+    // are guesses, not proof, and keep the wanted-rung rule below.
+    if (wantedClean != null) {
+        val wantedHeight = wantedClean.removeSuffix("p").toIntOrNull()
+        val options = recipe.qualityOptions.orEmpty()
+        val proven = options.filter {
+            it.seedOnly != true && it.qualityTruth != "seed_unproven"
+        }
+        if (wantedHeight != null && proven.isNotEmpty()) {
+            fun optionHeight(
+                opt: com.raddstream.app.network.models.WireQualityOption,
+            ): Int? =
+                (opt.exactHeight ?: opt.height)?.takeIf { it > 0 }
+                    ?: clean(opt.mintBand)?.removeSuffix("p")?.toIntOrNull()
+                    ?: clean(opt.exactBand)?.removeSuffix("p")?.toIntOrNull()
+                    ?: clean(opt.band)?.removeSuffix("p")?.toIntOrNull()
+            val ranked = proven.mapNotNull { opt ->
+                optionHeight(opt)?.let { opt to it }
+            }
+            val pick = ranked.filter { it.second >= wantedHeight }
+                .minByOrNull { it.second }
+                ?: ranked.maxByOrNull { it.second }
+            if (pick != null) {
+                clean(pick.first.mintBand)?.let { return it }
+                clean(pick.first.exactBand)?.let { return it }
+                return "${pick.second}p"
+            }
+        }
+    }
     clean(recipe.mintBand)?.let { return it }
     clean(recipe.exactBand)?.let { return it }
     // No server exact truth: old behaviour (recipe top band),

@@ -103,12 +103,28 @@ class RecipeRunner(
                 .thenBy { it.durationTier() }
                 .thenBy { it.proofStale == true },
         ) ?: return null
-        val tier = languageOk.filter {
+        var tier = languageOk.filter {
             (it.downloadOnly == true) == (bestTier.downloadOnly == true) &&
                 it.durationTier() == bestTier.durationTier() &&
                 (it.proofStale == true) == (bestTier.proofStale == true)
         }
-        val candidates = AutoRacePolicy.candidates(tier, plan.band, autoMaxHeight)
+        var candidates = AutoRacePolicy.candidates(tier, plan.band, autoMaxHeight)
+        // Best truth tier above the Auto ceiling only (1080p-only
+        // fresh copy) while a lower tier holds an allowed band:
+        // widen the race so the allowed copy can crown instead of
+        // the above-ceiling copy winning by tier exclusion and
+        // black-screening first click. Crown score still keeps
+        // above-ceiling fallback-only behind any allowed ready copy.
+        val ceiling0 = autoMaxHeight ?: AutoRacePolicy.INSTANT_CROWN_HEIGHT
+        if (candidates.none { it.height <= ceiling0 }) {
+            val widened = AutoRacePolicy.candidates(
+                languageOk, plan.band, autoMaxHeight,
+            )
+            if (widened.any { it.height <= ceiling0 }) {
+                tier = languageOk
+                candidates = widened
+            }
+        }
         if (candidates.isEmpty()) return null
         // Crown/wait ceiling: an explicit Auto cap, else the 720p
         // first-frame band. Candidates above it are truthful

@@ -74,6 +74,34 @@ class MintBand20261218Test {
     }
 
     @Test
+    fun nearestProvenTierBeatsTopBandSeed() {
+        // Stranger vstream shape, old server: band/band_seed 1080p,
+        // no band_map, proven options 1080/720/540. Manual 480p
+        // must seed the proven 540p tier, never t=1080p (black
+        // moov) and never t=480p (host 404).
+        val recipe = WireRecipe(
+            recipeId = "vstream", band = "1080p", mintBand = "1080p",
+            qualityOptions = listOf(
+                WireQualityOption(band = "1080p"),
+                WireQualityOption(band = "720p"),
+                WireQualityOption(band = "540p"),
+            ),
+        )
+        assertEquals("540p", mintBandFor(recipe, "480p"))
+        assertEquals("720p", mintBandFor(recipe, "720p"))
+        assertEquals("1080p", mintBandFor(recipe, "1080p"))
+        // Below every proven tier: highest proven, still honest.
+        val low = WireRecipe(
+            recipeId = "x", band = "720p",
+            qualityOptions = listOf(
+                WireQualityOption(band = "720p"),
+                WireQualityOption(band = "540p"),
+            ),
+        )
+        assertEquals("540p", mintBandFor(low, "360p"))
+    }
+
+    @Test
     fun unsafeMintBandNeverSeeded() {
         val recipe = WireRecipe(
             recipeId = "gd", band = "720p",

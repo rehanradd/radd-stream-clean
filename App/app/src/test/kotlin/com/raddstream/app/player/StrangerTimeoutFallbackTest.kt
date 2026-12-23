@@ -96,6 +96,31 @@ class StrangerTimeoutFallbackTest {
     }
 
     @Test
+    fun `byte progressing moov gets bounded multiple extensions`() {
+        // One 6 s extension (12 s total) killed Stranger copies
+        // mid-moov on a slow link; download had no watchdog and
+        // passed. Flowing bytes now extend up to the bound, then
+        // hop; trickle still hops at once (pinned above).
+        val flowing = StartDeadline.MIN_PROGRESS_BYTES
+        assertEquals(4, StartDeadline.MAX_RUNG_EXTENSIONS)
+        assertEquals(
+            StartDeadline.PER_RUNG_STALL_MS,
+            StartDeadline.rungExtensionMs(0L, flowing, 1),
+        )
+        assertEquals(
+            StartDeadline.PER_RUNG_STALL_MS,
+            StartDeadline.rungExtensionMs(0L, flowing, 3),
+        )
+        assertEquals(
+            0L,
+            StartDeadline.rungExtensionMs(
+                0L, flowing, StartDeadline.MAX_RUNG_EXTENSIONS,
+            ),
+        )
+        assertEquals(2, StartDeadline.MAX_WATCHDOG_EXTENSIONS)
+    }
+
+    @Test
     fun `hls audio rendition uri is found for probe`() {
         val master = """
             #EXTM3U

@@ -119,7 +119,7 @@ object StartDeadline {
      * [MAX_WATCHDOG_EXTENSIONS]; a load with nothing buffered
      * still fails over at 9 s exactly as before.
      */
-    const val MAX_WATCHDOG_EXTENSIONS: Int = 1
+    const val MAX_WATCHDOG_EXTENSIONS: Int = 2
 
     /**
      * Byte progress is the other progressing signal, and for a
@@ -138,8 +138,12 @@ object StartDeadline {
     const val MIN_PROGRESS_BYTES: Long = 512L * 1024L
 
     /** Rung-stall extensions for a byte-progressing load: 6 s x
-     *  (1 + 7) = 48 s ceiling, inside the 60 s give-up. */
-    const val MAX_RUNG_EXTENSIONS: Int = 1
+     *  (1 + 4) = 30 s ceiling for a slow moov to land, then hop;
+     *  inside the 90 s give-up. One extension (12 s total) killed
+     *  Stranger copies mid-moov on the Limrun link while the same
+     *  copy downloaded fine. Trickle below the byte floor still
+     *  hops on the old schedule. */
+    const val MAX_RUNG_EXTENSIONS: Int = 4
 
     fun isProgressing(bufferedMs: Long, bytesTransferredInWindow: Long): Boolean =
         // LaneA delta: buffered>0 alone is a black READY copy (audio

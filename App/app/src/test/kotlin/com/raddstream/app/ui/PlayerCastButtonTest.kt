@@ -98,6 +98,10 @@ class PlayerCastButtonTest {
             "platform chooser dialog never used",
             !chrome.contains("MediaRouteChooserDialog"),
         )
+        assertTrue(
+            "long-press consumed by guarded picker",
+            fn.contains("setOnLongClickListener"),
+        )
     }
 
     @Test

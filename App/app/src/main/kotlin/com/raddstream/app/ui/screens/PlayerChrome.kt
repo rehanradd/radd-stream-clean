@@ -527,12 +527,16 @@ internal fun CastRouteButton(targetSize: Dp, onActivity: () -> Unit = {}) {
                         castSelector = routeSelector
                     }
                     setOnClickListener { showPicker() }
+                    // Long-press must never reach MediaRouteButton
+                    // internals either; same guarded picker.
+                    setOnLongClickListener { showPicker(); true }
                 }
             }.getOrElse {
                 android.widget.Button(context).apply {
                     text = label
                     contentDescription = label
                     setOnClickListener { showPicker() }
+                    setOnLongClickListener { showPicker(); true }
                 }
             }
         },
