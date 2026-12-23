@@ -121,7 +121,7 @@ fun RaddSnackbarHost(hostState: SnackbarHostState) {
     SnackbarHost(
         hostState = hostState,
         modifier = Modifier
-            .padding(horizontal = 16.dp, vertical = 16.dp)
+            .padding(horizontal = RaddTokens.Space.Lg, vertical = RaddTokens.Space.Lg)
             .semantics { liveRegion = LiveRegionMode.Polite },
     )
 }
@@ -274,9 +274,9 @@ fun CenteredMockupDialog(
             color = MaterialTheme.colorScheme.surfaceContainerHigh,
         ) {
             Column(
-                modifier = Modifier.padding(24.dp),
+                modifier = Modifier.padding(RaddTokens.Space.Xl),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+                verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Md),
             ) {
                 Box(
                     modifier = Modifier
@@ -298,7 +298,7 @@ fun CenteredMockupDialog(
                 body()
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Md),
                 ) {
                     if (secondaryLabel != null) {
                         Button(
@@ -352,7 +352,7 @@ fun SectionHeader(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .padding(top = 4.dp, bottom = 4.dp),
+            .padding(top = RaddTokens.Space.Xs, bottom = RaddTokens.Space.Xs),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
@@ -391,7 +391,7 @@ fun SectionHeader(
             }
         }
         if (action != null) {
-            Spacer(Modifier.width(8.dp))
+            Spacer(Modifier.width(RaddTokens.Space.Sm))
             action()
         }
     }
@@ -575,7 +575,7 @@ fun PosterCellSkeleton(
     modifier: Modifier = Modifier,
     showRatingPill: Boolean = false,
 ) {
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Xxs)) {
         Box {
             SkeletonBox(
                 Modifier
@@ -681,14 +681,19 @@ val CatalogGridColumns: GridCells = GridCells.Adaptive(minSize = 136.dp)
  */
 fun PosterGridSkeleton(
     modifier: Modifier = Modifier,
-    contentPadding: PaddingValues = PaddingValues(top = 8.dp, bottom = 24.dp, start = 16.dp, end = 16.dp),
+    contentPadding: PaddingValues = PaddingValues(
+        top = RaddTokens.Space.Sm,
+        bottom = RaddTokens.Space.Xl,
+        start = RaddTokens.Space.Lg,
+        end = RaddTokens.Space.Lg,
+    ),
 ) {
     LazyVerticalGrid(
         columns = CatalogGridColumns,
         modifier = modifier.fillMaxSize(),
         contentPadding = contentPadding,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
+        horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Md),
+        verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Step14),
         userScrollEnabled = false,
     ) {
         items(SKELETON_CELLS) {
@@ -718,8 +723,8 @@ fun PosterRailSkeleton(
     itemWidthDp: Int = CardGeometry.RAIL_CARD_WIDTH_DP,
 ) {
     Row(
-        modifier = modifier.padding(horizontal = 16.dp).testTag("posterRailSkeleton"),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        modifier = modifier.padding(horizontal = RaddTokens.Space.Lg).testTag("posterRailSkeleton"),
+        horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Md),
     ) {
         repeat(cells) { index ->
             PosterCellSkeleton(
@@ -769,7 +774,7 @@ fun PosterRailSkeleton(
  */
 @Composable
 fun DetailSkeleton(modifier: Modifier = Modifier) {
-    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Lg)) {
         // Hero: 16:9 band behind, title block over its foot.
         Box(
             Modifier.fillMaxWidth().heightIn(min = 296.dp).testTag("detailSkeletonHero"),
@@ -782,9 +787,9 @@ fun DetailSkeleton(modifier: Modifier = Modifier) {
                 Modifier
                     .align(Alignment.BottomStart)
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp)
-                    .padding(bottom = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
+                    .padding(horizontal = RaddTokens.Space.Lg)
+                    .padding(bottom = RaddTokens.Space.Lg),
+                verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Xxs),
             ) {
                 SkeletonBox(
                     Modifier.fillMaxWidth().height(RaddTokens.Skeleton.LineHeadline),
@@ -822,7 +827,7 @@ fun DetailSkeleton(modifier: Modifier = Modifier) {
  */
 @Composable
 fun DetailBodySkeleton(modifier: Modifier = Modifier) {
-    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Lg)) {
         // Play — 48dp, the same min the real hero button carries
         // ([SkeletonParityTest] pins the two together).
         SkeletonBox(
@@ -833,7 +838,7 @@ fun DetailBodySkeleton(modifier: Modifier = Modifier) {
         // redesigned page, directly under the actions.
         Column(
             Modifier.testTag("detailSkeletonSynopsis"),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
+            verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Xs),
         ) {
             repeat(3) {
                 SkeletonBox(
@@ -852,7 +857,7 @@ fun DetailBodySkeleton(modifier: Modifier = Modifier) {
         // three outlined buttons the redesign removed.
         Row(
             Modifier.fillMaxWidth().testTag("detailSkeletonUtilityRow"),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm),
         ) {
             repeat(4) {
                 Column(
@@ -864,7 +869,7 @@ fun DetailBodySkeleton(modifier: Modifier = Modifier) {
                         Modifier.size(24.dp),
                         shape = RoundedCornerShape(4.dp),
                     )
-                    Spacer(Modifier.height(2.dp))
+                    Spacer(Modifier.height(RaddTokens.Space.Micro))
                     SkeletonBox(
                         Modifier.width(48.dp).height(12.dp),
                         shape = RaddTokens.Skeleton.BarShape,
@@ -883,13 +888,13 @@ fun DetailBodySkeleton(modifier: Modifier = Modifier) {
         // Cast: "Cast" title + one row of 48dp chips.
         Column(
             Modifier.testTag("detailSkeletonCast"),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm),
         ) {
             SkeletonBox(
                 Modifier.width(64.dp).height(RaddTokens.Skeleton.LineLarge),
                 shape = RaddTokens.Skeleton.BarShape,
             )
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm)) {
                 SkeletonBox(
                     Modifier.width(88.dp).height(48.dp),
                     shape = RaddTokens.Skeleton.BarShape,
@@ -911,9 +916,9 @@ fun DetailBodySkeleton(modifier: Modifier = Modifier) {
         // text + chevron.
         Column(
             Modifier.testTag("detailSkeletonAudioLine"),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm),
         ) {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm)) {
                 SkeletonBox(
                     Modifier.width(88.dp).height(22.dp),
                     shape = RaddTokens.Skeleton.BarShape,
@@ -946,12 +951,12 @@ fun DetailBodySkeleton(modifier: Modifier = Modifier) {
         }
         // Similar titles: section header + rail.
         Column(Modifier.testTag("detailSkeletonSimilar")) {
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(RaddTokens.Space.Sm))
             SkeletonBox(
                 Modifier.fillMaxWidth(0.4f).height(RaddTokens.Skeleton.LineLarge),
                 shape = RaddTokens.Skeleton.BarShape,
             )
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(RaddTokens.Space.Sm))
             PosterRailSkeleton()
         }
     }
@@ -968,7 +973,7 @@ fun DetailBodySkeleton(modifier: Modifier = Modifier) {
 private fun QualityRungsSkeleton() {
     Column(
         Modifier.testTag("detailSkeletonRungs"),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Xxs),
     ) {
         SkeletonBox(
             Modifier.fillMaxWidth(0.35f).height(RaddTokens.Skeleton.LineLarge),
@@ -988,7 +993,7 @@ private fun QualityRungsSkeleton() {
                 shape = RaddTokens.Shape.Input,
             )
         }
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(RaddTokens.Space.Sm))
     }
 }
 
@@ -1004,8 +1009,8 @@ fun ChipRowSkeleton(widths: List<Int>) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 4.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+            .padding(horizontal = RaddTokens.Space.Lg, vertical = RaddTokens.Space.Xs),
+        horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm),
     ) {
         widths.forEach { widthDp ->
             SkeletonBox(
@@ -1042,11 +1047,11 @@ fun SearchResultsSkeleton(modifier: Modifier = Modifier) {
                 text = "Searching…",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                modifier = Modifier.fillMaxWidth().padding(vertical = RaddTokens.Space.Sm),
             )
         }
         item {
-            Box(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
+            Box(Modifier.fillMaxWidth().padding(vertical = RaddTokens.Space.Sm)) {
                 SkeletonBox(
                     Modifier.fillMaxWidth(0.55f).height(RaddTokens.Skeleton.LineMedium),
                     shape = RaddTokens.Skeleton.BarShape,
@@ -1054,7 +1059,7 @@ fun SearchResultsSkeleton(modifier: Modifier = Modifier) {
             }
         }
         item {
-            Box(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
+            Box(Modifier.fillMaxWidth().padding(vertical = RaddTokens.Space.Sm)) {
                 SkeletonBox(
                     Modifier.fillMaxWidth(0.4f).height(RaddTokens.Skeleton.LineLarge),
                     shape = RaddTokens.Skeleton.BarShape,
@@ -1064,11 +1069,11 @@ fun SearchResultsSkeleton(modifier: Modifier = Modifier) {
         items(SEARCH_RESULTS_SKELETON_ROWS) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Md),
             ) {
                 repeat(2) { PosterCellSkeleton(Modifier.weight(1f)) }
             }
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(RaddTokens.Space.Md))
         }
     }
 }
@@ -1089,7 +1094,7 @@ fun LiveTvLoadingSkeleton(modifier: Modifier = Modifier) {
         Box(
             Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 4.dp),
+                .padding(horizontal = RaddTokens.Space.Lg, vertical = RaddTokens.Space.Xs),
         ) {
             SkeletonBox(
                 // Live TV review D11: 52dp, the real field's height — the
@@ -1101,8 +1106,13 @@ fun LiveTvLoadingSkeleton(modifier: Modifier = Modifier) {
         ChipRowSkeleton(widths = listOf(56, 72, 88, 64))
         LazyColumn(
             modifier = Modifier.weight(1f),
-            contentPadding = PaddingValues(top = 8.dp, bottom = 24.dp, start = 16.dp, end = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            contentPadding = PaddingValues(
+                top = RaddTokens.Space.Sm,
+                bottom = RaddTokens.Space.Xl,
+                start = RaddTokens.Space.Lg,
+                end = RaddTokens.Space.Lg,
+            ),
+            verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm),
             userScrollEnabled = false,
         ) {
             items(SKELETON_CELLS) {
@@ -1123,10 +1133,10 @@ private fun ChannelCardSkeleton() {
     Row(
         modifier = Modifier.fillMaxWidth().height(72.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Md),
     ) {
         SkeletonBox(Modifier.size(width = 72.dp, height = 56.dp), shape = RaddTokens.Shape.Input)
-        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Xxs)) {
             SkeletonBox(Modifier.fillMaxWidth(0.55f).height(RaddTokens.Skeleton.LineMedium), shape = RaddTokens.Skeleton.BarShape)
             SkeletonBox(Modifier.fillMaxWidth(0.38f).height(RaddTokens.Skeleton.LineSmall), shape = RaddTokens.Skeleton.BarShape)
         }
@@ -1150,17 +1160,17 @@ fun EmptyState(
     val surfaceModifier = Modifier
         .background(MaterialTheme.colorScheme.surfaceContainer, RoundedCornerShape(24.dp))
         .border(RaddTokens.Border.Hairline, MaterialTheme.colorScheme.primary.copy(alpha = RaddTokens.Alpha.Soft), RoundedCornerShape(24.dp))
-        .padding(horizontal = 24.dp, vertical = 24.dp)
+        .padding(horizontal = RaddTokens.Space.Xl, vertical = RaddTokens.Space.Xl)
     val containerModifier = if (fillScreen) {
-        modifier.fillMaxSize().padding(24.dp).then(surfaceModifier)
+        modifier.fillMaxSize().padding(RaddTokens.Space.Xl).then(surfaceModifier)
     } else {
-        modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).then(surfaceModifier)
+        modifier.fillMaxWidth().padding(horizontal = RaddTokens.Space.Lg, vertical = RaddTokens.Space.Sm).then(surfaceModifier)
     }
     Box(containerModifier, contentAlignment = Alignment.Center) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             if (icon != null) {
                 icon()
-                Spacer(Modifier.height(12.dp))
+                Spacer(Modifier.height(RaddTokens.Space.Md))
             }
             Text(
                 text = title,
@@ -1169,7 +1179,7 @@ fun EmptyState(
                 textAlign = TextAlign.Center,
             )
             if (!message.isNullOrBlank()) {
-                Spacer(Modifier.height(6.dp))
+                Spacer(Modifier.height(RaddTokens.Space.Xxs))
                 Text(
                     text = message,
                     style = MaterialTheme.typography.bodyMedium,
@@ -1178,7 +1188,7 @@ fun EmptyState(
                 )
             }
             if (action != null) {
-                Spacer(Modifier.height(16.dp))
+                Spacer(Modifier.height(RaddTokens.Space.Lg))
                 action()
             }
         }
@@ -1388,7 +1398,7 @@ fun InlineLoadFailure(
 fun <T> MediaRail(
     items: List<T>,
     key: (T) -> Any,
-    contentPadding: PaddingValues = PaddingValues(horizontal = 16.dp),
+    contentPadding: PaddingValues = PaddingValues(horizontal = RaddTokens.Space.Lg),
     /** Per-rail cell width; the rail default. Continue Watching used to ride
      *  this rail with wider cells for its remove ×, but it is full-width rows
      *  now (mockup, Nov 2026), so no rail passes anything else. */
@@ -1471,7 +1481,7 @@ fun SeeAllButton(
         colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.primary),
         // Spacious pass (Dec 2026): visual padding 8/2dp, down from
         // 12/4dp — the 48dp hit area below is untouched.
-        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+        contentPadding = PaddingValues(horizontal = RaddTokens.Space.Sm, vertical = RaddTokens.Space.Micro),
         // E-T5: the button was 40dp tall. 48dp is the touch-target floor.
         modifier = Modifier.heightIn(min = 48.dp).semantics { this.contentDescription = contentDescription },
     ) {
@@ -1495,12 +1505,12 @@ fun DownloadsSkeleton(
         modifier = modifier
             .fillMaxWidth()
             .testTag("downloadsSkeleton"),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
+        verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Step14),
     ) {
         repeat(rows) {
             Row(
-                modifier = Modifier.fillMaxWidth().padding(12.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                modifier = Modifier.fillMaxWidth().padding(RaddTokens.Space.Md),
+                horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Md),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 SkeletonBox(
@@ -1509,7 +1519,7 @@ fun DownloadsSkeleton(
                 )
                 Column(
                     modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Xs),
                 ) {
                     // The real row's title is titleSmall (20dp line, one
                     // line is the common case), the meta is labelSmall
@@ -1552,11 +1562,11 @@ fun ProfileSkeleton(
         modifier = modifier
             .fillMaxWidth()
             .testTag("profileSkeleton"),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
+        verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Lg),
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(16.dp),
+            horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Lg),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             SkeletonBox(
@@ -1565,7 +1575,7 @@ fun ProfileSkeleton(
             )
             Column(
                 modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
+                verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Xs),
             ) {
                 SkeletonBox(
                     Modifier.fillMaxWidth(0.5f).height(RaddTokens.Skeleton.LineMedium),
@@ -1581,7 +1591,7 @@ fun ProfileSkeleton(
             Row(
                 modifier = Modifier.fillMaxWidth().height(64.dp)
                     .then(if (index == 0) Modifier.testTag("profileSkeletonRow") else Modifier),
-                horizontalArrangement = Arrangement.spacedBy(16.dp),
+                horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Lg),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 SkeletonBox(
