@@ -55,6 +55,11 @@ import com.raddstream.app.player.recipeSubtitleTracks
 import com.raddstream.app.player.bundleLadderRungs
 import com.raddstream.app.player.sameHandleRung
 import com.raddstream.app.player.savedPrintInfo
+import com.raddstream.app.player.PersistedSavedCopy
+import com.raddstream.app.player.keepSourceKeyFromLocalUri
+import com.raddstream.app.player.persistedSavedExactTotal
+import com.raddstream.app.player.persistedSavedExactTotalOrNull
+import com.raddstream.app.player.withPersistedSavedExact
 import com.raddstream.app.player.isLocalPlaybackUri
 import com.raddstream.app.player.localPlaybackProtocolMime
 import com.raddstream.app.player.CacheAffordance
@@ -155,7 +160,9 @@ import com.raddstream.app.data.DeviceIdentity
 import com.raddstream.app.data.LocalResumeRepository
 import com.raddstream.app.data.isLocalResumeUri
 import com.raddstream.app.data.ServerSettingsRepository
+import com.raddstream.app.data.cache.CacheTaskState
 import com.raddstream.app.data.cache.ConnectivityProbe
+import com.raddstream.app.data.cache.KeepIdentity
 import com.raddstream.app.data.cache.NetworkClass
 import com.raddstream.app.data.downloads.DeviceDownloadResult
 import com.raddstream.app.data.downloads.DeviceDownloadState
@@ -2015,6 +2022,96 @@ class PlayerViewModel @Inject constructor(
     // ── Play entry points ────────────────────────────────────────────────────────
 
     /**
+     * Persisted saved truth on reopen (23 Dec 2026): with nothing
+     * staged (process death, history / deep-link play), the exact
+     * saved copy is looked up in the stores that already hold it
+     * and its proven exact total is staged under the identity
+     * about to play. The device ledger is already loaded in
+     * memory, so that read is fast and synchronous; the keep row
+     * is one unique-indexed DB read, fired async so it never
+     * delays the first frame — when it lands it stages and stamps
+     * the exact rendition's print, and a twin copy or twin band
+     * is never touched. No such row, or a failed lookup, stays
+     * unknown honestly. No schema change: the ledger row and the
+     * DB v19 keep row already carry `exactTotalBytes`.
+     */
+    private fun stagePersistedSavedExactFromLedger(
+        key: String,
+        localUri: String? = null,
+        handle: String? = null,
+    ) {
+        if (store.peekSavedExactTotal(key) != null) return
+        val exact = persistedSavedExactTotalOrNullSync {
+            persistedSavedExactTotal(
+                copies = deviceDownloads.downloads.value.map { row ->
+                    PersistedSavedCopy(
+                        localUri = row.localUri,
+                        handle = row.handle.takeIf { it.isNotBlank() },
+                        exactTotalBytes = row.exactTotalBytes,
+                        completedSizeBytes = row.bytesTotal.takeIf {
+                            row.state == DeviceDownloadState.READY && it > 0L
+                        },
+                    )
+                },
+                localUri = localUri,
+                handle = handle,
+            )
+        } ?: return
+        store.stageSavedExactTotal(key, exact)
+    }
+
+    /** A ledger read that fails stays unknown, never a crash before play. */
+    private fun persistedSavedExactTotalOrNullSync(lookup: () -> Long?): Long? =
+        runCatching { lookup()?.takeIf { it > 0L } }.getOrNull()
+
+    /**
+     * Async half of the reopen lookup: the keep row for this
+     * exact source key. Fire-and-forget beside play — the bundle
+     * is built and begun exactly as before, and the answer, when
+     * it lands, stages under [key] and stamps only the rendition
+     * [matches] names (the exact local URI, or the exact handle),
+     * only while its print carries no copy-exact truth yet.
+     */
+    private fun lookupPersistedKeepExactAsync(
+        key: String,
+        sourceKey: String?,
+        matches: (PlaybackRendition) -> Boolean,
+    ) {
+        val cleanKey = sourceKey?.trim()?.takeIf { it.isNotEmpty() } ?: return
+        if (store.peekSavedExactTotal(key) != null) return
+        viewModelScope.launch {
+            val exact = persistedSavedExactTotalOrNull {
+                val task = cacheRepository.taskBySourceKey(cleanKey) ?: return@persistedSavedExactTotalOrNull null
+                persistedSavedExactTotal(
+                    copies = listOf(
+                        PersistedSavedCopy(
+                            handle = task.resourceId?.takeIf { it.isNotBlank() },
+                            sourceKey = task.sourceKey,
+                            exactTotalBytes = task.exactTotalBytes,
+                            completedSizeBytes = task.totalSizeBytes.takeIf {
+                                task.stateEnum == CacheTaskState.COMPLETED && it > 0L
+                            },
+                        ),
+                    ),
+                    sourceKey = cleanKey,
+                )
+            } ?: return@launch
+            store.stageSavedExactTotal(key, exact)
+            // Exactly one rendition may claim this identity: twin
+            // bands sharing one handle lend nothing to each other,
+            // so an ambiguous match stays unknown honestly.
+            val index = store.renditions().indices
+                .filter { matches(store.renditions()[it]) }
+                .singleOrNull() ?: return@launch
+            val current = store.renditions()[index]
+            val patched = current.print.withPersistedSavedExact(exact)
+            if (patched != current.print) {
+                store.replaceRendition(index, current.copy(print = patched))
+            }
+        }
+    }
+
+    /**
      * Route path `player/{streamId}/{title}`: one opaque handle of ours. The address the
      * player loads is our own redirector for that handle, built here — never a URL that
      * came from a scraper, and never one that names where the file lives.
@@ -2027,6 +2124,18 @@ class PlayerViewModel @Inject constructor(
         // so the top bar never falls back to the generic brand name while
         // the resume lookup runs (3472: reopen showed the generic app title).
         if (title.isNotBlank()) _ui.update { it.copy(pendingTitle = title) }
+        // Persisted saved truth: a saved copy reopened through its
+        // handle with nothing staged (process death, history) reads
+        // its own exact total back — ledger now, keep row async
+        // beside the seed, never delaying play. A pasted direct
+        // link and a Live TV channel are not saved copies.
+        if (store.peekDirectUrl(streamId) == null && store.peekManifestMime(streamId) == null) {
+            stagePersistedSavedExactFromLedger(streamId, handle = streamId)
+            lookupPersistedKeepExactAsync(
+                key = streamId,
+                sourceKey = KeepIdentity.sourceKeyFor(streamId),
+            ) { it.playback.streamId == streamId }
+        }
         viewModelScope.launch {
             // Session 126 (audit bug d): re-seed BEFORE the early-return guard — the
             // position may have moved on another device since this handle was opened,
@@ -2130,6 +2239,7 @@ class PlayerViewModel @Inject constructor(
                                                sizeTruth = savedExact?.let { "copy_exact_not_per_band" }
                                                    ?: sameCopy?.sizeTruth)
             }
+                .withPersistedSavedExact(streamId)
                 .withStagedTarget(streamId)
                 .withStagedCoverage(streamId)
                 .withStagedTracks(streamId)
@@ -2141,6 +2251,27 @@ class PlayerViewModel @Inject constructor(
                 .copy(recipePlan = store.peekRecipePlan(streamId))
             beginBundle(bundle, title, resumeKey = streamId, overrideMs = startOverrideMs, isQualitySwitch = isQualitySwitch)
         }
+    }
+
+    /**
+     * Stamp the staged/persisted exact total for this handle onto
+     * the one rendition whose handle IS this handle (23 Dec 2026).
+     * A multi-rung ladder keeps per-rung truth: twin rungs are
+     * untouched, and twin bands sharing one handle are ambiguous,
+     * so nothing is stamped. No staged truth changes nothing.
+     */
+    private fun PlaybackBundle.withPersistedSavedExact(streamId: String): PlaybackBundle {
+        val exact = store.peekSavedExactTotal(streamId) ?: return this
+        val index = renditions.indices
+            .filter { renditions[it].playback.streamId == streamId }
+            .singleOrNull() ?: return this
+        val current = renditions[index]
+        val patched = current.print.withPersistedSavedExact(exact)
+        if (patched == current.print) return this
+        return copy(
+            renditions = renditions.toMutableList()
+                .also { it[index] = current.copy(print = patched) },
+        )
     }
 
     /**
@@ -2248,6 +2379,20 @@ class PlayerViewModel @Inject constructor(
                     (_ui.value.bundle?.target?.episode ?: 0) == (localScope?.episode ?: 0),
             )
         ) { awaitingNewItem = false; return }
+        // Persisted saved truth: a saved file reopened with nothing
+        // staged (process death, history / deep link) reads its own
+        // exact total back by exact identity — the device ledger
+        // by this URI now, the keep row async beside play by its
+        // loopback source key (or the redirector handle an HLS
+        // keep serves through). A twin file lends nothing; no row
+        // stays unknown. Neither read delays the first frame.
+        stagePersistedSavedExactFromLedger(clean, localUri = clean)
+        lookupPersistedKeepExactAsync(
+            key = clean,
+            sourceKey = keepSourceKeyFromLocalUri(clean)
+                ?: KeepIdentity.handleFromRedirectorUrl(clean)
+                    ?.let { KeepIdentity.sourceKeyFor(it) },
+        ) { it.playback.streamId == "local" && it.playback.playUrl == clean }
         // 3926: classify the copy (HLS keep manifest / .ts save / file),
         // never blanket-progressive — see localPlaybackProtocolMime.
         val (localProtocol, mime) = localPlaybackProtocolMime(clean)
@@ -2265,10 +2410,11 @@ class PlayerViewModel @Inject constructor(
                 PlaybackRendition(
                     rank = 1,
                     // Saved print truth: this file's own known
-                    // exact total, staged under this exact URI,
-                    // paints exact plain. No staged truth (a twin
-                    // file, a reopen with nothing staged) stays
-                    // unknown, never an estimate.
+                    // exact total, staged under this exact URI
+                    // (at the tap, or read back from the persisted
+                    // store on reopen), paints exact plain. No
+                    // truth for this URI — a twin file, no saved
+                    // row — stays unknown, never an estimate.
                     print = savedPrintInfo(store.peekSavedExactTotal(clean)),
                     playback = PlaybackInfo(
                         playUrl = clean,
@@ -2302,7 +2448,18 @@ class PlayerViewModel @Inject constructor(
             val mapKey = resumeMapKey(clean, localScope, localScope?.season ?: 0, localScope?.episode ?: 0)
             ResumeSeed.newerSeed(resumeByTarget[mapKey], null, startMs.takeIf { it > 0 })
                 ?.let { resumeByTarget[mapKey] = it }
-            beginBundle(bundle, title, resumeKey = clean)
+            // The async keep lookup may have staged this file's
+            // exact total while the seed ran: stamp it before the
+            // bundle installs, so the first paint is already exact
+            // plain. A later answer patches the rendition instead.
+            val readyBundle = store.peekSavedExactTotal(clean)?.let { exact ->
+                bundle.copy(
+                    renditions = bundle.renditions.map {
+                        it.copy(print = it.print.withPersistedSavedExact(exact))
+                    },
+                )
+            } ?: bundle
+            beginBundle(readyBundle, title, resumeKey = clean)
         }
     }
 

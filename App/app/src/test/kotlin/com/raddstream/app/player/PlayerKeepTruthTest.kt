@@ -273,6 +273,139 @@ class PlayerKeepTruthTest {
         assertEquals(200_000_000L, store.peekSavedExactTotal("content://saved/b"))
     }
 
+    @Test
+    fun `reopen with nothing staged reads persisted exact plain`() {
+        // Process death / history: no staging, the persisted rows
+        // are the only truth. Exact URI, exact handle and exact
+        // keep source key each find their own copy, exact plain.
+        val rows = listOf(
+            PersistedSavedCopy(
+                localUri = "content://saved/720", handle = "h-720",
+                exactTotalBytes = 294_036_824L,
+            ),
+            PersistedSavedCopy(
+                sourceKey = "0123456789abcdef", handle = "h-keep",
+                completedSizeBytes = 500_000_000L,
+            ),
+        )
+        val byUri = persistedSavedExactTotal(rows, localUri = "content://saved/720")
+        assertEquals(294_036_824L, byUri)
+        val print = savedPrintInfo(byUri)
+        assertEquals(294_036_824L, print.sizeBytes)
+        assertEquals(294_036_824L, print.copySizeBytes)
+        assertEquals("copy_exact_not_per_band", print.sizeTruth)
+
+        assertEquals(
+            294_036_824L,
+            persistedSavedExactTotal(rows, handle = "h-720"),
+        )
+        // READY/COMPLETED size only when no exact total is stored.
+        assertEquals(
+            500_000_000L,
+            persistedSavedExactTotal(rows, sourceKey = "0123456789abcdef"),
+        )
+        // Transport-proven exact outranks a completed size.
+        assertEquals(
+            294_036_824L,
+            persistedSavedExactTotal(
+                listOf(
+                    PersistedSavedCopy(
+                        localUri = "content://saved/720",
+                        exactTotalBytes = 294_036_824L,
+                        completedSizeBytes = 294_000_000L,
+                    ),
+                ),
+                localUri = "content://saved/720",
+            ),
+        )
+        // The loopback address names its keep row exactly.
+        assertEquals(
+            "0123456789abcdef",
+            keepSourceKeyFromLocalUri("http://127.0.0.1:43123/0123456789abcdef.part"),
+        )
+        // Stamping an unknown/estimate print paints exact plain,
+        // label untouched; an already-exact print never moves.
+        val stamped = PrintInfo(label = "Saved", sizeBytes = 300_000_000L)
+            .withPersistedSavedExact(294_036_824L)
+        assertEquals("Saved", stamped.label)
+        assertEquals(294_036_824L, stamped.sizeBytes)
+        assertEquals(294_036_824L, stamped.copySizeBytes)
+        assertEquals("copy_exact_not_per_band", stamped.sizeTruth)
+        assertEquals(stamped, stamped.withPersistedSavedExact(111L))
+        assertEquals(stamped, stamped.withPersistedSavedExact(null))
+    }
+
+    @Test
+    fun `persisted twin copy or band lends nothing`() {
+        val rows = listOf(
+            PersistedSavedCopy(
+                localUri = "content://saved/720", handle = "h-720",
+                sourceKey = "0123456789abcdef",
+                exactTotalBytes = 294_036_824L,
+            ),
+        )
+        assertNull(persistedSavedExactTotal(rows, localUri = "content://saved/480"))
+        assertNull(persistedSavedExactTotal(rows, handle = "h-480"))
+        assertNull(persistedSavedExactTotal(rows, sourceKey = "fedcba9876543210"))
+        assertNull(persistedSavedExactTotal(rows))
+        assertNull(persistedSavedExactTotal(rows, localUri = "  "))
+        // A twin loopback name is not this keep; a remote or
+        // device address names no keep at all.
+        assertNull(keepSourceKeyFromLocalUri("http://127.0.0.1:43123/movie.mp4"))
+        assertNull(keepSourceKeyFromLocalUri("https://cdn.example/0123456789abcdef.part"))
+        assertNull(keepSourceKeyFromLocalUri("content://saved/720"))
+        assertNull(keepSourceKeyFromLocalUri(null))
+        // Matched rows disagreeing on the exact total: unknown,
+        // never one copy's size painted for another.
+        assertNull(
+            persistedSavedExactTotal(
+                listOf(
+                    PersistedSavedCopy(localUri = "content://saved/x", exactTotalBytes = 100L),
+                    PersistedSavedCopy(handle = "h-x", exactTotalBytes = 200L),
+                ),
+                localUri = "content://saved/x",
+                handle = "h-x",
+            ),
+        )
+    }
+
+    @Test
+    fun `persisted missing row stays unknown honestly`() {
+        assertNull(persistedSavedExactTotal(emptyList(), localUri = "content://saved/720"))
+        // A matched row with no proven size (still moving, legacy)
+        // lends no estimate: unknown, and the print stays unknown.
+        val moving = listOf(
+            PersistedSavedCopy(localUri = "content://saved/720"),
+            PersistedSavedCopy(
+                handle = "h-720", exactTotalBytes = 0L, completedSizeBytes = -1L,
+            ),
+        )
+        assertNull(persistedSavedExactTotal(moving, localUri = "content://saved/720"))
+        assertNull(persistedSavedExactTotal(moving, handle = "h-720"))
+        val print = savedPrintInfo(
+            persistedSavedExactTotal(moving, localUri = "content://saved/720"),
+        )
+        assertEquals(0L, print.sizeBytes)
+        assertNull(print.copySizeBytes)
+        assertNull(print.sizeTruth)
+    }
+
+    @Test
+    fun `persisted lookup failure stays unknown not crash`() =
+        kotlinx.coroutines.runBlocking {
+            assertNull(
+                persistedSavedExactTotalOrNull {
+                    throw IllegalStateException("store read failed")
+                },
+            )
+            assertNull(persistedSavedExactTotalOrNull { null })
+            assertNull(persistedSavedExactTotalOrNull { 0L })
+            assertEquals(
+                294_036_824L,
+                persistedSavedExactTotalOrNull { 294_036_824L },
+            )
+        }
+
     // Static pins: the wiring sites that must keep passing truth,
     // each guarded to the same copy. A dropped argument here is the
     // exact flaw coming back, and no unit test above would catch it.
@@ -340,6 +473,25 @@ class PlayerKeepTruthTest {
         val localFiles = source("$base/ui/screens/LocalFilesScreen.kt")
         assertTrue(localFiles.contains("stageSavedExactTotal("))
         assertTrue(localFiles.contains("file.sizeBytes.takeIf { it > 0L }"))
+
+        // Persisted reopen: nothing staged reads the exact saved
+        // copy back — ledger by exact URI/handle, keep row async
+        // by exact source key, READY/COMPLETED size only, failure
+        // unknown. No schema change: DB stays v19.
+        assertTrue(playerVm.contains("stagePersistedSavedExactFromLedger(clean, localUri = clean)"))
+        assertTrue(playerVm.contains("stagePersistedSavedExactFromLedger(streamId, handle = streamId)"))
+        assertTrue(playerVm.contains("lookupPersistedKeepExactAsync("))
+        assertTrue(playerVm.contains("keepSourceKeyFromLocalUri(clean)"))
+        assertTrue(playerVm.contains("KeepIdentity.sourceKeyFor(streamId)"))
+        assertTrue(playerVm.contains("row.state == DeviceDownloadState.READY"))
+        assertTrue(playerVm.contains("task.stateEnum == CacheTaskState.COMPLETED"))
+        assertTrue(playerVm.contains("persistedSavedExactTotalOrNull {"))
+        assertTrue(playerVm.contains("cacheRepository.taskBySourceKey(cleanKey)"))
+        val cacheRepository = source("$base/repository/CacheRepository.kt")
+        assertTrue(cacheRepository.contains("suspend fun taskBySourceKey(sourceKey: String)"))
+        assertTrue(cacheRepository.contains("taskDao.getBySourceKey(it)"))
+        val appDatabase = source("$base/data/local/AppDatabase.kt")
+        assertTrue(appDatabase.contains("version = 19,"))
 
         // Engine + repository: preview truth reaches the stored row
         // through the same enqueue truth merge as a Keep.

@@ -237,6 +237,112 @@ internal fun savedPrintInfo(exactTotalBytes: Long?): PrintInfo {
 }
 
 /**
+ * One persisted saved row, projected to the only facts a reopen
+ * lookup may use (23 Dec 2026): its exact identities and its own
+ * proven size. [completedSizeBytes] is set by the caller only for
+ * a READY device row / COMPLETED keep row — a still-moving row's
+ * denominator is an estimate and never lands here. Pure data.
+ */
+internal data class PersistedSavedCopy(
+    val localUri: String? = null,
+    val handle: String? = null,
+    val sourceKey: String? = null,
+    val exactTotalBytes: Long? = null,
+    val completedSizeBytes: Long? = null,
+)
+
+/**
+ * Reopen truth (23 Dec 2026): with nothing staged (process death,
+ * history / deep-link local play), the exact saved copy is found
+ * in the persisted store by exact identity only — its local URI,
+ * its stream handle, or its keep source key. A twin copy or twin
+ * band under another identity lends nothing, and no matching row
+ * stays unknown honestly. The transport-proven exact total wins;
+ * the READY completed size is the fallback. Two matched rows
+ * naming different exact totals disagree, so the answer stays
+ * unknown rather than picking one copy's size for another. Pure.
+ */
+internal fun persistedSavedExactTotal(
+    copies: List<PersistedSavedCopy>,
+    localUri: String? = null,
+    handle: String? = null,
+    sourceKey: String? = null,
+): Long? {
+    val wantUri = localUri?.trim()?.takeIf { it.isNotEmpty() }
+    val wantHandle = handle?.trim()?.takeIf { it.isNotEmpty() }
+    val wantKey = sourceKey?.trim()?.takeIf { it.isNotEmpty() }
+    if (wantUri == null && wantHandle == null && wantKey == null) return null
+    val matched = copies.filter { copy ->
+        (wantUri != null && copy.localUri?.trim() == wantUri) ||
+            (wantHandle != null && copy.handle?.trim() == wantHandle) ||
+            (wantKey != null && copy.sourceKey?.trim() == wantKey)
+    }
+    if (matched.isEmpty()) return null
+    val exacts = matched.mapNotNull { it.exactTotalBytes?.takeIf { total -> total > 0L } }
+        .distinct()
+    if (exacts.isNotEmpty()) return exacts.singleOrNull()
+    val completed = matched.mapNotNull {
+        it.completedSizeBytes?.takeIf { total -> total > 0L }
+    }.distinct()
+    return completed.singleOrNull()
+}
+
+/**
+ * A persisted lookup that fails (a store read error on reopen)
+ * stays unknown and never crashes or holds back play. Only
+ * cancellation still propagates, as coroutine rules require.
+ */
+internal suspend fun persistedSavedExactTotalOrNull(
+    lookup: suspend () -> Long?,
+): Long? = try {
+    lookup()?.takeIf { it > 0L }
+} catch (cancelled: kotlinx.coroutines.CancellationException) {
+    throw cancelled
+} catch (_: Exception) {
+    null
+}
+
+/**
+ * The keep identity inside a loopback local-play address: the
+ * proxy serves `http://127.0.0.1:<port>/<sourceKey>.part`, and
+ * the source key is the keep row's unique-indexed identity, so a
+ * reopened keep names its own row exactly. Anything else — a
+ * device file, a twin name, a remote address — names no keep.
+ * Pure.
+ */
+internal fun keepSourceKeyFromLocalUri(uri: String?): String? {
+    val clean = uri?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+    val afterScheme = clean.substringAfter("://", "")
+    val host = afterScheme.substringBefore('/').substringBefore(':').lowercase()
+    if (host != "127.0.0.1" && host != "localhost") return null
+    val name = afterScheme.substringAfter('/', "")
+        .substringBefore('?').substringBefore('#')
+    if (name.isEmpty() || '/' in name) return null
+    val stem = name.removeSuffix(".part")
+    if (stem == name) return null
+    return stem.takeIf { it.length == 16 && it.all { c -> c in '0'..'9' || c in 'a'..'f' } }
+}
+
+/**
+ * Stamp a persisted exact total onto this print, exact plain,
+ * only while the print carries no copy-exact truth of its own.
+ * An estimate denominator is replaced by the proven total; an
+ * already-exact print is never overwritten, and no exact total
+ * leaves the print exactly as it was — unknown stays unknown.
+ * Label and every other field are untouched: no paint change
+ * beyond the size truth itself. Pure.
+ */
+internal fun PrintInfo.withPersistedSavedExact(exactTotalBytes: Long?): PrintInfo {
+    val exact = exactTotalBytes?.takeIf { it > 0L } ?: return this
+    if (sizeTruth == "copy_exact_not_per_band" && (copySizeBytes ?: 0L) > 0L) return this
+    return copy(
+        sizeBytes = exact,
+        copySizeBytes = exact,
+        sizeTruth = "copy_exact_not_per_band",
+    )
+}
+
+/**
  * The same redirector addressed by a different handle.
  *
  * A silent failover must not widen what the app is allowed to play, so this only

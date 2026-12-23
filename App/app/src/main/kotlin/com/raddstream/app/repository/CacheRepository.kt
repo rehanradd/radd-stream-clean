@@ -77,6 +77,16 @@ class CacheRepository @Inject constructor(
     suspend fun list(): List<CacheTaskEntity> = taskDao.listAllActive()
 
     /**
+     * One keep row by its exact identity (23 Dec 2026): the
+     * source key is unique-indexed on `cache_tasks`, so a saved
+     * reopen reads its own row in one indexed lookup — no schema
+     * change, the row already carries `exactTotalBytes` (DB v19).
+     * A blank key or a missing row is null, never a twin's row.
+     */
+    suspend fun taskBySourceKey(sourceKey: String): CacheTaskEntity? =
+        sourceKey.trim().takeIf { it.isNotEmpty() }?.let { taskDao.getBySourceKey(it) }
+
+    /**
      * Keep one opaque handle for offline playback. Seeds it through our redirector, asks the
      * storage gate whether the device can absorb it, and only then inserts a task and hands it to
      * the engine. A refusal returns [KeepOutcome.NoSpace] instead of quietly doing nothing.
