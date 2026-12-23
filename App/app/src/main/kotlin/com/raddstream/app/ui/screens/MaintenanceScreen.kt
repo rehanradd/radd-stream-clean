@@ -70,7 +70,7 @@ fun MaintenanceScreen(
         Column(
             modifier = Modifier
                 .weight(1f)
-                .padding(horizontal = 32.dp),
+                .padding(horizontal = RaddTokens.Space.Xxl),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
         ) {
@@ -88,7 +88,7 @@ fun MaintenanceScreen(
                     tint = MaterialTheme.colorScheme.primary,
                 )
             }
-            Spacer(modifier = Modifier.height(20.dp))
+            Spacer(modifier = Modifier.height(RaddTokens.Space.Step20))
             val design = com.raddstream.app.ui.theme.LocalAppDesign.current
             Text(
                 text = design.maintenanceText.ifBlank {
@@ -99,7 +99,7 @@ fun MaintenanceScreen(
                 color = MaterialTheme.colorScheme.onBackground,
                 textAlign = TextAlign.Center,
             )
-            Spacer(modifier = Modifier.height(10.dp))
+            Spacer(modifier = Modifier.height(RaddTokens.Space.Step10))
             Text(
                 text = "We're making it even better. We'll be back soon — your list and downloads are safe.",
                 style = MaterialTheme.typography.bodyMedium,
@@ -117,7 +117,7 @@ fun MaintenanceScreen(
                 ),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp)
+                    .padding(horizontal = RaddTokens.Space.Lg)
                     .height(56.dp),
             ) {
                 Icon(
@@ -125,10 +125,10 @@ fun MaintenanceScreen(
                     contentDescription = null,
                     modifier = Modifier.size(18.dp),
                 )
-                Spacer(Modifier.width(8.dp))
+                Spacer(Modifier.width(RaddTokens.Space.Sm))
                 Text("Check again", style = MaterialTheme.typography.labelLarge)
             }
         }
-        Spacer(modifier = Modifier.height(16.dp))
+        Spacer(modifier = Modifier.height(RaddTokens.Space.Lg))
     }
 }

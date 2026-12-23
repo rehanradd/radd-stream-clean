@@ -115,6 +115,15 @@ object RaddTokens {
      * token was added. Remainder 452 stays ceiling-pinned
      * in SpacingPaddingRatchetTest; player chrome (242)
      * stays mockup-locked and untouched.
+     *
+     * Maintenance spacing lane (23 Dec 2026, stacked on
+     * DeadLink 76a76ec): all 6 MaintenanceScreen literals
+     * moved onto this scale at the same pixels, no snap,
+     * scale names only; the scale already held every
+     * value, so no Step token was added. Remainder 446
+     * stays ceiling-pinned in SpacingPaddingRatchetTest;
+     * player chrome (242) stays mockup-locked and
+     * untouched.
      */
     object Space {
         val Xs: Dp = RaddSpacing.xs
