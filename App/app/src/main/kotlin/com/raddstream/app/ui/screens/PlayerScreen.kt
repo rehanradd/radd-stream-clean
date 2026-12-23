@@ -1154,7 +1154,7 @@ private fun PlayerScreenContent(
 
         // No-card rule: connection/offline failure gets the same
         // simple bottom Retry + Change quality row, never a card.
-        if (state.connectionError != null && state.giveUp == null && !state.deadlineGiveUp && !state.isPlaying && !state.isBuffering) {
+        if (state.showConnectionActions) {
             PlayerFailureActions(
                 onRetry = { vm.retryCurrentCandidates() },
                 onChangeQuality = if (state.qualitySheetRows.isNotEmpty()) {
@@ -1164,8 +1164,7 @@ private fun PlayerScreenContent(
                 },
             )
         }
-        if (state.isOffline && state.giveUp == null && !state.deadlineGiveUp &&
-            state.connectionError == null && !state.isPlaying && !state.isBuffering) {
+        if (state.showOfflineActions) {
             PlayerFailureActions(
                 onRetry = { vm.retryCurrentCandidates() },
                 onChangeQuality = if (state.qualitySheetRows.isNotEmpty()) {

@@ -65,7 +65,11 @@ class MidPlayStallWatchdog(
             lastProgressAtMs = nowMs
             return
         }
-        if (positionMs != lastPositionMs) {
+        // Fallback lane: 1 ms jitter is not progress. A meaningful
+        // move (>= MIN_PROGRESS_MS cumulative, either direction)
+        // restarts the clock; small moves accumulate against the
+        // unmoved anchor until they are real.
+        if (kotlin.math.abs(positionMs - lastPositionMs) >= MIN_PROGRESS_MS) {
             lastPositionMs = positionMs
             lastProgressAtMs = nowMs
             consecutiveFailovers = 0
@@ -89,6 +93,12 @@ class MidPlayStallWatchdog(
     /** A seek was requested: the playhead is about to jump, which is not a stall. */
     fun noteSeek(nowMs: Long) {
         lastSeekAtMs = nowMs
+        // Fallback lane: the stall budget runs from the seek, not
+        // the pre-seek frame — grace expiry alone must not trip
+        // the watchdog the moment a slow seek passes 5 s.
+        if (lastProgressAtMs >= 0L && nowMs > lastProgressAtMs) {
+            lastProgressAtMs = nowMs
+        }
     }
 
     /**
@@ -145,5 +155,8 @@ class MidPlayStallWatchdog(
 
         /** A seek in flight suppresses the watchdog for this long after it starts. */
         const val SEEK_GRACE_MS = 5_000L
+
+        /** Smallest cumulative playhead move that counts as progress. */
+        const val MIN_PROGRESS_MS = 500L
     }
 }

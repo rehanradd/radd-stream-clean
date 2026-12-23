@@ -106,9 +106,18 @@ class PlaybackBeaconRecorder(
     /** A player error killed or hurt this load. The first error wins. */
     fun noteError(code: String, httpStatus: Int = 0) {
         val session = current ?: return
+        // Closed class + status only: raw message/URL never rides.
+        val closed = code.takeIf {
+            it in setOf(
+                PlaybackBeaconErrors.NETWORK, PlaybackBeaconErrors.TIMEOUT,
+                PlaybackBeaconErrors.HTTP_STATUS, PlaybackBeaconErrors.PARSE,
+                PlaybackBeaconErrors.DECODE, PlaybackBeaconErrors.DRM,
+                PlaybackBeaconErrors.UNKNOWN,
+            )
+        } ?: PlaybackBeaconErrors.UNKNOWN
         if (session.errorCode == null) {
-            session.errorCode = code
-            session.httpStatus = httpStatus
+            session.errorCode = closed
+            session.httpStatus = httpStatus.takeIf { it in 100..599 } ?: 0
         }
     }
 

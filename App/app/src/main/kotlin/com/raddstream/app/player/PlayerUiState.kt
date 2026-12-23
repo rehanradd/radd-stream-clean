@@ -591,6 +591,17 @@ data class PlayerUiState(
         get() = !autoWavePending && !isPlaying && !isBuffering &&
             (giveUp != null || deadlineGiveUp)
 
+    /** Connection failure row: same silent-wave gate as give-up. */
+    val showConnectionActions: Boolean
+        get() = !autoWavePending && connectionError != null &&
+            giveUp == null && !deadlineGiveUp && !isPlaying && !isBuffering
+
+    /** Offline row: same silent-wave gate as give-up. */
+    val showOfflineActions: Boolean
+        get() = !autoWavePending && isOffline &&
+            giveUp == null && !deadlineGiveUp &&
+            connectionError == null && !isPlaying && !isBuffering
+
     /**
      * The one question the screen asks to decide whether it owes the viewer a "coming right
      * up" notice. Every card that already explains itself wins over this, and once the file

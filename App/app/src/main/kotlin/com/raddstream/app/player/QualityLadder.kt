@@ -410,6 +410,15 @@ data class LadderForScope(
                 }?.let { return it }
             }
             if (!candidate.playsHere) {
+                // Fallback lane: the playable fallback obeys the
+                // same 720 ceiling — a download-only 720 pointer
+                // beside playable 2160+480 must not seed Auto 2160.
+                autoStartOrder(options).firstOrNull {
+                    it.playsHere && bandHeight(it.band) in 1..AUTO_FIRST_FRAME_CEILING
+                }?.let { return it }
+                autoStartOrder(options).firstOrNull {
+                    it.playsHere && bandHeight(it.band) == 0
+                }?.let { return it }
                 autoStartOrder(options).firstOrNull { it.playsHere }
                     ?.let { return it }
             }

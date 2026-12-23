@@ -51,8 +51,10 @@ class MidPlayStallWatchdogTest {
         subject.noteSeek(29_000L)
         assertFalse(subject.isStalled(30_000L))
         assertFalse(subject.isStalled(33_999L))
-        // Past the five-second grace with still no move: a stall again.
-        assertTrue(subject.isStalled(34_000L))
+        // Fallback lane: stall budget runs from the seek (29 s),
+        // grace expiry alone is not a stall.
+        assertFalse(subject.isStalled(34_000L))
+        assertTrue(subject.isStalled(41_000L))
     }
 
     @Test

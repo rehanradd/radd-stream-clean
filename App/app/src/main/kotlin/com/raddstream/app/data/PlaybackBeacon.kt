@@ -93,10 +93,43 @@ data class PlaybackBeacon(
                 ?.filter(::isValid) ?: emptyList()
         }.getOrDefault(emptyList())
 
-        private fun isValid(beacon: PlaybackBeacon): Boolean =
-            beacon.sid.isNotBlank() && beacon.streamId.isNotBlank() &&
-                beacon.band.isNotBlank() && beacon.outcome.isNotBlank() &&
-                beacon.net.isNotBlank()
+        private fun isValid(beacon: PlaybackBeacon): Boolean {
+            // Fallback lane: anonymous link/band/class+status only.
+            // Closed vocabularies, an opaque handle (never a URL),
+            // a plain band label, sane numbers — anything else is a
+            // poisoned/legacy row and is dropped, never sent.
+            if (beacon.sid.isBlank() || beacon.sid.length > 64) return false
+            if (beacon.streamId.isBlank() || beacon.streamId.length > 128) return false
+            if (beacon.streamId.contains("://") ||
+                beacon.streamId.any { it.isWhitespace() }
+            ) return false
+            if (!beacon.band.matches(Regex("(?i)(sd|hd|fhd|full hd|4k|uhd|unspecified|[0-9]{3,4}p)"))) {
+                return false
+            }
+            if (beacon.outcome !in setOf(
+                    PlaybackBeaconOutcomes.PLAYED,
+                    PlaybackBeaconOutcomes.FAILED,
+                    PlaybackBeaconOutcomes.ABANDONED,
+                )
+            ) return false
+            if (beacon.error != null && beacon.error !in setOf(
+                    PlaybackBeaconErrors.NETWORK, PlaybackBeaconErrors.TIMEOUT,
+                    PlaybackBeaconErrors.HTTP_STATUS, PlaybackBeaconErrors.PARSE,
+                    PlaybackBeaconErrors.DECODE, PlaybackBeaconErrors.DRM,
+                    PlaybackBeaconErrors.UNKNOWN,
+                )
+            ) return false
+            if (beacon.net !in setOf(
+                    PlaybackBeaconNetworks.WIFI,
+                    PlaybackBeaconNetworks.MOBILE,
+                    PlaybackBeaconNetworks.NONE,
+                )
+            ) return false
+            if (beacon.httpStatus != 0 && beacon.httpStatus !in 100..599) return false
+            return beacon.brBps >= 0 && beacon.bytesTotal >= 0 &&
+                beacon.loadMsTotal >= 0 && beacon.ttfbMs >= 0 &&
+                beacon.stalls >= 0 && beacon.rebufferMs >= 0
+        }
     }
 }
 

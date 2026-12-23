@@ -60,12 +60,13 @@ class PlayerDefaultsTest {
 
     @Test
     fun `an explicit Auto default keeps Auto's pick`() {
-        assertEquals("1080p" to true, resolveStartBand("1080p", true, "auto", rungs))
+        // Fallback lane: Auto ceiling 720 beside a 720 rung.
+        assertEquals("720p" to true, resolveStartBand("1080p", true, "auto", rungs))
     }
 
     @Test
     fun `a default band missing from this ladder is ignored`() {
-        assertEquals("1080p" to true, resolveStartBand("1080p", true, "2160p", rungs))
+        assertEquals("720p" to true, resolveStartBand("1080p", true, "2160p", rungs))
     }
 
     @Test
@@ -137,8 +138,9 @@ class PlayerDefaultsTest {
             "720p" to true,
             resolveStartBand("1080p", true, "auto", rungs, defaultBandSet = false, autoDefaultBand = "720p"),
         )
+        // Fallback lane: supplied auto default caps at 720 too.
         assertEquals(
-            "1080p" to true,
+            "720p" to true,
             resolveStartBand("1080p", true, "auto", rungs, defaultBandSet = false, autoDefaultBand = "1080p"),
         )
     }

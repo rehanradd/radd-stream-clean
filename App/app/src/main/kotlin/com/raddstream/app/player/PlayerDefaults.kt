@@ -164,7 +164,7 @@ fun resolveStartBandDetailed(
     } else {
         null
     }
-    return when {
+    val decision = when {
         explicitTap != null -> StartBandDecision(explicitTap, false, StartBandSource.TAPPED_RUNG)
         default != null -> StartBandDecision(rungBands.first { com.raddstream.app.data.QualityCategory.sameCategory(it, default) }, false, StartBandSource.SETTINGS_DEFAULT)
         autoDefault != null -> StartBandDecision(rungBands.first { com.raddstream.app.data.QualityCategory.sameCategory(it, autoDefault) }, true, StartBandSource.AUTO_DEFAULT)
@@ -183,6 +183,19 @@ fun resolveStartBandDetailed(
             if (stagedStartBand != null) StartBandSource.STAGED_BAND else StartBandSource.SETTINGS_DEFAULT,
         )
     }
+    // Fallback lane: Auto ceiling 720 on EVERY resolver path (arm,
+    // paint, seed, next). A staged server winner or a caller-supplied
+    // auto default above 720 beside a playable <=720 rung was the
+    // AUTO-1080 black shape returning through the single resolver.
+    // Manual tap / Settings default (auto=false) stay exact; a sole
+    // above-ceiling ladder keeps its honest band.
+    if (!decision.auto) return decision
+    val ceiling = LadderForScope.AUTO_FIRST_FRAME_CEILING
+    if (bandHeight(decision.band) <= ceiling) return decision
+    val bestAllowed = rungBands
+        .filter { bandHeight(it) in 1..ceiling }
+        .maxByOrNull { bandHeight(it) }
+    return if (bestAllowed != null) decision.copy(band = bestAllowed) else decision
 }
 
 fun resolveStartBand(

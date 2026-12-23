@@ -82,7 +82,38 @@ object PlaybackCache {
             .setCache(cache)
             .setUpstreamDataSourceFactory(upstream)
             .setCacheWriteDataSinkFactory(ManifestSkippingSinkFactory(cache))
+            // Fallback lane: manifest READ bypass too. A manifest
+            // cached by an older build (before write-skip) was
+            // served stale forever; a unique key per open always
+            // misses to network. Media keys stay the URI.
+            .setCacheKeyFactory { dataSpec ->
+                if (isManifestUri(dataSpec.uri)) {
+                    "manifest-bypass:" + dataSpec.uri + ":" +
+                        System.nanoTime()
+                } else {
+                    dataSpec.key ?: dataSpec.uri.toString()
+                }
+            }
             .setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR)
+    }
+
+    /**
+     * Cache-poisoning fallthrough decision: a parse failure before
+     * the first frame on a streamed copy may be poisoned cached
+     * bytes (an error page cached as media) — evict that URI so
+     * the silent fallback/retry reads network, never the poison
+     * again. Mid-play, local keeps, network and decode errors keep
+     * their bytes: they are not cache poison evidence.
+     */
+    fun shouldEvictPoison(
+        errorClass: String,
+        beforeFirstFrame: Boolean,
+        localCopy: Boolean,
+    ): Boolean = errorClass == "parse" && beforeFirstFrame && !localCopy
+
+    /** Evict one URI's spans from the playback cache only. */
+    fun evictUri(context: Context, uri: Uri) {
+        runCatching { get(context.applicationContext).removeResource(uri.toString()) }
     }
 
     /** The single cache for this process, created once from the application context. */

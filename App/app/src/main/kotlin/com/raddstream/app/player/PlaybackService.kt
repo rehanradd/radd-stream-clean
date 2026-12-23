@@ -2915,6 +2915,20 @@ class PlaybackService : MediaSessionService() {
                 firstFrameSeen, player?.playbackState ?: Player.STATE_IDLE,
             )
             if (beforeFirstFrame) store.recordStartError(rawSummary)
+            // Fallback lane: parse failure before first frame may
+            // be poisoned cached bytes. Evict this URI from the
+            // playback cache so silent fallback/retry reads
+            // network, never the same poison again. Keeps in the
+            // download store are never touched.
+            if (PlaybackCache.shouldEvictPoison(
+                    beaconErrorCode(error), beforeFirstFrame,
+                    lastLoadedWasLocalCopy,
+                )
+            ) {
+                player?.currentMediaItem?.localConfiguration?.uri?.let { uri ->
+                    PlaybackCache.evictUri(applicationContext, uri)
+                }
+            }
             val gateRefusal = isGateRefusalError(error)
             // Session 158 (S5): a dead handle (404/403/410 from our own
             // redirector) is not a blip — the failover machine must hop,

@@ -175,7 +175,10 @@ suspend fun raceRecipeWaves(
             // The wave answers for the same copy/band/language: keep
             // the running play's band + language truth when the new
             // batch omits them, and carry every tried id forward.
-            band = next.band ?: plan.band,
+            // Fallback lane: wave 2 keeps the running band. A server
+            // wave band (1080) overriding a manual 480 / Auto seed
+            // broke manual-exact and the Auto ceiling in one move.
+            band = plan.band ?: next.band,
             releaseId = next.releaseId ?: plan.releaseId,
             // A wave answer omitting has_more/total must not erase
             // the running truth — losing total re-opened fetches
