@@ -2244,17 +2244,60 @@ internal fun BrowseSection(
                             style = MaterialTheme.typography.labelMedium,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
+                            // Painted words are silent: the chip's one
+                            // spoken line below already said the name
+                            // and the true count once, in plain words.
+                            modifier = Modifier.clearAndSetSemantics { },
                         )
                     },
                     style = RaddChipStyle.Navigation,
+                    // Plain once (23 Dec 2026): painted "Hindi · 1.2k"
+                    // speaks "Hindi, 1,200 titles" — the exact count
+                    // the tap delivers, no short k/M form, no dot.
+                    // The tap says only "Open"; the name is already
+                    // said once. Navigation, so no selected state.
+                    spokenLabel = browseChipSpokenLabel(chip.name, chip.count),
+                    onClickLabel = "Open",
                 )
             }
         }
     }
 }
 
-/** One facet chip. Internal (not private) so BrowseFacetChipsTest can read the labels. */
-internal data class FacetChip(val label: String, val genre: String?, val industry: String?, val language: String?)
+/**
+ * One facet chip. Internal (not private) so BrowseFacetChipsTest can
+ * read the labels. [label] is the painted short form ("Hindi ·
+ * 1.2k"); [name] and [count] carry the same facts unshortened, so
+ * speech can say the true count the painted form rounds away.
+ */
+internal data class FacetChip(
+    val label: String,
+    val genre: String?,
+    val industry: String?,
+    val language: String?,
+    val name: String,
+    val count: Int,
+)
+
+/**
+ * Browse chip speech, pure so the form is assertable without a
+ * layout. The painted chip rounds its count to a short form
+ * ("37.9k"); speech says the name and the exact count the tap
+ * delivers, once, in plain words: "Hindi, 1,200 titles". The unit
+ * is titles, never movies — a facet count is every public post the
+ * filter returns (movies and shows together), so a narrower unit
+ * would promise what the data does not say. A count that is not
+ * positive is not spoken at all: no number is ever invented, the
+ * name stands alone. A painted label passed by mistake
+ * ("Hindi · 1.2k") loses its short tail instead of repeating it.
+ */
+internal fun browseChipSpokenLabel(name: String, count: Int): String {
+    val cleanName = name.substringBefore(" · ").trim()
+    if (count <= 0) return cleanName
+    val countLine = "${String.format(Locale.US, "%,d", count)} " +
+        if (count == 1) "title" else "titles"
+    return if (cleanName.isEmpty()) countLine else "$cleanName, $countLine"
+}
 
 /**
  * The Browse row's facet chips from `GET /api/v1/facets`, pure so the
@@ -2306,7 +2349,7 @@ internal fun browseFacetChips(facets: FacetsResponse?): List<FacetChip> {
     val languageWires = LanguageFilter.entries.mapNotNull { it.wireValue }.toSet()
     val genreChips = facets?.genres.orEmpty()
         .filter { known(it) && norm(it.key) in genreWires }
-        .map { FacetChip(label = "${it.label} · ${compactCount(it.count)}", genre = norm(it.key), industry = null, language = null) }
+        .map { FacetChip(label = "${it.label} · ${compactCount(it.count)}", genre = norm(it.key), industry = null, language = null, name = it.label, count = it.count) }
     val industryChips = facets?.industries.orEmpty()
         .filter { known(it) }
         .mapNotNull { entry ->
@@ -2314,17 +2357,19 @@ internal fun browseFacetChips(facets: FacetsResponse?): List<FacetChip> {
                 "anime" -> FacetChip(
                     label = "${entry.label} · ${compactCount(entry.count)}",
                     genre = GenreFilter.ANIMATION.wireValue, industry = null, language = null,
+                    name = entry.label, count = entry.count,
                 )
                 in industryWires -> FacetChip(
                     label = "${entry.label} · ${compactCount(entry.count)}",
                     genre = null, industry = key, language = null,
+                    name = entry.label, count = entry.count,
                 )
                 else -> null
             }
         }
     val languageChips = facets?.languages.orEmpty()
         .filter { known(it) && norm(it.key) in languageWires }
-        .map { FacetChip(label = "${it.label} · ${compactCount(it.count)}", genre = null, industry = null, language = norm(it.key)) }
+        .map { FacetChip(label = "${it.label} · ${compactCount(it.count)}", genre = null, industry = null, language = norm(it.key), name = it.label, count = it.count) }
     return (genreChips + industryChips + languageChips)
         .distinctBy { listOf(it.genre, it.industry, it.language) }
 }

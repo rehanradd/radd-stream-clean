@@ -40,6 +40,9 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.raddstream.app.R
@@ -431,7 +434,29 @@ fun RaddChip(
     trailingIcon: @Composable (() -> Unit)? = null,
     enabled: Boolean = true,
     showSelectedCheck: Boolean = false,
+    // Plain once (23 Dec 2026): a caller whose painted label carries
+    // a short form ("Hindi · 1.2k") passes the one plain spoken line
+    // and a plain tap word ("Open") here. Both default to null, so
+    // every other chip speaks exactly as before; the caller clears
+    // its painted label's semantics so the line is never heard
+    // twice. Selected state is untouched: Filter still delegates
+    // [selected] to FilterChip, Navigation still has none.
+    spokenLabel: String? = null,
+    onClickLabel: String? = null,
 ) {
+    val chipOnClick = onClick
+    val spokenModifier = if (spokenLabel == null && onClickLabel == null) {
+        Modifier
+    } else {
+        Modifier.semantics {
+            if (spokenLabel != null) contentDescription = spokenLabel
+            if (onClickLabel != null) {
+                // `this.` names the semantics action: the bare name
+                // is this chip's own onClick parameter.
+                this.onClick(label = onClickLabel) { chipOnClick(); true }
+            }
+        }
+    }
     // Round 6 (motion): the chip's own press source — the scale + haptic
     // track the same presses the chip's click owns. Every RaddChip (Home
     // filter/mood, Search quick/filter, Settings chips) gets a press scale
@@ -470,12 +495,12 @@ fun RaddChip(
             // #38 (Nov 2026): the floor is 36 dp now — the 48dp chips ate
             // the space the posters need, and the user's direction is
             // smaller chips everywhere.
-            modifier = modifier.heightIn(min = 36.dp).pressScale(pressSource), // token-exempt: chip height (geometry, not spacing)
+            modifier = modifier.then(spokenModifier).heightIn(min = 36.dp).pressScale(pressSource), // token-exempt: chip height (geometry, not spacing)
         )
 
         RaddChipStyle.Navigation -> Surface(
             onClick = onClick,
-            modifier = modifier.pressScale(pressSource),
+            modifier = modifier.then(spokenModifier).pressScale(pressSource),
             enabled = enabled,
             interactionSource = pressSource,
             shape = RaddTokens.Shape.Pill,
