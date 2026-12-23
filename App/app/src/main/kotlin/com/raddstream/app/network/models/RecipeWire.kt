@@ -112,6 +112,16 @@ data class WireQualityOption(
      * `${band}` (480p category -> "540p" file tier). */
     @SerializedName("mint_band") val mintBand: String? = null,
     @SerializedName("exact_band") val exactBand: String? = null,
+    /**
+     * Lane10 stream-only truth: server sends ONE seed option for a
+     * no-rendition copy (seed_only=true, quality_truth=
+     * "seed_unproven", exact_height=null). It is a mint seed so
+     * `${band}` steps can run, NEVER proven quality — the engine
+     * must still retry other band seeds when this tier is absent.
+     */
+    @SerializedName("seed_only") val seedOnly: Boolean? = null,
+    @SerializedName("quality_truth") val qualityTruth: String? = null,
+    @SerializedName("tracks_unknown") val tracksUnknown: Boolean? = null,
 )
 
 /**
@@ -198,6 +208,10 @@ data class WireRecipe(
     val exactBand: String? = null,
     @SerializedName("band_map")
     val bandMap: Map<String, String>? = null,
+    /** manifest_proven | seed_unproven | registry_claimed_unproven |
+     * unknown. Seed/claimed band is a mint seed, not quality truth. */
+    @SerializedName("band_truth")
+    val bandTruth: String? = null,
 ) {
     /**
      * Structural validation, pure so a unit test pins it without a device.
