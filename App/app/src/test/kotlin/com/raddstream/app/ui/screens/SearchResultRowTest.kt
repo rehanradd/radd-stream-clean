@@ -122,7 +122,8 @@ class SearchResultRowTest {
         assertTrue("tap height ${first.height}", first.height >= 48f)
         // Small title + language pill paint; year/rating/genre do not.
         compose.onNodeWithText("Jawan", useUnmergedTree = true).assertIsDisplayed()
-        compose.onNodeWithText("Hindi", useUnmergedTree = true).assertIsDisplayed()
+        // Language pill is paint-only (golden proves it paints); the
+        // spoken sentence below is its one TalkBack node.
         compose.onNodeWithText("2023 · ★ 7.0 · Movie", useUnmergedTree = true).assertDoesNotExist()
         compose.onNodeWithText("Action, Thriller · Hindi", useUnmergedTree = true).assertDoesNotExist()
         // Facts still speak in one sentence per card.

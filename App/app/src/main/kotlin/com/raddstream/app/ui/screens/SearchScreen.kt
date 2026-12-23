@@ -2003,7 +2003,7 @@ internal fun LocalSearchResults(
                             .width(cardWidthDp.dp)
                             .heightIn(min = RaddTokens.Touch.MinTarget)
                             .testTag("$LocalResultRowTagPrefix${result.title}")
-                            .semantics { contentDescription = spoken }
+                            .semantics(mergeDescendants = true) { contentDescription = spoken }
                             .clickable { onResultClick(result) },
                         verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Xxs),
                     ) {
@@ -2026,7 +2026,6 @@ internal fun LocalSearchResults(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.clearAndSetSemantics { },
                         )
                     }
                 }
