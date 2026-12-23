@@ -355,7 +355,7 @@ fun ProfileContent(
                         }
                         Text(
                             "Guest · Free for everyone",
-                            style = MaterialTheme.typography.titleLarge,
+                            style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
                         )
                         Text(
@@ -411,7 +411,7 @@ fun ProfileContent(
                                     // premium, so the line says Premium, not Free.
                                     if (!state.paywallVisible) "Free for everyone"
                                     else if (state.isVip) "Premium" else "Free account",
-                                    style = MaterialTheme.typography.headlineSmall,
+                                    style = MaterialTheme.typography.titleMedium,
                                     fontWeight = FontWeight.Bold,
                                     // 1.3x font: "Premium member" (gate
                                     // off) ellipsised in the weighted

@@ -3182,7 +3182,7 @@ private fun PrimaryActions(
             if (moving && prevDownloadState != downloadProgress?.state) {
                 downloadStartPulse = true
                 try {
-                    delay(450)
+                    delay(300)
                 } finally {
                     downloadStartPulse = false
                 }
@@ -4727,7 +4727,7 @@ private fun DetailEntrance(
     LaunchedEffect(index) {
         if (inInspectionMode) return@LaunchedEffect
         if (index in enteredIds) return@LaunchedEffect
-        delay(index * 60L)
+        delay(minOf(index, 4) * 60L)
         onEntered(index)
     }
     // Round-6 motion: the stagger rides the M3 Expressive tokens.
@@ -5086,6 +5086,7 @@ internal fun EpisodeListRow(
         if (qualityLabel != null) {
             Box(
                 modifier = Modifier
+                    .heightIn(min = 48.dp)
                     .clip(RaddTokens.Shape.Chip)
                     .background(MaterialTheme.colorScheme.surfaceVariant)
                     .then(

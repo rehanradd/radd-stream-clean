@@ -421,7 +421,7 @@ fun DownloadsScreen(
                 }
             }
 
-            if (state.isLoading) {
+            if (state.isLoading && !state.hasAnything) {
                 item { DownloadsSkeleton() }
             }
 
@@ -782,7 +782,7 @@ private fun DownloadRowEntrance(
     LaunchedEffect(enterId) {
         if (inInspectionMode) return@LaunchedEffect
         if (enterId in enteredIds) return@LaunchedEffect
-        delay(index * 60L)
+        delay(minOf(index, 4) * 60L)
         onEntered(enterId)
     }
     AnimatedVisibility(
@@ -1023,12 +1023,12 @@ internal fun StorageCard(
  * part of identifying the row, like the poster itself.
  */
 internal fun simplePercentText(percent: Int?): String =
-    percent?.let { "$it%" } ?: "…"
+    percent?.let { "$it%" } ?: "Starting"
 
 internal fun simpleSpeedText(bytesPerSec: Long, stalled: Boolean): String = when {
     stalled -> "Stopped"
     bytesPerSec > 0L -> DownloadSpeed.formatSpeed(bytesPerSec)
-    else -> "…"
+    else -> "Waiting"
 }
 
 /**
@@ -1049,7 +1049,7 @@ private fun BigPercentLine(big: String, side: String? = null) {
     ) {
         Text(
             big,
-            style = MaterialTheme.typography.titleLarge,
+            style = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.onSurface,
             maxLines = 1,
@@ -1242,7 +1242,7 @@ internal fun DeviceDownloadRow(
                             } else if (item.bytesDownloaded > 0L) {
                                 formatMiB(item.bytesDownloaded)
                             } else {
-                                "…"
+                                "Starting"
                             },
                             speed = simpleSpeedText(item.bytesPerSec, item.stalled),
                             eta = simpleEtaText(item.etaSeconds, item.stalled),
@@ -1278,9 +1278,9 @@ internal fun DeviceDownloadRow(
                             },
                         )
                         if (item.state == DeviceDownloadState.FAILED) {
-                            item.failureReason?.let { reason ->
+                            item.failureReason?.let {
                                 Text(
-                                    reason,
+                                    "Download stopped. Tap retry.",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
@@ -1295,7 +1295,7 @@ internal fun DeviceDownloadRow(
                             DoneCheck()
                             Text(
                                 "Downloaded",
-                                style = MaterialTheme.typography.titleLarge,
+                                style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.onSurface,
                             )
@@ -2329,7 +2329,7 @@ private fun SwipeableDownloadRow(
                         .clip(RaddTokens.Shape.Card)
                         .background(
                             if (toEnd) MaterialTheme.colorScheme.primaryContainer
-                            else MaterialTheme.colorScheme.errorContainer,
+                            else MaterialTheme.colorScheme.surfaceVariant,
                         )
                         .padding(horizontal = RaddTokens.Space.Lg),
                     verticalAlignment = Alignment.CenterVertically,
@@ -2341,7 +2341,7 @@ private fun SwipeableDownloadRow(
                             painter = painterResource(it),
                             contentDescription = null,
                             tint = if (toEnd) MaterialTheme.colorScheme.onPrimaryContainer
-                            else MaterialTheme.colorScheme.onErrorContainer,
+                            else MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.size(RaddTokens.Icon.Standard),
                         )
                     }

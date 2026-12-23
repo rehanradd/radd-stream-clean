@@ -1052,7 +1052,7 @@ internal fun LiveTvChannelCard(
                 )
                 IconButton(
                     onClick = onFavoriteClick,
-                    modifier = Modifier.size(36.dp) // token-exempt: small star target
+                    modifier = Modifier.size(48.dp)
                         .testTag("liveTv_favorite_${channel.id}")
                         .semantics { contentDescription = if (isFavorite) "Unstar ${channel.name}" else "Star ${channel.name}" },
                 ) {

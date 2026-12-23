@@ -788,7 +788,7 @@ internal fun aspectIconRes(mode: AspectMode): Int = when (mode) {
 @Composable
 private fun AspectButton(mode: AspectMode, label: String, onClick: () -> Unit) {
     Box(
-        Modifier.size(44.dp).clickable(onClick = onClick, role = Role.Button)
+        Modifier.size(48.dp).clickable(onClick = onClick, role = Role.Button)
             .semantics { contentDescription = label },
         contentAlignment = Alignment.Center,
     ) {

@@ -121,7 +121,7 @@ class RaddTokensTest {
     @Test
     fun slowDurationStaysInsideTheFiveHundredMillisecondCap() {
         // Session 154 (T-2): no transition may exceed about 500ms.
-        assertTrue(RaddMotion.DurationSlow <= 500)
+        assertTrue(RaddMotion.DurationSlow <= 350)
     }
 
     @Test

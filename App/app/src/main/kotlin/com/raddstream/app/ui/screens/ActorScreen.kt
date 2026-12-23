@@ -156,7 +156,7 @@ internal fun ActorContent(
                     )
                     Text(
                         text = displayName,
-                        style = MaterialTheme.typography.titleLarge,
+                        style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSurface,
                         textAlign = TextAlign.Center,
@@ -331,7 +331,7 @@ internal fun ActorContent(
                 }
             }
 
-            item {
+            if (state.visibleWorks.isNotEmpty()) item {
                 TextButton(
                     onClick = {
                         onOpenSearch(state.canonicalName ?: state.rawName)

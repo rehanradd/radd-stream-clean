@@ -1239,7 +1239,7 @@ internal fun SettingsContent(
                                 msg,
                                 style = MaterialTheme.typography.labelSmall,
                                 color = if (account.messageIsError) {
-                                    MaterialTheme.colorScheme.error
+                                    MaterialTheme.colorScheme.primary
                                 } else {
                                     MaterialTheme.colorScheme.onSurfaceVariant
                                 },
@@ -1796,7 +1796,7 @@ internal fun SettingsContent(
                                 msg,
                                 style = MaterialTheme.typography.labelSmall,
                                 color = if (state.contact.messageIsError) {
-                                    MaterialTheme.colorScheme.error
+                                    MaterialTheme.colorScheme.primary
                                 } else {
                                     MaterialTheme.colorScheme.onSurfaceVariant
                                 },
@@ -1861,7 +1861,7 @@ internal fun SettingsContent(
                         SwitchRow(
                             checked = state.analyticsConsent == true,
                             onCheckedChange = actions.onSetAnalyticsConsent,
-                            label = "Share counts",
+                            label = "Count plays",
                             iconRes = R.drawable.ic_action_bar_chart,
                         )
                     }
@@ -2030,7 +2030,7 @@ internal fun SettingsContent(
                             style = MaterialTheme.typography.bodyMedium,
                             fontWeight = FontWeight.SemiBold,
                             color = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.clickable(
+                            modifier = Modifier.heightIn(min = 48.dp).clickable(
                                 role = Role.Button,
                                 onClickLabel = if (showBuildDetails) "Hide details" else "More about this app",
                             ) { showBuildDetails = !showBuildDetails },
@@ -2191,7 +2191,7 @@ internal fun SettingsContent(
                                             state.testMessage?.let { msg ->
                                                 Text(
                                                     text = msg,
-                                                    color = if (state.testIsError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    color = if (state.testIsError) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                                                     style = MaterialTheme.typography.bodySmall,
                                                 )
                                             }
@@ -2320,7 +2320,7 @@ internal fun SettingsContent(
                             Icon(
                                 painter = painterResource(R.drawable.ic_action_cloud_off),
                                 contentDescription = "Cloud off",
-                                tint = MaterialTheme.colorScheme.error,
+                                tint = MaterialTheme.colorScheme.primary,
                                 modifier = Modifier.size(28.dp),
                             )
                             Text(
@@ -2440,7 +2440,7 @@ private fun SettingsGroup(
     var entered by remember { mutableStateOf(inInspectionMode || reduceMotion || index == 0) }
     LaunchedEffect(Unit) {
         if (inInspectionMode || reduceMotion) return@LaunchedEffect
-        delay(index * SettingsGroupStaggerMs)
+        delay(minOf(index, 4) * SettingsGroupStaggerMs)
         entered = true
     }
     // P1-14 fixup 3 (B-39): a filtered-out group is not emitted — no
@@ -3215,7 +3215,7 @@ internal fun ChipRow(options: List<String>, selectedIndex: Int, onSelect: (Int) 
     // so raising it moves no other screen's chips.
     // Internal so the review test can pin the height and the selection.
     FlowRow(
-        modifier = Modifier.fillMaxWidth().heightIn(min = 40.dp),
+        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
@@ -3274,7 +3274,7 @@ private fun SettingsChip(
         onClick = onClick,
         label = { Text(label, maxLines = 1, modifier = Modifier.padding(vertical = 6.dp)) },
         interactionSource = interactionSource,
-        modifier = Modifier.heightIn(min = 40.dp).scale(chipScale),
+        modifier = Modifier.heightIn(min = 48.dp).scale(chipScale),
     )
 }
 
@@ -3363,7 +3363,7 @@ internal fun ProfileLinkDialog(account: AccountUiState, viewModel: SettingsViewM
                         message,
                         style = MaterialTheme.typography.labelSmall,
                         color = if (account.linkMessageIsError) {
-                            MaterialTheme.colorScheme.error
+                            MaterialTheme.colorScheme.primary
                         } else {
                             MaterialTheme.colorScheme.onSurfaceVariant
                         },
