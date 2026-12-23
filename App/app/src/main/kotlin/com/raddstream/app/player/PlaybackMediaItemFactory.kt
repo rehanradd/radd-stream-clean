@@ -65,7 +65,7 @@ object PlaybackMediaItemFactory {
         // copy's identity is its handle — key the cache by that.
         // Manifests keep segment-own keys (one item key would
         // collide every segment), and a local file needs no key.
-        stableCacheKey(rendition.playback)?.let { builder.setCustomCacheKey(it) }
+        stableCacheKey(rendition)?.let { builder.setCustomCacheKey(it) }
 
         // Native subtitle configurations for non-custom-render externals (API_V2 tracks.subtitles
         // and user-picked exotic formats). SRT/VTT we parse ourselves for the overlay; both
@@ -128,13 +128,15 @@ object PlaybackMediaItemFactory {
      * handle only. HLS/DASH segments keep their own URLs as keys;
      * a local/downloaded file is already on disk.
      */
-    fun stableCacheKey(playback: PlaybackInfo): String? {
+    fun stableCacheKey(rendition: PlaybackRendition): String? {
+        val playback = rendition.playback
         if (playback.isHls() || playback.isDash()) return null
         val handle = playback.streamId?.trim()?.takeIf { it.isNotEmpty() && it != "local" }
             ?: return null
         val url = playback.playUrl?.trim().orEmpty()
         if (!url.startsWith("http://") && !url.startsWith("https://")) return null
-        return "stream-handle:$handle"
+        val band = rendition.print.resolution?.trim()?.lowercase()?.takeIf { it.isNotEmpty() && it != "unknown" } ?: "unknown"
+        return "stream-handle-v2:$handle:$band:${rendition.print.sizeBytes}"
     }
 
     /** Identity includes scope+handle: episodes sharing a work/handle must not share an item id. */

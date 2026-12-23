@@ -140,17 +140,17 @@ class B3634LaneBTest {
             playUrl = "https://example.invalid/api/v1/stream?id=abc&seek=1",
             streamId = "abc", protocol = "progressive",
         )
-        assertEquals("stream-handle:abc", PlaybackMediaItemFactory.stableCacheKey(progressive))
+        assertEquals("stream-handle-v2:abc:720p:123", PlaybackMediaItemFactory.stableCacheKey(PlaybackRendition(print = PrintInfo(resolution = "720p", sizeBytes = 123), playback = progressive)))
         // Same handle, different signed/proxy URL: same key (the hit).
         val reminted = progressive.copy(playUrl = "https://cdn.invalid/file.mp4?token=xyz")
         assertEquals(
-            PlaybackMediaItemFactory.stableCacheKey(progressive),
-            PlaybackMediaItemFactory.stableCacheKey(reminted),
+            PlaybackMediaItemFactory.stableCacheKey(PlaybackRendition(print = PrintInfo(resolution = "720p", sizeBytes = 123), playback = progressive)),
+            PlaybackMediaItemFactory.stableCacheKey(PlaybackRendition(print = PrintInfo(resolution = "720p", sizeBytes = 123), playback = reminted)),
         )
         val hls = progressive.copy(protocol = "hls")
-        assertNull(PlaybackMediaItemFactory.stableCacheKey(hls))
+        assertNull(PlaybackMediaItemFactory.stableCacheKey(PlaybackRendition(playback = hls)))
         val local = progressive.copy(streamId = "local", playUrl = "content://media/1")
-        assertNull(PlaybackMediaItemFactory.stableCacheKey(local))
+        assertNull(PlaybackMediaItemFactory.stableCacheKey(PlaybackRendition(playback = local)))
     }
 
     @Test
