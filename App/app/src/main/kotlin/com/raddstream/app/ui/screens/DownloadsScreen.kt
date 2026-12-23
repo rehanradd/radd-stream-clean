@@ -1118,7 +1118,7 @@ internal fun DeviceDownloadRow(
                 modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm),
             ) {
-                EpisodeTag(item.scope.episodeLabel(cleanTitle, item.printLabel))
+                EpisodeTag(item.scope.episodeLabel(cleanTitle, item.printLabel, forceShow = true))
                 when (item.state) {
                     DeviceDownloadState.DOWNLOADING -> {
                         DownloadProgressBar(
@@ -1449,7 +1449,7 @@ internal fun KeptItemRow(
                 verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm),
             ) {
                 if (!mergedCompact) {
-                    EpisodeTag(item.scope.episodeLabel(cleanTitle, item.printLabel))
+                    EpisodeTag(item.scope.episodeLabel(cleanTitle, item.printLabel, forceShow = true))
                 }
                 when (item.state) {
                     KeepState.DOWNLOADING, KeepState.NO_SPACE -> {
