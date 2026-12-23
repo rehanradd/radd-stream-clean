@@ -103,11 +103,11 @@ class TeamBDownloadQualityChoiceTest {
     fun `downloads row tag uses actual band when label names no quality`() {
         assertEquals(
             "S1 E1 · 1080p",
-            downloadRowTagLine("S1 E1", "1080p"),
+            downloadRowTagLine("S1 E1", "Standard quality", band = "1080p"),
         )
         assertEquals(
             "1080p",
-            downloadRowTagLine(null, "1080p · Full HD"),
+            downloadRowTagLine(null, null, band = "1080p"),
         )
     }
 
@@ -160,6 +160,87 @@ class TeamBDownloadQualityChoiceTest {
             "detail ladders must expand proven tiers (480 inside a 1080 copy)",
             "expandProvenTierBands" in vm,
         )
+    }
+
+
+    @Test
+    fun `proven tiers inside a 1080 copy make 480 selectable same copy`() {
+        val recipe = com.raddstream.app.network.models.WireRecipe(
+            recipeId = "r1",
+            host = "host-a",
+            band = "1080p",
+            protocol = "hls",
+            copyId = 7L,
+            qualityOptions = listOf(
+                com.raddstream.app.network.models.WireQualityOption(
+                    band = "1080p", exactHeight = 1080,
+                    sizeBytes = 952_000_000L,
+                ),
+                com.raddstream.app.network.models.WireQualityOption(
+                    band = "720p", exactHeight = 720,
+                    sizeBytes = 520_000_000L,
+                ),
+                com.raddstream.app.network.models.WireQualityOption(
+                    band = "480p", exactHeight = 540,
+                    sizeBytes = 260_000_000L,
+                ),
+                // Seed tier must never expand into a fake choice.
+                com.raddstream.app.network.models.WireQualityOption(
+                    band = "360p", exactHeight = 360,
+                    seedOnly = true, qualityTruth = "seed_unproven",
+                ),
+            ),
+        )
+        val ladder = LadderForScope(
+            options = listOf(
+                option("1080p", 952_000_000L).copy(
+                    streamId = "h-copy",
+                    copyId = 7L,
+                    recipeId = "r1",
+                    recipePlan = com.raddstream.app.player.recipe.RecipePlan(
+                        recipes = listOf(recipe),
+                        band = "1080p",
+                        protocol = "hls",
+                    ),
+                ),
+            ),
+            autoBand = "1080p",
+            downloadOnlyBands = emptyList(),
+        )
+        val expanded = expandProvenTierBands(ladder)
+        assertEquals(
+            listOf("1080p", "720p", "480p"),
+            keepableDownloadCategories(expanded),
+        )
+        assertTrue(downloadNeedsQualityChoice(expanded))
+        assertFalse(downloadNeedsQualityChoice(only1080()))
+        val row480 = sheetRowsFor(
+            expanded, QualitySheetMode.DOWNLOAD,
+            premiumAccess = true, freeQualityCap = "2160p",
+            selectedBand = "1080p",
+        ).first { it.band == "540p" }
+        assertFalse("480 category must be selectable", row480.isDead)
+        assertEquals("480p", row480.title)
+        assertEquals("h-copy", row480.option?.streamId)
+        assertEquals(7L, row480.option?.copyId)
+        assertEquals(260_000_000L, row480.option?.sizeBytes)
+    }
+
+    @Test
+    fun `batch rows auto names band and missing 480 is dead honest`() {
+        val rows = batchDownloadSheetRows(
+            bands = listOf("1080p", "720p"),
+            sizes = mapOf("1080p" to 4_000_000_000L, "720p" to 2_000_000_000L),
+            recommendedBand = "720p",
+        )
+        assertEquals(
+            listOf("auto", "1080p", "720p", "480p"),
+            rows.map { it.band },
+        )
+        assertTrue(rows.first().title.contains("720p"))
+        assertEquals("720p", rows.first().option?.band)
+        assertTrue(rows.first { it.band == "480p" }.isDead)
+        assertFalse(rows.first { it.band == "720p" }.isDead)
     }
 
     private companion object {

@@ -7,6 +7,7 @@ import com.raddstream.app.data.downloads.DeviceDownloadState
 import com.raddstream.app.data.downloads.DownloadScope
 import com.raddstream.app.data.downloads.normalizeSavedQualityLabel
 import com.raddstream.app.data.downloads.provenRecipeCeilingBand
+import com.raddstream.app.data.downloads.provenTierHeights
 import com.raddstream.app.network.models.OptionGroup
 import com.raddstream.app.network.models.VerifiedDownloadQuality
 import com.raddstream.app.player.AutoLabelTruth
@@ -239,6 +240,8 @@ data class QualitySheetState(
     val batchBandIsCap: Boolean = false,
     /** 3849: per-band season total, null entry = some episode size unknown. */
     val batchBandSizes: Map<String, Long?> = emptyMap(),
+    /** Team B: season episode count a batch sheet tap must carry into start. */
+    val batchSeasonTotal: Int? = null,
     /**
      * The quality rows, computed when the sheet opens from the ladder,
      * the mode and the viewer's entitlement — empty for series and
@@ -434,10 +437,234 @@ fun sheetRowsFor(
             rows.clear(); rows += demoted
             rows.add(0, rec.copy(
                 band = LadderForScope.AUTO,
-                title = "Auto · Recommended",
+                // Team B (APK4480): Auto names the band it will
+                // really save — a bare "Auto · Recommended" hid a
+                // 1080p / 952 MB start behind a friendly word.
+                title = "Auto · Recommended · ${shortBandLabel(rec.band)}",
                 isAuto = true,
                 isRecommended = true,
             ))
+        }
+    }
+    // Team B (APK4480): 480/720/1080 availability is always
+    // honest on the download/browse sheet. A band with no proven
+    // copy stays visible as a dead "No working link" row (the
+    // player sheet already does this) instead of vanishing, so
+    // "no 480p choice" is answered on the sheet itself; a proven
+    // band is the selectable row above, never this dead twin.
+    if (mode == QualitySheetMode.DOWNLOAD || mode == QualitySheetMode.BROWSE) {
+        for (manual in listOf("1080p", "720p", "480p")) {
+            if (rows.any { !it.isAuto && sameBand(it.band, manual) }) continue
+            val dead = QualitySheetRow(
+                band = manual,
+                title = shortBandLabel(manual),
+                sizeLine = null,
+                dataPerHour = null,
+                bestFor = null,
+                copiesNote = null,
+                isAuto = false,
+                isRecommended = false,
+                isLocked = false,
+                isDead = true,
+                isHls = false,
+                isProviderPage = false,
+                downloadNote = null,
+                option = null,
+                hostName = null,
+            )
+            val at = rows.indexOfFirst {
+                !it.isAuto && bandHeight(it.band) < bandHeight(manual)
+            }
+            if (at < 0) rows += dead else rows.add(at, dead)
+        }
+    }
+    return rows
+}
+
+/**
+ * Team B (APK4480): the keepable quality categories a download
+ * tap could save, best first. One category is no choice; more
+ * than one must open the quality sheet before anything starts,
+ * so a remembered/default band never silently starts a 1080p
+ * file when 480p was on offer. Locked categories count: the
+ * sheet shows them greyed, honest availability, instead of the
+ * tap pretending the locked band does not exist.
+ */
+fun keepableDownloadCategories(ladder: LadderForScope): List<String> =
+    ladder.options
+        .filter { !it.isProviderPage && it.streamId.isNotBlank() }
+        .map {
+            QualityCategory.labelOf(it.band) ?: it.band.trim().lowercase()
+        }
+        .filter { it.isNotBlank() }
+        .distinct()
+        .sortedByDescending { bandHeight(it) }
+
+/** True when a download tap must ask quality first (see above). */
+fun downloadNeedsQualityChoice(ladder: LadderForScope): Boolean =
+    keepableDownloadCategories(ladder).size > 1
+
+/**
+ * Team B (APK4480): proven tiers inside one copy become
+ * selectable bands. A 1080p HLS copy whose manifest proves
+ * 720p/480p tiers used to surface as a lone 1080p rung until
+ * the player had played it, so Download offered no 480p choice
+ * for the exact copy Play would mint at 480p. Each added row
+ * is the SAME copy (same handle/copy/recipe, size from the
+ * tier's own proven size when named, else unknown) at that
+ * tier's exact band. Seed/unproven tiers never expand — only
+ * [provenTierHeights] truth. Existing category+audio rows win;
+ * nothing is invented for a copy with no proven tiers.
+ */
+fun expandProvenTierBands(ladder: LadderForScope): LadderForScope {
+    if (ladder.options.isEmpty()) return ladder
+    fun audioKey(option: QualityOption): String = knownTrackLanguages(
+        option.audioTracks.map { it.language ?: it.label ?: it.name }
+            .ifEmpty { option.audioLanguages },
+    ).map { it.lowercase() }.sorted().joinToString(",")
+    val present = ladder.options.map {
+        (QualityCategory.labelOf(it.band) ?: it.band.trim().lowercase()) +
+            "|" + audioKey(it)
+    }.toMutableSet()
+    val added = mutableListOf<QualityOption>()
+    for (option in ladder.options) {
+        if (option.isProviderPage || option.streamId.isBlank()) continue
+        val plan = option.recipePlan ?: continue
+        // Tier height -> proven size for that tier, when named.
+        val tierSizes = LinkedHashMap<Int, Long?>()
+        for (recipe in plan.recipes) {
+            val heights = recipe.provenTierHeights()
+            for (height in heights) {
+                val tier = recipe.qualityOptions.orEmpty().firstOrNull { q ->
+                    q.seedOnly != true && q.qualityTruth != "seed_unproven" &&
+                        ((q.exactHeight ?: q.height) == height ||
+                            QualityCategory.heightOf(q.exactBand) == height ||
+                            QualityCategory.heightOf(q.mintBand) == height ||
+                            QualityCategory.heightOf(q.band) == height)
+                }
+                val size = (tier?.sizeBytes ?: tier?.sizeEstimateBytes)
+                    ?.takeIf { it >= 1_000_000 }
+                if (height !in tierSizes || tierSizes[height] == null) {
+                    tierSizes[height] = size
+                }
+            }
+        }
+        for ((height, size) in tierSizes) {
+            val band = "${height}p"
+            val key = (QualityCategory.labelOf(band) ?: band) +
+                "|" + audioKey(option)
+            if (!present.add(key)) continue
+            added += option.copy(
+                band = band,
+                title = bandDisplayName(band),
+                sizeBytes = size,
+                copySizeBytes = null,
+                sizeTruth = null,
+                backupHandles = emptyList(),
+                copies = 1,
+            )
+        }
+    }
+    if (added.isEmpty()) return ladder
+    val options = (ladder.options + added).sortedByBandHeight { it.band }
+    return ladder.copy(
+        options = options,
+        downloadOnlyBands = (ladder.downloadOnlyBands +
+            options.filter { !it.playsHere && !it.isProviderPage }
+                .map { it.band }).distinct()
+            .filter { band -> options.any { sameBand(it.band, band) } },
+    )
+}
+
+/**
+ * Team B (APK4480): batch/whole-season quality rows. Auto
+ * first, naming the remembered/recommended band it saves;
+ * then 1080/720/480 caps at least one offered band can fill
+ * without exceeding the pick (size = proven season total at
+ * the highest offered band at/below the pick, unknown stays
+ * unknown); a manual band nothing can fill is a dead honest
+ * row, never hidden and never a silent step-up. Row options
+ * are synthetic batch carriers — the tap routes by band into
+ * the batch start, never into a single-episode keep.
+ */
+fun batchDownloadSheetRows(
+    bands: List<String>,
+    sizes: Map<String, Long?>,
+    recommendedBand: String?,
+): List<QualitySheetRow> {
+    if (bands.isEmpty()) return emptyList()
+    val recommended = recommendedBand?.takeIf { rec ->
+        bands.any { sameBand(it, rec) }
+    } ?: bands.first()
+    fun synthetic(band: String, size: Long?): QualityOption = QualityOption(
+        band = band,
+        title = bandDisplayName(band),
+        streamId = "batch",
+        playUrl = null,
+        sizeBytes = size?.takeIf { it >= 1_000_000 },
+        backupHandles = emptyList(),
+        playsHere = false,
+        resumable = true,
+        copies = 1,
+        isProviderPage = false,
+    )
+    fun sizeFor(band: String): Long? =
+        sizes[band] ?: sizes.entries
+            .firstOrNull { sameBand(it.key, band) }?.value
+    fun row(
+        band: String,
+        title: String,
+        size: Long?,
+        auto: Boolean,
+        recommendedRow: Boolean,
+        dead: Boolean,
+    ): QualitySheetRow {
+        val option = if (dead) null else synthetic(
+            if (auto) recommended else band, size,
+        )
+        return QualitySheetRow(
+            band = band,
+            title = title,
+            sizeLine = option?.sizeLine,
+            dataPerHour = null,
+            bestFor = null,
+            copiesNote = null,
+            isAuto = auto,
+            isRecommended = recommendedRow,
+            isLocked = false,
+            isDead = dead,
+            isHls = false,
+            isProviderPage = false,
+            downloadNote = null,
+            option = option,
+            hostName = null,
+        )
+    }
+    val rows = mutableListOf(
+        row(
+            band = LadderForScope.AUTO,
+            title = "Auto · Recommended · ${shortBandLabel(recommended)}",
+            size = sizeFor(recommended),
+            auto = true,
+            recommendedRow = true,
+            dead = false,
+        ),
+    )
+    val picks = buildList {
+        if (bands.any { bandHeight(it) > 1080 }) add("2160p")
+        addAll(listOf("1080p", "720p", "480p"))
+    }
+    for (pick in picks) {
+        val fillable = bands.filter {
+            bandHeight(it) in 1..bandHeight(pick)
+        }
+        if (fillable.isEmpty()) {
+            rows += row(pick, shortBandLabel(pick), null,
+                auto = false, recommendedRow = false, dead = true)
+        } else {
+            val sizeBand = fillable.maxByOrNull { bandHeight(it) }!!
+            rows += row(pick, shortBandLabel(pick), sizeFor(sizeBand),
+                auto = false, recommendedRow = false, dead = false)
         }
     }
     return rows

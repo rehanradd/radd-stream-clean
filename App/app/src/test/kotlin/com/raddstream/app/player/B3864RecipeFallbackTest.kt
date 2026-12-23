@@ -186,8 +186,13 @@ class B3864RecipeFallbackTest {
             QualitySheetMode.DOWNLOAD, premiumAccess = true, freeQualityCap = "720p",
         )
         // 3889: one simple category row, all hosts hidden in plan.
-        assertEquals(listOf("Auto · Recommended", "720p"), rows.map { it.title })
-        assertEquals(3, rows[1].option?.recipePlan?.recipes?.size)
+        // Team B: Auto names its band; unproven 1080/480 are dead
+        // honest rows, never hidden.
+        assertEquals(
+            listOf("Auto · Recommended · 720p", "1080p", "720p", "480p"),
+            rows.map { it.title },
+        )
+        assertEquals(3, rows[2].option?.recipePlan?.recipes?.size)
         assertEquals(1, rows.count { it.isRecommended })
     }
 

@@ -226,7 +226,8 @@ class TwoButtonDetailTest {
         // 3892 simple: Auto · Recommended (720p copy) + categories.
         val rows = sheetRowsFor(ladder(), QualitySheetMode.DOWNLOAD, premiumAccess = false, freeQualityCap = "720p")
         assertTrue(rows.first().isAuto)
-        assertEquals("Auto · Recommended", rows.first().title)
+        // Team B: Auto names the band it will really save.
+        assertEquals("Auto · Recommended · 480p", rows.first().title)
         assertEquals(1, rows.count { it.isRecommended })
         assertTrue(rows.first().isRecommended)
         assertEquals(listOf("auto", "1080p", "720p", "480p"), rows.map { it.band.lowercase() })

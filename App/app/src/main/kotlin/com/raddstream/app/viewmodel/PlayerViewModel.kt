@@ -3192,12 +3192,16 @@ class PlayerViewModel @Inject constructor(
             label = rendition.playback.label?.takeIf { it.isNotBlank() } ?: "Current version",
             isHls = false,
         )
+        // Team B (APK4480): a downloaded file has ONE fixed
+        // quality — it is not Auto. Marking it Auto capped its
+        // paint at 720, so a 1080p / 952 MB file played
+        // labelled AUTO 720P. Fixed band paints honestly.
         val plan = PlayerSessionStore.AutoLadderPlan(
             rungs = listOf(rung),
             startBand = band,
-            auto = true,
-            autoBand = band,
-            explicitStart = false,
+            auto = false,
+            autoBand = null,
+            explicitStart = true,
         )
         ladderPlan = plan
         ladderPlanHandle = "local"
@@ -3208,12 +3212,12 @@ class PlayerViewModel @Inject constructor(
         applyVideoSizeConstraint(null)
         // G5 (9 Dec 2026): the local file is its own start rung — one line,
         // same shape as the staged path, so the report can name it too.
-        Log.d("PlayerViewModel", "auto-start: $band auto=true source=local file")
+        Log.d("PlayerViewModel", "auto-start: $band auto=false source=local file")
         _ui.update {
             it.copy(
                 qualityRungs = plan.rungs,
                 qualityBand = plan.startBand,
-                qualityAuto = true, // saved file: quality label is Auto/actual height, never "Downloaded"
+                qualityAuto = false, // saved file: fixed actual band, never Auto-capped
                 dataSaverCappedStart = false,
             )
         }
@@ -3318,6 +3322,20 @@ class PlayerViewModel @Inject constructor(
             hideQualitySheet()
             viewModelScope.launch {
                 _events.emit(PlayerEvent.Message("That quality is not offered for this title"))
+            }
+            return
+        }
+        // Team B: a local file's quality is fixed. Tapping Auto
+        // or its rung only closes the sheet — it must not flip
+        // the label back to Auto-capped 720, pin a variant, or
+        // overwrite the remembered default quality.
+        if (rung.streamId == "local") {
+            _ui.update {
+                it.copy(
+                    qualitySheetVisible = false,
+                    qualityBand = rung.band,
+                    qualityAuto = false,
+                )
             }
             return
         }

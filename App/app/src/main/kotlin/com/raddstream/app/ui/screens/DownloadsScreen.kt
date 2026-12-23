@@ -1241,7 +1241,7 @@ internal fun DeviceDownloadRow(
                 verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm),
             ) {
                 DownloadRowTitle(cleanTitle)
-                EpisodeTag(downloadRowTagLine(item.scope.episodeLabel(cleanTitle, item.printLabel, forceShow = true), item.printLabel, item.bytesTotal))
+                EpisodeTag(downloadRowTagLine(item.scope.episodeLabel(cleanTitle, item.printLabel, forceShow = true), item.printLabel, item.bytesTotal, item.band))
                 when (item.state) {
                     DeviceDownloadState.DOWNLOADING -> {
                         DownloadProgressBar(
@@ -1574,7 +1574,7 @@ internal fun KeptItemRow(
             ) {
                 if (!mergedCompact) {
                     DownloadRowTitle(cleanTitle)
-                    EpisodeTag(downloadRowTagLine(item.scope.episodeLabel(cleanTitle, item.printLabel, forceShow = true), item.printLabel, item.bytesTotal))
+                    EpisodeTag(downloadRowTagLine(item.scope.episodeLabel(cleanTitle, item.printLabel, forceShow = true), item.printLabel, item.bytesTotal, item.band))
                 }
                 when (item.state) {
                     KeepState.DOWNLOADING, KeepState.NO_SPACE -> {
@@ -1922,12 +1922,16 @@ internal fun downloadRowTagLine(
     episodeLabel: String?,
     printLabel: String?,
     sizeBytes: Long? = null,
+    band: String? = null,
 ): String? =
     // Lane C final (24 Dec spec): quality · honest size on the card
     // when the total is known; unknown size stays unsaid, never guessed.
+    // Team B (APK4480): the row's actual band wins/fills in when
+    // the stored label names no quality (or a stale pointer), so
+    // a 1080p save never reads quality-less beside its size.
     listOfNotNull(
         episodeLabel,
-        qualityBadgeParts(printLabel).first,
+        qualityBadgeParts(band).first ?: qualityBadgeParts(printLabel).first,
         sizeBytes?.takeIf { it >= 1_000_000 }?.let { formatMiB(it) },
     ).joinToString(" · ").ifBlank { null }
 

@@ -1864,7 +1864,12 @@ class DetailViewModel @Inject constructor(
         val workRef = _uiState.value.post?.workRef ?: rawDetail?.workRef
         val key = expandedScopeKey(season, episode)
         val bands = PlayerSessionStore.Instance.peekExpandedBands(key)
-        return if (bands.isEmpty()) ladder else mergeExpandedQualityBands(ladder, bands)
+        val merged = if (bands.isEmpty()) ladder
+            else mergeExpandedQualityBands(ladder, bands)
+        // Team B (APK4480): proven tiers inside the copy join
+        // before first play too, so Detail/Play/Download offer
+        // the same 480/720/1080 choice for the same copy.
+        return expandProvenTierBands(merged)
     }
 
     /**
@@ -2482,7 +2487,9 @@ class DetailViewModel @Inject constructor(
         val ready = _uiState.value.downloadPrepare as? DownloadPrepareState.Ready
             ?: return base
         if (ready.verifiedEpisode != (season to episode)) return base
-        return unifyProvenLadder(base, verifiedDownloadLadder(ready.qualities))
+        return expandProvenTierBands(
+            unifyProvenLadder(base, verifiedDownloadLadder(ready.qualities)),
+        )
     }
 
     fun openEpisodePlaySheet(season: Int, episode: Int) {
@@ -2507,12 +2514,7 @@ class DetailViewModel @Inject constructor(
      */
     fun openEpisodeDownloadSheet(season: Int, episode: Int) {
         val ladder = episodeSheetLadder(season, episode)
-        val keepableCategories = ladder.options
-            .filter { !it.isProviderPage && it.streamId.isNotBlank() }
-            .map { com.raddstream.app.data.QualityCategory.labelOf(it.band)
-                ?: it.band.trim().lowercase() }
-            .distinct()
-        if (keepableCategories.size > 1) {
+        if (downloadNeedsQualityChoice(ladder)) {
             openSheet(QualitySheetMode.DOWNLOAD, ladder, season, episode,
                 selectedBand = _uiState.value.episodeBandPrefs[season to episode]
                     ?: _uiState.value.selectedBand)
@@ -2665,6 +2667,13 @@ class DetailViewModel @Inject constructor(
     fun downloadSheetOption(option: QualityOption) {
         val sheet = _uiState.value.qualitySheet
         _uiState.update { it.copy(qualitySheet = null) }
+        // Team B: a batch sheet row is a band choice for every
+        // ticked episode, never a single-episode keep.
+        val batch = sheet?.batchEpisodes
+        if (batch != null) {
+            startBatchDownload(option.band, batch, sheet.batchSeasonTotal)
+            return
+        }
         keepRung(option, season = sheet?.season, episode = sheet?.episode)
     }
 
@@ -2711,7 +2720,9 @@ class DetailViewModel @Inject constructor(
             ready.verifiedEpisode == null || ready.verifiedEpisode == scope ||
             ready.verifiedEpisode == _uiState.value.nextEpisode
         if (!scopeMatches) return base
-        return unifyProvenLadder(base, verifiedDownloadLadder(ready.qualities))
+        return expandProvenTierBands(
+            unifyProvenLadder(base, verifiedDownloadLadder(ready.qualities)),
+        )
     }
 
     /**
@@ -2960,7 +2971,19 @@ class DetailViewModel @Inject constructor(
             // fallback episode's qualities must never be offered as
             // the next episode's. (A verdict with no episode predates
             // the season scope and keeps the old behaviour.)
-            val ladder = verifiedLadder
+            // Team B (APK4480): the sheet ladder is the SAME
+            // proven ladder Detail/Play read (selector bands +
+            // prepare-verified bands + proven in-copy tiers),
+            // never the prepare answer alone — a remembered
+            // 1080p pick used to narrow it to a lone 1080p row
+            // and "This episode" started it with no 480 choice.
+            val ladder = expandProvenTierBands(
+                if (selectorScopeMatches) {
+                    unifyProvenLadder(selectorLadder(), verifiedLadder)
+                } else {
+                    verifiedLadder
+                },
+            )
             val plan = seasonKeepPlan(season, premiumAccess, freeQualityCap)
             // Team D3: the row detail names the exact option the
             // next-episode tap saves (downloadSeriesRow's direct
@@ -2992,8 +3015,19 @@ class DetailViewModel @Inject constructor(
                         // 3892: size falls back to selector ladder same
                         // band (proven there); still unknown = say what
                         // tap does, never bare "Size unknown".
-                        detail = "S${next.first} E${next.second} · ${bandDisplayName(it.band)}" +
-                            " · ${QualityOption.plausibleSizeLine(it.sizeBytes ?: selectorLadder().options.firstOrNull { o -> sameBand(o.band, it.band) }?.sizeBytes)?.let { line -> "≈ $line" } ?: "tap to choose quality"}",
+                        // Team B: with a real choice the row says
+                        // so and names the bands on offer; the
+                        // tap opens the quality sheet, it does
+                        // not start the named band at once.
+                        detail = if (downloadNeedsQualityChoice(ladder)) {
+                            "S${next.first} E${next.second} · tap to choose quality · " +
+                                keepableDownloadCategories(ladder)
+                                    .sortedBy { band -> bandHeight(band) }
+                                    .joinToString("/") { band -> shortBandLabel(band) }
+                        } else {
+                            "S${next.first} E${next.second} · ${bandDisplayName(it.band)}" +
+                                " · ${QualityOption.plausibleSizeLine(it.sizeBytes ?: selectorLadder().options.firstOrNull { o -> sameBand(o.band, it.band) }?.sizeBytes)?.let { line -> "≈ $line" } ?: "tap to choose quality"}"
+                        },
                         totalSizeBytes = it.sizeBytes
                             ?: selectorLadder().options.firstOrNull { o -> sameBand(o.band, it.band) }?.sizeBytes,
                         sizeNamedInDetail = true,
@@ -3036,7 +3070,12 @@ class DetailViewModel @Inject constructor(
             }
             return
         }
-        val ladder = verifiedLadder
+        // Team B (APK4480): same proven ladder as Detail/Play
+        // (selector + verified + in-copy tiers), so 480p is
+        // selectable before start whenever Play offers it.
+        val ladder = expandProvenTierBands(
+            unifyProvenLadder(selectorLadder(), verifiedLadder),
+        )
         val keepable = ladder.options.filter { !it.isProviderPage && it.streamId.isNotBlank() }
         if (keepable.isEmpty()) {
             // Unreachable by construction — Ready always carries at least
@@ -3046,9 +3085,18 @@ class DetailViewModel @Inject constructor(
             // no ladder), so it closes silently instead.
             return
         }
-        // Direct download: remembered quality (nearest lower, then
-        // higher when missing) or Auto recommendation. No quality
-        // sheet on a Download tap; quality is changed on Detail/Video.
+        // Team B (APK4480): more than one band = quality choice
+        // before anything starts. Remembered quality is the
+        // sheet's recommended/Auto row (one tap on it starts),
+        // never a silent start that hides 480p. One band is no
+        // choice, so that still starts at once.
+        if (downloadNeedsQualityChoice(ladder)) {
+            openSheet(
+                QualitySheetMode.DOWNLOAD, ladder, null, null,
+                selectedBand = state.selectedBand,
+            )
+            return
+        }
         val option = directDownloadOption(
             ladder, state.selectedBand, premiumAccess, freeQualityCap,
             dataSaver, onWifi, panelDownloadDefaultQuality,
@@ -3079,6 +3127,22 @@ class DetailViewModel @Inject constructor(
                 val episode = sheet.episode ?: return
                 if (!sheet.nextEpisodeVerified) {
                     openEpisodeDownloadSheet(season, episode)
+                    return
+                }
+                // Team B (APK4480): "This episode" opens the
+                // quality choice when more than one band can
+                // save — it used to start the remembered/
+                // recommended 1080p at once (952 MB, no 480p
+                // choice). Remembered quality pre-selects the
+                // Auto/Recommended row; one band starts at once.
+                if (downloadNeedsQualityChoice(sheet.ladder)) {
+                    openSheet(
+                        QualitySheetMode.DOWNLOAD, sheet.ladder,
+                        season, episode,
+                        selectedBand =
+                            _uiState.value.episodeBandPrefs[season to episode]
+                                ?: _uiState.value.selectedBand,
+                    )
                     return
                 }
                 val option = directDownloadOption(
@@ -3123,13 +3187,63 @@ class DetailViewModel @Inject constructor(
             _uiState.update { it.copy(actionMessage = "Nothing to save for these episodes yet.") }
             return
         }
-        // Direct batch: scope was the only real question. Quality is
-        // remembered/default and downloads stay in-app; no target,
-        // quality, or confirm sheet after Select/Whole.
         val band = directBatchBand(
             bands, _uiState.value.selectedBand, dataSaver, onWifi,
             panelDownloadDefaultQuality,
         ) ?: return
+        // Team B (APK4480): whole-season / ticked-episodes also
+        // ask quality before starting when more than one band
+        // can fill — remembered quality is the Auto/Recommended
+        // row, sizes are the proven per-band season totals
+        // (unknown when any episode size is unknown), and the
+        // sheet's free-space strip reads the recommended total.
+        if (bands.size > 1) {
+            val sizes = bands.associateWith { pick ->
+                var total = 0L
+                var known = true
+                for (ladder in ladders) {
+                    val episodeBand = batchBandAtOrBelow(
+                        ladder.options.filter { !it.isProviderPage }
+                            .map { it.band },
+                        pick,
+                    )
+                    val size = episodeBand?.let {
+                        exactBandOption(ladder.options, it)?.sizeBytes
+                    }?.takeIf { it >= 1_000_000 }
+                    if (size == null) {
+                        known = false
+                        break
+                    }
+                    total += size
+                }
+                if (known) total else null
+            }
+            val rows = batchDownloadSheetRows(bands, sizes, band)
+            _uiState.update {
+                it.copy(
+                    qualitySheet = QualitySheetState(
+                        mode = QualitySheetMode.DOWNLOAD,
+                        ladder = LadderForScope(
+                            options = rows.mapNotNull { row -> row.option },
+                            autoBand = band,
+                            downloadOnlyBands = emptyList(),
+                        ),
+                        recommendedBand = band,
+                        season = targets.first().season,
+                        batchEpisodes = targets,
+                        batchBands = bands,
+                        batchBandIsCap = bandIsCap,
+                        batchBandSizes = sizes,
+                        batchSeasonTotal = seasonTotal,
+                        rows = rows,
+                        title = _uiState.value.post?.let { post ->
+                            post.cleanTitle ?: post.title
+                        },
+                    ),
+                )
+            }
+            return
+        }
         startBatchDownload(band, targets, seasonTotal)
     }
 
@@ -6017,19 +6131,24 @@ class DetailViewModel @Inject constructor(
                 it != LadderForScope.AUTO && it.isNotBlank() &&
                     it.lowercase() !in setOf("unspecified", "unknown", "standard")
             }
-            val verdict = withTimeoutOrNull(
-                if (pickedBand != null) DOWNLOAD_PREPARE_TIMEOUT_MS else 16_000L,
-            ) {
+            // Team B (APK4480): prepare verifies EVERY band.
+            // Hunting only the remembered band narrowed the
+            // download choice to that band alone (1080p start,
+            // no 480p row); remembered quality now only
+            // pre-selects the sheet's Auto/Recommended row and
+            // names the button. All-bands server deadline is
+            // 15 s, so the client ceiling is 16 s always.
+            val verdict = withTimeoutOrNull(16_000L) {
                 val first = if (print == null) emptyList() else catalogRepository.prepareDownload(
                     print.releaseId,
                     // Salaar (2026-11-12): a v2 detail's print id is a cat
                     // id, a v1 detail's a legacy id — the universe rides
                     // along here exactly as it does at Play-press time.
                     legacyReleaseId = workId < 0,
-                    quality = pickedBand,
+                    quality = null,
                     copyId = selectedCopyId,
                 )?.takeIf { it.ok }?.qualities.orEmpty()
-                val firstFiltered = filterPreparedQualitiesForBand(first, pickedBand)
+                val firstFiltered = filterPreparedQualitiesForBand(first, null)
                 if (firstFiltered.isNotEmpty()) {
                     return@withTimeoutOrNull DownloadPrepareState.Ready(
                         qualities = firstFiltered,
@@ -6067,9 +6186,9 @@ class DetailViewModel @Inject constructor(
                                         catalogRepository.prepareDownload(
                                             probePrint.releaseId,
                                             legacyReleaseId = workId < 0,
-                                            quality = pickedBand,
+                                            quality = null,
                                         )?.takeIf { it.ok }?.qualities.orEmpty(),
-                                        pickedBand,
+                                        null,
                                     ),
                                 )
                             }
@@ -6104,9 +6223,9 @@ class DetailViewModel @Inject constructor(
                                 catalogRepository.prepareDownload(
                                     probePrint.releaseId,
                                     legacyReleaseId = workId < 0,
-                                    quality = pickedBand,
+                                    quality = null,
                                 )?.takeIf { it.ok }?.qualities.orEmpty(),
-                                pickedBand,
+                                null,
                             )
                         }
                     }.awaitAll()

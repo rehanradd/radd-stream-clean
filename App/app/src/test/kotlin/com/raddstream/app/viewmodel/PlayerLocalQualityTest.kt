@@ -44,7 +44,9 @@ class PlayerLocalQualityTest {
         assertTrue("the plan must name its own band as the start", "startBand = band" in body)
         assertTrue("Auto must point at the local rung", "autoRungHandle = \"local\"" in body)
         assertTrue("the rung must reach the sheet state", "qualityRungs = plan.rungs" in body)
-        assertTrue("Auto must own the choice for a single rung", "qualityAuto = true" in body)
+        // Team B (APK4480): a fixed file is not Auto — Auto paint
+        // caps at 720 and mislabelled a 1080p download AUTO 720P.
+        assertTrue("fixed band must own the label", "qualityAuto = false" in body)
     }
 
     @Test
