@@ -446,6 +446,9 @@ data class PlayerUiState(
     // Media3 holds a URL and would read 0 through the whole resolve.
     val startRequestElapsedMs: Long = 0,
     val lastFirstFrameMs: Long? = null,
+    // Ideas-1000: rolling tap-to-first-frame window (last starts),
+    // debug sheet median/p90 proof. Local only.
+    val firstFrameWindowMs: List<Long> = emptyList(),
     val deadlineGiveUp: Boolean = false,
     // resume prompt ("Playback interrupted! Resume from …?" MX dialog)
     val resumeOfferMs: Long? = null,

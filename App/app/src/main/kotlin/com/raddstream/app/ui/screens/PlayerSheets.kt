@@ -1582,11 +1582,21 @@ internal fun PrintLogSheet(state: PlayerUiState, vm: PlayerViewModel) {
             // failover log below.
             if (debugVisible) {
                 state.lastFirstFrameMs?.let { firstFrameMs ->
+                    val stats = com.raddstream.app.player
+                        .firstFrameStats(state.firstFrameWindowMs)
                     Text(
                         stringResource(
                             R.string.player_first_frame,
                             StartDeadline.formatSeconds(firstFrameMs),
-                        ),
+                        ) + if (stats != null && stats.count > 1) {
+                            " · median " +
+                                StartDeadline.formatSeconds(stats.medianMs) +
+                                " · p90 " +
+                                StartDeadline.formatSeconds(stats.p90Ms) +
+                                " · " + stats.count + " starts"
+                        } else {
+                            ""
+                        },
                         color = Color.White.copy(alpha = 0.6f),
                         fontSize = brandSp(12),
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),

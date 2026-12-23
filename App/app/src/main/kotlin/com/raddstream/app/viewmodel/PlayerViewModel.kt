@@ -1857,6 +1857,11 @@ class PlayerViewModel @Inject constructor(
                                     it.copy(connectionError = null)
                                 }
                             }
+                            val tapFrameMs = com.raddstream.app.player.tapToFirstFrameMs(
+                                loadRequestedAtMs,
+                                SystemClock.elapsedRealtime(),
+                                elapsed,
+                            )
                             startAttemptAtMs = null
                             // P-3: the request instant is spent — a stale one
                             // would keep the notice's elapsed line growing
@@ -1867,7 +1872,14 @@ class PlayerViewModel @Inject constructor(
                                 it.copy(
                                     startElapsedMs = 0,
                                     startRequestElapsedMs = 0,
-                                    lastFirstFrameMs = if (wasStarting) elapsed else it.lastFirstFrameMs,
+                                    lastFirstFrameMs = if (wasStarting) tapFrameMs else it.lastFirstFrameMs,
+                                    firstFrameWindowMs = if (wasStarting) {
+                                        com.raddstream.app.player.recordFirstFrame(
+                                            it.firstFrameWindowMs, tapFrameMs,
+                                        )
+                                    } else {
+                                        it.firstFrameWindowMs
+                                    },
                                     deadlineGiveUp = false,
                                 )
                             }
@@ -1876,7 +1888,7 @@ class PlayerViewModel @Inject constructor(
                             // know its duration from the header while the picture is
                             // still black, so duration alone never counts. Best-effort
                             // and silent; a failed report is dropped, never shown.
-                            reportLinkPlayedOnce(elapsed)
+                            reportLinkPlayedOnce(tapFrameMs)
                             reportRecipePlayedAfterFrame()
                         } else {
                             _ui.update {
