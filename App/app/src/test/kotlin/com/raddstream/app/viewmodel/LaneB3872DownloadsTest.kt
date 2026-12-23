@@ -64,11 +64,14 @@ class LaneB3872DownloadsTest {
         val downloadRows = sheetRowsFor(
             ladder, QualitySheetMode.DOWNLOAD, true, "720p",
         )
-        // 3889: one category row; mirror hidden in plan background.
-        assertEquals(2, downloadRows.size) // Auto + 720p
-        assertEquals("720p", downloadRows[1].title)
-        assertEquals("700 MB", downloadRows[1].sizeLine)
-        assertEquals(2, downloadRows[1].option?.recipePlan?.recipes?.size)
+        // 3889: one live category row; mirror hidden in plan
+        // background. Team B: unproven 1080/480 are dead honest
+        // rows around it, never selectable.
+        assertEquals(2, downloadRows.count { !it.isDead }) // Auto + 720p
+        val live720 = downloadRows.first { it.band == "720p" }
+        assertEquals("720p", live720.title)
+        assertEquals("700 MB", live720.sizeLine)
+        assertEquals(2, live720.option?.recipePlan?.recipes?.size)
     }
 
     @Test

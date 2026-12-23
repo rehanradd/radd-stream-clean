@@ -93,7 +93,8 @@ class LaneB3864Test {
         )
         val rows = sheetRowsFor(verified, QualitySheetMode.DOWNLOAD, true, "2160p")
         assertTrue(rows.all { !it.detailLine.contains("vidout") })
-        assertTrue(rows.all { it.detailLine.contains("≈") })
+        // Team B: dead honest rows carry no size; live rows do.
+        assertTrue(rows.filter { !it.isDead }.all { it.detailLine.contains("≈") })
     }
 
     @Test

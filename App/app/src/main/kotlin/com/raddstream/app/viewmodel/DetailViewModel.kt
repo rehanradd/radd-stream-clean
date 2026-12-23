@@ -3136,9 +3136,7 @@ class DetailViewModel @Inject constructor(
                 // choice). Remembered quality pre-selects the
                 // Auto/Recommended row; one band starts at once.
                 if (downloadNeedsQualityChoice(sheet.ladder)) {
-                    openSheet(
-                        QualitySheetMode.DOWNLOAD, sheet.ladder,
-                        season, episode,
+                    openSheet(QualitySheetMode.DOWNLOAD, sheet.ladder, season, episode,
                         selectedBand =
                             _uiState.value.episodeBandPrefs[season to episode]
                                 ?: _uiState.value.selectedBand,

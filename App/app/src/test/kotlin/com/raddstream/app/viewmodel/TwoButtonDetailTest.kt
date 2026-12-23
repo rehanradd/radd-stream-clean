@@ -1136,11 +1136,13 @@ class TwoButtonDetailTest {
             premiumAccess = false,
             freeQualityCap = "720p",
         )
-        assertEquals(listOf("auto", "720p", "480p"), rows.map { it.band })
+        // Team B: selectable rows are only the returned
+        // qualities; unproven 1080p is a dead honest row.
+        assertEquals(listOf("auto", "1080p", "720p", "480p"), rows.map { it.band })
         // One default resolver: Auto row is the 480p copy.
-        assertEquals(listOf("tok480", "tok720", "tok480"), rows.map { it.option?.streamId })
-        assertEquals(listOf("Show 480p.mkv", "Show 720p.mkv", "Show 480p.mkv"), rows.map { it.option?.fileName })
-        assertTrue(rows.none { it.isDead })
+        assertEquals(listOf("tok480", null, "tok720", "tok480"), rows.map { it.option?.streamId })
+        assertEquals(listOf("Show 480p.mkv", null, "Show 720p.mkv", "Show 480p.mkv"), rows.map { it.option?.fileName })
+        assertEquals(listOf("1080p"), rows.filter { it.isDead }.map { it.band })
     }
 
     // ── Inline download progress (Dec 2026, spacious progress lane) ──
@@ -1651,7 +1653,7 @@ class TwoButtonDetailTest {
         val row = sheetRowsFor(
             LadderForScope(listOf(hindi), "720p", emptyList()),
             QualitySheetMode.BROWSE, premiumAccess = true, freeQualityCap = "2160p",
-        ).first { !it.isAuto }
+        ).first { !it.isAuto && !it.isDead }
         assertTrue(row.detailLine.contains("Audio: Hindi, Urdu"))
         assertTrue(row.detailLine.contains("Subtitles: English"))
     }
