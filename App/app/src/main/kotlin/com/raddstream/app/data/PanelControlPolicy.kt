@@ -64,7 +64,8 @@ data class PanelControlState(
     fun futureGateEnabled(key: String): Boolean = futureGates[key] == true
 
     fun premiumAllowed(feature: String, isPremium: Boolean, isTrial: Boolean = false): Boolean =
-        PanelKnobs.premiumAccessAllowed(premiumAccessModes[feature], isPremium, isTrial)
+        design.premiumForAll ||
+            PanelKnobs.premiumAccessAllowed(premiumAccessModes[feature], isPremium, isTrial)
 
     val seekMs: Long get() = seekSeconds.coerceIn(5, 60) * 1_000L
 
@@ -84,6 +85,9 @@ object PanelControlPolicy {
         branding: com.raddstream.app.network.models.VipBrandingConfig? = null,
         safety: com.raddstream.app.network.models.VipConfigSafety? = null,
         installKey: String = "",
+        detail: com.raddstream.app.network.models.VipDetailConfig? = null,
+        ads: com.raddstream.app.network.models.VipRemoteAds? = null,
+        premiumForAll: Boolean = false,
     ): PanelControlState = PanelControlState(
         // control seek_step_s is the newer knob; app_tuning seek_seconds
         // is the older spelling. Either panel save must work.
@@ -134,6 +138,9 @@ object PanelControlPolicy {
             "subtitle_style" to control.premiumAccessSubtitleStyle,
             "prewarm_next" to control.premiumAccessPrewarmNext,
             "fast_start" to control.premiumAccessFastStart,
+            "live_tv" to control.premiumAccessLiveTv,
+            "cast" to control.premiumAccessCast,
+            "pure_cinema" to control.premiumAccessPureCinema,
         ).mapValues { PanelKnobs.premiumAccessMode(it.value) },
         audioBoostMaxPct = PanelKnobs.audioBoostMaxPct(control),
         videoEnhanceDefault = PanelKnobs.videoEnhanceDefault(control),
@@ -166,6 +173,7 @@ object PanelControlPolicy {
                 language = PanelKnobs.defaultAudioLanguage(control),
                 codec = codec, branding = branding, safety = safety,
                 installKey = installKey,
+                detail = detail, ads = ads, premiumForAll = premiumForAll,
             )
         },
     )

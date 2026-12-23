@@ -116,7 +116,7 @@ class PanelControlPolicyTest {
     @Test
     fun `premium shell and value knobs resolve free by default`() {
         val free = PanelControlPolicy.resolve(AppTuning(), PanelControl(), homeSectionOrder = listOf("panel:hero", "panel:movie"))
-        assertEquals(17, free.premiumAccessModes.size)
+        assertEquals(20, free.premiumAccessModes.size)
         assertTrue(free.premiumAccessModes.values.all { it == 0 })
         assertTrue(free.premiumAllowed("audio_boost", isPremium = false))
         assertEquals(listOf("panel:hero", "panel:movie"), free.homeSectionOrder)

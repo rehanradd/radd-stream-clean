@@ -885,6 +885,7 @@ internal fun optimisticDetailFromPost(post: Post): PostDetail = PostDetail(
     country = post.country,
     language = post.language,
     workRef = post.workRef,
+    trailerUrl = post.trailerUrl,
 )
 
 @HiltViewModel

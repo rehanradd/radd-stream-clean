@@ -90,7 +90,9 @@ import com.raddstream.app.data.downloads.DownloadScope
 import com.raddstream.app.data.downloads.DownloadSpeed
 import com.raddstream.app.data.downloads.PREPARING_SLOW_MS
 import com.raddstream.app.images.ImageSurface
+import com.raddstream.app.ui.components.AdPlacements
 import com.raddstream.app.ui.components.CatalogImage
+import com.raddstream.app.ui.components.PanelAdCard
 import com.raddstream.app.ui.components.DownloadsSkeleton
 import com.raddstream.app.ui.components.EmptyState
 import com.raddstream.app.ui.components.ImageFallbackCard
@@ -342,6 +344,7 @@ fun DownloadsScreen(
             },
             modifier = Modifier.fillMaxSize().padding(contentPadding),
         ) {
+        val adDesign = com.raddstream.app.ui.theme.LocalAppDesign.current
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(RaddTokens.Space.Gutter),
@@ -351,6 +354,9 @@ fun DownloadsScreen(
         ) {
             item { StorageCard(state.storage, keepsBudget = state.keepsBudget, onFreeUpSpace = viewModel::freeUpSpace) }
             item { LocalFilesEntry(onOpenLocalFiles) }
+            if (adDesign.adPlacementVisible(AdPlacements.DOWNLOADS)) {
+                item(key = "downloadsAd") { PanelAdCard(AdPlacements.DOWNLOADS) }
+            }
             state.statusMessage?.let { msg ->
                 item {
                     // A notice the viewer can clear — and undo, when it names

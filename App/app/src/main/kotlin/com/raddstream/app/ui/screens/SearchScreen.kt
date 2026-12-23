@@ -157,7 +157,9 @@ import com.raddstream.app.network.models.currentCalendarYear
 import com.raddstream.app.network.models.displayYearLabel
 import com.raddstream.app.player.PastedText
 import com.raddstream.app.player.classifyPastedText
+import com.raddstream.app.ui.components.AdPlacements
 import com.raddstream.app.ui.components.CatalogImage
+import com.raddstream.app.ui.components.PanelAdCard
 import com.raddstream.app.ui.components.EmptyState
 import com.raddstream.app.ui.components.InlineLoadFailure
 import com.raddstream.app.ui.components.ErrorState
@@ -2907,10 +2909,19 @@ internal fun SearchContent(
             },
         )
         else -> {
+            val adDesign = com.raddstream.app.ui.theme.LocalAppDesign.current
             LazyColumn(
                 state = listState,
                 modifier = Modifier.fillMaxSize().testTag(SearchResultsListTag),
             ) {
+                if (adDesign.adPlacementVisible(AdPlacements.SEARCH_RESULTS)) {
+                item(key = "searchResultsAd") {
+                    PanelAdCard(
+                        AdPlacements.SEARCH_RESULTS,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                    )
+                }
+                }
                 // SE-1 (round 2): the category tabs sit above the results — a
                 // tab strip (Genre / Language / Year) with quick chips under it,
                 // so the viewer scopes the list without opening the sheet.

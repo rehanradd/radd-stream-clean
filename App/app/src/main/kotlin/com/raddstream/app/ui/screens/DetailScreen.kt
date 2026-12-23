@@ -163,7 +163,11 @@ import com.raddstream.app.ui.components.isKnownLanguage
 import com.raddstream.app.ui.components.posterCandidateUrls
 import com.raddstream.app.ui.components.MediaRail
 import com.raddstream.app.ui.components.Pill
+import com.raddstream.app.ui.components.AdPlacements
+import com.raddstream.app.ui.components.PanelAdCard
 import com.raddstream.app.ui.components.PosterCard
+import com.raddstream.app.ui.components.TrailerEmbed
+import com.raddstream.app.ui.components.TrailerHeroSurface
 import com.raddstream.app.ui.components.UserWords
 import com.raddstream.app.ui.components.RatingBadge
 import com.raddstream.app.ui.components.SectionHeader
@@ -1433,6 +1437,7 @@ internal fun DetailContent(
     sharedTransitionScope: SharedTransitionScope? = null,
     animatedVisibilityScope: AnimatedVisibilityScope? = null,
 ) {
+    val design = com.raddstream.app.ui.theme.LocalAppDesign.current
     val allPrints = (workPrints + seasons.flatMap { it.episodes.flatMap { e -> e.prints } } + seasons.flatMap { it.packedPrints })
     // The dead end's way out: the similar rail is the last item on the
     // page, and the requester is what scrolls it into view from the
@@ -1642,6 +1647,12 @@ internal fun DetailContent(
         // before play, and the chip rail is gone with it — locked bands
         // never render as chips on this page, only as the one upgrade
         // affordance. The hero's included pill already states the tier.
+        if (design.adPlacementVisible(AdPlacements.DETAIL)) {
+            item(key = "detail-ad", contentType = "panel-ad") {
+                PanelAdCard(AdPlacements.DETAIL, modifier = pageSides)
+            }
+        }
+
         item(key = "detail-quality", contentType = "detail-quality") {
             DetailEntrance(
                 index = 2,
@@ -2028,6 +2039,12 @@ internal fun DetailContent(
             }
         }
 
+        if (design.adPlacementVisible(AdPlacements.DETAIL_RELATED)) {
+            item(key = "detail-related-ad", contentType = "panel-ad") {
+                PanelAdCard(AdPlacements.DETAIL_RELATED, modifier = pageSides)
+            }
+        }
+
         if (similarTitles.isNotEmpty()) {
             item(key = "detail-similar", contentType = "similar-titles") {
                 // P1-9 (Nov 2026): the rail staggers in — the My List
@@ -2121,6 +2138,91 @@ private fun DetailHeroSection(
         sharedTransitionScope = sharedTransitionScope,
         animatedVisibilityScope = animatedVisibilityScope,
     )
+    // Lane 4 trailer hero: panel global switches + per-title
+    // trailer_url. hero_mode 1 = trailer hero, 0 = backdrop hero with
+    // a Trailer button, 2 = poster header. Invalid embed / load
+    // failure falls back to the backdrop/poster hero below.
+    val design = com.raddstream.app.ui.theme.LocalAppDesign.current
+    var showTrailer by remember(post.id, post.trailerUrl) { mutableStateOf(false) }
+    val trailerEmbedReady = remember(post.trailerUrl, design.trailerAutoplay, design.trailerMuted) {
+        TrailerEmbed.embedUrl(post.trailerUrl, design.trailerAutoplay, design.trailerMuted) != null
+    }
+    val trailerHero = trailerEmbedReady &&
+        (design.trailerHeroOn(post.trailerUrl) || showTrailer)
+    if (design.trailerEnabled && design.detailHeroMode == 2) {
+        Box(pageSides.statusBarsPadding().padding(top = 64.dp)) {
+            PosterHeader(
+                post = post,
+                seasonCount = seasonCount,
+                seasonLabel = seasonLabel,
+                includedPill = includedPill,
+                matchPercent = matchPercent,
+                quality = quality,
+                sharedElementKey = sharedElementKey,
+                sharedTransitionScope = sharedTransitionScope,
+                animatedVisibilityScope = animatedVisibilityScope,
+            )
+        }
+        return
+    }
+    if (trailerHero) {
+        Box(
+            modifier = Modifier.fillMaxWidth().heightIn(min = 272.dp)
+                .background(RaddTokens.Color.Ink950),
+        ) {
+            TrailerHeroSurface(
+                trailerUrl = post.trailerUrl,
+                posterUrl = detailBackdropCandidates(post).firstOrNull()
+                    ?: post.posterUrl,
+                title = detailDisplayTitle(post),
+                autoplay = design.trailerAutoplay || showTrailer,
+                muted = design.trailerMuted,
+                modifier = Modifier.fillMaxSize(),
+                fallback = {
+                    Box(pageSides.statusBarsPadding().padding(top = 64.dp)) {
+                        PosterHeader(
+                            post = post,
+                            seasonCount = seasonCount,
+                            seasonLabel = seasonLabel,
+                            includedPill = includedPill,
+                            matchPercent = matchPercent,
+                            quality = quality,
+                            sharedElementKey = sharedElementKey,
+                            sharedTransitionScope = sharedTransitionScope,
+                            animatedVisibilityScope = animatedVisibilityScope,
+                        )
+                    }
+                },
+            )
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .height(160.dp)
+                    .background(
+                        Brush.verticalGradient(
+                            0f to Color.Transparent,
+                            1f to MaterialTheme.colorScheme.background.copy(alpha = 0.92f),
+                        ),
+                    ),
+            )
+            DetailTitleBlock(
+                post = post,
+                seasonCount = seasonCount,
+                seasonLabel = seasonLabel,
+                includedPill = includedPill,
+                matchPercent = matchPercent,
+                quality = quality,
+                onArtwork = true,
+                titleMaxLines = 2,
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .then(pageSides)
+                    .padding(bottom = 20.dp),
+            )
+        }
+        return
+    }
     // Banner fit (13 Dec 2026): a portrait poster must never be
     // stretched/cropped into the wide banner — it read as a blurred
     // cut-off block. Only true backdrop art (not the poster itself)
@@ -2300,6 +2402,31 @@ private fun DetailHeroSection(
                     ),
                 ),
         )
+        if (trailerEmbedReady && design.trailerOffered(post.trailerUrl)) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .statusBarsPadding()
+                    .padding(top = 56.dp, end = 16.dp)
+                    .clip(CircleShape)
+                    .background(Color.Black.copy(alpha = 0.55f))
+                    .clickable { showTrailer = true }
+                    .heightIn(min = 48.dp)
+                    .padding(horizontal = 16.dp, vertical = 12.dp)
+                    .semantics {
+                        role = Role.Button
+                        contentDescription = "Play trailer"
+                    },
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = "▶ " + design.trailerLabel.ifBlank { "Trailer" },
+                    color = Color.White,
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Bold,
+                )
+            }
+        }
         DetailTitleBlock(
             post = post,
             seasonCount = seasonCount,

@@ -68,6 +68,24 @@ data class AppDesignTokens(
     val helperRewardRequiredTasks: Int = 10,
     val helperRewardRequiredMinutes: Int = 0,
     val premiumForAll: Boolean = false,
+    // Lane 4: Detail trailer hero (panel detail{}; default backdrop).
+    val trailerEnabled: Boolean = false,
+    val trailerAutoplay: Boolean = false,
+    val trailerMuted: Boolean = true,
+    /** 0 backdrop, 1 trailer, 2 poster. */
+    val detailHeroMode: Int = 0,
+    val homeHeroTrailer: Boolean = false,
+    // Lane 4: ad placements (panel ads{}; every place OFF by default).
+    val adsMasterEnabled: Boolean = false,
+    val adPlacements: Map<String, Boolean> = emptyMap(),
+    val adEvery: Map<String, Int> = emptyMap(),
+    val adShowToPremium: Boolean = false,
+    val adShowToTrial: Boolean = false,
+    /** Inventory presence only; network ids never ride the tokens. */
+    val adNativeInventory: Boolean = false,
+    val adRewardedInventory: Boolean = false,
+    /** Premium feature -> mode (0 free, 1 premium, 2 trial+premium, 3 off). */
+    val premiumAccessModes: Map<String, Int> = emptyMap(),
     // Branding/text (blank = shipped default text everywhere).
     val appName: String = "",
     val headerTitle: String = "",
@@ -153,6 +171,60 @@ data class AppDesignTokens(
         featureShown("trailer") && trailerOverride != false
     fun castShown(): Boolean = featureShown("cast")
 
+    /** Trailer replaces the Detail hero: panel global on, hero_mode=1,
+     *  and this title carries a trailer_url (per-title truth). */
+    fun trailerHeroOn(trailerUrl: String?): Boolean =
+        trailerShown() && trailerEnabled && detailHeroMode == 1 &&
+            !trailerUrl.isNullOrBlank()
+
+    /** Trailer may be offered (button) even when hero stays backdrop. */
+    fun trailerOffered(trailerUrl: String?): Boolean =
+        trailerShown() && trailerEnabled && detailHeroMode != 2 &&
+            !trailerUrl.isNullOrBlank()
+
+    /**
+     * One ad placement may render. Fail-closed: master switch (a safe
+     * rule may kill, or arm, the master — never a placement), the
+     * placement itself, and configured inventory must all be on.
+     * Premium and premium-for-all viewers see nothing unless the
+     * panel shows ads to premium; trial likewise.
+     */
+    fun adPlacementVisible(
+        placement: String,
+        isPremium: Boolean = false,
+        isTrial: Boolean = false,
+    ): Boolean {
+        if (adsOverride == false) return false
+        if (!(adsOverride ?: adsMasterEnabled)) return false
+        if (adPlacements[placement] != true) return false
+        val inventory = if (placement == "rewarded_vip") {
+            adRewardedInventory
+        } else {
+            adNativeInventory
+        }
+        if (!inventory) return false
+        val effectivePremium = isPremium || premiumForAll
+        if (effectivePremium && !adShowToPremium) return false
+        if (isTrial && !effectivePremium && !adShowToTrial) return false
+        return true
+    }
+
+    /** Premium gate from panel config; premium-for-all = free for all
+     *  (backend serves access all-zero in that state). Default free. */
+    fun premiumAllowed(
+        feature: String,
+        isPremium: Boolean = false,
+        isTrial: Boolean = false,
+    ): Boolean {
+        if (premiumForAll) return true
+        return when ((premiumAccessModes[feature] ?: 0).coerceIn(0, 3)) {
+            0 -> true
+            1 -> isPremium
+            2 -> isPremium || isTrial
+            else -> false
+        }
+    }
+
     /** One-string DataStore codec; every value URL-encoded. */
     fun encode(): String {
         val parts = mutableListOf<String>()
@@ -198,6 +270,21 @@ data class AppDesignTokens(
         put("hrew_t", helperRewardRequiredTasks)
         put("hrew_m", helperRewardRequiredMinutes)
         put("pall", if (premiumForAll) 1 else 0)
+        put("tren", if (trailerEnabled) 1 else 0)
+        put("trauto", if (trailerAutoplay) 1 else 0)
+        put("trmute", if (trailerMuted) 1 else 0)
+        put("trhero", detailHeroMode.coerceIn(0, 2))
+        put("trhome", if (homeHeroTrailer) 1 else 0)
+        put("admaster", if (adsMasterEnabled) 1 else 0)
+        adPlacements.forEach { (k, v) -> put("adplace_$k", if (v) 1 else 0) }
+        adEvery.forEach { (k, v) -> put("adevery_$k", v.coerceIn(0, 1000)) }
+        put("adprem", if (adShowToPremium) 1 else 0)
+        put("adtrial", if (adShowToTrial) 1 else 0)
+        put("adnat", if (adNativeInventory) 1 else 0)
+        put("adrew", if (adRewardedInventory) 1 else 0)
+        premiumAccessModes.forEach { (k, v) ->
+            put("premmode_$k", v.coerceIn(0, 3))
+        }
         put("bname", appName); put("bheader", headerTitle)
         put("btag", tagline); put("babout", aboutText)
         put("bsup", supportText); put("bsupurl", supportUrl)
@@ -323,6 +410,25 @@ data class AppDesignTokens(
                 helperRewardRequiredTasks = n("hrew_t", 10),
                 helperRewardRequiredMinutes = n("hrew_m", 0),
                 premiumForAll = b("pall", false),
+                trailerEnabled = b("tren", false),
+                trailerAutoplay = b("trauto", false),
+                trailerMuted = b("trmute", true),
+                detailHeroMode = n("trhero", 0).coerceIn(0, 2),
+                homeHeroTrailer = b("trhome", false),
+                adsMasterEnabled = b("admaster", false),
+                adPlacements = m.filterKeys { it.startsWith("adplace_") }
+                    .mapKeys { it.key.removePrefix("adplace_") }
+                    .mapValues { it.value == "1" },
+                adEvery = m.filterKeys { it.startsWith("adevery_") }
+                    .mapKeys { it.key.removePrefix("adevery_") }
+                    .mapValues { (it.value.toIntOrNull() ?: 0).coerceIn(0, 1000) },
+                adShowToPremium = b("adprem", false),
+                adShowToTrial = b("adtrial", false),
+                adNativeInventory = b("adnat", false),
+                adRewardedInventory = b("adrew", false),
+                premiumAccessModes = m.filterKeys { it.startsWith("premmode_") }
+                    .mapKeys { it.key.removePrefix("premmode_") }
+                    .mapValues { (it.value.toIntOrNull() ?: 0).coerceIn(0, 3) },
                 appName = m["bname"] ?: "", headerTitle = m["bheader"] ?: "",
                 tagline = m["btag"] ?: "", aboutText = m["babout"] ?: "",
                 supportText = m["bsup"] ?: "", supportUrl = m["bsupurl"] ?: "",

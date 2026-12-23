@@ -393,6 +393,9 @@ object PanelKnobs {
         branding: com.raddstream.app.network.models.VipBrandingConfig? = null,
         safety: com.raddstream.app.network.models.VipConfigSafety? = null,
         installKey: String = "",
+        detail: com.raddstream.app.network.models.VipDetailConfig? = null,
+        ads: com.raddstream.app.network.models.VipRemoteAds? = null,
+        premiumForAll: Boolean = false,
     ): com.raddstream.app.data.AppDesignTokens {
         val d = com.raddstream.app.data.AppDesignTokens()
         val tabIds = listOf("home", "search", "live_tv", "downloads", "profile")
@@ -497,11 +500,85 @@ object PanelKnobs {
             helperDailyCap = (c.helperDailyCap ?: 50).coerceIn(0, 500),
             helperDataMbDay = (c.helperDataMbDay ?: 5).coerceIn(0, 100),
             helperBatteryMinPct = (c.helperBatteryMinPct ?: 30).coerceIn(0, 90),
-            helperRewardEnabled = show(c.helperRewardEnabled),
+            helperRewardEnabled = c.helperRewardEnabled == 1,
             helperRewardHoursPerDay = (c.helperRewardPremiumHoursDay ?: 4).coerceIn(0, 24),
             helperRewardRequiredTasks = (c.helperRewardRequiredTasksDay ?: 10).coerceIn(1, 500),
             helperRewardRequiredMinutes = (c.helperRewardRequiredMinutesDay ?: 0).coerceIn(0, 1440),
-            premiumForAll = show(c.premiumForAllEnabled),
+            // Exact panel 1 (or structured premium_for_all) only;
+            // absent = OFF, premium modes then decide (default free).
+            premiumForAll = premiumForAll || c.premiumForAllEnabled == 1,
+            trailerEnabled = detail?.trailerEnabled ?: false,
+            trailerAutoplay = detail?.trailerAutoplay ?: false,
+            trailerMuted = detail?.trailerMuted ?: true,
+            detailHeroMode = (detail?.heroMode ?: 0).coerceIn(0, 2),
+            homeHeroTrailer = detail?.homeHeroTrailer ?: false,
+            adsMasterEnabled = ads?.enabled ?: false,
+            adPlacements = run {
+                val flat = mapOf(
+                    "home_slider_below" to c.adPlaceHomeSliderBelow,
+                    "home_rails" to c.adPlaceHomeRails,
+                    "continue_watching" to c.adPlaceContinueWatching,
+                    "poster_grid" to c.adPlacePosterGrid,
+                    "search_results" to c.adPlaceSearchResults,
+                    "browse_grid" to c.adPlaceBrowseGrid,
+                    "detail" to c.adPlaceDetail,
+                    "detail_related" to c.adPlaceDetailRelated,
+                    "player_preroll" to c.adPlacePlayerPreroll,
+                    "player_pause" to c.adPlacePlayerPause,
+                    "player_midroll" to c.adPlacePlayerMidroll,
+                    "next_episode" to c.adPlaceNextEpisode,
+                    "downloads" to c.adPlaceDownloads,
+                    "live_tv" to c.adPlaceLiveTv,
+                    "my_list" to c.adPlaceMyList,
+                    "profile" to c.adPlaceProfile,
+                    "app_open" to c.adPlaceAppOpen,
+                    "rewarded_vip" to c.adPlaceRewardedVip,
+                )
+                flat.mapValues { (place, v) ->
+                    v?.let { it == 1 } ?: (ads?.placements?.get(place) == true)
+                }
+            },
+            adEvery = run {
+                val flat = mapOf(
+                    "home_rails" to c.adHomeRailsEvery,
+                    "poster_grid" to c.adNativeEveryPosters,
+                    "search_results" to c.adSearchEveryPosters,
+                    "browse_grid" to c.adBrowseEveryPosters,
+                    "detail_related" to c.adDetailRelatedEvery,
+                    "player_midroll_minutes" to c.adMidrollEveryMinutes,
+                    "downloads" to c.adDownloadsEveryItems,
+                    "live_tv" to c.adLiveTvEveryChannels,
+                )
+                flat.mapValues { (k, v) ->
+                    (v ?: ads?.every?.get(k) ?: 0).coerceIn(0, 1000)
+                }
+            },
+            adShowToPremium = ads?.showToPremium ?: (c.adShowToPremium == 1),
+            adShowToTrial = ads?.showToTrial ?: (c.adShowToTrial == 1),
+            adNativeInventory = ads?.hasNativeInventory ?: false,
+            adRewardedInventory = ads?.hasRewardedInventory ?: false,
+            premiumAccessModes = mapOf(
+                "quality" to c.premiumAccessQuality,
+                "download" to c.premiumAccessDownload,
+                "offline" to c.premiumAccessOffline,
+                "no_ads" to c.premiumAccessNoAds,
+                "early" to c.premiumAccessEarly,
+                "uhd_hdr" to c.premiumAccessUhdHdr,
+                "live_sports" to c.premiumAccessLiveSports,
+                "ai_dub_sub" to c.premiumAccessAiDubSub,
+                "request_title" to c.premiumAccessRequestTitle,
+                "priority_support" to c.premiumAccessPrioritySupport,
+                "download_720" to c.premiumAccessDownload720,
+                "download_1080" to c.premiumAccessDownload1080,
+                "audio_boost" to c.premiumAccessAudioBoost,
+                "video_enhance" to c.premiumAccessVideoEnhance,
+                "subtitle_style" to c.premiumAccessSubtitleStyle,
+                "prewarm_next" to c.premiumAccessPrewarmNext,
+                "fast_start" to c.premiumAccessFastStart,
+                "live_tv" to c.premiumAccessLiveTv,
+                "cast" to c.premiumAccessCast,
+                "pure_cinema" to c.premiumAccessPureCinema,
+            ).mapValues { premiumAccessMode(it.value) },
             // Structured branding{} wins; flat brand_*/text_* is the
             // legacy fallback. Blank/null = shipped word (safe default).
             appName = (branding?.appName ?: c.brandAppName)

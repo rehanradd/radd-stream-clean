@@ -78,7 +78,9 @@ import com.raddstream.app.R
 import com.raddstream.app.images.ImageSurface
 import com.raddstream.app.network.models.LiveTvChannel
 import com.raddstream.app.network.models.WireText
+import com.raddstream.app.ui.components.AdPlacements
 import com.raddstream.app.ui.components.CatalogImage
+import com.raddstream.app.ui.components.PanelAdCard
 import com.raddstream.app.ui.components.EmptyState
 import com.raddstream.app.ui.components.ErrorState
 import com.raddstream.app.ui.components.LiveTvLoadingSkeleton
@@ -547,12 +549,18 @@ internal fun LiveTvChannelGrid(
         // and the meta is one short line ("News · Urdu").
         // Visual overhaul: compact full-width rows, not huge dark
         // grid cards — logo left, name+meta, LIVE dot, small star.
+        val adDesign = com.raddstream.app.ui.theme.LocalAppDesign.current
         LazyColumn(
             state = gridState,
             modifier = Modifier.fillMaxSize().testTag("liveTv_grid"),
             contentPadding = PaddingValues(top = 8.dp, bottom = 24.dp, start = 16.dp, end = 16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
+            if (adDesign.adPlacementVisible(AdPlacements.LIVE_TV)) {
+                item(key = "liveTvAd", contentType = "panel-ad") {
+                    PanelAdCard(AdPlacements.LIVE_TV)
+                }
+            }
             items(channels, key = { "${it.id}|${it.streamId}|${it.name}|${it.language}" }, contentType = { "channel" }) { channel ->
                 LiveTvChannelCard(
                     channel = channel,

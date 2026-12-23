@@ -577,6 +577,11 @@ data class PostDetail(
      */
     @SerializedName("episode_guide")
     val episodeGuideRows: List<EpisodeGuideEntry>? = null,
+    /** Per-title trailer link (YouTube/Vimeo); null = no trailer for
+     *  this title, Detail hero keeps backdrop/poster. Panel global
+     *  detail{} switches decide whether it may render. */
+    @SerializedName("trailer_url")
+    val trailerUrl: String? = null,
 ) {
     val yearLabel: String? get() = displayYearLabel(year, currentCalendarYear(), releaseDate)
     /** Same rule as [Post.typeLabel], so the detail header cannot disagree with its tile. */

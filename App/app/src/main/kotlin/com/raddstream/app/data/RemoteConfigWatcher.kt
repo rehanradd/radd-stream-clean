@@ -175,6 +175,9 @@ class RemoteConfigWatcher @Inject constructor(
                 safety = config.configSafety,
                 installKey = runCatching { settings.installKey() }
                     .getOrDefault(""),
+                detail = config.detail,
+                ads = config.ads,
+                premiumForAll = config.premiumForAll,
             ),
         )
         // P1-1: the operator tab list is gone — the tab set is locked in

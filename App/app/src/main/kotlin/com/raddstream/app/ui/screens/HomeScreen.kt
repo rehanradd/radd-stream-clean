@@ -107,7 +107,9 @@ import com.raddstream.app.ui.components.ContinueWatchingCard
 import com.raddstream.app.ui.components.continueCardWidthDp
 import com.raddstream.app.ui.components.EmptyState
 import com.raddstream.app.ui.components.ErrorState
+import com.raddstream.app.ui.components.AdPlacements
 import com.raddstream.app.ui.components.HeroCarousel
+import com.raddstream.app.ui.components.PanelAdCard
 import com.raddstream.app.ui.components.HeroSkeleton
 import com.raddstream.app.ui.components.OfflineBanner
 import com.raddstream.app.ui.components.InlineLoadFailure
@@ -1046,6 +1048,22 @@ internal fun HomeContent(
         // reach (plan §0.2: "sticky category chips"). They used to scroll
         // away with the feed. ALL / MOVIES / SERIES / ANIME / KPOP filter
         // the rails in place; tapping the active chip restores ALL.
+        if (design.adPlacementVisible(AdPlacements.HOME_SLIDER_BELOW)) {
+            item(key = "homeSliderAd") {
+                PanelAdCard(
+                    AdPlacements.HOME_SLIDER_BELOW,
+                    modifier = Modifier.padding(horizontal = 16.dp),
+                )
+            }
+        }
+        if (design.adPlacementVisible(AdPlacements.CONTINUE_WATCHING)) {
+            item(key = "continueWatchingAd") {
+                PanelAdCard(
+                    AdPlacements.CONTINUE_WATCHING,
+                    modifier = Modifier.padding(horizontal = 16.dp),
+                )
+            }
+        }
         // Gemini Home (owner selected 15 Dec 2026): Continue watching
         // BELOW hero — compact horizontal cards, next peeking, View all.
         // Fresh install (no Continue): no section, no empty gap.
@@ -1192,6 +1210,14 @@ internal fun HomeContent(
                 }
             }
 
+            if (design.adPlacementVisible(AdPlacements.HOME_RAILS)) {
+                item(key = "homeRailsAd") {
+                    PanelAdCard(
+                        AdPlacements.HOME_RAILS,
+                        modifier = Modifier.padding(horizontal = 16.dp),
+                    )
+                }
+            }
             // First rail is first content; Live TV rail follows it.
             displayRows.firstOrNull()?.let { section ->
                 item(key = "rail:${section.key}") {

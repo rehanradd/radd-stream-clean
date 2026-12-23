@@ -238,6 +238,8 @@ data class WireDetailWork(
     @SerializedName("quality_max_truth") val qualityMaxTruth: String? = null,
     @SerializedName("best_quality_score")
     val bestQualityScore: Int? = null,
+    @SerializedName("trailer_url")
+    val trailerUrl: String? = null,
 )
 
 /** The `identity` object: the ids the detail resolves against, no work key. */
@@ -725,6 +727,7 @@ data class WireWorkDetailResponse(
             optionGroups = buildOptionGroups(prints, baseUrl),
             workRef = detailWork.workRef,
             seasonArtworkRows = seasonArtwork.ifEmpty { null },
+            trailerUrl = detailWork.trailerUrl,
         )
     }
 }

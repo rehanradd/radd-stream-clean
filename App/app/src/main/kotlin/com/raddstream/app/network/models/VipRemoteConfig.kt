@@ -176,6 +176,9 @@ data class VipRemoteConfig(
     /** Gate OFF = Premium included for everyone; wording must say free, not member. */
     @SerializedName("premium_included")
     val premiumIncluded: Boolean = false,
+    /** Panel premium-for-all switch; absent = OFF (gates then read modes). */
+    @SerializedName("premium_for_all")
+    val premiumForAll: Boolean = false,
     @SerializedName("premium_model")
     val premiumModel: String = "",
     /** Panel control plane: 236 live keys, 204 app keys decoded here, 32 server-only (PanelKnobs). */
