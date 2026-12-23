@@ -46,9 +46,9 @@ class TokenDriftRatchetTest {
     /** Screen file -> max non-exempt raw .dp literals allowed. Only goes down. */
     private val baselines = mapOf(
         "App/app/src/main/kotlin/com/raddstream/app/ui/screens/HomeScreen.kt" to 0,
-        "App/app/src/main/kotlin/com/raddstream/app/ui/screens/SearchScreen.kt" to 177,
-        "App/app/src/main/kotlin/com/raddstream/app/ui/screens/DetailScreen.kt" to 153,
-        "App/app/src/main/kotlin/com/raddstream/app/ui/screens/DownloadsScreen.kt" to 21,
+        "App/app/src/main/kotlin/com/raddstream/app/ui/screens/SearchScreen.kt" to 166,
+        "App/app/src/main/kotlin/com/raddstream/app/ui/screens/DetailScreen.kt" to 134,
+        "App/app/src/main/kotlin/com/raddstream/app/ui/screens/DownloadsScreen.kt" to 14,
         "App/app/src/main/kotlin/com/raddstream/app/ui/screens/ProfileScreen.kt" to 36,
     )
 

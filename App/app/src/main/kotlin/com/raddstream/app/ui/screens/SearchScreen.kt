@@ -884,9 +884,9 @@ private fun SearchTopBar(
         // Inserting it on the first keystroke shifted/remounted the
         // focused field mid-burst and fast typing collapsed to a prefix
         // (Signal→Si). Constant geometry = focus and text survive.
-        Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(RaddTokens.Touch.MinTarget), contentAlignment = Alignment.Center) {
             if (showBack) {
-                IconButton(onClick = onBack, modifier = Modifier.size(48.dp).focusProperties { canFocus = false }) {
+                IconButton(onClick = onBack, modifier = Modifier.size(RaddTokens.Touch.MinTarget).focusProperties { canFocus = false }) {
                     Icon(
                         // S8 (round 2): the house back glyph, not the Material default ArrowBack icon.
                         painterResource(R.drawable.ic_action_arrow_left),
@@ -1042,7 +1042,7 @@ internal fun SearchField(
                 painterResource(R.drawable.ic_tab_search),
                 contentDescription = "Search",
                 tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(24.dp),
+                modifier = Modifier.size(RaddTokens.Icon.Standard),
             )
         },
         trailingIcon = {
@@ -1316,7 +1316,7 @@ private fun SurpriseMeButton(
         Icon(
             painterResource(R.drawable.ic_action_shuffle),
             contentDescription = "Shuffle",
-            modifier = Modifier.size(16.dp),
+            modifier = Modifier.size(RaddTokens.Icon.Sm),
         )
         Spacer(Modifier.width(6.dp))
         Text("Surprise me", style = MaterialTheme.typography.labelMedium)
@@ -1512,12 +1512,12 @@ internal fun SavedFilterRow(
                 }
                 IconButton(
                     onClick = { onRemove(saved) },
-                    modifier = Modifier.size(48.dp),
+                    modifier = Modifier.size(RaddTokens.Touch.MinTarget),
                 ) {
                     Icon(
                         painterResource(R.drawable.ic_action_close),
                         contentDescription = "Remove saved filter ${saved.label}",
-                        modifier = Modifier.size(18.dp),
+                        modifier = Modifier.size(RaddTokens.Icon.Md),
                     )
                 }
             }
@@ -1754,7 +1754,7 @@ internal fun FilterRail(
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                     // S8 (round 2): the house sliders glyph, not the Material default Tune icon.
-                    Icon(painterResource(R.drawable.ic_action_sliders), contentDescription = "Sliders", modifier = Modifier.size(18.dp))
+                    Icon(painterResource(R.drawable.ic_action_sliders), contentDescription = "Sliders", modifier = Modifier.size(RaddTokens.Icon.Md))
                     // Video-audit #38: labelMedium, like every other chip.
                     Text(filtersLabel, style = MaterialTheme.typography.labelMedium)
                 }
@@ -1866,7 +1866,7 @@ internal fun FilterRail(
                         Icon(
                             painterResource(R.drawable.ic_action_close),
                             contentDescription = "Close",
-                            modifier = Modifier.size(18.dp),
+                            modifier = Modifier.size(RaddTokens.Icon.Md),
                         )
                     },
                     showSelectedCheck = false,
@@ -1929,7 +1929,7 @@ internal fun RecentsList(
                     painterResource(R.drawable.ic_action_history),
                     contentDescription = "History",
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(20.dp),
+                    modifier = Modifier.size(RaddTokens.Icon.Lg),
                 )
                 Text(
                     recent,
@@ -2459,7 +2459,7 @@ private fun SeeAllButton(onClick: () -> Unit, tag: String) {
             painterResource(R.drawable.ic_action_chevron_right),
             contentDescription = "Chevron right",
             tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.size(18.dp),
+            modifier = Modifier.size(RaddTokens.Icon.Md),
         )
     }
 }
@@ -2596,7 +2596,7 @@ internal fun SearchNoResultsContent(
                     painterResource(R.drawable.ic_tab_search),
                     contentDescription = "Search",
                     tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(64.dp),
+                    modifier = Modifier.size(64.dp), // token-exempt: no-matches ring art, fixed illustration geometry
                 )
             }
         }
@@ -2909,7 +2909,7 @@ internal fun SearchContent(
             title = "No exact matches",
             message = "No exact match for \"${state.query}\".",
             // S8 (round 2): the house search glyph, not the Material default Search icon.
-            icon = { Icon(painterResource(R.drawable.ic_tab_search), contentDescription = "Search", tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(40.dp)) },
+            icon = { Icon(painterResource(R.drawable.ic_tab_search), contentDescription = "Search", tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(RaddTokens.Icon.Empty)) },
             action = {
                 OutlinedButton(onClick = onShowCloseMatches) { Text("Show close matches", style = MaterialTheme.typography.labelMedium) }
             },
@@ -3283,7 +3283,7 @@ internal fun FilterSheetBody(
                             Icon(
                                 painter = painterResource(R.drawable.ic_action_check),
                                 contentDescription = "Check",
-                                modifier = Modifier.size(16.dp),
+                                modifier = Modifier.size(RaddTokens.Icon.Sm),
                             )
                         }
                     } else null,
@@ -3560,7 +3560,7 @@ private fun FacetHeader(title: String, @DrawableRes icon: Int?) {
                 painterResource(icon),
                 contentDescription = "Search",
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(20.dp),
+                modifier = Modifier.size(RaddTokens.Icon.Lg),
             )
             Spacer(Modifier.width(8.dp))
         }

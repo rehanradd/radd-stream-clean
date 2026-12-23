@@ -1595,7 +1595,7 @@ private fun HomeStatusRow(
             )
             IconButton(
                 onClick = onDismiss,
-                modifier = Modifier.size(48.dp),
+                modifier = Modifier.size(RaddTokens.Touch.MinTarget),
             ) {
                 Icon(
                     painter = painterResource(R.drawable.ic_action_close),
@@ -1976,7 +1976,7 @@ private fun StartWatchingPlaceholder(onBrowse: () -> Unit) {
             painter = painterResource(R.drawable.ic_action_history),
             contentDescription = "History",
             tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.size(20.dp), // token-exempt: icon size, not spacing
+            modifier = Modifier.size(RaddTokens.Icon.Lg),
         )
         Text(
             text = "No active shows",
@@ -2033,7 +2033,7 @@ private fun TrialNoteLine(daysRemaining: Int, onDismiss: () -> Unit) {
             )
             IconButton(
                 onClick = onDismiss,
-                modifier = Modifier.size(48.dp),
+                modifier = Modifier.size(RaddTokens.Touch.MinTarget),
             ) {
                 Icon(
                     painter = painterResource(R.drawable.ic_action_close),
@@ -2081,7 +2081,7 @@ private fun BroadcastBanner(broadcast: PanelBroadcast, onDismiss: () -> Unit) {
             // Continue Watching remove and the trial-note dismiss.
             IconButton(
                 onClick = onDismiss,
-                modifier = Modifier.size(48.dp),
+                modifier = Modifier.size(RaddTokens.Touch.MinTarget),
             ) {
                 Icon(
                     painter = painterResource(R.drawable.ic_action_close),
@@ -2172,7 +2172,7 @@ private fun KidsModeBanner(
             painter = painterResource(R.drawable.ic_action_lock),
             contentDescription = "Lock",
             tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.size(18.dp), // token-exempt: icon size, not spacing
+            modifier = Modifier.size(RaddTokens.Icon.Md),
         )
         Text(
             text = "Kids Mode is on",
@@ -2345,13 +2345,13 @@ internal fun browseFacetChips(facets: FacetsResponse?): List<FacetChip> {
 private fun PlaySomethingButton(onClick: () -> Unit) {
     IconButton(
         onClick = onClick,
-        modifier = Modifier.size(48.dp),
+        modifier = Modifier.size(RaddTokens.Touch.MinTarget),
     ) {
         Icon(
             painter = painterResource(R.drawable.ic_action_shuffle),
             contentDescription = stringResource(R.string.home_play_something),
             tint = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.size(24.dp), // token-exempt: icon size, not spacing
+            modifier = Modifier.size(RaddTokens.Icon.Standard),
         )
     }
 }

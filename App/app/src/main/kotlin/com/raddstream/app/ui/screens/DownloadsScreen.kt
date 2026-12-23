@@ -680,7 +680,7 @@ fun DownloadsScreen(
                                 painter = painterResource(R.drawable.ic_action_download),
                                 contentDescription = null,
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(32.dp),
+                                modifier = Modifier.size(RaddTokens.Icon.Empty),
                             )
                         },
                         fillScreen = false,
@@ -791,7 +791,7 @@ private fun SmartDownloadsCard(enabled: Boolean, onEnabledChange: (Boolean) -> U
             painter = painterResource(R.drawable.ic_action_download),
             contentDescription = null,
             tint = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.size(24.dp),
+            modifier = Modifier.size(RaddTokens.Icon.Standard),
         )
         Column(modifier = Modifier.weight(1f)) {
             Text(
@@ -840,7 +840,7 @@ private fun LocalFilesEntry(onOpenLocalFiles: () -> Unit) {
             painter = painterResource(R.drawable.ic_action_folder),
             contentDescription = "Videos on this phone",
             tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.size(24.dp),
+            modifier = Modifier.size(RaddTokens.Icon.Standard),
         )
         Column(
             modifier = Modifier.weight(1f).padding(start = RaddTokens.Space.Md),
@@ -895,7 +895,7 @@ internal fun StorageCard(
                 painter = painterResource(R.drawable.ic_action_download),
                 contentDescription = "Download",
                 tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(20.dp),
+                modifier = Modifier.size(RaddTokens.Icon.Lg),
             )
             Text(
                 text = if (storage == null) {
@@ -917,7 +917,7 @@ internal fun StorageCard(
                     // tapping it only showed a message.
                     onClick = onFreeUpSpace,
                     modifier = Modifier
-                        .size(48.dp)
+                        .size(RaddTokens.Touch.MinTarget)
                         .semantics { contentDescription = "How to free space" },
                 ) {
                     Icon(
@@ -2307,14 +2307,14 @@ private fun ProgressBarWithPause(
             onClick = onPause,
             interactionSource = pauseSource,
             modifier = Modifier
-                .size(48.dp)
+                .size(RaddTokens.Touch.MinTarget)
                 .pressScale(pauseSource)
                 .semantics { contentDescription = pauseDescription },
         ) {
             Icon(
                 painter = painterResource(R.drawable.ic_player_pause),
                 contentDescription = "Pause download",
-                modifier = Modifier.size(40.dp),
+                modifier = Modifier.size(40.dp), // token-exempt: deliberate 40dp pause glyph in 48dp target
             )
         }
     }
@@ -2346,7 +2346,7 @@ private fun DoneCheck(modifier: Modifier = Modifier) {
         contentDescription = "Download",
         tint = MaterialTheme.colorScheme.primary,
         modifier = modifier
-            .size(24.dp)
+            .size(RaddTokens.Icon.Standard)
             .graphicsLayer(scaleX = scale.value, scaleY = scale.value),
     )
 }
@@ -2625,7 +2625,7 @@ private fun SwipeableDownloadRow(
                             contentDescription = null,
                             tint = if (toEnd) MaterialTheme.colorScheme.onPrimaryContainer
                             else MaterialTheme.colorScheme.onErrorContainer,
-                            modifier = Modifier.size(24.dp),
+                            modifier = Modifier.size(RaddTokens.Icon.Standard),
                         )
                     }
                 }

@@ -137,6 +137,36 @@ object RaddTokens {
     }
 
     /**
+     * Icon glyph sizes — one scale for the house 24dp-viewport glyphs
+     * (artist lane, 23 Dec 2026). Before this, Home/Search/Detail/Downloads
+     * each wrote raw `.size(N.dp)` literals and the family had drifted:
+     * Detail's Play and episode-download glyphs sat at an orphan 22dp, and
+     * Search's fuzzy empty-state glyph was 40dp against Downloads' 32dp.
+     * Exact-value sites moved onto these names (same pixels); the drifted
+     * three snapped to the family value (22 -> [Standard], 40 -> [Empty]).
+     * Deliberate art stays literal and token-exempt at its site: Search's
+     * 64dp glyph inside the 120dp no-matches ring, Downloads' 40dp pause
+     * glyph in its 48dp target. Touch boxes are not glyphs: they read
+     * [Touch.MinTarget].
+     */
+    object Icon {
+        /** Badge glyph inside a small disc (Detail watched check). */
+        val Micro: Dp = 14.dp
+        /** Inline glyph beside label text (chip shuffle/check, row lock). */
+        val Sm: Dp = 16.dp
+        /** Chip and morph-state glyph (close, sliders, download states). */
+        val Md: Dp = 18.dp
+        /** Row glyph (history, chevron, audio/subtitle, folder). */
+        val Lg: Dp = 20.dp
+        /** The house glyph's native size: toolbar and primary actions. */
+        val Standard: Dp = 24.dp
+        /** EmptyState glyph. */
+        val Empty: Dp = 32.dp
+        /** Full-screen gate glyph (Detail Kids lock). */
+        val Hero: Dp = 48.dp
+    }
+
+    /**
      * Elevation — the benchmark's shadows translated to Compose elevation.
      * Dialog 24, card 8, sheet 16: depth on purpose, never nested glass, and
      * a solid fallback for low-end devices (the scheme's surface tiers carry

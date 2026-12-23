@@ -85,6 +85,21 @@ class RaddTokensTest {
     }
 
     @Test
+    fun iconScaleIsTheOneGlyphFamily() {
+        // Artist lane (23 Dec 2026): the scale the four main screens
+        // actually shipped, named. 22dp was the orphan (Detail Play +
+        // episode download) and snapped to Standard; Search's 40dp
+        // empty glyph snapped to Empty beside Downloads' 32dp.
+        assertEquals(14.dp, RaddTokens.Icon.Micro)
+        assertEquals(16.dp, RaddTokens.Icon.Sm)
+        assertEquals(18.dp, RaddTokens.Icon.Md)
+        assertEquals(20.dp, RaddTokens.Icon.Lg)
+        assertEquals(24.dp, RaddTokens.Icon.Standard)
+        assertEquals(32.dp, RaddTokens.Icon.Empty)
+        assertEquals(48.dp, RaddTokens.Icon.Hero)
+    }
+
+    @Test
     fun touchTargetIsFortyEight() {
         assertEquals(48.dp, RaddTokens.Touch.MinTarget)
         assertEquals(8.dp, RaddTokens.Touch.MinGap)
