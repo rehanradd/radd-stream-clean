@@ -147,18 +147,18 @@ internal fun RegionContent(
         modifier = modifier
             .fillMaxSize()
             .navigationBarsPadding()
-            .padding(horizontal = 16.dp, vertical = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+            .padding(horizontal = RaddTokens.Space.Lg, vertical = RaddTokens.Space.Lg),
+        verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Step10),
     ) {
         Column(
             modifier = Modifier
                 .weight(1f)
                 .verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Step10),
         ) {
         // 2027 onboarding: one clear question, one honest line about
         // changing it later — no brochure, no flags, no stereotypes.
-        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Xxs)) {
             Text(
                 text = "What do you love watching?",
                 style = MaterialTheme.typography.titleLarge,
@@ -171,7 +171,7 @@ internal fun RegionContent(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        Spacer(Modifier.height(2.dp))
+        Spacer(Modifier.height(RaddTokens.Space.Micro))
         state.choices.forEachIndexed { index, choice ->
             AnimatedVisibility(
                 visible = true,
@@ -241,7 +241,7 @@ internal fun RegionContent(
         // Audit #39: ONE Skip. There used to be a second "Skip for now" below
         // this one; both did the same thing (save Desi, continue), so the
         // second is deleted, not hidden.
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(RaddTokens.Space.Lg))
     }
 }
 
@@ -301,7 +301,7 @@ internal fun RegionChoiceCard(
             // says what the card holds before the words are read.
             Box(
                 modifier = Modifier
-                    .padding(start = 16.dp)
+                    .padding(start = RaddTokens.Space.Lg)
                     .size(46.dp)
                     .clip(RoundedCornerShape(18.dp))
                     .background(
@@ -326,8 +326,8 @@ internal fun RegionChoiceCard(
             Column(
                 modifier = Modifier
                     .weight(1f)
-                    .padding(horizontal = 14.dp, vertical = 10.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
+                    .padding(horizontal = RaddTokens.Space.Step14, vertical = RaddTokens.Space.Step10),
+                verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Xs),
             ) {
                 Text(
                     text = choice.title,
@@ -357,7 +357,7 @@ internal fun RegionChoiceCard(
             // and the layout never shifts when the pick moves.
             Box(
                 modifier = Modifier
-                    .padding(end = 16.dp)
+                    .padding(end = RaddTokens.Space.Lg)
                     .size(28.dp)
                     .clip(CircleShape)
                     .background(if (selected) jade else MaterialTheme.colorScheme.surfaceContainer),

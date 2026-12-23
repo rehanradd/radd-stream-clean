@@ -200,6 +200,16 @@ object RaddTokens {
      * SpacingPaddingRatchetTest; player chrome (242)
      * stays mockup-locked and untouched, and dialog
      * text, buttons and jade are untouched.
+     *
+     * Region spacing lane (23 Dec 2026, stacked on
+     * Disclaimer ea1f621): all 12 RegionSelectionScreen
+     * literals moved onto this scale at the same pixels,
+     * no snap, scale names only; the scale already held
+     * every value, so no Step token was added. Remainder
+     * 373 stays ceiling-pinned in
+     * SpacingPaddingRatchetTest; player chrome (242)
+     * stays mockup-locked and untouched, and region
+     * logic, text and jade are untouched.
      */
     object Space {
         val Xs: Dp = RaddSpacing.xs
