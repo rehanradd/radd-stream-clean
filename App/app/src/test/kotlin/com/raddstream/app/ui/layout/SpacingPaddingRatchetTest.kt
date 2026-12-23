@@ -153,14 +153,27 @@ import java.io.File
  * not count MaintenanceScreen on this stack, so it is
  * untouched here.
  *
+ * WatchHistory spacing lane (23 Dec 2026, stacked on
+ * Maintenance e82a2ed): all 6 WatchHistoryScreen
+ * literals (spacedBy 4, PaddingValues 1, padding 1;
+ * 12/4dp x2, 16/8dp x1) moved onto RaddTokens.Space
+ * at the same pixels, no snap, scale names only — no
+ * Gutter/RailGap/SectionGap job token was borrowed,
+ * and the scale already held every value, so no Step
+ * token was added. Player files and WatchHistory
+ * shapes, poster sizes and height floors are
+ * untouched. TokenDriftRatchetTest does not count
+ * WatchHistoryScreen on this stack, so it is
+ * untouched here.
+ *
  * This ratchet scans every main source: SearchScreen,
  * DetailScreen, CommonUi, VipUpgradeScreen, SeasonScreen,
  * ProfileScreen, SettingsScreen, LiveTvScreen,
- * HelpScreen, DeadLinkScreen and MaintenanceScreen must
- * stay at zero raw spacing literals;
- * everywhere else the remaining count is pinned exactly
- * at the inventoried ceiling (446 = other screens 133,
- * player 242 incl.
+ * HelpScreen, DeadLinkScreen, MaintenanceScreen and
+ * WatchHistoryScreen must stay at zero raw spacing
+ * literals; everywhere else the remaining count is
+ * pinned exactly at the inventoried ceiling (440 =
+ * other screens 127, player 242 incl.
  * SubtitleOffsetSheet 16, components 53, other 17,
  * theme 1 — RaddMark's 9dp brand-row gap) so it can
  * only move down — a lane that fixes another screen
@@ -168,8 +181,8 @@ import java.io.File
  * spacing literal anywhere fails. Player chrome is
  * mockup-locked and moves only with its mockup proof.
  * Search, Detail, CommonUi, VipUpgrade, Season, Profile,
- * Settings, LiveTv, Help, DeadLink and Maintenance
- * token-ref floors only go up.
+ * Settings, LiveTv, Help, DeadLink, Maintenance and
+ * WatchHistory token-ref floors only go up.
  *
  * Plain JUnit4, no Robolectric: reads sources from disk
  * like AlphaOpacityRatchetTest, runs anywhere a JDK +
@@ -293,7 +306,7 @@ class SpacingPaddingRatchetTest {
     }
 
     @Test
-    fun searchDetailCommonUiVipUpgradeSeasonProfileSettingsLiveTvHelpDeadLinkAndMaintenanceSpacingStayOnTokensAndRestOnlyShrinks() {
+    fun searchDetailCommonUiVipUpgradeSeasonProfileSettingsLiveTvHelpDeadLinkMaintenanceAndWatchHistorySpacingStayOnTokensAndRestOnlyShrinks() {
         val mainRoot = File(repoRoot, "App/app/src/main")
         val problems = mutableListOf<String>()
         var remaining = 0
@@ -308,6 +321,7 @@ class SpacingPaddingRatchetTest {
         var helpText = ""
         var deadLinkText = ""
         var maintenanceText = ""
+        var watchHistoryText = ""
         mainRoot.walkTopDown()
             .filter { it.isFile && it.extension == "kt" }
             .sortedBy { it.path }
@@ -327,7 +341,8 @@ class SpacingPaddingRatchetTest {
                     rel.endsWith("/ui/screens/LiveTvScreen.kt") ||
                     rel.endsWith("/ui/screens/HelpScreen.kt") ||
                     rel.endsWith("/ui/screens/DeadLinkScreen.kt") ||
-                    rel.endsWith("/ui/screens/MaintenanceScreen.kt")
+                    rel.endsWith("/ui/screens/MaintenanceScreen.kt") ||
+                    rel.endsWith("/ui/screens/WatchHistoryScreen.kt")
                 ) {
                     when {
                         rel.endsWith("/ui/screens/SearchScreen.kt") ->
@@ -350,7 +365,9 @@ class SpacingPaddingRatchetTest {
                             helpText = text
                         rel.endsWith("/ui/screens/DeadLinkScreen.kt") ->
                             deadLinkText = text
-                        else -> maintenanceText = text
+                        rel.endsWith("/ui/screens/MaintenanceScreen.kt") ->
+                            maintenanceText = text
+                        else -> watchHistoryText = text
                     }
                     if (hits != 0) {
                         problems += "$rel: $hits raw spacing " +
@@ -363,15 +380,16 @@ class SpacingPaddingRatchetTest {
             }
         // Inventoried remainder after the Search, Detail,
         // CommonUi, VipUpgrade, Season, Profile, Settings,
-        // LiveTv, Help, DeadLink and Maintenance fixes (all
-        // zero, locked above): other screens 133,
-        // player 242, components 53, other 17, theme 1.
+        // LiveTv, Help, DeadLink, Maintenance and
+        // WatchHistory fixes (all zero, locked above):
+        // other screens 127, player 242, components 53,
+        // other 17, theme 1.
         // Exact pin: new literal fails; a fixing lane lowers
         // this number in the same commit to lock the gain in.
-        if (remaining != 446) {
+        if (remaining != 440) {
             problems += "raw spacing literals outside " +
-                "Search/Detail/CommonUi/VipUpgrade/Season/Profile/Settings/LiveTv/Help/DeadLink/Maintenance " +
-                "moved to $remaining (pinned 446) — " +
+                "Search/Detail/CommonUi/VipUpgrade/Season/Profile/Settings/LiveTv/Help/DeadLink/Maintenance/WatchHistory " +
+                "moved to $remaining (pinned 440) — " +
                 "new literals use RaddTokens.Space; fixed " +
                 "literals lower the pin"
         }
@@ -592,6 +610,22 @@ class SpacingPaddingRatchetTest {
             if (refs < floor) {
                 problems += "RaddTokens.Space.$token refs in " +
                     "MaintenanceScreen dropped to $refs (floor $floor)"
+            }
+        }
+        // Floors measured at the WatchHistory fix: the 6
+        // moved sites; WatchHistory carried no Space refs
+        // before it.
+        val watchHistoryFloors = mapOf(
+            "Xs" to 2,
+            "Sm" to 1,
+            "Md" to 2,
+            "Lg" to 1,
+        )
+        for ((token, floor) in watchHistoryFloors) {
+            val refs = watchHistoryText.split("RaddTokens.Space.$token").size - 1
+            if (refs < floor) {
+                problems += "RaddTokens.Space.$token refs in " +
+                    "WatchHistoryScreen dropped to $refs (floor $floor)"
             }
         }
         assertTrue(problems.joinToString("\n"), problems.isEmpty())

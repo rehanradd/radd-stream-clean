@@ -191,8 +191,8 @@ internal fun WatchHistoryContent(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(contentPadding),
-                contentPadding = PaddingValues(16.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                contentPadding = PaddingValues(RaddTokens.Space.Lg),
+                verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm),
             ) {
                 // Keyed on the scope, not the work: two rows of the same series are two
                 // different episodes, and a duplicate key would crash the list.
@@ -224,12 +224,12 @@ internal fun HistoryRowItem(
             modifier = Modifier
                 .fillMaxWidth()
                 .clickable(enabled = row.tappable, onClick = onClick)
-                .padding(12.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                .padding(RaddTokens.Space.Md),
+            horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Md),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(
-                verticalArrangement = Arrangement.spacedBy(4.dp),
+                verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Xs),
             ) {
                 CatalogImage(
                     url = row.posterUrl,
@@ -258,7 +258,7 @@ internal fun HistoryRowItem(
             }
             Column(
                 modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
+                verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Xs),
             ) {
                 Text(
                     text = row.title,

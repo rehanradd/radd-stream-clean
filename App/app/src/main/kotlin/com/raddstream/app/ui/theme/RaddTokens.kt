@@ -124,6 +124,15 @@ object RaddTokens {
      * stays ceiling-pinned in SpacingPaddingRatchetTest;
      * player chrome (242) stays mockup-locked and
      * untouched.
+     *
+     * WatchHistory spacing lane (23 Dec 2026, stacked on
+     * Maintenance e82a2ed): all 6 WatchHistoryScreen
+     * literals moved onto this scale at the same pixels,
+     * no snap, scale names only; the scale already held
+     * every value, so no Step token was added. Remainder
+     * 440 stays ceiling-pinned in
+     * SpacingPaddingRatchetTest; player chrome (242)
+     * stays mockup-locked and untouched.
      */
     object Space {
         val Xs: Dp = RaddSpacing.xs
