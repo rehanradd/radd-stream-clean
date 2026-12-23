@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.getValue
@@ -274,12 +273,16 @@ class MyListMockupScreenTest {
     // spacing, compact meta on both sides), so the only height difference
     // is the title slot.
     @Test
-    fun popularRowTitlesStayOneLinePosterFirst() {
+    fun popularRowTitlesGetTwoLines() {
         val railTitles = listOf("Alpha One Long Title Here", "Alpha Two Long Title Here", "Alpha Three Long Title")
         val gridTitles = listOf("Beta One Long Title Here", "Beta Two Long Title Here", "Beta Three Long Title")
         compose.setContent {
             RaddStreamTheme {
-                Column(Modifier.width(390.dp).height(900.dp)) {
+                // Fit the 320dp Robolectric window: a 390x900dp box is
+                // coerced by the window and both rows measured the
+                // same squeezed 173px (CI 51247493445), hiding the
+                // real one-line height difference.
+                Column(Modifier.width(320.dp)) {
                     PopularRow(
                         popular = railTitles.mapIndexed { i, title -> post(i + 1, title) },
                         onPostClick = {},
@@ -292,6 +295,9 @@ class MyListMockupScreenTest {
                             PosterCard(
                                 post = tile,
                                 onClick = {},
+                                // The one-line baseline, pinned explicitly
+                                // instead of relying on the default.
+                                titleMaxLines = 1,
                                 modifier = Modifier.weight(1f),
                             )
                         }
@@ -299,12 +305,20 @@ class MyListMockupScreenTest {
                 }
             }
         }
-        fun heightFor(title: String): Float =
+        fun boundsFor(title: String) =
             compose.onNode(hasContentDescription(title, substring = true))
-                .fetchSemanticsNode().boundsInRoot.height
-        val rail = heightFor("Alpha One Long")
-        val grid = heightFor("Beta One Long")
-        assertTrue("rail card ($rail px) differs from the one-line card ($grid px)", kotlin.math.abs(rail - grid) < 1f)
+                .fetchSemanticsNode().boundsInRoot
+        val rail = boundsFor("Alpha One Long")
+        val grid = boundsFor("Beta One Long")
+        // One full title line (labelMedium lineHeight 16dp, allow font
+        // metric slack) taller — not a rounding-pixel difference.
+        val oneLinePx = with(compose.density) { 12.dp.toPx() }
+        assertTrue(
+            "rail card (${rail.height} px tall, ${rail.width} px wide) is not " +
+                "a title line taller than the one-line card " +
+                "(${grid.height} px tall, ${grid.width} px wide)",
+            rail.height - grid.height >= oneLinePx,
+        )
     }
 
     // ── My List review fixes (Nov 2026) ──────────────────────────────

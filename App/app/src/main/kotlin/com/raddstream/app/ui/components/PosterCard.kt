@@ -812,6 +812,11 @@ fun PosterCard(
                     style = titleStyle,
                     fontWeight = FontWeight.Medium,
                     maxLines = titleMaxLines.coerceAtLeast(1),
+                    // The slot is laid out, not just reserved: minLines
+                    // keeps a two-line title two lines tall even when
+                    // the word-boundary trim below shortens the string
+                    // to one line, so rail cards never raggedly shrink.
+                    minLines = titleMaxLines.coerceAtLeast(1),
                     overflow = TextOverflow.Ellipsis,
                     onTextLayout = { result ->
                         val lastLine = result.lineCount - 1

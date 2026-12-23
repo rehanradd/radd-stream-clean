@@ -1138,7 +1138,11 @@ internal fun PopularRow(
                     // titleMaxLines) — the 3-up rail does the same, so
                     // the caption reads whole and every rail card stays
                     // the same height as its neighbours.
-                    titleMaxLines = 1, // poster-first: one small secondary line, uniform rail height
+                    // Poster-first: the poster leads, the small secondary
+                    // title under it wraps to two lines for real (never
+                    // mid-word ellipsis on line one), and the reserved
+                    // two-line slot keeps every rail card uniform.
+                    titleMaxLines = 2,
                     sharedTransitionScope = sharedTransitionScope,
                     animatedVisibilityScope = animatedVisibilityScope,
                     modifier = Modifier.weight(1f),
