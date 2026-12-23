@@ -159,7 +159,7 @@ fun ScrollingChipRow(
     contentPadding: PaddingValues = PaddingValues(horizontal = RaddTokens.Space.Gutter),
     verticalAlignment: Alignment.Vertical = Alignment.Top,
     horizontalSpacing: Dp = RaddTokens.Space.Sm,
-    fadeHeight: Dp = 36.dp, // token-exempt: chip-row height (geometry, not spacing)
+    fadeHeight: Dp = 48.dp, // token-exempt: chip-row height (geometry, not spacing)
     rowTestTag: String? = null,
     fadeTestTag: String? = null,
     content: LazyListScope.() -> Unit,
@@ -234,7 +234,7 @@ fun ScrollingChipRow(
 @Composable
 internal fun RowEndFade(
     modifier: Modifier = Modifier,
-    height: Dp = 36.dp, // token-exempt: fade geometry, not spacing — the strip's height
+    height: Dp = 48.dp, // token-exempt: fade geometry, not spacing — the strip's height
     // Screenshot pass 3 (30 Nov 2026): the width and the ramp are the
     // caller's now. [ScrollingChipRow] passes the dynamic width
     // ([endFadeWidthPx]) with the steep dynamic ramp below, so the
@@ -245,10 +245,11 @@ internal fun RowEndFade(
 ) { // token-exempt: chip-row height (geometry, not spacing)
     // The fade needs an explicit height: fillMaxHeight() collapses to 0
     // here — the parent Box is wrap-content inside a scrollable column,
-    // so there is no definite height to fill. The default 36dp is the
-    // height of the filter, Browse and Live TV rows (video-audit #38:
-    // chips shrank from the 48dp floor); callers with shorter rows pass
-    // their own height. The WIDTH stays 48dp — see Audit #11 below.
+    // so there is no definite height to fill. The default 48dp is the
+    // height of the filter and Live TV rows (23 Dec 2026: the FilterChip
+    // floor is the 48dp tap target again); callers with shorter rows
+    // (Home's Navigation pills, its exact-copy filter row) pass their
+    // own height. The WIDTH stays 48dp — see Audit #11 below.
     //
     // Audit #11: the strip itself is 48dp wide now, not 24dp — a 24dp
     // fade on a 360dp row dims only the last sliver of the cut chip, so
@@ -373,10 +374,12 @@ enum class RaddChipStyle {
 /**
  * A4-F3: the one chip. Filter delegates to Material3 FilterChip (which is
  * what keeps `selected` semantics — MyListMockupScreenTest pins
- * assertIsSelected() on the sort chips) with the 36dp height floor
- * applied once, here, instead of at every call site (video-audit #38:
- * the 48dp floor made every chip row eat poster space; the user's
- * standing direction is smaller chips). The label rides labelMedium
+ * assertIsSelected() on the sort chips) with the 48dp height floor
+ * applied once, here, instead of at every call site (23 Dec 2026:
+ * easy tap wins over the video-audit #38 smaller-chip floor — the
+ * row grows 12dp, the posters below it keep their size, and the
+ * jade fill, shape and words paint exactly as before). The label
+ * rides labelMedium
  * (12sp) for the same reason — a bare Text would inherit FilterChip's
  * labelLarge. Navigation is the Browse Surface pill (24dp radius,
  * transparent, 1dp outlineVariant, 12dp/8dp inner padding).
@@ -490,12 +493,12 @@ fun RaddChip(
             trailingIcon = trailingIcon,
             enabled = enabled,
             interactionSource = pressSource,
-            // Audit #54: a FilterChip is 32 dp tall — the touch-target
-            // floor was 48 dp, so the chip itself carried it. Video-audit
-            // #38 (Nov 2026): the floor is 36 dp now — the 48dp chips ate
-            // the space the posters need, and the user's direction is
-            // smaller chips everywhere.
-            modifier = modifier.then(spokenModifier).heightIn(min = 36.dp).pressScale(pressSource), // token-exempt: chip height (geometry, not spacing)
+            // Audit #54: a FilterChip is 32 dp tall on its own, so the
+            // chip itself carries the 48dp tap floor. Video-audit #38
+            // shrank it to 36dp for poster space; 23 Dec 2026 restores
+            // 48dp — a thumb-sized stop on every filter row, with the
+            // label, jade fill and selected state untouched.
+            modifier = modifier.then(spokenModifier).heightIn(min = 48.dp).pressScale(pressSource), // token-exempt: chip height (geometry, not spacing)
         )
 
         RaddChipStyle.Navigation -> Surface(
@@ -510,8 +513,9 @@ fun RaddChip(
         ) {
             // E-T4: 16dp of vertical padding took the tile to >= 48dp.
             // Video-audit #38: 8dp now — the label is already labelMedium
-            // at the one call site, so the pill is ~32dp tall, in line
-            // with the Filter chips.
+            // at the one call site, so the pill is ~32dp tall. This is
+            // the Navigation style, not a FilterChip; its own height
+            // slice is still owed.
             Box(Modifier.padding(horizontal = RaddTokens.Space.Md, vertical = RaddTokens.Space.Sm)) {
                 label()
             }

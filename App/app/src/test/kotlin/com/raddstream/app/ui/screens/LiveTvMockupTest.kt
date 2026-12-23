@@ -168,7 +168,7 @@ class LiveTvMockupTest {
     }
 
     @Test
-    fun categoryRowChipsAre36dpTall() {
+    fun categoryRowChipsAre48dpTall() {
         compose.setContent {
             RaddStreamTheme {
                 LiveTvCategoryRow(
@@ -178,11 +178,10 @@ class LiveTvMockupTest {
                 )
             }
         }
-        // Live TV review (Nov 2026): the chip itself is 36dp tall, not
-        // just its touch target — the 32dp visible chip read as shallow
-        // next to the search pill. Video-audit #38 shrank the floor from
-        // 48dp to 36dp; the chip still carries its own height.
-        val expectedPx = with(compose.density) { 36.dp.toPx() }
+        // The chip itself is 48dp tall, not just its touch target —
+        // the 32dp visible chip read as shallow next to the search
+        // pill, and 23 Dec 2026 restored the 48dp easy-tap floor.
+        val expectedPx = with(compose.density) { 48.dp.toPx() }
         val allHeight = compose.onNodeWithTag("liveTv_chip_all")
             .fetchSemanticsNode().boundsInRoot.height
         val newsHeight = compose.onNodeWithTag("liveTv_chip_news")

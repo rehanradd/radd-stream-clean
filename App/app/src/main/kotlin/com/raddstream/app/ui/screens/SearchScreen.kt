@@ -1257,10 +1257,10 @@ private fun QuickFilterChip(
         leadingIcon = if (selected) ({ SelectedCheckIcon() }) else null,
         shape = RaddTokens.Shape.Pill,
         interactionSource = interactionSource,
-        // Video-audit #38: 36dp, not the 48dp floor — same smaller-chip
-        // direction as RaddChip.
+        // 48dp floor (23 Dec 2026), same easy-tap direction as
+        // RaddChip; the pill shape, jade fill and label stay.
         modifier = modifier
-            .heightIn(min = 40.dp)
+            .heightIn(min = 48.dp)
             .graphicsLayer { scaleX = scale; scaleY = scale },
     )
 }
@@ -1772,10 +1772,10 @@ internal fun FilterRail(
                 borderWidth = 1.dp,
                 selectedBorderWidth = 1.dp,
             ),
-            // Audit #54: a FilterChip is 32 dp tall — the floor was 48 dp, so
-            // the chip itself carried it. Video-audit #38: 36 dp now.
+            // Audit #54: a FilterChip is 32 dp tall on its own, so the
+            // chip itself carries the 48dp tap floor (23 Dec 2026).
             modifier = Modifier
-                .heightIn(min = 36.dp)
+                .heightIn(min = 48.dp)
                 .semantics { contentDescription = filtersA11y },
         )
         // Pinned All: always visible (never scrolls away), sharp 4dp
@@ -1803,7 +1803,7 @@ internal fun FilterRail(
         // A4-F3: the scrolling row is ScrollingChipRow now — Home's
         // pattern, shared: the row is fillMaxWidth inside the Box and the
         // fade is an overlay aligned to its end — the LazyRow's own height
-        // is its content, so the Box stays 36dp.
+        // is its content, so the Box is the 48dp chip plus its padding.
         ScrollingChipRow(
             modifier = Modifier.weight(1f).bleedEndByGutter(),
             state = listState,
@@ -3456,11 +3456,11 @@ internal fun FilterSheetBody(
                         // P2-chip2027: the selected check, as on every
                         // other selected filter chip.
                         leadingIcon = if (state.filters.includedOnly) ({ SelectedCheckIcon() }) else null,
-                        // Audit #54: a FilterChip is 32 dp tall — the floor was 48 dp, so the
-                        // chip itself carried it. Video-audit #38: 36 dp now.
+                        // Audit #54: a FilterChip is 32 dp tall on its own, so the
+                        // chip itself carries the 48dp tap floor (23 Dec 2026).
                         // Selected state stays on the chip itself, so it
                         // is still announced with the name.
-                        modifier = Modifier.heightIn(min = 36.dp).semantics {
+                        modifier = Modifier.heightIn(min = 48.dp).semantics {
                             contentDescription = "Included in my plan"
                             onClick(label = "Choose") {
                                 onSetIncludedOnly(!state.filters.includedOnly)
@@ -3648,8 +3648,8 @@ private fun <T> FacetChips(
 ) {
     FacetHeader(title = title, icon = icon)
     // F10 (Batch B): 8dp gaps read as five separate rows of buttons; 6dp
-    // reads as one group. The 36dp chip floor stays (video-audit #38) —
-    // density is the gaps, never the targets.
+    // reads as one group. The chip floor is 48dp (23 Dec 2026) and the
+    // FlowRow wraps, so a taller chip only adds a line, never clips.
     FlowRow(
         horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Xxs),
         verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Xxs),
@@ -3676,12 +3676,12 @@ private fun <T> FacetChips(
                 // mark, the same one RaddChip shows. It paints only;
                 // selected state is announced from the chip itself.
                 leadingIcon = if (selected) ({ SelectedCheckIcon() }) else null,
-                // Audit #54: a FilterChip is 32 dp tall — the floor was 48 dp, so the
-                // chip itself carried it. Video-audit #38: 36 dp now.
+                // Audit #54: a FilterChip is 32 dp tall on its own, so the
+                // chip itself carries the 48dp tap floor (23 Dec 2026).
                 // One spoken line, chip name first, no group repeat;
                 // the tap says only "Choose". Selected state stays
                 // on the chip, so it is announced with the name.
-                modifier = Modifier.heightIn(min = 36.dp).semantics {
+                modifier = Modifier.heightIn(min = 48.dp).semantics {
                     contentDescription =
                         searchSheetChipSpokenLabel(paintedLabel, allDescription)
                     onClick(label = "Choose") { onSelect(option); true }

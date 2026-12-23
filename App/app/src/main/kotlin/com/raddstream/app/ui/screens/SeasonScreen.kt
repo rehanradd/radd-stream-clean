@@ -527,7 +527,14 @@ fun SeasonScreen(
                                                 modifier = Modifier.clearAndSetSemantics { },
                                             )
                                         },
-                                        modifier = Modifier.semantics {
+                                        // 48dp floor (23 Dec 2026): the
+                                        // raw chip painted ~32dp tall;
+                                        // the row scrolls sideways, so
+                                        // the taller chip breaks no
+                                        // layout and the words, fill
+                                        // and spoken stop stay exactly
+                                        // as they were.
+                                        modifier = Modifier.heightIn(min = 48.dp).semantics {
                                             contentDescription =
                                                 seasonChipSpokenLabel(other.number)
                                             onClick(
@@ -574,7 +581,9 @@ fun SeasonScreen(
                                                     modifier = Modifier.clearAndSetSemantics { },
                                                 )
                                             },
-                                            modifier = Modifier.semantics {
+                                            // Same 48dp floor as the
+                                            // season chips above.
+                                            modifier = Modifier.heightIn(min = 48.dp).semantics {
                                                 contentDescription =
                                                     seasonPageChipSpokenLabel(
                                                         season.number,

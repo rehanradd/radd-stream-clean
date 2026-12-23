@@ -289,9 +289,11 @@ class SeasonHeaderChipsSpokenTest {
             header.split("shape = RaddTokens.Shape.Pill").size - 1,
         )
         assertTrue("outlined download stays", "OutlinedButton(" in header)
+        // Play, Download and Latest buttons plus the season and
+        // page chips (23 Dec 2026 height slice) — five floors.
         assertEquals(
-            "48dp floor stays on three buttons",
-            3,
+            "48dp floor on three buttons and two chips",
+            5,
             header.split("heightIn(min = 48.dp)").size - 1,
         )
         assertEquals(

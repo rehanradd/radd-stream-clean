@@ -129,6 +129,6 @@ class BrowseChipCountsSpokenTest {
             "inner padding unchanged",
             "Box(Modifier.padding(horizontal = RaddTokens.Space.Md, vertical = RaddTokens.Space.Sm))" in chip,
         )
-        assertTrue("height floor unchanged", "heightIn(min = 36.dp)" in chip)
+        assertTrue("48dp height floor", "heightIn(min = 48.dp)" in chip)
     }
 }

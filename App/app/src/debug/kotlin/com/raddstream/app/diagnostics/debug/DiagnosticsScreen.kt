@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -179,12 +180,14 @@ fun DiagnosticsContent(
                     selected = uiState.selectedTypes.isEmpty(),
                     onClick = onClearFilters,
                     label = { Text(stringResource(R.string.diagnostics_filter_all)) },
+                    modifier = Modifier.heightIn(min = 48.dp),
                 )
                 for (type in DiagnosticsType.entries) {
                     FilterChip(
                         selected = type in uiState.selectedTypes,
                         onClick = { onToggleType(type) },
                         label = { Text(type.name.lowercase()) },
+                        modifier = Modifier.heightIn(min = 48.dp),
                     )
                 }
             }
@@ -195,16 +198,19 @@ fun DiagnosticsContent(
                     selected = uiState.selectedSeverities.isEmpty(),
                     onClick = onClearFilters,
                     label = { Text(stringResource(R.string.diagnostics_filter_all)) },
+                    modifier = Modifier.heightIn(min = 48.dp),
                 )
                 FilterChip(
                     selected = DiagnosticsSeverity.ERROR in uiState.selectedSeverities,
                     onClick = { onToggleSeverity(DiagnosticsSeverity.ERROR) },
                     label = { Text(stringResource(R.string.diagnostics_filter_errors)) },
+                    modifier = Modifier.heightIn(min = 48.dp),
                 )
                 FilterChip(
                     selected = DiagnosticsSeverity.WARNING in uiState.selectedSeverities,
                     onClick = { onToggleSeverity(DiagnosticsSeverity.WARNING) },
                     label = { Text(stringResource(R.string.diagnostics_filter_warnings)) },
+                    modifier = Modifier.heightIn(min = 48.dp),
                 )
             }
             TabRow(selectedTabIndex = tab) {

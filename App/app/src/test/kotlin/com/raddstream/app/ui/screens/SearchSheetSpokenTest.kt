@@ -95,10 +95,10 @@ class SearchSheetSpokenTest {
         assertTrue("painted chip silent", "clearAndSetSemantics" in facet)
         assertTrue("selected kept", "selected = selected" in facet)
         assertTrue("selected check paints", "SelectedCheckIcon()" in facet)
-        // Painting unchanged: colours, 36dp floor, painted label
+        // Painting: colours and painted label unchanged, 48dp floor
         // style and text, group gaps and hairline.
         assertTrue("chip colours unchanged", "raddFilterChipColors()" in facet)
-        assertTrue("chip size unchanged", "heightIn(min = 36.dp)" in facet)
+        assertTrue("chip 48dp floor", "heightIn(min = 48.dp)" in facet)
         assertTrue("painted label still paints", "paintedLabel," in facet)
         assertTrue(
             "painted style unchanged",
