@@ -77,6 +77,20 @@ import java.io.File
  * Subtitles 3 each, PlayerSheet 2), theme 10,
  * other 6.
  *
+ * Fourth step (stacked on 04c1d9a): theme paint-vs-token
+ * decided for token — Color.kt's 9 named paints and
+ * RaddMark's outer ring (10 sites, 8 job strengths:
+ * on-video muted 0.85 / faint 0.6 / chip 0.55 / pill
+ * 0.35, narration plate 0.8, snackbar plate 0.9, keep
+ * chip 0.4 x3, mark outer ring 0.62) read RaddTokens.
+ * Alpha at the same pixels, no snap, no wrong-job reuse
+ * (muted text is not Plate, keep chip is not NoticeSoft).
+ * Paints stay named in Color.kt; only strength moved,
+ * and const-val inlining adds no runtime cycle. The
+ * whole theme layer now also stays at zero, and the
+ * remainder pin drops 87 -> 77: player screens 71 +
+ * other 6.
+ *
  * Plain JUnit4, no Robolectric: reads sources from disk
  * like ElevationRatchetTest, runs anywhere a JDK +
  * junit4 exist.
@@ -120,6 +134,9 @@ class AlphaOpacityRatchetTest {
             "AccentBorder", "DeadDim", "DisabledContent", "GroupSurface",
             "Plate", "InactiveDot", "HeroFadeEnd", "MetaText", "LogoPlate",
             "FadeNearSolid", "DialogSurface", "Opaque",
+            "OnVideoPillFill", "KeepChip", "OnVideoChipFill",
+            "OnVideoFaintText", "MarkOuterRing", "NarrationPlate",
+            "OnVideoMutedText", "PlayerSnackbarPlate",
         )
         mainRoot.walkTopDown()
             .filter { it.isFile && it.extension == "kt" }
@@ -134,6 +151,9 @@ class AlphaOpacityRatchetTest {
                     tokenRefs[token] = (tokenRefs[token] ?: 0) + refs
                 }
                 val inComponents = rel.contains("/ui/components/")
+                // Theme layer zero since the fourth step
+                // (RaddTokens.kt itself is skipped above).
+                val inTheme = rel.contains("/ui/theme/")
                 val inBoundedScreens = listOf(
                     "SettingsScreen.kt", "DetailScreen.kt",
                     "VipUpgradeScreen.kt", "LiveTvScreen.kt",
@@ -156,7 +176,7 @@ class AlphaOpacityRatchetTest {
                     }
                     val hits = literalAlpha.findAll(line).count()
                     if (hits == 0) continue
-                    if (inComponents || inBoundedScreens) {
+                    if (inComponents || inBoundedScreens || inTheme) {
                         problems += "$rel:${i + 1} raw alpha literal " +
                             "in a tokenised layer — use RaddTokens.Alpha"
                     } else {
@@ -164,15 +184,15 @@ class AlphaOpacityRatchetTest {
                     }
                 }
             }
-        // Inventoried remainder after the small-screens fix
-        // (every non-player screen zero, locked above):
-        // player screens 71 + theme 10 (Color.kt paints 9,
-        // RaddMark 1) + other 6 (PlayerGlass 4, NavGraph 2).
+        // Inventoried remainder after the theme fix
+        // (every non-player screen and theme zero, locked
+        // above): player screens 71 + other 6
+        // (PlayerGlass 4, NavGraph 2).
         // Exact pin: new literal fails; a fixing lane lowers
         // this number in the same commit to lock the gain in.
-        if (remaining != 87) {
+        if (remaining != 77) {
             problems += "raw alpha literals outside tokenised " +
-                "layers moved to $remaining (pinned 87) — new " +
+                "layers moved to $remaining (pinned 77) — new " +
                 "literals use RaddTokens.Alpha; fixed literals " +
                 "lower the pin"
         }
@@ -237,6 +257,14 @@ class AlphaOpacityRatchetTest {
             "LogoPlate" to 2,
             "DialogSurface" to 1,
             "Opaque" to 9,
+            "OnVideoPillFill" to 1,
+            "KeepChip" to 3,
+            "OnVideoChipFill" to 1,
+            "OnVideoFaintText" to 1,
+            "MarkOuterRing" to 1,
+            "NarrationPlate" to 1,
+            "OnVideoMutedText" to 1,
+            "PlayerSnackbarPlate" to 1,
         )
         for ((token, floor) in floors) {
             val refs = tokenRefs[token] ?: 0

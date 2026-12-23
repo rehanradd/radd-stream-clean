@@ -401,13 +401,13 @@ object PlayerOnVideo {
     /** Full white: titles, icons, times, the rung — the only text over video. */
     val text: Color = Color.White
     /** White at 85%: status words, secondary chrome text. */
-    val mutedText: Color = Color.White.copy(alpha = 0.85f)
+    val mutedText: Color = Color.White.copy(alpha = RaddTokens.Alpha.OnVideoMutedText)
     /** White at 60%: the quietest chrome text (boost summary, captions). */
-    val faintText: Color = Color.White.copy(alpha = 0.6f)
+    val faintText: Color = Color.White.copy(alpha = RaddTokens.Alpha.OnVideoFaintText)
     /** 55% black: the frosted disc behind the centre transport + skip buttons. */
-    val chipFill: Color = Color.Black.copy(alpha = 0.55f)
+    val chipFill: Color = Color.Black.copy(alpha = RaddTokens.Alpha.OnVideoChipFill)
     /** 35% black: the translucent fill behind the text pills (quality, speed). */
-    val pillFill: Color = Color.Black.copy(alpha = 0.35f)
+    val pillFill: Color = Color.Black.copy(alpha = RaddTokens.Alpha.OnVideoPillFill)
 }
 
 /** 80% black — the caption plate both subtitle paths put behind text. Written twice
@@ -420,17 +420,17 @@ val RaddCaptionPlate       = Color(0x59000000)
 val RaddCaptionPlateArgb   = 0x59000000
 
 /** 80% ink — the narration banner that reports a source change. */
-val RaddNarrationPlate     = RaddInk800.copy(alpha = 0.8f)
+val RaddNarrationPlate     = RaddInk800.copy(alpha = RaddTokens.Alpha.NarrationPlate)
 /** The banner's "that worked" check. One success green for the whole app. */
 val RaddNarrationCheck     = RaddSuccess
 /** 90% ink — the player snackbar, deliberately colourless: whatever
  *  it reports may itself have been an error, so it must not shout. */
-val RaddPlayerSnackbarPlate = RaddInk800.copy(alpha = 0.9f)
+val RaddPlayerSnackbarPlate = RaddInk800.copy(alpha = RaddTokens.Alpha.PlayerSnackbarPlate)
 
 /** Keep-chip states at 40% so the frame shows through. The hues are the
  *  brand's meaning colours now — success, danger, download indigo — so a chip
  *  floating over video is measured against the same language as the rest of
  *  the app, not against a second palette. */
-val RaddKeepStored         = RaddSuccess.copy(alpha = 0.4f)
-val RaddKeepBlocked        = RaddDanger.copy(alpha = 0.4f)
-val RaddKeepKeeping        = RaddTideIndigo.copy(alpha = 0.4f)
+val RaddKeepStored         = RaddSuccess.copy(alpha = RaddTokens.Alpha.KeepChip)
+val RaddKeepBlocked        = RaddDanger.copy(alpha = RaddTokens.Alpha.KeepChip)
+val RaddKeepKeeping        = RaddTideIndigo.copy(alpha = RaddTokens.Alpha.KeepChip)

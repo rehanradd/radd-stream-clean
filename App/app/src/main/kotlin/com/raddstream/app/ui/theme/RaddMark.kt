@@ -74,7 +74,7 @@ fun RaddStreamMark(
 
         // Outer ring — slightly faded, the ripple losing energy
         drawArc(
-            color = color.copy(alpha = 0.62f),
+            color = color.copy(alpha = RaddTokens.Alpha.MarkOuterRing),
             startAngle = start,
             sweepAngle = sweep,
             useCenter = false,

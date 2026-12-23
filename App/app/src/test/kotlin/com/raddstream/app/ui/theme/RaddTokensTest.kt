@@ -122,6 +122,17 @@ class RaddTokensTest {
         assertEquals(0.6f, RaddTokens.Alpha.DeadDim, 0.0001f)
         assertEquals(0.92f, RaddTokens.Alpha.LogoPlate, 0.0001f)
         assertEquals(0.96f, RaddTokens.Alpha.DialogSurface, 0.0001f)
+        // Theme paints (stacked on 04c1d9a): Color.kt's 9
+        // named paints + RaddMark outer ring, paint-vs-token
+        // decided for token at the same pixels, no snap.
+        assertEquals(0.35f, RaddTokens.Alpha.OnVideoPillFill, 0.0001f)
+        assertEquals(0.4f, RaddTokens.Alpha.KeepChip, 0.0001f)
+        assertEquals(0.55f, RaddTokens.Alpha.OnVideoChipFill, 0.0001f)
+        assertEquals(0.6f, RaddTokens.Alpha.OnVideoFaintText, 0.0001f)
+        assertEquals(0.62f, RaddTokens.Alpha.MarkOuterRing, 0.0001f)
+        assertEquals(0.8f, RaddTokens.Alpha.NarrationPlate, 0.0001f)
+        assertEquals(0.85f, RaddTokens.Alpha.OnVideoMutedText, 0.0001f)
+        assertEquals(0.9f, RaddTokens.Alpha.PlayerSnackbarPlate, 0.0001f)
     }
 
     @Test

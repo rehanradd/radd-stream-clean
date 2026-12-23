@@ -351,6 +351,21 @@ object RaddTokens {
      * [AccentBorder] 0.6, [HeroFadeEnd]/[MetaText] 0.92)
      * so one surface can move without dragging another.
      * Remainder 110 stays ceiling-pinned in the ratchet.
+     *
+     * Fourth step (stacked on 04c1d9a, the small-screens
+     * step that left remainder 87): the theme layer's own
+     * 10 literals — Color.kt's 9 named paints and RaddMark's
+     * outer ring — decided paint-vs-token in favour of
+     * token. The paints stay named in Color.kt (it still
+     * owns every paint); only their alpha strength reads
+     * this family, at the same pixels, no snap, each job
+     * its own name ([OnVideoMutedText] 0.85 is not [Plate],
+     * [KeepChip] 0.4 is not [NoticeSoft]) so a paint can
+     * move without dragging a surface. These are `const
+     * val`, so Color.kt reading them inlines the float and
+     * adds no runtime dependency back into this object.
+     * Theme now stays at zero like the component layer;
+     * remainder 77 (player 71, other 6) stays pinned.
      */
     object Alpha {
         /** Gradient end: glow fading to nothing. */
@@ -397,6 +412,8 @@ object RaddTokens {
         const val ShimmerHero: Float = 0.30f
         /** Soft accent/muted fill: selection, rings, empty PIN dot, outline border, unplayable tile dim. */
         const val Soft: Float = 0.35f
+        /** On-video text-pill fill, 35% black (PlayerOnVideo.pillFill). */
+        const val OnVideoPillFill: Float = 0.35f
         /** Disabled/locked glyph (Material disabled strength). */
         const val Disabled: Float = 0.38f
         /** Error notice fill (VIP post-cancel badge). */
@@ -405,6 +422,8 @@ object RaddTokens {
         const val DragHandle: Float = 0.4f
         /** Home brand-mark ring border. */
         const val MarkRing: Float = 0.4f
+        /** Keep-chip state paints over video, frame shows through. */
+        const val KeepChip: Float = 0.4f
         /** Glass plate / artwork dim / strong soft border. */
         const val GlassPlate: Float = 0.45f
         /** Modal veil and hero top gradient over artwork. */
@@ -427,6 +446,8 @@ object RaddTokens {
         const val Dimmed: Float = 0.55f
         /** Actor portrait ring border. */
         const val PortraitRing: Float = 0.55f
+        /** On-video transport disc fill, 55% black (PlayerOnVideo.chipFill). */
+        const val OnVideoChipFill: Float = 0.55f
         /** Hero page-pill scrim (0.56 shipped; see family note). */
         const val HeroPillScrim: Float = 0.56f
         /** PIN key fill. */
@@ -439,16 +460,26 @@ object RaddTokens {
         const val AccentBorder: Float = 0.6f
         /** Dead Live TV channel card dim. */
         const val DeadDim: Float = 0.6f
+        /** Quietest on-video chrome text, 60% white (PlayerOnVideo.faintText). */
+        const val OnVideoFaintText: Float = 0.6f
+        /** Brand-mark outer ripple ring, faded against the core. */
+        const val MarkOuterRing: Float = 0.62f
         /** Detail hero title text shadow. */
         const val TextShadowHero: Float = 0.65f
         /** Disabled button content, brightened to clear 4.5:1. */
         const val DisabledContent: Float = 0.65f
+        /** Narration banner plate, 80% ink. */
+        const val NarrationPlate: Float = 0.8f
         /** Settings grouped-card surface over the aurora. */
         const val GroupSurface: Float = 0.82f
         /** Near-solid plate disc on a poster. */
         const val Plate: Float = 0.85f
         /** Hero inactive page dot. */
         const val InactiveDot: Float = 0.85f
+        /** Secondary on-video chrome text, 85% white (PlayerOnVideo.mutedText). */
+        const val OnVideoMutedText: Float = 0.85f
+        /** Player snackbar plate, 90% ink, deliberately colourless. */
+        const val PlayerSnackbarPlate: Float = 0.9f
         /** Detail hero fade gradient end stop. */
         const val HeroFadeEnd: Float = 0.92f
         /** Detail hero meta text over the backdrop. */
