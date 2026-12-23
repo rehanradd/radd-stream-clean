@@ -99,6 +99,14 @@ object RaddTokens {
      * added. Remainder 466 stays ceiling-pinned in
      * SpacingPaddingRatchetTest; player chrome (242) stays
      * mockup-locked and untouched.
+     *
+     * Help spacing lane (23 Dec 2026, stacked on LiveTv
+     * 389217d): all 9 HelpScreen literals moved onto this
+     * scale at the same pixels, no snap, scale names only; the
+     * scale already held every value, so no Step token was
+     * added. Remainder 457 stays ceiling-pinned in
+     * SpacingPaddingRatchetTest; player chrome (242) stays
+     * mockup-locked and untouched.
      */
     object Space {
         val Xs: Dp = RaddSpacing.xs

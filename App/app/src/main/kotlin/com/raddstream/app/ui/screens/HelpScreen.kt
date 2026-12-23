@@ -149,7 +149,7 @@ fun HelpScreen(
                 )
             },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm)) {
                     Text(
                         Brand.copy(
                             "settings_about_body",
@@ -205,8 +205,8 @@ internal fun HelpContent(
         modifier = modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+            .padding(RaddTokens.Space.Lg),
+        verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Md),
     ) {
         // Feedback first: with FAQ expanded the old bottom slot was below
         // the fold, so a sent/failed report looked like nothing happened.
@@ -324,7 +324,7 @@ private fun HelpRow(
                     .clip(RoundedCornerShape(16.dp))
                     .clickable { onClick() }
                     .testTag(testTag)
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                    .padding(horizontal = RaddTokens.Space.Lg, vertical = RaddTokens.Space.Md),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Box(
@@ -347,7 +347,7 @@ private fun HelpRow(
                     color = MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier
                         .weight(1f)
-                        .padding(start = 12.dp),
+                        .padding(start = RaddTokens.Space.Md),
                 )
                 Icon(
                     painter = painterResource(if (expanded == true) R.drawable.ic_action_keyboard_arrow_down
@@ -363,8 +363,8 @@ private fun HelpRow(
                     modifier = Modifier.padding(horizontal = RaddTokens.Space.Lg),
                 )
                 Column(
-                    modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(20.dp),
+                    modifier = Modifier.padding(RaddTokens.Space.Lg),
+                    verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Step20),
                 ) {
                     content()
                 }
@@ -380,7 +380,7 @@ private fun HelpSection(
     body: String,
 ) {
     Column(
-        verticalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Xxs),
     ) {
         Text(
             text = title,
