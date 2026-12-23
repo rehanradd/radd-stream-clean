@@ -2518,12 +2518,12 @@ internal fun detailSeasonMetaLabel(seasonNumbers: List<Int>): String? {
  * P1-8 (Nov 2026): the hero's meta line, built once and shared by the
  * full-bleed overlay and the no-backdrop poster header — the two must
  * never drift apart. Pure so the meta rules are testable without a
- * device. A series is "Series · N Seasons": no runtime (a series has
- * no single runtime) and no resolution (resolution belongs in the
- * quality row only — the old line duplicated the QualitySelector two
- * modules down). A movie keeps its runtime. [quality] is retained
- * for API compatibility (callers still pass it) and ignored: the
- * picked band lives in the Video row, never in this line.
+ * device. Poster-first cap (23 Dec 2026): at most four painted facts
+ * (see [detailMetaParts]) — no type word, no genre, no language, no
+ * resolution; those live in the Details block / Video row, and the
+ * poster header speaks type + genres instead of painting them (see
+ * [detailPosterHeaderMetaSpokenLine]). [quality] is retained for API
+ * compatibility (callers still pass it) and ignored.
  */
 /**
  * 3834 Lane C: "12 Nov 2026" from a proven ISO date, else null.
@@ -2635,10 +2635,62 @@ internal fun detailMetaParts(post: PostDetail, seasonCount: Int, matchPercent: I
     )
 
 /**
- * Detail review (Nov 2026, P1): the title + meta + included pill +
- * rating + genre chips, shared by the full-bleed hero overlay and the
- * no-backdrop poster header — one block, two placements, so a fix to
- * the meta or the chips lands in both.
+ * Poster-first cap (23 Dec 2026): what a screen reader hears for the
+ * no-backdrop poster header's meta — the same rule as the error
+ * header ([detailErrorMetadataSpokenLine]). Painted stays at most
+ * four facts ([detailMetaParts]: Match, ★ rating, year/date, one
+ * scope fact) so the poster and title win; the spoken line is
+ * complete in plain words — "97 percent match, rating 8.6 out of 10,
+ * 2024, Series, 2 seasons, Action, Drama" — adding the type word and
+ * up to two genres the painted cap leaves out, never painting them
+ * beside the Details-block genre chips below. A genre the type word
+ * already names ("Anime" / "Animation") never repeats. Language is
+ * not claimed here: the Details Languages row speaks the selected
+ * copy's audio/subtitles, which this catalog field cannot prove.
+ * Pure, so the rule is testable without a device.
+ */
+internal fun detailPosterHeaderMetaSpokenLine(
+    post: PostDetail,
+    seasonCount: Int,
+    matchPercent: Int? = null,
+    seasonLabel: String? = null,
+): String? {
+    val typeLabel = post.typeLabel
+    val spokenGenres = detailGenreChips(post.genreList).filterNot { genre ->
+        genre.equals(typeLabel, ignoreCase = true) ||
+            (typeLabel.equals("Anime", ignoreCase = true) &&
+                genre.equals("Animation", ignoreCase = true))
+    }
+    val scope = if (seasonCount > 0) {
+        seasonLabel ?: "$seasonCount ${if (seasonCount == 1) "season" else "seasons"}"
+    } else {
+        post.runtimeMinutes?.takeIf { it > 0 }?.let { minutes ->
+            val hours = minutes / 60
+            val rest = minutes % 60
+            when {
+                hours == 0 -> "$rest ${if (rest == 1) "minute" else "minutes"}"
+                rest == 0 -> "$hours ${if (hours == 1) "hour" else "hours"}"
+                else -> "$hours ${if (hours == 1) "hour" else "hours"} " +
+                    "$rest ${if (rest == 1) "minute" else "minutes"}"
+            }
+        }
+    }
+    val parts = listOfNotNull(
+        matchPercent?.let { "$it percent match" },
+        UserWords.displayRating(post.imdbRating)?.let { "rating $it out of 10" },
+        detailYearOrDateLabel(post.title, post.year, post.releaseDate, post.yearLabel),
+        typeLabel,
+        scope,
+    ) + spokenGenres.take(2)
+    return parts.takeIf { it.isNotEmpty() }?.joinToString(", ")
+}
+
+/**
+ * Detail review (Nov 2026, P1): the title + meta + included pill,
+ * shared by the full-bleed hero overlay and the no-backdrop poster
+ * header — one block, two placements, so a fix to the meta lands in
+ * both. The rating folds into the meta line once; genre chips live
+ * in the Details block, never here.
  */
 @Composable
 private fun DetailTitleBlock(
@@ -2655,6 +2707,13 @@ private fun DetailTitleBlock(
     quality: String? = null,
     /** True over hero art: title/meta carry a soft shadow over bright backdrops. */
     onArtwork: Boolean = false,
+    /**
+     * True only in the no-backdrop poster header: the meta paints as
+     * one jade line beside the poster (the error-header treatment)
+     * and speaks the complete plain-words line. The backdrop overlay
+     * keeps its on-artwork meta exactly as before.
+     */
+    posterHeader: Boolean = false,
 ) {
     val textShadow = if (onArtwork) Shadow(Color.Black.copy(alpha = 0.65f), Offset(0f, 2f), 8f) else null
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -2666,6 +2725,16 @@ private fun DetailTitleBlock(
         // "No Hard Feelings (2023) English Movie" paints as
         // "No Hard Feelings" above a meta line that already states them.
         val titleText = detailDisplayTitle(post)
+        val meta = detailMetaParts(post, seasonCount, matchPercent, quality, seasonLabel)
+        // Poster header only: the complete spoken meta (type/genres
+        // included). It rides the meta Text below; when nothing
+        // paints (a bare type/genre-only title) it rides the title
+        // instead, so those facts are never lost to a screen reader.
+        val posterSpokenMeta = if (posterHeader) {
+            detailPosterHeaderMetaSpokenLine(post, seasonCount, matchPercent, seasonLabel)
+        } else {
+            null
+        }
         // Audit Q11 (Dec 2026): a long hero title shrinks 1–2 steps when it
         // does not fit the 2-line cap, so it keeps its ending ("…Castle of
         // the Undersea Devil") instead of truncating to "…". The floor is two
@@ -2702,18 +2771,49 @@ private fun DetailTitleBlock(
             // 3849: start inset — bold display glyphs clipped first letter
             // (Poison -> OISON) at the column edge.
             modifier = Modifier.fillMaxWidth().padding(start = 2.dp, end = 8.dp)
-                .semantics { contentDescription = "Title: $titleText" },
+                .semantics {
+                    contentDescription = if (meta.isEmpty() && posterSpokenMeta != null) {
+                        "Title: $titleText, $posterSpokenMeta"
+                    } else {
+                        "Title: $titleText"
+                    }
+                },
         )
-        val meta = detailMetaParts(post, seasonCount, matchPercent, quality, seasonLabel)
         if (meta.isNotEmpty()) {
-            Text(
-                meta.joinToString(" \u00b7 "),
-                style = MaterialTheme.typography.labelLarge.copy(shadow = textShadow),
-                color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.92f),
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.fillMaxWidth().padding(end = 8.dp),
-            )
+            if (posterHeader) {
+                // One jade meta line beside the poster, same cap and
+                // treatment as the error header: at most four painted
+                // facts, rating here once (never a badge), no painted
+                // genre/type beside the Details chips below. The
+                // narrow title column may wrap it to a second line —
+                // the cap is on facts, so no fact is ellipsised away.
+                // The spoken line replaces the painted text for a
+                // screen reader, so "★8.6" is heard in plain words
+                // with the type and genres the cap leaves out.
+                Text(
+                    text = meta.joinToString(" \u00b7 "),
+                    style = MaterialTheme.typography.bodySmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.primary,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.fillMaxWidth().padding(end = 8.dp)
+                        .then(
+                            posterSpokenMeta?.let { spoken ->
+                                Modifier.clearAndSetSemantics { contentDescription = spoken }
+                            } ?: Modifier,
+                        ),
+                )
+            } else {
+                Text(
+                    meta.joinToString(" \u00b7 "),
+                    style = MaterialTheme.typography.labelLarge.copy(shadow = textShadow),
+                    color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.92f),
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.fillMaxWidth().padding(end = 8.dp),
+                )
+            }
         }
         // Spacious pass (Dec 2026): the VIP/Free pill stands alone on
         // this row now — the ★ rating folded into the meta line above,
@@ -2824,7 +2924,12 @@ private fun PosterHeader(
             if (usablePoster != null && !whiteLogoArt) {
                 CatalogImage(
                     url = usablePoster,
-                    contentDescription = "${detailDisplayTitle(post)} poster",
+                    // Poster-first cap: no spoken poster name — the
+                    // title block beside it already speaks "Title: …"
+                    // plus the complete meta line, so naming the
+                    // poster too made a screen reader say the title
+                    // twice (the error header already passes null).
+                    contentDescription = null,
                     modifier = Modifier.fillMaxSize(),
                     // Speed audit S-7 (Dec 2026): the detail header poster
                     // is the screen's focal poster — 720 px wide.
@@ -2885,6 +2990,8 @@ private fun PosterHeader(
 
         // Detail review (Nov 2026, P1): the title block is shared with
         // the full-bleed hero overlay — one block, two placements.
+        // Poster-first cap: this placement paints the jade capped
+        // meta and speaks it complete (see DetailTitleBlock).
         DetailTitleBlock(
             post = post,
             seasonCount = seasonCount,
@@ -2892,6 +2999,7 @@ private fun PosterHeader(
             includedPill = includedPill,
             matchPercent = matchPercent,
             quality = quality,
+            posterHeader = true,
             modifier = Modifier.weight(1f),
         )
     }
@@ -4809,10 +4917,11 @@ internal fun EpisodeListRow(
 @OptIn(ExperimentalLayoutApi::class)
 /**
  * Launch fix (13 Dec 2026): genre chips for the Details block. "Anime" /
- * "Animation" never ride as a genre chip: on a real anime the meta line
- * already says Anime (the chip only duplicates it), and on a live-action
- * title a scraped Anime genre is simply wrong — it painted an irrelevant
- * Anime tag on titles that are not anime at all. Pure, so a test pins it.
+ * "Animation" never ride as a genre chip: on a real anime the poster
+ * header's spoken meta already says Anime (the chip only duplicates
+ * it), and on a live-action title a scraped Anime genre is simply
+ * wrong — it painted an irrelevant Anime tag on titles that are not
+ * anime at all. Pure, so a test pins it.
  */
 internal fun detailGenreChips(genres: List<String>): List<String> {
     // Scraped tags (hollywood-eng, unofficial-dubbed, bengali…) are not genres.
