@@ -341,9 +341,10 @@ object WhitelistScriptRunner {
         if (!pkg.masterEnabled) return no("master_off")
         if (pkg.killSwitch) return no("kill_switch")
         if (pkg.version in 1..pkg.killedVersion) return no("killed_version")
-        if (pkg.mode == "test") {
-            if (!isOwnerTestDevice) return no("test_owner_only")
-        } else if (!userOn) return no("user_off")
+        if (pkg.mode == "test" && !isOwnerTestDevice) {
+            return no("test_owner_only")
+        }
+        if (!userOn) return no("user_off") // user ON always, test too
         if (!scriptScheduleDue(pkg.schedule, lastRunMs, nowMs)) {
             return no("not_scheduled")
         }

@@ -5,6 +5,8 @@ import java.io.ByteArrayInputStream
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
+import java.nio.ByteBuffer
+import java.nio.charset.CodingErrorAction
 import java.security.MessageDigest
 import java.util.zip.ZipInputStream
 
@@ -40,6 +42,8 @@ data class HelperPackManifest(
     val minAppVersion: Int = 0,
     val masterEnabled: Boolean = false,
     val killSwitch: Boolean = false,
+    /** Panel HMAC hex (format-checked only; see signing note). */
+    val signature: String = "",
 )
 
 object HelperPack {
@@ -71,6 +75,7 @@ object HelperPack {
             schedule = str("schedule").ifEmpty { "weekly" },
             minAppVersion = num("min_app_version").toInt(),
             masterEnabled = true, killSwitch = false,
+            signature = str("signature").lowercase(),
         )
         return m.takeIf { validate(it) == null }
     }
@@ -83,6 +88,8 @@ object HelperPack {
         !shaRe.matches(m.sha256) -> "sha_refused"
         m.sizeBytes !in 1..MAX_PACK_BYTES -> "size_refused"
         m.mode !in setOf("test", "published") -> "mode_refused"
+        m.signature.isNotEmpty() && !shaRe.matches(m.signature) ->
+            "signature_refused"
         else -> null
     }
 
@@ -98,7 +105,7 @@ object HelperPack {
         validate(m) != null -> validate(m)
         appVersion < m.minAppVersion -> "app_too_old"
         m.mode == "test" && !isOwnerTestDevice -> "test_owner_only"
-        m.mode != "test" && !userOn -> "user_off"
+        !userOn -> "user_off" // download/run only after user ON, test too
         !scriptScheduleDue(m.schedule, lastRunMs, nowMs) ->
             "not_scheduled"
         else -> null
@@ -120,39 +127,72 @@ object HelperPack {
         if (data.size != m.sizeBytes) return null
         if (sha256Hex(data) != m.sha256) return null
         val out = mutableMapOf<String, String>()
+        var manifest: String? = null
         var entries = 0
+        val seen = mutableSetOf<String>()
         try {
             ZipInputStream(ByteArrayInputStream(data)).use { zip ->
                 while (true) {
                     val e = zip.nextEntry ?: break
                     if (++entries > MAX_ENTRIES) return null
                     val name = e.name
+                    if (!seen.add(name)) return null // duplicate entry
                     if (name.startsWith("/") || name.contains("..") ||
                         name.contains("\\") ||
                         refusedSuffix.any { name.lowercase().endsWith(it) }
                     ) return null
-                    val bytes = zip.readBytes()
-                    if (bytes.size > ScriptSafety.MAX_SCRIPT_BYTES) {
-                        return null
+                    // Capped streaming read: a 256KB zip must not expand
+                    // to gigabytes in memory (zip bomb refused early).
+                    val cap = ScriptSafety.MAX_SCRIPT_BYTES
+                    val buf = java.io.ByteArrayOutputStream()
+                    val chunk = ByteArray(8192)
+                    while (true) {
+                        val n = zip.read(chunk)
+                        if (n < 0) break
+                        if (buf.size() + n > cap) return null
+                        buf.write(chunk, 0, n)
                     }
-                    val text = String(bytes, Charsets.UTF_8)
+                    val text = Charsets.UTF_8.newDecoder()
+                        .onMalformedInput(CodingErrorAction.REPORT)
+                        .onUnmappableCharacter(CodingErrorAction.REPORT)
+                        .decode(ByteBuffer.wrap(buf.toByteArray()))
+                        .toString()
                     if (name == "manifest.json") {
-                        if (!text.contains("\"script-bundle\"")) {
-                            return null
-                        }
+                        manifest = text
                         continue
                     }
                     if (!entryRe.matches(name)) return null
                     if (WhitelistScriptRunner.refuseReason(text) != null) {
                         return null // harmful refused in app too
                     }
-                    if (out.put(name, text) != null) return null
+                    out[name] = text
                 }
             }
         } catch (e: Exception) {
             return null
         }
-        return out.takeIf { it.isNotEmpty() }
+        // Manifest must bind exactly these scripts at this version:
+        // kind, version and per-entry SHA-256 all checked, so a pack
+        // cannot smuggle an unlisted or swapped script past the pin.
+        val man = manifest ?: return null
+        if (out.isEmpty()) return null
+        return try {
+            val obj = com.google.gson.JsonParser.parseString(man)
+                .asJsonObject
+            if (obj.get("kind")?.asString != "script-bundle") return null
+            if (obj.get("version")?.asInt != m.version) return null
+            val listed = obj.getAsJsonObject("entries") ?: return null
+            if (listed.keySet() != out.keys) return null
+            for ((name, source) in out) {
+                if (listed.get(name)?.asString != sha256Hex(
+                        source.toByteArray(Charsets.UTF_8),
+                    )
+                ) return null
+            }
+            out
+        } catch (e: Exception) {
+            null
+        }
     }
 
     /**
@@ -195,6 +235,9 @@ object HelperPack {
         userOn: Boolean, isOwnerTestDevice: Boolean,
         lastRunMs: Long, nowMs: Long, host: HelperHostApi,
     ): ScriptRunOutcome {
+        if (!entryRe.matches(entry)) {
+            return ScriptRunOutcome(false, "harmful")
+        }
         refuseReason(m, userOn, isOwnerTestDevice, lastRunMs, nowMs)
             ?.let { return ScriptRunOutcome(false, it) }
         val pkg = ScriptPackage(
@@ -223,7 +266,11 @@ class HelperPackStore(private val dir: File) {
 
     fun installedVersion(): Int =
         versionFile("current").takeIf { it.isFile }
-            ?.readText()?.trim()?.toIntOrNull() ?: 0
+            ?.readText()?.trim()?.toIntOrNull()?.coerceAtLeast(0) ?: 0
+
+    fun previousVersion(): Int =
+        versionFile("previous").takeIf { it.isFile }
+            ?.readText()?.trim()?.toIntOrNull()?.coerceAtLeast(0) ?: 0
 
     fun install(m: HelperPackManifest, data: ByteArray): Boolean {
         val scripts = HelperPack.verifyAndExtract(data, m) ?: return false
@@ -232,7 +279,7 @@ class HelperPackStore(private val dir: File) {
         slot("current").takeIf { it.isFile }?.let {
             it.setWritable(true)
             it.copyTo(slot("previous"), overwrite = true)
-            versionFile("current").copyTo(
+            versionFile("current").takeIf { f -> f.isFile }?.copyTo(
                 versionFile("previous"), overwrite = true,
             )
         }
@@ -261,6 +308,11 @@ class HelperPackStore(private val dir: File) {
                 val i = it.indexOf('\u0001')
                 if (i <= 0) null else it.substring(0, i) to
                     it.substring(i + 1)
+            }.filter { (name, source) ->
+                // Stored text is re-validated on load: a tampered
+                // store file never reaches the runner.
+                Regex("^[a-z0-9][a-z0-9_-]*\\.(py|js)$").matches(name) &&
+                    WhitelistScriptRunner.refuseReason(source) == null
             }.toMap()
     }
 
@@ -309,6 +361,7 @@ fun HelperPack.manifestFrom(helper: VipHelperConfig?): HelperPackManifest? {
         schedule = pack.schedule?.ifEmpty { "weekly" } ?: "weekly",
         minAppVersion = pack.minAppVersion ?: 0,
         masterEnabled = true, killSwitch = false,
+        signature = (pack.signature ?: "").lowercase(),
     )
     return m.takeIf { validate(it) == null }
 }
@@ -328,6 +381,7 @@ object HelperPackSync {
         manifest: HelperPackManifest?,
         userOn: Boolean,
         isOwnerTestDevice: Boolean,
+        appVersion: Int = Int.MAX_VALUE,
         download: (HelperPackManifest) -> ByteArray? =
             { HelperPack.download(it) },
     ): String {
@@ -336,7 +390,7 @@ object HelperPackSync {
             store.deleteAll()
             return if (had) "off_deleted" else "off"
         }
-        if (manifest.mode != "test" && !userOn) {
+        if (!userOn) { // user OFF deletes, test pack included
             val had = store.installedVersion() > 0
             store.deleteAll()
             return if (had) "user_off_deleted" else "user_off"
@@ -345,13 +399,22 @@ object HelperPackSync {
         HelperPack.refuseReason(
             manifest, userOn, isOwnerTestDevice,
             lastRunMs = 0, nowMs = System.currentTimeMillis(),
+            appVersion = appVersion,
         )?.let { return it }
         if (store.installedVersion() == manifest.version &&
             store.scripts().isNotEmpty()
         ) return "ready"
         val data = runCatching { download(manifest) }.getOrNull()
-            ?: return "download_refused"
-        return if (store.install(manifest, data)) "installed"
-        else "install_refused"
+        if (data == null || !store.install(manifest, data)) {
+            // Panel rollback to the kept previous pack works even if
+            // the old URL is gone: local rollback, no download needed.
+            if (manifest.version < store.installedVersion() &&
+                manifest.version == store.previousVersion() &&
+                store.rollback()
+            ) return "rolled_back"
+            return if (data == null) "download_refused"
+            else "install_refused"
+        }
+        return "installed"
     }
 }

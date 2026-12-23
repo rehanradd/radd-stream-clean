@@ -197,6 +197,7 @@ class RemoteConfigWatcher @Inject constructor(
             withContext(Dispatchers.IO) {
                 HelperPackSync.sync(
                     settings.helperPackStore(), manifest, userOn, owner,
+                    appVersion = com.raddstream.app.BuildConfig.VERSION_CODE,
                 )
             }
         }

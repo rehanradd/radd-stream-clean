@@ -70,3 +70,24 @@ pin, test pack owner-device only), Settings toggle ON re-reads
 config at once, OFF deletes the pack, pack version + Delete show
 in Link checks. Script running stays through
 `WhitelistScriptRunner` gates; reward only for accepted work.
+
+## Lane 5 proof hardening (23 Dec 2026)
+Flaws found and fixed: test pack could download/run with user
+Helper OFF (now user ON always, owner gate is extra); zip entries
+were read uncapped (now 64 KB streaming cap, strict UTF-8,
+duplicate entries refused); manifest was only string-checked
+(now kind + version + exact per-entry SHA-256 binding in panel
+and app, unlisted/swapped script refused); signature was dropped
+by the app (now carried + format-checked, panel card shows it;
+honest limit: HMAC cannot be verified in-app without shipping
+the secret, so the SHA-256 pin in panel config is the trust
+anchor and Ed25519 remains the named upgrade); min_app_version
+was never passed (watcher now passes BuildConfig.VERSION_CODE);
+panel rollback needed the old URL alive (now local previous-pack
+rollback when download fails); stored scripts are re-validated
+on load. Sample pack measured <4 KB (see commit proof), base
+app adds 0 engine bytes; full CPython +15-30 MB and unmaintained
+QuickJS stay refused, AndroidX JavaScriptEngine stays the future
+full-JS path. Still unit/logic proof only, not device proof:
+pack scripts have no production host caller yet, so no live
+download/run/reward claim is made.

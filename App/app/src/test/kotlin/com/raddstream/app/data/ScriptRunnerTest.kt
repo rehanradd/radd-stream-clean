@@ -71,8 +71,11 @@ class ScriptRunnerTest {
         assertEquals("test_owner_only", WhitelistScriptRunner.run(
             pkg(pySample, mode = "test"), true, false, 0, 1000, h).reason)
         assertTrue(h.calls.isEmpty())
+        // Owner test device still needs user Helper ON.
+        assertEquals("user_off", WhitelistScriptRunner.run(
+            pkg(pySample, mode = "test"), false, true, 0, 1000, h).reason)
         val out = WhitelistScriptRunner.run(
-            pkg(pySample, mode = "test"), false, true, 0, 1000, h)
+            pkg(pySample, mode = "test"), true, true, 0, 1000, h)
         assertTrue(out.reason, out.ran)
     }
 
