@@ -429,6 +429,12 @@ data class PlayerUiState(
     val failoverLog: List<FailoverRecord> = emptyList(),
     val settledBanner: String? = null,
     val giveUp: Pair<String, HandoffWhy>? = null,
+    // No-card rule: true while a silent auto-wave fetch is already
+    // scheduled after give-up. The failure row stays down until the
+    // wave truly runs out — a Retry row flashing for the 600 ms
+    // scheduling window told the viewer playback had ended while
+    // the next copies were already on their way.
+    val autoWavePending: Boolean = false,
     // start deadline (§5 P5): milliseconds since the start clock armed (Media3 holds a URL),
     // published by the ticker — the deadline stage reads this one; the last measured
     // route-open → first-frame time, for the print sheet; and the latched 60 s give-up,
@@ -579,6 +585,11 @@ data class PlayerUiState(
      * viewer's own preference intact for the moment the switch flips back.
      */
     val pureCinema: Boolean get() = pureCinemaAllowed && viewMode == ViewMode.PURE_CINEMA
+
+    /** Failure actions only after every silent wave is truly done. */
+    val showGiveUpActions: Boolean
+        get() = !autoWavePending && !isPlaying && !isBuffering &&
+            (giveUp != null || deadlineGiveUp)
 
     /**
      * The one question the screen asks to decide whether it owes the viewer a "coming right

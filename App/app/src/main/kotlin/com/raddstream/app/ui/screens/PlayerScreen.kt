@@ -602,7 +602,7 @@ private fun PlayerScreenContent(
     // and the card is tappable. Immersive re-engages when the card
     // leaves (retry resumes, or keep-waiting dismisses it) and the
     // first frame is in.
-    val blockingCardVisible = !state.isPlaying && !state.isBuffering && (state.giveUp != null || state.deadlineGiveUp ||
+    val blockingCardVisible = !state.autoWavePending && !state.isPlaying && !state.isBuffering && (state.giveUp != null || state.deadlineGiveUp ||
         state.connectionError != null || state.isOffline)
     // 3718: a sheet open when the give-up card lands sits UNDER its
     // dialog window — invisible, flag still set — then resurrects on
@@ -1139,7 +1139,7 @@ private fun PlayerScreenContent(
         // passes with no frame, a simple bottom Retry + Change quality
         // row. No Dialog/Surface card, no icon/title/message. Back
         // (system or top arrow) still leaves the player as before.
-        if ((state.giveUp != null || state.deadlineGiveUp) && !state.isPlaying && !state.isBuffering) {
+        if (state.showGiveUpActions) {
             PlayerFailureActions(
                 onRetry = { vm.retryCurrentCandidates() },
                 onChangeQuality = if (state.qualitySheetRows.isNotEmpty()) {

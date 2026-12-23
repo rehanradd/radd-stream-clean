@@ -953,6 +953,7 @@ class PlayerViewModel @Inject constructor(
             // READY — a READY-but-black copy used to reset it and
             // the give-up wave loop never reached its cap.
             moreRecipeRounds = 0
+            if (_ui.value.autoWavePending) _ui.update { it.copy(autoWavePending = false) }
         }
 
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
@@ -1321,9 +1322,14 @@ class PlayerViewModel @Inject constructor(
                 if (pair != null) awaitingNewItem = false
                 // 3902: give-up settles track inventory as unavailable
                 // (known-empty), so audio/CC sheets stop Checking.
+                val willAutoWave = pair != null &&
+                    store.currentSyncScope()?.postId?.let { it > 0 } == true &&
+                    autoWaveJob?.isActive != true &&
+                    shouldAutoWaveFetch()
                 _ui.update {
                     it.copy(
                         giveUp = pair,
+                        autoWavePending = willAutoWave,
                         tracksKnown = if (pair != null) true else it.tracksKnown,
                     )
                 }
@@ -1335,11 +1341,7 @@ class PlayerViewModel @Inject constructor(
                 // reached — then the honest Can't play card stays.
                 // Unknown has_more (older plan) probes once; the
                 // exclude list + fresh-id check stops a repeat batch.
-                if (pair != null &&
-                    store.currentSyncScope()?.postId?.let { it > 0 } == true &&
-                    autoWaveJob?.isActive != true &&
-                    shouldAutoWaveFetch()
-                ) {
+                if (willAutoWave) {
                     moreRecipeRounds++
                     // Stored + cancellable: a manual Retry / dismiss
                     // inside the 600 ms must not double-fire a wave
@@ -4812,7 +4814,7 @@ class PlayerViewModel @Inject constructor(
         // airplane-mode Retry could only fail ("Can't play this copy").
         if (store.activeRendition()?.playback?.streamId == "local") {
             store.clearGaveUp()
-            _ui.update { it.copy(deadlineGiveUp = false, isOffline = false, connectionError = null) }
+            _ui.update { it.copy(deadlineGiveUp = false, autoWavePending = false, isOffline = false, connectionError = null) }
             store.requestLoad(
                 title = _ui.value.pendingTitle ?: Brand.name,
                 resumePositionMs = switchPositionMs(),
@@ -4849,7 +4851,7 @@ class PlayerViewModel @Inject constructor(
         store.clearStartError()
         // P-3: same reset as the stage clock — the notice's elapsed line
         // counts from the new request, not the attempt being retried.
-        _ui.update { it.copy(deadlineGiveUp = false, startElapsedMs = 0, startRequestElapsedMs = 0) }
+        _ui.update { it.copy(deadlineGiveUp = false, autoWavePending = false, startElapsedMs = 0, startRequestElapsedMs = 0) }
         // Screenshot pass 4 (1 Dec 2026): the retry resumes where the
         // viewer stopped, not where the ticker last read — during a
         // stalled resume load the ticker reads 0 and the old code
@@ -7837,7 +7839,7 @@ class PlayerViewModel @Inject constructor(
         store.clearGaveUp()
         // 3856: clear UI in the same frame — store collect is async and
         // the card dialog stayed over the quality sheet meanwhile.
-        _ui.update { it.copy(giveUp = null) }
+        _ui.update { it.copy(giveUp = null, autoWavePending = false) }
     }
 
     /**
