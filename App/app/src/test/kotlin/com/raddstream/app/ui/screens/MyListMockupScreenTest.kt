@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.getValue
@@ -270,12 +269,16 @@ class MyListMockupScreenTest {
     // not words. The comparison row reproduces the rail's geometry
     // exactly (same width, padding and spacing).
     @Test
-    fun popularRowTitlesAreOneLineUniform() {
-        val railTitles = listOf("Alpha One", "Alpha Two", "Alpha Three")
-        val gridTitles = listOf("Beta One", "Beta Two", "Beta Three")
+    fun popularRowTitlesGetTwoLines() {
+        val railTitles = listOf("Alpha One Long Title Here", "Alpha Two Long Title Here", "Alpha Three Long Title")
+        val gridTitles = listOf("Beta One Long Title Here", "Beta Two Long Title Here", "Beta Three Long Title")
         compose.setContent {
             RaddStreamTheme {
-                Column(Modifier.width(390.dp).height(900.dp)) {
+                // Fit the 320dp Robolectric window: a 390x900dp box is
+                // coerced by the window and both rows measured the
+                // same squeezed 173px (CI 51247493445), hiding the
+                // real one-line height difference.
+                Column(Modifier.width(320.dp)) {
                     PopularRow(
                         popular = railTitles.mapIndexed { i, title -> post(i + 1, title) },
                         onPostClick = {},
@@ -288,7 +291,8 @@ class MyListMockupScreenTest {
                             PosterCard(
                                 post = tile,
                                 onClick = {},
-                                // Poster-first one secondary line.
+                                // The one-line baseline, pinned explicitly
+                                // instead of relying on the default.
                                 titleMaxLines = 1,
                                 modifier = Modifier.weight(1f),
                             )
@@ -297,55 +301,44 @@ class MyListMockupScreenTest {
                 }
             }
         }
-        fun heightFor(title: String): Float =
+        fun boundsFor(title: String) =
             compose.onNode(hasContentDescription(title, substring = true))
-                .fetchSemanticsNode().boundsInRoot.height
-        val rail = heightFor("Alpha One")
-        val grid = heightFor("Beta One")
-        // Poster-first: the poster identifies the title and the painted
-        // title is one small secondary line, so rail and grid tiles of
-        // the same width stand the same height (ci241 CI measured both
-        // 173px; the old taller-rail pin is pre-poster-first geometry).
-        assertTrue("rail card ($rail px) and grid card ($grid px) heights differ", rail == grid)
+                .fetchSemanticsNode().boundsInRoot
+        val rail = boundsFor("Alpha One Long")
+        val grid = boundsFor("Beta One Long")
+        // One full title line (labelMedium lineHeight 16dp, allow font
+        // metric slack) taller — not a rounding-pixel difference.
+        val oneLinePx = with(compose.density) { 12.dp.toPx() }
+        assertTrue(
+            "rail card (${rail.height} px tall, ${rail.width} px wide) is not " +
+                "a title line taller than the one-line card " +
+                "(${grid.height} px tall, ${grid.width} px wide)",
+            rail.height - grid.height >= oneLinePx,
+        )
     }
 
-    // Integrator mega-batch: designer uniform pin (2d76cc2, later than
-    // ci241) wins — long titles keep the same card height as the
-    // one-line tile (CI measured both 173px), so rails never jump.
+
+    // Uniform rail pin (mega 2d76cc2, kept): every rail card stands
+    // the same height as its neighbours, long or short title, because
+    // the two-line slot is reserved for all of them.
     @Test
     fun popularRowLongTitlesStayUniformHeight() {
-        val railTitles = listOf("Alpha One Two Three", "Alpha Two Three Four", "Alpha Three Four Five")
-        val gridTitles = listOf("Beta One Two Three", "Beta Two Three Four", "Beta Three Four Five")
+        val railTitles = listOf("Alpha One Two Three Four", "Beta", "Gamma One Two Three Four Five")
         compose.setContent {
             RaddStreamTheme {
-                Column(Modifier.width(390.dp).height(900.dp)) {
+                Column(Modifier.width(320.dp)) {
                     PopularRow(
                         popular = railTitles.mapIndexed { i, title -> post(i + 1, title) },
                         onPostClick = {},
                     )
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        gridTitles.mapIndexed { i, title -> post(i + 11, title) }.forEach { tile ->
-                            PosterCard(
-                                post = tile,
-                                onClick = {},
-                                // Poster-first one secondary line.
-                                titleMaxLines = 1,
-                                modifier = Modifier.weight(1f),
-                            )
-                        }
-                    }
                 }
             }
         }
         fun heightFor(title: String): Float =
             compose.onNode(hasContentDescription(title, substring = true))
                 .fetchSemanticsNode().boundsInRoot.height
-        val rail = heightFor("Alpha One Two Three")
-        val grid = heightFor("Beta One Two Three")
-        assertTrue("rail card ($rail px) and one-line card ($grid px) heights differ", rail == grid)
+        val heights = railTitles.map { heightFor(it) }
+        assertTrue("rail card heights differ: $heights", heights.all { it == heights.first() })
     }
 
     // ── My List review fixes (Nov 2026) ──────────────────────────────

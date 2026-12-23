@@ -242,6 +242,9 @@ class DetailRedesignTest {
             if (compose.onAllNodesWithText("Season 1 · 1 episode").fetchSemanticsNodes().isNotEmpty()) break
         }
         compose.mainClock.advanceTimeBy(1000)
+        compose.waitUntil(timeoutMillis = 5_000) {
+            compose.onAllNodesWithText("Season 1 · 1 episode").fetchSemanticsNodes().isNotEmpty()
+        }
         // The first season's episode is listed inline, under the dropdown.
         compose.onNodeWithText("Season 1 · 1 episode").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("Hindi audio · English subtitles").performScrollTo().assertIsDisplayed()
@@ -255,8 +258,11 @@ class DetailRedesignTest {
         compose.onNodeWithText("Season 2 · 1 episode").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("Hindi audio").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("Hindi audio · English subtitles").assertDoesNotExist()
-        // Tapping an episode row plays it.
-        compose.onNodeWithText("Hindi audio").performScrollTo().performClick()
+        // Tapping an episode row plays it. Invoke the row's own click
+        // semantics: a touch at the sub-line's centre can land outside
+        // the short test window after the scroll.
+        compose.onNodeWithContentDescription("Episode 1", substring = true)
+            .performScrollTo().performSemanticsAction(SemanticsActions.OnClick)
         assertEquals(2 to 1, played)
     }
 
