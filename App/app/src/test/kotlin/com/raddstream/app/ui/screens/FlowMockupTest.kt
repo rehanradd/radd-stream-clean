@@ -92,7 +92,7 @@ class FlowMockupTest {
     }
 
     @Test
-    fun browsePosterGridShowsTitleAndMeta() {
+    fun browsePosterGridShowsSmallTitleAndSpeaksMeta() {
         val pagingDataFlow = browsePagingDataFlow(
             listOf(
                 post(1, "Apex Horizon", 2024, "movie"),
@@ -109,12 +109,14 @@ class FlowMockupTest {
                 )
             }
         }
-        // The canonical tile paints the bold title and the meta line, but the
-        // text row is paint-only (clearAndSetSemantics — one spoken sentence
-        // per tile), so the meta is pinned through that sentence, which
-        // carries the same year + type. The title is findable as text only
-        // in the unmerged tree — the art-less fallback prints the monogram
+        // Poster-first: the tile paints the big poster and one small
+        // title, no meta line. The text row is paint-only
+        // (clearAndSetSemantics — one spoken sentence per tile), so the
+        // meta is pinned through that sentence, which carries the same
+        // year + type. The title is findable as text only in the
+        // unmerged tree — the art-less fallback prints the monogram
         // now, not the title (audit #9), so the caption is its only Text.
+        // Two big-poster columns even at 320dp: both tiles display.
         compose.onNodeWithText("Apex Horizon", useUnmergedTree = true).assertIsDisplayed()
         compose.onNodeWithText("Shadow Protocol", useUnmergedTree = true).assertIsDisplayed()
         // And each tile still speaks one sentence, title + meta.

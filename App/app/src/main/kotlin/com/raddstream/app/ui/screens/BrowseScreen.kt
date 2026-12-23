@@ -311,7 +311,10 @@ internal fun BrowsePosterGrid(
         val loadError = (appendState as? LoadState.Error)?.error
             ?: (refreshState as? LoadState.Error)?.error
         if (loadError != null) {
-            item(contentType = "failure") {
+            // Full-width row, not one poster column: the message and its
+            // Retry need the whole line, and a squeezed column cell
+            // reads as a broken tile instead of a load failure.
+            item(contentType = "failure", span = { GridItemSpan(maxLineSpan) }) {
                 InlineLoadFailure(
                     message = friendlyNetworkError(loadError, "Could not load more."),
                     onRetry = { pagingItems.retry() },

@@ -48,11 +48,11 @@ class BrowseLoadMoreSkeletonTest {
         compose.mainClock.autoAdvance = false
         // An empty page: the load-more footer is independent of the page
         // contents, and a lazy grid only composes the rows intersecting
-        // the ~470dp test window — with posts present the third row
-        // (skeletons 3–4) would fall below the fold and never compose,
-        // so the count would read 2 for a 4-cell footer that is really
-        // there. Two rows of skeleton cells fit the window, so all four
-        // exist.
+        // the ~470dp test window — with posts present the skeleton rows
+        // would fall below the fold and never compose. Poster-first the
+        // grid is two big-poster columns even in this 320dp window, so
+        // the four cells are two rows and both rows intersect the
+        // window: all four exist.
         val idle = LoadState.NotLoading(endOfPaginationReached = false)
         val pagingDataFlow = MutableStateFlow(
             PagingData.from(

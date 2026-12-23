@@ -272,7 +272,8 @@ class HomeHeaderTest {
         // words live only in the slide's spoken sentence.
         compose.onNodeWithText("WATCH NOW").assertExists()
         compose.onNodeWithText("My list").assertDoesNotExist()
-        compose.onAllNodesWithText("HERO TITLE")[0].assertExists()
+        // Poster-first: the small hero title paints in its own case.
+        compose.onAllNodesWithText("Hero Title")[0].assertExists()
         // P1-5: the hero is full-bleed — the slide's art spans edge to
         // edge, so the merged slide node starts at the screen edge itself.
         // The slide is found by its spoken sentence, which starts with the

@@ -531,18 +531,16 @@ fun SkeletonBox(
  * The text column under a poster tile, exactly as [PosterCard] draws it — the
  * one shared shape for every rail cell and grid cell, so a tile and its
  * placeholder are the same height:
- * - title slot: labelMedium's own line height (16dp), one line — the old
- *   skeleton drew two 16dp bars for the two-line title the F7 redesign
- *   removed, so every rail and grid shrank ~20dp when its cards landed;
- * - details line (the language): labelSmall's 16dp line;
- * - badge slot: always 24dp, whether or not this title carries a badge.
+ * - title slot: labelMedium's own line height (16dp), one small line —
+ *   poster-first (23 Dec 2026) paints no meta line and no badge row
+ *   under the poster, so the skeleton carries neither bar either.
  * No side padding and no bottom padding: the real card's text sits flush
  * with the poster edges on the page background — the old 8dp sides and
  * 10dp bottom were the retired footer box's insets, and they cost another
  * ~10dp of jump. Both line heights come from the typography tokens, the
  * same source PosterCard reads, so a token change moves both together.
- * ([SkeletonPlaceholderTest.railCellsMatchPosterCardHeight] pins the cell
- * at 216dp: 150dp poster + 6dp gap + this 60dp column.)
+ * ([SkeletonPlaceholderTest.railCellsMatchPosterCardHeight] pins the
+ * 100dp-wide rail cell at 172dp: 150dp poster + 6dp gap + 16dp title.)
  */
 @Composable
 private fun PosterCellTextSkeleton() {
@@ -550,10 +548,6 @@ private fun PosterCellTextSkeleton() {
         // TextUnit has no isSpecified in this Compose version — Unspecified
         // is the sentinel to compare against (the same read PosterCard does).
         val lineHeight = MaterialTheme.typography.labelMedium.lineHeight
-        if (lineHeight != TextUnit.Unspecified) lineHeight.value.sp.toDp() else 16.dp
-    }
-    val detailsHeight = with(LocalDensity.current) {
-        val lineHeight = MaterialTheme.typography.labelSmall.lineHeight
         if (lineHeight != TextUnit.Unspecified) lineHeight.value.sp.toDp() else 16.dp
     }
     // Poster-first: one small title bar only.
@@ -652,15 +646,19 @@ fun rememberDelayedVisible(
 }
 
 /**
- * The catalog grid's one column rule: a tile is never narrower than 100dp, so a 360dp phone
- * gets three columns and a tablet gets more without any screen saying so. Every real grid and
- * [PosterGridSkeleton] draw from this single value — a skeleton with its own column count is
- * a placeholder whose cells jump sideways the moment the cards replace them.
- * P0-6 (2027 Home fix): 120dp gave two columns on a phone (328dp / 120dp = 2.7 → 2); 100dp
- * gives three (328dp / 100dp = 3.2 → 3), the 2027 streaming norm for poster-only grids.
+ * The catalog grid's one column rule. Every real grid and
+ * [PosterGridSkeleton] draw from this single value — a skeleton with its
+ * own column count is a placeholder whose cells jump sideways the moment
+ * the cards replace them.
+ *
+ * Poster-first (23 Dec 2026): two big posters on a phone. The min is
+ * 136dp, not 148dp: at 148dp a 320dp phone (288dp inside the 16dp
+ * gutters) fits only ONE column — a single giant poster per row — while
+ * 136dp keeps two columns there (138dp cells) and still two on a 360dp
+ * phone (158dp cells, the same width Search discovery hands its cards).
+ * Wider screens step up a column only when a cell stays poster-sized.
  */
-// Poster-first: min 148dp = 2 big posters on a 360dp phone.
-val CatalogGridColumns: GridCells = GridCells.Adaptive(minSize = 148.dp)
+val CatalogGridColumns: GridCells = GridCells.Adaptive(minSize = 136.dp)
 
 /**
  * The loading stand-in for a poster grid: the same [CatalogGridColumns], the same gutters and

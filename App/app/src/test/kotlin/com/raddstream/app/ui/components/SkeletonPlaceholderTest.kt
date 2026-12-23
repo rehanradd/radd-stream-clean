@@ -117,7 +117,10 @@ class SkeletonPlaceholderTest {
         // B-42 (P2-11): the skeleton mounts only after the 200 ms delay
         // gate — advance past it before measuring.
         compose.mainClock.advanceTimeBy(SKELETON_DELAY_MS + 50)
-        compose.onNodeWithTag("posterRailCell").assertHeightIsEqualTo(232.dp)
+        // Poster-first cell: 150dp poster (100dp wide, 2:3) + 6dp gap
+        // + one 16dp small-title bar. No meta/badge bars any more, so
+        // the placeholder is exactly the real card's height.
+        compose.onNodeWithTag("posterRailCell").assertHeightIsEqualTo(172.dp)
     }
 
     /**

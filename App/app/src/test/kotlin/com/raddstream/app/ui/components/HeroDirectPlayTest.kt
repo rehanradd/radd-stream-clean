@@ -58,7 +58,8 @@ class HeroDirectPlayTest {
         assertEquals(1, played)
         assertEquals(0, opened)
         // Owner 15 Dec: no Info button; title tap opens Detail.
-        compose.onNodeWithText("DUNE").performClick()
+        // Poster-first: the small title paints in its own case.
+        compose.onNodeWithText("Dune").performClick()
         assertEquals(1, opened)
     }
 

@@ -9,7 +9,6 @@ import androidx.compose.ui.unit.dp
 import com.raddstream.app.network.models.Post
 import com.raddstream.app.ui.theme.RaddStreamTheme
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -96,21 +95,25 @@ class PosterCardSearchGridTest {
     }
 
     @Test
-    fun tileWithNoYearOrTypePaintsNoMetaLine() {
-        // Visual overhaul: meta is year/genre. No year and no genre:
-        // the meta line is empty, so the tile is shorter by that line.
+    fun tileMetaNeverPaintsAndHeightsStayEqual() {
+        // Poster-first (23 Dec 2026): no meta line paints under any
+        // tile, with or without year/type/rating — so both tiles are
+        // exactly one poster + one small title tall, and the grid
+        // rows stay even. The facts still speak in the tile sentence.
         val (noMeta, withMeta) = twoCardHeights(
             first = post("Alpha Title", contentType = null, imdbRating = "8.6", language = "Hindi"),
             second = post("Beta Title", year = 2023, contentType = "series", imdbRating = "8.6"),
         )
-        assertTrue("no-meta tile ($noMeta px) is not shorter than meta tile ($withMeta px)", noMeta < withMeta)
+        assertEquals("meta changed tile height", noMeta, withMeta, 0.01f)
+        compose.onNode(
+            hasContentDescription("Beta Title, 2023 · Series, rating 8.6 out of 10"),
+        ).assertExists()
     }
 
     @Test
-    fun yearMetaIsOneLineWhateverTheLanguage() {
-        // A language meta line is one line whatever the language —
-        // "Hindi" and "English" are the same height to the pixel, and a
-        // year or a rating beside it changes nothing (neither paints).
+    fun languageNeverChangesTileHeight() {
+        // Poster-first: language paints no line under the tile, so
+        // "Hindi" and "English" tiles are the same height to the pixel.
         val (hindi, english) = twoCardHeights(
             first = post("Alpha Title", year = 2023, contentType = "series", imdbRating = "8.6", language = "Hindi"),
             second = post("Beta Title", year = 2023, contentType = "series", language = "English"),

@@ -6,6 +6,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.onNode
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
@@ -87,7 +89,7 @@ class SearchResultRowTest {
     }
 
     @Test
-    fun rowShowsTitleRatingAndMeta() {
+    fun rowShowsSmallTitleAndSpeaksRatingAndMeta() {
         var clicked: Post? = null
         val post = samplePost(1, "Jawan")
         compose.setContent {
@@ -98,11 +100,17 @@ class SearchResultRowTest {
             }
         }
         compose.onNodeWithTag(SearchResultRowTag).assertIsDisplayed()
-        compose.onNodeWithText("Jawan").assertIsDisplayed()
-        // The full meta line, not the compact card line: year · ★ rating ·
-        // type — the rating is the point of the row.
-        compose.onNodeWithText("2023 · ★ 7.0 · Movie").assertIsDisplayed()
-        compose.onNodeWithText("Action, Thriller · Hindi").assertIsDisplayed()
+        // Poster-first: the big poster and one small painted title —
+        // no meta/detail lines paint under it (paint-only caption, so
+        // the title text lives in the unmerged tree).
+        compose.onNodeWithText("Jawan", useUnmergedTree = true).assertIsDisplayed()
+        compose.onNodeWithText("2023 · ★ 7.0 · Movie", useUnmergedTree = true).assertDoesNotExist()
+        compose.onNodeWithText("Action, Thriller · Hindi", useUnmergedTree = true).assertDoesNotExist()
+        // Year, rating, type, genres and language still speak, in one
+        // sentence per row.
+        compose.onNode(
+            hasContentDescription("Jawan, 2023, rating 7.0 out of 10, Movie, Action, Thriller, Hindi"),
+        ).assertExists()
         compose.onNodeWithTag(SearchResultRowTag).performClick()
         assertEquals(post, clicked)
     }
@@ -116,10 +124,14 @@ class SearchResultRowTest {
                 }
             }
         }
-        compose.onNodeWithText("Jawan").assertIsDisplayed()
-        // Year and type stay; an unrated title never reads "★ 0.0".
-        compose.onNodeWithText("2023 · Movie").assertIsDisplayed()
-        compose.onNodeWithText("★ 0.0").assertDoesNotExist()
+        compose.onNodeWithText("Jawan", useUnmergedTree = true).assertIsDisplayed()
+        // No painted meta line, and an unrated title never speaks a
+        // made-up rating: year and type speak, the star does not.
+        compose.onNodeWithText("2023 · Movie", useUnmergedTree = true).assertDoesNotExist()
+        compose.onNodeWithText("★ 0.0", useUnmergedTree = true).assertDoesNotExist()
+        compose.onNode(
+            hasContentDescription("Jawan, 2023, Movie, Action, Thriller, Hindi"),
+        ).assertExists()
     }
 
     @Test
@@ -172,13 +184,21 @@ class SearchResultRowTest {
         // below the fold is not asserted here.
         compose.onAllNodesWithTag(SearchResultRowTag)[0].assertIsDisplayed()
         compose.onAllNodesWithTag(SearchResultRowTag)[1].assertIsDisplayed()
-        compose.onNodeWithText("Jawan").assertIsDisplayed()
-        compose.onNodeWithText("2023 · ★ 7.0 · Movie").assertIsDisplayed()
-        compose.onNodeWithText("Action, Thriller · Hindi").assertIsDisplayed()
+        // Poster-first rows: small painted title only; year/rating/
+        // type/genres/language speak in the row sentence, never paint.
+        compose.onNodeWithText("Jawan", useUnmergedTree = true).assertIsDisplayed()
+        compose.onNodeWithText("2023 · ★ 7.0 · Movie", useUnmergedTree = true).assertDoesNotExist()
+        compose.onNode(
+            hasContentDescription("Jawan, 2023, rating 7.0 out of 10, Movie, Action, Thriller, Hindi"),
+        ).assertExists()
         compose.onNodeWithText("JA").assertDoesNotExist()
-        compose.onNodeWithText("Salaar: Part 1 – Ceasefire").assertIsDisplayed()
-        compose.onNodeWithText("2023 · ★ 6.5 · Movie").assertIsDisplayed()
-        compose.onNodeWithText("Action · Telugu").assertIsDisplayed()
+        compose.onNodeWithText("Salaar: Part 1 – Ceasefire", useUnmergedTree = true).assertIsDisplayed()
+        compose.onNodeWithText("2023 · ★ 6.5 · Movie", useUnmergedTree = true).assertDoesNotExist()
+        compose.onNode(
+            hasContentDescription(
+                "Salaar: Part 1 – Ceasefire, 2023, rating 6.5 out of 10, Movie, Action, Telugu",
+            ),
+        ).assertExists()
         compose.onNodeWithText("SP").assertDoesNotExist()
     }
 

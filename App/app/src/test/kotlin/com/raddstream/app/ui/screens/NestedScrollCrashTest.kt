@@ -452,7 +452,9 @@ class NestedScrollCrashTest {
         // the test drags it into view first (a controlled drag, not a
         // swipeUp fling, which can overshoot and dispose the target).
         var swipes = 0
-        while (compose.onAllNodesWithText("Could not load more.").fetchSemanticsNodes().isEmpty() && swipes < 5) {
+        // Poster-first two-column grid: 8 big posters are four tall
+        // rows, so the footer needs more drags than the old 3-up grid.
+        while (compose.onAllNodesWithText("Could not load more.").fetchSemanticsNodes().isEmpty() && swipes < 10) {
             compose.onRoot().performTouchInput {
                 swipe(
                     start = Offset(center.x, center.y * 1.6f),

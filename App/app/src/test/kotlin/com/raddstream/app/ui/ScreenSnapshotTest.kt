@@ -469,8 +469,11 @@ class ScreenSnapshotTest {
         // line, no buttons. The poster URL never loads under Robolectric
         // (no network), but the words would render regardless of the load
         // state, so their absence here is the assertion, not the network.
-        compose.onNodeWithText("JAWAN").assertExists()
-        compose.onAllNodesWithText("2023", substring = true)[0].assertExists()
+        // Poster-first: one small title in its own case, no meta line
+        // painted on the art — the year speaks in the slide sentence
+        // asserted below, it does not paint.
+        compose.onNodeWithText("Jawan").assertExists()
+        assertTrue(compose.onAllNodesWithText("2023", substring = true).fetchSemanticsNodes().isEmpty())
         compose.onNodeWithText("WATCH NOW").assertExists()
         compose.onNodeWithText("My list").assertDoesNotExist()
         // The dots are the hero's only visible chrome: two slides, so the

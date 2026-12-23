@@ -23,6 +23,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -35,7 +38,6 @@ import com.raddstream.app.ui.components.isWhiteLogoArt
 import com.raddstream.app.ui.components.CatalogImage
 import com.raddstream.app.ui.components.ImageFallbackCard
 import com.raddstream.app.ui.components.UserWords
-import com.raddstream.app.ui.components.posterMetaLine
 import com.raddstream.app.ui.layout.CardGeometry
 import com.raddstream.app.ui.theme.RaddTokens
 import com.raddstream.app.ui.theme.posterSharedElement
@@ -50,21 +52,6 @@ internal const val SearchResultRowTag = "search-result-row"
  * title it is and what it speaks without opening it. Blank when the row
  * carries neither. Pure, so a test can pin it without a composition.
  */
-/**
- * The rich row's meta line — the full one (year · ★ rating · type), not
- * the card line: the row has room, and the rating is the point. This is
- * the old `posterMetaLine(post, compact = false)` composition, kept here
- * because [posterMetaLine] is language-only now (home-card direction, Nov
- * 2026) and must not grow a second shape for one caller.
- */
-internal fun searchResultMetaLine(post: Post): String {
-    return listOfNotNull(
-        post.yearLabel,
-        UserWords.displayRating(post.imdbRating)?.let { "★ $it" },
-        post.typeLabel,
-    ).joinToString(" · ")
-}
-
 internal fun searchResultDetailLine(post: Post): String {
     val genres = post.genreList.take(2).joinToString(", ")
     // Launch fix (13 Dec 2026): "Unknown"/"N/A" is missing, not a
@@ -77,12 +64,10 @@ internal fun searchResultDetailLine(post: Post): String {
 }
 
 /**
- * Design direction REFINED (Nov 2026): a search result is a rich row, not
- * a poster card. Search must look DIFFERENT from Home — YouTube-style: a
- * bigger thumb on the left, the title, the rating and more info on the
- * right (year · type · ★ rating, then genres · language). Search shows
- * MORE than Home, because the viewer is comparing; Home cards stay poster
- * + title + language, and the rating lives here and on Detail.
+ * A search result is a rich row, not a poster card: a big thumb on the
+ * left and one small title on the right. Poster-first (23 Dec 2026)
+ * took the painted year/rating/genre lines off the row; those facts
+ * live in the row's spoken sentence and on Detail.
  *
  * The thumb reuses the shared image loading ([CatalogImage] with its
  * prefetch/cache, retry and branded fallback) — only the row layout is
@@ -115,12 +100,24 @@ internal fun SearchResultRow(
     var posterIndex by remember(post.id, post.workId, posterCandidates) { mutableStateOf(0) }
     var placeholderArt by remember(post.id, post.workId, posterCandidates) { mutableStateOf(false) }
     val posterUrl = posterCandidates.getOrNull(posterIndex)
-    // The meta line is the full one — year · ★ rating · type — not the
-    // compact card line: the row has room, and the rating is the point.
+    // Poster-first (23 Dec 2026): the painted row is the big poster and
+    // one small title — no year/rating/genre lines under it. Those facts
+    // still speak: one sentence per row (the PosterCard rule), so a
+    // screen reader hears everything the old meta lines painted.
+    val spokenMeta = listOfNotNull(
+        post.yearLabel,
+        UserWords.displayRating(post.imdbRating)?.let { "rating $it out of 10" },
+        post.typeLabel,
+    ).joinToString(", ")
+    val spokenDetail = searchResultDetailLine(post).replace(" · ", ", ")
+    val a11y = listOf(title, spokenMeta, spokenDetail)
+        .filter { it.isNotBlank() }
+        .joinToString(", ")
     Row(
         modifier = modifier
             .fillMaxWidth()
             .testTag(SearchResultRowTag)
+            .semantics { contentDescription = a11y }
             .clip(RaddTokens.Shape.Group)
             .background(MaterialTheme.colorScheme.surfaceContainer)
             .clickable(onClick = onClick)
@@ -181,7 +178,10 @@ internal fun SearchResultRow(
             }
         }
         Column(
-            modifier = Modifier.weight(1f).padding(top = 4.dp),
+            // Paint only: the row's spoken sentence above already says
+            // the title (with its meta), so the caption must not repeat
+            // it as a second node.
+            modifier = Modifier.weight(1f).padding(top = 4.dp).clearAndSetSemantics { },
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             var displayTitle by remember(title) {
