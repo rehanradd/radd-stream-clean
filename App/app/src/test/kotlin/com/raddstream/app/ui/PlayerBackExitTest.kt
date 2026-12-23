@@ -132,11 +132,16 @@ class PlayerBackExitTest {
     }
 
     @Test
-    fun `failure row only after give-up or deadline and not while playing`() {
+    fun `failure row only after give-up waves done and not while playing`() {
+        // No-card while wave pending: the row is gated on
+        // showGiveUpActions (give-up/deadline, not playing or
+        // buffering, and no auto-wave still pending — pinned in
+        // PlayerUiStateAutoWaveTest), never the raw give-up flag,
+        // which is already set during the wave scheduling window.
+        assertTrue(source.contains("if (state.showGiveUpActions) {"))
         assertTrue(
-            source.contains(
-                "(state.giveUp != null || state.deadlineGiveUp) && !state.isPlaying && !state.isBuffering",
-            ),
+            "blocking card must also stay down while a wave is pending",
+            source.contains("val blockingCardVisible = !state.autoWavePending &&"),
         )
         assertTrue(
             "Retry must keep its callback",

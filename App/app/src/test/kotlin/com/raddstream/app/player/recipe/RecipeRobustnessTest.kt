@@ -122,9 +122,15 @@ class RecipeRobustnessTest {
                 ),
             ),
         )
+        // Only the 480p tier exists: seed retries ask 540p first
+        // (gd-family order), so every other tier must 404 for the
+        // 480p ask below to be the one that plays.
         val transport = Fake { req ->
-            if (req.url.contains("t=720p")) status(404, "no tier")
-            else ok("https://files.example.invalid/v480.mp4")
+            if (req.url.contains("t=480p")) {
+                ok("https://files.example.invalid/v480.mp4")
+            } else {
+                status(404, "no tier")
+            }
         }
         val minted = (RecipeEngine().mint(recipe, transport, band = "720p")
             as RecipeOutcome.Minted).minted

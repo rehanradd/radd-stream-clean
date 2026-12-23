@@ -319,7 +319,12 @@ class RecipeEngine(
         val primary = mintBandFor(recipe, band) ?: "720p"
         for (alt in listOf("720p", "540p", "480p", "1080p", "360p")
             .filter { it != primary }.take(4)) {
-            val outcome = mintOnce(recipe, transport, alt)
+            // Force the alt seed: mintBandFor falls back to the
+            // recipe's own band, and a stream-only seed recipe
+            // carries band="720p", so passing alt as the wanted
+            // band re-asked 720p on every retry and the 540p/1080p
+            // tiers were never tried (CI241 Lane10 x2).
+            val outcome = mintOnce(recipe, transport, alt, forcedSeedBand = alt)
             if (outcome is RecipeOutcome.Minted) return outcome
         }
         return first
@@ -372,6 +377,7 @@ class RecipeEngine(
         rawRecipe: WireRecipe,
         transport: RecipeTransport,
         band: String?,
+        forcedSeedBand: String? = null,
     ): RecipeOutcome {
         // Gson can hand back null lists/maps despite Kotlin types;
         // normalise once so no reader meets a null collection.
@@ -400,7 +406,7 @@ class RecipeEngine(
             )
         }
         val outputs = HashMap<String, StepOutput>()
-        seedOutputs(recipe, band, outputs)
+        seedOutputs(recipe, band, outputs, forcedSeedBand)
         val headers = HttpHeaders.sanitize(sanitizeRecipeHeaders(recipe.headers))
         val needed = neededOutputs(recipe)
         var lastOut: String? = null
@@ -722,8 +728,13 @@ class RecipeEngine(
      * referer/origin/host/ua/time are safe defaults: if the host
      * rejects the seed, fallback/seed-retry moves on.
      */
-    private fun seedOutputs(recipe: WireRecipe, band: String?, outputs: HashMap<String, StepOutput>) {
-        val seedBand = mintBandFor(recipe, band) ?: "720p"
+    private fun seedOutputs(
+        recipe: WireRecipe,
+        band: String?,
+        outputs: HashMap<String, StepOutput>,
+        forcedSeedBand: String? = null,
+    ) {
+        val seedBand = forcedSeedBand ?: mintBandFor(recipe, band) ?: "720p"
         val height = seedBand.removeSuffix("p").toIntOrNull() ?: 720
         val width = when (height) {
             2160 -> 3840; 1440 -> 2560; 1080 -> 1920; 720 -> 1280

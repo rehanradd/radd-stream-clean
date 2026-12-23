@@ -94,6 +94,7 @@ class Lane10StreamOnlyFallbackTest {
             seedRecipe("todayfiles"), transport, band = "720p",
         )
         assertTrue(outcome is RecipeOutcome.Minted)
+        assertTrue(transport.asked.any { it.contains("t=1080p") })
     }
 
     @Test
