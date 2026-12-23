@@ -1,0 +1,159 @@
+name: Release Split (signed arm64 primary)
+# Lane2 23 Dec 2026: per-ABI release splits (minify+shrink already in
+# release buildType) with a fail-closed signed publish path.
+# Signing secrets (NAMES only here; values live in GitHub Actions secrets,
+# never printed): KEYSTORE_BASE64, KEY_STORE_PASSWORD, KEY_ALIAS,
+# KEY_PASSWORD. Gradle (App/app/build.gradle.kts) already validates the
+# keystore shape/alias/password and refuses partial config.
+# Default require_signed=true: missing secrets FAIL the run with the exact
+# hand item, so an unsigned APK can never be mistaken for a publish.
+# require_signed=false is measure-only: artifact is labelled UNSIGNED.
+on:
+  workflow_dispatch:
+    inputs:
+      version_code:
+        description: "versionCode for all splits (must exceed last published, e.g. >4192)"
+        required: true
+        type: string
+      version_name:
+        description: "versionName (blank = 0.1.0.<version_code>)"
+        required: false
+        type: string
+        default: ""
+      codec_pack_base:
+        description: "Exclude FFmpeg .so (codec-pack base, ~10.6MB arm64)"
+        required: false
+        type: boolean
+        default: false
+      require_signed:
+        description: "Fail if signing secrets missing (false = unsigned measure only)"
+        required: false
+        type: boolean
+        default: true
+permissions:
+  contents: read
+concurrency:
+  group: release-split
+  cancel-in-progress: false
+jobs:
+  release-split:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      HAS_KEYSTORE: ${{ secrets.KEYSTORE_BASE64 != '' }}
+      HAS_STORE_PW: ${{ secrets.KEY_STORE_PASSWORD != '' }}
+      HAS_ALIAS: ${{ secrets.KEY_ALIAS != '' }}
+      HAS_KEY_PW: ${{ secrets.KEY_PASSWORD != '' }}
+    steps:
+      - uses: actions/checkout@v5
+      - name: Signing secret presence (names only, never values)
+        run: |
+          echo "KEYSTORE_BASE64 present: $HAS_KEYSTORE"
+          echo "KEY_STORE_PASSWORD present: $HAS_STORE_PW"
+          echo "KEY_ALIAS present: $HAS_ALIAS"
+          echo "KEY_PASSWORD present: $HAS_KEY_PW"
+          count=0
+          for v in "$HAS_KEYSTORE" "$HAS_STORE_PW" "$HAS_ALIAS" "$HAS_KEY_PW"; do
+            [ "$v" = "true" ] && count=$((count+1))
+          done
+          if [ "$count" -eq 4 ]; then
+            echo "SIGNED=true" >> "$GITHUB_ENV"
+          elif [ "$count" -eq 0 ]; then
+            echo "SIGNED=false" >> "$GITHUB_ENV"
+            if [ "${{ inputs.require_signed }}" = "true" ]; then
+              echo "::error::HAND ITEM (owner only): add GitHub Actions secrets KEYSTORE_BASE64 (base64 -w 0 of the OLD keystore, same appId), KEY_STORE_PASSWORD, KEY_ALIAS, KEY_PASSWORD in rehanradd/radd-stream-clean Settings > Secrets and variables > Actions. Then re-run this workflow. No signed split can publish until then."
+              exit 1
+            fi
+            echo "::warning::Unsigned MEASURE ONLY build. Do not publish these APKs to users."
+          else
+            echo "::error::Partial signing secrets ($count/4 present). Set all four names or none: KEYSTORE_BASE64, KEY_STORE_PASSWORD, KEY_ALIAS, KEY_PASSWORD."
+            exit 1
+          fi
+      - name: Validate version_code
+        run: |
+          vc="${{ inputs.version_code }}"
+          case "$vc" in ''|*[!0-9]*) echo "::error::version_code must be a positive integer"; exit 1;; esac
+          [ "$vc" -gt 4192 ] || { echo "::error::version_code $vc must exceed last published 4192"; exit 1; }
+          echo "VERSION_CODE=$vc" >> "$GITHUB_ENV"
+          vn="${{ inputs.version_name }}"
+          [ -n "$vn" ] || vn="0.1.0.$vc"
+          echo "VERSION_NAME=$vn" >> "$GITHUB_ENV"
+          echo "BUILD_COMMIT=${{ github.sha }}" >> "$GITHUB_ENV"
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: ${{ github.ref != 'refs/heads/main' }}
+      - name: Install Android SDK packages
+        run: |
+          if [ ! -d "$ANDROID_HOME/platforms/android-37.0" ]; then yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "platforms;android-37.0" "build-tools;37.0.0" > /dev/null; fi
+      - name: Write google-services.json
+        env:
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+        run: |
+          if [ -n "$GOOGLE_SERVICES_JSON" ]; then printf %s "$GOOGLE_SERVICES_JSON" | base64 -d > App/app/google-services.json; fi
+      - name: Build release per-ABI splits (minify+shrink)
+        working-directory: App
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEY_STORE_PASSWORD: ${{ secrets.KEY_STORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          extra=""
+          [ "${{ inputs.codec_pack_base }}" = "true" ] && extra="-PcodecPackBase=true"
+          ./gradlew :app:assembleRelease -PabiSplits=true $extra --parallel --build-cache
+      - name: Verify signature + measure + manifest
+        run: |
+          mkdir -p split-out
+          cp App/app/build/outputs/apk/release/*.apk split-out/
+          APKSIGNER="$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)"
+          python3 - "$APKSIGNER" <<'PY'
+          import hashlib, json, os, subprocess, sys, glob
+          apksigner = sys.argv[1]
+          signed_expected = os.environ.get("SIGNED") == "true"
+          rows = []
+          for path in sorted(glob.glob("split-out/*.apk")):
+              name = os.path.basename(path)
+              abi = next((a for a in ("arm64-v8a","armeabi-v7a","x86_64","x86") if a in name), "unknown")
+              data = open(path,"rb").read()
+              r = subprocess.run([apksigner,"verify","--print-certs",path],
+                                 capture_output=True, text=True)
+              signed = r.returncode == 0
+              cert = ""
+              for line in (r.stdout + r.stderr).splitlines():
+                  if "certificate SHA-256 digest" in line:
+                      cert = line.rsplit(":",1)[-1].strip()
+              if signed_expected and not signed:
+                  print(f"::error::{name} is NOT signed but secrets were present"); sys.exit(1)
+              if not signed_expected and signed:
+                  print(f"::error::{name} signed in unsigned measure mode (unexpected)"); sys.exit(1)
+              rows.append({"abi": abi, "file": name, "size_bytes": len(data),
+                           "sha256": hashlib.sha256(data).hexdigest(),
+                           "signed": signed, "cert_sha256": cert})
+              print(f"{abi} {len(data)} bytes sha256={rows[-1]['sha256']} signed={signed}")
+          if not any(r["abi"]=="arm64-v8a" for r in rows):
+              print("::error::arm64-v8a split missing"); sys.exit(1)
+          manifest = {"version_code": int(os.environ["VERSION_CODE"]),
+                      "version_name": os.environ["VERSION_NAME"],
+                      "commit": os.environ["BUILD_COMMIT"],
+                      "codec_pack_base": "${{ inputs.codec_pack_base }}" == "true",
+                      "signed": signed_expected,
+                      "publishable": signed_expected,
+                      "splits": rows}
+          open("split-out/split-manifest.json","w").write(json.dumps(manifest, indent=2))
+          with open(os.environ["GITHUB_STEP_SUMMARY"],"a") as f:
+              f.write("## Release splits (%s)\n\n| ABI | bytes | SHA-256 |\n|---|---:|---|\n"
+                      % ("SIGNED publishable" if signed_expected else "UNSIGNED measure only"))
+              for r in rows:
+                  f.write(f"| {r['abi']} | {r['size_bytes']} | `{r['sha256']}` |\n")
+          PY
+          ls -l split-out/
+      - uses: actions/upload-artifact@v5
+        with:
+          name: ${{ env.SIGNED == 'true' && 'release-split-signed' || 'release-split-UNSIGNED-measure-only' }}
+          path: split-out/
+          if-no-files-found: error
+          compression-level: 0
