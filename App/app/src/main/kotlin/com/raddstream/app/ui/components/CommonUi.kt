@@ -329,6 +329,31 @@ fun CenteredMockupDialog(
     }
 }
 
+/**
+ * Rail-head speech, pure so the form is assertable without a layout.
+ * The posters name the titles, so the head speaks plain and once:
+ * the rail title, plus its reason line only when that line adds a
+ * fact ("For you, because you watched Jawan"). A subtitle that only
+ * repeats the title, or explains the page in inside words ("This
+ * page only — see Search", "Downloaded for you — ready offline"
+ * under "Downloads For You"), stays painted and silent — the user
+ * needs the posters, not the page's own plumbing. Blank parts drop
+ * out; a blank title still speaks the subtitle alone.
+ */
+internal fun sectionHeaderSpokenLabel(title: String, subtitle: String?): String {
+    val cleanTitle = title.trim()
+    val cleanSubtitle = subtitle?.trim()?.trimEnd('.')?.trim().orEmpty()
+    if (cleanSubtitle.isEmpty()) return cleanTitle
+    if (cleanTitle.isEmpty()) return cleanSubtitle
+    val repeatOrInside = cleanSubtitle.lowercase() in setOf(
+        "this page only — see search",
+        "downloaded for you — ready offline",
+    ) || cleanSubtitle.contains(cleanTitle, ignoreCase = true)
+    if (repeatOrInside) return cleanTitle
+    val reason = cleanSubtitle.replaceFirstChar { it.lowercase() }
+    return "$cleanTitle, $reason"
+}
+
 @Composable
 fun SectionHeader(
     title: String,
@@ -376,17 +401,27 @@ fun SectionHeader(
             // F30 (Batch B): a heading, not bare paint — TalkBack users
             // navigate by headings, and Robo flagged the "Your library"
             // strip as having no screen-reader label at all.
+            // Plain once (23 Dec 2026): the heading speaks the title
+            // and any true reason line in one line; the painted
+            // subtitle below is silent, so it is never heard twice
+            // or as a second stop before the posters. No subtitle,
+            // no change: the heading speaks its own title as before.
+            val spokenHead = sectionHeaderSpokenLabel(title, subtitle)
             Text(
                 text = title,
                 style = titleStyle,
                 color = MaterialTheme.colorScheme.onBackground,
-                modifier = Modifier.semantics { heading() },
+                modifier = Modifier.semantics {
+                    heading()
+                    if (spokenHead != title.trim()) contentDescription = spokenHead
+                },
             )
             if (!subtitle.isNullOrBlank()) {
                 Text(
                     text = subtitle,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.clearAndSetSemantics { },
                 )
             }
         }

@@ -464,12 +464,17 @@ fun PosterCard(
                             // `indication = null` (pressScale as the only
                             // feedback) is gone; scale is the secondary cue
                             // now, at 0.96, and the ripple is the primary one.
+                            // Plain once: a Home rail tap says only
+                            // "Open", like the hero; the card's one
+                            // spoken line already named the title.
+                            onClickLabel = if (homeRailStyle) "Open" else null,
                             onClick = debouncedOnClick,
                             onLongClick = onLongClick,
                         )
                     debouncedOnClick != null ->
                         Modifier.combinedClickable(
                             interactionSource = pressSource,
+                            onClickLabel = if (homeRailStyle) "Open" else null,
                             onClick = debouncedOnClick,
                         )
                     else -> Modifier
@@ -1031,8 +1036,41 @@ internal fun homePosterSpokenLabel(
     audioLabel?.trim()?.takeIf { it.isNotEmpty() },
     if (isSaved) "Saved" else null,
     if (isDownloaded) "Downloaded" else null,
-    progressLabel?.trim()?.takeIf { it.isNotEmpty() },
-).joinToString(", ")
+    homeRailProgressSpokenLabel(progressLabel),
+).distinctBy { it.lowercase() }.joinToString(", ")
+
+/**
+ * The painted card subtitle under a Home rail title ("S1 E9 · 36 min
+ * left" on the My List strip) said in plain words, pure like the
+ * Continue lane: season/episode and time left in full, never the
+ * short painted forms, never a percent. The painted line itself is
+ * silent (the card's text column is cleared), so this expansion is
+ * the one saying. A part already plain ("Less than a minute left")
+ * speaks as painted; blank parts drop out.
+ */
+internal fun homeRailProgressSpokenLabel(progressLabel: String?): String? {
+    val label = progressLabel?.trim().orEmpty()
+    if (label.isEmpty()) return null
+    fun unit(value: String, one: String, many: String) =
+        "$value ${if (value == "1") one else many}"
+    val parts = label.split('·').map { it.trim() }.filter { it.isNotEmpty() }.map { part ->
+        Regex("""S(\d+)[: ]E(\d+)""").matchEntire(part)?.let { match ->
+            return@map "Season ${match.groupValues[1]}, Episode ${match.groupValues[2]}"
+        }
+        Regex("""(\d+) min left""").matchEntire(part)?.let { match ->
+            return@map "${unit(match.groupValues[1], "minute", "minutes")} left"
+        }
+        Regex("""(\d+) h (\d+) m left""").matchEntire(part)?.let { match ->
+            return@map "${unit(match.groupValues[1], "hour", "hours")} " +
+                "${unit(match.groupValues[2], "minute", "minutes")} left"
+        }
+        Regex("""(\d+) h left""").matchEntire(part)?.let { match ->
+            return@map "${unit(match.groupValues[1], "hour", "hours")} left"
+        }
+        part
+    }
+    return parts.distinctBy { it.lowercase() }.joinToString(", ").takeIf { it.isNotEmpty() }
+}
 
 internal fun posterMetaLine(
     post: Post,

@@ -48,7 +48,7 @@ class HomePosterSpokenTest {
     @Test
     fun `painted facts speak once in plain words`() {
         assertEquals(
-            "Jawan, 2023, Saved, Downloaded, 23 min left",
+            "Jawan, 2023, Saved, Downloaded, 23 minutes left",
             homePosterSpokenLabel(
                 title = "Jawan",
                 yearLabel = "2023",
