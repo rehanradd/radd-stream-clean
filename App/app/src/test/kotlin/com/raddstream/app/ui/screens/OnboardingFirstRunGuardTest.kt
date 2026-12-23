@@ -84,6 +84,33 @@ class OnboardingFirstRunGuardTest {
         assertFalse(regionScreen.contains("choice.audioLanguage?.let"))
     }
 
+    @Test
+    fun disclaimerLeavesOnceOnDoubleTapTapBackAndBackTap() {
+        // Same one-exit latch as Region Done: double "I understand",
+        // Confirm-then-Decline and Decline-then-Confirm fire one exit
+        // only. Back on first run never leaves, so Back-then-tap still
+        // reaches the one tap and tap-then-Back cannot leave again;
+        // from Settings, Close and Back share the latch. A first-run
+        // dismiss must never latch the exit shut before the tap.
+        val dialog = source("$base/ui/screens/DisclaimerDialog.kt")
+        assertTrue(dialog.contains("var exitFired by remember"))
+        assertTrue(dialog.contains("fun leaveOnce(action: () -> Unit)"))
+        assertTrue(dialog.countOccurrences("leaveOnce(onConfirm)") >= 2)
+        assertTrue(dialog.contains("onDecline?.let { leaveOnce(it) }"))
+        assertTrue(dialog.contains("if (!firstRun) leaveOnce(onDismissRequest)"))
+        assertTrue(dialog.contains("dismissOnBackPress = !firstRun"))
+        assertTrue(dialog.contains("dismissOnClickOutside = !firstRun"))
+        assertFalse(dialog.contains("onClick = onConfirm"))
+        assertFalse(dialog.contains("onClick = onDecline"))
+        // Easy words: the title already says Disclaimer, so the link
+        // does not repeat it.
+        assertTrue(dialog.contains("Text(\"Read full text\")"))
+        assertFalse(dialog.contains("Read full disclaimer"))
+        val main = source("$base/MainActivity.kt")
+        assertTrue(main.contains("confirmLabel = \"I understand\""))
+        assertTrue(main.contains("onDismissRequest = {}"))
+    }
+
     private fun String.countOccurrences(needle: String): Int =
         split(needle).size - 1
 }

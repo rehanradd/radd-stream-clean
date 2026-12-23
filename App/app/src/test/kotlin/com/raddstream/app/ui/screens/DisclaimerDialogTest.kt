@@ -8,6 +8,7 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.dp
 import com.raddstream.app.network.models.PanelDisclaimer
 import com.raddstream.app.ui.theme.RaddStreamTheme
+import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -61,9 +62,9 @@ class DisclaimerDialogTest {
         // version, so the number says nothing a viewer can act on.
         compose.onNodeWithText("Version 1").assertDoesNotExist()
         // Popup cleanup (26 Nov 2026): the full text sits behind the
-        // "Read full disclaimer" link now — expand first, then the
+        // "Read full text" link now — expand first, then the
         // contact line and its 48dp target are reachable as before.
-        compose.onNodeWithText("Read full disclaimer").performClick()
+        compose.onNodeWithText("Read full text").performClick()
         compose.onNodeWithText("Contact: radddao1@gmail.com").assertExists()
         val contactNode = compose.onNode(
             androidx.compose.ui.test.hasClickAction() and
@@ -99,7 +100,7 @@ class DisclaimerDialogTest {
     }
 
     // Popup cleanup (26 Nov 2026): the dialog opens on a 2–3 line summary
-    // with a "Read full disclaimer" link; the full verbatim text is one
+    // with a "Read full text" link; the full verbatim text is one
     // tap away, and the hard gate (I understand / Decline) is unchanged.
 
     private val shortText = "Full legal paragraph one.\n\nFull legal paragraph two."
@@ -126,7 +127,7 @@ class DisclaimerDialogTest {
     @Test
     fun collapsedDialogShowsSummaryAndLinkNotFullText() {
         setShortDialog()
-        compose.onNodeWithText("Read full disclaimer").assertIsDisplayed()
+        compose.onNodeWithText("Read full text").assertIsDisplayed()
         compose.onNodeWithText("Full legal paragraph one.").assertDoesNotExist()
         compose.onNodeWithText("Full legal paragraph two.").assertDoesNotExist()
         // The hard gate is still there, on the summary alone.
@@ -137,12 +138,80 @@ class DisclaimerDialogTest {
     @Test
     fun expandingRevealsFullTextVerbatimAndCollapsesAgain() {
         setShortDialog()
-        compose.onNodeWithText("Read full disclaimer").performClick()
+        compose.onNodeWithText("Read full text").performClick()
         compose.onNodeWithText("Full legal paragraph one.").assertIsDisplayed()
         compose.onNodeWithText("Full legal paragraph two.").assertIsDisplayed()
         compose.onNodeWithText("Contact: radddao1@gmail.com").assertExists()
         compose.onNodeWithText("Show less").performClick()
         compose.onNodeWithText("Full legal paragraph one.").assertDoesNotExist()
-        compose.onNodeWithText("Read full disclaimer").assertIsDisplayed()
+        compose.onNodeWithText("Read full text").assertIsDisplayed()
+    }
+
+    // One exit only (same latch as Region Done): the dialog stays up
+    // until the saved answer lands, so fast taps must not fire two
+    // exits. The callbacks here do not remove the dialog, which is
+    // exactly that waiting window.
+    @Test
+    fun doubleConfirmFiresOnceAndDeclineAfterConfirmNeverFires() {
+        var confirms = 0
+        var declines = 0
+        compose.setContent {
+            RaddStreamTheme {
+                DisclaimerDialog(
+                    disclaimer = PanelDisclaimer(text = shortText, version = 1, email = ""),
+                    confirmLabel = "I understand",
+                    onConfirm = { confirms++ },
+                    onDismissRequest = {},
+                    dismissLabel = "Decline",
+                    onDecline = { declines++ },
+                )
+            }
+        }
+        compose.onNodeWithText("I understand").performClick()
+        compose.onNodeWithText("I understand").performClick()
+        compose.onNodeWithText("Decline").performClick()
+        assertEquals(1, confirms)
+        assertEquals(0, declines)
+    }
+
+    @Test
+    fun declineThenConfirmFiresDeclineOnceOnly() {
+        var confirms = 0
+        var declines = 0
+        compose.setContent {
+            RaddStreamTheme {
+                DisclaimerDialog(
+                    disclaimer = PanelDisclaimer(text = shortText, version = 1, email = ""),
+                    confirmLabel = "I understand",
+                    onConfirm = { confirms++ },
+                    onDismissRequest = {},
+                    dismissLabel = "Decline",
+                    onDecline = { declines++ },
+                )
+            }
+        }
+        compose.onNodeWithText("Decline").performClick()
+        compose.onNodeWithText("I understand").performClick()
+        compose.onNodeWithText("Decline").performClick()
+        assertEquals(0, confirms)
+        assertEquals(1, declines)
+    }
+
+    @Test
+    fun doubleCloseFromSettingsFiresOnce() {
+        var closes = 0
+        compose.setContent {
+            RaddStreamTheme {
+                DisclaimerDialog(
+                    disclaimer = PanelDisclaimer(text = shortText, version = 1, email = ""),
+                    confirmLabel = "Close",
+                    onConfirm = { closes++ },
+                    onDismissRequest = { closes++ },
+                )
+            }
+        }
+        compose.onNodeWithText("Close").performClick()
+        compose.onNodeWithText("Close").performClick()
+        assertEquals(1, closes)
     }
 }

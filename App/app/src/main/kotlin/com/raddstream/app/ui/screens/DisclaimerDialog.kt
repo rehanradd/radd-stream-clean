@@ -73,7 +73,7 @@ import com.raddstream.app.ui.theme.RaddTokens
  * Popup cleanup (26 Nov 2026): the dialog used to open on the whole text —
  * up to 4000 characters at 85% of the screen height — before the viewer
  * could watch anything. It opens on a 2–3 line summary now, with a "Read
- * full disclaimer" link that expands to the full text in the same dialog.
+ * full text" link that expands to the full text in the same dialog.
  * The legal text itself is untouched and verbatim behind the link (Session
  * 122: "do not rewrite or shorten it" covers the text, not its
  * presentation); only what is shown first changed. The hard gate is
@@ -104,8 +104,25 @@ internal fun DisclaimerDialog(
     // plus the link, not the wall of text. Expanding shows the full
     // verbatim text in place; nothing about the text itself changes.
     var expanded by remember { mutableStateOf(false) }
+    // One exit only, whichever tap wins (same latch as Region Done):
+    // the dialog stays up until the saved answer lands, so a double
+    // "I understand", Confirm-then-Decline, or Decline-then-Confirm
+    // used to fire two exits — two saves, or a save racing the app
+    // closing. The first tap leaves; every later tap is ignored.
+    // Back on first run never leaves (dismissOnBackPress below), so
+    // Back-then-tap still reaches the one tap, and tap-then-Back
+    // cannot leave a second time. From Settings, Close and Back are
+    // the same one exit through this latch.
+    var exitFired by remember { mutableStateOf(false) }
+    fun leaveOnce(action: () -> Unit) {
+        if (exitFired) return
+        exitFired = true
+        action()
+    }
     Dialog(
-        onDismissRequest = onDismissRequest,
+        // First run dismiss is a no-op in the caller and must never
+        // latch the exit shut before "I understand" is tapped.
+        onDismissRequest = { if (!firstRun) leaveOnce(onDismissRequest) },
         properties = DialogProperties(
             dismissOnBackPress = !firstRun,
             dismissOnClickOutside = !firstRun,
@@ -209,10 +226,10 @@ internal fun DisclaimerDialog(
                     }
                     Spacer(Modifier.height(8.dp))
                     TextButton(
-                        onClick = { expanded = true },
+                        onClick = { if (!exitFired) expanded = true },
                         modifier = Modifier.testTag("disclaimer_read_full"),
                     ) {
-                        Text("Read full disclaimer")
+                        Text("Read full text")
                         Icon(
                             painterResource(R.drawable.ic_action_keyboard_arrow_down),
                             contentDescription = null,
@@ -236,7 +253,7 @@ internal fun DisclaimerDialog(
                         // Verbatim (Session 122): this renders the operator's
                         // text exactly as served — never paraphrased, never
                         // shortened. Only its presentation changed: it sits
-                        // behind the "Read full disclaimer" link now.
+                        // behind the "Read full text" link now.
                         disclaimer.text.split("\n").map { it.trim() }
                             .filter { it.isNotEmpty() }.forEach { paragraph ->
                                 Text(
@@ -274,7 +291,9 @@ internal fun DisclaimerDialog(
                                         role = Role.Button,
                                         onClickLabel = "Send email to ${disclaimer.email}",
                                     ) {
-                                        runCatching { uriHandler.openUri("mailto:${disclaimer.email}") }
+                                        if (!exitFired) {
+                                            runCatching { uriHandler.openUri("mailto:${disclaimer.email}") }
+                                        }
                                     },
                                 contentAlignment = Alignment.CenterStart,
                             ) {
@@ -310,7 +329,7 @@ internal fun DisclaimerDialog(
                     }
                     Spacer(Modifier.height(8.dp))
                     TextButton(
-                        onClick = { expanded = false },
+                        onClick = { if (!exitFired) expanded = false },
                         modifier = Modifier.testTag("disclaimer_show_less"),
                     ) {
                         Text("Show less")
@@ -334,14 +353,14 @@ internal fun DisclaimerDialog(
                         // No visual change: a test tag only.
                         Button(
                             shape = RaddTokens.Shape.Pill,
-                            onClick = onConfirm,
+                            onClick = { leaveOnce(onConfirm) },
                             modifier = Modifier.fillMaxWidth().height(48.dp).testTag("disclaimer_confirm"),
                         ) {
                             Text(confirmLabel)
                         }
                         Spacer(Modifier.height(8.dp))
                         androidx.compose.material3.OutlinedButton(
-                            onClick = onDecline ?: {},
+                            onClick = { onDecline?.let { leaveOnce(it) } },
                             shape = RaddTokens.Shape.Pill,
                             border = BorderStroke(RaddTokens.Border.Hairline, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
                             modifier = Modifier.fillMaxWidth().height(44.dp).testTag("disclaimer_decline"),
@@ -355,7 +374,7 @@ internal fun DisclaimerDialog(
                         horizontalArrangement = Arrangement.End,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Button(onClick = onConfirm, shape = RaddTokens.Shape.Pill) {
+                        Button(onClick = { leaveOnce(onConfirm) }, shape = RaddTokens.Shape.Pill) {
                             Text(confirmLabel)
                         }
                     }
