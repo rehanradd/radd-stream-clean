@@ -55,6 +55,29 @@ object DownloadConcurrency {
     fun finishingJobReleasesClaim(registered: Any?, finishing: Any?): Boolean =
         registered == null || registered == finishing
 
+    /** Combined speed + ETA for parallel titles; ETA null if any total unknown. */
+    fun aggregateSpeedEta(
+        progress: List<Pair<Long, Long>>,
+        rates: List<Long>,
+    ): Pair<Long, Long?> {
+        val speed = rates.filter { it > 0L }.sum()
+        if (speed <= 0L || progress.isEmpty() || progress.any { it.second <= 0L }) {
+            return speed to null
+        }
+        val remaining = progress.sumOf { (it.second - it.first).coerceAtLeast(0L) }
+        return speed to DownloadSpeed.etaSeconds(remaining, speed)
+    }
+
+    /** Pause-all targets: every queued or moving title, nothing finished. */
+    fun pauseAllIds(rows: List<Pair<String, DeviceDownloadState>>): List<String> =
+        rows.filter {
+            it.second == DeviceDownloadState.QUEUED ||
+                it.second == DeviceDownloadState.DOWNLOADING
+        }.map { it.first }
+
+    /** A failed title must not overwrite the shared progress notification. */
+    fun terminalUsesSeparateNotification(othersActive: Boolean): Boolean = othersActive
+
     fun aggregatePercent(progress: List<Pair<Long, Long>>): Int? {
         if (progress.isEmpty() || progress.any { it.second <= 0L }) return null
         val done = progress.sumOf { it.first.coerceAtLeast(0L) }

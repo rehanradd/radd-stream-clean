@@ -3,7 +3,6 @@ package com.raddstream.app.data.downloads
 import com.raddstream.app.data.cache.CacheCoordinator
 import com.raddstream.app.data.cache.ConnectivityProbe
 import com.raddstream.app.data.cache.KeepIdentity
-import com.raddstream.app.data.cache.NetworkClass
 import com.raddstream.app.data.cache.StorageGate
 import com.raddstream.app.data.local.DownloadsForYouDao
 import com.raddstream.app.data.local.DownloadsForYouEntry
@@ -118,6 +117,14 @@ class SmartDownloadsRunner @Inject constructor(
         var overCap = false
         for (postId in candidates) {
             if (enqueued.size >= MAX_ENQUEUES_PER_PASS) break
+            // Lane9b: re-prove Wi-Fi per series, not once per pass.
+            if (!smartWifiAllows(connectivityProbe.current())) {
+                return SmartDownloadsResult(
+                    enqueuedTitles = enqueued,
+                    skippedNoWifi = true,
+                    skippedOverCap = overCap,
+                )
+            }
             val outcome = runForSeries(postId, byPostId[postId].orEmpty(), after = null)
             when (outcome) {
                 is SeriesOutcome.Enqueued -> enqueued += outcome.title
@@ -175,7 +182,7 @@ class SmartDownloadsRunner @Inject constructor(
      */
     private suspend fun blockedReason(): SmartDownloadsResult? {
         if (!settingsRepository.smartDownloadsEnabled.first()) return SmartDownloadsResult()
-        if (connectivityProbe.current() != NetworkClass.WIFI) {
+        if (!smartWifiAllows(connectivityProbe.current())) {
             return SmartDownloadsResult(skippedNoWifi = true)
         }
         if (runCatching { storage.osFreeBytes() }.getOrDefault(Long.MAX_VALUE) < StorageInfo.LOW_SPACE_BYTES) {
@@ -279,6 +286,8 @@ class SmartDownloadsRunner @Inject constructor(
         rowTitle: String,
         scope: DownloadScope = DownloadScope(),
     ): SeriesOutcome {
+        // Lane9b: last Wi-Fi proof before any byte is asked for.
+        if (!smartWifiAllows(connectivityProbe.current())) return SeriesOutcome.Skipped
         // Recipe wiring: prepare same copy/band first; recipe HLS
         // keeps phone-mint, never server redirector.
         val prepared = if (candidate.releaseId > 0) runCatching {

@@ -346,6 +346,28 @@ class DownloadService : Service() {
                 }
             }
 
+            ACTION_PAUSE_ALL -> {
+                ensureForeground(id)
+                scope.launch {
+                    // Stamp every queued/moving row PAUSED first, so a
+                    // cancelled job pumping cannot start the next title.
+                    val targets = DownloadConcurrency.pauseAllIds(
+                        repo.downloads.value.map { it.id to it.state },
+                    )
+                    synchronized(pumpLock) { queue.clear() }
+                    targets.forEach { tid ->
+                        repo.entity(tid)?.let {
+                            repo.markPaused(tid, it.bytesDownloaded, DeviceDownloadPauseKind.USER)
+                        }
+                    }
+                    targets.forEach { tid ->
+                        cancelActiveCalls(tid)
+                        synchronized(pumpLock) { activeJobs[tid] }?.cancel()
+                    }
+                    finishIfIdle()
+                }
+            }
+
             ACTION_PAUSE -> if (id.isNotBlank()) {
                 // Started as a foreground service (background
                 // startService was swallowed): claim foreground at
@@ -2501,19 +2523,30 @@ class DownloadService : Service() {
             val percent = DownloadConcurrency.aggregatePercent(
                 rows.map { it.bytesDownloaded to it.bytesTotal },
             )
+            val (speed, eta) = DownloadConcurrency.aggregateSpeedEta(
+                rows.map { it.bytesDownloaded to it.bytesTotal },
+                rows.map { repo.liveRate(it.id)?.first ?: 0L },
+            )
+            val speedText = if (speed > 0L) {
+                " · " + DownloadSpeed.formatSpeed(speed) +
+                    (DownloadSpeed.formatEta(eta)?.let { " · " + it.removePrefix("about ") } ?: "")
+            } else {
+                ""
+            }
             notifications.notify(
                 NOTIFICATION_ID,
                 NotificationCompat.Builder(this, CHANNEL_ID)
                     .setSmallIcon(android.R.drawable.stat_sys_download)
                     .setContentTitle("Downloading ${active.size} titles")
                     .setContentText(
-                        if (percent != null) "$percent% · ${rows.joinToString(", ") { it.title }}"
-                        else rows.joinToString(", ") { it.title },
+                        if (percent != null) "$percent%$speedText"
+                        else rows.joinToString(", ") { it.title } + speedText,
                     )
                     .setProgress(100, percent ?: 0, percent == null)
                     .setOngoing(true)
                     .setOnlyAlertOnce(true)
                     .setContentIntent(openAppIntent())
+                    .addAction(0, "Pause all", serviceIntent(ACTION_PAUSE_ALL, ""))
                     .build(),
             )
             return
@@ -2541,7 +2574,7 @@ class DownloadService : Service() {
 
     private fun notifyPartial(entry: DeviceDownloadEntity, downloaded: Long, total: Long) {
         notifications.notify(
-            NOTIFICATION_ID,
+            terminalNotificationId(entry.id),
             buildNotification(entry, DeviceDownloadState.PARTIAL, downloaded, total),
         )
     }
@@ -2566,9 +2599,18 @@ class DownloadService : Service() {
             error = reason ?: entry.error,
         )
         notifications.notify(
-            NOTIFICATION_ID,
+            terminalNotificationId(entry.id),
             buildNotification(entry, DeviceDownloadState.FAILED, downloaded, total),
         )
+    }
+
+    private fun terminalNotificationId(id: String): Int {
+        val othersActive = synchronized(pumpLock) { activeIds.any { it != id } }
+        return if (DownloadConcurrency.terminalUsesSeparateNotification(othersActive)) {
+            FAILED_NOTIFICATION_ID
+        } else {
+            NOTIFICATION_ID
+        }
     }
 
     private fun notifyCompleted(title: String) {
@@ -2849,11 +2891,13 @@ class DownloadService : Service() {
 
         private const val NOTIFICATION_ID = 7101
         private const val COMPLETE_NOTIFICATION_ID = 7102
+        private const val FAILED_NOTIFICATION_ID = 7103
         private const val EXTRA_ID = "download_id"
         private const val ACTION_START = "com.raddstream.app.downloads.START"
         /** Data Saver mode (Dec 2026): tap-to-override — start a deferred download now. */
         private const val ACTION_START_NOW = "com.raddstream.app.downloads.START_NOW"
         private const val ACTION_PAUSE = "com.raddstream.app.downloads.PAUSE"
+        private const val ACTION_PAUSE_ALL = "com.raddstream.app.downloads.PAUSE_ALL"
         private const val ACTION_CANCEL = "com.raddstream.app.downloads.CANCEL"
         private const val ACTION_RESTART = "com.raddstream.app.downloads.RESTART"
         private const val SUBDIR = "RaddStream"
@@ -3236,6 +3280,12 @@ class DownloadService : Service() {
             val intent = Intent(context, DownloadService::class.java)
                 .setAction(ACTION_PAUSE)
                 .putExtra(EXTRA_ID, id)
+            ContextCompat.startForegroundService(context, intent)
+        }
+
+        fun pauseAll(context: Context) {
+            val intent = Intent(context, DownloadService::class.java)
+                .setAction(ACTION_PAUSE_ALL)
             ContextCompat.startForegroundService(context, intent)
         }
 
