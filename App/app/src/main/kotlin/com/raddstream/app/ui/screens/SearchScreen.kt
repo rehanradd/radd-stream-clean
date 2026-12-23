@@ -2419,7 +2419,7 @@ internal fun SearchContinueWatchingRow(
                     progress = { fraction },
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(4.dp)
+                        .height(RaddTokens.ProgressBar.Standard)
                         .clip(RaddTokens.Shape.Pill)
                         .semantics {
                             progressBarRangeInfo = ProgressBarRangeInfo(

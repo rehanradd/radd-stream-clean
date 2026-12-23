@@ -2267,7 +2267,7 @@ internal fun DownloadProgressBar(
     if (progress != null) {
         LinearProgressIndicator(
             progress = progress,
-            modifier = modifier.height(6.dp),
+            modifier = modifier.height(RaddTokens.ProgressBar.Download),
             color = color,
             trackColor = MaterialTheme.colorScheme.surfaceVariant,
             strokeCap = StrokeCap.Round,
@@ -2276,7 +2276,7 @@ internal fun DownloadProgressBar(
         )
     } else {
         LinearProgressIndicator(
-            modifier = modifier.height(6.dp),
+            modifier = modifier.height(RaddTokens.ProgressBar.Download),
             color = color,
             trackColor = MaterialTheme.colorScheme.surfaceVariant,
             strokeCap = StrokeCap.Round,
@@ -2288,7 +2288,7 @@ internal fun DownloadProgressBar(
 /**
  * Spacious pass (7 Dec 2026): the determinate/indeterminate progress bar
  * with the pause action docked at its right end — a 40dp glyph in a 48dp
- * target, vertically centred on the 6dp bar. Used by the downloading
+ * target, vertically centred on the thick download bar. Used by the downloading
  * branches of both row kinds; stalled rows keep the bar alone.
  */
 @Composable

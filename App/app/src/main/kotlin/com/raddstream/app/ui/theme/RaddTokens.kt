@@ -178,7 +178,7 @@ object RaddTokens {
      * drifted ones snapped to the family value (16 -> [Inline],
      * height-only -> [Inline] square, implicit default -> [Page] with
      * [StrokeLarge], matching the player ring). Linear progress bars
-     * are a different family (bar thickness, not a ring) and stay out.
+     * are the [ProgressBar] family below (thickness, not a ring).
      */
     object Spinner {
         /** In-button / beside-label ring (Save, Sending, download morph). */
@@ -199,6 +199,32 @@ object RaddTokens {
         val StrokeEmphasis: Dp = 2.5.dp
         /** Stroke for [Pull]/[Append]/[Page] rings. */
         val StrokeLarge: Dp = 3.dp
+    }
+
+    /**
+     * Linear progress-bar thickness — one family for every bar
+     * (artist lane, 23 Dec 2026, stacked on the spinner family).
+     * Before this, the 8 LinearProgressIndicator sites plus the
+     * poster-edge custom bar and the Downloads skeleton bar each
+     * wrote a raw literal or nothing: the same download read 6dp
+     * on Downloads and 4dp on the Detail rung beside its percent,
+     * resume read 6 / 4 / 3dp by screen, and the embed page-load
+     * bar took the implicit Material default. Thickness now follows
+     * the surface: exact-value sites moved onto these names (same
+     * pixels), the download line snapped UP to one clear thick
+     * value on both screens so the percent line reads at a glance,
+     * and the skeleton bar matches the real row it stands in for.
+     * The player seek bar is mockup-locked chrome, not this family.
+     */
+    object ProgressBar {
+        /** Flush poster-edge bar and poster-width history bar. */
+        val Poster: Dp = 3.dp
+        /** Resume tile/card bar and embed page-load bar. */
+        val Standard: Dp = 4.dp
+        /** Wide Continue Watching row bar. */
+        val Card: Dp = 6.dp
+        /** Download percent line, Downloads + Detail rung + skeleton. */
+        val Download: Dp = 8.dp
     }
 
     /**

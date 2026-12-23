@@ -29,7 +29,10 @@ import java.io.File
  * the radius-family fix moved literal shapes onto RaddTokens.Shape
  * (see RadiusTokenRatchetTest); the spinner-family fix then moved
  * Search 166 -> 164, Detail 134 -> 126 and Downloads 14 -> 10 onto
- * RaddTokens.Spinner (see SpinnerSizeRatchetTest).
+ * RaddTokens.Spinner (see SpinnerSizeRatchetTest); the linear-bar
+ * fix then moved Search 164 -> 163, Detail 126 -> 125 and
+ * Downloads 10 -> 8 onto RaddTokens.ProgressBar (see
+ * LinearBarThicknessRatchetTest).
  *
  * Plain JUnit4, no Robolectric: reads sources from disk like
  * HomeSpacingTokenTest, runs anywhere a JDK + junit4 exist.
@@ -48,9 +51,9 @@ class TokenDriftRatchetTest {
     /** Screen file -> max non-exempt raw .dp literals allowed. Only goes down. */
     private val baselines = mapOf(
         "App/app/src/main/kotlin/com/raddstream/app/ui/screens/HomeScreen.kt" to 0,
-        "App/app/src/main/kotlin/com/raddstream/app/ui/screens/SearchScreen.kt" to 164,
-        "App/app/src/main/kotlin/com/raddstream/app/ui/screens/DetailScreen.kt" to 126,
-        "App/app/src/main/kotlin/com/raddstream/app/ui/screens/DownloadsScreen.kt" to 10,
+        "App/app/src/main/kotlin/com/raddstream/app/ui/screens/SearchScreen.kt" to 163,
+        "App/app/src/main/kotlin/com/raddstream/app/ui/screens/DetailScreen.kt" to 125,
+        "App/app/src/main/kotlin/com/raddstream/app/ui/screens/DownloadsScreen.kt" to 8,
         "App/app/src/main/kotlin/com/raddstream/app/ui/screens/ProfileScreen.kt" to 36,
     )
 

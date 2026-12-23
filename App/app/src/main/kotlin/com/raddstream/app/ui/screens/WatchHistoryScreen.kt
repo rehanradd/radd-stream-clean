@@ -249,7 +249,7 @@ internal fun HistoryRowItem(
                         progress = { fraction },
                         modifier = Modifier
                             .width(56.dp)
-                            .height(3.dp)
+                            .height(RaddTokens.ProgressBar.Poster)
                             .testTag("history_progress"),
                         color = MaterialTheme.colorScheme.primary,
                         trackColor = MaterialTheme.colorScheme.surfaceVariant,

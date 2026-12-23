@@ -1513,8 +1513,9 @@ fun DownloadsSkeleton(
                 ) {
                     // The real row's title is titleSmall (20dp line, one
                     // line is the common case), the meta is labelSmall
-                    // (16dp) and the bar is LinearProgressIndicator's own
-                    // 4dp — the old 16/12/8 bars left the row 4dp short.
+                    // (16dp) and the bar is the thick download line —
+                    // the skeleton bar takes the same token so the row
+                    // does not jump when the real row lands.
                     SkeletonBox(
                         Modifier.fillMaxWidth(0.7f).height(20.dp),
                         shape = RoundedCornerShape(8.dp),
@@ -1524,7 +1525,7 @@ fun DownloadsSkeleton(
                         shape = RoundedCornerShape(8.dp),
                     )
                     SkeletonBox(
-                        Modifier.fillMaxWidth().height(4.dp),
+                        Modifier.fillMaxWidth().height(RaddTokens.ProgressBar.Download),
                         shape = RoundedCornerShape(8.dp),
                     )
                 }

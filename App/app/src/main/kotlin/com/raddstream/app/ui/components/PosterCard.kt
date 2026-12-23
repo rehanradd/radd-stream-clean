@@ -628,7 +628,7 @@ fun PosterCard(
                     Modifier
                         .align(Alignment.BottomCenter)
                         .fillMaxWidth()
-                        .height(3.dp) // token-exempt: progress-bar thickness, not spacing
+                        .height(RaddTokens.ProgressBar.Poster)
                         .background(MaterialTheme.colorScheme.scrim.copy(alpha = 0.55f)),
                 ) {
                     // My List review (Nov 2026): the bar is jade, not grey —

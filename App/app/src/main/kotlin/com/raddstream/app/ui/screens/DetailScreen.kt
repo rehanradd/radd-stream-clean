@@ -4077,7 +4077,7 @@ private fun DetailQualityRowView(
                                 progress = { rung.progress ?: Float.NaN },
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .height(4.dp)
+                                    .height(RaddTokens.ProgressBar.Download)
                                     .alpha(if (rung.state == DeviceDownloadState.PAUSED) 0.45f else 1f),
                                 color = MaterialTheme.colorScheme.primary,
                                 trackColor = MaterialTheme.colorScheme.surfaceVariant,

@@ -118,6 +118,17 @@ class RaddTokensTest {
     }
 
     @Test
+    fun progressBarThicknessFamilyIsPinned() {
+        // Artist linear-bar lane: thickness follows the surface, and
+        // the download percent line is the one clear thick bar —
+        // Downloads, the Detail rung and the skeleton all read it.
+        assertEquals(3.dp, RaddTokens.ProgressBar.Poster)
+        assertEquals(4.dp, RaddTokens.ProgressBar.Standard)
+        assertEquals(6.dp, RaddTokens.ProgressBar.Card)
+        assertEquals(8.dp, RaddTokens.ProgressBar.Download)
+    }
+
+    @Test
     fun touchTargetIsFortyEight() {
         assertEquals(48.dp, RaddTokens.Touch.MinTarget)
         assertEquals(8.dp, RaddTokens.Touch.MinGap)
