@@ -119,7 +119,7 @@ class B3718RegPlayerTest {
 
     @Test
     fun `quality select early returns close sheet and speak`() {
-        val body = vmSource().substringAfter("fun selectQualityBand(band: String?)")
+        val body = vmSource().substringAfter("fun selectQualityBand(band: String?, fromStepDown: Boolean = false)")
             .substringBefore("private fun commitQualitySwitch")
         assertTrue(body.contains("Quality choices are not available"))
         // Message paths hide the sheet first (snackbar under dialog is invisible).

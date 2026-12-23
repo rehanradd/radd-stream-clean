@@ -313,6 +313,10 @@ class PlayerViewModel @Inject constructor(
     private var stagedJob: Job? = null
     private var manualQualityStepDownJob: Job? = null
     private var manualQualityStepDownBand: String? = null
+    /** Exactly-once step-down toast, shared by timer + refused-band path. */
+    private val manualStepDownToasts = ManualQualityFallbackPolicy.StepDownToastGate()
+    /** First-frame flag as it stood when the step-down timer armed. */
+    private var manualStepDownFrameAtArm: Boolean = false
     private var stagedGeneration: Int = 0
     private var preloadPlayer: ExoPlayer? = null
 
@@ -1306,9 +1310,25 @@ class PlayerViewModel @Inject constructor(
             store.refusedBandFallback.collect { pair ->
                 val (handle, band) = pair ?: return@collect
                 if (_ui.value.activeRendition?.playback?.streamId != handle) return@collect
-                if (!_ui.value.qualityAuto) manualVideoBand = band
+                val previousBand = _ui.value.qualityBand
+                val manual = !_ui.value.qualityAuto
+                if (manual) manualVideoBand = band
                 ladderPlan = ladderPlan?.copy(startBand = band)
                 _ui.update { it.copy(qualityBand = band) }
+                // Lane C1: the label must never step silently. The
+                // service stepped (6 s rung stall / 9 s watchdog)
+                // before the 8 s timer: say so once, manual only
+                // (Auto fallback stays silent), and arm the next
+                // step for the band now actually loading.
+                if (manual && previousBand != null &&
+                    !previousBand.equals(band, ignoreCase = true)
+                ) {
+                    if (manualStepDownToasts.tryShow(previousBand, band)) {
+                        _events.emit(PlayerEvent.Message(
+                            ManualQualityFallbackPolicy.slowMessage(previousBand, band)))
+                    }
+                    armManualQualityStepDown(band)
+                }
             }
         }
         viewModelScope.launch {
@@ -3166,7 +3186,7 @@ class PlayerViewModel @Inject constructor(
      * ours, and the ladder plus that rung's runner-ups are re-staged under it first so a CDN
      * that refuses still hops silently instead of showing an error.
      */
-    fun selectQualityBand(band: String?) {
+    fun selectQualityBand(band: String?, fromStepDown: Boolean = false) {
         val plan = ladderPlan
         if (plan == null) {
             // Never a silent dead tap: close the sheet so the message
@@ -3177,6 +3197,9 @@ class PlayerViewModel @Inject constructor(
             }
             return
         }
+        // A fresh viewer pick may speak again; a step-down chain
+        // keeps the gate so each step toasts exactly once.
+        if (!fromStepDown) manualStepDownToasts.reset()
         val wantedAuto = band.isNullOrBlank() || band.equals(LadderForScope.AUTO, ignoreCase = true)
         val targetBand = if (wantedAuto) {
             // 3831 audit: band-keyed, never handle lookup — expanded
@@ -3205,8 +3228,10 @@ class PlayerViewModel @Inject constructor(
             val lower = ManualQualityFallbackPolicy.nextLower(targetBand, plan.rungs.map { it.band })
             if (lower != null) {
                 rung = plan.rungs.firstOrNull { it.band.equals(lower, ignoreCase = true) }
-                if (rung != null) viewModelScope.launch {
-                    _events.emit(PlayerEvent.Message(ManualQualityFallbackPolicy.message(targetBand, rung.band)))
+                if (rung != null && manualStepDownToasts.tryShow(targetBand, rung.band)) {
+                    viewModelScope.launch {
+                        _events.emit(PlayerEvent.Message(ManualQualityFallbackPolicy.message(targetBand, rung.band)))
+                    }
                 }
             }
         }
@@ -3247,8 +3272,10 @@ class PlayerViewModel @Inject constructor(
         // at commit ([commitQualitySwitch]), and Auto re-arms only when
         // the pin is cleared here.
         manualVideoBand = if (auto) null else rung.band
-        // 3892: quality choice becomes remembered default.
-        viewModelScope.launch {
+        // 3892: quality choice becomes remembered default. A
+        // step-down is not a choice: it must not overwrite the
+        // viewer's remembered band with the lower fallback.
+        if (!fromStepDown) viewModelScope.launch {
             settingsRepository.saveDefaultQuality(if (auto) "auto" else rung.band)
         }
         // Viewer pick supersedes any refused-band pin.
@@ -3268,7 +3295,7 @@ class PlayerViewModel @Inject constructor(
             ) {
                 cancelStagedSwitch()
                 val title = _ui.value.pendingTitle ?: active?.viewerLabel() ?: Brand.name
-                commitQualitySwitch(plan, rung, auto, title)
+                commitQualitySwitch(plan, rung, auto, title, fromStepDown)
                 return
             }
             // Picking the rung already playing also abandons any switch
@@ -3281,8 +3308,10 @@ class PlayerViewModel @Inject constructor(
             stageQualityPick(plan, rung, auto)
             // Visible feedback for the already-playing pick too — a
             // sheet that just closes reads as a tap that did nothing.
-            val label = if (auto) "Auto" else PlayerAuditPolicy.qualityBandLabel(rung.band) ?: rung.band
-            viewModelScope.launch { _events.emit(PlayerEvent.Message("Quality: $label")) }
+            if (!fromStepDown) {
+                val label = if (auto) "Auto" else PlayerAuditPolicy.qualityBandLabel(rung.band) ?: rung.band
+                viewModelScope.launch { _events.emit(PlayerEvent.Message("Quality: $label")) }
+            }
             return
         }
 
@@ -3311,10 +3340,10 @@ class PlayerViewModel @Inject constructor(
             )
         if (!stage) {
             cancelStagedSwitch()
-            commitQualitySwitch(plan, rung, auto, title)
+            commitQualitySwitch(plan, rung, auto, title, fromStepDown)
             return
         }
-        stageQualitySwitch(plan, rung, auto, title, active!!)
+        stageQualitySwitch(plan, rung, auto, title, active!!, fromStepDown)
     }
 
     /**
@@ -3370,20 +3399,53 @@ class PlayerViewModel @Inject constructor(
         return scope
     }
 
-    /** Manual band, no first frame in 8s -> next lower band. */
+    /**
+     * Manual band, no first frame in 8s -> next lower band.
+     * Lane C1: never trust _ui.qualityAuto at arm time — callers
+     * arm before the UI state flips to manual (initial manual
+     * start, minted recipe), and the stale Auto flag silently
+     * disarmed the timer, leaving the ~30 s deadline. Callers
+     * gate Auto (plan.auto / manualVideoBand == null); the
+     * fire-time decision re-checks Auto, frame, playing, pause.
+     * Position is kept by commitQualitySwitch/switchPositionMs;
+     * the label moves with selectQualityBand at once.
+     */
     private fun armManualQualityStepDown(band: String?) {
-        if (band.isNullOrBlank() || _ui.value.qualityAuto) return
+        if (band.isNullOrBlank()) return
         if (manualQualityStepDownJob?.isActive == true && manualQualityStepDownBand == band) return
         manualQualityStepDownJob?.cancel()
         manualQualityStepDownBand = band
+        manualStepDownFrameAtArm = renderedFirstFrameThisAttempt
         manualQualityStepDownJob = viewModelScope.launch {
             kotlinx.coroutines.delay(ManualQualityFallbackPolicy.STEP_DOWN_AFTER_MS)
-            if (renderedFirstFrameThisAttempt || manualVideoBand != band || _ui.value.qualityAuto) return@launch
+            // A deliberate pause is not slowness: wait it out, then
+            // judge the resumed load on the same terms.
+            while (controller?.playWhenReady == false &&
+                manualVideoBand == band && !_ui.value.qualityAuto &&
+                !(renderedFirstFrameThisAttempt && !manualStepDownFrameAtArm)
+            ) {
+                kotlinx.coroutines.delay(1_000L)
+            }
             val plan = ladderPlan ?: return@launch
-            val lower = ManualQualityFallbackPolicy.nextLower(band, plan.rungs.map { it.band }) ?: return@launch
-            _events.emit(PlayerEvent.Message(ManualQualityFallbackPolicy.message(band, lower)))
+            val lower = ManualQualityFallbackPolicy.nextLower(band, plan.rungs.map { it.band })
+            val c = controller
+            if (!ManualQualityFallbackPolicy.shouldStepDown(
+                    auto = _ui.value.qualityAuto,
+                    bandStillCurrent = manualVideoBand == band,
+                    renderedFrameSinceArm =
+                        renderedFirstFrameThisAttempt && !manualStepDownFrameAtArm,
+                    isPlaying = c?.isPlaying == true || _ui.value.isPlaying,
+                    playWhenReady = c?.playWhenReady ?: true,
+                    hasLower = lower != null,
+                )
+            ) return@launch
+            lower ?: return@launch
             manualQualityStepDownBand = null
-            selectQualityBand(lower)
+            if (manualStepDownToasts.tryShow(band, lower)) {
+                _events.emit(PlayerEvent.Message(
+                    ManualQualityFallbackPolicy.slowMessage(band, lower)))
+            }
+            selectQualityBand(lower, fromStepDown = true)
         }
     }
 
@@ -3399,7 +3461,16 @@ class PlayerViewModel @Inject constructor(
         rung: LadderRung,
         auto: Boolean,
         title: String,
+        fromStepDown: Boolean = false,
     ) {
+        // Lane C1: the new band has shown no frame yet. The old
+        // attempt's rendered frame kept this true across a quality
+        // switch (startStreamHandle skips the reset for switches),
+        // so the 8 s step-down always stood down and the viewer
+        // sat black until the ~30 s deadline. Mid-play the start
+        // clock is already spent (startAttemptAtMs == null), so
+        // this only re-arms frame truth for the new band.
+        renderedFirstFrameThisAttempt = false
         val active = _ui.value.activeRendition
         // Screenshot pass 4 (1 Dec 2026): the switch position comes from
         // switchPositionMs, not the controller alone — a stalled resume
@@ -3446,8 +3517,12 @@ class PlayerViewModel @Inject constructor(
         // sent a seek-back-then-switch retry forward again.
         bankSwitchPosition(rung.streamId, positionMs)
         if (!auto) armManualQualityStepDown(rung.band) else { manualQualityStepDownJob?.cancel(); manualQualityStepDownBand = null }
-        val label = if (auto) "Auto" else PlayerAuditPolicy.qualityBandLabel(rung.band) ?: "current version"
-        viewModelScope.launch { _events.emit(PlayerEvent.Message("Quality: $label")) }
+        // Step-down already spoke once ("720p is slow..."); a second
+        // "Quality: 540p" toast would double it.
+        if (!fromStepDown) {
+            val label = if (auto) "Auto" else PlayerAuditPolicy.qualityBandLabel(rung.band) ?: "current version"
+            viewModelScope.launch { _events.emit(PlayerEvent.Message("Quality: $label")) }
+        }
         // Recipe direct key: startStreamHandle would reload the SAME
         // minted URL (old band) under the new label — Stranger Things
         // manual 720p kept loading the black 1080p file while the
@@ -3481,8 +3556,11 @@ class PlayerViewModel @Inject constructor(
                         val lowerMinted = (runner.mintForPlay(lowerPlan) as? RecipeRunner.MintAttempt.Minted)?.minted ?: continue
                         manualVideoBand = lower
                         _ui.update { it.copy(qualityBand = lower, qualityAuto = false) }
-                        settingsRepository.saveDefaultQuality(lower)
-                        _events.emit(PlayerEvent.Message(ManualQualityFallbackPolicy.message(rung.band, lower)))
+                        // Fallback, not a viewer choice: remembered
+                        // default stays; toast exactly once per step.
+                        if (manualStepDownToasts.tryShow(rung.band, lower)) {
+                            _events.emit(PlayerEvent.Message(ManualQualityFallbackPolicy.message(rung.band, lower)))
+                        }
                         armManualQualityStepDown(lower)
                         applyMintedRecipe(lowerPlan, lowerMinted, index, positionMs, manual = true)
                         runner.reportPlayed(lowerPlan, lowerMinted.recipe)
@@ -3511,6 +3589,7 @@ class PlayerViewModel @Inject constructor(
         auto: Boolean,
         title: String,
         active: PlaybackRendition,
+        fromStepDown: Boolean = false,
     ) {
         cancelStagedSwitch()
         val generation = ++stagedGeneration
@@ -3561,7 +3640,7 @@ class PlayerViewModel @Inject constructor(
                     // flow owns this moment, not a quality reload of the
                     // finished file at its end position.
                     if (controller?.playbackState != Player.STATE_ENDED) {
-                        commitQualitySwitch(plan, rung, auto, title)
+                        commitQualitySwitch(plan, rung, auto, title, fromStepDown)
                     }
                 }
             } catch (cancelled: CancellationException) {
@@ -3572,7 +3651,7 @@ class PlayerViewModel @Inject constructor(
                 if (generation == stagedGeneration) {
                     Log.d("PlayerViewModel", "staged quality switch fell back: ${t.javaClass.simpleName}")
                     clearStagedSwitch()
-                    commitQualitySwitch(plan, rung, auto, title)
+                    commitQualitySwitch(plan, rung, auto, title, fromStepDown)
                 }
             }
         }

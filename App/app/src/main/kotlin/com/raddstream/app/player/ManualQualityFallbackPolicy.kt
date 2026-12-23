@@ -47,4 +47,41 @@ object ManualQualityFallbackPolicy {
 
     fun message(requested: String, actual: String): String =
         "$requested not available, playing $actual"
+
+    /** No first frame in time: the band is slow, not missing. */
+    fun slowMessage(requested: String, actual: String): String =
+        "$requested is slow. Playing $actual."
+
+    /**
+     * Fire-time decision for the 8 s no-first-frame step-down.
+     * Auto never steps here (its ceiling/winner lock owns Auto);
+     * a rendered frame or a moving picture means the pick worked
+     * (pin-only variant switches never refire onRenderedFirstFrame);
+     * a deliberate pause is not slowness; the lowest band has no
+     * lower step, so silent host fallback and then the error card
+     * (Retry + Change quality) own it.
+     */
+    fun shouldStepDown(
+        auto: Boolean,
+        bandStillCurrent: Boolean,
+        renderedFrameSinceArm: Boolean,
+        isPlaying: Boolean,
+        playWhenReady: Boolean,
+        hasLower: Boolean,
+    ): Boolean =
+        !auto && bandStillCurrent && !renderedFrameSinceArm &&
+            !isPlaying && playWhenReady && hasLower
+
+    /**
+     * Exactly-once toast per step (1080->720 speaks once, then
+     * 720->540 speaks once) until a fresh viewer pick resets it.
+     * The service refused-band path and this timer can both notice
+     * the same step; only the first one speaks.
+     */
+    class StepDownToastGate {
+        private val shown = mutableSetOf<String>()
+        fun tryShow(from: String, to: String): Boolean =
+            shown.add("${from.lowercase()}->${to.lowercase()}")
+        fun reset() = shown.clear()
+    }
 }
