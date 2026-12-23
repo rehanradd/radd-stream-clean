@@ -32,6 +32,8 @@ import com.raddstream.app.player.recipe.MintWarmSource
 import com.raddstream.app.player.recipe.MintWarmStore
 import com.raddstream.app.player.recipe.RecipeRunner
 import com.raddstream.app.player.recipe.homeMintWarmAllowed
+import com.raddstream.app.player.recipe.homeMintWarmCooldownElapsed
+import com.raddstream.app.player.recipe.homeWarmBusy
 import com.raddstream.app.player.AdSurface
 import com.raddstream.app.repository.CacheRepository
 import com.raddstream.app.repository.CatalogRepository
@@ -981,6 +983,24 @@ class HomeViewModel @Inject constructor(
     private val bundledSeedSource: BundledHomeSeedSource? = null,
 ) : ViewModel() {
 
+    /** Lane4b busy truth for Home warm; field-injected so the
+     *  constructor (and its test call sites) stay unchanged. */
+    @Inject lateinit var probeEnvironment:
+        com.raddstream.app.data.probe.ProbeEnvironment
+
+    /** Lane4b: last Home mint-warm pass, for the cooldown gate. */
+    @Volatile private var lastHomeMintWarmPassAtMs: Long? = null
+
+    private fun homeWarmBusyNow(): Boolean = homeWarmBusy(
+        inPip = com.raddstream.app.player.PipModeState.inPip.value,
+        playbackActive =
+            com.raddstream.app.data.probe.ProbePlaybackGate
+                .isPlaybackActive,
+        downloadActive = ::probeEnvironment.isInitialized &&
+            runCatching { probeEnvironment.isDownloadActive() }
+                .getOrDefault(false),
+    )
+
     private val _uiState = MutableStateFlow(HomeUiState())
     val uiState = _uiState.asStateFlow()
 
@@ -1772,10 +1792,27 @@ class HomeViewModel @Inject constructor(
                     val warm = ids.mapNotNull { firstById[it] }
                     var warmed = 0
                     var mintWarmed = 0
+                    // Lane4b: mint speculation runs once per
+                    // cooldown, never on every Home refresh.
+                    val mintCooldownElapsed =
+                        homeMintWarmCooldownElapsed(
+                            lastHomeMintWarmPassAtMs,
+                            System.currentTimeMillis(),
+                        )
+                    var mintPassStamped = false
                     for ((index, post) in warm.withIndex()) {
                         // Network turned metered mid-pass: stop, do not
                         // keep spending the viewer's data on warm-ups.
                         if (!mobileAllowed && connectivityProbe.isMetered()) break
+                        // Lane4b: playback/download/PiP owns the
+                        // bandwidth — warm speculation starts
+                        // nothing new. (PiP-only busy missed
+                        // background playback and auto-resumed/
+                        // smart downloads.) No cancel here: the
+                        // busy playback may have joined a warm
+                        // race, and Play/download start already
+                        // cancels the rest except its own print.
+                        if (homeWarmBusyNow()) break
                         val detail = catalogRepository.prefetchDetailFor(post, audio = audio, warm = true)
                         warmed++
                         // Owner rule (23 Dec): the top titles start
@@ -1791,14 +1828,40 @@ class HomeViewModel @Inject constructor(
                             homeMintWarmAllowed(
                                 onWifi = connectivityProbe.current() == NetworkClass.WIFI,
                                 metered = connectivityProbe.isMetered(),
-                                // PiP playback owns the bandwidth; a
-                                // download/play start cancels in-flight
-                                // warms from Detail (MintWarmStore).
                                 playbackOrDownloadBusy =
-                                    com.raddstream.app.player.PipModeState.inPip.value,
+                                    homeWarmBusyNow(),
+                                cooldownElapsed = mintCooldownElapsed,
                             )
                         ) {
-                            if (mintWarmTopTitle(post, detail)) mintWarmed++
+                            if (!mintPassStamped) {
+                                lastHomeMintWarmPassAtMs =
+                                    System.currentTimeMillis()
+                                mintPassStamped = true
+                            }
+                            val entry = mintWarmTopTitle(post, detail)
+                            if (entry != null) {
+                                mintWarmed++
+                                // Lane4b one-at-a-time truth: the
+                                // race is async in the store, so
+                                // starting title 2 here raced 4
+                                // titles x best+2 at once. Await
+                                // this race before the next title;
+                                // Detail can still join it live.
+                                // A Play/download cancel of the
+                                // race is not Home's cancellation.
+                                try {
+                                    entry.deferred.await()
+                                } catch (cancelled: CancellationException) {
+                                    if (!kotlinx.coroutines
+                                            .currentCoroutineContext()
+                                            .let {
+                                                it[kotlinx.coroutines.Job]
+                                                    ?.isActive == true
+                                            }
+                                    ) throw cancelled
+                                    break
+                                }
+                            }
                         }
                     }
                     Log.i(
@@ -1836,7 +1899,7 @@ class HomeViewModel @Inject constructor(
     private suspend fun mintWarmTopTitle(
         post: Post,
         detail: com.raddstream.app.network.models.PostDetail,
-    ): Boolean {
+    ): MintWarmStore.Entry? {
         // Cancellation is not a warm miss: swallowing it kept
         // warming the next top titles after Home was left.
         return try {
@@ -1863,8 +1926,8 @@ class HomeViewModel @Inject constructor(
                     syncAccountRepository.hasLiveVipPass(),
                 ),
             )
-            val best = bestPlayablePrintOf(layout, premium, freeCap) ?: return false
-            val print = playStartPrint(layout, best, premium, freeCap) ?: return false
+            val best = bestPlayablePrintOf(layout, premium, freeCap) ?: return null
+            val print = playStartPrint(layout, best, premium, freeCap) ?: return null
             val defaultSet = runCatching { settingsRepository.defaultQualitySet.first() }
                 .getOrDefault(false)
             val band = if (defaultSet) {
@@ -1879,27 +1942,26 @@ class HomeViewModel @Inject constructor(
                     legacyReleaseId = (post.workId ?: 0L) <= 0L,
                     quality = band,
                 )
-            } ?: return false
-            val plan = result.recipePlan() ?: return false
+            } ?: return null
+            val plan = result.recipePlan() ?: return null
             // Re-check the gate after the bundle call: the network may
             // have turned metered while it was on the wire.
             if (!homeMintWarmAllowed(
                     onWifi = connectivityProbe.current() == NetworkClass.WIFI,
                     metered = connectivityProbe.isMetered(),
-                    playbackOrDownloadBusy =
-                        com.raddstream.app.player.PipModeState.inPip.value,
+                    playbackOrDownloadBusy = homeWarmBusyNow(),
                 )
-            ) return false
+            ) return null
             MintWarmStore.startOrJoin(
                 releaseId = print.releaseId,
                 plan = plan,
                 source = MintWarmSource.HOME,
                 runner = RecipeRunner(),
-            ) != null
+            )
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {
-            false
+            null
         }
     }
 

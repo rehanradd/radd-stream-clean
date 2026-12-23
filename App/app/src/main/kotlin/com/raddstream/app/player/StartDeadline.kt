@@ -128,6 +128,25 @@ object StartDeadline {
         else -> StartDeadlineStage.GIVE_UP
     }
 
+    /**
+     * Lane4b: the one proven-start test every arm/clear path uses.
+     * A rendered first frame proves the copy; READY alone never
+     * does, READY+isPlaying included — a black copy can sit READY
+     * with audio advancing, and arming the rate-limit retry /
+     * clearing the give-up on it looped retries and hid failures.
+     * The only READY exceptions are copies with no local frame to
+     * render: known audio-only (tracks known, no selected video)
+     * and casting (the frame renders on the receiver).
+     * [playbackState] is a Media3 Player.STATE_* value; READY = 3.
+     */
+    fun provenStart(
+        renderedFirstFrame: Boolean,
+        playbackState: Int,
+        knownAudioOnly: Boolean = false,
+        casting: Boolean = false,
+    ): Boolean = renderedFirstFrame ||
+        (playbackState == 3 && (knownAudioOnly || casting))
+
     // NOTE: there is deliberately no hasFirstFrame(playbackState) any
     // more. READY is not a rendered frame (see [beforeFirstFrame]); the
     // service feeds the rendered flag from onRenderedFirstFrame, with an
