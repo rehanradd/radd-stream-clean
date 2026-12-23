@@ -228,14 +228,16 @@ class DetailRedesignTest {
         // dropdown composes first (it sits above the list), and breaking
         // on it leaves the episode rows uncomposed, so the sub-line
         // lookup below finds nothing (spacious pass, Dec 2026).
-        for (i in 0 until 5) {
-            if (compose.onAllNodesWithText("Hindi audio · English subtitles").fetchSemanticsNodes().isNotEmpty()) break
-            compose.onRoot().performTouchInput { swipeUp() }
-        }
+        // Poster-first hero is taller, so swipe counts no longer land
+        // on the dropdown deterministically. Scroll by index instead
+        // (the genres test's pattern): hero(0), actions(1), quality(2),
+        // synopsis(3), seasons header(4), dropdown(5), episode(6).
+        compose.onNodeWithTag(DetailContentListTag).performScrollToIndex(5)
         // The first season's episode is listed inline, under the dropdown.
         compose.onNodeWithText("Season 1 · 1 episode").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("Hindi audio · English subtitles").performScrollTo().assertIsDisplayed()
         // Picking Season 2 in the dropdown swaps the list to its episode.
+        compose.onNodeWithTag(DetailContentListTag).performScrollToIndex(5)
         compose.onNodeWithContentDescription("Choose season, Season 1")
             .performScrollTo().assertIsDisplayed().performSemanticsAction(SemanticsActions.OnClick)
         compose.waitUntil(timeoutMillis = 5_000) {

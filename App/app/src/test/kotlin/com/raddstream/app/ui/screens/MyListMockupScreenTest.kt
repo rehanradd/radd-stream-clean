@@ -24,6 +24,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.unit.dp
 import com.raddstream.app.R
 import com.raddstream.app.network.models.Post
@@ -534,7 +535,12 @@ class MyListMockupScreenTest {
             onPostClick = { opened += it },
             onRemove = { removed += it },
         )
-        compose.onNodeWithContentDescription("Remove Inception from My List").performClick()
+        // Poster-first big tiles push the x below the fold in the
+        // 320dp test window (one column there) — settle the entrance,
+        // scroll the x into view, then tap it.
+        compose.mainClock.advanceTimeBy(1000)
+        compose.onNodeWithContentDescription("Remove Inception from My List")
+            .performScrollTo().assertIsDisplayed().performClick()
         // Round 6 (§4): the × animates the row out (fade + scale) before
         // the removal lands — the clock advances past the 300ms exit so
         // the removal has fired before it is asserted.
@@ -571,6 +577,11 @@ class MyListMockupScreenTest {
             downloadedPostIds = setOf(2),
         )
         compose.onNodeWithTag("myListFilterChip_DOWNLOADS").assertDoesNotExist()
+        // Poster-first: big tiles are one column in the 320dp test
+        // window, so the second tile starts below the fold — scroll
+        // the grid to it; its spoken label still says "downloaded".
+        compose.mainClock.advanceTimeBy(1000)
+        compose.onNodeWithTag(MyListGridTag).performScrollToIndex(1)
         compose.onNodeWithContentDescription("Dune, 2024 · Movie, downloaded").assertIsDisplayed()
     }
 
@@ -623,7 +634,11 @@ class MyListMockupScreenTest {
             loadedState(listOf(post(1, "Inception")), railsLoadFailed = true),
             onRetryRails = { retried = true },
         )
-        compose.onNodeWithText("Couldn't load suggestions").assertIsDisplayed()
+        // Poster-first big tile pushes the footer below the fold in
+        // the 320dp test window — scroll the grid to the footer first.
+        compose.mainClock.advanceTimeBy(1000)
+        compose.onNodeWithTag(MyListGridTag).performScrollToIndex(1)
+        compose.onNodeWithText("Couldn't load suggestions").performScrollTo().assertIsDisplayed()
         // The card is the grid's footer, below the saved tile — on the
         // short Robolectric window its button sits below the fold.
         // Scroll it in first.
