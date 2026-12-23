@@ -14,9 +14,10 @@ data class SchedulableTask(
 
 /** Scheduler tuning; every field is a policy knob the app maps from user settings. */
 data class SchedulerPolicy(
-    // 3856: one active download at a time — three Poison episodes
-    // running together starved each other and read as no order.
-    val maxConcurrent: Int = 1,
+    // Lane3: 2 titles at once (panel max_parallel_downloads, 1..4).
+    // 3856's three-at-once starvation is bounded by the per-title
+    // connection budget in DownloadConcurrency, not by serialising.
+    val maxConcurrent: Int = 2,
     val allowAutoPreviewOnMobile: Boolean = false,
     /** Bytes the user is willing to spend on auto-preview over a period; 0 = unlimited. */
     val autoPreviewDataBudgetBytes: Long = 0L,

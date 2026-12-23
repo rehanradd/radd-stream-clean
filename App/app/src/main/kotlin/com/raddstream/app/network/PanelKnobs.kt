@@ -300,7 +300,7 @@ object PanelKnobs {
 
     fun downloadPartsMax(c: PanelControl, userPick: Int? = null) = minOf(userPick ?: Int.MAX_VALUE, (c.downloadPartsMax ?: 8).coerceIn(1, 16)).coerceAtLeast(1)
     fun downloadChunkMb(c: PanelControl) = (c.downloadChunkMb ?: 4).coerceIn(1, 16)
-    fun maxParallelDownloads(c: PanelControl, userPick: Int? = null) = minOf(userPick ?: Int.MAX_VALUE, (c.maxParallelDownloads ?: 1).coerceIn(1, 3)).coerceAtLeast(1)
+    fun maxParallelDownloads(c: PanelControl, userPick: Int? = null) = minOf(userPick ?: Int.MAX_VALUE, (c.maxParallelDownloads ?: 2).coerceIn(1, 4)).coerceAtLeast(1)
     fun downloadDefaultQuality(c: PanelControl, userPick: String? = null): String {
         val pick = userPick?.takeIf { it.isNotBlank() } ?: c.downloadDefaultQuality?.takeIf { it.isNotBlank() } ?: "480p"
         return if (pick in setOf("480p", "720p", "1080p")) pick else "480p"

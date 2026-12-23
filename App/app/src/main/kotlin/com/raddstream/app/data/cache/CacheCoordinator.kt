@@ -69,7 +69,12 @@ class CacheCoordinator(
      * [HlsAheadBuffer] exactly as before.
      */
     private val hlsKeepDownloader: HlsKeepDownloader? = null,
+    /** Lane3: panel max_parallel_downloads as a live flow; null in tests (policy value stands). */
+    private val panelParallelLimit: kotlinx.coroutines.flow.Flow<Int>? = null,
 ) {
+    @Volatile private var parallelLimit: Int =
+        com.raddstream.app.data.downloads.DownloadConcurrency.resolve(policy.maxConcurrent)
+
 
     private val jobs = ConcurrentHashMap<Long, Job>()
 
@@ -84,6 +89,8 @@ class CacheCoordinator(
 
     /** Latest absolute playhead byte per task, fed by Media3 progress callbacks. */
     private val playheadBytes = ConcurrentHashMap<Long, Long>()
+
+
 
     /**
      * Pre-resolve better (2026-11-13) — source keys whose NEXT fill is a
@@ -143,7 +150,7 @@ class CacheCoordinator(
                 isRunning = jobs[it.id]?.isActive == true && it.stateEnum == CacheTaskState.LOADING,
             )
         }
-        val decision = SchedulerPolicySelector.select(tasks, networkProvider(), policy)
+        val decision = SchedulerPolicySelector.select(tasks, networkProvider(), policy.copy(maxConcurrent = parallelLimit))
 
         // Pre-empt: cancel the running jobs the scheduler wants to pause (bytes stay on disk).
         decision.preemptTaskIds.forEach { id ->
@@ -160,6 +167,21 @@ class CacheCoordinator(
 
     /** 3864: launch check+register must be atomic (see launchTask). */
     private val launchLock = Any()
+
+    init {
+        if (panelParallelLimit != null) {
+            scope.launch {
+                panelParallelLimit.collect { value ->
+                    val next = com.raddstream.app.data.downloads.DownloadConcurrency.resolve(value)
+                    if (next != parallelLimit) {
+                        parallelLimit = next
+                        // A raised limit starts queued keeps now, not on the next tick.
+                        runCatching { tick() }
+                    }
+                }
+            }
+        }
+    }
 
     /**
      * 3856: direct launches (keep tap, resume, playhead) used to bypass
@@ -181,11 +203,13 @@ class CacheCoordinator(
         synchronized(launchLock) {
             if (jobs[taskId]?.isActive == true) return true
             if (priority == CachePriority.USER_REQUESTED) {
-                if (jobPriorities.any { (id, p) ->
-                        id != taskId && p == CachePriority.USER_REQUESTED &&
-                            jobs[id]?.isActive == true
-                    }
-                ) {
+                // Lane3: up to parallelLimit user downloads at once
+                // (default 2); the rest stay QUEUED in FIFO order.
+                val activeUser = jobPriorities.count { (id, p) ->
+                    id != taskId && p == CachePriority.USER_REQUESTED &&
+                        jobs[id]?.isActive == true
+                }
+                if (activeUser >= parallelLimit) {
                     return false
                 }
                 jobPriorities.entries

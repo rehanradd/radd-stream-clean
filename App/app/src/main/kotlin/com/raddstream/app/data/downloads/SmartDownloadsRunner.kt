@@ -207,6 +207,9 @@ class SmartDownloadsRunner @Inject constructor(
             premiumAccess = premiumAccess(),
             freeQualityCap = settingsRepository.freeQualityCap.first(),
             after = after,
+            preferredBand = runCatching {
+                settingsRepository.panelControl.first().downloadDefaultQuality
+            }.getOrNull(),
         ) ?: return SeriesOutcome.Skipped
         // REA #5: the budget is checked per candidate, not per pass — a
         // candidate that does not fit is skipped, and a later series with

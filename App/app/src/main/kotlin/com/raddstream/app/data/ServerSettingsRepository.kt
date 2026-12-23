@@ -734,7 +734,7 @@ class ServerSettingsRepository @Inject constructor(
             raceHosts = preferences[PANEL_RACE_HOSTS_KEY] ?: 3,
             downloadPartsMax = preferences[PANEL_DOWNLOAD_PARTS_MAX_KEY] ?: 8,
             downloadChunkMb = preferences[PANEL_DOWNLOAD_CHUNK_MB_KEY] ?: 4,
-            maxParallelDownloads = preferences[PANEL_MAX_PARALLEL_DOWNLOADS_KEY] ?: 1,
+            maxParallelDownloads = (preferences[PANEL_MAX_PARALLEL_DOWNLOADS_KEY] ?: 2).coerceIn(1, 4),
             searchMinChars = preferences[PANEL_SEARCH_MIN_CHARS_KEY] ?: 1,
             searchResultLimit = preferences[PANEL_SEARCH_RESULT_LIMIT_KEY] ?: 20,
             adPrerollGapMin = preferences[PANEL_AD_PREROLL_GAP_MIN_KEY] ?: 25,

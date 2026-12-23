@@ -22,7 +22,7 @@ import org.junit.Test
 class LaneC3856DownloadsTest {
 
     @Test
-    fun `season keeps start one at a time in enqueue order`() {
+    fun `season keeps start two at a time in enqueue order`() {
         fun task(id: Long, at: Long) = SchedulableTask(
             taskId = id, priority = CachePriority.USER_REQUESTED,
             estimatedRemainingBytes = 100L, enqueueElapsedRealtime = at,
@@ -33,8 +33,9 @@ class LaneC3856DownloadsTest {
             listOf(task(3, 100), task(1, 100), task(2, 100)),
             NetworkClass.WIFI, SchedulerPolicy(),
         )
-        assertEquals(listOf(1L), decision.startTaskIds)
-        assertEquals(1, SchedulerPolicy().maxConcurrent)
+        // Lane3: default 2 parallel titles, FIFO E1 then E2.
+        assertEquals(listOf(1L, 2L), decision.startTaskIds)
+        assertEquals(2, SchedulerPolicy().maxConcurrent)
     }
 
     @Test

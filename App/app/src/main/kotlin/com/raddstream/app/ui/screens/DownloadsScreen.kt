@@ -43,6 +43,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.SwipeToDismissBox
 import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
@@ -108,6 +109,8 @@ import com.raddstream.app.ui.components.isPlaceholderHeroArt
 import com.raddstream.app.viewmodel.DownloadRow
 import com.raddstream.app.viewmodel.deviceOrNull
 import com.raddstream.app.viewmodel.queuedDevicePositions
+import com.raddstream.app.viewmodel.downloadRowIsDownloaded
+import com.raddstream.app.viewmodel.sectionedDownloadRows
 import com.raddstream.app.viewmodel.queuedKeepPositions
 import com.raddstream.app.viewmodel.displayDownloadTitle
 import com.raddstream.app.viewmodel.DownloadsViewModel
@@ -352,10 +355,14 @@ fun DownloadsScreen(
             // the 16dp outer gutter stays, the rows sit closer together.
             verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm),
         ) {
-            item { StorageCard(state.storage, keepsBudget = state.keepsBudget, onFreeUpSpace = viewModel::freeUpSpace) }
-            item { LocalFilesEntry(onOpenLocalFiles) }
-            if (adDesign.adPlacementVisible(AdPlacements.DOWNLOADS)) {
-                item(key = "downloadsAd") { PanelAdCard(AdPlacements.DOWNLOADS) }
+            // Lane3 Netflix pattern: Smart Downloads first, then the
+            // downloads themselves. Storage / local files / ad sit
+            // below the content, not above it.
+            item {
+                SmartDownloadsCard(
+                    enabled = state.smartDownloadsEnabled,
+                    onEnabledChange = viewModel::setSmartDownloadsEnabled,
+                )
             }
             state.statusMessage?.let { msg ->
                 item {
@@ -412,8 +419,9 @@ fun DownloadsScreen(
             }
 
             if (state.hasAnything) {
+                val sectionedRows = sectionedDownloadRows(state.allDownloads)
                 itemsIndexed(
-                    state.allDownloads,
+                    sectionedRows,
                     // P2-12: the row key is [downloadRowKey] — the same
                     // identity the entrance set tracks, so the key and the
                     // set can never drift apart.
@@ -438,6 +446,19 @@ fun DownloadsScreen(
                         onEntered = { enteredRowKeys = enteredRowKeys + it },
                         modifier = Modifier.animateItem(),
                     ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm)) {
+                    val downloadedSection = downloadRowIsDownloaded(row)
+                    val showSectionHeader = index == 0 ||
+                        downloadRowIsDownloaded(sectionedRows[index - 1]) != downloadedSection
+                    if (showSectionHeader) {
+                        Text(
+                            text = if (downloadedSection) "Downloaded" else "Downloading",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.padding(top = RaddTokens.Space.Sm),
+                        )
+                    }
                     SwipeableDownloadRow(
                         swipeActions = downloadSwipeActions(row, viewModel, ::requestRemoval),
                     ) {
@@ -624,6 +645,7 @@ fun DownloadsScreen(
                     }
                     }
                     }
+                    }
                 }
             }
 
@@ -666,6 +688,11 @@ fun DownloadsScreen(
                         },
                     )
                 }
+            }
+            item { StorageCard(state.storage, keepsBudget = state.keepsBudget, onFreeUpSpace = viewModel::freeUpSpace) }
+            item { LocalFilesEntry(onOpenLocalFiles) }
+            if (adDesign.adPlacementVisible(AdPlacements.DOWNLOADS)) {
+                item(key = "downloadsAd") { PanelAdCard(AdPlacements.DOWNLOADS) }
             }
         }
         }
@@ -733,6 +760,53 @@ private fun DownloadRowEntrance(
         modifier = modifier,
     ) {
         content()
+    }
+}
+
+/**
+ * Lane3 Netflix pattern: Smart Downloads lives on the Downloads page,
+ * not only in Settings — one switch, honest words (Wi-Fi only, next
+ * episode). Same store the Settings switch writes.
+ */
+@Composable
+private fun SmartDownloadsCard(enabled: Boolean, onEnabledChange: (Boolean) -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RaddTokens.Shape.Card)
+            .background(MaterialTheme.colorScheme.surface)
+            .padding(RaddTokens.Space.Md),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm),
+    ) {
+        Icon(
+            painter = painterResource(R.drawable.ic_action_download),
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.size(24.dp),
+        )
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                "Smart Downloads",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            Text(
+                if (enabled) {
+                    "On — next episode downloads on Wi-Fi."
+                } else {
+                    "Off — turn on and the next episode downloads on Wi-Fi."
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Switch(
+            checked = enabled,
+            onCheckedChange = onEnabledChange,
+            modifier = Modifier.semantics { contentDescription = "Smart Downloads" },
+        )
     }
 }
 
@@ -1010,6 +1084,7 @@ internal fun DeviceDownloadRow(
                     // download is moving.
                     sizeText = if (showMetaSize && item.bytesTotal > 0) totalSizeLabel(item.bytesTotal, item.totalApprox) else null,
                     hostName = null, // 3889 host hidden
+                    showQuality = item.state != DeviceDownloadState.READY,
                 )
                 mergedBadge?.let { SourceBadge(it) }
                 // 3902: separate audio/subtitle files are named, never
@@ -1589,6 +1664,7 @@ internal fun KeptItemRow(
                     episodeLabel = item.scope.episodeLabel(cleanTitle, item.printLabel),
                     sizeText = if (showMetaSize && item.bytesTotal > 0) totalSizeLabel(item.bytesTotal, item.totalApprox) else null,
                     hostName = null, // 3889 host hidden
+                    showQuality = item.state != KeepState.READY,
                 )
                 }
                 mergedBadge?.let { SourceBadge(it) }
@@ -2331,14 +2407,21 @@ private fun DownloadMetaLine(
     episodeLabel: String? = null,
     // 3864: host this copy comes from, when known — per-host verdict.
     hostName: String? = null,
+    // Lane3 owner order: a downloaded row carries no quality label —
+    // title, episode and size only (Netflix pattern). Downloading
+    // rows keep it so the copy being fetched is verifiable.
+    showQuality: Boolean = true,
 ) {
-    val (badge, rest) = qualityBadgeParts(printLabel)
+    val (badge, rest) = if (showQuality) qualityBadgeParts(printLabel) else null to null
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Xs),
         modifier = Modifier
             .fillMaxWidth()
-            .semantics { contentDescription = printLabelDescription },
+            .semantics {
+                contentDescription =
+                    if (showQuality) printLabelDescription else (episodeLabel ?: "Downloaded")
+            },
     ) {
         episodeLabel?.let {
             Text(

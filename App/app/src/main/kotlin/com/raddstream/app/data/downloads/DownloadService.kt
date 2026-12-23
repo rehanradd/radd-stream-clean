@@ -56,6 +56,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlin.coroutines.coroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.first
@@ -167,8 +168,14 @@ class DownloadService : Service() {
      * this lock; queue mutations take it too.
      */
     private val pumpLock = Any()
-    private var activeId: String? = null
-    private var job: Job? = null
+    // Lane3: up to parallelLimit titles at once (panel, default 2).
+    // activeIds is the claim set (a claimed row is still QUEUED in the
+    // ledger until its drive marks it running, so the pump must exclude
+    // claimed ids when picking the next); activeJobs cancels per title.
+    private val activeIds = mutableSetOf<String>()
+    private val activeJobs = mutableMapOf<String, Job>()
+    @Volatile private var parallelLimit: Int = DownloadConcurrency.DEFAULT_PARALLEL
+    @Volatile private var panelPartsMax: Int = 8
     private var foreground = false
 
     // Data Saver mode (Dec 2026): the ids deferred to Wi-Fi, mirrored in
@@ -232,6 +239,19 @@ class DownloadService : Service() {
         scope.launch {
             serverSettingsRepository.deferredDownloads.collect { deferredIds = it }
         }
+        // Lane3: the panel knobs actually drive this service now —
+        // max_parallel_downloads (default 2) and download_parts_max
+        // were stored but never consumed. A raised limit pumps at once.
+        scope.launch {
+            serverSettingsRepository.panelControl.collect { panel ->
+                val next = DownloadConcurrency.resolve(panel.maxParallelDownloads)
+                panelPartsMax = panel.downloadPartsMax
+                if (next != parallelLimit) {
+                    parallelLimit = next
+                    pump()
+                }
+            }
+        }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val channel = NotificationChannel(
                 CHANNEL_ID,
@@ -292,7 +312,7 @@ class DownloadService : Service() {
                             finishIfIdle()
                         }
                         DownloadStartDecision.QUEUE -> {
-                            synchronized(pumpLock) { if (activeId != id && !queue.contains(id)) queue.addLast(id) }
+                            synchronized(pumpLock) { if (id !in activeIds && !queue.contains(id)) queue.addLast(id) }
                             pump()
                         }
                         DownloadStartDecision.IGNORE -> finishIfIdle()
@@ -318,7 +338,7 @@ class DownloadService : Service() {
                             finishIfIdle()
                         }
                         DownloadStartDecision.QUEUE -> {
-                            synchronized(pumpLock) { if (activeId != id && !queue.contains(id)) queue.addLast(id) }
+                            synchronized(pumpLock) { if (id !in activeIds && !queue.contains(id)) queue.addLast(id) }
                             pump()
                         }
                         DownloadStartDecision.IGNORE -> finishIfIdle()
@@ -347,7 +367,7 @@ class DownloadService : Service() {
                     // in a suspend point. Cancel the in-flight calls first so
                     // the read throws at once, then cancel the job.
                     cancelActiveCalls(id)
-                    if (activeId == id) job?.cancel()
+                    synchronized(pumpLock) { activeJobs[id] }?.cancel()
                     finishIfIdle()
                 }
             }
@@ -358,7 +378,7 @@ class DownloadService : Service() {
             ACTION_RESTART -> if (id.isNotBlank()) {
                 synchronized(pumpLock) { queue.remove(id) }
                 cancelActiveCalls(id)
-                if (activeId == id) job?.cancel()
+                synchronized(pumpLock) { activeJobs[id] }?.cancel()
                 scope.launch {
                     val current = repo.entity(id) ?: return@launch
                     if (current.state == DeviceDownloadState.DOWNLOADING ||
@@ -382,7 +402,7 @@ class DownloadService : Service() {
                 // in a suspend point. Cancel the in-flight calls first so
                 // the read throws at once, then cancel the job.
                 cancelActiveCalls(id)
-                if (activeId == id) job?.cancel()
+                synchronized(pumpLock) { activeJobs[id] }?.cancel()
                 scope.launch {
                     repo.entity(id)?.let { repo.deleteOutput(it) }
                     deleteSegmentTemp(id)
@@ -428,11 +448,11 @@ class DownloadService : Service() {
      * is startable; on mobile data it is skipped, so a queue of only
      * deferred downloads goes idle instead of looping pump → finishIfIdle.
      */
-    private fun nextStartableQueued(): DeviceDownloadEntity? =
+    private fun nextStartableQueued(excluded: Set<String> = emptySet()): DeviceDownloadEntity? =
         if (connectivityProbe.current() == NetworkClass.WIFI) {
-            repo.nextQueued()
+            repo.nextQueuedExcluding(excluded)
         } else {
-            repo.nextQueuedExcluding(deferredIds)
+            repo.nextQueuedExcluding(deferredIds + excluded)
         }
 
     /**
@@ -450,40 +470,46 @@ class DownloadService : Service() {
         return connectivityProbe.current() != NetworkClass.WIFI
     }
 
+    /** Per-title segmented parts: panel budget shared by parallel titles. */
+    private fun partsBudget(): Int =
+        DownloadConcurrency.partsPerTitle(panelPartsMax, parallelLimit)
+
     private fun pump() {
-        val next: String
-        synchronized(pumpLock) {
-            if (activeId != null) return
-            // 3856 FIFO: the ledger's enqueue order decides (E1 before
-            // E2 before E3), not intent-arrival order — season
-            // resolves land out of order and the queue labels already
-            // promise FIFO. nextStartableQueued also skips
-            // Wi-Fi-deferred rows on mobile. 3864: pick + claim are
-            // atomic under pumpLock (see field doc).
-            next = nextStartableQueued()?.id ?: run {
-                finishIfIdle()
-                return
-            }
-            queue.remove(next)
-            activeId = next
-        }
-        val launched = scope.launch {
-            try {
-                download(next)
-            } finally {
-                synchronized(pumpLock) {
-                    if (activeId == next) {
-                        activeId = null
-                        job = null
-                    }
+        // Lane3: fill every free slot (default 2 titles), FIFO by
+        // ledger enqueue order. Claim + pick stay atomic under
+        // pumpLock (3864); claimed ids are excluded from the next
+        // pick because their ledger rows still read QUEUED.
+        while (true) {
+            val next: String
+            synchronized(pumpLock) {
+                if (DownloadConcurrency.freeSlots(parallelLimit, activeIds.size) <= 0) return
+                next = nextStartableQueued(activeIds.toSet())?.id ?: run {
+                    finishIfIdleLocked()
+                    return
                 }
-                pump()
+                queue.remove(next)
+                activeIds += next
             }
-        }
-        synchronized(pumpLock) {
-            // A pause/cancel may have cleared the claim before this
-            // assignment; only register while still the active id.
-            if (activeId == next) job = launched else launched.cancel()
+            val launched = scope.launch {
+                try {
+                    download(next)
+                } finally {
+                    synchronized(pumpLock) {
+                        // Identity check: a restart may have registered
+                        // a newer job for this id already.
+                        if (activeJobs[next] == coroutineContext[Job]) {
+                            activeJobs.remove(next)
+                            activeIds.remove(next)
+                        }
+                    }
+                    pump()
+                }
+            }
+            synchronized(pumpLock) {
+                // A pause/cancel may have dropped the claim before this
+                // assignment; only register while still claimed.
+                if (next in activeIds) activeJobs[next] = launched else launched.cancel()
+            }
         }
     }
 
@@ -631,7 +657,7 @@ class DownloadService : Service() {
         // download restart, honestly, from zero (see downloadSingle).
         var fellBack = false
         if (journal != null) {
-            when (downloadSegmented(id, entry, DEFAULT_SEGMENTS, allowCrossProtocol)) {
+            when (downloadSegmented(id, entry, partsBudget(), allowCrossProtocol)) {
                 SegmentedOutcome.FallbackToSingle -> fellBack = true
                 else -> return@withContext
             }
@@ -683,10 +709,13 @@ class DownloadService : Service() {
                             val fresh = (repo.entity(id) ?: entry)
                                 .copy(bytesTotal = probe.totalBytes, totalFrozen = true, totalApprox = false)
                             entry = fresh
-                            val segments = segmentCountFor(
-                                ConnectivityProbe.current(this@DownloadService),
-                                connectivityProbe.isMetered(),
-                                probe.totalBytes,
+                            val segments = minOf(
+                                segmentCountFor(
+                                    ConnectivityProbe.current(this@DownloadService),
+                                    connectivityProbe.isMetered(),
+                                    probe.totalBytes,
+                                ),
+                                partsBudget(),
                             )
                             when (downloadSegmented(id, fresh, segments, allowCrossProtocol)) {
                                 SegmentedOutcome.FallbackToSingle -> fellBack = true
@@ -694,7 +723,7 @@ class DownloadService : Service() {
                             }
                         }
                         SegmentedProbeDecision.TOTAL_MISMATCH -> {
-                            when (downloadSegmented(id, entry, DEFAULT_SEGMENTS, allowCrossProtocol)) {
+                            when (downloadSegmented(id, entry, partsBudget(), allowCrossProtocol)) {
                                 SegmentedOutcome.FallbackToSingle -> fellBack = true
                                 else -> return@withContext
                             }
@@ -938,6 +967,7 @@ class DownloadService : Service() {
             val downloader = HlsFileDownloader(
                 OkHttpHlsFileFetcher(id),
                 HlsFileHeadersProvider { playlistHeaders },
+                segmentWindow = DownloadConcurrency.hlsWindowPerTitle(parallelLimit),
             )
             // 3956 speed: progress fires per 64 KB chunk from up to 6
             // fetchers, under the downloader's progress lock. Doing a
@@ -1695,6 +1725,7 @@ class DownloadService : Service() {
                 callTracker = { call, active -> trackCall(id, call, active) },
                 headers = UrlHeaderRegistry.shared.resolve(entry.url),
             ),
+            maxWorkers = partsBudget(),
         )
         val outcome = try {
             engine.download(entry.url, tempFile, latestJournal, workers = segmentCount) { done, snapshot ->
@@ -2440,6 +2471,31 @@ class DownloadService : Service() {
     ) {
         val current = repo.entity(id) ?: entry
         if (!foreground || current.state == DeviceDownloadState.PAUSED) return
+        val active = synchronized(pumpLock) { activeIds.toList() }
+        if (active.size > 1) {
+            // One shared notification for parallel titles: combined
+            // percent when every total is known, count-only otherwise.
+            val rows = active.mapNotNull { repo.entity(it) }
+            val percent = DownloadConcurrency.aggregatePercent(
+                rows.map { it.bytesDownloaded to it.bytesTotal },
+            )
+            notifications.notify(
+                NOTIFICATION_ID,
+                NotificationCompat.Builder(this, CHANNEL_ID)
+                    .setSmallIcon(android.R.drawable.stat_sys_download)
+                    .setContentTitle("Downloading ${active.size} titles")
+                    .setContentText(
+                        if (percent != null) "$percent% · ${rows.joinToString(", ") { it.title }}"
+                        else rows.joinToString(", ") { it.title },
+                    )
+                    .setProgress(100, percent ?: 0, percent == null)
+                    .setOngoing(true)
+                    .setOnlyAlertOnce(true)
+                    .setContentIntent(openAppIntent())
+                    .build(),
+            )
+            return
+        }
         notifications.notify(
             NOTIFICATION_ID,
             buildNotification(current, DeviceDownloadState.DOWNLOADING, downloaded, total),
@@ -2447,10 +2503,14 @@ class DownloadService : Service() {
     }
 
     private fun notifyPaused(entry: DeviceDownloadEntity) {
-        if (foreground) {
+        // Lane3: pausing one of two parallel titles must not detach
+        // the foreground service the other title still needs.
+        val othersActive = synchronized(pumpLock) { activeIds.any { it != entry.id } }
+        if (foreground && !othersActive) {
             ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_DETACH)
             foreground = false
         }
+        if (othersActive) return
         notifications.notify(
             NOTIFICATION_ID,
             buildNotification(entry, DeviceDownloadState.PAUSED, entry.bytesDownloaded, entry.bytesTotal),
@@ -2612,7 +2672,9 @@ class DownloadService : Service() {
     }
 
     private fun finishIfIdle() {
-        if (activeId != null) return
+        synchronized(pumpLock) {
+            if (activeIds.isNotEmpty()) return
+        }
         val pending = nextStartableQueued()
         if (pending != null) {
             synchronized(pumpLock) { if (!queue.contains(pending.id)) queue.addLast(pending.id) }
@@ -2624,6 +2686,15 @@ class DownloadService : Service() {
             foreground = false
         }
         stopSelf()
+    }
+
+    /** finishIfIdle for a caller already holding pumpLock (pump's empty pick). */
+    private fun finishIfIdleLocked() {
+        if (activeIds.isNotEmpty()) return
+        // No startable row and nothing active: the service is done.
+        // stopSelf/foreground release run outside the lock via a launch
+        // so a start intent racing this cannot be stopped under it.
+        scope.launch { finishIfIdle() }
     }
 
     companion object {

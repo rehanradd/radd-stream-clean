@@ -37,7 +37,7 @@ data class PanelControlState(
     val speedMax: Float = 4f,
     val downloadPartsMax: Int = 8,
     val downloadChunkMb: Int = 4,
-    val maxParallelDownloads: Int = 1,
+    val maxParallelDownloads: Int = 2,
     val downloadDefaultQuality: String = "480p",
     val searchMinChars: Int = 1,
     val searchResultLimit: Int = 20,
