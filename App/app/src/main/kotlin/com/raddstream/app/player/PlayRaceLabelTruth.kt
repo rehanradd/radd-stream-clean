@@ -128,10 +128,10 @@ fun posterSeedVisible(
 object PlayRaceCrown {
 
     /** Start the next truth wave when this wave has not crowned. */
-    const val HEDGE_MS: Long = 2_500L
+    const val HEDGE_MS: Long = 1_200L
 
     /** Hold a lower-truth winner for an earlier pending wave. */
-    const val TRUTH_GRACE_MS: Long = 1_000L
+    const val TRUTH_GRACE_MS: Long = 300L
 
     fun hedgeDue(elapsedMs: Long): Boolean = elapsedMs >= HEDGE_MS
 

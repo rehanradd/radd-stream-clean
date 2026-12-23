@@ -432,7 +432,7 @@ fun PosterCard(
     }
     LaunchedEffect(isFocused, currentPost.id, currentPost.workId) {
         if (isFocused) {
-            kotlinx.coroutines.delay(350L)
+            kotlinx.coroutines.delay(150L)
             prewarmNow()
         }
     }
@@ -440,7 +440,7 @@ fun PosterCard(
     LaunchedEffect(hoverSource, currentPost.id, currentPost.workId) {
         hoverSource.interactions.collect { interaction ->
             if (interaction is HoverInteraction.Enter) {
-                kotlinx.coroutines.delay(250L)
+                kotlinx.coroutines.delay(150L)
                 prewarmNow()
             }
         }

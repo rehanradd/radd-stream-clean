@@ -258,6 +258,19 @@ class RecipeRunner(
                             maxHeight = ceiling,
                         )
                     ) break
+                    // Lane B: grace only when a pending candidate
+                    // can still beat the ready set. A ready 540p
+                    // with only 480p pending (or ready 720p with
+                    // only 1080p pending) sat out the full grace
+                    // for a copy that could never crown.
+                    val pendingCandidates = pending.map { job ->
+                        candidates[jobs.indexOf(job)]
+                    }
+                    if (!AutoRacePolicy.pendingCanBeat(
+                            ready.map { it.first }, pendingCandidates,
+                            maxHeight = ceiling,
+                        )
+                    ) break
                     if (firstReadyAtMs == null) firstReadyAtMs = clockMs()
                     if (graceDeadlineMs == null) {
                         // Pending = an allowed-band job still in
@@ -811,7 +824,13 @@ class RecipeRunner(
                 minted.headers + ("Range" to "bytes=0-65535")
             } else minted.headers
             val response = try {
-                transport.fetch(RecipeHttpRequest(url = url, headers = headers, maxBodyBytes = if (deep) DEEP_PROBE_MAX_BODY_BYTES else PROBE_MAX_BODY_BYTES))
+                transport.fetch(RecipeHttpRequest(
+                    url = url, headers = headers,
+                    maxBodyBytes = if (deep) DEEP_PROBE_MAX_BODY_BYTES else PROBE_MAX_BODY_BYTES,
+                    // Lane B: progressive verdict at head bytes;
+                    // manifests still read full (legs in body).
+                    earlyExitBytes = PROBE_EARLY_EXIT_BYTES,
+                ))
             } catch (e: CancellationException) { throw e }
             catch (e: Exception) {
                 return RecipeFailure(
@@ -985,50 +1004,56 @@ class RecipeRunner(
         return probeMediaPlaylist(minted, finalUrl, resp.body, what)
     }
 
-    /** First segment + init segment of a media playlist. */
+    /** First segment + init segment of a media playlist.
+     *  Lane B: init and segment legs race in parallel — serial
+     *  legs paid 2 RTTs before the crown for bytes the player
+     *  fetches concurrently anyway. Failure order stays
+     *  init-first, deterministic. */
     private suspend fun probeMediaPlaylist(
         minted: MintedRecipe,
         playlistUrl: String,
         body: String,
         what: String,
-    ): RecipeFailure? {
+    ): RecipeFailure? = coroutineScope {
         // fMP4 init segment: dead init = black first frame even
         // when the first media segment answers.
         val initUri = Regex("""#EXT-X-MAP:[^\n]*URI="([^"]+)"""")
             .find(body)?.groupValues?.get(1)?.trim()
-        if (!initUri.isNullOrEmpty()) {
+        val segment = body.lineSequence()
+            .map { it.trim() }.firstOrNull { it.isNotEmpty() && !it.startsWith("#") }
+        val initJob = if (!initUri.isNullOrEmpty()) async {
             val initUrl = resolveProbeUrl(playlistUrl, initUri)
-                ?: return RecipeFailure(
+                ?: return@async RecipeFailure(
                     RecipeErrorClass.INVALID_RECIPE, 0,
                     detail = "probe $what init malformed",
                 )
             val (got, failure) = probeLeg(minted, initUrl, range = true, what = "$what init")
-            if (failure != null) return failure
+            if (failure != null) return@async failure
             val status = got!!.second.status
             if (status != 200 && status != 206 && status != 416) {
-                return RecipeFailure(
+                RecipeFailure(
                     RecipeErrorClass.HTTP_STATUS, 0, httpStatus = status,
                     detail = "probe $what init HTTP $status",
                 )
-            }
-        }
-        val segment = body.lineSequence()
-            .map { it.trim() }.firstOrNull { it.isNotEmpty() && !it.startsWith("#") }
-            ?: return null
-        val segUrl = resolveProbeUrl(playlistUrl, segment)
-            ?: return RecipeFailure(
-                RecipeErrorClass.INVALID_RECIPE, 0,
-                detail = "probe $what segment malformed",
+            } else null
+        } else null
+        val segmentJob = if (segment != null) async {
+            val segUrl = resolveProbeUrl(playlistUrl, segment)
+                ?: return@async RecipeFailure(
+                    RecipeErrorClass.INVALID_RECIPE, 0,
+                    detail = "probe $what segment malformed",
+                )
+            val (got, failure) = probeLeg(minted, segUrl, range = true, what = "$what segment")
+            if (failure != null) return@async failure
+            val status = got!!.second.status
+            // 416 = segment exists, Range past its end: ready.
+            if (status == 200 || status == 206 || status == 416) null
+            else RecipeFailure(
+                RecipeErrorClass.HTTP_STATUS, 0, httpStatus = status,
+                detail = "probe $what segment HTTP $status",
             )
-        val (got, failure) = probeLeg(minted, segUrl, range = true, what = "$what segment")
-        if (failure != null) return failure
-        val status = got!!.second.status
-        // 416 = segment exists, Range past its end: ready.
-        return if (status == 200 || status == 206 || status == 416) null
-        else RecipeFailure(
-            RecipeErrorClass.HTTP_STATUS, 0, httpStatus = status,
-            detail = "probe $what segment HTTP $status",
-        )
+        } else null
+        initJob?.await() ?: segmentJob?.await()
     }
 
     /**
@@ -1056,30 +1081,43 @@ class RecipeRunner(
                 RecipeErrorClass.INVALID_RECIPE, 0,
                 detail = "probe variant malformed",
             )
-        probePlaylistLeg(minted, variantUrl, "variant")?.let { return it }
         // Separate audio rendition: the DEFAULT one is what the
         // player selects first; probing a dead non-default first
         // rendition rejected playable copies, and probing only a
         // live non-default crowned dead-default black copies.
-        audioRenditionUri(masterBody)?.let { audioUri ->
-            val audioUrl = resolveProbeUrl(masterUrl, audioUri)
+        val audioUrl = audioRenditionUri(masterBody)?.let { audioUri ->
+            resolveProbeUrl(masterUrl, audioUri)
                 ?: return RecipeFailure(
                     RecipeErrorClass.INVALID_RECIPE, 0,
                     detail = "probe audio malformed",
                 )
-            probePlaylistLeg(minted, audioUrl, "audio")?.let { return it }
         }
         // Default subtitle rendition rides the same load; a dead
         // leg can stall/error the merged source before frame one.
-        subtitleRenditionUri(masterBody)?.let { subUri ->
-            val subUrl = resolveProbeUrl(masterUrl, subUri)
+        val subtitleUrl = subtitleRenditionUri(masterBody)?.let { subUri ->
+            resolveProbeUrl(masterUrl, subUri)
                 ?: return RecipeFailure(
                     RecipeErrorClass.INVALID_RECIPE, 0,
                     detail = "probe subtitle malformed",
                 )
-            probePlaylistLeg(minted, subUrl, "subtitle")?.let { return it }
         }
-        return null
+        // Lane B: the three legs race in parallel. Serial legs
+        // paid variant+audio+subtitle RTTs (each playlist +
+        // segment) before prepare, duplicating fetches the
+        // player itself makes concurrently. Same verdicts, same
+        // deterministic failure order: variant, audio, subtitle.
+        return coroutineScope {
+            val variantJob = async {
+                probePlaylistLeg(minted, variantUrl, "variant")
+            }
+            val audioJob = audioUrl?.let { url ->
+                async { probePlaylistLeg(minted, url, "audio") }
+            }
+            val subtitleJob = subtitleUrl?.let { url ->
+                async { probePlaylistLeg(minted, url, "subtitle") }
+            }
+            variantJob.await() ?: audioJob?.await() ?: subtitleJob?.await()
+        }
     }
 
     /**
@@ -1286,13 +1324,13 @@ internal fun resolveProbeUrl(base: String, ref: String): String? {
 const val PLAY_RACE_MAX_RECIPES: Int = 3
 
 /** Grace for a range-supported copy to beat a no-range winner. */
-const val NO_RANGE_GRACE_MS: Long = 700L
+const val NO_RANGE_GRACE_MS: Long = 200L
 
 /** Manual host head start before the other hosts join the race. */
-const val MANUAL_HEAD_START_MS: Long = 2_000L
+const val MANUAL_HEAD_START_MS: Long = 800L
 
 /** Per-rank race stagger; refusal/slow host is overtaken, fast rank wins. */
-const val RANK_STAGGER_MS: Long = 150L
+const val RANK_STAGGER_MS: Long = 0L
 
 /** Probe bodies are verdicts, not media: 128 KiB is plenty for a
  *  manifest head / first bytes, and a Range-ignored 200 must not
@@ -1321,3 +1359,6 @@ fun timeoutForRecipe(recipe: WireRecipe): Long {
 
 /** Deep Auto probe: 512 KiB progressive head, playable-bytes race. */
 const val DEEP_PROBE_MAX_BODY_BYTES: Int = 128 * 1024
+
+/** Lane B: progressive probe head bytes before the crown. */
+const val PROBE_EARLY_EXIT_BYTES: Int = 16 * 1024

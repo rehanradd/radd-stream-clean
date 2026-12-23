@@ -32,7 +32,7 @@ object AutoRacePolicy {
 
     /** How long a ready copy waits for a higher band to also
      *  become ready before it wins. Near = inside this window. */
-    const val HIGHER_BAND_GRACE_MS: Long = 700L
+    const val HIGHER_BAND_GRACE_MS: Long = 250L
 
     /** First playable wins: 720p crowns at once. A higher band
      *  (1080p+) only crowns at once when no 720p candidate exists:
@@ -47,7 +47,7 @@ object AutoRacePolicy {
      *  the start (Stranger APK4397). Wait this long for the
      *  first-frame band; a hung 720p mint still ends here and
      *  the ready higher band plays. */
-    const val INSTANT_CANDIDATE_GRACE_MS: Long = 2_500L
+    const val INSTANT_CANDIDATE_GRACE_MS: Long = 1_200L
 
     /** Hard bound on waiting for a pending 720p candidate when the
      *  only ready copies are >720p. APK4406 Stranger: a 1080p
@@ -61,7 +61,7 @@ object AutoRacePolicy {
      *  720p still pending (a hung mint must not black the start
      *  either). Detail/Home warm races start at screen open, so
      *  this wait is normally absorbed before the Play tap. */
-    const val INSTANT_CANDIDATE_MAX_WAIT_MS: Long = 10_000L
+    const val INSTANT_CANDIDATE_MAX_WAIT_MS: Long = 5_000L
 
     /** True while an above-ceiling-only ready set must keep
      *  waiting for a pending at-or-below-ceiling candidate instead
@@ -79,6 +79,39 @@ object AutoRacePolicy {
             readyHeights.isNotEmpty() &&
             readyHeights.all { it > maxHeight } &&
             waitedMs < INSTANT_CANDIDATE_MAX_WAIT_MS
+
+    /**
+     * Lane B first-frame: may a pending candidate still beat the
+     * ready set? Grace is only paid when the answer is yes — a
+     * ready 540p with only 480p pending, or a ready 720p with
+     * only 1080p pending, crowns at once instead of sitting out
+     * the higher-band grace for a copy that cannot win. Truth
+     * still beats speed: a pending better-proof candidate, a
+     * pending higher crown score, and a pending first-frame
+     * (<=ceiling) candidate behind a >ceiling ready copy all
+     * keep the short grace.
+     */
+    fun pendingCanBeat(
+        ready: List<Candidate>,
+        pending: List<Candidate>,
+        maxHeight: Int = INSTANT_CROWN_HEIGHT,
+    ): Boolean {
+        if (ready.isEmpty() || pending.isEmpty()) return false
+        val bestReadyProof = ready.minOf { it.proofTier }
+        if (pending.any { it.proofTier < bestReadyProof }) return true
+        val waitCeiling = minOf(maxHeight, INSTANT_CROWN_HEIGHT)
+        if (ready.all { it.height > waitCeiling } &&
+            pending.any { isInstantCandidate(it, waitCeiling) }
+        ) return true
+        fun score(c: Candidate): Int = if (c.seedOnly) {
+            val seedHeight = QualityCategory.heightOf(c.band) ?: 0
+            if (seedHeight in 1..INSTANT_CROWN_HEIGHT) 430 + seedHeight / 100 else 415
+        } else {
+            crownScore(c.height, maxHeight)
+        }
+        val bestReadyScore = ready.maxOf { score(it) }
+        return pending.any { score(it) > bestReadyScore }
+    }
 
     fun graceMs(
         firstReadyHeight: Int,

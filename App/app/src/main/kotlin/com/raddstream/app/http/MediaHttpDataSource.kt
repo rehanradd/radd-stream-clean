@@ -57,6 +57,28 @@ object MediaHttpDataSource {
      *  must present the player's exact identity (jar, redirects, UA). */
     fun directClient(): OkHttpClient = client
 
+    /**
+     * Lane B first-frame: the recipe mint/probe client, derived
+     * from the player's client so both share ONE connection pool
+     * and dispatcher. The probe's DNS+TCP+TLS connection to the
+     * winning CDN is then the player's first connection instead
+     * of being thrown away and re-handshaken after the crown
+     * (300-900 ms on mobile). Only redirect handling and the
+     * mint timeouts differ: the engine follows redirects itself
+     * so a `follow_redirects: false` step sees the 3xx.
+     */
+    private val recipeClient: OkHttpClient by lazy {
+        client.newBuilder()
+            .followRedirects(false)
+            .followSslRedirects(false)
+            .connectTimeout(10, TimeUnit.SECONDS)
+            .readTimeout(15, TimeUnit.SECONDS)
+            .callTimeout(30, TimeUnit.SECONDS)
+            .build()
+    }
+
+    fun recipeClient(): OkHttpClient = recipeClient
+
     /** A fresh factory over the shared client, brand UA as the default. */
     fun factory(userAgent: String): HttpDataSource.Factory =
         OkHttpDataSource.Factory(client).setUserAgent(userAgent)

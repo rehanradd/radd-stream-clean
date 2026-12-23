@@ -3993,6 +3993,11 @@ class DetailViewModel @Inject constructor(
                             similarLoadCause = null,
                         )
                     }
+                    // Lane B: bind/warm the player FIRST, in
+                    // parallel with cast/publish/remembered reads
+                    // below — it sat serially after them, so a
+                    // fast Play tap still paid service bind.
+                    prewarmPlayer()
                     // P2 cast (Nov 2026): the cast row's photos, resolved
                     // once per detail load (see loadCastPhotos).
                     loadCastPhotos(detailPeopleNames(detail))
@@ -5607,9 +5612,10 @@ class DetailViewModel @Inject constructor(
             plan = racePlan,
             source = MintWarmSource.DETAIL,
             runner = recipeRunner(),
-            // Data guard: all-band warm only on Wi-Fi; on mobile
-            // the race runs at Play tap, never before it.
-            autoRace = onWifi && isAutoPlay(null),
+            // Owner 04:20 PKT: all-band warm races on mobile
+            // too (probe seed is head bytes only, metered seed
+            // gate stays on the byte-seed path below).
+            autoRace = isAutoPlay(null),
             autoMaxHeight = autoRaceMaxHeight(),
         ) ?: return
         prewarmMint = PrewarmMint(

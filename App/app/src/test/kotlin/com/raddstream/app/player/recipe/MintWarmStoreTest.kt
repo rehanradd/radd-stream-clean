@@ -30,9 +30,10 @@ class MintWarmStoreTest {
     // ── Policy ────────────────────────────────────────────────────────
 
     @Test
-    fun `home mint warm runs on wifi unmetered only`() {
+    fun `home mint warm runs unmetered wifi or mobile`() {
         assertTrue(homeMintWarmAllowed(onWifi = true, metered = false, playbackOrDownloadBusy = false))
-        assertFalse(homeMintWarmAllowed(onWifi = false, metered = false, playbackOrDownloadBusy = false))
+        // Owner 04:20 PKT: mobile races ahead too, small seed.
+        assertTrue(homeMintWarmAllowed(onWifi = false, metered = false, playbackOrDownloadBusy = false))
         assertFalse(homeMintWarmAllowed(onWifi = true, metered = true, playbackOrDownloadBusy = false))
         assertFalse(homeMintWarmAllowed(onWifi = true, metered = false, playbackOrDownloadBusy = true))
     }

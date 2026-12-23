@@ -19,7 +19,6 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
-import java.util.concurrent.TimeUnit
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
@@ -58,6 +57,14 @@ data class RecipeHttpRequest(
      *  whole per-recipe budget on slow networks, download retries
      *  eventually won, streaming gave up). */
     val maxBodyBytes: Int? = null,
+    /** Lane B: probe verdict early exit. A progressive-media
+     *  verdict needs only head bytes; reading the whole 64 KiB
+     *  Range body before crowning taxed slow links ~1 s, then
+     *  the player re-fetched the same bytes. When set, a
+     *  non-manifest body stops at this many bytes; a manifest
+     *  (#EXTM3U / <MPD) still reads to [maxBodyBytes] because
+     *  its variant/audio/subtitle legs live in the body. */
+    val earlyExitBytes: Int? = null,
 )
 
 /** One response the engine saw. Bodies are capped (see [MAX_BODY_BYTES]). */
@@ -170,7 +177,9 @@ class OkHttpRecipeTransport(
                             RecipeHttpResponse(
                                 status = res.code,
                                 headers = res.headers.toMultimap(),
-                                body = readCapped(res, request.maxBodyBytes).toString(Charsets.UTF_8),
+                                body = readCapped(
+                                    res, request.maxBodyBytes, request.earlyExitBytes,
+                                ).toString(Charsets.UTF_8),
                             )
                         }
                         if (cont.isActive) cont.resume(result)
@@ -188,17 +197,26 @@ class OkHttpRecipeTransport(
         }
     }
 
-    /** Stream-read only [MAX_BODY_BYTES]; a probe of a media file must not download it whole. */
-    private fun readCapped(response: Response, maxBodyBytes: Int? = null): ByteArray {
+    /** Stream-read only the cap; a probe of a media file must
+     *  not download it whole, and a progressive probe verdict
+     *  stops at head bytes (see [RecipeHttpRequest.earlyExitBytes]). */
+    private fun readCapped(
+        response: Response,
+        maxBodyBytes: Int? = null,
+        earlyExitBytes: Int? = null,
+    ): ByteArray {
         val stream = response.body?.byteStream() ?: return ByteArray(0)
         val out = java.io.ByteArrayOutputStream()
         val buffer = ByteArray(16 * 1024)
-        var remaining = (maxBodyBytes ?: MAX_BODY_BYTES).coerceAtLeast(1)
-        while (remaining > 0) {
-            val read = stream.read(buffer, 0, minOf(buffer.size, remaining))
+        val maxCap = (maxBodyBytes ?: MAX_BODY_BYTES).coerceAtLeast(1)
+        var cap = maxCap
+        while (out.size() < cap) {
+            val read = stream.read(buffer, 0, minOf(buffer.size, cap - out.size()))
             if (read < 0) break
             out.write(buffer, 0, read)
-            remaining -= read
+            if (earlyExitBytes != null && cap == maxCap) {
+                cap = probeReadCapBytes(out.toByteArray(), maxCap, earlyExitBytes)
+            }
         }
         return out.toByteArray()
     }
@@ -207,14 +225,32 @@ class OkHttpRecipeTransport(
         /** A bridge page is HTML; a body past this is a file, not a page. */
         const val MAX_BODY_BYTES: Int = 2 * 1024 * 1024
 
-        fun defaultClient(): OkHttpClient = OkHttpClient.Builder()
-            .followRedirects(false)
-            .followSslRedirects(false)
-            .connectTimeout(10, TimeUnit.SECONDS)
-            .readTimeout(15, TimeUnit.SECONDS)
-            .callTimeout(30, TimeUnit.SECONDS)
-            .build()
+        /** Lane B: ONE shared client on the player's pool +
+         *  dispatcher (see MediaHttpDataSource.recipeClient) —
+         *  a fresh client per runner threw away every probe
+         *  connection and paid DNS+TCP+TLS again at prepare. */
+        fun defaultClient(): OkHttpClient =
+            com.raddstream.app.http.MediaHttpDataSource.recipeClient()
     }
+}
+
+/**
+ * Lane B probe read cap: manifest bodies read to [maxBodyBytes]
+ * (their legs live in the body); every other probe body stops
+ * at [earlyExitBytes] head bytes — the verdict (media / HTML /
+ * empty) is already known there. No early exit asked = full cap.
+ */
+internal fun probeReadCapBytes(
+    prefix: ByteArray,
+    maxBodyBytes: Int,
+    earlyExitBytes: Int?,
+): Int {
+    val early = earlyExitBytes?.takeIf { it > 0 } ?: return maxBodyBytes
+    val head = prefix.take(64).toByteArray()
+        .toString(Charsets.UTF_8).trimStart('\uFEFF', ' ', '\t', '\r', '\n')
+    val manifest = head.startsWith("#EXTM3U") ||
+        head.contains("<MPD", ignoreCase = true)
+    return if (manifest) maxBodyBytes else minOf(early, maxBodyBytes)
 }
 
 /** Thrown by a transport when the request times out. */

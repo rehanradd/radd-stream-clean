@@ -46,7 +46,10 @@ internal const val MINT_WARM_MAX_ENTRIES: Int = 16
  *  fresh 90 s; re-racing on every Home refresh inside 2 min only
  *  re-spends host bandwidth, and an all-failed pass hammered the
  *  same best+2 hosts on each reload. */
-internal const val HOME_MINT_WARM_COOLDOWN_MS: Long = 120_000L
+internal const val HOME_MINT_WARM_COOLDOWN_MS: Long = 75_000L
+/** Lane B: bounded parallel Home mint races (visible titles
+ *  ready sooner; each race still best+2 probe-only). */
+internal const val HOME_MINT_WARM_PARALLEL: Int = 2
 
 /** Lane4b busy truth: PiP, real playback (playing/buffering) or a
  *  download in flight each own the bandwidth. PiP alone missed
@@ -73,8 +76,11 @@ internal fun homeMintWarmAllowed(
     metered: Boolean,
     playbackOrDownloadBusy: Boolean,
     cooldownElapsed: Boolean = true,
-): Boolean = onWifi && !metered && !playbackOrDownloadBusy &&
-    cooldownElapsed
+): Boolean =
+    // Owner 04:20 PKT: race ahead on mobile too, seed small
+    // (probe head bytes only); metered/data-saver still blocks.
+    // onWifi stays in the signature for callers/tests.
+    !metered && !playbackOrDownloadBusy && cooldownElapsed
 
 /** Identity of one warm race: same print, band and best+2 recipe ids. */
 internal fun mintWarmKey(releaseId: Int, band: String?, recipeIds: List<String?>): String =

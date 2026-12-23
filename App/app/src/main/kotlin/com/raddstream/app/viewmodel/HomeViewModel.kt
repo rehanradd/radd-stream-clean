@@ -27,6 +27,7 @@ import com.raddstream.app.network.models.displayYearLabel
 import com.raddstream.app.network.models.WireText
 import com.raddstream.app.ui.components.UserWords
 import com.raddstream.app.player.AdCadenceGovernor
+import com.raddstream.app.player.recipe.HOME_MINT_WARM_PARALLEL
 import com.raddstream.app.player.recipe.HOME_MINT_WARM_TITLES
 import com.raddstream.app.player.recipe.MintWarmSource
 import com.raddstream.app.player.recipe.MintWarmStore
@@ -1841,6 +1842,14 @@ class HomeViewModel @Inject constructor(
                             System.currentTimeMillis(),
                         )
                     var mintPassStamped = false
+                    // Lane B: bounded parallel mint races. Serial
+                    // await made title 4's race start after titles
+                    // 1-3 finished (seconds each); cap in-flight
+                    // races at HOME_MINT_WARM_PARALLEL instead —
+                    // visible titles ready sooner, bandwidth bounded,
+                    // Detail still joins any race live.
+                    val inFlightMint =
+                        ArrayDeque<kotlinx.coroutines.Deferred<*>>()
                     for ((index, post) in warm.withIndex()) {
                         // Network turned metered mid-pass: stop, do not
                         // keep spending the viewer's data on warm-ups.
@@ -1882,25 +1891,22 @@ class HomeViewModel @Inject constructor(
                             val entry = mintWarmTopTitle(post, detail)
                             if (entry != null) {
                                 mintWarmed++
-                                // Lane4b one-at-a-time truth: the
-                                // race is async in the store, so
-                                // starting title 2 here raced 4
-                                // titles x best+2 at once. Await
-                                // this race before the next title;
-                                // Detail can still join it live.
-                                // A Play/download cancel of the
-                                // race is not Home's cancellation.
-                                try {
-                                    entry.deferred.await()
-                                } catch (cancelled: CancellationException) {
-                                    if (!kotlinx.coroutines
-                                            .currentCoroutineContext()
-                                            .let {
-                                                it[kotlinx.coroutines.Job]
-                                                    ?.isActive == true
-                                            }
-                                    ) throw cancelled
-                                    break
+                                inFlightMint.addLast(entry.deferred)
+                                // A Play/download cancel of a race
+                                // is not Home's cancellation.
+                                if (inFlightMint.size >= HOME_MINT_WARM_PARALLEL) {
+                                    try {
+                                        inFlightMint.removeFirst().await()
+                                    } catch (cancelled: CancellationException) {
+                                        if (!kotlinx.coroutines
+                                                .currentCoroutineContext()
+                                                .let {
+                                                    it[kotlinx.coroutines.Job]
+                                                        ?.isActive == true
+                                                }
+                                        ) throw cancelled
+                                        break
+                                    }
                                 }
                             }
                         }

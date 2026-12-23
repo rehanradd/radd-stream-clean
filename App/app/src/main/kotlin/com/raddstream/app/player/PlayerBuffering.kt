@@ -30,7 +30,7 @@ package com.raddstream.app.player
 object PlayerBuffering {
     const val MIN_BUFFER_MS = 30_000
     const val MAX_BUFFER_MS = 120_000
-    const val BUFFER_FOR_PLAYBACK_MS = 500
+    const val BUFFER_FOR_PLAYBACK_MS = 250
     const val BUFFER_FOR_PLAYBACK_AFTER_REBUFFER_MS = 3_000
     const val PRIORITIZE_TIME_OVER_SIZE = true
     /**

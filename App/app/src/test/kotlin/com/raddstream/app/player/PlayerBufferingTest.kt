@@ -40,9 +40,9 @@ class PlayerBufferingTest {
     @Test
     fun `starting is a fraction of a second and recovery is not the same fraction`() {
         assertEquals(
-            "half a second of media is the whole instant-start promise; a bigger number here is " +
+            "a quarter second of media is the whole instant-start promise; a bigger number here is " +
                 "a spinner by another name",
-            500,
+            250,
             PlayerBuffering.BUFFER_FOR_PLAYBACK_MS,
         )
         assertTrue(
