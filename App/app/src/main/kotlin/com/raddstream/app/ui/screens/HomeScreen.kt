@@ -1052,7 +1052,7 @@ internal fun HomeContent(
             item(key = "homeSliderAd") {
                 PanelAdCard(
                     AdPlacements.HOME_SLIDER_BELOW,
-                    modifier = Modifier.padding(horizontal = 16.dp),
+                    modifier = Modifier.padding(horizontal = RaddTokens.Space.Gutter),
                 )
             }
         }
@@ -1060,7 +1060,7 @@ internal fun HomeContent(
             item(key = "continueWatchingAd") {
                 PanelAdCard(
                     AdPlacements.CONTINUE_WATCHING,
-                    modifier = Modifier.padding(horizontal = 16.dp),
+                    modifier = Modifier.padding(horizontal = RaddTokens.Space.Gutter),
                 )
             }
         }
@@ -1214,7 +1214,7 @@ internal fun HomeContent(
                 item(key = "homeRailsAd") {
                     PanelAdCard(
                         AdPlacements.HOME_RAILS,
-                        modifier = Modifier.padding(horizontal = 16.dp),
+                        modifier = Modifier.padding(horizontal = RaddTokens.Space.Gutter),
                     )
                 }
             }
