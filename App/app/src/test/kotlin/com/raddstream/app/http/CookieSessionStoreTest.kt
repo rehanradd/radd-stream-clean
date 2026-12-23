@@ -97,13 +97,15 @@ class CookieSessionStoreTest {
     }
 
     @Test
-    fun `applyPerItemHeaders injects the session cookie only when the stream carries none`() {
+    fun `applyPerItemHeaders leaves session cookie to the jar, own cookie wins`() {
         val store = CookieSessionStore(nowMillis = { 1_000L })
         store.storeFromSetCookie("https://host.example/", listOf("sess=abc; Max-Age=3600"))
         val withoutOwn = Request.Builder().url("https://host.example/file.mp4")
             .applyPerItemHeaders(mapOf("Referer" to "https://host.example/"), "https://host.example/file.mp4", store)
             .build()
-        assertEquals("sess=abc", withoutOwn.header("Cookie"))
+        // Header lane (24 Dec 2026): session cookie rides the OkHttp
+        // CookieJar per redirect hop, never a baked header.
+        assertNull(withoutOwn.header("Cookie"))
         assertEquals("https://host.example/", withoutOwn.header("Referer"))
 
         val withOwn = Request.Builder().url("https://host.example/file.mp4")
