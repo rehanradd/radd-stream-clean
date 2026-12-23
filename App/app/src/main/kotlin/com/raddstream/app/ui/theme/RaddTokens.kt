@@ -276,6 +276,17 @@ object RaddTokens {
      * stays mockup-locked and untouched, and rung
      * logic, text, sizes, shapes, floors, poster,
      * Downloads percent and jade are untouched.
+     *
+     * CastRow spacing lane (23 Dec 2026, stacked on
+     * QualityRungCard 3f369e8): all 7 CastRow literals
+     * moved onto this scale at the same pixels, no
+     * snap, scale names only; the scale already held
+     * every value, so no Step token was added.
+     * Remainder 288 stays ceiling-pinned in
+     * SpacingPaddingRatchetTest; player chrome (242)
+     * stays mockup-locked and untouched, and cast
+     * logic, text, poster-first row, avatar/card
+     * sizes, shapes and jade are untouched.
      */
     object Space {
         val Xs: Dp = RaddSpacing.xs

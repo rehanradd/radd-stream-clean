@@ -71,7 +71,7 @@ fun CastRow(
     /** 3902: section word — "Cast" or "Director". */
     title: String = "Cast",
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Md)) {
         Text(
             text = title,
             style = MaterialTheme.typography.titleLarge,
@@ -79,8 +79,8 @@ fun CastRow(
             color = MaterialTheme.colorScheme.onSurface,
         )
         LazyRow(
-            horizontalArrangement = Arrangement.spacedBy(16.dp),
-            contentPadding = PaddingValues(start = 2.dp, end = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Lg),
+            contentPadding = PaddingValues(start = RaddTokens.Space.Micro, end = RaddTokens.Space.Lg),
         ) {
             // 3834 Lane C: scraped cast lists repeat names — duplicate
             // LazyRow keys crash, and the same face twice is noise.
@@ -144,9 +144,9 @@ private fun CastPerson(actor: String, photoUrl: String?, character: String? = nu
             .semantics(mergeDescendants = true) {
                 contentDescription = actor
             }
-            .padding(vertical = 4.dp),
+            .padding(vertical = RaddTokens.Space.Xs),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm),
     ) {
         if (photoUrl != null && !photoFailed) {
             // A real URL only — a null photo never reaches CatalogImage
@@ -194,7 +194,7 @@ private fun CastPerson(actor: String, photoUrl: String?, character: String? = nu
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
             textAlign = TextAlign.Center,
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = RaddTokens.Space.Xs),
         )
         character?.trim()?.takeIf { it.isNotEmpty() }?.let { role ->
             Text(
