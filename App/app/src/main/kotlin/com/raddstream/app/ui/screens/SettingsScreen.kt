@@ -189,7 +189,7 @@ internal val subtitleOptions = listOf("Off", "English", "Hindi", "Urdu", "Tamil"
  * by DisabledButtonContrastTest) while the washed-out fill still reads as
  * disabled. Internal so that test can read the same value the buttons use.
  */
-internal const val DisabledButtonContentAlpha = 0.65f
+internal const val DisabledButtonContentAlpha = RaddTokens.Alpha.DisabledContent
 
 /**
  * Settings review (Gemini 5.5/10, 2026-11-16): the screen's text roles.
@@ -831,7 +831,7 @@ internal fun SettingsContent(
                     .verticalScroll(scrollState)
                     .padding(start = RaddTokens.Space.Gutter, end = RaddTokens.Space.Gutter, top = RaddTokens.Space.Xl, bottom = RaddTokens.Space.BottomClearance)
                     .onGloballyPositioned { columnTopInWindow = it.boundsInWindow().top }
-                    .alpha(if (state.loadError != null) 0.38f else 1f),
+                    .alpha(if (state.loadError != null) RaddTokens.Alpha.Disabled else RaddTokens.Alpha.Opaque),
                 // Launch polish (13 Dec 2026): groups breathe — 20dp
                 // between surfaces, so each group reads as one card.
                 verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Lg),
@@ -956,7 +956,7 @@ internal fun SettingsContent(
                                 modifier = Modifier
                                     .size(52.dp)
                                     .clip(CircleShape)
-                                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)),
+                                    .background(MaterialTheme.colorScheme.primary.copy(alpha = RaddTokens.Alpha.TintStrong)),
                                 contentAlignment = Alignment.Center,
                             ) {
                                 Icon(
@@ -2289,7 +2289,7 @@ internal fun SettingsContent(
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
-                            .background(MaterialTheme.colorScheme.scrim.copy(alpha = 0.45f))
+                            .background(MaterialTheme.colorScheme.scrim.copy(alpha = RaddTokens.Alpha.Veil))
                             .clickable(interactionSource = null, indication = null) { }
                             .clearAndSetSemantics { },
                     ) { }
@@ -2363,7 +2363,7 @@ private fun SettingsGroupHeader(
             modifier = Modifier
                 .size(34.dp)
                 .clip(RoundedCornerShape(10.dp))
-                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)),
+                .background(MaterialTheme.colorScheme.primary.copy(alpha = RaddTokens.Alpha.TintMedium)),
             contentAlignment = Alignment.Center,
         ) {
             Icon(
@@ -2458,10 +2458,10 @@ private fun SettingsGroup(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(28.dp))
-                .background(MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.82f))
+                .background(MaterialTheme.colorScheme.surfaceContainer.copy(alpha = RaddTokens.Alpha.GroupSurface))
                 .border(
                     RaddTokens.Border.Hairline,
-                    MaterialTheme.colorScheme.primary.copy(alpha = 0.16f),
+                    MaterialTheme.colorScheme.primary.copy(alpha = RaddTokens.Alpha.TintStrong),
                     RoundedCornerShape(28.dp),
                 )
                 // Launch polish (13 Dec 2026): 20dp corners + 16dp
@@ -2481,7 +2481,7 @@ private fun SettingsIconTile(@DrawableRes iconRes: Int, size: androidx.compose.u
         modifier = Modifier
             .size(size)
             .clip(RoundedCornerShape(12.dp))
-            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.13f)),
+            .background(MaterialTheme.colorScheme.primary.copy(alpha = RaddTokens.Alpha.TintTile)),
         contentAlignment = Alignment.Center,
     ) {
         Icon(
@@ -2515,7 +2515,7 @@ private fun SettingsNavRow(
     Column(modifier = modifier.fillMaxWidth()) {
         if (divider) {
             HorizontalDivider(
-                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
+                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = RaddTokens.Alpha.DividerSoft),
                 thickness = RaddTokens.Divider.Hairline,
                 modifier = Modifier.padding(start = 52.dp),
             )
@@ -2586,7 +2586,7 @@ private fun SettingsCard(
         verticalArrangement = Arrangement.spacedBy(0.dp),
     ) {
         HorizontalDivider(
-            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
+            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = RaddTokens.Alpha.DividerSoft),
             thickness = RaddTokens.Divider.Hairline,
             modifier = Modifier.padding(start = if (iconRes != null) 52.dp else 0.dp),
         )
@@ -3092,7 +3092,7 @@ internal fun AccountNavRow(
                 modifier = modifier
                     .heightIn(min = 56.dp)
                     .clip(RoundedCornerShape(14.dp))
-                    .background(MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.55f))
+                    .background(MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = RaddTokens.Alpha.TileSurface))
                     .clickable(role = Role.Button) { onClick() }
                     .padding(horizontal = RaddTokens.Space.Md, vertical = RaddTokens.Space.Sm),
                 verticalAlignment = Alignment.CenterVertically,
@@ -3215,7 +3215,7 @@ private fun SettingsChip(
             // measured 1.57:1 on the light card fill (unreadable in light).
             // onSurfaceVariant is 6.54:1 dark / 5.09:1 light on the card.
             labelColor = MaterialTheme.colorScheme.onSurfaceVariant,
-            selectedContainerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.16f),
+            selectedContainerColor = MaterialTheme.colorScheme.primary.copy(alpha = RaddTokens.Alpha.TintStrong),
             selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer,
         ),
         border = FilterChipDefaults.filterChipBorder(
@@ -3404,7 +3404,7 @@ internal fun ContactDialog(
                     modifier = Modifier
                         .size(64.dp)
                         .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)),
+                        .background(MaterialTheme.colorScheme.primary.copy(alpha = RaddTokens.Alpha.TintSoft)),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
@@ -3434,7 +3434,7 @@ internal fun ContactDialog(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(12.dp))
-                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f))
+                        .background(MaterialTheme.colorScheme.primary.copy(alpha = RaddTokens.Alpha.TintSoft))
                         .clickable(
                             role = Role.Button,
                         ) { clipboard.setText(AnnotatedString(shownEmail)) }

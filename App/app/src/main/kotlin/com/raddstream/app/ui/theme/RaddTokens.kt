@@ -336,6 +336,21 @@ object RaddTokens {
      * ceiling-pinned in AlphaOpacityRatchetTest for the
      * next lanes; player chrome is mockup-locked and moves
      * only with its mockup proof.
+     *
+     * Second step (same lane, stacked on the component
+     * fix): the three bounded non-player screens Settings
+     * (14), Detail (13) and VipUpgrade (8) — 35 literal
+     * sites — moved onto these names at the same pixels,
+     * no snap. Their accent/gold tint fills had drifted
+     * across a 0.10-0.16 ladder beside the component
+     * [Tint] 0.18, so the ladder is named by strength
+     * ([TintFaint] to [TintStrong]) until a visual lane
+     * proves a snap; job strengths that share a value
+     * keep separate names ([Veil]/[Paused] 0.45,
+     * [TileSurface]/[Dimmed] 0.55, [DividerSoft]/
+     * [AccentBorder] 0.6, [HeroFadeEnd]/[MetaText] 0.92)
+     * so one surface can move without dragging another.
+     * Remainder 110 stays ceiling-pinned in the ratchet.
      */
     object Alpha {
         /** Gradient end: glow fading to nothing. */
@@ -344,12 +359,24 @@ object RaddTokens {
         const val AuroraRingFaint: Float = 0.03f
         /** Faint canvas art: aurora inner ring, welcome arcs. */
         const val FaintArt: Float = 0.05f
+        /** White glass disc fill over artwork (Detail top bar). */
+        const val GlassFill: Float = 0.06f
+        /** Tint ladder, faintest: rewarded-VIP gold fill. */
+        const val TintFaint: Float = 0.10f
+        /** Tint ladder: contact/hero fills, glass disc border. */
+        const val TintSoft: Float = 0.12f
+        /** Tint ladder: Settings icon-tile fill. */
+        const val TintTile: Float = 0.13f
+        /** Tint ladder: group-header disc, VIP entitlement fill. */
+        const val TintMedium: Float = 0.14f
         /** Aurora centre glow, faintest step. */
         const val AuroraGlowFaint: Float = 0.09f
         /** Hero page-pill outline over the scrim. */
         const val PillStroke: Float = 0.14f
         /** Secondary artwork glow (hero, aurora). */
         const val Glow: Float = 0.16f
+        /** Tint ladder, strongest: selected chip/method/plan, avatar disc, group border. */
+        const val TintStrong: Float = 0.16f
         /** Accent tint fill/border: badge, poster accent, glass edge. */
         const val Tint: Float = 0.18f
         /** Aurora primary glow. */
@@ -366,26 +393,52 @@ object RaddTokens {
         const val Soft: Float = 0.35f
         /** Disabled/locked glyph (Material disabled strength). */
         const val Disabled: Float = 0.38f
+        /** Error notice fill (VIP post-cancel badge). */
+        const val NoticeSoft: Float = 0.4f
         /** Glass plate / artwork dim / strong soft border. */
         const val GlassPlate: Float = 0.45f
+        /** Modal veil and hero top gradient over artwork. */
+        const val Veil: Float = 0.45f
+        /** Paused download progress bar dim. */
+        const val Paused: Float = 0.45f
         /** Reduced-motion skeleton base. */
         const val SkeletonBase: Float = 0.5f
+        /** Pending notice fill (VIP cancellation badge). */
+        const val NoticeStrong: Float = 0.5f
         /** Poster/trailer scrim under text and chips. */
         const val Scrim: Float = 0.55f
         /** Fallback poster mark, small size. */
         const val FallbackMark: Float = 0.55f
+        /** Account tile surface fill (Settings). */
+        const val TileSurface: Float = 0.55f
+        /** Unplayable episode row dim (Detail). */
+        const val Dimmed: Float = 0.55f
         /** Hero page-pill scrim (0.56 shipped; see family note). */
         const val HeroPillScrim: Float = 0.56f
         /** PIN key fill. */
         const val KeyFill: Float = 0.6f
         /** Poster rank numeral text shadow. */
         const val TextShadowPoster: Float = 0.6f
+        /** Settings grouped-row divider, softer than outlineVariant. */
+        const val DividerSoft: Float = 0.6f
+        /** Poster accent border over the extracted accent. */
+        const val AccentBorder: Float = 0.6f
         /** Detail hero title text shadow. */
         const val TextShadowHero: Float = 0.65f
+        /** Disabled button content, brightened to clear 4.5:1. */
+        const val DisabledContent: Float = 0.65f
+        /** Settings grouped-card surface over the aurora. */
+        const val GroupSurface: Float = 0.82f
         /** Near-solid plate disc on a poster. */
         const val Plate: Float = 0.85f
         /** Hero inactive page dot. */
         const val InactiveDot: Float = 0.85f
+        /** Detail hero fade gradient end stop. */
+        const val HeroFadeEnd: Float = 0.92f
+        /** Detail hero meta text over the backdrop. */
+        const val MetaText: Float = 0.92f
+        /** Detail hero fade near-solid stop (scaled by scrim). */
+        const val FadeNearSolid: Float = 0.94f
         /** Fully opaque arm of a conditional alpha. */
         const val Opaque: Float = 1f
     }

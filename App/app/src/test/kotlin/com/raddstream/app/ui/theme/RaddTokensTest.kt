@@ -85,6 +85,29 @@ class RaddTokensTest {
         assertEquals(0.85f, RaddTokens.Alpha.Plate, 0.0001f)
         assertEquals(0.85f, RaddTokens.Alpha.InactiveDot, 0.0001f)
         assertEquals(1f, RaddTokens.Alpha.Opaque, 0.0001f)
+        // Bounded non-player screens (Settings/Detail/
+        // VipUpgrade, stacked on the component fix): the
+        // 0.10-0.16 tint ladder and job strengths named at
+        // the same pixels, no snap.
+        assertEquals(0.06f, RaddTokens.Alpha.GlassFill, 0.0001f)
+        assertEquals(0.10f, RaddTokens.Alpha.TintFaint, 0.0001f)
+        assertEquals(0.12f, RaddTokens.Alpha.TintSoft, 0.0001f)
+        assertEquals(0.13f, RaddTokens.Alpha.TintTile, 0.0001f)
+        assertEquals(0.14f, RaddTokens.Alpha.TintMedium, 0.0001f)
+        assertEquals(0.16f, RaddTokens.Alpha.TintStrong, 0.0001f)
+        assertEquals(0.4f, RaddTokens.Alpha.NoticeSoft, 0.0001f)
+        assertEquals(0.45f, RaddTokens.Alpha.Veil, 0.0001f)
+        assertEquals(0.45f, RaddTokens.Alpha.Paused, 0.0001f)
+        assertEquals(0.5f, RaddTokens.Alpha.NoticeStrong, 0.0001f)
+        assertEquals(0.55f, RaddTokens.Alpha.TileSurface, 0.0001f)
+        assertEquals(0.55f, RaddTokens.Alpha.Dimmed, 0.0001f)
+        assertEquals(0.6f, RaddTokens.Alpha.DividerSoft, 0.0001f)
+        assertEquals(0.6f, RaddTokens.Alpha.AccentBorder, 0.0001f)
+        assertEquals(0.65f, RaddTokens.Alpha.DisabledContent, 0.0001f)
+        assertEquals(0.82f, RaddTokens.Alpha.GroupSurface, 0.0001f)
+        assertEquals(0.92f, RaddTokens.Alpha.HeroFadeEnd, 0.0001f)
+        assertEquals(0.92f, RaddTokens.Alpha.MetaText, 0.0001f)
+        assertEquals(0.94f, RaddTokens.Alpha.FadeNearSolid, 0.0001f)
     }
 
     @Test

@@ -2205,7 +2205,7 @@ private fun DetailHeroSection(
                     .background(
                         Brush.verticalGradient(
                             0f to Color.Transparent,
-                            1f to MaterialTheme.colorScheme.background.copy(alpha = 0.92f),
+                            1f to MaterialTheme.colorScheme.background.copy(alpha = RaddTokens.Alpha.HeroFadeEnd),
                         ),
                     ),
             )
@@ -2386,9 +2386,9 @@ private fun DetailHeroSection(
                     .background(
                         Brush.verticalGradient(
                             0f to Color.Transparent,
-                            0.45f to MaterialTheme.colorScheme.background.copy(alpha = 0.55f * scrimScale),
-                            0.78f to MaterialTheme.colorScheme.background.copy(alpha = 0.94f * scrimScale),
-                            1f to MaterialTheme.colorScheme.background.copy(alpha = 1f * scrimScale),
+                            0.45f to MaterialTheme.colorScheme.background.copy(alpha = RaddTokens.Alpha.Scrim * scrimScale),
+                            0.78f to MaterialTheme.colorScheme.background.copy(alpha = RaddTokens.Alpha.FadeNearSolid * scrimScale),
+                            1f to MaterialTheme.colorScheme.background.copy(alpha = RaddTokens.Alpha.Opaque * scrimScale),
                         ),
                     ),
             )
@@ -2404,7 +2404,7 @@ private fun DetailHeroSection(
                 .background(
                     Brush.verticalGradient(
                         listOf(
-                            Color.Black.copy(alpha = 0.45f),
+                            Color.Black.copy(alpha = RaddTokens.Alpha.Veil),
                             Color.Transparent,
                         ),
                     ),
@@ -2418,7 +2418,7 @@ private fun DetailHeroSection(
                     .statusBarsPadding()
                     .padding(top = 56.dp, end = 16.dp)
                     .clip(CircleShape)
-                    .background(Color.Black.copy(alpha = 0.55f))
+                    .background(Color.Black.copy(alpha = RaddTokens.Alpha.Scrim))
                     .clickable { showTrailer = true }
                     .heightIn(min = 48.dp)
                     .padding(horizontal = 16.dp, vertical = 12.dp)
@@ -2667,7 +2667,7 @@ private fun DetailTitleBlock(
             Text(
                 meta.joinToString(" \u00b7 "),
                 style = MaterialTheme.typography.labelLarge.copy(shadow = textShadow),
-                color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.92f),
+                color = MaterialTheme.colorScheme.onBackground.copy(alpha = RaddTokens.Alpha.MetaText),
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.fillMaxWidth().padding(end = 8.dp),
@@ -2772,7 +2772,7 @@ private fun PosterHeader(
                 .background(MaterialTheme.colorScheme.surfaceVariant)
                 .border(
                     width = RaddTokens.Border.Hairline,
-                    color = if (posterBitmap != null) posterAccent.copy(alpha = 0.6f) else MaterialTheme.colorScheme.outlineVariant,
+                    color = if (posterBitmap != null) posterAccent.copy(alpha = RaddTokens.Alpha.AccentBorder) else MaterialTheme.colorScheme.outlineVariant,
                     shape = RaddTokens.Shape.Poster,
                 )
                 .then(posterSharedElement),
@@ -2885,8 +2885,8 @@ private fun DetailTopBarTarget(
             modifier = Modifier
                 .size(36.dp)
                 .clip(CircleShape)
-                .background(Color.White.copy(alpha = 0.06f))
-                .border(RaddTokens.Border.Hairline, Color.White.copy(alpha = 0.12f), CircleShape),
+                .background(Color.White.copy(alpha = RaddTokens.Alpha.GlassFill))
+                .border(RaddTokens.Border.Hairline, Color.White.copy(alpha = RaddTokens.Alpha.TintSoft), CircleShape),
             contentAlignment = Alignment.Center,
         ) {
             IconButton(onClick = onClick, modifier = Modifier.size(RaddTokens.Touch.MinTarget)) {
@@ -3093,7 +3093,7 @@ private fun DetailDownloadProgressRow(
                 gapSize = 0.dp,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .alpha(if (progress.state == DeviceDownloadState.PAUSED) 0.45f else 1f),
+                    .alpha(if (progress.state == DeviceDownloadState.PAUSED) RaddTokens.Alpha.Paused else RaddTokens.Alpha.Opaque),
                 color = MaterialTheme.colorScheme.primary,
                 trackColor = MaterialTheme.colorScheme.surfaceVariant,
             )
@@ -4076,7 +4076,7 @@ private fun DetailQualityRowView(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .height(RaddTokens.ProgressBar.Download)
-                                    .alpha(if (rung.state == DeviceDownloadState.PAUSED) 0.45f else 1f),
+                                    .alpha(if (rung.state == DeviceDownloadState.PAUSED) RaddTokens.Alpha.Paused else RaddTokens.Alpha.Opaque),
                                 color = MaterialTheme.colorScheme.primary,
                                 trackColor = MaterialTheme.colorScheme.surfaceVariant,
                                 strokeCap = StrokeCap.Round,
@@ -4582,7 +4582,7 @@ internal fun EpisodeListRow(
             .fillMaxWidth()
             .clip(RaddTokens.Shape.Input)
             .background(MaterialTheme.colorScheme.surface)
-            .alpha(if (playable) 1f else 0.55f)
+            .alpha(if (playable) RaddTokens.Alpha.Opaque else RaddTokens.Alpha.Dimmed)
             .clickable(enabled = playable, onClick = onPlay, role = Role.Button, interactionSource = episodeSource)
             .pressScale(episodeSource)
             .semantics { contentDescription = description }

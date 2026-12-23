@@ -240,7 +240,7 @@ private fun EntitlementCard(
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Surface(
             color = if (earned.vip) {
-                RaddSignalGold.copy(alpha = 0.14f)
+                RaddSignalGold.copy(alpha = RaddTokens.Alpha.TintMedium)
             } else {
                 MaterialTheme.colorScheme.surface
             },
@@ -285,7 +285,7 @@ private fun EntitlementCard(
                     // Post-cancel state badge / notice
                     if (state.serverCancelled) {
                         Surface(
-                            color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.4f),
+                            color = MaterialTheme.colorScheme.errorContainer.copy(alpha = RaddTokens.Alpha.NoticeSoft),
                             shape = RoundedCornerShape(8.dp),
                         ) {
                             Text(
@@ -303,7 +303,7 @@ private fun EntitlementCard(
                             modifier = Modifier.fillMaxWidth(),
                         ) {
                             Surface(
-                                color = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.5f),
+                                color = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = RaddTokens.Alpha.NoticeStrong),
                                 shape = RoundedCornerShape(8.dp),
                             ) {
                                 Text(
@@ -359,7 +359,7 @@ internal fun MethodSection(state: VipUiState, onSelect: (VipMethod) -> Unit) {
                 val selected = state.selectedMethod == method
                 Surface(
                     color = if (selected) {
-                        RaddSignalGold.copy(alpha = 0.16f)
+                        RaddSignalGold.copy(alpha = RaddTokens.Alpha.TintStrong)
                     } else {
                         MaterialTheme.colorScheme.surface
                     },
@@ -388,7 +388,7 @@ internal fun MethodSection(state: VipUiState, onSelect: (VipMethod) -> Unit) {
 @Composable
 private fun VipHero() {
     Surface(
-        color = RaddSignalGold.copy(alpha = 0.12f),
+        color = RaddSignalGold.copy(alpha = RaddTokens.Alpha.TintSoft),
         shape = RoundedCornerShape(20.dp),
         modifier = Modifier.fillMaxWidth(),
     ) {
@@ -448,9 +448,9 @@ private fun RewardedVipSection(expiresAt: Long, onActivatePass: () -> Unit) {
     val active = remaining > 0L
 
     Surface(
-        color = RaddSignalGold.copy(alpha = 0.10f),
+        color = RaddSignalGold.copy(alpha = RaddTokens.Alpha.TintFaint),
         shape = RoundedCornerShape(20.dp),
-        border = BorderStroke(RaddTokens.Border.Hairline, RaddSignalGold.copy(alpha = 0.35f)),
+        border = BorderStroke(RaddTokens.Border.Hairline, RaddSignalGold.copy(alpha = RaddTokens.Alpha.Soft)),
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(
@@ -539,7 +539,7 @@ private fun PlanCard(
     modifier: Modifier = Modifier,
 ) {
     val container = if (selected) {
-        RaddSignalGold.copy(alpha = 0.16f)
+        RaddSignalGold.copy(alpha = RaddTokens.Alpha.TintStrong)
     } else {
         MaterialTheme.colorScheme.surface
     }

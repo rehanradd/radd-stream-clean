@@ -51,6 +51,15 @@ import java.io.File
  * and moves only with its mockup proof. Per-token usage
  * floors only go up.
  *
+ * Second step (stacked on d7fce12): Settings (14),
+ * Detail (13) and VipUpgrade (8) — 35 sites — moved
+ * onto RaddTokens.Alpha at the same pixels, tint ladder
+ * 0.10-0.16 named by strength, no snap. Those three
+ * screens now also stay at zero like the component
+ * layer, and the remainder pin drops 145 -> 110
+ * (screens 94 incl. PlayerSheets 35, theme 10,
+ * other 6).
+ *
  * Plain JUnit4, no Robolectric: reads sources from disk
  * like ElevationRatchetTest, runs anywhere a JDK +
  * junit4 exist.
@@ -82,12 +91,18 @@ class AlphaOpacityRatchetTest {
         val tokenRefs = mutableMapOf<String, Int>()
         val tokens = listOf(
             "Transparent", "AuroraRingFaint", "FaintArt",
-            "AuroraGlowFaint", "PillStroke", "Glow", "Tint",
+            "GlassFill", "TintFaint", "TintSoft", "TintTile",
+            "TintMedium", "AuroraGlowFaint", "PillStroke",
+            "Glow", "TintStrong", "Tint",
             "AuroraGlow", "HeroGlow", "Track", "Shimmer",
-            "ShimmerHero", "Soft", "Disabled", "GlassPlate",
-            "SkeletonBase", "Scrim", "FallbackMark",
-            "HeroPillScrim", "KeyFill", "Plate", "InactiveDot",
-            "Opaque",
+            "ShimmerHero", "Soft", "Disabled", "NoticeSoft",
+            "GlassPlate", "Veil", "Paused",
+            "SkeletonBase", "NoticeStrong", "Scrim",
+            "FallbackMark", "TileSurface", "Dimmed",
+            "HeroPillScrim", "KeyFill", "DividerSoft",
+            "AccentBorder", "DisabledContent", "GroupSurface",
+            "Plate", "InactiveDot", "HeroFadeEnd", "MetaText",
+            "FadeNearSolid", "Opaque",
         )
         mainRoot.walkTopDown()
             .filter { it.isFile && it.extension == "kt" }
@@ -102,6 +117,13 @@ class AlphaOpacityRatchetTest {
                     tokenRefs[token] = (tokenRefs[token] ?: 0) + refs
                 }
                 val inComponents = rel.contains("/ui/components/")
+                val inBoundedScreens = rel.endsWith(
+                    "/ui/screens/SettingsScreen.kt"
+                ) || rel.endsWith(
+                    "/ui/screens/DetailScreen.kt"
+                ) || rel.endsWith(
+                    "/ui/screens/VipUpgradeScreen.kt"
+                )
                 val lines = text.lines()
                 for (i in lines.indices) {
                     val line = lines[i]
@@ -115,29 +137,34 @@ class AlphaOpacityRatchetTest {
                     }
                     val hits = literalAlpha.findAll(line).count()
                     if (hits == 0) continue
-                    if (inComponents) {
+                    if (inComponents || inBoundedScreens) {
                         problems += "$rel:${i + 1} raw alpha literal " +
-                            "in the component layer — use RaddTokens.Alpha"
+                            "in a tokenised layer — use RaddTokens.Alpha"
                     } else {
                         remaining += hits
                     }
                 }
             }
-        // Inventoried remainder on eb0af03 after the component
-        // fix: screens 129 + theme 10 (Color.kt paints 9,
+        // Inventoried remainder after the bounded-screens fix
+        // (Settings/Detail/VipUpgrade zero, locked above):
+        // other screens 94 + theme 10 (Color.kt paints 9,
         // RaddMark 1) + other 6 (PlayerGlass 4, NavGraph 2).
         // Exact pin: new literal fails; a fixing lane lowers
         // this number in the same commit to lock the gain in.
-        if (remaining != 145) {
-            problems += "raw alpha literals outside components " +
-                "moved to $remaining (pinned 145) — new literals " +
-                "use RaddTokens.Alpha; fixed literals lower the pin"
+        if (remaining != 110) {
+            problems += "raw alpha literals outside tokenised " +
+                "layers moved to $remaining (pinned 110) — new " +
+                "literals use RaddTokens.Alpha; fixed literals " +
+                "lower the pin"
         }
-        // Floors measured at the fix: Transparent is the five
-        // glow gradient ends, Soft the five 0.35 fills/rings,
-        // Tint badge + accent alias + glass edge, Scrim the
-        // poster pair + trailer chip, GlassPlate hero glass +
-        // artwork dim + offline border, the rest as named.
+        // Floors measured at the fixes: Transparent is the five
+        // glow gradient ends, Soft the five 0.35 fills/rings
+        // plus the VIP gold border, Tint badge + accent alias
+        // + glass edge, Scrim poster pair + trailer chips +
+        // Detail hero stop, GlassPlate hero glass + artwork
+        // dim + offline border, TintStrong the five selected/
+        // disc/border 0.16 sites, Opaque the conditional arms,
+        // the rest as named.
         val floors = mapOf(
             "Transparent" to 5,
             "AuroraRingFaint" to 1,
@@ -151,17 +178,36 @@ class AlphaOpacityRatchetTest {
             "Track" to 2,
             "Shimmer" to 1,
             "ShimmerHero" to 1,
-            "Soft" to 5,
-            "Disabled" to 1,
+            "GlassFill" to 1,
+            "TintFaint" to 1,
+            "TintSoft" to 4,
+            "TintTile" to 1,
+            "TintMedium" to 2,
+            "TintStrong" to 5,
+            "Soft" to 6,
+            "Disabled" to 2,
+            "NoticeSoft" to 1,
             "GlassPlate" to 3,
+            "Veil" to 2,
+            "Paused" to 2,
             "SkeletonBase" to 1,
-            "Scrim" to 3,
+            "NoticeStrong" to 1,
+            "Scrim" to 5,
             "FallbackMark" to 1,
+            "TileSurface" to 1,
+            "Dimmed" to 1,
             "HeroPillScrim" to 1,
             "KeyFill" to 1,
+            "DividerSoft" to 2,
+            "AccentBorder" to 1,
+            "DisabledContent" to 1,
+            "GroupSurface" to 1,
             "Plate" to 1,
             "InactiveDot" to 1,
-            "Opaque" to 1,
+            "HeroFadeEnd" to 1,
+            "MetaText" to 1,
+            "FadeNearSolid" to 1,
+            "Opaque" to 6,
         )
         for ((token, floor) in floors) {
             val refs = tokenRefs[token] ?: 0
