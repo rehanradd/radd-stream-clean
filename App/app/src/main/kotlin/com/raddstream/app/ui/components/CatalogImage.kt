@@ -1079,8 +1079,8 @@ fun ImageFallbackCard(
         if (large && monogram != null) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.padding(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm),
+                modifier = Modifier.padding(RaddTokens.Space.Sm),
             ) {
                 RaddStreamMark(
                     diameter = 48.dp,
@@ -1101,7 +1101,7 @@ fun ImageFallbackCard(
             // Audit #7: the bottom clearance lifts the whole centred
             // column — the Box centres what is left, so the mark + title
             // sit half a clearance above centre, clear of a rank numeral.
-            modifier = Modifier.padding(8.dp).padding(bottom = bottomClearance),
+            modifier = Modifier.padding(RaddTokens.Space.Sm).padding(bottom = bottomClearance),
         ) {
             // Screenshot-fix D4 (2026-11-16): the tile fallback read as a
             // broken dark box — a 30dp mark and a two-line titleSmall that
@@ -1129,7 +1129,7 @@ fun ImageFallbackCard(
                     textAlign = TextAlign.Center,
                     maxLines = 3,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(top = 6.dp),
+                    modifier = Modifier.padding(top = RaddTokens.Space.Xxs),
                 )
             }
         }
