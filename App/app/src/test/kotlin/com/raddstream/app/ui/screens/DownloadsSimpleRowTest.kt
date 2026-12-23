@@ -15,7 +15,7 @@ class DownloadsSimpleRowTest {
     fun percentIsTheBigNumber() {
         assertEquals("45%", simplePercentText(45))
         assertEquals("0%", simplePercentText(0))
-        assertEquals("…", simplePercentText(null))
+        assertEquals("Starting", simplePercentText(null))
     }
 
     @Test
@@ -23,7 +23,7 @@ class DownloadsSimpleRowTest {
         assertEquals("12.0 MB/s", simpleSpeedText(12_000_000L, stalled = false))
         assertEquals("850 KB/s", simpleSpeedText(850_000L, stalled = false))
         assertEquals("Stopped", simpleSpeedText(0L, stalled = true))
-        assertEquals("…", simpleSpeedText(0L, stalled = false))
+        assertEquals("Waiting", simpleSpeedText(0L, stalled = false))
     }
 
     @Test

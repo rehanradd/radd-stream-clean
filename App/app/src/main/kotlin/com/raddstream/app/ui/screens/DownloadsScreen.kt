@@ -1279,9 +1279,9 @@ internal fun DeviceDownloadRow(
                             },
                         )
                         if (item.state == DeviceDownloadState.FAILED) {
-                            item.failureReason?.let {
+                            item.failureReason?.let { reason ->
                                 Text(
-                                    "Download stopped. Tap retry.",
+                                    reason,
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )

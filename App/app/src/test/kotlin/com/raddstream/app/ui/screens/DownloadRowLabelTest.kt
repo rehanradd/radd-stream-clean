@@ -78,7 +78,7 @@ class DownloadRowLabelTest {
         compose.onAllNodes(hasContentDescription("Rank #1")).assertCountEquals(0)
         compose.onNode(hasContentDescription("Untitled download")).assertIsDisplayed()
         // The row still says what happened and offers the retry icon.
-        compose.onNodeWithText("…").assertIsDisplayed()
+        compose.onNodeWithText("Starting").assertIsDisplayed()
         compose.onNodeWithText("Failed").assertIsDisplayed()
         compose.onAllNodes(hasText("Stopped — tap Retry")).assertCountEquals(0)
         compose.onAllNodes(hasText("Retry")).assertCountEquals(0)
@@ -102,7 +102,7 @@ class DownloadRowLabelTest {
         compose.onAllNodes(hasText("Rank #1")).assertCountEquals(0)
         compose.onAllNodes(hasContentDescription("Rank #1")).assertCountEquals(0)
         compose.onNode(hasContentDescription("Untitled download")).assertIsDisplayed()
-        compose.onNodeWithText("…").assertIsDisplayed()
+        compose.onNodeWithText("Starting").assertIsDisplayed()
         compose.onNodeWithText("Failed").assertIsDisplayed()
         compose.onNode(hasContentDescription("Retry Untitled download")).assertIsDisplayed()
         compose.onNode(hasContentDescription("Cancel Untitled download")).assertIsDisplayed()
@@ -252,7 +252,7 @@ class DownloadRowLabelTest {
         }
         // Preparing: big "…" + the one word "Preparing…". The long
         // sentence paints zero; Cancel/Pause are icon descriptions.
-        compose.onNodeWithText("…").assertIsDisplayed()
+        compose.onNodeWithText("Starting").assertIsDisplayed()
         compose.onNodeWithText("Preparing…").assertIsDisplayed()
         compose.onAllNodes(
             hasText("Preparing download… taking longer than usual"),

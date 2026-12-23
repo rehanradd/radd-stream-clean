@@ -179,7 +179,7 @@ class DownloadsMockupTest {
         // No live rate yet: percent is real, speed is "…" — never a
         // guessed number and never the old "calculating…" words.
         compose.onNodeWithText("45%").assertIsDisplayed()
-        compose.onNodeWithText("…").assertIsDisplayed()
+        compose.onNodeWithText("Waiting").assertIsDisplayed()
         compose.onAllNodes(hasText("calculating", substring = true)).assertCountEquals(0)
         compose.onAllNodes(hasText("450 MB", substring = true)).assertCountEquals(0)
     }
@@ -206,9 +206,9 @@ class DownloadsMockupTest {
         // merges descendants, so one semantics node carries the
         // title and both texts — pin them, and no "Starting…"
         // sentence paints.
-        val startingTexts = compose.onNode(hasText("…"))
+        val startingTexts = compose.onNode(hasText("Starting"))
             .fetchSemanticsNode().config[SemanticsProperties.Text].map { it.text }
-        assertEquals(listOf("Echoes of Silence", "1080p", "…", "·", "…"), startingTexts)
+        assertEquals(listOf("Echoes of Silence", "1080p", "Starting", "·", "Waiting"), startingTexts)
         compose.onAllNodes(hasText("Starting", substring = true)).assertCountEquals(0)
         compose.onNode(hasContentDescription("Echoes of Silence")).assertIsDisplayed()
         compose.onNode(hasContentDescription("Pause Echoes of Silence")).assertIsDisplayed()
@@ -237,7 +237,7 @@ class DownloadsMockupTest {
         // Unknown total: no fake percent — the big number is the
         // bytes so far, speed is "…", "size unknown" paints zero.
         compose.onNodeWithText("450 MB").assertIsDisplayed()
-        compose.onNodeWithText("…").assertIsDisplayed()
+        compose.onNodeWithText("Waiting").assertIsDisplayed()
         compose.onAllNodes(hasText("%", substring = true)).assertCountEquals(0)
         compose.onAllNodes(hasText("size unknown", substring = true)).assertCountEquals(0)
     }
@@ -434,7 +434,7 @@ class DownloadsMockupTest {
         // Same simple row as device: big percent, speed "…" until a
         // real rate exists — bytes/ETA/calculating paint zero.
         compose.onNodeWithText("45%").assertIsDisplayed()
-        compose.onNodeWithText("…").assertIsDisplayed()
+        compose.onNodeWithText("Waiting").assertIsDisplayed()
         compose.onAllNodes(hasText("450 MB", substring = true)).assertCountEquals(0)
         compose.onAllNodes(hasText("calculating", substring = true)).assertCountEquals(0)
         compose.onNode(hasContentDescription("Echoes of Silence")).assertIsDisplayed()
@@ -527,7 +527,7 @@ class DownloadsMockupTest {
                 )
             }
         }
-        compose.onNodeWithText("…").assertIsDisplayed()
+        compose.onNodeWithText("Starting").assertIsDisplayed()
         compose.onNodeWithText("Failed").assertIsDisplayed()
         compose.onNodeWithText("This copy stopped. Try another copy.").assertIsDisplayed()
         compose.onAllNodes(hasText("Retry")).assertCountEquals(0)
@@ -773,7 +773,7 @@ class DownloadsMockupTest {
                 )
             }
         }
-        compose.onNodeWithText("…").assertIsDisplayed()
+        compose.onNodeWithText("Starting").assertIsDisplayed()
         compose.onNodeWithText("Failed").assertIsDisplayed()
         compose.onAllNodes(hasText("Failed — retry")).assertCountEquals(0)
         compose.onAllNodes(hasText("Stopped — tap Retry")).assertCountEquals(0)
@@ -1061,7 +1061,7 @@ class DownloadsMockupTest {
                 )
             }
         }
-        compose.onNodeWithText("…").assertIsDisplayed()
+        compose.onNodeWithText("Starting").assertIsDisplayed()
         compose.onNodeWithText("Failed").assertIsDisplayed()
         compose.onAllNodes(hasText("Failed — retry")).assertCountEquals(0)
         compose.onAllNodes(hasText("Stopped — tap Retry")).assertCountEquals(0)
@@ -1213,7 +1213,7 @@ class DownloadsMockupTest {
             }
         }
         compose.onNodeWithText("45%").assertIsDisplayed()
-        compose.onNodeWithText("…").assertIsDisplayed()
+        compose.onNodeWithText("Waiting").assertIsDisplayed()
         compose.onAllNodes(hasText("1080p", substring = true)).assertCountEquals(1)
         compose.onAllNodes(hasText("High bitrate")).assertCountEquals(0)
         compose.onAllNodes(hasText("1.0 GB", substring = true)).assertCountEquals(0)
@@ -1330,7 +1330,7 @@ class DownloadsMockupTest {
                 )
             }
         }
-        compose.onNodeWithText("…").assertIsDisplayed()
+        compose.onNodeWithText("Starting").assertIsDisplayed()
         compose.onNodeWithText("Failed").assertIsDisplayed()
         compose.onAllNodes(hasText("Attempt", substring = true)).assertCountEquals(0)
         compose.onAllNodes(hasText("Try 3", substring = true)).assertCountEquals(0)
