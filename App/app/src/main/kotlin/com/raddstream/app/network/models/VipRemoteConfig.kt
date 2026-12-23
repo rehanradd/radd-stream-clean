@@ -178,7 +178,7 @@ data class VipRemoteConfig(
     val premiumIncluded: Boolean = false,
     @SerializedName("premium_model")
     val premiumModel: String = "",
-    /** Panel control plane: 227 live keys, 195 app keys decoded here, 32 server-only (PanelKnobs). */
+    /** Panel control plane: 236 live keys, 204 app keys decoded here, 32 server-only (PanelKnobs). */
     val control: PanelControl = PanelControl(),
     /** Panel Detail/trailer block; absent = trailer hero off, backdrop hero as before. */
     val detail: VipDetailConfig = VipDetailConfig(),
@@ -390,6 +390,15 @@ data class PanelControl(
     @SerializedName("helper_task_cache_refresh") val helperTaskCacheRefresh: Int? = null,
     @SerializedName("helper_task_metadata_refresh") val helperTaskMetadataRefresh: Int? = null,
     @SerializedName("helper_task_host_feedback") val helperTaskHostFeedback: Int? = null,
+    @SerializedName("helper_reward_enabled") val helperRewardEnabled: Int? = null,
+    @SerializedName("helper_reward_premium_hours_day") val helperRewardPremiumHoursDay: Int? = null,
+    @SerializedName("helper_reward_required_tasks_day") val helperRewardRequiredTasksDay: Int? = null,
+    @SerializedName("helper_reward_required_minutes_day") val helperRewardRequiredMinutesDay: Int? = null,
+    @SerializedName("premium_for_all_enabled") val premiumForAllEnabled: Int? = null,
+    @SerializedName("script_engine_enabled") val scriptEngineEnabled: Int? = null,
+    @SerializedName("script_test_mode") val scriptTestMode: Int? = null,
+    @SerializedName("script_version") val scriptVersion: Int? = null,
+    @SerializedName("script_kill_switch") val scriptKillSwitch: Int? = null,
 )
 
 data class AppTuning(

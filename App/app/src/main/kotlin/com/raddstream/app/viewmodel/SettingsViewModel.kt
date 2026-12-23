@@ -265,6 +265,9 @@ data class SettingsUiState(
      * changes nothing else about the app.
      */
     val probeEnabled: Boolean = false,
+    val helperRewardHours: Int = 4,
+    val helperRewardTasks: Int = 10,
+    val helperRewardEnabled: Boolean = true,
     val serverConnected: Boolean? = null,
 ) {
     /** The catalog in force — see [savedServerUrl]. */
@@ -708,6 +711,15 @@ class SettingsViewModel @Inject constructor(
                     launch {
                         settingsRepository.probeUserEnabled.collect { enabled ->
                             _uiState.update { it.copy(probeEnabled = enabled) }
+                        }
+                    }
+                    launch {
+                        settingsRepository.panelControl.collect { pc ->
+                            _uiState.update { it.copy(
+                                helperRewardHours = pc.design.helperRewardHoursPerDay,
+                                helperRewardTasks = pc.design.helperRewardRequiredTasks,
+                                helperRewardEnabled = pc.design.helperRewardEnabled,
+                            ) }
                         }
                     }
                 }

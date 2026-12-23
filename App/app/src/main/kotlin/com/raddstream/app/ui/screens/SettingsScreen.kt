@@ -1880,6 +1880,19 @@ internal fun SettingsContent(
                                 "download. Turn it off anytime.",
                             style = settingsHelperStyle(),
                         )
+                        if (state.helperRewardEnabled) {
+                            Text(
+                                "Reward: keep Helper ON and finish " +
+                                    state.helperRewardTasks +
+                                    " real link checks in a day, get " +
+                                    state.helperRewardHours +
+                                    " hours Premium free. Example: madad on " +
+                                    "rakho, roz " + state.helperRewardHours +
+                                    " ghante premium free. Only real checks " +
+                                    "the server accepts count.",
+                                style = settingsHelperStyle(),
+                            )
+                        }
                         if (state.probeEnabled) {
                             Text(
                                 "Helper Mode is ON now.",

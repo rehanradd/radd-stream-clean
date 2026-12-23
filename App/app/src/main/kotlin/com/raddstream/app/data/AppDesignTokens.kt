@@ -63,6 +63,11 @@ data class AppDesignTokens(
     val helperDailyCap: Int = 50,
     val helperDataMbDay: Int = 5,
     val helperBatteryMinPct: Int = 30,
+    val helperRewardEnabled: Boolean = true,
+    val helperRewardHoursPerDay: Int = 4,
+    val helperRewardRequiredTasks: Int = 10,
+    val helperRewardRequiredMinutes: Int = 0,
+    val premiumForAll: Boolean = true,
 ) {
     fun featureShown(key: String): Boolean = features[key] != false
     fun tabShown(id: String): Boolean = tabShow[id] != false
@@ -110,6 +115,11 @@ data class AppDesignTokens(
         put("hcharge", if (helperChargingOnlyDefault) 1 else 0)
         put("hcap", helperDailyCap); put("hdata", helperDataMbDay)
         put("hbatt", helperBatteryMinPct)
+        put("hrew", if (helperRewardEnabled) 1 else 0)
+        put("hrew_h", helperRewardHoursPerDay)
+        put("hrew_t", helperRewardRequiredTasks)
+        put("hrew_m", helperRewardRequiredMinutes)
+        put("pall", if (premiumForAll) 1 else 0)
         return parts.joinToString(";")
     }
 
@@ -188,6 +198,11 @@ data class AppDesignTokens(
                 helperDailyCap = n("hcap", 50),
                 helperDataMbDay = n("hdata", 5),
                 helperBatteryMinPct = n("hbatt", 30),
+                helperRewardEnabled = b("hrew", true),
+                helperRewardHoursPerDay = n("hrew_h", 4),
+                helperRewardRequiredTasks = n("hrew_t", 10),
+                helperRewardRequiredMinutes = n("hrew_m", 0),
+                premiumForAll = b("pall", true),
             )
         }
     }
