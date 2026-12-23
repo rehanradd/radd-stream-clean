@@ -309,12 +309,11 @@ class MyListMockupScreenTest {
         assertTrue("rail card ($rail px) and grid card ($grid px) heights differ", rail == grid)
     }
 
-    // ci241 (2031f18) companion proof, kept by integrator: with titles
-    // long enough to need the rail's second line (PopularRow passes
-    // titleMaxLines = 2), the rail card stands taller than the same
-    // tile pinned to one line — short titles above stay uniform.
+    // Integrator mega-batch: designer uniform pin (2d76cc2, later than
+    // ci241) wins — long titles keep the same card height as the
+    // one-line tile (CI measured both 173px), so rails never jump.
     @Test
-    fun popularRowLongTitlesGetTwoLines() {
+    fun popularRowLongTitlesStayUniformHeight() {
         val railTitles = listOf("Alpha One Two Three", "Alpha Two Three Four", "Alpha Three Four Five")
         val gridTitles = listOf("Beta One Two Three", "Beta Two Three Four", "Beta Three Four Five")
         compose.setContent {
@@ -346,7 +345,7 @@ class MyListMockupScreenTest {
                 .fetchSemanticsNode().boundsInRoot.height
         val rail = heightFor("Alpha One Two Three")
         val grid = heightFor("Beta One Two Three")
-        assertTrue("rail card ($rail px) is not taller than the one-line card ($grid px)", rail > grid)
+        assertTrue("rail card ($rail px) and one-line card ($grid px) heights differ", rail == grid)
     }
 
     // ── My List review fixes (Nov 2026) ──────────────────────────────
