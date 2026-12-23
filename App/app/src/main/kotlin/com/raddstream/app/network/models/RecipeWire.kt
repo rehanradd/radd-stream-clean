@@ -218,7 +218,34 @@ data class WireRecipe(
      * unknown. Seed/claimed band is a mint seed, not quality truth. */
     @SerializedName("band_truth")
     val bandTruth: String? = null,
+    /**
+     * Lane10b server proof truth (backend duration guard): verdict
+     * correct|unknown|wrong vs the title runtime, proof age and
+     * the >24h stale flag. Slim wire drops false proof_stale /
+     * needs_recheck, so absent = fresh / no recheck, never unknown
+     * quality. A wrong-duration copy must never win the race over
+     * a correct one; it stays playable as the last resort.
+     */
+    @SerializedName("duration_verdict")
+    val durationVerdict: String? = null,
+    @SerializedName("duration_s")
+    val durationS: Long? = null,
+    @SerializedName("expected_runtime_s")
+    val expectedRuntimeS: Long? = null,
+    @SerializedName("proof_age_s")
+    val proofAgeS: Long? = null,
+    @SerializedName("proof_stale")
+    val proofStale: Boolean? = null,
+    @SerializedName("needs_recheck")
+    val needsRecheck: Boolean? = null,
 ) {
+    /** Fallback tier: correct 0, unknown/absent 1, wrong 2. */
+    fun durationTier(): Int = when (durationVerdict?.trim()?.lowercase()) {
+        "correct" -> 0
+        "wrong" -> 2
+        else -> 1
+    }
+
     /**
      * Structural validation, pure so a unit test pins it without a device.
      * Returns the reason the recipe is invalid, or null when it is usable.

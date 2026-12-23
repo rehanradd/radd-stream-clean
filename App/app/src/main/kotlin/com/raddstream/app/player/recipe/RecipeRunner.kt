@@ -168,16 +168,26 @@ class RecipeRunner(
             // Same-copy waves before download mirrors, best+2 in
             // parallel per wave, then MORE copies wave by wave
             // until one plays or every copy has truly failed.
-            val sameCopy = tier.filter { it.downloadOnly != true }
-            val mirrors = tier.filter { it.downloadOnly == true }
-            // Fresh before stale, same-copy before mirrors; stale
-            // never races in the same wave as fresh.
-            val groups = listOf(
-                sameCopy.filter { !it.isStale(serverTime) },
-                mirrors.filter { !it.isStale(serverTime) },
-                sameCopy.filter { it.isStale(serverTime) },
-                mirrors.filter { it.isStale(serverTime) },
-            ).filter { it.isNotEmpty() }
+            // Lane10b wave groups: duration verdict first
+            // (correct > unknown > wrong), then fresh before
+            // stale (proof_stale >24h or TTL-stale), then
+            // same-copy before mirrors. A wrong/stale copy never
+            // races in the same wave as a correct/fresh one, so
+            // speed alone cannot crown it; it still plays when
+            // every better group has failed. An explicit manual /
+            // pinned head-start pick keeps its first place.
+            val honourFirst = headStartMs > 0L && firstWave && tier.isNotEmpty()
+            val head = if (honourFirst) listOf(tier.first()) else emptyList()
+            val rest = if (honourFirst) tier.drop(1) else tier
+            val groups = (listOf(head) + rest.groupBy {
+                Triple(
+                    it.durationTier(),
+                    it.proofStale == true || it.isStale(serverTime),
+                    it.downloadOnly == true,
+                )
+            }.entries.sortedWith(
+                compareBy({ it.key.first }, { it.key.second }, { it.key.third }),
+            ).map { it.value }).filter { it.isNotEmpty() }
             for (group in groups) {
                 for (wave in group.chunked(waveSize)) {
                     val winner = raceWave(

@@ -3,15 +3,27 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      test_filter:
+        description: "Selective unit tests (comma list of --tests patterns); empty = full build+test+lint"
+        required: false
+        default: ""
+        type: string
   pull_request:
     branches: [main]
 permissions:
   contents: read
+# Lane10b: a main full run must never be cancelled by the next
+# push (lanes merging minutes apart kept cancelling each other's
+# test job, so no green proof ever landed). Main full runs get a
+# per-sha group and queue/parallel instead of cancelling; only
+# PR, branch and selective runs cancel their superseded twin.
 concurrency:
-  group: android-ci-${{ github.ref }}
-  cancel-in-progress: true
+  group: android-ci-${{ github.ref }}-${{ github.ref == 'refs/heads/main' && inputs.test_filter == '' && github.sha || (inputs.test_filter != '' && 'selective' || 'full') }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' || inputs.test_filter != '' }}
 jobs:
   build:
+    if: ${{ inputs.test_filter == '' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -83,8 +95,25 @@ jobs:
           restore-keys: robolectric-${{ runner.os }}-
       - name: test
         working-directory: App
-        run: ./gradlew :app:testDebugUnitTest --parallel --build-cache
+        env:
+          TEST_FILTER: ${{ inputs.test_filter }}
+        run: |
+          if [ -z "$TEST_FILTER" ]; then
+            ./gradlew :app:testDebugUnitTest --parallel --build-cache
+            exit 0
+          fi
+          if ! printf %s "$TEST_FILTER" | grep -Eq '^[A-Za-z0-9_.,*]+$'; then
+            echo "bad test_filter: $TEST_FILTER" >&2; exit 2
+          fi
+          args=()
+          IFS=',' read -ra parts <<< "$TEST_FILTER"
+          for p in "${parts[@]}"; do
+            [ -n "$p" ] && args+=(--tests "$p")
+          done
+          echo "Selective tests: ${args[*]}"
+          ./gradlew :app:testDebugUnitTest "${args[@]}" --parallel --build-cache
   lint:
+    if: ${{ inputs.test_filter == '' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:

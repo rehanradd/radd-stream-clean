@@ -173,15 +173,31 @@ data class RecipePlan(
      * (lane C) — this only orders tries inside one download.
      */
     fun ordered(): List<WireRecipe> {
+        // Lane10b: proof truth before server rank — a rank-1
+        // wrong-duration or stale-proof copy must not race ahead
+        // of a correct fresh copy (server rank already encodes
+        // this, but recommended/wave reordering dropped it).
+        fun tier(r: WireRecipe) = listOf(
+            if (r.downloadOnly == true) 1 else 0, r.durationTier(),
+            if (r.proofStale == true) 1 else 0,
+        )
+        fun tierLess(a: List<Int>, b: List<Int>): Boolean {
+            for (i in a.indices) if (a[i] != b[i]) return a[i] < b[i]
+            return false
+        }
         val ranked = recipes.orEmpty().filterNotNull().sortedWith(
             compareBy<WireRecipe> { it.downloadOnly == true }
+                .thenBy { it.durationTier() }
+                .thenBy { it.proofStale == true }
                 .thenBy { it.rank ?: Int.MAX_VALUE },
         ).distinctBy { recipeIdentityKey(it) }
             .take(MAX_PLAN_RECIPES)
         val recommended = recommendedRecipeId?.takeIf { it.isNotBlank() }
             ?.let { id -> ranked.firstOrNull { it.recipeId == id } }
-            // A mirror recommendation never jumps a same-copy recipe.
-            ?.takeIf { it.downloadOnly != true || ranked.none { r -> r.downloadOnly != true } }
+            // A recommendation jumps only inside its own proof
+            // tier: never a mirror over same-copy, never wrong /
+            // stale over correct / fresh.
+            ?.takeIf { rec -> ranked.none { tierLess(tier(it), tier(rec)) } }
             ?: return ranked
         return listOf(recommended) + ranked.filter { it !== recommended }
     }
