@@ -834,6 +834,64 @@ fun seasonBatchSummary(
     }
 }
 
+/** Why the rest of a season could not start, decided at summary time. */
+data class SeasonSpaceReason(val message: String, val stillBlocked: Boolean)
+
+/**
+ * Storage-stale lane: the space reason for a season batch, decided
+ * from the free space NOW, not from the first episode that hit the
+ * wall. A batch runs for a while — a delete or a finish during it
+ * can free space, and other downloads can fill it — so the old
+ * first-blocked numbers could name a free-space figure that was
+ * already wrong when the summary painted, or keep saying "not
+ * enough space" after space was freed. [blockedNeededBytes] is the
+ * LATEST blocked episode's need; [refusedForSpace] covers a refusal
+ * that named space without numbers reaching this layer. Plain
+ * words. Pure.
+ */
+fun seasonSpaceReason(
+    blockedNeededBytes: Long?,
+    freeBytesNow: Long,
+    refusedForSpace: Boolean,
+    // What must actually fit (size + floor on the exact path, the
+    // floor alone otherwise) — free space above the named need but
+    // below this would block a retry, so it is not "free now".
+    blockedRequiredBytes: Long? = blockedNeededBytes,
+): SeasonSpaceReason? = when {
+    blockedNeededBytes != null &&
+        freeBytesNow < (blockedRequiredBytes ?: blockedNeededBytes) ->
+        SeasonSpaceReason(
+            notEnoughSpaceMessage(blockedNeededBytes, freeBytesNow),
+            stillBlocked = true,
+        )
+    blockedNeededBytes != null ->
+        SeasonSpaceReason("Space is free now — try again.", stillBlocked = false)
+    refusedForSpace ->
+        SeasonSpaceReason("Check free space, then try again.", stillBlocked = true)
+    else -> null
+}
+
+/**
+ * A mixed season summary names the space reason too: "2 started, 3
+ * could not start" alone left the viewer guessing why, and the
+ * reason was dropped whenever anything had started. No reason, or
+ * nothing left unstarted, leaves the summary untouched. Pure.
+ */
+fun seasonSummaryWithSpaceReason(
+    summary: String,
+    notStarted: Int,
+    reason: SeasonSpaceReason?,
+): String =
+    if (reason == null || notStarted <= 0) summary else "$summary ${reason.message}"
+
+/** The whole-season space line when nothing started. Pure. */
+fun seasonSpaceFinalMessage(reason: SeasonSpaceReason): String =
+    if (reason.stillBlocked) {
+        reason.message
+    } else {
+        "These episodes could not start. ${reason.message}"
+    }
+
 /**
  * The season-download confirm's one line: how many episodes, their total
  * size, and the Wi-Fi-only note only when the viewer's own switch is on.
@@ -3004,7 +3062,14 @@ class DetailViewModel @Inject constructor(
             var started = 0
             var alreadyDownloaded = 0
             var refused = 0
+            // Latest space block wins, never the first: free space
+            // moves while a batch runs (pause/delete/finish), and
+            // the summary must name the newest need. The required
+            // figure is what a retry must fit (size + floor exact,
+            // floor alone approximate/unknown).
             var spaceBlocked: FreeSpaceVerdict.NotEnough? = null
+            var spaceBlockedRequiredBytes: Long? = null
+            var refusedForSpace = false
             // Frame-audit D1: the first download this batch started, so
             // the live banner can track it.
             var firstStarted: Pair<String, String>? = null
@@ -3170,6 +3235,7 @@ class DetailViewModel @Inject constructor(
                         }
                         is DeviceDownloadResult.Refused -> {
                             deviceDownloads.markPreparingFailed(preparingId, outcome.message)
+                            if (outcome.message.startsWith("Not enough space")) refusedForSpace = true
                             refused++
                         }
                     }
@@ -3180,7 +3246,8 @@ class DetailViewModel @Inject constructor(
                     // in the repository; never the redirector.
                     when (val room = deviceFileRoom(verified.sizeBytes, sizeExact = false)) {
                         is FreeSpaceVerdict.NotEnough -> {
-                            if (spaceBlocked == null) spaceBlocked = room
+                            spaceBlocked = room
+                            spaceBlockedRequiredBytes = room.neededBytes
                             deviceDownloads.markPreparingFailed(
                                 preparingId,
                                 notEnoughSpaceMessage(room.neededBytes, room.freeBytes),
@@ -3212,6 +3279,7 @@ class DetailViewModel @Inject constructor(
                         }
                         is DeviceDownloadResult.Refused -> {
                             deviceDownloads.markPreparingFailed(preparingId, outcome.message)
+                            if (outcome.message.startsWith("Not enough space")) refusedForSpace = true
                             refused++
                         }
                     }
@@ -3260,7 +3328,9 @@ class DetailViewModel @Inject constructor(
                 }
                 when (val room = deviceFileRoom(choice.sizeBytes)) {
                     is FreeSpaceVerdict.NotEnough -> {
-                        if (spaceBlocked == null) spaceBlocked = room
+                        spaceBlocked = room
+                        spaceBlockedRequiredBytes =
+                            (choice.sizeBytes?.takeIf { it > 0 } ?: 0L) + DOWNLOAD_SPACE_FLOOR_BYTES
                         deviceDownloads.markPreparingFailed(
                             preparingId,
                             notEnoughSpaceMessage(room.neededBytes, room.freeBytes),
@@ -3300,33 +3370,52 @@ class DetailViewModel @Inject constructor(
                     }
                     is DeviceDownloadResult.Refused -> {
                         deviceDownloads.markPreparingFailed(preparingId, outcome.message)
+                        if (outcome.message.startsWith("Not enough space")) refusedForSpace = true
                         refused++
                     }
                 }
             }
             val blocked = spaceBlocked
+            val seasonTotalCount = seasonTotal?.takeIf { it >= targets.size } ?: targets.size
             val summary = seasonBatchSummary(
                 started = started,
                 alreadyDownloaded = alreadyDownloaded,
-                total = seasonTotal?.takeIf { it >= targets.size } ?: targets.size,
+                total = seasonTotalCount,
                 deferring = deferring,
             )
+            // Decide the space reason from free space NOW: a
+            // pause/delete/finish during the batch may have freed
+            // (or filled) the phone since the blocked episode.
+            val spaceReason = seasonSpaceReason(
+                blockedNeededBytes = blocked?.neededBytes,
+                // A failed read falls back to the blocked episode's
+                // own free figure — it must not read as "space is
+                // free now" on no evidence.
+                freeBytesNow = externalFreeBytesOrNull() ?: blocked?.freeBytes ?: Long.MAX_VALUE,
+                refusedForSpace = refusedForSpace,
+                blockedRequiredBytes = spaceBlockedRequiredBytes,
+            )
+            val notStarted = (seasonTotalCount - started - alreadyDownloaded).coerceAtLeast(0)
             when {
                 summary != null -> {
                     _uiState.update {
                         it.copy(
-                            actionMessage = summary,
-                            snackbarActionLabel = "See downloads",
+                            actionMessage = seasonSummaryWithSpaceReason(summary, notStarted, spaceReason),
+                            snackbarActionLabel = if (spaceReason?.stillBlocked == true && notStarted > 0) {
+                                "Free space"
+                            } else {
+                                "See downloads"
+                            },
                             snackbarAction = SnackbarAction.SEE_DOWNLOADS,
                         )
                     }
                     firstStarted?.let { (handle, label) -> armDownloadBanner(handle, label) }
                 }
-                blocked != null -> {
+                spaceReason != null -> {
                     _uiState.update {
                         it.copy(
-                            actionMessage = notEnoughSpaceMessage(blocked.neededBytes, blocked.freeBytes),
-                            snackbarActionLabel = "Free space",
+                            actionMessage = seasonSpaceFinalMessage(spaceReason),
+                            snackbarActionLabel = if (spaceReason.stillBlocked) "Free space" else "See downloads",
                             snackbarAction = SnackbarAction.SEE_DOWNLOADS,
                         )
                     }
@@ -3498,10 +3587,14 @@ class DetailViewModel @Inject constructor(
     private fun deviceFileRoom(sizeBytes: Long?, sizeExact: Boolean = true): FreeSpaceVerdict =
         freeSpaceVerdictFor(externalFreeBytes(), sizeBytes, sizeExact)
 
-    private fun externalFreeBytes(): Long = runCatching {
+    private fun externalFreeBytes(): Long =
+        externalFreeBytesOrNull() ?: Long.MAX_VALUE
+
+    /** Null when the storage read itself failed — never "plenty free". */
+    private fun externalFreeBytesOrNull(): Long? = runCatching {
         val dir = appContext.getExternalFilesDir(null) ?: appContext.filesDir
         StatFs(dir.path).availableBytes
-    }.getOrDefault(Long.MAX_VALUE)
+    }.getOrNull()
 
     private fun observeFavorite() {
         if (resolvedPostId <= 0) return

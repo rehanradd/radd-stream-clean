@@ -539,36 +539,67 @@ class DownloadsViewModel @Inject constructor(
 
     /** 3902: storage-header refresh throttle (progress ticks are ~250ms). */
     private var lastStorageReadMs = 0L
-    private var lastStorageBytes = -1L
+    private var lastStorageSignature: String? = null
+    private var lastBudgetStateSignature: String? = null
+    private var keepsBudgetJob: kotlinx.coroutines.Job? = null
 
     /**
      * 3902: the storage header moves WITH download progress — it used
      * to read once at init/refresh, so free space never changed while
-     * gigabytes landed. Re-read StatFs at most once a second and only
-     * when the downloaded byte sum actually moved (or first read).
+     * gigabytes landed. Re-read StatFs at most once a second, and only
+     * when something on disk can have changed. That is not bytes alone:
+     * pause and finish often land with the same byte count (the temp
+     * copy is published/deleted, the partial is flushed), and a delete
+     * removes a row — the old byte-sum check saw none of those, so the
+     * free-space line and the saved-videos budget stayed stale until a
+     * manual refresh. The signature carries id + state + bytes.
      */
     private var storageRefreshJob: kotlinx.coroutines.Job? = null
 
-    private fun refreshStorageNow() {
+    private fun storageRows(): List<Triple<String, String, Long>> =
+        _uiState.value.deviceDownloads.map { Triple("d:${it.id}", it.state.name, it.bytesDownloaded) } +
+            _uiState.value.items.map { Triple("k:${it.id}", it.state.name, it.bytesDownloaded) }
+
+    private fun refreshStorageNow(forceBudget: Boolean = false) {
         lastStorageReadMs = System.currentTimeMillis()
-        lastStorageBytes = _uiState.value.deviceDownloads.sumOf { it.bytesDownloaded } +
-            _uiState.value.items.sumOf { it.bytesDownloaded }
+        val rows = storageRows()
+        lastStorageSignature = storageRefreshSignature(rows)
         val storage = readStorage()
-        if (storage != null && storage != _uiState.value.storage) {
+        // A failed read paints "Storage unavailable", never the old
+        // free-space number as if it were still true.
+        if (storage != _uiState.value.storage) {
             _uiState.update { it.copy(storage = storage) }
+        }
+        // The saved-videos budget line is part of the same summary:
+        // it used to read only at init/pull-refresh, so it kept
+        // warning (or kept quiet) after a finish/delete freed or
+        // filled it. Re-read when a row state changed, or when the
+        // caller knows the disk changed under the same states
+        // (delete unlink lag, pull-refresh).
+        val stateSignature = storageStateSignature(rows)
+        if (forceBudget || stateSignature != lastBudgetStateSignature) {
+            lastBudgetStateSignature = stateSignature
+            // Cancel the older read: two budget reads racing could
+            // land out of order and paint the stale one last.
+            keepsBudgetJob?.cancel()
+            keepsBudgetJob = viewModelScope.launch {
+                val status = runCatching { cacheRepository.keepsBudgetStatus() }.getOrNull()
+                _uiState.update { it.copy(keepsBudget = status) }
+            }
         }
     }
 
     private fun maybeRefreshStorage() {
         val now = System.currentTimeMillis()
-        val bytes = _uiState.value.deviceDownloads.sumOf { it.bytesDownloaded } +
-            _uiState.value.items.sumOf { it.bytesDownloaded }
-        if (!shouldRefreshStorage(lastStorageReadMs, now, lastStorageBytes, bytes)) {
+        val signature = storageRefreshSignature(storageRows())
+        if (!shouldRefreshStorageForSignature(lastStorageReadMs, now, lastStorageSignature, signature)) {
             // 3956: a throttled change (e.g. a delete landing <1s after
             // the last read, with nothing left downloading to emit
             // again) was dropped forever — storage stayed stale.
-            // Schedule the trailing read instead of losing it.
-            if (bytes != lastStorageBytes && storageRefreshJob?.isActive != true) {
+            // Schedule the trailing read instead of losing it. The
+            // trailing read re-reads the then-current rows, so a
+            // pause/finish landing inside the window is covered too.
+            if (signature != lastStorageSignature && storageRefreshJob?.isActive != true) {
                 storageRefreshJob = viewModelScope.launch {
                     kotlinx.coroutines.delay(1_100L)
                     refreshStorageNow()
@@ -582,9 +613,12 @@ class DownloadsViewModel @Inject constructor(
     /**
      * 3956: after a delete the file unlink is async — re-read now and
      * once more after it lands, bypassing the progress throttle.
+     * The budget is forced on every rung: the row is already hidden,
+     * so its state signature no longer changes while the engine is
+     * still deleting the file behind it.
      */
     private fun refreshStorageAfterDelete() {
-        refreshStorageNow()
+        refreshStorageNow(forceBudget = true)
         storageRefreshJob?.cancel()
         storageRefreshJob = viewModelScope.launch {
             // 3960: deleting a multi-GB partial can take longer than
@@ -592,7 +626,7 @@ class DownloadsViewModel @Inject constructor(
             // stale until manual refresh. Re-read on a short ladder.
             for (delayMs in STORAGE_DELETE_REREAD_DELAYS_MS) {
                 kotlinx.coroutines.delay(delayMs)
-                refreshStorageNow()
+                refreshStorageNow(forceBudget = true)
             }
         }
     }
@@ -614,7 +648,12 @@ class DownloadsViewModel @Inject constructor(
             }
         }
         viewModelScope.launch {
-            _uiState.update { it.copy(storage = readStorage()) }
+            // One truth read for free space + saved-videos budget,
+            // with the throttle/signature markers set from the same
+            // rows — a side read here left the markers stale, so the
+            // next pause/finish could compare against a signature
+            // that was never the painted one.
+            refreshStorageNow(forceBudget = true)
         }
         viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
             // Lane 5: prove READY files still exist on open, so a
@@ -622,15 +661,10 @@ class DownloadsViewModel @Inject constructor(
             // with a dead Play tap (refresh re-checks too).
             runCatching { deviceDownloads.reconcileReadyFiles() }
         }
-        viewModelScope.launch {
-            // C-5: the keeps-budget warning lives on the storage card — read it once here
-            // (and again on every pull-to-refresh) so the screen warns before the budget
-            // is hit, not after a keep is refused. A gate failure degrades to no warning,
-            // never to a broken screen.
-            runCatching { cacheRepository.keepsBudgetStatus() }.onSuccess { status ->
-                _uiState.update { it.copy(keepsBudget = status) }
-            }
-        }
+        // C-5: the keeps-budget warning lives on the storage card.
+        // refreshStorageNow above reads it, and every later row-state
+        // change (pause/finish/delete) re-reads it — it no longer
+        // waits for a pull-refresh to stop being stale.
         viewModelScope.launch {
             // 1-23: a corrupt Room DB throws on the first query — degrade
             // to an empty list, never crash the launch.
@@ -676,16 +710,18 @@ class DownloadsViewModel @Inject constructor(
      */
     fun refresh() {
         viewModelScope.launch {
-            _uiState.update { it.copy(isRefreshing = true, storage = readStorage()) }
+            _uiState.update { it.copy(isRefreshing = true) }
+            refreshStorageNow(forceBudget = true)
             // Lane 5 offline truth: a READY file deleted outside the
             // app must stop painting "Downloaded" with a dead tap.
             kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                 runCatching { deviceDownloads.reconcileReadyFiles() }
             }
-            runCatching { cacheRepository.keepsBudgetStatus() }.onSuccess { status ->
-                _uiState.update { it.copy(keepsBudget = status) }
-            }
             reprojectKeeps()
+            // Reconcile/reproject can change rows (a file deleted
+            // outside the app): read the summary again from the
+            // rows now painted, not the rows before the refresh.
+            refreshStorageNow(forceBudget = true)
             _uiState.update {
                 it.copy(isRefreshing = false, refreshTick = System.currentTimeMillis())
             }
@@ -813,7 +849,8 @@ class DownloadsViewModel @Inject constructor(
         viewModelScope.launch {
             val downloadsBytes = _uiState.value.deviceDownloads.sumOf { it.bytesDownloaded } +
                 _uiState.value.items.sumOf { it.bytesDownloaded }
-            _uiState.update { it.copy(storage = readStorage(), statusMessage = freeUpSpaceMessage(downloadsBytes)) }
+            refreshStorageNow(forceBudget = true)
+            _uiState.update { it.copy(statusMessage = freeUpSpaceMessage(downloadsBytes)) }
         }
     }
 
@@ -855,6 +892,11 @@ class DownloadsViewModel @Inject constructor(
                     pendingRemovedKeepIds.remove(item.id)
                     lastRemovedKeep = null
                     reprojectKeeps()
+                    // The row is back: the delete ladder may already
+                    // have painted freed space for a file that is
+                    // still here — read the summary from the
+                    // restored rows.
+                    refreshStorageNow(forceBudget = true)
                     _uiState.update { s -> s.copy(statusMessage = "Could not cancel that download.", canUndoRemove = false) }
                 }
         }
@@ -922,6 +964,10 @@ class DownloadsViewModel @Inject constructor(
             finished.forEach { item ->
                 item.id.toLongOrNull()?.let { runCatching { cacheRepository.cancel(it) } }
             }
+            // A sweep delete frees real space like a manual delete:
+            // same re-read ladder. It used to skip it, so the
+            // summary kept the deleted titles' bytes until refresh.
+            refreshStorageAfterDelete()
             _uiState.update { s ->
                 s.copy(
                     statusMessage = if (finished.size == 1) {
@@ -1436,3 +1482,29 @@ internal fun shouldRefreshStorage(
     lastBytes: Long,
     bytes: Long,
 ): Boolean = lastBytes < 0L || (bytes != lastBytes && nowMs - lastReadMs >= 1_000L)
+
+/**
+ * Storage-summary truth signature: one entry per row (id, state,
+ * bytes), order-free. Pause/finish/delete change it even when the
+ * byte sum does not move — the exact case the byte-only check
+ * missed. Pure.
+ */
+internal fun storageRefreshSignature(rows: List<Triple<String, String, Long>>): String =
+    rows.sortedBy { it.first }.joinToString("|") { "${it.first}:${it.second}:${it.third}" }
+
+/** State-only signature: drives the saved-videos budget re-read. Pure. */
+internal fun storageStateSignature(rows: List<Triple<String, String, Long>>): String =
+    rows.sortedBy { it.first }.joinToString("|") { "${it.first}:${it.second}" }
+
+/**
+ * Re-read the storage summary when the signature changed and the
+ * 1s throttle passed (first read always). A throttled change is
+ * not dropped: the caller schedules the trailing read. Pure.
+ */
+internal fun shouldRefreshStorageForSignature(
+    lastReadMs: Long,
+    nowMs: Long,
+    lastSignature: String?,
+    signature: String,
+): Boolean = lastSignature == null ||
+    (signature != lastSignature && nowMs - lastReadMs >= 1_000L)
