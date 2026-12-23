@@ -274,7 +274,7 @@ data class QualitySheetRow(
         get() = listOfNotNull(
             // Honest size only when known; unknown is omitted, never
             // a "Size unknown" row repeated on every rung (Limrun).
-            sizeLine?.let { "\u2248 $it" },
+            sizeLine?.let { if (it.startsWith("Copy size")) it else "\u2248 $it" },
             // Detail lane: this row IS a language copy choice — name
             // THIS copy's audio/subtitles (never another copy's), so
             // Hindi/Urdu/English copies are choosable before Play.
@@ -510,7 +510,10 @@ fun downloadLabelFor(
         append("Download")
         if (season != null && episode != null) append(" S$season E$episode")
         if (band != null) append(" · $band")
-        if (sizeLine != null) append(" · $sizeLine")
+        if (sizeLine != null) {
+            append(" · ")
+            append(if (sizeLine.startsWith("Copy size")) sizeLine else "≈ $sizeLine")
+        }
     }
 }
 
@@ -806,6 +809,10 @@ fun verifiedDownloadOptions(
             }) ?: sizeByBand.entries
                 .firstOrNull { sameBand(it.key, band) }?.value)
                 ?.takeIf { it >= 1_000_000 },
+            // Same-copy size truth from prepare: copy-exact must read
+            // "Copy size", an estimate must keep its approx mark.
+            copySizeBytes = quality.copySizeBytes,
+            sizeTruth = quality.sizeTruth,
             backupHandles = backups,
             // The handle is the same kind /api/v2/play returns in its
             // tiers, so it names a playable copy; these options only ever
@@ -860,6 +867,8 @@ fun unifyProvenLadder(selector: LadderForScope, verified: LadderForScope): Ladde
             // row can never name honest size/ETA. Verified wins when
             // it actually proved one.
             sizeBytes = ver.sizeBytes ?: sel.sizeBytes,
+            copySizeBytes = if (ver.sizeBytes != null) ver.copySizeBytes else sel.copySizeBytes,
+            sizeTruth = if (ver.sizeBytes != null) ver.sizeTruth else sel.sizeTruth,
             backupHandles = (ver.backupHandles + sel.backupHandles + sel.streamId)
                 .filter { it.isNotBlank() && it != ver.streamId }.distinct(),
             playsHere = sel.playsHere || ver.playsHere,

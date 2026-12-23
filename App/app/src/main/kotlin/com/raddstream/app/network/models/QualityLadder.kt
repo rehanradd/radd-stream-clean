@@ -71,7 +71,9 @@ data class LadderLink(
     @SerializedName("link_status") val linkStatus: String? = null,
     @SerializedName("host_status") val hostStatus: String? = null,
     @SerializedName("registry_enabled") val registryEnabled: Boolean? = null,
+    @SerializedName("copy_size_bytes", alternate = ["copySizeBytes"])
     val copySizeBytes: Long? = null,
+    @SerializedName("size_truth", alternate = ["sizeTruth"])
     val sizeTruth: String? = null,
     @SerializedName("hosts_enabled") val hostsEnabled: Boolean? = null,
     @SerializedName("serving_conflict") val servingConflict: Boolean? = null,

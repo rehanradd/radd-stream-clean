@@ -102,7 +102,10 @@ data class QualityOption(
      * for a video file (a redirect or landing page, not the file — a 3.05 GB film once
      * arrived as 513 bytes and rendered as "≈ 513 B"). A real video is never under 1 MB.
      */
-    val sizeLine: String? get() = when (sizeTruth) { "copy_exact_not_per_band" -> plausibleSizeLine(copySizeBytes ?: sizeBytes)?.let { "Copy size $it" }; "unknown_or_estimate" -> null; else -> plausibleSizeLine(sizeBytes) }
+    // Same copy, same size truth on Detail, Play and Download:
+    // copy-exact names itself, an estimate still shows (detailLine
+    // paints the approx mark), unknown/implausible shows nothing.
+    val sizeLine: String? get() = when (sizeTruth) { "copy_exact_not_per_band" -> plausibleSizeLine(copySizeBytes ?: sizeBytes)?.let { "Copy size $it" }; else -> plausibleSizeLine(sizeBytes) }
 
     /** The row's sentence: size (or honest unknown), then what the app can do. */
     /** Host of this copy when the server named one (recipe first, then

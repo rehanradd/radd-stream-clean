@@ -640,7 +640,7 @@ class TwoButtonDetailTest {
     @Test
     fun downloadLabelNamesBandAndSizeForAMovie() {
         assertEquals(
-            "Download · 1080p · 1.0 GB",
+            "Download · 1080p · ≈ 1.0 GB",
             downloadLabelFor(band = "1080p", sizeLine = "1.0 GB", season = null, episode = null, downloaded = false),
         )
     }
@@ -648,7 +648,7 @@ class TwoButtonDetailTest {
     @Test
     fun downloadLabelNamesTheEpisodeForASeries() {
         assertEquals(
-            "Download S1 E2 · 720p · 1.3 GB",
+            "Download S1 E2 · 720p · ≈ 1.3 GB",
             downloadLabelFor(band = "720p", sizeLine = "1.3 GB", season = 1, episode = 2, downloaded = false),
         )
     }

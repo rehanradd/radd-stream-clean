@@ -1907,9 +1907,12 @@ class DetailViewModel @Inject constructor(
             "✓ Downloaded"
         } else if (resolvedBand != LadderForScope.AUTO) {
             val picked = chips.firstOrNull { it.band == resolvedBand }
-            // Frame-audit D1: the size is the plausible one only.
-            val size = picked?.option?.sizeBytes
-                ?.let { QualityOption.plausibleSizeLine(it)?.let { line -> " · $line" } }.orEmpty()
+            // Same copy, same size truth as the ladder row: copy-exact
+            // says "Copy size", an estimate keeps its approx mark,
+            // never raw bytes painted exact.
+            val size = picked?.option?.sizeLine
+                ?.let { line -> " · " + if (line.startsWith("Copy size")) line else "≈ $line" }
+                .orEmpty()
             "Download · $resolvedBand$size"
         } else {
             "Download"
@@ -2782,11 +2785,12 @@ class DetailViewModel @Inject constructor(
                     SeriesDownloadRow(
                         kind = SeriesDownloadKind.NEXT_EPISODE,
                         label = "Next episode",
-                        // 3892: size falls back to selector ladder same
-                        // band (proven there); still unknown = say what
-                        // tap does, never bare "Size unknown".
+                        // This verified copy's own size truth (the
+                        // enqueue ladder already carries any proven
+                        // same-scope size); unknown = say what the tap
+                        // does, never another copy's size.
                         detail = "S${next.first} E${next.second} · ${bandDisplayName(it.band)}" +
-                            " · ${QualityOption.plausibleSizeLine(it.sizeBytes ?: selectorLadder().options.firstOrNull { o -> sameBand(o.band, it.band) }?.sizeBytes)?.let { line -> "≈ $line" } ?: "tap to choose quality"}",
+                            " · ${it.sizeLine?.let { line -> if (line.startsWith("Copy size")) line else "≈ $line" } ?: "tap to choose quality"}",
                     )
                 }
             }
