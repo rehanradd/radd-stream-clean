@@ -8,6 +8,8 @@ import com.raddstream.app.network.models.ContactResponse
 import com.raddstream.app.network.models.DeviceTrialRequest
 import com.raddstream.app.network.models.DeviceTrialResponse
 import com.raddstream.app.network.models.DownloadPrepareRequest
+import com.raddstream.app.network.models.PrewarmBatchRequest
+import com.raddstream.app.network.models.PrewarmBatchResponse
 import com.raddstream.app.network.models.DownloadPrepareResponse
 import com.raddstream.app.network.models.EntitlementResponse
 import com.raddstream.app.network.models.VipPassResponse
@@ -569,6 +571,24 @@ interface RaddStreamApi {
         @Body body: WirePlayRequest,
         @Header("Authorization") authorization: String? = null,
     ): WirePlayResponse
+
+    /**
+     * POST /api/v2/prewarm/batch (24 Dec 2026): best+2 recipes
+     * for every visible/surrounding title in ONE call, ranked by
+     * the priority/probability the client sends, instead of one
+     * /play per title. Read-only speculation: the answer carries
+     * an ETag, so re-asking the same ranked set inside its TTL
+     * answers 304 with zero body bytes. A 404 means an old server
+     * without the route — the caller falls back to the old
+     * per-title /play warm, never an error the viewer sees.
+     * Authorization mirrors [play] (VIP quality-gate exemption).
+     */
+    @POST("api/v2/prewarm/batch")
+    suspend fun prewarmBatch(
+        @Body body: PrewarmBatchRequest,
+        @Header("Authorization") authorization: String? = null,
+        @Header("If-None-Match") ifNoneMatch: String? = null,
+    ): Response<PrewarmBatchResponse>
 
     /**
      * POST /api/v2/download/prepare — pre-verify one release's download links

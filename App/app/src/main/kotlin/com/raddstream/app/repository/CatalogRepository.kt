@@ -32,6 +32,8 @@ import com.raddstream.app.network.models.SuggestItem
 import com.raddstream.app.network.models.VipRemoteConfig
 import com.raddstream.app.network.models.withResolvedSections
 import com.raddstream.app.network.models.DownloadPrepareRequest
+import com.raddstream.app.network.models.PrewarmBatchRequest
+import com.raddstream.app.network.models.PrewarmBatchResponse
 import com.raddstream.app.network.models.DownloadPrepareResponse
 import com.raddstream.app.network.models.EpisodeOffsetRequest
 import com.raddstream.app.network.models.LinkReportRequest
@@ -1398,6 +1400,53 @@ class CatalogRepository @Inject constructor(
                             hasMoreRecipes = response.hasMoreRecipes,
                             totalRecipes = response.totalRecipes)
     }
+
+    /**
+     * POST /api/v2/prewarm/batch (24 Dec 2026): best+2 recipes
+     * for a ranked set of visible/surrounding titles in one
+     * call. Returns the outcome as primitives — fresh body,
+     * 304 not-modified (zero bytes, shelf extends), 404
+     * endpoint-missing (old server; caller parks batch and
+     * falls back to per-title [playV2] warm), or plain failure
+     * (all null/false) — because speculation must never surface
+     * an error. Authorization mirrors [playV2].
+     */
+    suspend fun prewarmBatch(
+        request: PrewarmBatchRequest,
+        etag: String?,
+    ): PrewarmBatchOutcome {
+        val authorization = runCatching {
+            bearerHeader(settingsRepository.syncKey.first())
+        }.getOrNull()
+        val resp = try {
+            apiProvider.current().prewarmBatch(request, authorization, etag)
+        } catch (_: HttpException) {
+            return PrewarmBatchOutcome(null, null, false, false)
+        } catch (_: IOException) {
+            return PrewarmBatchOutcome(null, null, false, false)
+        } catch (_: IllegalStateException) {
+            return PrewarmBatchOutcome(null, null, false, false)
+        }
+        return when {
+            resp.code() == 304 ->
+                PrewarmBatchOutcome(null, etag, true, false)
+            resp.code() == 404 ->
+                PrewarmBatchOutcome(null, null, false, true)
+            resp.isSuccessful -> PrewarmBatchOutcome(
+                resp.body()?.takeIf { it.ok },
+                resp.headers()["ETag"]?.trim()?.takeIf { it.isNotEmpty() },
+                false, false,
+            )
+            else -> PrewarmBatchOutcome(null, null, false, false)
+        }
+    }
+
+    data class PrewarmBatchOutcome(
+        val response: PrewarmBatchResponse?,
+        val etag: String?,
+        val notModified: Boolean,
+        val endpointMissing: Boolean,
+    )
 
     /**
      * POST /api/v2/download/prepare for one print (Dec 2026, verified-only

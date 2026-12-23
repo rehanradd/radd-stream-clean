@@ -4294,6 +4294,14 @@ class DetailViewModel @Inject constructor(
             if (items.isNotEmpty()) {
                 viewModelScope.launch {
                     runCatching {
+                        // Batch prewarm (24 Dec): one call shelves
+                        // best+2 for the More-Like rail; the top
+                        // title's mint below races from the shelf.
+                        // Before the metered detail gate: mobile
+                        // races too, small caps inside the
+                        // starter. Current Detail play/download
+                        // always wins (gate inside the starter).
+                        mintWarmStarter?.prefetchBatch(items)
                         val allowed = settingsRepository.mobileDataAllowed.first()
                         if (!ImageSizingPolicy.shouldLoad(allowed, connectivityProbe.isMetered())) return@launch
                         val audio = detailWarmAudio(userRegion)

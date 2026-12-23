@@ -1912,6 +1912,22 @@ class HomeViewModel @Inject constructor(
                             lastHomeMintWarmPassAtMs,
                             System.currentTimeMillis(),
                         )
+                    // Batch prewarm (24 Dec): one call shelves
+                    // best+2 recipes for the whole ranked
+                    // visible+surrounding set, so the mint races
+                    // below start from the shelf instead of one
+                    // /play per title. Same cooldown as the mint
+                    // pass; 404/old server = old path.
+                    if (mintCooldownElapsed && !homeWarmBusyNow()) {
+                        // Wider than the detail/mint warm set:
+                        // surrounding titles shelf recipe-ready
+                        // for scroll/press; starter caps the ask
+                        // by network (Wi-Fi 24, mobile 12/6).
+                        val batchWarm = com.raddstream.app.player.recipe
+                            .rankPrewarmCandidates(candidates, 24)
+                            .mapNotNull { postByKey[it.key] }
+                        mintWarmStarter?.prefetchBatch(batchWarm)
+                    }
                     var mintPassStamped = false
                     // Lane B: bounded parallel mint races. Serial
                     // await made title 4's race start after titles

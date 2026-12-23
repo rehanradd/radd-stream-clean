@@ -730,6 +730,13 @@ class SearchViewModel @Inject constructor(
             val ranked = com.raddstream.app.player.recipe
                 .rankPrewarmCandidates(candidates, plan.titles)
                 .mapNotNull { byKey[it.key] }
+            // Batch prewarm (24 Dec): one call shelves best+2
+            // for the ranked results; the parallel warm below
+            // races from the shelf, no per-title /play. Query
+            // edit cancels this job with the pass.
+            starter.prefetchBatch(
+                (ranked + posts).distinctBy { prewarmKeyOf(it) },
+            )
             // Bounded parallel: detail + mint race for at most
             // plan.concurrency titles at once; awaiting the race
             // inside the permit is what makes the bound real.

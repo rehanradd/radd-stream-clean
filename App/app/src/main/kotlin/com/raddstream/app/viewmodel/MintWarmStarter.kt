@@ -11,6 +11,11 @@ import com.raddstream.app.player.PipModeState
 import com.raddstream.app.player.recipe.GiantsPreloadPolicy
 import com.raddstream.app.player.recipe.MintWarmSource
 import com.raddstream.app.player.recipe.MintWarmStore
+import com.raddstream.app.player.recipe.PrewarmBatchShelf
+import com.raddstream.app.player.recipe.prewarmBatchAsks
+import com.raddstream.app.player.recipe.prewarmBatchCaps
+import com.raddstream.app.player.recipe.prewarmBatchRequestKey
+import com.raddstream.app.player.recipe.prewarmBatchTtlMs
 import com.raddstream.app.player.recipe.PrewarmGateInput
 import com.raddstream.app.player.recipe.PrewarmLevel
 import com.raddstream.app.player.recipe.RecipeRunner
@@ -104,6 +109,134 @@ class MintWarmStarter @Inject constructor(
         )
 
     /**
+     * Batch recipe prefetch (24 Dec 2026): ONE
+     * POST /api/v2/prewarm/batch for the ranked visible +
+     * surrounding [posts] (Home rails, Search results, Detail
+     * More-Like), priority/probability by rank, shelved in
+     * [PrewarmBatchShelf] under the server TTL. The mint pass
+     * that follows races from the shelf — no per-title /play
+     * round trip — and titles past the mint budget stay
+     * recipe-ready for a press/Detail warm inside the TTL.
+     * Same ranked set re-asked inside the TTL revalidates by
+     * ETag (304, zero bytes). A 404 parks the batch path and
+     * the old per-title warm carries on. Gate first: busy
+     * playback/download, panel-off, Battery Saver, kids and
+     * offline spend nothing — speculation never steals.
+     * Returns how many titles are shelf-fresh after the call.
+     */
+    suspend fun prefetchBatch(posts: List<Post>): Int {
+        return try {
+            if (posts.isEmpty()) return 0
+            if (gate() != PrewarmLevel.DETAIL_AND_MINT) return 0
+            val nowMs = System.currentTimeMillis()
+            if (PrewarmBatchShelf.unavailable(nowMs)) return 0
+            val titleIds = posts.mapNotNull { post ->
+                post.workId?.takeIf { it > 0 }
+                    ?: post.id.toLong().takeIf { it > 0 }
+            }
+            val dataSaver = runCatching {
+                settingsRepository.dataSaver.first()
+            }.getOrDefault(true)
+            val caps = prewarmBatchCaps(
+                onWifi(), connectivityProbe.isMetered(), dataSaver,
+            )
+            val asks = prewarmBatchAsks(titleIds, caps)
+            if (asks.isEmpty()) return 0
+            val band = startBand()
+            val key = prewarmBatchRequestKey(asks, caps, band)
+            val etag = PrewarmBatchShelf.etagFor(key, nowMs)
+            catalogRepository.warmConnectionIfNeeded()
+            val outcome = withTimeoutOrNull(6_000L) {
+                catalogRepository.prewarmBatch(
+                    com.raddstream.app.network.models.PrewarmBatchRequest(
+                        networkType = caps.networkType,
+                        quality = band,
+                        maxItems = caps.maxItems,
+                        maxBytes = caps.maxBytes,
+                        items = asks.map { ask ->
+                            com.raddstream.app.network.models
+                                .PrewarmBatchRequestItem(
+                                    titleId = ask.titleId,
+                                    priority = ask.priority,
+                                    probability = ask.probability,
+                                )
+                        },
+                    ),
+                    etag,
+                )
+            } ?: return 0
+            when {
+                outcome.endpointMissing -> {
+                    PrewarmBatchShelf.markUnavailable(nowMs)
+                    0
+                }
+                outcome.notModified -> PrewarmBatchShelf.refresh(
+                    asks.map { it.titleId }, nowMs,
+                    prewarmBatchTtlMs(null),
+                )
+                else -> {
+                    val body = outcome.response ?: return 0
+                    val ttlMs = prewarmBatchTtlMs(body.ttlSeconds)
+                    var stored = 0
+                    for (item in body.items) {
+                        val titleId = item.titleId ?: continue
+                        val unitId = item.unitId ?: continue
+                        // Sole-conditional = every copy unproven:
+                        // labelled by the server, never shelved or
+                        // minted as proven here.
+                        if (item.soleConditional == true) continue
+                        if (item.recipes.isEmpty()) continue
+                        PrewarmBatchShelf.put(
+                            titleId,
+                            PrewarmBatchShelf.Entry(
+                                unitId = unitId,
+                                recipes = item.recipes.take(3),
+                                recommendedRecipeId =
+                                    item.recommendedRecipeId,
+                                hasMoreRecipes = item.hasMoreRecipes,
+                                totalRecipes = item.totalRecipes,
+                                serverTimeSeconds = body.serverTime,
+                                expiresAtMs = nowMs + ttlMs,
+                            ),
+                            nowMs,
+                        )
+                        stored++
+                    }
+                    PrewarmBatchShelf.putEtag(key, outcome.etag, nowMs, ttlMs)
+                    android.util.Log.i(
+                        "PrewarmBatch",
+                        "asked=" + asks.size + " stored=" + stored +
+                            " net=" + caps.networkType +
+                            " bytes=" + (body.bytes ?: -1L),
+                    )
+                    stored
+                }
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            0
+        }
+    }
+
+    /** The band a warm race starts at: the viewer's set
+     *  default when exact, else the phone Auto start band. */
+    private suspend fun startBand(): String {
+        val defaultSet = runCatching {
+            settingsRepository.defaultQualitySet.first()
+        }.getOrDefault(false)
+        return if (defaultSet) {
+            runCatching { settingsRepository.defaultQuality.first() }.getOrNull()
+                ?.takeIf {
+                    it.isNotBlank() &&
+                        it != com.raddstream.app.player.LadderForScope.AUTO
+                }
+        } else {
+            null
+        } ?: com.raddstream.app.player.AutoDefaultQuality.PHONE_DEFAULT_BAND
+    }
+
+    /**
      * Warm [post]: detail (unless [detail] already fetched) at
      * DETAIL_ONLY, plus the best+2 mint race at DETAIL_AND_MINT.
      * Returns the registered race, or null when gated/failed.
@@ -174,23 +307,30 @@ class MintWarmStarter @Inject constructor(
         val defaultSet = runCatching {
             settingsRepository.defaultQualitySet.first()
         }.getOrDefault(false)
-        val band = if (defaultSet) {
-            runCatching { settingsRepository.defaultQuality.first() }.getOrNull()
-                ?.takeIf {
-                    it.isNotBlank() &&
-                        it != com.raddstream.app.player.LadderForScope.AUTO
-                }
-        } else {
-            null
-        } ?: com.raddstream.app.player.AutoDefaultQuality.PHONE_DEFAULT_BAND
-        val result = withTimeoutOrNull(8_000L) {
-            catalogRepository.playV2(
-                print.releaseId,
-                legacyReleaseId = (post.workId ?: 0L) <= 0L,
-                quality = band,
-            )
-        } ?: return null
-        val plan = result.recipePlan() ?: return null
+        val band = startBand()
+        // Batch shelf first (24 Dec): Home/Search/Detail already
+        // asked best+2 for this title in one batch call, so the
+        // race starts with zero recipe fetch — but ONLY when the
+        // shelved unit IS Detail's chosen print (same copy truth;
+        // a series shelf holds S1E1, a resume print is another
+        // unit and must fall through). Shelf miss/expired/other
+        // unit = the old per-title /play warm, unchanged.
+        val titleId = post.workId?.takeIf { it > 0 }
+            ?: post.id.toLong().takeIf { it > 0 }
+        val shelfPlan = titleId?.let {
+            PrewarmBatchShelf.get(it, System.currentTimeMillis())
+        }?.takeIf { it.unitId == print.releaseId.toLong() }
+            ?.toPlan(band)
+        val plan = shelfPlan ?: run {
+            val result = withTimeoutOrNull(8_000L) {
+                catalogRepository.playV2(
+                    print.releaseId,
+                    legacyReleaseId = (post.workId ?: 0L) <= 0L,
+                    quality = band,
+                )
+            } ?: return null
+            result.recipePlan() ?: return null
+        }
         // Re-check after the bundle call: playback/download may
         // have started, or Data Saver/network may have flipped.
         if (gate(intent) != PrewarmLevel.DETAIL_AND_MINT) return null
