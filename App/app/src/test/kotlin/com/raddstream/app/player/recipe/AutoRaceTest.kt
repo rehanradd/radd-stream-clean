@@ -134,9 +134,14 @@ class AutoRaceTest {
     @Test
     fun `720 crowns immediately 540 waits grace`() {
         assertTrue(AutoRacePolicy.shouldCrownImmediately(720, 1080))
-        assertTrue(AutoRacePolicy.shouldCrownImmediately(1080, 1080))
+        // 1080 probe-first must not steal from a 720 candidate:
+        // first frame, not probe, is the race (APK4397 black).
+        assertTrue(!AutoRacePolicy.shouldCrownImmediately(1080, 1080, hasInstantCandidate = true))
+        assertTrue(AutoRacePolicy.shouldCrownImmediately(1080, 1080, hasInstantCandidate = false))
         assertTrue(!AutoRacePolicy.shouldCrownImmediately(540, 1080))
         assertTrue(!AutoRacePolicy.shouldCrownImmediately(480, 720))
         assertTrue(AutoRacePolicy.shouldCrownImmediately(540, 540))
+        assertTrue(AutoRacePolicy.crownScore(720) > AutoRacePolicy.crownScore(1080))
+        assertTrue(AutoRacePolicy.crownScore(1080) > AutoRacePolicy.crownScore(540))
     }
 }

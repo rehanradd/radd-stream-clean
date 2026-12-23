@@ -626,7 +626,9 @@ fun downloadButtonState(
         DownloadPrepareState.NotStarted -> Triple(legacyLabel, legacyEnabled, legacyHint)
         DownloadPrepareState.Loading -> Triple(DOWNLOAD_PREPARING_LABEL, false, null)
         is DownloadPrepareState.Ready -> Triple(
-            "Download",
+            // Keep the actual-band label (Download · 480p) the
+            // legacy rules computed; bare Download hid it.
+            legacyLabel.takeIf { it.startsWith("Download") } ?: "Download",
             true,
             if (isSeriesLike) {
                 // Season-scope prepare: the hint names what the tap can

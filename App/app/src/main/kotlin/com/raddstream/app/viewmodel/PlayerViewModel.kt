@@ -2911,6 +2911,9 @@ class PlayerViewModel @Inject constructor(
                 else -> plan.startBand
             }
             applyVideoSizeConstraint(lockedVideoConstraint(plan.auto, plan.startBand))
+            // Initial manual start arms step-down too, not only a
+            // mid-play quality switch.
+            if (!plan.auto) armManualQualityStepDown(manualVideoBand)
             if (plan.auto) {
                 autoRungHandle = plan.rungs.firstOrNull { it.band == plan.startBand }?.streamId ?: handle
             }
@@ -3007,6 +3010,7 @@ class PlayerViewModel @Inject constructor(
                 dataSaverCappedStart = !staged.explicitStart && cappedStartBand != startBand,
             )
         }
+        if (!plan.auto) armManualQualityStepDown(manualVideoBand)
     }
 
     /**
@@ -3187,6 +3191,9 @@ class PlayerViewModel @Inject constructor(
             // still staging toward another rung — the viewer changed
             // their mind back, so the old picture simply stays.
             cancelStagedSwitch()
+            // Same-rung manual tap on a black screen still needs the
+            // 8s step-down armed (APK4397 manual 720 Loading 50s).
+            if (!auto) armManualQualityStepDown(rung.band)
             stageQualityPick(plan, rung, auto)
             // Visible feedback for the already-playing pick too — a
             // sheet that just closes reads as a tap that did nothing.
@@ -3371,7 +3378,7 @@ class PlayerViewModel @Inject constructor(
                 val runner = recipeRunner()
                 val attempt = runner.mintForPlay(bandPlan)
                 val minted = (attempt as? RecipeRunner.MintAttempt.Minted)?.minted
-                if (minted != null) {
+                if (minted != null && (auto || manualVideoBand == rung.band)) {
                     applyMintedRecipe(bandPlan, minted, index, positionMs, manual = !auto)
                     runner.reportPlayed(bandPlan, minted.recipe)
                 } else if (!auto) {

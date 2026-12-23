@@ -5,7 +5,10 @@ import coil3.ImageLoader
 import coil3.disk.DiskCache
 import coil3.memory.MemoryCache
 import coil3.request.CachePolicy
+import coil3.network.okhttp.OkHttpNetworkFetcherFactory
+import com.raddstream.app.brand.Brand
 import com.raddstream.app.images.WsrvFallbackInterceptor
+import okhttp3.OkHttpClient
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -113,6 +116,21 @@ object ImageLoaderModule {
             }
             .diskCachePolicy(CachePolicy.ENABLED)
             .components {
+                // Cast photos: Wikimedia 403s Coil's default OkHttp
+                // user-agent, so every Wikipedia face fell back to
+                // initials (APK4397 Stranger/Dhurandhar). Send the
+                // app's own UA on image fetches.
+                add(OkHttpNetworkFetcherFactory(callFactory = {
+                    OkHttpClient.Builder()
+                        .addInterceptor { chain ->
+                            chain.proceed(
+                                chain.request().newBuilder()
+                                    .header("User-Agent", Brand.userAgent)
+                                    .build(),
+                            )
+                        }
+                        .build()
+                }))
                 add(WsrvFallbackInterceptor())
                 // Lane4 cache-forever: 512MB filesDir disk cache above;
                 // Coil 3.4 fetcher has no respectCacheHeaders knob, so

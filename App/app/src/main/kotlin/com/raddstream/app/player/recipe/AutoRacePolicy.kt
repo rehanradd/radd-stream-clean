@@ -34,12 +34,28 @@ object AutoRacePolicy {
      *  become ready before it wins. Near = inside this window. */
     const val HIGHER_BAND_GRACE_MS: Long = 700L
 
-    /** First playable wins: 720p+ crowns at once, grace only
-     *  escapes 480/540 (1080 moov makes first frame slowest). */
+    /** First playable wins: 720p crowns at once. A higher band
+     *  (1080p+) only crowns at once when no 720p candidate exists:
+     *  its probe can finish first while its ~5MB moov makes the
+     *  first frame slowest (Stranger APK4397 AUTO-1080 black).
+     *  Grace only escapes 480/540. */
     const val INSTANT_CROWN_HEIGHT: Int = 720
 
-    fun shouldCrownImmediately(height: Int, topHeight: Int): Boolean =
-        height >= INSTANT_CROWN_HEIGHT || height >= topHeight
+    fun shouldCrownImmediately(
+        height: Int,
+        topHeight: Int,
+        hasInstantCandidate: Boolean = true,
+    ): Boolean =
+        height == INSTANT_CROWN_HEIGHT ||
+            height >= topHeight && (topHeight <= INSTANT_CROWN_HEIGHT || !hasInstantCandidate)
+
+    /** Crown score: 720p beats higher bands (first frame), higher
+     *  beats lower, lower keeps height order. */
+    fun crownScore(height: Int): Int = when {
+        height == INSTANT_CROWN_HEIGHT -> 3_000
+        height > INSTANT_CROWN_HEIGHT -> 2_000 + minOf(height, 1_999)
+        else -> height
+    }
 
     data class Candidate(
         val recipe: WireRecipe,
@@ -127,7 +143,7 @@ object AutoRacePolicy {
      */
     fun <T> crown(ready: List<Pair<Candidate, T>>): Pair<Candidate, T>? =
         ready.maxWithOrNull(
-            compareBy<Pair<Candidate, T>> { it.first.height }
+            compareBy<Pair<Candidate, T>> { crownScore(it.first.height) }
                 .thenBy { -it.first.hostIndex },
         )
 }

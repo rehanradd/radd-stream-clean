@@ -466,6 +466,22 @@ internal fun CastRouteButton(targetSize: Dp) {
                     com.google.android.gms.cast.framework.CastButtonFactory
                         .setUpMediaRouteButton(context, this)
                 }
+                // APK4397: the button's own click exited the app to
+                // the launcher (chooser dialog theme/Play Services).
+                // Intercept: show chooser guarded, else plain message.
+                setOnClickListener {
+                    val shown = runCatching {
+                        val dialog = androidx.mediarouter.app.MediaRouteChooserDialog(context)
+                        dialog.routeSelector = com.google.android.gms.cast.framework.CastContext
+                            .getSharedInstance(context).mergedSelector
+                        dialog.show()
+                    }.isSuccess
+                    if (!shown) {
+                        android.widget.Toast.makeText(
+                            context, "No TV found nearby", android.widget.Toast.LENGTH_SHORT,
+                        ).show()
+                    }
+                }
             }
         },
         update = { button ->

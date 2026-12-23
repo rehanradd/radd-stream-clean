@@ -1961,7 +1961,14 @@ class DetailViewModel @Inject constructor(
                 ?.let { QualityOption.plausibleSizeLine(it)?.let { line -> " · $line" } }.orEmpty()
             "Download · $resolvedBand$size"
         } else {
-            "Download"
+            // Auto download names its actual band: Detail may show
+            // 1080p max while Auto/Data-Saver saves 480p (APK4397
+            // Dhurandhar). The button must say what will save.
+            val direct = directDownloadOption(
+                videoLadder, state.selectedBand, premiumAccess, freeQualityCap,
+                dataSaver, onWifi,
+            )
+            if (direct != null) "Download · ${direct.band}" else "Download"
         }
         val legacyDownloadEnabled = when {
             state.kidsMode -> false

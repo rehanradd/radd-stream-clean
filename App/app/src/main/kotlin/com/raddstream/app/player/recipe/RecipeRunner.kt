@@ -154,7 +154,7 @@ class RecipeRunner(
                 val (minted, failure) = result
                 if (minted != null) {
                     ready += candidate to minted
-                    if (AutoRacePolicy.shouldCrownImmediately(candidate.height, topHeight)) break
+                    if (AutoRacePolicy.shouldCrownImmediately(candidate.height, topHeight, candidates.any { it.height == AutoRacePolicy.INSTANT_CROWN_HEIGHT })) break
                     if (graceDeadlineMs == null) {
                         graceDeadlineMs = clockMs() + AutoRacePolicy.HIGHER_BAND_GRACE_MS
                     }
