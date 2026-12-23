@@ -142,7 +142,9 @@ object StartDeadline {
     const val MAX_RUNG_EXTENSIONS: Int = 1
 
     fun isProgressing(bufferedMs: Long, bytesTransferredInWindow: Long): Boolean =
-        bufferedMs > 0L || bytesTransferredInWindow >= MIN_PROGRESS_BYTES
+        // LaneA delta: buffered>0 alone is a black READY copy (audio
+        // buffers, video never renders); only real byte flow counts.
+        bytesTransferredInWindow >= MIN_PROGRESS_BYTES
 
     fun watchdogExtensionMs(
         bufferedMs: Long,

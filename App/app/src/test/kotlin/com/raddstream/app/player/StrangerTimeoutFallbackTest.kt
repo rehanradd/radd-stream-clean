@@ -54,10 +54,8 @@ class StrangerTimeoutFallbackTest {
     @Test
     fun `watchdog extends only a progressing load`() {
         assertEquals(0L, StartDeadline.watchdogExtensionMs(0L, 0))
-        assertEquals(
-            StartDeadline.START_WATCHDOG_MS,
-            StartDeadline.watchdogExtensionMs(1_000L, 0),
-        )
+        // Buffered alone (black copy) never extends.
+        assertEquals(0L, StartDeadline.watchdogExtensionMs(1_000L, 0))
         assertEquals(
             0L,
             StartDeadline.watchdogExtensionMs(

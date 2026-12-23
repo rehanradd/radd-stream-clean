@@ -1136,6 +1136,7 @@ class DetailViewModel @Inject constructor(
     // b3745 single resolver inputs, mirrored like PlayerViewModel.
     private var defaultQualityBand: String = LadderForScope.AUTO
     private var defaultQualitySet: Boolean = false
+    private var panelDownloadDefaultQuality: String? = null
 
     /** True while the network is Wi-Fi; anything else is mobile data for these two switches. */
     private val onWifi: Boolean get() = connectivityProbe.current() == NetworkClass.WIFI
@@ -1517,6 +1518,12 @@ class DetailViewModel @Inject constructor(
         }
         viewModelScope.launch {
             settingsRepository.defaultQualitySet.collect { set -> defaultQualitySet = set }
+        }
+        viewModelScope.launch {
+            settingsRepository.panelControl.collect { panel ->
+                panelDownloadDefaultQuality = panel.downloadDefaultQuality
+                publishViewerContent()
+            }
         }
         viewModelScope.launch {
             settingsRepository.wifiOnlyDownloads.collect { enabled ->
@@ -1966,7 +1973,7 @@ class DetailViewModel @Inject constructor(
             // Dhurandhar). The button must say what will save.
             val direct = directDownloadOption(
                 videoLadder, state.selectedBand, premiumAccess, freeQualityCap,
-                dataSaver, onWifi,
+                dataSaver, onWifi, panelDownloadDefaultQuality,
             )
             if (direct != null) "Download · ${direct.band}" else "Download"
         }
@@ -2895,7 +2902,7 @@ class DetailViewModel @Inject constructor(
         // sheet on a Download tap; quality is changed on Detail/Video.
         val option = directDownloadOption(
             ladder, state.selectedBand, premiumAccess, freeQualityCap,
-            dataSaver, onWifi,
+            dataSaver, onWifi, panelDownloadDefaultQuality,
         )
         if (option == null) {
             _uiState.update { it.copy(actionMessage = "Nothing to save for this title.") }
@@ -2930,6 +2937,7 @@ class DetailViewModel @Inject constructor(
                     _uiState.value.episodeBandPrefs[season to episode]
                         ?: _uiState.value.selectedBand,
                     premiumAccess, freeQualityCap, dataSaver, onWifi,
+                    panelDownloadDefaultQuality,
                 )
                 if (option == null) {
                     _uiState.update { it.copy(actionMessage = "Nothing to save for this episode.") }

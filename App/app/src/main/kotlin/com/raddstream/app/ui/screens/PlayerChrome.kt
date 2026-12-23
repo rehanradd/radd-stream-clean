@@ -471,9 +471,26 @@ internal fun CastRouteButton(targetSize: Dp) {
                 // Intercept: show chooser guarded, else plain message.
                 setOnClickListener {
                     val shown = runCatching {
-                        val dialog = androidx.mediarouter.app.MediaRouteChooserDialog(context)
-                        dialog.routeSelector = com.google.android.gms.cast.framework.CastContext
-                            .getSharedInstance(context).mergedSelector
+                        // LaneA delta: chooser/controller are AppCompat
+                        // dialogs; the platform Material host theme made
+                        // them throw (toast-only cast). Pass the AppCompat
+                        // theme so the picker actually opens, and the
+                        // controller dialog when a session is connected.
+                        val castContext = com.google.android.gms.cast.framework.CastContext
+                            .getSharedInstance(context.applicationContext)
+                        val session = castContext.sessionManager.currentCastSession
+                        val dialog = if (session != null && session.isConnected) {
+                            androidx.mediarouter.app.MediaRouteControllerDialog(
+                                context,
+                                androidx.appcompat.R.style.Theme_AppCompat_NoActionBar,
+                            )
+                        } else {
+                            androidx.mediarouter.app.MediaRouteChooserDialog(
+                                context,
+                                androidx.appcompat.R.style.Theme_AppCompat_NoActionBar,
+                            )
+                        }
+                        dialog.routeSelector = castContext.mergedSelector
                         dialog.show()
                     }.isSuccess
                     if (!shown) {

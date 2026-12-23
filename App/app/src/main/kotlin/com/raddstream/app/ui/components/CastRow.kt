@@ -201,11 +201,11 @@ private fun CastPerson(actor: String, photoUrl: String?, character: String? = nu
         Text(
             text = actor,
             style = MaterialTheme.typography.bodySmall.copy(
-                fontSize = brandSp(11),
+                fontSize = brandSp(10),
                 fontWeight = if (isLead) FontWeight.SemiBold else FontWeight.Normal,
             ),
             color = MaterialTheme.colorScheme.onSurface,
-            maxLines = 1,
+            maxLines = 2, // LaneA: full name, never cut mid-name
             overflow = TextOverflow.Ellipsis,
             textAlign = TextAlign.Center,
             modifier = Modifier.fillMaxWidth().padding(horizontal = 2.dp),

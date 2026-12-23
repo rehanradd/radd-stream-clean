@@ -953,6 +953,7 @@ fun directDownloadOption(
     freeQualityCap: String,
     dataSaver: Boolean = false,
     onWifi: Boolean = true,
+    panelDefaultBand: String? = null,
 ): QualityOption? {
     val keepable = ladder.options.filter { option ->
         !option.isProviderPage && option.streamId.isNotBlank() &&
@@ -968,7 +969,15 @@ fun directDownloadOption(
         // Explicit pick with no carried band = unavailable, never first-copy substitute.
         return keepable.firstOrNull { carried != null && sameBand(it.band, carried) }
     }
-    val recommended = recommendedBandFor(
+    // LaneA delta: panel download-default quality was read only by
+    // Smart Downloads; Detail Auto always landed 480p. Panel band
+    // first, fitted to this ladder, resolver when panel names none.
+    val panelBand = panelDefaultBand?.takeIf { it.isNotBlank() }?.let { wanted ->
+        keepable.firstOrNull { sameBand(it.band, wanted) }?.band
+            ?: com.raddstream.app.player.ManualQualityFallbackPolicy
+                .nextLower(wanted, keepable.map { it.band })
+    }
+    val recommended = panelBand ?: recommendedBandFor(
         ladder.copy(options = keepable),
         QualitySheetMode.DOWNLOAD, premiumAccess, freeQualityCap,
     ) ?: return keepable.first()
