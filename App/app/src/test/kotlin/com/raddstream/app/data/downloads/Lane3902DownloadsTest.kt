@@ -116,12 +116,12 @@ class Lane3902DownloadsTest {
             sizes = mapOf("1080p" to 3_000L, "720p" to 2_000L, "480p" to 1_000L),
             recommendedBand = "720p",
         )
-        assertEquals(listOf("Auto · 720p", "1080p", "720p", "480p"), options.map { it.label })
+        assertEquals(listOf("Auto · up to 720p", "1080p", "720p", "480p"), options.map { it.label })
         assertEquals(listOf(2_000L, 3_000L, 2_000L, 1_000L), options.map { it.sizeBytes })
         assertTrue(options.first().isRecommended)
         // A pick no offered band can fill without exceeding is not offered.
         val only1080 = batchQualityOptions(listOf("1080p"), mapOf("1080p" to 5L), "1080p")
-        assertEquals(listOf("Auto · 1080p", "1080p"), only1080.map { it.label })
+        assertEquals(listOf("Auto · up to 1080p", "1080p"), only1080.map { it.label })
         // Unknown size stays unknown.
         val unknown = batchQualityOptions(listOf("720p"), mapOf("720p" to null), "720p")
         assertNull(unknown.first().sizeBytes)

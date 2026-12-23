@@ -68,15 +68,15 @@ class AutoRaceTest {
     }
 
     @Test
-    fun `higher band ready inside grace wins over faster lower`() = runBlocking {
+    fun `720 crowns at once 1080 inside grace does not steal`() = runBlocking {
         val transport = BandTransport(mapOf("480p" to 10L, "720p" to 50L, "1080p" to 250L))
         val attempt = RecipeRunner(transport = transport).mintForPlay(
             plan(recipe("r1", 1, listOf("480p", "720p", "1080p"))),
             autoRace = true, autoMaxHeight = 1080,
         )
         val minted = (attempt as RecipeRunner.MintAttempt.Minted).minted
-        assertEquals("1080p", minted.band)
-        assertTrue(minted.fileUrl.endsWith("movie-1080p.mp4"))
+        assertEquals("720p", minted.band)
+        assertTrue(minted.fileUrl.endsWith("movie-720p.mp4"))
     }
 
     @Test

@@ -324,7 +324,7 @@ class DetailQualitySelectorTest {
         )
         // The Auto row can straddle the partial-expansion fold — scroll
         // it fully into view so the tap lands on the row, not the fold.
-        compose.onNodeWithText("Auto · 720p").performScrollTo().assertIsDisplayed().performClick()
+        compose.onNodeWithText("Auto · up to 720p").performScrollTo().assertIsDisplayed().performClick()
         assertEquals(LadderForScope.AUTO, selected)
     }
 }
