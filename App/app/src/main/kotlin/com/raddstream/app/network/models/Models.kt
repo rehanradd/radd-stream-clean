@@ -664,6 +664,26 @@ data class EpisodeGuideEntry(
     val episodeCount: Int = 0,
     val enumeratedEpisodeCount: Int = 0,
     val packOnly: Boolean = false,
+    // Team A APK4480: v1 detail guide is per-episode rows, not
+    // totals. These fields name the exact unit + successor the
+    // server proved; without them Next guessed from option_groups
+    // (S1E1 only live) and painted "No next episode" on Stranger.
+    val episode: Int = 0,
+    @SerializedName("episode_id") val episodeId: Int? = null,
+    @SerializedName("unit_id") val unitId: Int? = null,
+    val title: String? = null,
+    @SerializedName("still_url") val stillUrl: String? = null,
+    @SerializedName("runtime_minutes") val runtimeMinutes: Int? = null,
+    @SerializedName("quality_options") val qualityOptions: List<String>? = null,
+    @SerializedName("next_available") val nextAvailable: EpisodeGuideNext? = null,
+)
+
+/** Server-proved successor of one guide row (season/episode/unit). */
+data class EpisodeGuideNext(
+    val season: Int = 0,
+    val episode: Int = 0,
+    @SerializedName("unit_id") val unitId: Int? = null,
+    @SerializedName("episode_id") val episodeId: Int? = null,
 )
 
 /**

@@ -72,6 +72,7 @@ import com.raddstream.app.player.directVideoMime
 import com.raddstream.app.player.directVideoTitle
 import com.raddstream.app.player.EpisodeOffsets
 import com.raddstream.app.player.EpisodeLinkCache
+import com.raddstream.app.player.EpisodeGuideNextPolicy
 import com.raddstream.app.player.EpisodeProgression
 import com.raddstream.app.player.ExternalSubtitle
 import com.raddstream.app.player.HandoffWhy
@@ -3613,10 +3614,33 @@ class PlayerViewModel @Inject constructor(
             val index = store.activeRenditionIndex.value.coerceAtLeast(0)
             viewModelScope.launch {
                 val runner = recipeRunner()
-                val attempt = runner.mintForPlay(
-                    bandPlan, autoRace = auto,
+                // Team A APK4480: step-down re-mint raced wave1 only
+                // (Naruto vidara/vstream/vsembed at 1080, 720, 480),
+                // never wave2 hosts (filesunny/todayfiles). Race
+                // waves here exactly like Detail/give-up do.
+                suspend fun fetchSwitchWave(excludeIds: List<String>, quality: String?) =
+                    bandPlan.releaseId?.toInt()?.takeIf { it > 0 }?.let { releaseId ->
+                        runCatching {
+                            withTimeoutOrNull(15_000L) {
+                                catalogRepository.playV2(
+                                    releaseId,
+                                    legacyReleaseId = true,
+                                    quality = quality,
+                                    excludeRecipeIds = excludeIds,
+                                    batchLimit = RecipeWavePolicy.batchLimit(panelRaceHosts),
+                                )
+                            }
+                        }.getOrNull()?.recipePlan()
+                    }
+                val attempt = raceRecipeWaves(
+                    initialPlan = bandPlan,
+                    runner = runner,
+                    autoRace = auto,
                     autoMaxHeight = if (auto) autoRaceMaxHeight() else null,
-                )
+                    fetchNextWave = { excludeIds ->
+                        fetchSwitchWave(excludeIds, rung.band)
+                    },
+                ).attempt
                 val minted = (attempt as? RecipeRunner.MintAttempt.Minted)?.minted
                 if (minted != null && (auto || manualVideoBand == rung.band)) {
                     val actualBand = ManualQualityFallbackPolicy.actualBand(minted.band, rung.band)
@@ -3632,7 +3656,13 @@ class PlayerViewModel @Inject constructor(
                     var playedLower = false
                     for (lower in ManualQualityFallbackPolicy.lowerBandsDescending(rung.band, ladderPlan?.rungs.orEmpty().map { it.band })) {
                         val lowerPlan = bandPlan.forBand(lower) ?: continue
-                        val lowerMinted = (runner.mintForPlay(lowerPlan) as? RecipeRunner.MintAttempt.Minted)?.minted ?: continue
+                        val lowerMinted = (raceRecipeWaves(
+                            initialPlan = lowerPlan,
+                            runner = runner,
+                            fetchNextWave = { excludeIds ->
+                                fetchSwitchWave(excludeIds, lower)
+                            },
+                        ).attempt as? RecipeRunner.MintAttempt.Minted)?.minted ?: continue
                         // Actual minted band owns label, pin, next step
                         // and toast — the planned lower is only a wish
                         // until the mint answers.
@@ -3651,8 +3681,16 @@ class PlayerViewModel @Inject constructor(
                         playedLower = true
                         break
                     }
-                    if (!playedLower) startStreamHandle(rung.streamId, title, startOverrideMs = positionMs.takeIf { it > 0 }, isQualitySwitch = true)
+                    if (!playedLower) {
+                        // Step-down spoke zero times when every mint
+                        // failed and the handle path loaded silently
+                        // (Naruto 30s Loading, no toast). Gate keeps
+                        // it exactly once per requested->actual step.
+                        emitQualityToast(auto, rung.band, stepDownFromBand, unavailableFromBand, fromStepDown)
+                        startStreamHandle(rung.streamId, title, startOverrideMs = positionMs.takeIf { it > 0 }, isQualitySwitch = true)
+                    }
                 } else {
+                    emitQualityToast(auto, rung.band, stepDownFromBand, unavailableFromBand, fromStepDown)
                     startStreamHandle(rung.streamId, title, startOverrideMs = positionMs.takeIf { it > 0 }, isQualitySwitch = true)
                 }
             }
@@ -5923,6 +5961,19 @@ class PlayerViewModel @Inject constructor(
         for ((targetSeason, candidate) in targets) {
             lookupEpisodeExact(postId, targetSeason, candidate)?.let { return it }
         }
+        // Team A: absolute numbering (Naruto S2 = E53..) defeats the
+        // E1 boundary probe. The guide's first row of the wanted
+        // season is the server-proved successor.
+        if (allowSeasonBoundary) {
+            val detail = runCatching { catalogRepository.getPostDetail(postId) }.getOrNull()
+            val boundary = detail?.let {
+                EpisodeGuideNextPolicy.boundaryNext(it.episodeGuide, season + 1)
+            }
+            if (boundary != null && boundary != (season to episode)) {
+                lookupEpisodeExact(postId, boundary.first, boundary.second)
+                    ?.let { return it }
+            }
+        }
         return null
     }
 
@@ -5937,7 +5988,8 @@ class PlayerViewModel @Inject constructor(
             premiumAccess,
             freeQualityCap,
         )
-        val option = ladder.resolvedFor(LadderForScope.AUTO) ?: return null
+        val option = ladder.resolvedFor(LadderForScope.AUTO)
+            ?: return lookupEpisodeByGuideUnit(detail, season, episode)
         val handle = option.streamId.takeIf { it.isNotBlank() } ?: return null
         val rungs = ladder.options
             .filter { it.playsHere && it.streamId.isNotBlank() && it.band.isNotBlank() }
@@ -5979,6 +6031,67 @@ class PlayerViewModel @Inject constructor(
             runtimeMinutes = detail.runtimeMinutes,
             releaseId = releaseId,
             legacyReleaseId = (store.currentSyncScope()?.workId ?: 0L) <= 0L,
+        )
+    }
+
+    /**
+     * Team A APK4480: option_groups missed this scope (live detail
+     * S1E1 only) but episode_guide names its unit and /play serves
+     * its recipes (Stranger E2 unit34532, Naruto E2 unit62000).
+     * Build the successor from guide + play so Next, Prev, retry
+     * and the More/Videos up-next card all see real data.
+     */
+    private suspend fun lookupEpisodeByGuideUnit(
+        detail: com.raddstream.app.network.models.PostDetail,
+        season: Int,
+        episode: Int,
+    ): PreparedNextEpisode? {
+        val unitId = EpisodeGuideNextPolicy.unitFor(detail.episodeGuide, season, episode)
+            ?: return null
+        val row = EpisodeGuideNextPolicy.rowFor(detail.episodeGuide, season, episode)
+        val result = runCatching {
+            withTimeoutOrNull(15_000L) {
+                catalogRepository.playV2(unitId, legacyReleaseId = true)
+            }
+        }.getOrNull() ?: return null
+        val plan = result.recipePlan()
+        val recipes = plan?.ordered().orEmpty()
+        val handle = result.bundle.renditions.firstOrNull()?.streamId
+            ?.takeIf { it.isNotBlank() }
+            ?: recipes.firstOrNull()?.copyId?.toString()
+            ?: return null
+        val backups = (result.bundle.renditions.drop(1).mapNotNull { it.streamId } +
+            recipes.drop(1).mapNotNull { it.copyId?.toString() })
+            .distinct().filter { it != handle }
+        val bands = (row?.qualityOptions.orEmpty() +
+            listOfNotNull(result.band) +
+            recipes.mapNotNull { it.band })
+            .map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+        val rungs = bands.map { band ->
+            LadderRung(
+                band = band,
+                streamId = handle,
+                backupHandles = backups,
+                label = band,
+            )
+        }
+        val title = detail.cleanTitle?.takeIf { it.isNotBlank() } ?: detail.title
+        return PreparedNextEpisode(
+            season = season,
+            episode = episode,
+            handle = handle,
+            title = title,
+            backupHandles = backups,
+            rungs = rungs,
+            startBand = result.band ?: bands.firstOrNull(),
+            auto = true,
+            posterUrl = row?.stillUrl ?: detail.posterUrl,
+            year = detail.year,
+            castNames = parseCastNames(detail.castNames),
+            runtimeMinutes = row?.runtimeMinutes ?: detail.runtimeMinutes,
+            releaseId = unitId,
+            legacyReleaseId = true,
+            recipePlan = plan,
         )
     }
 
