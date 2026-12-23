@@ -5566,6 +5566,8 @@ class PlayerViewModel @Inject constructor(
                     // rungs carry them too, or a series episode reached
                     // through "Next" would show neither.
                     sizeBytes = it.sizeBytes,
+                    sizeEstimateBytes = it.sizeEstimateBytes,
+                    sizeIsEstimate = it.sizeIsEstimate,
                     isHls = isHlsOption(it),
                     subtitleTruth = it.subtitleTruth,
                 )

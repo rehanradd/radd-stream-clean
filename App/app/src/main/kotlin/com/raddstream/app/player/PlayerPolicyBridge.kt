@@ -364,6 +364,10 @@ data class LadderRung(
      * one — the sheet omits the size rather than inventing it.
      */
     val sizeBytes: Long? = null,
+    /** Backend HLS estimate for this same copy; shown as ~size only
+     * when no exact [sizeBytes] is known. */
+    val sizeEstimateBytes: Long? = null,
+    val sizeIsEstimate: Boolean? = null,
     /**
      * 2-button detail (Nov 2026): whether this rung is an HLS playlist
      * stream (plays in this app only) or a direct file (plays in any
@@ -388,6 +392,10 @@ data class LadderRung(
     val subtitleTruth: String? = null,
 ) {
     val usable: Boolean get() = band.isNotBlank() && streamId.isNotBlank()
+
+    /** Same size words as Detail/Download for this copy. */
+    val sizeLine: String
+        get() = QualityOption.sizeLabel(sizeBytes, sizeEstimateBytes, sizeIsEstimate == true)
 }
 
 /**

@@ -6175,6 +6175,8 @@ class DetailViewModel @Inject constructor(
                     // the format in plain words — never invented, never
                     // guessed. Null size means the row omits it.
                     sizeBytes = it.sizeBytes,
+                    sizeEstimateBytes = it.sizeEstimateBytes,
+                    sizeIsEstimate = it.sizeIsEstimate,
                     isHls = isHlsOption(it),
                     // G1: the rung's own per-URL headers ride the ladder
                     // into the player.
