@@ -248,7 +248,7 @@ fun PosterCard(
      * "Series" header that already says what it is. Everywhere else
      * keeps the one-line slot (F7): rails stay uniform.
      */
-    titleMaxLines: Int = 2,
+    titleMaxLines: Int = 1,
     /**
      * Multimovies UI/UX top-10 #3 (Dec 2026): poster-only rails — the
      * poster IS the card. No title or meta line under the poster, and the
@@ -720,7 +720,49 @@ fun PosterCard(
                     )
                 }
             }
-            // Poster-first: no quality chip, no plus button on the art.
+            // Poster-first: no quality chip on the art. The save/remove
+            // toggle stays: it is the only way to save from a rail card
+            // (the empty-state copy promises it), so it rides as one
+            // small disc at the poster's bottom-end with its exact
+            // spoken label, never label clutter.
+            if (onToggleMyList != null && !homeRailStyle) {
+                IconButton(
+                    onClick = onToggleMyList,
+                    modifier = Modifier.size(48.dp).align(Alignment.BottomEnd),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(32.dp) // token-exempt: saved-check disc, fixed component geometry
+                            .background(
+                                if (isInMyList) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    // Dark plate so the plus reads on bright art.
+                                    MaterialTheme.colorScheme.scrim.copy(alpha = 0.55f)
+                                },
+                                CircleShape,
+                            ),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            painter = painterResource(
+                                if (isInMyList) R.drawable.ic_action_check else R.drawable.ic_action_add
+                            ),
+                            contentDescription = if (isInMyList) {
+                                "Remove $title from My List"
+                            } else {
+                                "Save $title to My List"
+                            },
+                            tint = if (isInMyList) {
+                                MaterialTheme.colorScheme.onPrimary
+                            } else {
+                                androidx.compose.ui.graphics.Color.White
+                            },
+                            modifier = Modifier.size(20.dp), // token-exempt: icon size, not spacing
+                        )
+                    }
+                }
+            }
         }
 
         // The text row: the title, details, badges and progress are paint
@@ -769,7 +811,7 @@ fun PosterCard(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     style = titleStyle,
                     fontWeight = FontWeight.Medium,
-                    maxLines = 1,
+                    maxLines = titleMaxLines.coerceAtLeast(1),
                     overflow = TextOverflow.Ellipsis,
                     onTextLayout = { result ->
                         val lastLine = result.lineCount - 1
@@ -796,7 +838,7 @@ fun PosterCard(
                     // the Search grid's two-line titles collapse the same
                     // way at 1.3x). The min keeps rails uniform; the lines
                     // measure their natural height above it.
-                    modifier = Modifier.heightIn(min = titleSlotHeight),
+                    modifier = Modifier.heightIn(min = titleSlotHeight * titleMaxLines.coerceAtLeast(1)),
                 )
                 // Poster-first: no meta line under the title.
                 // Poster-first: no badge row under the poster.

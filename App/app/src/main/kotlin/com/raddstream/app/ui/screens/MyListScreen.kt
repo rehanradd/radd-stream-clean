@@ -369,6 +369,7 @@ internal fun MyListTopBar(
  * the rail and the 48dp Browse button without the Hilt ViewModel.
  */
 internal const val MyListBrowseButtonTag = "myListBrowseCatalog"
+internal const val MyListGridTag = "myListGrid"
 
 /** P2-7 (B-36): the top-bar overflow that carries History now. */
 internal const val MyListOverflowButtonTag = "myListOverflowButton"
@@ -589,7 +590,7 @@ internal fun MyListLoadedContent(
             val adDesign = LocalAppDesign.current
             LazyVerticalGrid(
                 columns = CatalogGridColumns,
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier.fillMaxSize().testTag(MyListGridTag),
                 contentPadding = PaddingValues(
                     top = RaddTokens.Space.Sm,
                     bottom = RaddTokens.Space.BottomClearance,
