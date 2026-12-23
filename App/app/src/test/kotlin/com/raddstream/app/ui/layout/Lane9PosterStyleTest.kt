@@ -281,4 +281,68 @@ class Lane9PosterStyleTest {
                 .findAll(liveTv).count(),
         )
     }
+
+    @Test
+    fun liveTvRemaining8ReadTrueOwnersAndKeepChannelArtGeometry() {
+        val liveTv = uiSource("screens/LiveTvScreen.kt")
+        val tokens = uiSource("theme/RaddTokens.kt")
+        // Last 8 raw literals, each onto its true owner at the exact
+        // shipped value, no same-number borrowing: refresh ring and
+        // its stroke are Spinner geometry (not Icon/Space/Border),
+        // query-chip cap, home-rail card padding and LIVE dot are
+        // Component geometry (dot is not Space.Xxs), the two card
+        // gaps are Space. Nothing moves on screen.
+        for (raw in listOf(
+            "size(20.dp)", "strokeWidth = 2.dp", "widthIn(max = 180.dp)",
+            "padding(10.dp)", "spacedBy(6.dp)", "spacedBy(3.dp)", "size(6.dp)",
+        )) {
+            assertFalse("liveTv raw $raw is back", raw in liveTv)
+        }
+        for (read in listOf(
+            "size(RaddTokens.Spinner.Primary)",
+            "strokeWidth = RaddTokens.Spinner.StrokeInline",
+            "widthIn(max = RaddTokens.Component.LiveTvQueryChipMaxWidth)",
+            "padding(RaddTokens.Component.LiveTvHomeRailCardPadding)",
+            "spacedBy(RaddTokens.Space.Xxs)",
+            "spacedBy(RaddTokens.Space.Step3)",
+            "size(RaddTokens.Component.LiveTvLiveDotSize)",
+        )) {
+            assertEquals(
+                "liveTv reads $read once",
+                1,
+                Regex(Regex.escape(read)).findAll(liveTv).count(),
+            )
+        }
+        for (value in listOf(
+            "val Primary: Dp = 20.dp", "val StrokeInline: Dp = 2.dp",
+            "val LiveTvQueryChipMaxWidth: Dp = 180.dp",
+            "val LiveTvHomeRailCardPadding: Dp = 10.dp",
+            "val LiveTvLiveDotSize: Dp = 6.dp",
+            "val Xxs: Dp = 6.dp", "val Step3: Dp = 3.dp",
+        )) {
+            assertTrue("token keeps exact shipped value: $value", value in tokens)
+        }
+        // Only art stays literal, documented token-exempt: one 88dp
+        // home-rail plate height, one compact 72x56dp plate.
+        // Jade/poster surfaces untouched by this slice.
+        assertEquals(
+            "liveTv home-rail plate height kept once",
+            1,
+            Regex(Regex.escape("height(88.dp)")).findAll(liveTv).count(),
+        )
+        assertEquals(
+            "liveTv compact logo plate geometry kept once",
+            1,
+            Regex(Regex.escape("size(width = 72.dp, height = 56.dp)"))
+                .findAll(liveTv).count(),
+        )
+        val rawLiveTv = File(
+            repoRoot,
+            "App/app/src/main/kotlin/com/raddstream/app/ui/screens/LiveTvScreen.kt",
+        ).readText()
+        assertTrue(
+            "liveTv 88dp plate height carries its token-exempt reason",
+            "token-exempt: home-rail logo plate height" in rawLiveTv,
+        )
+    }
 }

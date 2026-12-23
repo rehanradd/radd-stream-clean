@@ -252,8 +252,8 @@ internal fun LiveTvContent(
                         val showSpinner = rememberDelayedVisible(state.isLoading)
                         if (showSpinner) {
                             CircularProgressIndicator(
-                                modifier = Modifier.size(20.dp),
-                                strokeWidth = 2.dp,
+                                modifier = Modifier.size(RaddTokens.Spinner.Primary),
+                                strokeWidth = RaddTokens.Spinner.StrokeInline,
                             )
                         } else {
                             Icon(painterResource(R.drawable.ic_action_refresh), contentDescription = "Refresh")
@@ -664,7 +664,7 @@ internal fun LiveTvCategoryRow(
                     modifier = Modifier
                         // Launch fix (13 Dec 2026): a long search query
                         // pill pushed over the neighbouring chips.
-                        .widthIn(max = 180.dp)
+                        .widthIn(max = RaddTokens.Component.LiveTvQueryChipMaxWidth)
                         .testTag("liveTv_queryPill")
                         .semantics { contentDescription = "Clear search for ${query.trim()}" },
                 )
@@ -900,9 +900,9 @@ internal fun LiveTvChannelCard(
             var logoBitmap by remember(channel.id) { mutableStateOf<Bitmap?>(null) }
             val logoAccent = rememberArtworkAccent(logoBitmap)
             val glow = if (logoBitmap != null) logoAccent else Color.Transparent
-            Column(modifier = Modifier.fillMaxWidth().padding(10.dp)) {
+            Column(modifier = Modifier.fillMaxWidth().padding(RaddTokens.Component.LiveTvHomeRailCardPadding)) {
                 Box(
-                    modifier = Modifier.fillMaxWidth().height(88.dp)
+                    modifier = Modifier.fillMaxWidth().height(88.dp) // token-exempt: home-rail logo plate height, fixed channel-art geometry
                         .shadow(
                             elevation = 18.dp, // token-exempt: logo-glow shadow geometry
                             shape = RaddTokens.Shape.Input, // home-rail logo plate family, exact radius kept
@@ -946,7 +946,7 @@ internal fun LiveTvChannelCard(
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(top = RaddTokens.Space.Sm),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Xxs),
                 ) {
                     Text(
                         text = channel.name,
@@ -959,11 +959,11 @@ internal fun LiveTvChannelCard(
                     )
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(3.dp),
+                        horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Step3),
                         modifier = Modifier.clearAndSetSemantics { },
                     ) {
                         Box(
-                            Modifier.size(6.dp)
+                            Modifier.size(RaddTokens.Component.LiveTvLiveDotSize)
                                 .clip(androidx.compose.foundation.shape.CircleShape)
                                 .background(if (isDead) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.primary),
                         )

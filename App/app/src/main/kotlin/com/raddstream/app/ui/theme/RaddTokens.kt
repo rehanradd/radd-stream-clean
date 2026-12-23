@@ -32,6 +32,8 @@ object RaddTokens {
         val Xxs: Dp = 6.dp
         /** Half-step 2dp: hairline gaps and thin dividers. */
         val Micro: Dp = 2.dp
+        /** Half-step 3dp: dot-to-label gap (LiveTv LIVE badge). */
+        val Step3: Dp = 3.dp
         val Sm: Dp = RaddSpacing.sm
         val Md: Dp = RaddSpacing.md
         val Lg: Dp = RaddSpacing.lg
@@ -94,6 +96,33 @@ object RaddTokens {
     object Icon {
         /** Inline chip/check glyphs: 16 (LiveTv query-pill close). */
         val Xs: Dp = 16.dp
+    }
+
+    /**
+     * Spinner rings — diameter and stroke are spinner geometry, never
+     * borrowed icon/spacing/border steps. Exact shipped values, zero
+     * visual change; names match the Downloads spinner family so the
+     * token union dedupes instead of forking.
+     */
+    object Spinner {
+        /** Primary-CTA and toolbar-action replacement ring. */
+        val Primary: Dp = 20.dp
+        /** Stroke for [Primary] rings. */
+        val StrokeInline: Dp = 2.dp
+    }
+
+    /**
+     * Component geometry — fixed sizes owned by one component, not a
+     * spacing/icon scale step. Exact shipped values, zero visual
+     * change; the family grows only as call sites migrate.
+     */
+    object Component {
+        /** LiveTv query chip width cap: a long query never pushes neighbours. */
+        val LiveTvQueryChipMaxWidth: Dp = 180.dp
+        /** LiveTv home-rail channel card inner padding. */
+        val LiveTvHomeRailCardPadding: Dp = 10.dp
+        /** LiveTv home-rail LIVE/OFF status dot diameter. */
+        val LiveTvLiveDotSize: Dp = 6.dp
     }
 
     /** Shapes built from the radius tokens, for the call sites that take one. */
