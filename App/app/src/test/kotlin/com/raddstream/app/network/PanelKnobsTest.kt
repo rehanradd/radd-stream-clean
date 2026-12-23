@@ -111,7 +111,7 @@ class PanelKnobsTest {
         val decoded = PanelControl::class.java.declaredFields.mapNotNull {
             it.getAnnotation(SerializedName::class.java)?.value
         }.toSet()
-        assertEquals(261, PanelKnobs.liveKeys.size)
+        assertEquals(262, PanelKnobs.liveKeys.size)
         assertEquals(229, PanelKnobs.appKeys.size)
         assertEquals(32, PanelKnobs.serverOnlyKeys.size)
         assertTrue(PanelKnobs.appKeys.intersect(PanelKnobs.serverOnlyKeys).isEmpty())
