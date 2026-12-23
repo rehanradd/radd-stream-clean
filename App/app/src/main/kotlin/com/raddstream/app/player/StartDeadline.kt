@@ -111,6 +111,22 @@ object StartDeadline {
         playWhenReady && !renderedFirstFrame
 
     /**
+     * A load that HAS buffered media is progressing, not hung:
+     * the 9 s watchdog must not kill it before the first frame
+     * (slow CDN, extractor still working - Stranger Things S1E1
+     * black/Retry while the same copy downloaded fine). Each
+     * extension is one more watchdog budget, at most
+     * [MAX_WATCHDOG_EXTENSIONS]; a load with nothing buffered
+     * still fails over at 9 s exactly as before.
+     */
+    const val MAX_WATCHDOG_EXTENSIONS: Int = 3
+
+    fun watchdogExtensionMs(bufferedMs: Long, extensionsUsed: Int): Long =
+        if (bufferedMs > 0L && extensionsUsed < MAX_WATCHDOG_EXTENSIONS) {
+            START_WATCHDOG_MS
+        } else 0L
+
+    /**
      * Which side of the first frame a failure is on. [playbackState] is
      * deliberately NOT consulted: after a player error ExoPlayer drops to
      * STATE_IDLE, so deriving the phase from state read every mid-play

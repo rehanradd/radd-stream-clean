@@ -269,8 +269,19 @@ class RecipeRunner(
         val maxAttempts = (recipe.maxAttempts ?: 1)
             .coerceIn(1, WireRecipe.MAX_RECIPE_ATTEMPTS)
         var lastFailure: RecipeFailure? = null
+        // Multi-step recipes (page -> tiers -> mint -> probe) pay
+        // one network round-trip per step; on a slow network each
+        // step is 2-3 s, so a flat 9.5 s budget killed every copy
+        // of Stranger Things S1E1 before its probe finished, while
+        // download (same mint, retried) eventually won. The race is
+        // parallel and the winner cancels losers, so a step-scaled
+        // budget never delays a ready host. An explicitly injected
+        // timeout (tests) stays exact.
+        val effectiveTimeoutMs = if (perRecipeTimeoutMs == DEFAULT_PER_RECIPE_TIMEOUT_MS) {
+            timeoutForRecipe(recipe)
+        } else perRecipeTimeoutMs
         val minted = try {
-            withTimeoutOrNull(perRecipeTimeoutMs.coerceAtLeast(1L)) {
+            withTimeoutOrNull(effectiveTimeoutMs.coerceAtLeast(1L)) {
                 var result: MintedRecipe? = null
                 var attempt = 0
                 var refreshedExpired = false
@@ -322,8 +333,8 @@ class RecipeRunner(
             return minted to null
         }
         val failure = lastFailure ?: RecipeFailure(RecipeErrorClass.TIMEOUT, 0, detail =
-            "recipe timed out after ${perRecipeTimeoutMs}ms").also {
-            reporter?.reportFailed(plan, recipe, it, perRecipeTimeoutMs)
+            "recipe timed out after ${effectiveTimeoutMs}ms").also {
+            reporter?.reportFailed(plan, recipe, it, effectiveTimeoutMs)
         }
         DiagnosticsBus.record(DiagnosticsEvent(0, clockMs(), DiagnosticsType.RESOLVER, DiagnosticsSeverity.WARNING,
             summary = "Recipe failed: " + (recipe.host ?: "?"),
@@ -354,7 +365,7 @@ class RecipeRunner(
                 minted.headers + ("Range" to "bytes=0-65535")
             } else minted.headers
             val response = try {
-                transport.fetch(RecipeHttpRequest(url = url, headers = headers))
+                transport.fetch(RecipeHttpRequest(url = url, headers = headers, maxBodyBytes = PROBE_MAX_BODY_BYTES))
             } catch (e: CancellationException) { throw e }
             catch (e: Exception) {
                 return RecipeFailure(
@@ -452,7 +463,8 @@ class RecipeRunner(
             )
         val vResp = try {
             transport.fetch(RecipeHttpRequest(
-                url = variantUrl, headers = minted.headers))
+                url = variantUrl, headers = minted.headers,
+                maxBodyBytes = PROBE_MAX_BODY_BYTES))
         } catch (e: CancellationException) { throw e }
         catch (e: Exception) {
             return RecipeFailure(
@@ -478,7 +490,8 @@ class RecipeRunner(
         val sResp = try {
             transport.fetch(RecipeHttpRequest(
                 url = segUrl,
-                headers = minted.headers + ("Range" to "bytes=0-8191")))
+                headers = minted.headers + ("Range" to "bytes=0-8191"),
+                maxBodyBytes = PROBE_MAX_BODY_BYTES))
         } catch (e: CancellationException) { throw e }
         catch (e: Exception) {
             return RecipeFailure(
@@ -640,3 +653,27 @@ const val MANUAL_HEAD_START_MS: Long = 2_000L
 
 /** Per-rank race stagger; refusal/slow host is overtaken, fast rank wins. */
 const val RANK_STAGGER_MS: Long = 150L
+
+/** Probe bodies are verdicts, not media: 128 KiB is plenty for a
+ *  manifest head / first bytes, and a Range-ignored 200 must not
+ *  stream 2 MiB into the mint budget. */
+const val PROBE_MAX_BODY_BYTES: Int = 128 * 1024
+
+/**
+ * Mint budget for one recipe, scaled by its HTTP step count.
+ * Base [DEFAULT_PER_RECIPE_TIMEOUT_MS] covers a 2-step recipe;
+ * each extra fetch step adds 5 s (a slow-network round-trip),
+ * capped at 40 s. Parallel race: a ready host still wins at
+ * once and cancels the rest, so this only rescues copies that
+ * are slow-but-alive (Stranger Things S1E1, 4-6 steps/copy).
+ */
+fun timeoutForRecipe(recipe: WireRecipe): Long {
+    val fetchSteps = recipe.steps.orEmpty().filterNotNull().count { step ->
+        val type = step.type?.trim()?.lowercase()
+        type == "get" || type == "post" || type == "head" ||
+            (type.isNullOrEmpty() && !step.url.isNullOrBlank())
+    }
+    val extra = (fetchSteps - 2).coerceAtLeast(0)
+    return (DEFAULT_PER_RECIPE_TIMEOUT_MS + extra * 5_000L)
+        .coerceAtMost(40_000L)
+}

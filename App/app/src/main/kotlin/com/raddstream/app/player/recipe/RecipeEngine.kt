@@ -49,6 +49,13 @@ data class RecipeHttpRequest(
     /** Raw body for unknown/text/xml content types (play-first). */
     val rawBody: String? = null,
     val rawContentType: String? = null,
+    /** Cap for this response body; null = the bridge-page cap.
+     *  Probes pass a small cap: a Range probe that the CDN answers
+     *  200 (Range ignored) must not read 2 MiB before it can crown
+     *  the winner (Stranger Things S1E1: mint+probe burned the
+     *  whole per-recipe budget on slow networks, download retries
+     *  eventually won, streaming gave up). */
+    val maxBodyBytes: Int? = null,
 )
 
 /** One response the engine saw. Bodies are capped (see [MAX_BODY_BYTES]). */
@@ -137,7 +144,7 @@ class OkHttpRecipeTransport(
                             RecipeHttpResponse(
                                 status = res.code,
                                 headers = res.headers.toMultimap(),
-                                body = readCapped(res).toString(Charsets.UTF_8),
+                                body = readCapped(res, request.maxBodyBytes).toString(Charsets.UTF_8),
                             )
                         }
                         if (cont.isActive) cont.resume(result)
@@ -156,11 +163,11 @@ class OkHttpRecipeTransport(
     }
 
     /** Stream-read only [MAX_BODY_BYTES]; a probe of a media file must not download it whole. */
-    private fun readCapped(response: Response): ByteArray {
+    private fun readCapped(response: Response, maxBodyBytes: Int? = null): ByteArray {
         val stream = response.body?.byteStream() ?: return ByteArray(0)
         val out = java.io.ByteArrayOutputStream()
         val buffer = ByteArray(16 * 1024)
-        var remaining = MAX_BODY_BYTES
+        var remaining = (maxBodyBytes ?: MAX_BODY_BYTES).coerceAtLeast(1)
         while (remaining > 0) {
             val read = stream.read(buffer, 0, minOf(buffer.size, remaining))
             if (read < 0) break

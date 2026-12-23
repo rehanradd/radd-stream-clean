@@ -1377,15 +1377,27 @@ class PlaybackService : MediaSessionService() {
             // Paused time does not spend the start budget: only slices with
             // playWhenReady count, so resuming after a long pause gets the
             // remaining playing time instead of an instant failover.
-            val budget = PlayingTimeBudget(StartDeadline.START_WATCHDOG_MS)
-            while (generation == watchdogGeneration && budget.remainingMs > 0L) {
-                delay(250L)
-                budget.tick(250L, player?.playWhenReady == true)
+            var budget = PlayingTimeBudget(StartDeadline.START_WATCHDOG_MS)
+            var extensionsUsed = 0
+            while (true) {
+                while (generation == watchdogGeneration && budget.remainingMs > 0L) {
+                    delay(250L)
+                    budget.tick(250L, player?.playWhenReady == true)
+                }
+                if (generation != watchdogGeneration) return@launch
+                if (store.castIsCasting.value) return@launch
+                val exoNow = player ?: return@launch
+                if (!StartDeadline.shouldFailStartWatchdog(exoNow.playWhenReady, firstFrameSeen)) return@launch
+                // Progressing load (bytes buffered, frame pending):
+                // extend instead of killing a copy that is arriving.
+                val extension = StartDeadline.watchdogExtensionMs(
+                    exoNow.totalBufferedDuration, extensionsUsed,
+                )
+                if (extension <= 0L) break
+                extensionsUsed++
+                budget = PlayingTimeBudget(extension)
             }
-            if (generation != watchdogGeneration) return@launch
-            if (store.castIsCasting.value) return@launch
             val exo = player ?: return@launch
-            if (!StartDeadline.shouldFailStartWatchdog(exo.playWhenReady, firstFrameSeen)) return@launch
             // 3864: start timeout = try next host/band, not only machine hops.
             if (!lastLoadedWasLocalCopy &&
                 tryRefusedBandFallback(bundle, "start timed out", preferNextRecipe = true)
