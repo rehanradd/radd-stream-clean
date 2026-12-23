@@ -39,7 +39,11 @@ import java.io.File
  * RaddTokens.Border (see BorderStrokeRatchetTest); the
  * elevation/shadow fix then moved Detail 122 -> 121 and
  * Downloads 8 -> 6 onto RaddTokens.Elevation (see
- * ElevationRatchetTest).
+ * ElevationRatchetTest); the spacing/padding fix then
+ * moved Search 154 -> 38, its 116 padding/spacer/spacedBy
+ * literals onto RaddTokens.Space (see
+ * SpacingPaddingRatchetTest) — the 38 left are sizes and
+ * geometry, not spacing.
  *
  * Plain JUnit4, no Robolectric: reads sources from disk like
  * HomeSpacingTokenTest, runs anywhere a JDK + junit4 exist.
@@ -58,7 +62,7 @@ class TokenDriftRatchetTest {
     /** Screen file -> max non-exempt raw .dp literals allowed. Only goes down. */
     private val baselines = mapOf(
         "App/app/src/main/kotlin/com/raddstream/app/ui/screens/HomeScreen.kt" to 0,
-        "App/app/src/main/kotlin/com/raddstream/app/ui/screens/SearchScreen.kt" to 154,
+        "App/app/src/main/kotlin/com/raddstream/app/ui/screens/SearchScreen.kt" to 38,
         "App/app/src/main/kotlin/com/raddstream/app/ui/screens/DetailScreen.kt" to 121,
         "App/app/src/main/kotlin/com/raddstream/app/ui/screens/DownloadsScreen.kt" to 6,
         "App/app/src/main/kotlin/com/raddstream/app/ui/screens/ProfileScreen.kt" to 36,

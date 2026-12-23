@@ -24,10 +24,15 @@ class RaddTokensTest {
         assertEquals(6.dp, RaddTokens.Space.Xxs)
         assertEquals(2.dp, RaddTokens.Space.Micro)
         assertEquals(8.dp, RaddTokens.Space.Sm)
+        // Artist spacing lane (stacked on 0ea6c32): the three
+        // half-steps SearchScreen shipped unnamed, same pixels.
+        assertEquals(10.dp, RaddTokens.Space.Step10)
         assertEquals(12.dp, RaddTokens.Space.Md)
+        assertEquals(14.dp, RaddTokens.Space.Step14)
         assertEquals(16.dp, RaddTokens.Space.Lg)
         assertEquals(20.dp, RaddTokens.Space.Step20)
         assertEquals(24.dp, RaddTokens.Space.Xl)
+        assertEquals(28.dp, RaddTokens.Space.Step28)
         assertEquals(32.dp, RaddTokens.Space.Xxl)
         assertEquals(48.dp, RaddTokens.Space.Step48)
         // S6: the shipped rails use a 12dp gap, not the 8dp the token

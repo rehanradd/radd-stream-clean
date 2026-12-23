@@ -27,7 +27,22 @@ import androidx.compose.ui.unit.dp
  */
 object RaddTokens {
 
-    /** Spacing — the 8pt grid (benchmark §14: 4, 8, 12, 16, 20, 24, 32, 48). */
+    /**
+     * Spacing — the 8pt grid (benchmark §14: 4, 8, 12, 16, 20, 24, 32, 48)
+     * plus its shipped half-steps (2, 6, 10, 14, 28).
+     *
+     * Artist spacing lane (23 Dec 2026, stacked on alpha other-6
+     * 0ea6c32): audit of spacing/padding literals only — `.padding`,
+     * `PaddingValues`, `Arrangement.spacedBy` and `Spacer` size, 0.dp
+     * exempt — found 899 in main sources. SearchScreen was the largest
+     * coherent non-player screen at 116 (Detail 105, PlayerSheets 98
+     * mockup-locked, CommonUi 69); all 116 moved onto this scale at the
+     * same pixels, no snap, scale names only so no job token (Gutter,
+     * RailGap, SectionGap) is borrowed for a different job. The three
+     * values the scale lacked — 10, 14, 28 — are named [Step10],
+     * [Step14], [Step28] after the [Step20]/[Step48] precedent.
+     * Remainder 783 stays ceiling-pinned in SpacingPaddingRatchetTest.
+     */
     object Space {
         val Xs: Dp = RaddSpacing.xs
         /** Half-step 6dp: the hero-stack gaps (D7) — below the 8dp grid step. */
@@ -35,9 +50,15 @@ object RaddTokens {
         /** Half-step 2dp: hairline gaps and thin dividers. */
         val Micro: Dp = 2.dp
         val Sm: Dp = RaddSpacing.sm
+        /** Half-step 10dp: compact row vertical padding (Search live row). */
+        val Step10: Dp = 10.dp
         val Md: Dp = RaddSpacing.md
+        /** Half-step 14dp: pill-button horizontal content padding. */
+        val Step14: Dp = 14.dp
         val Lg: Dp = RaddSpacing.lg
         val Xl: Dp = RaddSpacing.xl
+        /** Half-step 28dp: empty-state top spacer (Search discovery/no-results). */
+        val Step28: Dp = 28.dp
         val Xxl: Dp = RaddSpacing.xxl
         /** The 20dp step the grid skipped: card inner padding, rail insets. */
         val Step20: Dp = 20.dp
