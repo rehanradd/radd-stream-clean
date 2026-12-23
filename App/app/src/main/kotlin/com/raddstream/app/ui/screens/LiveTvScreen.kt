@@ -551,8 +551,8 @@ internal fun LiveTvChannelGrid(
         LazyColumn(
             state = gridState,
             modifier = Modifier.fillMaxSize().testTag("liveTv_grid"),
-            contentPadding = PaddingValues(top = 8.dp, bottom = 24.dp, start = 16.dp, end = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            contentPadding = PaddingValues(top = RaddTokens.Space.Sm, bottom = RaddTokens.Space.Xl, start = RaddTokens.Space.Lg, end = RaddTokens.Space.Lg),
+            verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm),
         ) {
             if (adDesign.adPlacementVisible(AdPlacements.LIVE_TV)) {
                 item(key = "liveTvAd", contentType = "panel-ad") {
