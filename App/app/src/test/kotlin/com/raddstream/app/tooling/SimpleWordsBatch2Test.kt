@@ -101,9 +101,12 @@ class SimpleWordsBatch2Test {
         val uiState = source(
             "App/app/src/main/kotlin/com/raddstream/app/player/PlayerUiState.kt",
         )
-        assertNoPainted(uiState, listOf("FIT", "CROP", "Landscape", "Portrait",
+        assertNoPainted(uiState, listOf("FIT", "Landscape", "Portrait",
             "Connecting to the player", "Starting playback"))
-        assertPaints(uiState, "Fill screen")
+        // Owner resize labels (427dd7e): icon-only button, toast words.
+        for (label in listOf("100%", "Crop", "Stretch", "Fill width", "Fill height")) {
+            assertPaints(uiState, label)
+        }
         assertPaints(uiState, "Sideways")
     }
 

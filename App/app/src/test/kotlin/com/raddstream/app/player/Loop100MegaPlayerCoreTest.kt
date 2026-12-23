@@ -6,12 +6,12 @@ import org.junit.Test
 
 class Loop100MegaPlayerCoreTest {
     @Test fun aspectCycleCoversFitStretchCrop100() {
-        assertEquals(AspectMode.FILL, AspectMode.nextOf(AspectMode.FIT))
-        assertEquals(AspectMode.ZOOM, AspectMode.nextOf(AspectMode.FILL))
-        assertEquals(AspectMode.FIXED_WIDTH, AspectMode.nextOf(AspectMode.ZOOM))
+        assertEquals(AspectMode.ZOOM, AspectMode.nextOf(AspectMode.FIT))
+        assertEquals(AspectMode.FILL, AspectMode.nextOf(AspectMode.ZOOM))
+        assertEquals(AspectMode.FIXED_WIDTH, AspectMode.nextOf(AspectMode.FILL))
         assertEquals(AspectMode.FIXED_HEIGHT, AspectMode.nextOf(AspectMode.FIXED_WIDTH))
         assertEquals(AspectMode.FIT, AspectMode.nextOf(AspectMode.FIXED_HEIGHT))
-        assertEquals(listOf("Normal", "Stretch", "Fill screen", "Full width", "Full height"),
+        assertEquals(listOf("100%", "Crop", "Stretch", "Fill width", "Fill height"),
             AspectMode.entries.map { it.label })
     }
 
