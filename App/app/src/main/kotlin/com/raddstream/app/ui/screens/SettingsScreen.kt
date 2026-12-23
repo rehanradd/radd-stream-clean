@@ -3390,7 +3390,7 @@ internal fun ContactDialog(
         Surface(
             shape = RoundedCornerShape(28.dp),
             color = MaterialTheme.colorScheme.surface,
-            tonalElevation = 6.dp,
+            tonalElevation = RaddTokens.Elevation.Dialog,
         ) {
             Column(
                 modifier = Modifier

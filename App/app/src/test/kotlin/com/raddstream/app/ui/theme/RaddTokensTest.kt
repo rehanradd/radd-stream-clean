@@ -54,6 +54,26 @@ class RaddTokensTest {
     }
 
     @Test
+    fun elevationScaleIsTheShippedLiftFamily() {
+        // Artist lane (23 Dec 2026): the scale the screens
+        // actually shipped, named. The old aspirational
+        // Card 8 / Sheet 16 / Dialog 24 was read by no screen;
+        // dialogs lift 6dp, the bottom bar shadowed at the
+        // borrowed Space.Md 12dp, the Live TV glow at 18dp.
+        assertEquals(0.dp, RaddTokens.Elevation.None)
+        assertEquals(2.dp, RaddTokens.Elevation.Selected)
+        assertEquals(4.dp, RaddTokens.Elevation.Raised)
+        assertEquals(6.dp, RaddTokens.Elevation.Dialog)
+        assertEquals(8.dp, RaddTokens.Elevation.Card)
+        assertEquals(12.dp, RaddTokens.Elevation.BottomBar)
+        assertEquals(18.dp, RaddTokens.Elevation.Glow)
+        // Text shadows keep their exact px geometry.
+        assertEquals(6f, RaddTokens.Elevation.TextShadow.PosterRank.blurRadius)
+        assertEquals(8f, RaddTokens.Elevation.TextShadow.HeroTitle.blurRadius)
+        assertEquals(2f, RaddTokens.Elevation.TextShadow.Subtitle.blurRadius)
+    }
+
+    @Test
     fun motionKeepsOnlyThePressScale() {
         // Session 154 (T-1): the duration/easing/spring duplicates were
         // deleted — they were unused and their values did not match the

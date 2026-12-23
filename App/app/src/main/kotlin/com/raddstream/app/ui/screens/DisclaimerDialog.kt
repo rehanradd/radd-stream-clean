@@ -116,7 +116,7 @@ internal fun DisclaimerDialog(
             shape = RoundedCornerShape(32.dp),
             color = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.96f),
             border = BorderStroke(RaddTokens.Border.Hairline, MaterialTheme.colorScheme.primary.copy(alpha = 0.28f)),
-            tonalElevation = 6.dp,
+            tonalElevation = RaddTokens.Elevation.Dialog,
         ) {
             Column(
                 modifier = Modifier

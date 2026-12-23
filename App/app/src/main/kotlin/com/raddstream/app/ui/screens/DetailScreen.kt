@@ -192,8 +192,6 @@ import com.raddstream.app.ui.components.isPlaceholderHeroArt
 import com.raddstream.app.ui.components.isHeroPlaceholderArtUrl
 import com.raddstream.app.ui.components.RaddTextSelection
 import androidx.compose.foundation.text.selection.SelectionContainer
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Shadow
 import com.raddstream.app.data.downloads.DeviceDownloadPauseKind
 import com.raddstream.app.data.downloads.DeviceDownloadState
 import com.raddstream.app.viewmodel.DOWNLOAD_PREPARING_LABEL
@@ -2619,7 +2617,7 @@ private fun DetailTitleBlock(
     /** True over hero art: title/meta carry a soft shadow over bright backdrops. */
     onArtwork: Boolean = false,
 ) {
-    val textShadow = if (onArtwork) Shadow(Color.Black.copy(alpha = 0.65f), Offset(0f, 2f), 8f) else null
+    val textShadow = if (onArtwork) RaddTokens.Elevation.TextShadow.HeroTitle else null
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         // Robo run 3: this title text is identical to the bar title above
         // it, so the big title carries its own spoken name.
@@ -3986,7 +3984,7 @@ private fun DetailQualityRowView(
         } else {
             null
         },
-        shadowElevation = if (row.isRecommended) 8.dp else 0.dp,
+        shadowElevation = if (row.isRecommended) RaddTokens.Elevation.Card else RaddTokens.Elevation.None,
     ) {
         Row(
             modifier = Modifier

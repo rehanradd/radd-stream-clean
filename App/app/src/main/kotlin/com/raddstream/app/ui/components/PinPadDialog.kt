@@ -35,6 +35,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import com.raddstream.app.viewmodel.KidsLock
+import com.raddstream.app.ui.theme.RaddTokens
 import kotlinx.coroutines.delay
 
 /**
@@ -81,7 +82,7 @@ fun PinPadDialog(
         Surface(
             shape = RoundedCornerShape(28.dp),
             color = MaterialTheme.colorScheme.surface,
-            tonalElevation = 6.dp,
+            tonalElevation = RaddTokens.Elevation.Dialog,
         ) {
             Column(
                 modifier = Modifier

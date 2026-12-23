@@ -20,9 +20,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.res.painterResource
@@ -184,7 +182,7 @@ internal fun SubtitlePill(annotated: AnnotatedString, settings: SubtitleUiSettin
             fontFamily = settings.font.toFontFamily(),
             // 3797: slim pill text always carries a soft shadow
             // (edge NONE included) over the low plate.
-            style = TextStyle(shadow = Shadow(color = Color.Black, offset = Offset(2f, 2f), blurRadius = 2f)),
+            style = TextStyle(shadow = RaddTokens.Elevation.TextShadow.Subtitle),
             textAlign = textAlign,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,

@@ -319,7 +319,7 @@ internal fun RaddBottomBar(
         Surface(
             color = MaterialTheme.colorScheme.surfaceContainer,
             shape = RoundedCornerShape(RaddTokens.Space.Xxl),
-            shadowElevation = RaddTokens.Space.Md,
+            shadowElevation = RaddTokens.Elevation.BottomBar,
             modifier = Modifier
                 .fillMaxWidth()
                 .border(

@@ -30,6 +30,7 @@ import androidx.compose.ui.window.Dialog
 import com.raddstream.app.viewmodel.KidsLock
 import com.raddstream.app.viewmodel.KidsLockViewModel
 import com.raddstream.app.viewmodel.KidsPinOutcome
+import com.raddstream.app.ui.theme.RaddTokens
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -92,7 +93,7 @@ fun KidsForgotPinDialog(
                 Surface(
                     shape = RoundedCornerShape(28.dp),
                     color = MaterialTheme.colorScheme.surface,
-                    tonalElevation = 6.dp,
+                    tonalElevation = RaddTokens.Elevation.Dialog,
                 ) {
                     Column(
                         modifier = Modifier

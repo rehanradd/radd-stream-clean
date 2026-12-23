@@ -871,7 +871,7 @@ internal fun LiveTvChannelCard(
     Card(
         shape = RoundedCornerShape(if (homeRail) 12.dp else 16.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+        elevation = CardDefaults.cardElevation(defaultElevation = RaddTokens.Elevation.None),
         modifier = modifier.alpha(if (isDead) 0.6f else 1f)
             .semantics {
                 contentDescription = a11y
@@ -905,7 +905,7 @@ internal fun LiveTvChannelCard(
                 Box(
                     modifier = Modifier.fillMaxWidth().height(88.dp)
                         .shadow(
-                            elevation = 18.dp, // token-exempt: logo-glow shadow geometry
+                            elevation = RaddTokens.Elevation.Glow,
                             shape = RoundedCornerShape(12.dp),
                             ambientColor = glow.copy(alpha = LIVE_TV_GLOW_ALPHA),
                             spotColor = glow.copy(alpha = LIVE_TV_GLOW_ALPHA),

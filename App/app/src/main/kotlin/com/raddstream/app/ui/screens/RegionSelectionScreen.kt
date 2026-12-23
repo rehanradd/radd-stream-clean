@@ -287,7 +287,7 @@ internal fun RegionChoiceCard(
             if (selected) RaddTokens.Border.Emphasis else RaddTokens.Border.Hairline,
             borderColor,
         ),
-        tonalElevation = if (selected) 2.dp else 0.dp,
+        tonalElevation = if (selected) RaddTokens.Elevation.Selected else RaddTokens.Elevation.None,
     ) {
         Row(
             modifier = Modifier

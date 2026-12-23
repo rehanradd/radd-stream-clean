@@ -317,8 +317,8 @@ fun DownloadsScreen(
                         Surface(
                             shape = CircleShape,
                             color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                            tonalElevation = 4.dp,
-                            shadowElevation = 4.dp,
+                            tonalElevation = RaddTokens.Elevation.Raised,
+                            shadowElevation = RaddTokens.Elevation.Raised,
                         ) {
                             Box(
                                 modifier = Modifier.size(40.dp),

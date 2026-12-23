@@ -1,6 +1,8 @@
 package com.raddstream.app.ui.theme
 
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -311,15 +313,66 @@ object RaddTokens {
     }
 
     /**
-     * Elevation — the benchmark's shadows translated to Compose elevation.
-     * Dialog 24, card 8, sheet 16: depth on purpose, never nested glass, and
-     * a solid fallback for low-end devices (the scheme's surface tiers carry
-     * the same lift without blur).
+     * Elevation and shadow — one family for every lift and drop
+     * shadow (artist lane, 23 Dec 2026, stacked on the
+     * border/stroke family). Before this, the 12 explicit
+     * tonal/shadow/default elevation sites each wrote a raw
+     * literal (0 / 2 / 4 / 6 / 8 / 18dp), the floating bottom
+     * bar borrowed [Space.Md] as its shadow, the Live TV logo
+     * glow hid behind a token-exempt comment, and the three
+     * text shadows (poster rank, detail hero, subtitle pill)
+     * each built their own [Shadow]. This object already
+     * existed but named an aspirational benchmark scale
+     * (Card 8 / Sheet 16 / Dialog 24) that no screen read and
+     * no screen shipped — dialogs actually lift 6dp — so the
+     * family now names the shipped scale, same pixels, no
+     * snap: the family had not drifted, it was just unnamed
+     * at its sites and wrong in its file. Poster tiles stay
+     * flat ([None] by absence — no shadow on the art); the
+     * rank numeral's [TextShadow.PosterRank] is the one
+     * shadow a poster carries. Implicit Material defaults
+     * (AlertDialog, ModalBottomSheet, DropdownMenu, Card,
+     * Snackbar) are inventory in ElevationRatchetTest, not
+     * literals, and stay Material's until a lane verifies
+     * the shipped defaults on device.
      */
     object Elevation {
+        /** Flat: unselected rung/region, plain row, Live TV card. */
+        val None: Dp = 0.dp
+        /** Selected tonal lift: quality rung, region choice. */
+        val Selected: Dp = 2.dp
+        /** Raised disc: Downloads pull-to-refresh, tonal + shadow. */
+        val Raised: Dp = 4.dp
+        /** Dialog surface tonal lift (PIN, disclaimer, contact). */
+        val Dialog: Dp = 6.dp
+        /** Emphasis shadow: Detail recommended quality row. */
         val Card: Dp = 8.dp
-        val Sheet: Dp = 16.dp
-        val Dialog: Dp = 24.dp
+        /** Floating bottom bar shadow (was borrowed Space.Md). */
+        val BottomBar: Dp = 12.dp
+        /** Live TV home-rail logo-colour glow shadow. */
+        val Glow: Dp = 18.dp
+
+        /** Text drop shadows over artwork — px geometry, one home. */
+        object TextShadow {
+            /** Poster Top-10 rank numeral over the bottom scrim. */
+            val PosterRank: Shadow = Shadow(
+                color = androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.6f),
+                offset = Offset(2f, 2f),
+                blurRadius = 6f,
+            )
+            /** Detail hero title/meta over bright backdrops. */
+            val HeroTitle: Shadow = Shadow(
+                color = androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.65f),
+                offset = Offset(0f, 2f),
+                blurRadius = 8f,
+            )
+            /** Subtitle slim-pill text over the low plate. */
+            val Subtitle: Shadow = Shadow(
+                color = androidx.compose.ui.graphics.Color.Black,
+                offset = Offset(2f, 2f),
+                blurRadius = 2f,
+            )
+        }
     }
 
     /**
