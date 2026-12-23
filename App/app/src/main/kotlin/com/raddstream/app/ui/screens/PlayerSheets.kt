@@ -1492,8 +1492,9 @@ internal fun PrintLogSheet(state: PlayerUiState, vm: PlayerViewModel) {
                 // are tappable now — the sheet is "Switch source", and a tap
                 // loads that print at the current position; the HLS tag is
                 // gone (jargon — the quality label is enough). The row is a
-                // SwitchSourceRow (Stitch popups mockup): the file's real
-                // size when the bundle knows it, a small grey "Playing" pill
+                // SwitchSourceRow (Stitch popups mockup): the same size
+                // words as Detail/Download (exact plain, estimate ~size,
+                // unknown simple), a small grey "Playing" pill
                 // on the print that is playing, and the jade check.
                 val rowText = buildString {
                     append(r.viewerLabel())
@@ -1501,7 +1502,7 @@ internal fun PrintLogSheet(state: PlayerUiState, vm: PlayerViewModel) {
                 }
                 SwitchSourceRow(
                     title = rowText,
-                    sizeText = r.print.sizeBytes.takeIf { it > 0 }?.let { QualityOption.formatBytes(it) },
+                    sizeText = r.print.sizeLine,
                     playing = active,
                     onClick = { vm.switchRendition(r) },
                 )

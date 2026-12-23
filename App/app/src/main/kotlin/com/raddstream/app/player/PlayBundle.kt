@@ -39,11 +39,34 @@ data class PrintInfo(
     @SerializedName("edition") val edition: String? = null,
     @SerializedName("quality_score") val qualityScore: Int = 0,
     @SerializedName("size_bytes") val sizeBytes: Long = 0L,
+    /** Backend HLS estimate for this same print; never exact. Parsed
+     * here or the switch-source row drops it and shows blank/plain. */
+    @SerializedName("size_estimate_bytes") val sizeEstimateBytes: Long? = null,
+    @SerializedName("size_is_estimate") val sizeIsEstimate: Boolean? = null,
+    @SerializedName("size_estimate_source") val sizeEstimateSource: String? = null,
+    @SerializedName("size_truth") val sizeTruth: String? = null,
     @SerializedName("watermarked") val watermarked: Boolean = false,
     @SerializedName("official_print") val officialPrint: Boolean = false,
     /** Audio codecs named by the print (e.g. ["dts","eac3"]) — used for device-capability hints. */
     @SerializedName("audio_codecs") val audioCodecs: List<String> = emptyList(),
 ) {
+    /** Estimate flag, from the flag itself or the truth word when an
+     * older payload carries only one of them. Null = not said. */
+    val sizeEstimateFlag: Boolean?
+        get() = sizeIsEstimate ?: true.takeIf {
+            sizeTruth?.startsWith("estimate") == true ||
+                sizeTruth == "unknown_or_estimate"
+        }
+
+    /** Same size words as Detail/Play/Download for this copy: exact
+     * plain, estimate ~size, unknown in simple words. */
+    val sizeLine: String
+        get() = QualityOption.sizeLabel(
+            exactBytes = sizeBytes.takeIf { it > 0L },
+            estimateBytes = sizeEstimateBytes,
+            isEstimate = sizeEstimateFlag == true,
+        )
+
     /**
      * Short human label for the top-bar "playing" chip: the quality rung and how it was captured.
      * Session 121 (P-7): when nothing about the quality is known this returns "" — it used to
@@ -175,6 +198,8 @@ internal fun bundleLadderRungs(bundle: PlaybackBundle): List<LadderRung> =
             label = rendition.playback.label,
             hostName = com.raddstream.app.player.recipe.RecipePlan.cleanHostName(rendition.playback.host),
             sizeBytes = rendition.print.sizeBytes.takeIf { it > 0L },
+            sizeEstimateBytes = rendition.print.sizeEstimateBytes,
+            sizeIsEstimate = rendition.print.sizeEstimateFlag,
             isHls = rendition.playback.isHls(),
         )
     }.distinctBy { it.band }
@@ -592,6 +617,8 @@ data class PlaybackBundle(
                         label = title,
                         resolution = rung.band,
                         sizeBytes = rung.sizeBytes ?: 0L,
+                        sizeEstimateBytes = rung.sizeEstimateBytes,
+                        sizeIsEstimate = rung.sizeIsEstimate,
                     ),
                     playback = PlaybackInfo(
                         playUrl = playUrl,
