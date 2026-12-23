@@ -89,6 +89,8 @@ import com.raddstream.app.data.downloads.DeviceDownloadPauseKind
 import com.raddstream.app.data.downloads.DeviceDownloadState
 import com.raddstream.app.data.downloads.DownloadScope
 import com.raddstream.app.data.downloads.DownloadSpeed
+import com.raddstream.app.data.downloads.isUnknownQualityLabel
+import com.raddstream.app.data.downloads.normalizeSavedQualityLabel
 import com.raddstream.app.data.downloads.PREPARING_SLOW_MS
 import com.raddstream.app.images.ImageSurface
 import com.raddstream.app.ui.components.AdPlacements
@@ -2200,10 +2202,15 @@ private fun DownloadThumb(posterUrl: String?) {
  */
 internal fun qualityBadgeParts(printLabel: String?): Pair<String?, String?> {
     if (printLabel.isNullOrBlank()) return null to null
-    val firstToken = printLabel.split('·', ' ').firstOrNull()?.trim().orEmpty()
+    // Paint path: an old saved label paints in today's simple words
+    // even if it reached the row without the read-path pass, and the
+    // bare unknown-quality fallback paints nothing at all.
+    val label = normalizeSavedQualityLabel(printLabel)
+    if (isUnknownQualityLabel(label)) return null to null
+    val firstToken = label.split('·', ' ').firstOrNull()?.trim().orEmpty()
     val isQuality = firstToken.matches(Regex("""(?i)^\d{3,4}p$|^4k$|^8k$"""))
-    if (!isQuality) return null to printLabel
-    val rest = printLabel.removePrefix(firstToken).trim().trimStart('·').trim()
+    if (!isQuality) return null to label
+    val rest = label.removePrefix(firstToken).trim().trimStart('·').trim()
     return firstToken to rest.ifBlank { null }
 }
 

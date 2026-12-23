@@ -25,6 +25,7 @@ import com.raddstream.app.data.downloads.DownloadScope
 import com.raddstream.app.data.downloads.DownloadSpeed
 import com.raddstream.app.data.downloads.SmartDownloadsRunner
 import com.raddstream.app.data.downloads.isUnknownQualityLabel
+import com.raddstream.app.data.downloads.normalizeSavedQualityLabel
 import com.raddstream.app.data.local.WatchHistoryDao
 import com.raddstream.app.data.local.WatchHistoryEntity
 import com.raddstream.app.repository.CacheRepository
@@ -62,6 +63,12 @@ internal fun displayDownloadTitle(title: String, printLabel: String): String {
     if (clean.isEmpty()) return "Untitled download"
     if (clean.equals("Video", ignoreCase = true)) return "Untitled download"
     if (clean.equals(printLabel.trim(), ignoreCase = true)) return "Untitled download"
+    // An old row can carry the old words in its title while its label
+    // already reads in today's words (or the other way round) — the
+    // same label in either wording is still not a title.
+    if (normalizeSavedQualityLabel(clean)
+            .equals(normalizeSavedQualityLabel(printLabel.trim()), ignoreCase = true)
+    ) return "Untitled download"
     if (QUALITY_ONLY_TITLE.matches(clean)) return "Untitled download"
     return clean
 }
@@ -69,7 +76,7 @@ internal fun displayDownloadTitle(title: String, printLabel: String): String {
 /** A whole title that is only a quality word ("720p HD", "Standard quality", "4K", "Standard"). */
 internal val QUALITY_ONLY_TITLE: Regex = Regex(
     "^(?:\\d{3,4}p(?:\\s+(?:HD|HDR|SDR|UHD|FHD))?|(?:HD|SD|FHD|UHD|4K|8K)|" +
-        "(?:Standard|High|Medium|Low|Best|Original)(?:\\s+quality)?|quality)$",
+        "(?:Standard|High|Medium|Low|Best|Original|Normal)(?:\\s+(?:quality|bitrate))?|quality)$",
     RegexOption.IGNORE_CASE,
 )
 
@@ -188,7 +195,10 @@ data class KeptItem(
      * and paints once.
      */
     internal fun shownPrintLabel(displayTitle: String = title): String? =
-        printLabel.takeIf { it.isNotBlank() && it != displayTitle && !isUnknownQualityLabel(it) }
+        normalizeSavedQualityLabel(printLabel).takeIf {
+            it.isNotBlank() && it != displayTitle &&
+                it != normalizeSavedQualityLabel(displayTitle) && !isUnknownQualityLabel(it)
+        }
 
     /**
      * The row's spoken print label. The title rides along so two keeps that
@@ -1246,8 +1256,10 @@ class DownloadsViewModel @Inject constructor(
             // and "Saved file" is a status, not a name either. Old rows whose
             // title was never stored fall back to the print label, then to
             // an honest untitled.
-            title = task.title.ifBlank { cached?.let { it.cleanTitle ?: it.title }?.takeIf { it.isNotBlank() } ?: task.printLabel.ifBlank { "Untitled download" } },
-            printLabel = task.printLabel.ifBlank { task.band.orEmpty() },
+            title = task.title.ifBlank { cached?.let { it.cleanTitle ?: it.title }?.takeIf { it.isNotBlank() } ?: normalizeSavedQualityLabel(task.printLabel).ifBlank { "Untitled download" } },
+            // Read path: old saved rows read in today's simple words;
+            // the stored task row is untouched.
+            printLabel = normalizeSavedQualityLabel(task.printLabel.ifBlank { task.band.orEmpty() }),
             bytesDownloaded = task.downloadedBytes,
             bytesTotal = task.totalSizeBytes,
             state = state,

@@ -183,8 +183,9 @@ class DownloadRowLabelTest {
         // the rest of the label rides beside it; the spoken line is
         // unchanged, so the run-9 rule still holds.
         compose.onNodeWithText("1080p").assertIsDisplayed()
-        compose.onNodeWithText("High bitrate").assertIsDisplayed()
-        compose.onNode(hasContentDescription("Fall — 1080p · High bitrate")).assertIsDisplayed()
+        compose.onNodeWithText("High").assertIsDisplayed() // old saved label, simple words
+        compose.onNodeWithText("High bitrate").assertDoesNotExist()
+        compose.onNode(hasContentDescription("Fall — 1080p · High quality")).assertIsDisplayed()
     }
 
     @Test
