@@ -32,7 +32,7 @@ class RaddTokensTest {
         assertEquals(48.dp, RaddTokens.Space.Step48)
         // S6: the shipped rails use a 12dp gap, not the 8dp the token
         // used to carry — the token now says what ships.
-        assertEquals(12.dp, RaddTokens.Space.RailGap)
+        assertEquals(8.dp, RaddTokens.Space.RailGap)
     }
 
     @Test
@@ -40,21 +40,21 @@ class RaddTokensTest {
         // Round 2 (Nov 2026): the brief's card radius is 16-20dp, and
         // the Poster token moved 8dp -> 16dp with it - the 8dp the old
         // assertion pinned was the pre-brief value.
-        assertEquals(16.dp, RaddTokens.Radius.Poster)
+        assertEquals(8.dp, RaddTokens.Radius.Poster)
         assertEquals(8.dp, RaddTokens.Radius.Thumb)
         // P2-chip2027: filter chips are 8dp (M3 Expressive) — the 999dp
         // pill from P2-2 (B-14) overshot; the 4dp token was the outlier,
         // the pill was the overcorrection. Navigation pills keep 999dp.
         assertEquals(8.dp, RaddTokens.Radius.Chip)
         assertEquals(12.dp, RaddTokens.Radius.Input)
-        assertEquals(16.dp, RaddTokens.Radius.Card)
+        assertEquals(12.dp, RaddTokens.Radius.Card)
         assertEquals(20.dp, RaddTokens.Radius.Sheet)
-        assertEquals(24.dp, RaddTokens.Radius.Group)
+        assertEquals(16.dp, RaddTokens.Radius.Group)
         assertEquals(999.dp, RaddTokens.Radius.Pill)
         // Lane3 Artist (23 Dec): onboarding choice card + floating bar
         // radii/elevation are named tokens, not borrowed spacing values.
-        assertEquals(20.dp, RaddTokens.Radius.ChoiceCard)
-        assertEquals(32.dp, RaddTokens.Radius.FloatingBar)
+        assertEquals(14.dp, RaddTokens.Radius.ChoiceCard)
+        assertEquals(24.dp, RaddTokens.Radius.FloatingBar)
         assertEquals(12.dp, RaddTokens.Elevation.FloatingBar)
         assertEquals(8.dp, RaddTokens.Elevation.Card)
     }
@@ -82,9 +82,9 @@ class RaddTokensTest {
     @Test
     fun sizesAreNamedByMeaning() {
         // Designer Help size pass (23 Dec): exact shipped values.
-        assertEquals(56.dp, RaddTokens.Size.RowMinHeight)
-        assertEquals(40.dp, RaddTokens.Size.IconTile)
-        assertEquals(24.dp, RaddTokens.Size.Icon)
+        assertEquals(48.dp, RaddTokens.Size.RowMinHeight)
+        assertEquals(36.dp, RaddTokens.Size.IconTile)
+        assertEquals(20.dp, RaddTokens.Size.Icon)
     }
 
     @Test
@@ -113,9 +113,9 @@ class RaddTokensTest {
         // 64dp target.
         // H3 (2027 Home fix): the pill is 64x32dp now — the brief's 64x32
         // spring pill (was 56dp). The tab stays 64dp.
-        assertEquals(64.dp, RaddTokens.Touch.NavIndicatorWidth)
-        assertEquals(32.dp, RaddTokens.Touch.NavIndicatorHeight)
-        assertEquals(64.dp, RaddTokens.Touch.NavTabHeight)
+        assertEquals(56.dp, RaddTokens.Touch.NavIndicatorWidth)
+        assertEquals(28.dp, RaddTokens.Touch.NavIndicatorHeight)
+        assertEquals(52.dp, RaddTokens.Touch.NavTabHeight)
     }
 
     @Test
@@ -177,8 +177,8 @@ class RaddTokensTest {
         assertEquals(1.dp, RaddTokens.Divider.Hairline)
         assertEquals(16.dp, RaddTokens.Skeleton.LineSmall)
         assertEquals(20.dp, RaddTokens.Skeleton.LineMedium)
-        assertEquals(24.dp, RaddTokens.Skeleton.LineLarge)
-        assertEquals(36.dp, RaddTokens.Skeleton.LineHeadline)
+        assertEquals(20.dp, RaddTokens.Skeleton.LineLarge)
+        assertEquals(28.dp, RaddTokens.Skeleton.LineHeadline)
         assertEquals(
             androidx.compose.foundation.shape.RoundedCornerShape(8.dp),
             RaddTokens.Skeleton.BarShape,

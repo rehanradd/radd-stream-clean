@@ -2049,8 +2049,8 @@ internal const val SearchDiscoverySkeletonTag = "search-discovery-skeleton"
  * poster at two sizes on one screen. Pure, so a test can pin it without a
  * composition.
  */
-// Poster-first (23 Dec 2026): 2 big posters per row, not 3 small ones.
-internal fun searchPosterCardWidthDp(screenWidthDp: Int): Int = (screenWidthDp - 44) / 2
+// Mobile scale (owner, 23 Dec 2026): 3 posters per row, Netflix size.
+internal fun searchPosterCardWidthDp(screenWidthDp: Int): Int = (screenWidthDp - 40) / 3
 
 /**
  * Search review (Nov 2026), fix 4: the discovery page's loading stand-in —

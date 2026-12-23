@@ -41,7 +41,7 @@ class Lane9PosterStyleTest {
         assertEquals(44, CardGeometry.PLAYER_UP_NEXT_POSTER_WIDTH_DP)
         assertEquals(36, CardGeometry.PLAYER_QUEUE_POSTER_WIDTH_DP)
         assertEquals(80, CardGeometry.EPISODE_STILL_WIDTH_DP)
-        assertEquals(72, CardGeometry.CAST_CARD_WIDTH_DP)
+        assertEquals(64, CardGeometry.CAST_CARD_WIDTH_DP)
         assertEquals(64, CardGeometry.CAST_PHOTO_DIAMETER_DP)
         assertTrue(
             "cast face keeps a margin inside its tile",
@@ -178,11 +178,11 @@ class Lane9PosterStyleTest {
         }
         val tokens = uiSource("theme/RaddTokens.kt")
         for (exact in listOf(
-            "ProfileAvatarSize: Dp = 72.dp",
-            "ProfileAvatarGlyphSize: Dp = 36.dp",
+            "ProfileAvatarSize: Dp = 56.dp",
+            "ProfileAvatarGlyphSize: Dp = 28.dp",
             "ProfileHubTileSize: Dp = 44.dp",
-            "ProfileHubIconSize: Dp = 22.dp",
-            "ProfileHubChevronSize: Dp = 24.dp",
+            "ProfileHubIconSize: Dp = 19.dp",
+            "ProfileHubChevronSize: Dp = 20.dp",
             "ProfileTopBarMinHeight: Dp = 64.dp",
             "ProfileGuestActionMinHeight: Dp = 52.dp",
             "ProfileHubRowMinHeight: Dp = 56.dp",

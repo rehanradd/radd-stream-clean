@@ -15,13 +15,10 @@ import kotlin.math.round
 //  RADD STREAM TYPOGRAPHY — "CURRENT" TYPE SYSTEM                     v2.0
 // ═════════════════════════════════════════════════════════════════════════════
 //  TYPEFACE DIRECTION
-//  Two roles, one voice:
-//   • DISPLAY (posters' titles, screen titles, hero text): "Outfit" (SIL OFL
-//     1.1), bundled at res/font/outfit_variable.ttf. Cinematic at 57sp,
-//     still clear at 14sp.
-//   • TEXT/UI (body, buttons, metadata): "Inter" (SIL OFL 1.1), bundled at
-//     res/font/inter_variable.ttf — the reference screen-grotesque; excellent
-//     small-size hinting on low-dpi phones.
+//  One clean sans everywhere (owner Muse-app example, 23 Dec 2026):
+//  Inter (SIL OFL 1.1, res/font/inter_variable.ttf) for display, body,
+//  buttons and metadata. Hierarchy comes from size/weight/colour, not a
+//  second display face shouting over posters.
 //  The two vals below point at the bundled files. The brand keys
 //  `typography.display_family` / `typography.text_family` no longer select a
 //  face (they used to pick a platform family before the fonts were bundled);
@@ -40,11 +37,11 @@ import kotlin.math.round
 //     fallback-to-Roboto and still holds up with the bundled pair later.
 // ═════════════════════════════════════════════════════════════════════════════
 
-/** The bundled display face: Outfit (variable, SIL OFL 1.1), res/font/outfit_variable.ttf. */
-val RaddDisplayFamily: FontFamily = FontFamily(Font(R.font.outfit_variable))
-
-/** The bundled text face: Inter (variable, SIL OFL 1.1), res/font/inter_variable.ttf. */
+/** The one bundled face: Inter (variable, SIL OFL 1.1), res/font/inter_variable.ttf. */
 val RaddTextFamily: FontFamily = FontFamily(Font(R.font.inter_variable))
+
+/** Display uses the same clean sans; weight/size carry hierarchy. */
+val RaddDisplayFamily: FontFamily = RaddTextFamily
 
 /**
  * Brand text multiplier from `typography.scale` — one number in brand.properties
@@ -68,8 +65,8 @@ fun brandSp(value: Number): TextUnit {
 val RaddNumeric = TextStyle(
     fontFamily = RaddTextFamily,
     fontWeight = FontWeight.Medium,
-    fontSize = brandSp(14),
-    lineHeight = brandSp(20),
+    fontSize = brandSp(13),
+    lineHeight = brandSp(18),
     letterSpacing = brandSp(0),
     fontFeatureSettings = "tnum",
 )
@@ -78,19 +75,17 @@ val RaddNumeric = TextStyle(
 val RaddStatNumeric = TextStyle(
     fontFamily = RaddTextFamily,
     fontWeight = FontWeight.SemiBold,
-    fontSize = brandSp(22),
-    lineHeight = brandSp(28),
+    fontSize = brandSp(18),
+    lineHeight = brandSp(24),
     letterSpacing = brandSp(-0.2),
     fontFeatureSettings = "tnum",
 )
 
 // ── The scale ───────────────────────────────────────────────────────────────
-// M3 baseline sizes + line heights (skill: off-scale sizes such as 13, 15,
-// 18 are non-conformant). Display/headline/title roles used to sit below
-// the baseline so one-line titles never ellipsized on 360dp phones; the
-// restyle adopts the baseline and lets titles wrap to two lines with
-// ellipsis instead — the premium look is the bigger type, and every title
-// call site already caps maxLines. Emphasized variants (same size, heavier
+// Mobile app scale (owner, 23 Dec 2026): Netflix/Muse phone size, not
+// website/computer size. Poster/photo carries the screen; text is small
+// support. Display only for hero art, headline for screen/section,
+// title for cards, body 13-15, metadata 11-12. Emphasized variants (same size, heavier
 // weight) live in [RaddEmphasized] for hero titles, section heads and
 // card-title spotlights.
 
@@ -98,53 +93,53 @@ val RaddTypography = Typography(
     // Display — hero/detail titles only, always on a scrim or solid ink.
     displayLarge = TextStyle(
         fontFamily = RaddDisplayFamily, fontWeight = FontWeight.Bold,
-        fontSize = brandSp(57), lineHeight = brandSp(64), letterSpacing = brandSp(-0.5),
+        fontSize = brandSp(40), lineHeight = brandSp(46), letterSpacing = brandSp(-0.5),
     ),
     displayMedium = TextStyle(
         fontFamily = RaddDisplayFamily, fontWeight = FontWeight.Bold,
-        fontSize = brandSp(45), lineHeight = brandSp(52), letterSpacing = brandSp(-0.4),
+        fontSize = brandSp(32), lineHeight = brandSp(38), letterSpacing = brandSp(-0.4),
     ),
     displaySmall = TextStyle(
         fontFamily = RaddDisplayFamily, fontWeight = FontWeight.SemiBold,
-        fontSize = brandSp(36), lineHeight = brandSp(44), letterSpacing = brandSp(-0.2),
+        fontSize = brandSp(28), lineHeight = brandSp(34), letterSpacing = brandSp(-0.2),
     ),
 
     // Headline — screen titles, section heads.
     headlineLarge = TextStyle(
         fontFamily = RaddDisplayFamily, fontWeight = FontWeight.SemiBold,
-        fontSize = brandSp(32), lineHeight = brandSp(40), letterSpacing = brandSp(0),
+        fontSize = brandSp(24), lineHeight = brandSp(30), letterSpacing = brandSp(0),
     ),
     headlineMedium = TextStyle(
         fontFamily = RaddDisplayFamily, fontWeight = FontWeight.SemiBold,
-        fontSize = brandSp(28), lineHeight = brandSp(36), letterSpacing = brandSp(0.1),
+        fontSize = brandSp(22), lineHeight = brandSp(28), letterSpacing = brandSp(0.1),
     ),
     headlineSmall = TextStyle(
         fontFamily = RaddDisplayFamily, fontWeight = FontWeight.Medium,
-        fontSize = brandSp(24), lineHeight = brandSp(32), letterSpacing = brandSp(0.1),
+        fontSize = brandSp(20), lineHeight = brandSp(26), letterSpacing = brandSp(0.1),
     ),
 
     // Title — card titles, nav labels, list primaries.
     titleLarge = TextStyle(
         fontFamily = RaddTextFamily, fontWeight = FontWeight.Medium,
-        fontSize = brandSp(22), lineHeight = brandSp(28), letterSpacing = brandSp(0.1),
+        fontSize = brandSp(17), lineHeight = brandSp(22), letterSpacing = brandSp(0.1),
     ),
     titleMedium = TextStyle(
         fontFamily = RaddTextFamily, fontWeight = FontWeight.Medium,
-        fontSize = brandSp(16), lineHeight = brandSp(24), letterSpacing = brandSp(0.15),
+        fontSize = brandSp(15), lineHeight = brandSp(20), letterSpacing = brandSp(0.1),
     ),
     titleSmall = TextStyle(
         fontFamily = RaddTextFamily, fontWeight = FontWeight.Medium,
-        fontSize = brandSp(14), lineHeight = brandSp(20), letterSpacing = brandSp(0.15),
+        fontSize = brandSp(13), lineHeight = brandSp(18), letterSpacing = brandSp(0.1),
     ),
 
     // Body — synopsis, messages, list secundaries.
     bodyLarge = TextStyle(
         fontFamily = RaddTextFamily, fontWeight = FontWeight.Normal,
-        fontSize = brandSp(16), lineHeight = brandSp(24), letterSpacing = brandSp(0.3),
+        fontSize = brandSp(15), lineHeight = brandSp(21), letterSpacing = brandSp(0.2),
     ),
     bodyMedium = TextStyle(
         fontFamily = RaddTextFamily, fontWeight = FontWeight.Normal,
-        fontSize = brandSp(14), lineHeight = brandSp(20), letterSpacing = brandSp(0.25),
+        fontSize = brandSp(13), lineHeight = brandSp(18), letterSpacing = brandSp(0.2),
     ),
     bodySmall = TextStyle(
         fontFamily = RaddTextFamily, fontWeight = FontWeight.Normal,
@@ -154,15 +149,15 @@ val RaddTypography = Typography(
     // Label — chips, badges, buttons, metadata. All ≥4.5:1 by role pairing.
     labelLarge = TextStyle(
         fontFamily = RaddTextFamily, fontWeight = FontWeight.Medium,
-        fontSize = brandSp(14), lineHeight = brandSp(20), letterSpacing = brandSp(0.1),
+        fontSize = brandSp(13), lineHeight = brandSp(18), letterSpacing = brandSp(0.1),
     ),
     labelMedium = TextStyle(
         fontFamily = RaddTextFamily, fontWeight = FontWeight.Medium,
-        fontSize = brandSp(12), lineHeight = brandSp(16), letterSpacing = brandSp(0.4),
+        fontSize = brandSp(11), lineHeight = brandSp(15), letterSpacing = brandSp(0.3),
     ),
     labelSmall = TextStyle(
         fontFamily = RaddTextFamily, fontWeight = FontWeight.Medium,
-        fontSize = brandSp(11), lineHeight = brandSp(16), letterSpacing = brandSp(0.5),
+        fontSize = brandSp(11), lineHeight = brandSp(14), letterSpacing = brandSp(0.3),
     ),
 )
 

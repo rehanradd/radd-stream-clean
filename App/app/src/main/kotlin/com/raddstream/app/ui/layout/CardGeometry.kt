@@ -57,14 +57,14 @@ object CardGeometry {
      * name/bio live on the person page a tap opens. 72dp still keeps a
      * comfortable tap target and shows about five people on a phone.
      */
-    const val CAST_CARD_WIDTH_DP: Int = 72
+    const val CAST_CARD_WIDTH_DP: Int = 64
 
     /**
      * Cast face diameter: 64dp inside the 72dp tile — photo-first, so
      * the face fills the tile instead of floating in dead margin.
      * Photo and initials circle read this one number, never two copies.
      */
-    const val CAST_PHOTO_DIAMETER_DP: Int = 64
+    const val CAST_PHOTO_DIAMETER_DP: Int = 56
 
     /** Lead cast face bonus: first face 68dp, still inside 72dp tile. */
     const val CAST_LEAD_BONUS_DP: Int = 4
@@ -79,17 +79,17 @@ object CardGeometry {
     fun homeRailCardWidthDp(screenWidthDp: Int): Int = when {
         // Mockup 16 Dec: bigger Recently posters — 136dp phone (2 full
         // + peek at 360), narrower phones step down, tablets step up.
-        screenWidthDp >= 840 -> 176
-        screenWidthDp >= 600 -> 160
-        screenWidthDp >= 360 -> 148
-        else -> 132
+        screenWidthDp >= 840 -> 140
+        screenWidthDp >= 600 -> 124
+        screenWidthDp >= 360 -> 112
+        else -> 104
     }
 
     /** Home rail side margin: unified 16dp grid (Gemini Home review 13 Dec 2026). */
     const val HOME_RAIL_MARGIN_DP: Int = 10 // b3753 exact-copy margin
 
     /** Home rail gap between the big posters. */
-    const val HOME_RAIL_GAP_DP: Int = 12
+    const val HOME_RAIL_GAP_DP: Int = 8
 
     /** Continue Watching rows: the poster's width in the full-width row (mockup,
      * 2026-11-15). At [POSTER_ASPECT] the thumb is 144 dp tall, so the row is
@@ -127,10 +127,10 @@ object CardGeometry {
 
     /** Post-play "More to watch" preview cap: weight(1f) uncapped grew
      *  huge posters in landscape; 120dp is the rail-card family size. */
-    const val POST_PLAY_PREVIEW_MAX_WIDTH_DP: Int = 120
+    const val POST_PLAY_PREVIEW_MAX_WIDTH_DP: Int = 104
 
     /** The detail header's poster column: the same ratio, a fixed column instead of a rail cell. */
-    const val DETAIL_POSTER_WIDTH_DP: Int = 140
+    const val DETAIL_POSTER_WIDTH_DP: Int = 112
 
     /** The wide art band above a season's episode list: the work's art cropped wide. */
     const val SEASON_ART_ASPECT: Float = 3.2f

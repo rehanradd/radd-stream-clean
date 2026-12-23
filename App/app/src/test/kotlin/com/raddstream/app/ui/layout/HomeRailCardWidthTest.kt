@@ -13,16 +13,16 @@ class HomeRailCardWidthTest {
     @Test
     fun `phone widths get the larger home card`() {
         // ~44% of screen width: two full posters + peek of third.
-        assertEquals(132, CardGeometry.homeRailCardWidthDp(320))
-        assertEquals(148, CardGeometry.homeRailCardWidthDp(360))
-        assertEquals(148, CardGeometry.homeRailCardWidthDp(599))
+        assertEquals(104, CardGeometry.homeRailCardWidthDp(320))
+        assertEquals(112, CardGeometry.homeRailCardWidthDp(360))
+        assertEquals(112, CardGeometry.homeRailCardWidthDp(599))
     }
 
     @Test
     fun `medium and tablet widths step up without a jump`() {
-        assertEquals(160, CardGeometry.homeRailCardWidthDp(600))
-        assertEquals(160, CardGeometry.homeRailCardWidthDp(839))
-        assertEquals(176, CardGeometry.homeRailCardWidthDp(840))
-        assertEquals(176, CardGeometry.homeRailCardWidthDp(1280))
+        assertEquals(124, CardGeometry.homeRailCardWidthDp(600))
+        assertEquals(124, CardGeometry.homeRailCardWidthDp(839))
+        assertEquals(140, CardGeometry.homeRailCardWidthDp(840))
+        assertEquals(140, CardGeometry.homeRailCardWidthDp(1280))
     }
 }

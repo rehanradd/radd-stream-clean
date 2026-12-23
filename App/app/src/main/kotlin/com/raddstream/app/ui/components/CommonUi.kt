@@ -274,7 +274,7 @@ fun CenteredMockupDialog(
             // Tablet cap (23 Dec 2026): 420dp house precedent
             // (ResumeChip); phone width unchanged (fills dialog).
             modifier = Modifier.widthIn(max = RaddTokens.Component.DialogMaxWidth).fillMaxWidth(),
-            shape = RoundedCornerShape(28.dp),
+            shape = RoundedCornerShape(20.dp),
             color = MaterialTheme.colorScheme.surfaceContainerHigh,
         ) {
             Column(
@@ -662,7 +662,7 @@ fun rememberDelayedVisible(
  * phone (158dp cells, the same width Search discovery hands its cards).
  * Wider screens step up a column only when a cell stays poster-sized.
  */
-val CatalogGridColumns: GridCells = GridCells.Adaptive(minSize = 136.dp)
+val CatalogGridColumns: GridCells = GridCells.Adaptive(minSize = 100.dp)
 
 /**
  * The loading stand-in for a poster grid: the same [CatalogGridColumns], the same gutters and

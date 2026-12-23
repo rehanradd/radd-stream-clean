@@ -470,7 +470,7 @@ fun RaddChip(
             // #38 (Nov 2026): the floor is 36 dp now — the 48dp chips ate
             // the space the posters need, and the user's direction is
             // smaller chips everywhere.
-            modifier = modifier.heightIn(min = 36.dp).pressScale(pressSource), // token-exempt: chip height (geometry, not spacing)
+            modifier = modifier.heightIn(min = 32.dp).pressScale(pressSource), // token-exempt: chip height (geometry, not spacing)
         )
 
         RaddChipStyle.Navigation -> Surface(

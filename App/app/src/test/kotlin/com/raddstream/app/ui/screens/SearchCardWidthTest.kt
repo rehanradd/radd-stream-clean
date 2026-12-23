@@ -3,17 +3,15 @@ package com.raddstream.app.ui.screens
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
-/** Poster-first (23 Dec 2026): 2 big posters per row on Search. */
+/** Mobile scale (owner, 23 Dec 2026): 3 Netflix-size posters per row. */
 class SearchCardWidthTest {
-    @Test fun `two big cards fit a 360dp phone`() {
-        assertEquals(158, searchPosterCardWidthDp(360))
-        assertEquals(360 - 32, 2 * 158 + 12)
+    @Test fun `three cards fit a 360dp phone`() {
+        assertEquals(106, searchPosterCardWidthDp(360))
     }
-    @Test fun `two big cards fit a Pixel 5`() {
-        assertEquals(174, searchPosterCardWidthDp(393))
+    @Test fun `three cards fit a Pixel 5`() {
+        assertEquals(117, searchPosterCardWidthDp(393))
     }
-    @Test fun `two big cards fit a narrow 320dp phone`() {
-        assertEquals(138, searchPosterCardWidthDp(320))
-        assertEquals(320 - 32, 2 * 138 + 12)
+    @Test fun `three cards fit a narrow 320dp phone`() {
+        assertEquals(93, searchPosterCardWidthDp(320))
     }
 }

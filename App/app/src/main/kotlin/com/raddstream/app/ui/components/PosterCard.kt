@@ -488,15 +488,14 @@ fun PosterCard(
                     com.raddstream.app.ui.theme.LocalAppDesign.current
                         .posterRadiusDp.takeIf { it != 16 }
                         ?.let { androidx.compose.foundation.shape.RoundedCornerShape(it.dp) }
-                        ?: if (homeRailStyle) RaddTokens.Shape.Card
-                           else RaddTokens.Shape.Card)
+                        ?: RaddTokens.Shape.Poster)
                 .background(MaterialTheme.colorScheme.surfaceVariant)
                 .then(
                     if (isFocused) {
                         Modifier.border(
                             width = RaddTokens.Border.Emphasis,
                             color = MaterialTheme.colorScheme.primary,
-                            shape = RaddTokens.Shape.Card,
+                            shape = RaddTokens.Shape.Poster,
                         )
                     } else Modifier
                 ),

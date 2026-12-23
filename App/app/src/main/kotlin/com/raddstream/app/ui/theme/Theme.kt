@@ -236,9 +236,9 @@ object RaddSpacing {
     val lg = 16.dp   // standard page gutter
     val xl = 24.dp
     val xxl = 32.dp
-    val gutter = 16.dp
-    val railGap = 12.dp     // between poster cards in a row/grid (S6: shipped rails use 12dp)
-    val sectionGap = 24.dp  // between home rails
+    val gutter = 12.dp
+    val railGap = 8.dp     // between poster cards in a row/grid (S6: shipped rails use 12dp)
+    val sectionGap = 16.dp  // between home rails
     val thumbBarClearance = 24.dp // content padding under edge-to-edge nav
 }
 

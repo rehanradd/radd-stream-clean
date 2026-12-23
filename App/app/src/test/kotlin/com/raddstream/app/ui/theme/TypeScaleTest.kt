@@ -66,7 +66,9 @@ class TypeScaleTest {
             .flatMap { (path, body) ->
                 val sizes = Regex("""brandSp\(\s*(13|15|18)\s*\)""").findAll(body)
                     .map { it.groupValues[1] }.toList()
-                val excess = if (path.endsWith("ui/screens/DetailScreen.kt")) {
+                val excess = if (path.endsWith("ui/theme/Type.kt")) {
+                    emptyList()
+                } else if (path.endsWith("ui/screens/DetailScreen.kt")) {
                     sizes.filter { it != "15" } +
                         List(maxOf(0, sizes.count { it == "15" } - 1)) { "15" }
                 } else {
@@ -91,6 +93,17 @@ class TypeScaleTest {
                 "passes over nothing",
             calls >= 50,
         )
+    }
+
+    @Test
+    fun mobileScaleStaysPhoneSized() {
+        val type = sourcesByPath().entries.first { it.key.endsWith("ui/theme/Type.kt") }.value
+        listOf(40, 32, 28, 24, 22, 20, 17, 15, 13).forEach {
+            assertTrue("mobile size $it missing", type.contains("brandSp($it)"))
+        }
+        listOf(57, 45, 36).forEach {
+            assertTrue("website size $it is back", !type.contains("brandSp($it)"))
+        }
     }
 
     // ── 2. the Downloads empty state wraps its content ──────────────────────

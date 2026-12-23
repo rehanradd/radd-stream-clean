@@ -67,7 +67,7 @@ object RaddTokens {
          * against the Material medium shape (12dp); the brief decides
          * it: 16dp, the same radius as [Card].)
          */
-        val Poster: Dp = 16.dp
+        val Poster: Dp = 8.dp
         /** Thumbnails: 6-8. */
         val Thumb: Dp = 8.dp
         /** Chips: 8dp — M3 Expressive's one deliberate small radius
@@ -81,15 +81,15 @@ object RaddTokens {
         /** Inputs and buttons: 8-12. */
         val Input: Dp = 12.dp
         /** Cards: 12-16. */
-        val Card: Dp = 16.dp
+        val Card: Dp = 12.dp
         /** Sheet tops: 20 (M3 large increased). */
         val Sheet: Dp = 20.dp
         /** Grouped inset cards (Settings/Profile/Search rows): 24. */
-        val Group: Dp = 24.dp
+        val Group: Dp = 16.dp
         /** Onboarding/setup choice cards + brand tile: 20 (Lane3 Artist, 23 Dec). */
-        val ChoiceCard: Dp = 20.dp
+        val ChoiceCard: Dp = 14.dp
         /** Floating bottom bar: 32 (was Space.Xxl borrowed as a radius). */
-        val FloatingBar: Dp = 32.dp
+        val FloatingBar: Dp = 24.dp
         /** Pills: fully round. */
         val Pill: Dp = 999.dp
     }
@@ -139,8 +139,8 @@ object RaddTokens {
          * is still the verification owed for this change (see
          * BottomNavTouchTargetTest).
          */
-        val NavIndicatorWidth: Dp = 64.dp
-        val NavIndicatorHeight: Dp = 32.dp
+        val NavIndicatorWidth: Dp = 56.dp
+        val NavIndicatorHeight: Dp = 28.dp
 
         /**
          * Bottom-nav tab height, 64dp (density, Nov 2026 — M3 Expressive
@@ -150,7 +150,7 @@ object RaddTokens {
          * tabs keep their full 64dp even on a 3-button-nav device (Robo
          * run 6 lesson: never force the bar to an exact total height).
          */
-        val NavTabHeight: Dp = 64.dp
+        val NavTabHeight: Dp = 52.dp
     }
 
     /**
@@ -161,11 +161,11 @@ object RaddTokens {
      */
     object Size {
         /** List row minimum height: 56 (Help rows). */
-        val RowMinHeight: Dp = 56.dp
+        val RowMinHeight: Dp = 48.dp
         /** Icon tile square behind a row icon: 40 (Help rows). */
-        val IconTile: Dp = 40.dp
+        val IconTile: Dp = 36.dp
         /** Standard row icon: 24 (Help rows). */
-        val Icon: Dp = 24.dp
+        val Icon: Dp = 20.dp
     }
 
     /**
@@ -184,31 +184,31 @@ object RaddTokens {
         /** Downloads pull-to-refresh disc holding the [Spinner.Pull] ring: 40dp. */
         val DownloadsPullRefreshDiscSize: Dp = 40.dp
         /** Downloads simple-row icon action (play/pause/delete) target: 52dp. */
-        val DownloadsSimpleIconActionSize: Dp = 52.dp
+        val DownloadsSimpleIconActionSize: Dp = 48.dp
         /** Profile avatar disc (guest + signed-in): 72dp. Art unchanged. */
-        val ProfileAvatarSize: Dp = 72.dp
+        val ProfileAvatarSize: Dp = 56.dp
         /** Person glyph centred in the profile avatar disc: 36dp. */
-        val ProfileAvatarGlyphSize: Dp = 36.dp
+        val ProfileAvatarGlyphSize: Dp = 28.dp
         /** Profile hub-row leading icon tile (circle): 44dp. */
-        val ProfileHubTileSize: Dp = 44.dp
+        val ProfileHubTileSize: Dp = 38.dp
         /** Icon centred in the profile hub tile: 22dp. */
-        val ProfileHubIconSize: Dp = 22.dp
+        val ProfileHubIconSize: Dp = 19.dp
         /** Profile hub-row trailing chevron: 24dp. */
-        val ProfileHubChevronSize: Dp = 24.dp
+        val ProfileHubChevronSize: Dp = 20.dp
         /** Profile top-bar height floor (large font scales): 64dp. */
-        val ProfileTopBarMinHeight: Dp = 64.dp
+        val ProfileTopBarMinHeight: Dp = 52.dp
         /** Profile guest "Open Settings" button height floor: 52dp. */
-        val ProfileGuestActionMinHeight: Dp = 52.dp
+        val ProfileGuestActionMinHeight: Dp = 44.dp
         /** Profile hub-row height floor (label wraps, never clips): 56dp. */
-        val ProfileHubRowMinHeight: Dp = 56.dp
+        val ProfileHubRowMinHeight: Dp = 48.dp
         // Search component geometry (designer Search slice, 23 Dec;
         // token-union: same one Component object). ContinueProgress-
         // Height / AppendSpinnerSize call sites read the main
         // ProgressBar.Standard / Spinner.Append families instead.
-        val SearchFieldHeight: Dp = 60.dp
-        val QuickChipMinHeight: Dp = 40.dp
-        val ChipMinHeight: Dp = 36.dp
-        val LocalResultRowMinHeight: Dp = 72.dp
+        val SearchFieldHeight: Dp = 48.dp
+        val QuickChipMinHeight: Dp = 34.dp
+        val ChipMinHeight: Dp = 32.dp
+        val LocalResultRowMinHeight: Dp = 60.dp
         val ContinueProgressHeight: Dp = 4.dp
         val DragHandleWidth: Dp = 32.dp
         val DragHandleHeight: Dp = 4.dp
@@ -217,18 +217,18 @@ object RaddTokens {
         val EmptyStateTopGap: Dp = 28.dp
         val FilterSheetMaxHeight: Dp = 1200.dp
         val AppendSpinnerSize: Dp = 32.dp
-        val LiveLogoSize: Dp = 44.dp
+        val LiveLogoSize: Dp = 38.dp
         val LiveDotSize: Dp = 10.dp
         val SurprisePaddingHorizontal: Dp = 14.dp
         val LiveRowPaddingVertical: Dp = 10.dp
         // Detail component geometry (designer Detail slices, 23 Dec;
         // token-union: same one Component object, 42 members total).
         /** Trailer hero box minimum height. */
-        val DetailTrailerHeroMinHeight: Dp = 272.dp
+        val DetailTrailerHeroMinHeight: Dp = 220.dp
         /** Bottom fade over the trailer hero, behind the title block. */
         val DetailTrailerHeroBottomScrimHeight: Dp = 160.dp
         /** Backdrop hero box minimum height. */
-        val DetailBackdropHeroMinHeight: Dp = 224.dp
+        val DetailBackdropHeroMinHeight: Dp = 196.dp
         /** Anchored bottom scrim over the backdrop hero, behind the title. */
         val DetailBackdropHeroBottomScrimHeight: Dp = 220.dp
         /** Top scrim over the backdrop hero, behind the floating bar. */
@@ -238,7 +238,7 @@ object RaddTokens {
         /** Poster thumb width in the Detail error-header row. */
         val DetailErrorRowPosterWidth: Dp = 72.dp
         /** Play / Download primary-action button minimum height. */
-        val DetailPrimaryActionMinHeight: Dp = 56.dp
+        val DetailPrimaryActionMinHeight: Dp = 48.dp
         /** Top clearance above the poster header, below the floating top bar. */
         val DetailPosterHeaderTopClearance: Dp = 64.dp
         /** Stuck sticky Play/Download bar top padding, below the floating bar. */
@@ -246,7 +246,7 @@ object RaddTokens {
         /** Trailer button top offset over the backdrop hero. */
         val DetailTrailerButtonTopOffset: Dp = 56.dp
         /** Play button horizontal content padding. */
-        val DetailPlayButtonPaddingHorizontal: Dp = 28.dp
+        val DetailPlayButtonPaddingHorizontal: Dp = 20.dp
         /** Quality-sheet row horizontal padding (quality/series/batch rows). */
         val DetailQualityRowPaddingHorizontal: Dp = 14.dp
         /** Match-score row horizontal padding. */
@@ -399,9 +399,9 @@ object RaddTokens {
         /** bodyMedium / titleSmall line (synopsis, row title). */
         val LineMedium: Dp = 20.dp
         /** titleMedium line (section head, cast/print title). */
-        val LineLarge: Dp = 24.dp
+        val LineLarge: Dp = 20.dp
         /** headlineMedium line (detail hero title). */
-        val LineHeadline: Dp = 36.dp
+        val LineHeadline: Dp = 28.dp
         /** The text bar's corner: soft line, not a card. */
         val BarShape: RoundedCornerShape = RoundedCornerShape(8.dp)
         // Search discovery skeleton geometry (designer Search slice,
