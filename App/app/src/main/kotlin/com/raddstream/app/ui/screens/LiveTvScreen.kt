@@ -309,7 +309,7 @@ internal fun LiveTvContent(
                     Row(
                         modifier = Modifier.fillMaxWidth().padding(horizontal = RaddTokens.Space.Lg, vertical = RaddTokens.Space.Xs),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm),
                     ) {
                         Text(
                             text = if (state.showingCached) {
@@ -944,7 +944,7 @@ internal fun LiveTvChannelCard(
                     )
                 }
                 Row(
-                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                    modifier = Modifier.fillMaxWidth().padding(top = RaddTokens.Space.Sm),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
