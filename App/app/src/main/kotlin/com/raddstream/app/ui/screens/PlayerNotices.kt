@@ -51,7 +51,7 @@ internal fun PlayerFailureActions(
                     stringResource(R.string.player_retry),
                     color = RaddCurrent500,
                     fontWeight = FontWeight.SemiBold,
-                    fontSize = brandSp(15),
+                    fontSize = brandSp(14),
                     maxLines = 1,
                 )
             }
@@ -64,7 +64,7 @@ internal fun PlayerFailureActions(
                         stringResource(R.string.player_manual_quality),
                         color = Color.White,
                         fontWeight = FontWeight.SemiBold,
-                        fontSize = brandSp(15),
+                        fontSize = brandSp(14),
                         maxLines = 1,
                     )
                 }

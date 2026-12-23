@@ -150,8 +150,7 @@ object MintWarmStore {
                 // mint cannot finish before that in practice (network),
                 // but never let the log path crash the race if it did.
                 runCatching { holder.mintedAtMs = attempt.minted.mintedAtMs }
-                Log.i(
-                    "MintWarm",
+                logWarm(
                     "winner source=" + source + " release=" + releaseId +
                         " host=" + (attempt.minted.recipe.host ?: "?") +
                         " band=" + (racePlan.band ?: "auto") +
@@ -159,8 +158,7 @@ object MintWarmStore {
                         " mintMs=" + (attempt.minted.mintedAtMs - startedAtMs),
                 )
             } else {
-                Log.i(
-                    "MintWarm",
+                logWarm(
                     "allFailed source=" + source + " release=" + releaseId +
                         " recipes=" + racePlan.recipes.size +
                         " mintMs=" + (System.currentTimeMillis() - startedAtMs),
@@ -170,8 +168,7 @@ object MintWarmStore {
         }
         holder = Entry(key, releaseId, racePlan.band, recipeIds, source, startedAtMs, runner, deferred)
         entries[releaseId] = holder
-        Log.i(
-            "MintWarm",
+        logWarm(
             "start source=" + source + " release=" + releaseId +
                 " band=" + (racePlan.band ?: "auto") + " recipes=" + racePlan.recipes.size,
         )
@@ -194,13 +191,17 @@ object MintWarmStore {
             }
         }
         if (cancelled > 0) {
-            Log.i("MintWarm", "cancelInFlight reason=" + reason + " count=" + cancelled)
+            logWarm("cancelInFlight reason=" + reason + " count=" + cancelled)
         }
     }
 
-    /** Test seam: drop everything without touching production callers. */
-    internal fun clearForTest() {
-        entries.values.forEach { it.deferred.cancel() }
-        entries.clear()
+    /**
+     * Diagnostics must never break a mint: on a plain JVM (unit tests)
+     * android.util.Log has no native side and throws
+     * UnsatisfiedLinkError, which runCatching absorbs. Host + timing
+     * only — a minted URL is never logged.
+     */
+    private fun logWarm(message: String) {
+        runCatching { Log.i("MintWarm", message) }
     }
 }

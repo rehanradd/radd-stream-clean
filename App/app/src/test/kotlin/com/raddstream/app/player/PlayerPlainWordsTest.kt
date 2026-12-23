@@ -51,34 +51,25 @@ class PlayerPlainWordsTest {
     }
 
     @Test
-    fun `the start wait and give-up speak versions, not copies`() {
-        assertEquals(
-            "This version didn't start in time.",
-            context.getString(R.string.player_start_giveup_message),
-        )
-    }
-
-    @Test
     fun `the sheet and rows speak versions, not sources or candidates`() {
         assertEquals("Switch version", context.getString(R.string.player_prints_title))
         assertEquals("Retry this version", context.getString(R.string.player_retry_row))
     }
 
     @Test
-    fun `an expired version says so in plain words`() {
-        assertEquals(
-            "This is no longer available.",
-            context.getString(R.string.player_giveup_expired),
-        )
-        // Popup cleanup (26 Nov 2026): the give-up card is title + one-line
-        // message only — the per-cause body paragraph is gone, and its
-        // string with it. The title above is the whole "says so" now.
-    }
-
-    @Test
-    fun `the raw-error strings are gone`() {
+    fun `the raw-error and give-up card strings are gone`() {
+        // No-card player: all-fail is the inline Retry + Change quality
+        // row only, so the give-up/offline card vocabulary stays deleted.
         val resources = context.resources
-        assertEquals(0, resources.getIdentifier("player_tag_expiring", "string", context.packageName))
-        assertEquals(0, resources.getIdentifier("embed_load_failed", "string", context.packageName))
+        listOf(
+            "player_tag_expiring", "embed_load_failed",
+            "player_start_giveup_message", "player_giveup_expired",
+            "player_giveup_download_only", "player_giveup_no_candidate",
+            "player_giveup_timeout", "player_giveup_gate_refused",
+            "player_giveup_rate_limited", "player_giveup_stalled",
+            "player_offline_title", "player_offline_body",
+        ).forEach { name ->
+            assertEquals(name, 0, resources.getIdentifier(name, "string", context.packageName))
+        }
     }
 }

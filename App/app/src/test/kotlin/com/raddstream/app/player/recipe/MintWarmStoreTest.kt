@@ -19,7 +19,9 @@ import org.junit.Test
 class MintWarmStoreTest {
 
     @After
-    fun tearDown() = MintWarmStore.clearForTest()
+    // Real stop path only; each store test uses its own print id so a
+    // finished winner left on the shelf cannot leak into the next test.
+    fun tearDown() = MintWarmStore.cancelInFlight(reason = "test-teardown")
 
     // ── Policy ────────────────────────────────────────────────────────
 
@@ -129,9 +131,9 @@ class MintWarmStoreTest {
         }
     }
 
-    private fun plan(band: String = "480p") = RecipePlan(
+    private fun plan(band: String = "480p", releaseId: Long = 7L) = RecipePlan(
         recipes = listOf(recipe("a", 1), recipe("b", 2), recipe("c", 3), recipe("d", 4)),
-        releaseId = 7L,
+        releaseId = releaseId,
         band = band,
         serverTimeSeconds = 1_000_100L,
     )
@@ -147,23 +149,23 @@ class MintWarmStoreTest {
 
     @Test
     fun `detail adopts the home race instead of starting a second mint`() = runBlocking {
-        val home = MintWarmStore.startOrJoin(7, plan(), MintWarmSource.HOME, runner())!!
+        val home = MintWarmStore.startOrJoin(7101, plan(releaseId = 7101L), MintWarmSource.HOME, runner())!!
         // Best+2 only: the fourth recipe never enters the warm race.
         assertEquals(listOf("a", "b", "c"), home.recipeIds)
-        val detail = MintWarmStore.startOrJoin(7, plan(), MintWarmSource.DETAIL, runner())!!
+        val detail = MintWarmStore.startOrJoin(7101, plan(releaseId = 7101L), MintWarmSource.DETAIL, runner())!!
         assertSame(home, detail)
         assertEquals(MintWarmSource.HOME, detail.source)
         val attempt = detail.deferred.await()
         val minted = (attempt as RecipeRunner.MintAttempt.Minted).minted
         assertEquals("a", minted.recipe.recipeId)
-        assertSame(home, MintWarmStore.peek(7))
+        assertSame(home, MintWarmStore.peek(7101))
     }
 
     @Test
     fun `a different band replaces the warm for that print`() = runBlocking {
-        val home = MintWarmStore.startOrJoin(7, plan("480p"), MintWarmSource.HOME, runner())!!
+        val home = MintWarmStore.startOrJoin(7102, plan("480p", 7102L), MintWarmSource.HOME, runner())!!
         home.deferred.await()
-        val other = MintWarmStore.startOrJoin(7, plan("720p"), MintWarmSource.DETAIL, runner())!!
+        val other = MintWarmStore.startOrJoin(7102, plan("720p", 7102L), MintWarmSource.DETAIL, runner())!!
         assertFalse(home === other)
         assertEquals("720p", other.band)
         other.deferred.await()
@@ -172,12 +174,12 @@ class MintWarmStoreTest {
 
     @Test
     fun `cancel in flight keeps the excepted print and drops the rest`() = runBlocking {
-        val keep = MintWarmStore.startOrJoin(7, plan(), MintWarmSource.HOME, runner())!!
-        val dropPlan = plan().copy(releaseId = 9L)
-        MintWarmStore.startOrJoin(9, dropPlan, MintWarmSource.HOME, runner())
-        MintWarmStore.cancelInFlight(exceptReleaseId = 7, reason = "playback")
-        assertNull(MintWarmStore.peek(9))
-        assertSame(keep, MintWarmStore.peek(7))
+        val keep = MintWarmStore.startOrJoin(7103, plan(releaseId = 7103L), MintWarmSource.HOME, runner())!!
+        val dropPlan = plan(releaseId = 7104L)
+        MintWarmStore.startOrJoin(7104, dropPlan, MintWarmSource.HOME, runner())
+        MintWarmStore.cancelInFlight(exceptReleaseId = 7103, reason = "playback")
+        assertNull(MintWarmStore.peek(7104))
+        assertSame(keep, MintWarmStore.peek(7103))
         keep.deferred.await()
         Unit
     }
@@ -185,10 +187,10 @@ class MintWarmStoreTest {
     @Test
     fun `an all failed warm is not joinable afterwards`() = runBlocking {
         val dead = RecipeRunner(transport = FakeTransport(emptyMap()))
-        val entry = MintWarmStore.startOrJoin(7, plan(), MintWarmSource.HOME, dead)!!
+        val entry = MintWarmStore.startOrJoin(7105, plan(releaseId = 7105L), MintWarmSource.HOME, dead)!!
         val attempt = entry.deferred.await()
         assertTrue(attempt is RecipeRunner.MintAttempt.AllFailed)
         // Finished with no mint: peek evicts it, Play races fresh.
-        assertNull(MintWarmStore.peek(7))
+        assertNull(MintWarmStore.peek(7105))
     }
 }

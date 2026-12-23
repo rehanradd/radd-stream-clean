@@ -111,19 +111,10 @@
     <string name="player_play_again">Play again from 0:00</string>
     <string name="player_retry">Retry</string>
     <string name="player_manual_quality">Change quality</string>
-    <!-- Round 2 (P12): the stuck-rebuffer card — a stall past 5 s stops
-         being "Buffering…" and says so, with two ways out. -->
-    <string name="player_giveup_download_only">Download only</string>
-    <string name="player_giveup_no_candidate">Can\'t play this. Try another quality.</string>
-    <string name="player_giveup_timeout">This is taking too long.</string>
-    <!-- Session 126: offline card (PL-3), expired-link card (NAV-4), up-next preview (PL-12),
-         share a moment (SC.24), data saver (26), auto-PiP (PL-10), progress story (26). -->
-    <string name="player_offline_title">You’re offline</string>
-    <string name="player_offline_body">Check your connection and try again.</string>
-    <string name="player_giveup_expired">This is no longer available.</string>
-    <string name="player_giveup_gate_refused">This quality needs VIP</string>
-    <string name="player_giveup_rate_limited">Please wait a moment and try again</string>
-    <string name="player_giveup_stalled">Playback paused.</string>
+    <!-- No-card player: all-fail shows only the inline Retry + Change
+         quality row above; give-up/offline card copy is deleted, not
+         left unpainted. -->
+    <!-- Session 126: up-next preview (PL-12), data saver (26). -->
     <string name="player_up_next">Up next</string>
     <string name="player_data_saver">Data Saver</string>
     <string name="player_data_saver_on">On · starts at 480p</string>
@@ -162,7 +153,6 @@
     <string name="detail_sheet_no_working_link">Not available right now</string>
     <string name="detail_download_episode">Download an episode</string>
     <string name="detail_download_episode_hint">Tap episodes to save them at the same quality.</string>
-    <string name="detail_size_unknown">Size unknown</string>
     <string name="detail_latest_episode">Latest episode</string>
     <!-- DT-3 (round 2, Nov 2026): the episode-row / season-tile legend —
          the tick is watched, the highlighted tile is next to watch. One
@@ -180,8 +170,7 @@
          the list is the first of many, not the whole work. -->
     <!-- REA #4 (Netflix, Nov 2026): the one-tap shuffle — a weighted random
          pick from the "For you" pool, on the Home row header and on the
-         player give-up card. -->
-    <string name="player_start_giveup_message">This version didn\'t start in time.</string>
+         player failure row. -->
     <string name="player_first_frame">Started in %1$s</string>
     <string name="player_close">Close</string>
     <!-- Removal candidate 14 (player polish): the keep action's home in More. -->
