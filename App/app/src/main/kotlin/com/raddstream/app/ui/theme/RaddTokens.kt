@@ -255,6 +255,25 @@ object RaddTokens {
         val DetailSeasonSelectorPaddingVertical: Dp = 10.dp
         /** Audio/language row vertical padding. */
         val DetailAudioLanguageRowPaddingVertical: Dp = 10.dp
+        // Quality/season card geometry (owner-approved cards, 24 Dec 2026).
+        /** Gap between quality/season cards in the sheet. */
+        val DetailQualityCardGap: Dp = 10.dp
+        /** Quality/season card minimum height. */
+        val DetailQualityCardMinHeight: Dp = 62.dp
+        /** Quality/season card vertical padding. */
+        val DetailQualityCardPaddingVertical: Dp = 10.dp
+        /** Quality card badge vertical padding. */
+        val DetailQualityBadgePaddingVertical: Dp = 3.dp
+        /** Quality card radio ring size. */
+        val DetailQualityRadioSize: Dp = 20.dp
+        /** Quality card radio dot size. */
+        val DetailQualityRadioDotSize: Dp = 10.dp
+        /** Select-episodes row minimum height. */
+        val DetailEpisodeSelectRowMinHeight: Dp = 50.dp
+        /** Season choice card icon disc size. */
+        val DetailSeasonCardDiscSize: Dp = 38.dp
+        /** Season choice card disc glyph size. */
+        val DetailSeasonCardIconSize: Dp = 19.dp
         /** Raw dialog cap on tablet (R0044): phone fills, tablet stops. */
         val DialogMaxWidth: Dp = 420.dp
         /** Long-text dialog cap (R0044), matching Material3 AlertDialog. */

@@ -66,7 +66,6 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
@@ -3756,7 +3755,7 @@ internal fun DetailQualitySheetContent(
             .navigationBarsPadding()
             .padding(horizontal = RaddTokens.Space.Lg)
             .padding(bottom = RaddTokens.Space.Lg),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+        verticalArrangement = Arrangement.spacedBy(RaddTokens.Component.DetailQualityCardGap),
     ) {
         // Lane A: DOWNLOAD quality mode opens on the poster header
         // (poster + title + one-tap promise); every other mode keeps
@@ -3865,14 +3864,14 @@ internal fun DetailQualitySheetContent(
                                 }
                             },
                             enabled = downloadable,
-                            shape = RoundedCornerShape(14.dp),
+                            shape = RaddTokens.Shape.ChoiceCard,
                             color = if (checked) {
                                 MaterialTheme.colorScheme.primaryContainer
                             } else {
                                 MaterialTheme.colorScheme.surfaceVariant
                             },
                             border = if (checked) {
-                                BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary)
+                                BorderStroke(RaddTokens.Border.Selected, MaterialTheme.colorScheme.primary)
                             } else {
                                 null
                             },
@@ -3880,8 +3879,11 @@ internal fun DetailQualitySheetContent(
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .heightIn(min = 50.dp)
-                                    .padding(horizontal = 14.dp, vertical = 6.dp),
+                                    .heightIn(min = RaddTokens.Component.DetailEpisodeSelectRowMinHeight)
+                                    .padding(
+                                        horizontal = RaddTokens.Component.DetailQualityRowPaddingHorizontal,
+                                        vertical = RaddTokens.Space.Xxs,
+                                    ),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 Checkbox(
@@ -4046,7 +4048,7 @@ internal fun qualityCardDataNote(band: String, isAuto: Boolean): String = when {
 @Composable
 private fun QualityCardBadge(text: String) {
     Surface(
-        shape = RoundedCornerShape(10.dp),
+        shape = RaddTokens.Shape.Pill,
         color = MaterialTheme.colorScheme.primary,
     ) {
         Text(
@@ -4055,7 +4057,10 @@ private fun QualityCardBadge(text: String) {
             fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.onPrimary,
             maxLines = 1,
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+            modifier = Modifier.padding(
+                horizontal = RaddTokens.Space.Sm,
+                vertical = RaddTokens.Component.DetailQualityBadgePaddingVertical,
+            ),
         )
     }
 }
@@ -4071,9 +4076,9 @@ private fun QualityCardRadio(selected: Boolean) {
     )
     Box(
         modifier = Modifier
-            .size(20.dp)
+            .size(RaddTokens.Component.DetailQualityRadioSize)
             .border(
-                width = 2.dp,
+                width = RaddTokens.Border.Emphasis,
                 color = if (selected) {
                     MaterialTheme.colorScheme.primary
                 } else {
@@ -4087,7 +4092,7 @@ private fun QualityCardRadio(selected: Boolean) {
         if (dotScale > 0f) {
             Box(
                 modifier = Modifier
-                    .size(10.dp)
+                    .size(RaddTokens.Component.DetailQualityRadioDotSize)
                     .graphicsLayer { scaleX = dotScale; scaleY = dotScale }
                     .background(MaterialTheme.colorScheme.primary, CircleShape),
             )
@@ -4139,24 +4144,27 @@ private fun DetailQualityRowView(
         enabled = !row.isDead,
         modifier = Modifier.pressScale(rowPressSource, pressedScale = 0.98f),
         interactionSource = rowPressSource,
-        shape = RoundedCornerShape(16.dp),
+        shape = RaddTokens.Shape.Group,
         color = cardColor,
         border = if (row.isRecommended) {
-            BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary)
+            BorderStroke(RaddTokens.Border.Selected, MaterialTheme.colorScheme.primary)
         } else {
-            BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+            BorderStroke(RaddTokens.Border.Hairline, MaterialTheme.colorScheme.outlineVariant)
         },
         shadowElevation = if (row.isRecommended) RaddTokens.Elevation.Card else RaddTokens.Elevation.None,
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(min = 62.dp)
-                .padding(horizontal = 14.dp, vertical = 10.dp),
+                .heightIn(min = RaddTokens.Component.DetailQualityCardMinHeight)
+                .padding(
+                    horizontal = RaddTokens.Component.DetailQualityRowPaddingHorizontal,
+                    vertical = RaddTokens.Component.DetailQualityCardPaddingVertical,
+                ),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             QualityCardRadio(selected = row.isRecommended)
-            Spacer(Modifier.width(12.dp))
+            Spacer(Modifier.width(RaddTokens.Space.Md))
             Column(modifier = Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
@@ -4227,11 +4235,11 @@ private fun DetailQualityRowView(
                 downloadProgress?.let { DetailQualityProgressView(it) }
             }
             if (row.isRecommended) {
-                Spacer(Modifier.width(10.dp))
+                Spacer(Modifier.width(RaddTokens.Component.DetailQualityCardGap))
                 Icon(
                     painterResource(R.drawable.ic_action_check),
                     contentDescription = null,
-                    modifier = Modifier.size(20.dp),
+                    modifier = Modifier.size(RaddTokens.Icon.Lg),
                     tint = MaterialTheme.colorScheme.primary,
                 )
             }
@@ -4304,28 +4312,31 @@ private fun DetailQualitySeriesRow(
         onClick = onClick,
         modifier = Modifier.pressScale(pressSource, pressedScale = 0.98f),
         interactionSource = pressSource,
-        shape = RoundedCornerShape(16.dp),
+        shape = RaddTokens.Shape.Group,
         color = if (emphasized) {
             MaterialTheme.colorScheme.primaryContainer
         } else {
             MaterialTheme.colorScheme.surfaceVariant
         },
         border = if (emphasized) {
-            BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary)
+            BorderStroke(RaddTokens.Border.Selected, MaterialTheme.colorScheme.primary)
         } else {
-            BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+            BorderStroke(RaddTokens.Border.Hairline, MaterialTheme.colorScheme.outlineVariant)
         },
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(min = 62.dp)
-                .padding(horizontal = 14.dp, vertical = 10.dp),
+                .heightIn(min = RaddTokens.Component.DetailQualityCardMinHeight)
+                .padding(
+                    horizontal = RaddTokens.Component.DetailQualityRowPaddingHorizontal,
+                    vertical = RaddTokens.Component.DetailQualityCardPaddingVertical,
+                ),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(
                 modifier = Modifier
-                    .size(38.dp)
+                    .size(RaddTokens.Component.DetailSeasonCardDiscSize)
                     .background(
                         if (emphasized) {
                             MaterialTheme.colorScheme.primary
@@ -4340,7 +4351,7 @@ private fun DetailQualitySeriesRow(
                 Icon(
                     painterResource(R.drawable.ic_action_download),
                     contentDescription = null,
-                    modifier = Modifier.size(19.dp),
+                    modifier = Modifier.size(RaddTokens.Component.DetailSeasonCardIconSize),
                     tint = if (emphasized) {
                         MaterialTheme.colorScheme.onPrimary
                     } else {
@@ -4348,7 +4359,7 @@ private fun DetailQualitySeriesRow(
                     },
                 )
             }
-            Spacer(Modifier.width(12.dp))
+            Spacer(Modifier.width(RaddTokens.Space.Md))
             Column(modifier = Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
@@ -4371,11 +4382,11 @@ private fun DetailQualitySeriesRow(
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            Spacer(Modifier.width(8.dp))
+            Spacer(Modifier.width(RaddTokens.Space.Sm))
             Icon(
                 painterResource(R.drawable.ic_action_chevron_right),
                 contentDescription = null,
-                modifier = Modifier.size(20.dp),
+                modifier = Modifier.size(RaddTokens.Icon.Lg),
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
