@@ -193,7 +193,7 @@
     <string name="player_quality_auto">Auto</string>
     <string name="player_quality_auto_note">Changes with your net</string>
     <string name="player_quality_size_checking">Size checking…</string>
-    <string name="player_quality_data_saver">DATA SAVER</string>
+    <string name="player_quality_data_saver">SAVE DATA</string>
     <string name="player_playing">Playing</string>
     <string name="player_sleep_fading">Sound going down — %1$s left</string>
     <string name="player_sleep_at_end">At end of this video</string>
