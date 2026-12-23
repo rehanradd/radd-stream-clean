@@ -336,10 +336,6 @@ data class WireRecipe(
     val expiryRefreshHint: WireExpiryRefreshHint? = null,
     @SerializedName("refresh_after_seconds")
     val refreshAfterSeconds: Long? = null,
-    @SerializedName("copy_size_bytes")
-    val copySizeBytes: Long? = null,
-    @SerializedName("tracks_unknown")
-    val tracksUnknown: Boolean? = null,
 ) {
     /**
      * Proven-first tier: 0 proven, 1 unknown (absent truth),
