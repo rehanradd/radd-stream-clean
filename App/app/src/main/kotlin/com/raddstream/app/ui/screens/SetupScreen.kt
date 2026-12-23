@@ -43,8 +43,10 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.raddstream.app.R
 import com.raddstream.app.brand.Brand
+import com.raddstream.app.data.AppDesignTokens
 import com.raddstream.app.viewmodel.SetupUiState
 import com.raddstream.app.ui.components.AuroraBackground
+import com.raddstream.app.ui.theme.LocalAppDesign
 import com.raddstream.app.ui.theme.RaddTokens
 import com.raddstream.app.viewmodel.SetupViewModel
 
@@ -78,6 +80,32 @@ fun SetupScreen(
     )
 }
 
+/** First-open words: panel first-setup, then panel welcome, then built-in. */
+internal data class OnboardingWords(
+    val title: String,
+    val text: String,
+    val button: String,
+)
+
+/**
+ * Panel promise, painted: the admin panel stores welcome/onboarding
+ * title, text and button, and the app brand-cleans them at decode
+ * (PanelKnobs) — this is where they reach the screen. Blank panel
+ * words keep the simple built-ins, so a fresh install with no config
+ * yet (or a cleared panel field) never shows an empty first screen.
+ * Lengths are already capped at decode (80/500/40).
+ */
+internal fun onboardingWords(
+    design: AppDesignTokens,
+    brandName: String,
+): OnboardingWords = OnboardingWords(
+    title = design.onboardingTitle.ifBlank { design.welcomeTitle }
+        .ifBlank { "Welcome to $brandName" },
+    text = design.onboardingText.ifBlank { design.welcomeText }
+        .ifBlank { "Watch movies, shows and live TV." },
+    button = design.onboardingButton.ifBlank { "Continue" },
+)
+
 /**
  * Flow mockup (Nov 2026): the first-run screen itself — a jade play mark in a
  * rounded tile, the welcome title, the tagline, the address field and
@@ -98,6 +126,7 @@ internal fun SetupScreenContent(
     onContinue: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val words = onboardingWords(LocalAppDesign.current, Brand.name)
     Box(modifier = modifier.fillMaxSize()) {
         AuroraBackground()
     Column(
@@ -144,14 +173,14 @@ internal fun SetupScreenContent(
         }
         Spacer(Modifier.height(10.dp))
         Text(
-            text = "Welcome to ${Brand.name}",
+            text = words.title,
             style = MaterialTheme.typography.headlineSmall,
             fontWeight = FontWeight.Bold,
             textAlign = TextAlign.Center,
         )
         Spacer(Modifier.height(10.dp))
         Text(
-            text = "Watch movies, shows and live TV.",
+            text = words.text,
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,
@@ -247,7 +276,7 @@ internal fun SetupScreenContent(
                 contentColor = MaterialTheme.colorScheme.onPrimary,
             ),
         ) {
-            Text("Continue", style = MaterialTheme.typography.labelLarge)
+            Text(words.button, style = MaterialTheme.typography.labelLarge, textAlign = TextAlign.Center)
         }
 
         // UI-fix P0-4: never strand the user. If the shipped catalog does not
