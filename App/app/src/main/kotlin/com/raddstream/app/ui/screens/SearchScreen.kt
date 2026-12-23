@@ -1987,7 +1987,7 @@ internal fun LocalSearchResults(
             .verticalScroll(rememberScrollState()),
     ) {
         Spacer(Modifier.height(RaddTokens.Space.Sm))
-        results.chunked(2).forEach { pair ->
+        results.chunked(3).forEach { pair ->
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Md),
@@ -2029,7 +2029,7 @@ internal fun LocalSearchResults(
                         )
                     }
                 }
-                repeat(2 - pair.size) { Spacer(Modifier.width(cardWidthDp.dp)) }
+                repeat(3 - pair.size) { Spacer(Modifier.width(cardWidthDp.dp)) }
             }
             Spacer(Modifier.height(RaddTokens.Space.Md))
         }
@@ -2250,7 +2250,7 @@ internal fun SearchDiscoveryContent(
                 titleStyle = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
             )
             Spacer(Modifier.height(RaddTokens.Space.Sm))
-            state.visibleRecommended.chunked(2).forEach { trio ->
+            state.visibleRecommended.chunked(3).forEach { trio ->
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Md),
@@ -2260,7 +2260,7 @@ internal fun SearchDiscoveryContent(
                     }
                     // An incomplete last row keeps the grid's columns —
                     // spacers hold the width the missing cards would take.
-                    repeat(2 - trio.size) { Spacer(Modifier.width(cardWidthDp.dp)) }
+                    repeat(3 - trio.size) { Spacer(Modifier.width(cardWidthDp.dp)) }
                 }
                 Spacer(Modifier.height(RaddTokens.Space.Md))
             }
@@ -3060,7 +3060,7 @@ internal fun SearchContent(
                     // the 2-wide skeleton above it. Same card + width as
                     // discovery, so nothing changes size between states.
                     // Content keys keep a card alive across re-emission.
-                    group.items.chunked(2).forEachIndexed { rowIndex, pair ->
+                    group.items.chunked(3).forEachIndexed { rowIndex, pair ->
                         val rowKey = group.typeKey + "-" + pair.joinToString("-") { it.id.toString() }
                         item(key = rowKey) {
                             SearchStaggeredFade(
@@ -3087,7 +3087,7 @@ internal fun SearchContent(
                                             animatedVisibilityScope = animatedVisibilityScope,
                                         )
                                     }
-                                    repeat(2 - pair.size) {
+                                    repeat(3 - pair.size) {
                                         Spacer(Modifier.width(resultCardWidthDp.dp))
                                     }
                                 }
