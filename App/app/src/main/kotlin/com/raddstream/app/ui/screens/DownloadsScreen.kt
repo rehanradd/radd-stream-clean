@@ -154,6 +154,17 @@ private fun stageDownloadSidecars(uri: String, labels: List<String>, uris: List<
     )
 }
 
+/**
+ * Saved print truth (23 Dec 2026): stage this row's own known
+ * exact total under the exact identity about to play (local URI
+ * or stream handle). A device row ready on this phone knows its
+ * completed size even on a legacy row with no stored exact
+ * total; anything else unknown stages a wipe, never a twin's.
+ */
+private fun stageSavedExactTotal(key: String, exactTotalBytes: Long?) {
+    PlayerSessionStore.Instance.stageSavedExactTotal(key, exactTotalBytes)
+}
+
 private fun stageDownloadScope(key: String, scope: DownloadScope, posterUrl: String?) {
     syncScopeFrom(scope)?.let { PlayerSessionStore.Instance.stageWorkRef(key, it) }
     PlayerSessionStore.Instance.stageTitleMeta(
@@ -505,6 +516,13 @@ fun DownloadsScreen(
                                     stageDownloadSidecars(
                                         uri, row.download.sidecarLabels, row.download.sidecarUris,
                                     )
+                                    stageSavedExactTotal(
+                                        uri,
+                                        row.download.exactTotalBytes
+                                            ?: row.download.bytesTotal.takeIf {
+                                                row.download.state == DeviceDownloadState.READY && it > 0L
+                                            },
+                                    )
                                     onPlayLocal(uri, row.download.title)
                                 } ?: viewModel.reportUnplayable()
                             },
@@ -529,10 +547,12 @@ fun DownloadsScreen(
                                     when (val route = viewModel.playRoute(row.item)) {
                                         is KeepRoute.Local -> {
                                             stageDownloadScope(route.uri, row.item.scope, row.item.posterUrl)
+                                            stageSavedExactTotal(route.uri, row.item.exactTotalBytes)
                                             onPlayLocal(route.uri, row.item.title)
                                         }
                                         is KeepRoute.Stream -> {
                                             stageDownloadScope(route.handle, row.item.scope, row.item.posterUrl)
+                                            stageSavedExactTotal(route.handle, row.item.exactTotalBytes)
                                             // Batch C: warm the handle in parallel
                                             // with the navigation, so the player
                                             // 302s from the banked answer.
@@ -596,6 +616,13 @@ fun DownloadsScreen(
                                     stageDownloadSidecars(
                                         uri, row.download.sidecarLabels, row.download.sidecarUris,
                                     )
+                                    stageSavedExactTotal(
+                                        uri,
+                                        row.download.exactTotalBytes
+                                            ?: row.download.bytesTotal.takeIf {
+                                                row.download.state == DeviceDownloadState.READY && it > 0L
+                                            },
+                                    )
                                     onPlayLocal(uri, row.download.title)
                                 } ?: viewModel.reportUnplayable()
                             },
@@ -626,10 +653,12 @@ fun DownloadsScreen(
                                     when (val route = viewModel.playRoute(row.item)) {
                                         is KeepRoute.Local -> {
                                             stageDownloadScope(route.uri, row.item.scope, row.item.posterUrl)
+                                            stageSavedExactTotal(route.uri, row.item.exactTotalBytes)
                                             onPlayLocal(route.uri, row.item.title)
                                         }
                                         is KeepRoute.Stream -> {
                                             stageDownloadScope(route.handle, row.item.scope, row.item.posterUrl)
+                                            stageSavedExactTotal(route.handle, row.item.exactTotalBytes)
                                             // Batch C: warm the handle in parallel
                                             // with the navigation, so the player
                                             // 302s from the banked answer.

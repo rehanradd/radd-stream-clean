@@ -864,6 +864,38 @@ class PlayerSessionStore(
         localUri?.let { stagedOfflineSidecars[it] }.orEmpty()
 
     /**
+     * A saved copy's own known exact total (23 Dec 2026), staged
+     * under that copy's exact identity — its local URI, or its
+     * stream handle when a keep plays through the handle — by
+     * Downloads / Detail / Local Files before saved play, and read
+     * by the player print for that identity only. A twin copy or
+     * twin band under another key lends nothing. Re-staging with
+     * no known exact total wipes the key, so a copy whose truth
+     * is now unknown never paints an old copy's size. In memory
+     * only, like every staging here; no entry stays unknown.
+     */
+    private val stagedSavedExactTotals = LinkedHashMap<String, Long>()
+
+    fun stageSavedExactTotal(key: String, exactTotalBytes: Long?) {
+        val clean = key.trim()
+        if (clean.isEmpty()) return
+        stagedSavedExactTotals.remove(clean)
+        val exact = exactTotalBytes?.takeIf { it > 0L } ?: return
+        stagedSavedExactTotals[clean] = exact
+        while (stagedSavedExactTotals.size > MAX_STAGED_FAILOVERS) {
+            stagedSavedExactTotals.remove(stagedSavedExactTotals.keys.first())
+        }
+    }
+
+    /** Exact total staged for this identity only; null stays unknown. */
+    fun peekSavedExactTotal(key: String?): Long? =
+        key?.trim()?.takeIf { it.isNotEmpty() }?.let { stagedSavedExactTotals[it] }
+
+    fun clearSavedExactTotal(key: String) {
+        stagedSavedExactTotals.remove(key.trim())
+    }
+
+    /**
      * The rung list Auto may move along, staged by the detail screen next to the runner-ups
      * of the launched rung and read by the service when it arms [autoQuality].
      *

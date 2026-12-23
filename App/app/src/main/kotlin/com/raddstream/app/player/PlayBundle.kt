@@ -219,6 +219,24 @@ internal fun sameHandleRung(
 }
 
 /**
+ * Print for a saved copy playing from this device (23 Dec 2026):
+ * its own known exact total (transport-proven exactTotalBytes, or
+ * the completed file size) paints exact plain through the same
+ * copy-exact truth every other print carries. No known exact
+ * total stays unknown — never an estimate, never a twin copy's
+ * or twin band's size. Pure.
+ */
+internal fun savedPrintInfo(exactTotalBytes: Long?): PrintInfo {
+    val exact = exactTotalBytes?.takeIf { it > 0L }
+    return PrintInfo(
+        label = "Saved",
+        sizeBytes = exact ?: 0L,
+        copySizeBytes = exact,
+        sizeTruth = exact?.let { "copy_exact_not_per_band" },
+    )
+}
+
+/**
  * The same redirector addressed by a different handle.
  *
  * A silent failover must not widen what the app is allowed to play, so this only

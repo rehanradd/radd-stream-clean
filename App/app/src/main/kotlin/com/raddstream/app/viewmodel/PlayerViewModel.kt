@@ -54,6 +54,7 @@ import com.raddstream.app.player.bundleSubtitleOptions
 import com.raddstream.app.player.recipeSubtitleTracks
 import com.raddstream.app.player.bundleLadderRungs
 import com.raddstream.app.player.sameHandleRung
+import com.raddstream.app.player.savedPrintInfo
 import com.raddstream.app.player.isLocalPlaybackUri
 import com.raddstream.app.player.localPlaybackProtocolMime
 import com.raddstream.app.player.CacheAffordance
@@ -2115,13 +2116,19 @@ class PlayerViewModel @Inject constructor(
                 val sameCopy = sameHandleRung(
                     autoPlan?.rungs.orEmpty(), streamId, initialBand,
                 )
+                // Saved copy through its handle: that copy's own
+                // known exact total, staged under this exact
+                // handle, outranks a rung estimate for the same
+                // copy. Another handle's truth lends nothing.
+                val savedExact = store.peekSavedExactTotal(streamId)
                 PlaybackBundle.forStreamHandle(streamId = streamId, playUrl = playUrl,
                                                title = title,
                                                mimeType = manifestMime,
                                                backupHandles = store.peekFailover(streamId),
-                                               sizeBytes = sameCopy?.sizeBytes ?: 0L,
-                                               copySizeBytes = sameCopy?.copySizeBytes,
-                                               sizeTruth = sameCopy?.sizeTruth)
+                                               sizeBytes = savedExact ?: sameCopy?.sizeBytes ?: 0L,
+                                               copySizeBytes = savedExact ?: sameCopy?.copySizeBytes,
+                                               sizeTruth = savedExact?.let { "copy_exact_not_per_band" }
+                                                   ?: sameCopy?.sizeTruth)
             }
                 .withStagedTarget(streamId)
                 .withStagedCoverage(streamId)
@@ -2257,7 +2264,12 @@ class PlayerViewModel @Inject constructor(
             renditions = listOf(
                 PlaybackRendition(
                     rank = 1,
-                    print = PrintInfo(label = "Saved"),
+                    // Saved print truth: this file's own known
+                    // exact total, staged under this exact URI,
+                    // paints exact plain. No staged truth (a twin
+                    // file, a reopen with nothing staged) stays
+                    // unknown, never an estimate.
+                    print = savedPrintInfo(store.peekSavedExactTotal(clean)),
                     playback = PlaybackInfo(
                         playUrl = clean,
                         streamId = "local",

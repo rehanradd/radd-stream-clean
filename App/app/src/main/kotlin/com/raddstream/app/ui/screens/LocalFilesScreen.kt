@@ -68,6 +68,7 @@ import com.raddstream.app.R
 import com.raddstream.app.data.local.LocalVideoFile
 import com.raddstream.app.data.local.LocalVideoFolder
 import com.raddstream.app.data.local.localVideoDistinguisher
+import com.raddstream.app.player.PlayerSessionStore
 import com.raddstream.app.player.QualityOption
 import com.raddstream.app.ui.components.EmptyState
 import com.raddstream.app.ui.components.rememberDelayedVisible
@@ -270,7 +271,14 @@ fun LocalFilesScreen(
             }
             selectedFolder != null -> LocalFolderVideosContent(
                 folder = selectedFolder,
-                onPlay = { file -> onPlayLocal(file.uri, file.title) },
+                onPlay = { file ->
+                    // Saved print truth: this file's own completed
+                    // size, staged under its exact URI only.
+                    PlayerSessionStore.Instance.stageSavedExactTotal(
+                        file.uri, file.sizeBytes.takeIf { it > 0L },
+                    )
+                    onPlayLocal(file.uri, file.title)
+                },
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(contentPadding),

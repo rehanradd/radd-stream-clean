@@ -201,6 +201,78 @@ class PlayerKeepTruthTest {
         assertNull(store.nextPreloadSizeTruth)
     }
 
+    @Test
+    fun `saved print carries its own exact total plain`() {
+        val print = savedPrintInfo(294_036_824L)
+        assertEquals("Saved", print.label)
+        assertEquals(294_036_824L, print.sizeBytes)
+        assertEquals(294_036_824L, print.copySizeBytes)
+        assertEquals("copy_exact_not_per_band", print.sizeTruth)
+
+        // Preview/Keep read the print, so the same exact truth
+        // rides them with no estimate mark invented on the way.
+        val preview = PreviewRequest(
+            key = CacheSessionKey(renditionKey = "h-saved", url = playUrlFor("h-saved")),
+            url = playUrlFor("h-saved"),
+            expectedTotalBytes = print.sizeBytes.takeIf { it > 0L },
+            resumable = true,
+            printLabel = "Saved",
+            copySizeBytes = print.copySizeBytes,
+            sizeTruth = print.sizeTruth,
+        )
+        assertEquals(294_036_824L, preview.copySizeBytes)
+        assertEquals("copy_exact_not_per_band", preview.sizeTruth)
+    }
+
+    @Test
+    fun `saved truth lends nothing to a twin copy or band`() {
+        val store = PlayerSessionStore()
+        store.stageSavedExactTotal("content://saved/720", 294_036_824L)
+        assertEquals(294_036_824L, store.peekSavedExactTotal("content://saved/720"))
+        // Twin file, twin band handle, blank identity: no truth.
+        assertNull(store.peekSavedExactTotal("content://saved/480"))
+        assertNull(store.peekSavedExactTotal("h-480"))
+        assertNull(store.peekSavedExactTotal(""))
+        assertNull(store.peekSavedExactTotal(null))
+        val twinPrint = savedPrintInfo(store.peekSavedExactTotal("content://saved/480"))
+        assertEquals(0L, twinPrint.sizeBytes)
+        assertNull(twinPrint.copySizeBytes)
+        assertNull(twinPrint.sizeTruth)
+    }
+
+    @Test
+    fun `saved unknown total stays unknown honestly`() {
+        for (unknown in listOf<Long?>(null, 0L, -1L)) {
+            val print = savedPrintInfo(unknown)
+            assertEquals("Saved", print.label)
+            assertEquals(0L, print.sizeBytes)
+            assertNull(print.copySizeBytes)
+            assertNull(print.sizeTruth)
+        }
+    }
+
+    @Test
+    fun `saved truth clear and re-stage wipe the old copy`() {
+        val store = PlayerSessionStore()
+        store.stageSavedExactTotal("content://saved/a", 294_036_824L)
+        // Re-stage with no known exact total: unknown, not stale.
+        store.stageSavedExactTotal("content://saved/a", null)
+        assertNull(store.peekSavedExactTotal("content://saved/a"))
+
+        store.stageSavedExactTotal("content://saved/a", 294_036_824L)
+        store.stageSavedExactTotal("content://saved/a", 0L)
+        assertNull(store.peekSavedExactTotal("content://saved/a"))
+
+        // A fresh exact proof replaces; clear wipes only its key.
+        store.stageSavedExactTotal("content://saved/a", 100_000_000L)
+        store.stageSavedExactTotal("content://saved/b", 200_000_000L)
+        store.stageSavedExactTotal("content://saved/a", 294_036_824L)
+        assertEquals(294_036_824L, store.peekSavedExactTotal("content://saved/a"))
+        store.clearSavedExactTotal("content://saved/a")
+        assertNull(store.peekSavedExactTotal("content://saved/a"))
+        assertEquals(200_000_000L, store.peekSavedExactTotal("content://saved/b"))
+    }
+
     // Static pins: the wiring sites that must keep passing truth,
     // each guarded to the same copy. A dropped argument here is the
     // exact flaw coming back, and no unit test above would catch it.
@@ -250,6 +322,24 @@ class PlayerKeepTruthTest {
         assertTrue(detailVm.contains("copySizeBytes = it.copySizeBytes"))
         assertTrue(detailVm.contains(".firstOrNull { it.streamId == handle }"))
         assertTrue(detailVm.contains("copySizeBytes = sameCopy?.copySizeBytes"))
+
+        // Saved/local print: truth staged under the exact URI or
+        // handle about to play, read back for that identity only.
+        assertTrue(playerVm.contains("savedPrintInfo(store.peekSavedExactTotal(clean))"))
+        assertTrue(playerVm.contains("store.peekSavedExactTotal(streamId)"))
+        assertFalse(playerVm.contains("PrintInfo(label = \"Saved\")"))
+        val downloadsScreen = source("$base/ui/screens/DownloadsScreen.kt")
+        assertTrue(downloadsScreen.contains("stageSavedExactTotal(route.uri, row.item.exactTotalBytes)"))
+        assertTrue(downloadsScreen.contains("stageSavedExactTotal(route.handle, row.item.exactTotalBytes)"))
+        assertTrue(downloadsScreen.contains("row.download.exactTotalBytes"))
+        assertTrue(downloadsScreen.contains("row.download.state == DeviceDownloadState.READY"))
+        // Detail local play: only the ready row whose URI IS the
+        // file lends truth; Local Files: the file's own size.
+        assertTrue(detailVm.contains("it.localUri == uri"))
+        assertTrue(detailVm.contains("stageSavedExactTotal("))
+        val localFiles = source("$base/ui/screens/LocalFilesScreen.kt")
+        assertTrue(localFiles.contains("stageSavedExactTotal("))
+        assertTrue(localFiles.contains("file.sizeBytes.takeIf { it > 0L }"))
 
         // Engine + repository: preview truth reaches the stored row
         // through the same enqueue truth merge as a Keep.

@@ -6262,6 +6262,18 @@ class DetailViewModel @Inject constructor(
      */
     private fun stageLocalPlay(uri: String, season: Int?, episode: Int?) {
         val scope = stageSyncScope(streamId = uri, season = season, episode = episode)
+        // Saved print truth: only the ready row whose local URI
+        // IS this file lends its known exact total (stored exact,
+        // else the completed size). No such row wipes any staged
+        // truth for this URI — unknown stays unknown, and a twin
+        // copy or twin band lends nothing.
+        val savedRow = latestDownloadRows.firstOrNull {
+            it.state == DeviceDownloadState.READY && it.localUri == uri
+        }
+        PlayerSessionStore.Instance.stageSavedExactTotal(
+            uri,
+            savedRow?.let { it.exactTotalBytes ?: it.bytesTotal.takeIf { total -> total > 0L } },
+        )
         rememberWatchStart(scope)
     }
 
