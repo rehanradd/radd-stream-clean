@@ -823,7 +823,7 @@ fun SearchScreen(
                     ) {
                         Box(
                             Modifier
-                                .size(width = 32.dp, height = 4.dp)
+                                .size(width = RaddTokens.Component.DragHandleWidth, height = RaddTokens.Component.DragHandleHeight)
                                 .background(
                                     MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f),
                                     RaddTokens.Shape.Pill, // drag handle: round ends
@@ -1006,7 +1006,7 @@ internal fun SearchField(
     TextField(
         value = controller.value,
         onValueChange = { next -> controller.onUserEdit(next) },
-        modifier = modifier.fillMaxWidth().height(60.dp).border(RaddTokens.Border.Hairline, MaterialTheme.colorScheme.outlineVariant, RaddTokens.Shape.Pill)
+        modifier = modifier.fillMaxWidth().height(RaddTokens.Component.SearchFieldHeight).border(RaddTokens.Border.Hairline, MaterialTheme.colorScheme.outlineVariant, RaddTokens.Shape.Pill)
             .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
             // Limrun 3472: a hardware/emulator Enter never reached
             // onSearch — it fell through to focus traversal and landed
@@ -1258,7 +1258,7 @@ private fun QuickFilterChip(
         // Video-audit #38: 36dp, not the 48dp floor — same smaller-chip
         // direction as RaddChip.
         modifier = modifier
-            .heightIn(min = 40.dp)
+            .heightIn(min = RaddTokens.Component.QuickChipMinHeight)
             .graphicsLayer { scaleX = scale; scaleY = scale },
     )
 }
@@ -1296,7 +1296,7 @@ private fun SurpriseMeButton(
                 Color.Transparent
             },
         ),
-        contentPadding = PaddingValues(horizontal = 14.dp, vertical = RaddTokens.Space.Sm),
+        contentPadding = PaddingValues(horizontal = RaddTokens.Component.SurprisePaddingHorizontal, vertical = RaddTokens.Space.Sm),
         modifier = modifier
             .heightIn(min = 48.dp)
             .graphicsLayer { scaleX = scale; scaleY = scale }
@@ -1461,7 +1461,7 @@ internal fun SavedFilterRow(
     ScrollingChipRow(
         modifier = modifier,
         contentPadding = PaddingValues(horizontal = 0.dp),
-        horizontalSpacing = 8.dp,
+        horizontalSpacing = RaddTokens.Space.Sm,
         fadeHeight = 48.dp,
     ) {
         savedFilters.forEach { saved -> item {
@@ -1475,7 +1475,7 @@ internal fun SavedFilterRow(
                     // is the button's 48dp; the old 4dp top/bottom padding
                     // would have ballooned the chip to 56dp. The label box
                     // below still carries its own 4dp vertical padding.
-                    .heightIn(min = 36.dp),
+                    .heightIn(min = RaddTokens.Component.ChipMinHeight),
             ) {
                 // The label is the apply control: its spoken name and its
                 // click live on the same node, so a TalkBack double-tap on
@@ -1773,7 +1773,7 @@ internal fun FilterRail(
             // Audit #54: a FilterChip is 32 dp tall — the floor was 48 dp, so
             // the chip itself carried it. Video-audit #38: 36 dp now.
             modifier = Modifier
-                .heightIn(min = 36.dp)
+                .heightIn(min = RaddTokens.Component.ChipMinHeight)
                 .semantics { contentDescription = filtersA11y },
         )
         // Pinned All: always visible (never scrolls away), sharp 4dp
@@ -1993,7 +1993,7 @@ internal fun LocalSearchResults(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(min = 72.dp)
+                    .heightIn(min = RaddTokens.Component.LocalResultRowMinHeight)
                     .testTag("$LocalResultRowTagPrefix${result.title}")
                     .clickable { onResultClick(result) }
                     // Lane9: rows breathe — posters were stacked 0dp apart.
@@ -2081,28 +2081,28 @@ internal fun SearchDiscoverySkeleton(modifier: Modifier = Modifier) {
         // settled page shows.
         Box(Modifier.fillMaxWidth().padding(top = RaddTokens.Space.Lg).padding(vertical = RaddTokens.Space.Sm)) {
             SkeletonBox(
-                Modifier.width(160.dp).height(24.dp),
+                Modifier.width(RaddTokens.Skeleton.HeadingWidth).height(RaddTokens.Skeleton.LineLarge),
                 shape = RaddTokens.Shape.Thumb, // skeleton bar corner family
             )
         }
         Spacer(Modifier.height(RaddTokens.Space.Sm))
         Row(horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Md)) {
             SkeletonBox(
-                Modifier.width(96.dp).height(144.dp),
+                Modifier.width(RaddTokens.Skeleton.PosterWidth).height(RaddTokens.Skeleton.PosterHeight),
                 shape = RaddTokens.Shape.Poster, // skeleton poster tier, same as the real card
             )
             Column(verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm)) {
                 Spacer(Modifier.height(RaddTokens.Space.Sm))
                 SkeletonBox(
-                    Modifier.fillMaxWidth(0.6f).height(16.dp),
+                    Modifier.fillMaxWidth(0.6f).height(RaddTokens.Skeleton.LineSmall),
                     shape = RaddTokens.Shape.Thumb,
                 )
                 SkeletonBox(
-                    Modifier.fillMaxWidth(0.4f).height(12.dp),
+                    Modifier.fillMaxWidth(0.4f).height(RaddTokens.Skeleton.MetaLineHeight),
                     shape = RaddTokens.Shape.Thumb,
                 )
                 SkeletonBox(
-                    Modifier.fillMaxWidth(0.8f).height(4.dp),
+                    Modifier.fillMaxWidth(0.8f).height(RaddTokens.Skeleton.ThinLineHeight),
                     shape = RaddTokens.Shape.Pill, // skeleton progress line, round ends
                 )
             }
@@ -2115,7 +2115,7 @@ internal fun SearchDiscoverySkeleton(modifier: Modifier = Modifier) {
         // the section below it.
         Box(Modifier.fillMaxWidth().padding(top = RaddTokens.Space.Lg).padding(vertical = RaddTokens.Space.Sm)) {
             SkeletonBox(
-                Modifier.width(120.dp).height(24.dp),
+                Modifier.width(RaddTokens.Skeleton.HeadingWidthShort).height(RaddTokens.Skeleton.LineLarge),
                 shape = RaddTokens.Shape.Thumb,
             )
         }
@@ -2127,7 +2127,7 @@ internal fun SearchDiscoverySkeleton(modifier: Modifier = Modifier) {
         }
         Box(Modifier.fillMaxWidth().padding(top = RaddTokens.Space.Step20).padding(vertical = RaddTokens.Space.Sm)) {
             SkeletonBox(
-                Modifier.width(170.dp).height(24.dp),
+                Modifier.width(RaddTokens.Skeleton.HeadingWidthLong).height(RaddTokens.Skeleton.LineLarge),
                 shape = RaddTokens.Shape.Thumb,
             )
         }
@@ -2267,7 +2267,7 @@ internal fun SearchDiscoveryContent(
             }
         }
         if (state.visibleContinueWatching.isEmpty() && state.visibleTrending.isEmpty() && state.visibleRecents.isEmpty() && state.visibleRecommended.isEmpty()) {
-            Spacer(Modifier.height(28.dp))
+            Spacer(Modifier.height(RaddTokens.Component.EmptyStateTopGap))
             // P1-12: the empty discovery state carries an action, not a
             // decorative mark — the jade ring + 64dp search glyph is gone.
             // The four most-picked genres are chips: a tap applies the
@@ -2570,21 +2570,21 @@ internal fun SearchNoResultsContent(
             .semantics { liveRegion = LiveRegionMode.Polite },
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Spacer(Modifier.height(28.dp))
+        Spacer(Modifier.height(RaddTokens.Component.EmptyStateTopGap))
         // APP-07 (round 2): the no-results state is illustrated, not a bare
         // icon — the H6 pattern: a 120dp jade-ringed circle holding a 64dp
         // house search mark. The same art as the discovery empty state,
         // so the two empty states read as one family.
         Box(
             modifier = Modifier
-                .size(120.dp)
+                .size(RaddTokens.Component.EmptyRingOuter)
                 .clip(CircleShape)
                 .background(MaterialTheme.colorScheme.surfaceContainerHigh),
             contentAlignment = Alignment.Center,
         ) {
             Box(
                 modifier = Modifier
-                    .size(118.dp)
+                    .size(RaddTokens.Component.EmptyRingInner)
                     .clip(CircleShape)
                     .border(
                         width = RaddTokens.Border.Selected,
@@ -3222,7 +3222,7 @@ internal fun FilterSheetBody(
                 // with infinite constraints and Compose throws. The cap sits
                 // above any phone screen, so it only binds on that unbounded
                 // path — the bounded path (and the goldens) are untouched.
-                .heightIn(max = 1200.dp)
+                .heightIn(max = RaddTokens.Component.FilterSheetMaxHeight)
                 .weight(1f, fill = false)
                 .verticalScroll(rememberScrollState())
                 .padding(top = RaddTokens.Space.Xs),
@@ -3355,7 +3355,7 @@ internal fun FilterSheetBody(
                         leadingIcon = if (state.filters.includedOnly) ({ SelectedCheckIcon() }) else null,
                         // Audit #54: a FilterChip is 32 dp tall — the floor was 48 dp, so the
                         // chip itself carried it. Video-audit #38: 36 dp now.
-                        modifier = Modifier.heightIn(min = 36.dp),
+                        modifier = Modifier.heightIn(min = RaddTokens.Component.ChipMinHeight),
                     )
                 }
                 HorizontalDivider(Modifier.padding(top = RaddTokens.Space.Xs), thickness = RaddTokens.Divider.Hairline, color = MaterialTheme.colorScheme.outlineVariant)
@@ -3536,9 +3536,9 @@ private fun <T> FacetChips(
                 // Audit #54: a FilterChip is 32 dp tall — the floor was 48 dp, so the
                 // chip itself carried it. Video-audit #38: 36 dp now.
                 modifier = if (label(option) == "All") {
-                    Modifier.heightIn(min = 36.dp).semantics { contentDescription = allDescription }
+                    Modifier.heightIn(min = RaddTokens.Component.ChipMinHeight).semantics { contentDescription = allDescription }
                 } else {
-                    Modifier.heightIn(min = 36.dp).semantics { contentDescription = "$title: ${label(option)}" }
+                    Modifier.heightIn(min = RaddTokens.Component.ChipMinHeight).semantics { contentDescription = "$title: ${label(option)}" }
                 },
             )
         }
@@ -3634,12 +3634,12 @@ internal fun liveChannelMatches(query: String, channels: List<LiveTvChannel>): L
 @Composable
 private fun LiveChannelSearchRow(channel: LiveTvChannel, onClick: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = RaddTokens.Space.Lg, vertical = 10.dp),
+        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = RaddTokens.Space.Lg, vertical = RaddTokens.Component.LiveRowPaddingVertical),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Md),
     ) {
         Box(
-            Modifier.size(44.dp).clip(RaddTokens.Shape.Thumb).background(MaterialTheme.colorScheme.surfaceVariant), // channel logo tile tier
+            Modifier.size(RaddTokens.Component.LiveLogoSize).clip(RaddTokens.Shape.Thumb).background(MaterialTheme.colorScheme.surfaceVariant), // channel logo tile tier
             contentAlignment = Alignment.Center,
         ) {
             if (channel.logoUrl.isNotBlank()) {
@@ -3682,7 +3682,7 @@ internal fun LiveTvSearchEntry(onClick: () -> Unit) {
         horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Md),
     ) {
         Box(
-            Modifier.size(10.dp).clip(CircleShape)
+            Modifier.size(RaddTokens.Component.LiveDotSize).clip(CircleShape)
                 .background(MaterialTheme.colorScheme.primary),
         )
         Column(Modifier.weight(1f)) {

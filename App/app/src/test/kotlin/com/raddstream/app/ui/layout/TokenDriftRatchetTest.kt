@@ -61,6 +61,12 @@ import java.io.File
  * (RaddTokens.Size.RowMinHeight/IconTile/Icon, exact 56/40/24dp), so
  * the baseline is 0: the only raw literal left is the sanctioned
  * 48dp dialog touch target, which this count exempts by value.
+ * Search reached 0 on 23 Dec 2026: its last 65 literals moved to
+ * exact-value RaddTokens Radius/Shape/Icon/Stroke/Component/Skeleton
+ * tokens (token-union remap: branch Icon/Stroke/Skeleton families
+ * folded into main Icon/Border/Spinner/Skeleton, main snaps win) (no visual change, no new token-exempt lines, poster radius
+ * and poster geometry unchanged), so Search is now a hard zero gate
+ * like Home, not a ratchet that can creep back up.
  *
  * Plain JUnit4, no Robolectric: reads sources from disk like
  * HomeSpacingTokenTest, runs anywhere a JDK + junit4 exist.
@@ -85,7 +91,7 @@ class TokenDriftRatchetTest {
         // Token union 23 Dec: baselines are measured after each join,
         // never a branch's older higher count (Profile branch carried
         // Search 65 / Detail 163 / Downloads 20 from its old base).
-        "App/app/src/main/kotlin/com/raddstream/app/ui/screens/SearchScreen.kt" to 31,
+        "App/app/src/main/kotlin/com/raddstream/app/ui/screens/SearchScreen.kt" to 0,
         "App/app/src/main/kotlin/com/raddstream/app/ui/screens/DetailScreen.kt" to 117,
         "App/app/src/main/kotlin/com/raddstream/app/ui/screens/DownloadsScreen.kt" to 0,
         // Profile reached 0 (23 Dec geometry slice): avatar/glyph/hub/

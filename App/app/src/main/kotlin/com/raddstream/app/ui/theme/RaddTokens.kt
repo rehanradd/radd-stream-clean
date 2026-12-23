@@ -55,6 +55,12 @@ object RaddTokens {
 
     /** Radii — one radius language (benchmark §14). */
     object Radius {
+        /** Fine 2dp tier (exact Search value, 23 Dec; main drag/thin sites snapped to Pill). */
+        val Micro: Dp = 2.dp
+        /** Small 4dp tier (exact Search value, 23 Dec; main skeleton/All sites snapped to Thumb/Chip). */
+        val Xs: Dp = 4.dp
+        /** Logo 10dp tier (exact Search value, 23 Dec; main Search logo tile snapped to Thumb). */
+        val Logo: Dp = 10.dp
         /**
          * Posters: 16 (brief's 16-20dp card radius, round 2 - was 8dp.
          * The 10dp/12dp the plan called unresolved was the token (8dp)
@@ -90,6 +96,9 @@ object RaddTokens {
 
     /** Shapes built from the radius tokens, for the call sites that take one. */
     object Shape {
+        val Micro: RoundedCornerShape = RoundedCornerShape(Radius.Micro)
+        val Xs: RoundedCornerShape = RoundedCornerShape(Radius.Xs)
+        val Logo: RoundedCornerShape = RoundedCornerShape(Radius.Logo)
         val Poster: RoundedCornerShape = RoundedCornerShape(Radius.Poster)
         val Thumb: RoundedCornerShape = RoundedCornerShape(Radius.Thumb)
         val Chip: RoundedCornerShape = RoundedCornerShape(Radius.Chip)
@@ -192,6 +201,26 @@ object RaddTokens {
         val ProfileGuestActionMinHeight: Dp = 52.dp
         /** Profile hub-row height floor (label wraps, never clips): 56dp. */
         val ProfileHubRowMinHeight: Dp = 56.dp
+        // Search component geometry (designer Search slice, 23 Dec;
+        // token-union: same one Component object). ContinueProgress-
+        // Height / AppendSpinnerSize call sites read the main
+        // ProgressBar.Standard / Spinner.Append families instead.
+        val SearchFieldHeight: Dp = 60.dp
+        val QuickChipMinHeight: Dp = 40.dp
+        val ChipMinHeight: Dp = 36.dp
+        val LocalResultRowMinHeight: Dp = 72.dp
+        val ContinueProgressHeight: Dp = 4.dp
+        val DragHandleWidth: Dp = 32.dp
+        val DragHandleHeight: Dp = 4.dp
+        val EmptyRingOuter: Dp = 120.dp
+        val EmptyRingInner: Dp = 118.dp
+        val EmptyStateTopGap: Dp = 28.dp
+        val FilterSheetMaxHeight: Dp = 1200.dp
+        val AppendSpinnerSize: Dp = 32.dp
+        val LiveLogoSize: Dp = 44.dp
+        val LiveDotSize: Dp = 10.dp
+        val SurprisePaddingHorizontal: Dp = 14.dp
+        val LiveRowPaddingVertical: Dp = 10.dp
     }
 
     /**
@@ -337,6 +366,16 @@ object RaddTokens {
         val LineHeadline: Dp = 36.dp
         /** The text bar's corner: soft line, not a card. */
         val BarShape: RoundedCornerShape = RoundedCornerShape(8.dp)
+        // Search discovery skeleton geometry (designer Search slice,
+        // 23 Dec; token-union: heading/title heights remapped to
+        // LineLarge/LineSmall above, widths/poster/meta/thin here).
+        val HeadingWidth: Dp = 160.dp
+        val HeadingWidthShort: Dp = 120.dp
+        val HeadingWidthLong: Dp = 170.dp
+        val PosterWidth: Dp = 96.dp
+        val PosterHeight: Dp = 144.dp
+        val MetaLineHeight: Dp = 12.dp
+        val ThinLineHeight: Dp = 4.dp
     }
 
     /**
