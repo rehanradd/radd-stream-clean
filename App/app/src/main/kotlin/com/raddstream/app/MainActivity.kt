@@ -238,6 +238,33 @@ class MainActivity : ComponentActivity() {
             val panelControlState by panelControlPreference.collectAsState(
                 initial = com.raddstream.app.data.PanelControlState())
 
+            // Codec checker every start: missing/old/corrupt pack ->
+            // background setup; present+ok or bundled -> no request.
+            // Never blocks the app; other formats play normally.
+            LaunchedEffect(panelControlState.design.codecPackVersion,
+                panelControlState.design.codecPackEnabled) {
+                val design = panelControlState.design
+                val action = com.raddstream.app.data.CodecPack.check(
+                    design,
+                    com.raddstream.app.work.CodecPackWorker
+                        .localState(this@MainActivity),
+                    System.currentTimeMillis(),
+                    bundledAvailable =
+                        com.raddstream.app.player.FfmpegSupport
+                            .isSoftwareAudioAvailable,
+                )
+                if (action == com.raddstream.app.data.CodecPack.Action
+                        .REQUEST_DOWNLOAD ||
+                    action == com.raddstream.app.data.CodecPack.Action
+                        .UPDATE ||
+                    action == com.raddstream.app.data.CodecPack.Action
+                        .REPAIR
+                ) {
+                    com.raddstream.app.work.CodecPackWorker
+                        .enqueue(this@MainActivity, design)
+                }
+            }
+
             // The viewer's own autoplay-previews switch (plan §5 step 10): it gates the
             // Home hero alongside the operator's theme flag — either one off stops the
             // carousel. Seeded on, matching the hero's own default.

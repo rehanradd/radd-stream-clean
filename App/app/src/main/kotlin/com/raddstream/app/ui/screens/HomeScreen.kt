@@ -898,14 +898,15 @@ internal fun HomeContent(
         // error owns that page, with the operator's broadcast above it.
         // Panel safe-rule banner (show_banner home): rendered on Home,
         // dismissible for this visit; kids never see operator text.
-        if (!kidsMode && design.bannerText.isNotBlank()) {
+        val panelBannerText = design.bannerText.ifBlank { design.welcomeText }
+        if (!kidsMode && panelBannerText.isNotBlank()) {
             item(key = "panelBanner") {
-                var bannerDismissed by rememberSaveable(design.bannerText) {
+                var bannerDismissed by rememberSaveable(panelBannerText) {
                     mutableStateOf(false)
                 }
                 if (!bannerDismissed) {
                     HomeStatusRow(
-                        text = design.bannerText,
+                        text = panelBannerText,
                         onDismiss = { bannerDismissed = true },
                         dismissDescription = "Dismiss announcement",
                     )
@@ -1338,7 +1339,7 @@ internal fun HomeContent(
                     EmptyState(
                         // H5: the empty-filter result announces itself.
                         modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-                        title = filter.emptyMessage,
+                        title = design.emptyText.ifBlank { filter.emptyMessage },
                         message = "Try another filter.",
                         action = {
                             OutlinedButton(onClick = { filterName = HomeFilter.All.name }) {
@@ -1492,7 +1493,7 @@ internal fun HomeHeader(
                 // it, never forced through .uppercase(). The old
                 // .uppercase() call rendered it in all caps, the fastest
                 // "old app" tell the audit names.
-                text = Brand.name,
+                text = design.headerTitle.ifBlank { design.appName.ifBlank { Brand.name } },
                 style = MaterialTheme.typography.titleSmall.copy(fontSize = androidx.compose.ui.unit.TextUnit(14f, androidx.compose.ui.unit.TextUnitType.Sp)),
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onBackground,

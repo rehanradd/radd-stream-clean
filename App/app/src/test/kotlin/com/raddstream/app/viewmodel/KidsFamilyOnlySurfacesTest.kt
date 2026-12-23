@@ -124,7 +124,7 @@ class KidsFamilyOnlySurfacesTest {
         // Home: no Live rail and no header pill in Kids Mode, and the
         // rail tap door itself stays shut in the nav graph.
         val home = mainSource("ui/screens/HomeScreen.kt")
-        assertTrue(home.contains("if (!kidsMode && filter == HomeFilter.All)"))
+        assertTrue(home.contains("if (!kidsMode && filter == HomeFilter.All &&"))
         val nav = mainSource("ui/navigation/NavGraph.kt")
         assertTrue(nav.contains("onOpenLiveTv = { if (!kidsMode)"))
         assertTrue(nav.contains("onPlayLiveChannel"))
@@ -149,7 +149,7 @@ class KidsFamilyOnlySurfacesTest {
         assertEquals(listOf(1), state.visibleSavedPosts.map { it.id })
         // The hero is picked from the already-filtered rails.
         val home = mainSource("ui/screens/HomeScreen.kt")
-        assertTrue(home.contains("selectHeroSection(state.visibleSections"))
+        assertTrue(home.contains("selectHeroSection(panelRows"))
     }
 
     // ── Detail ───────────────────────────────────────────────────────────

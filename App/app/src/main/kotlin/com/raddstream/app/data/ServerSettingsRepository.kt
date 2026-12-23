@@ -808,7 +808,46 @@ class ServerSettingsRepository @Inject constructor(
             preferences[PANEL_DL_CAP_FREE_KEY] = state.downloadQualityCapFree
             preferences[PANEL_FUTURE_GATES_KEY] =
                 state.futureGates.filterValues { it }.keys.joinToString(",")
-            preferences[PANEL_DESIGN_KEY] = state.design.encode()
+            // Config safety: design/branding applies next cold start.
+            // Kill switch reverts at once; invalid/newer ignored.
+            when (ConfigSafety.decide(state.design)) {
+                ConfigSafety.Decision.KILL_SWITCH_REVERT ->
+                    preferences[PANEL_DESIGN_KEY] =
+                        AppDesignTokens().encode()
+                ConfigSafety.Decision.APPLY_NEXT_COLD_START ->
+                    preferences[PANEL_DESIGN_PENDING_KEY] =
+                        state.design.encode()
+                else -> Unit // keep last-good active config
+            }
+        }
+    }
+
+    /**
+     * Cold-start promotion: pending design becomes active, previous
+     * active becomes last-good backup. Called once at process start,
+     * before screens compose; never mid-session/playback/download.
+     */
+    suspend fun promotePendingDesign() {
+        dataStore.edit { preferences ->
+            val pending = preferences[PANEL_DESIGN_PENDING_KEY]
+            if (!pending.isNullOrBlank()) {
+                preferences[PANEL_DESIGN_KEY]?.let {
+                    preferences[PANEL_DESIGN_BACKUP_KEY] = it
+                }
+                preferences[PANEL_DESIGN_KEY] = pending
+                preferences.remove(PANEL_DESIGN_PENDING_KEY)
+            }
+        }
+    }
+
+    /** Crash-loop rollback: restore last-good backup design. */
+    suspend fun rollbackDesignToBackup() {
+        dataStore.edit { preferences ->
+            val backup = preferences[PANEL_DESIGN_BACKUP_KEY]
+            if (!backup.isNullOrBlank()) {
+                preferences[PANEL_DESIGN_KEY] = backup
+            }
+            preferences.remove(PANEL_DESIGN_PENDING_KEY)
         }
     }
 
@@ -1751,6 +1790,8 @@ class ServerSettingsRepository @Inject constructor(
         private val PANEL_DL_CAP_FREE_KEY = intPreferencesKey("panel_download_quality_cap_free")
         private val PANEL_FUTURE_GATES_KEY = stringPreferencesKey("panel_future_gates_enabled")
         private val PANEL_DESIGN_KEY = stringPreferencesKey("panel_app_design_tokens")
+        private val PANEL_DESIGN_PENDING_KEY = stringPreferencesKey("panel_app_design_pending")
+        private val PANEL_DESIGN_BACKUP_KEY = stringPreferencesKey("panel_app_design_backup")
         private val VIP_ACTIVE_KEY = booleanPreferencesKey("vip_active")
         private val VIP_UNTIL_KEY = doublePreferencesKey("vip_until")
         private val VIP_PENDING_CLAIM_KEY = booleanPreferencesKey("vip_pending_claim")

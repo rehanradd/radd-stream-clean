@@ -64,6 +64,8 @@ class RemoteConfigWatcher @Inject constructor(
     fun start() {
         if (!started.compareAndSet(false, true)) return
         scope.launch {
+            // Cold start: staged panel design applies now, once.
+            runCatching { settings.promotePendingDesign() }
             // One-time default migration (2026-11-29, duckdns -> .cc): an
             // install that still carries the old default moves to the
             // faster primary when it probes healthy — before the first

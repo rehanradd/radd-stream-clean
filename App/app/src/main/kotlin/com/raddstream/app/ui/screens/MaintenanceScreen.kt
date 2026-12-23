@@ -93,8 +93,11 @@ fun MaintenanceScreen(
                 )
             }
             Spacer(modifier = Modifier.height(20.dp))
+            val design = com.raddstream.app.ui.theme.LocalAppDesign.current
             Text(
-                text = "${Brand.name} is updating",
+                text = design.maintenanceText.ifBlank {
+                    "${design.appName.ifBlank { Brand.name }} is updating"
+                },
                 style = MaterialTheme.typography.headlineSmall,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onBackground,

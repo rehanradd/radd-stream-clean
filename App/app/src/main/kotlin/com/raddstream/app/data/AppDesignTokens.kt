@@ -68,6 +68,34 @@ data class AppDesignTokens(
     val helperRewardRequiredTasks: Int = 10,
     val helperRewardRequiredMinutes: Int = 0,
     val premiumForAll: Boolean = true,
+    // Branding/text (blank = shipped default text everywhere).
+    val appName: String = "",
+    val headerTitle: String = "",
+    val tagline: String = "",
+    val aboutText: String = "",
+    val supportText: String = "",
+    val supportUrl: String = "",
+    val privacyText: String = "",
+    val termsText: String = "",
+    val emptyText: String = "",
+    val welcomeText: String = "",
+    val updateText: String = "",
+    val maintenanceText: String = "",
+    val playLabel: String = "",
+    val downloadLabel: String = "",
+    // Config safety meta.
+    val configSchemaVersion: Int = 1,
+    val configVersion: Int = 0,
+    val configRolloutPct: Int = 100,
+    val configTestDevice: Boolean = false,
+    val configKillSwitch: Boolean = false,
+    // Codec pack (optional FFmpeg pack; bundled decoder stays today).
+    val codecPackEnabled: Boolean = false,
+    val codecPackVersion: Int = 0,
+    val codecPackUrl: String = "",
+    val codecPackSha256: String = "",
+    val codecPackSizeMb: Int = 0,
+    val codecPackSignature: String = "",
 ) {
     fun featureShown(key: String): Boolean = features[key] != false
     fun tabShown(id: String): Boolean = tabShow[id] != false
@@ -125,6 +153,21 @@ data class AppDesignTokens(
         put("hrew_t", helperRewardRequiredTasks)
         put("hrew_m", helperRewardRequiredMinutes)
         put("pall", if (premiumForAll) 1 else 0)
+        put("bname", appName); put("bheader", headerTitle)
+        put("btag", tagline); put("babout", aboutText)
+        put("bsup", supportText); put("bsupurl", supportUrl)
+        put("bpriv", privacyText); put("bterms", termsText)
+        put("tempty", emptyText); put("twelcome", welcomeText)
+        put("tupdate", updateText); put("tmaint", maintenanceText)
+        put("tplay", playLabel); put("tdl", downloadLabel)
+        put("cfgschema", configSchemaVersion)
+        put("cfgver", configVersion); put("cfgroll", configRolloutPct)
+        put("cfgtest", if (configTestDevice) 1 else 0)
+        put("cfgkill", if (configKillSwitch) 1 else 0)
+        put("codecon", if (codecPackEnabled) 1 else 0)
+        put("codecver", codecPackVersion); put("codecurl", codecPackUrl)
+        put("codecsha", codecPackSha256); put("codecsize", codecPackSizeMb)
+        put("codecsig", codecPackSignature)
         return parts.joinToString(";")
     }
 
@@ -208,6 +251,26 @@ data class AppDesignTokens(
                 helperRewardRequiredTasks = n("hrew_t", 10),
                 helperRewardRequiredMinutes = n("hrew_m", 0),
                 premiumForAll = b("pall", true),
+                appName = m["bname"] ?: "", headerTitle = m["bheader"] ?: "",
+                tagline = m["btag"] ?: "", aboutText = m["babout"] ?: "",
+                supportText = m["bsup"] ?: "", supportUrl = m["bsupurl"] ?: "",
+                privacyText = m["bpriv"] ?: "", termsText = m["bterms"] ?: "",
+                emptyText = m["tempty"] ?: "",
+                welcomeText = m["twelcome"] ?: "",
+                updateText = m["tupdate"] ?: "",
+                maintenanceText = m["tmaint"] ?: "",
+                playLabel = m["tplay"] ?: "", downloadLabel = m["tdl"] ?: "",
+                configSchemaVersion = n("cfgschema", 1),
+                configVersion = n("cfgver", 0),
+                configRolloutPct = n("cfgroll", 100),
+                configTestDevice = b("cfgtest", false),
+                configKillSwitch = b("cfgkill", false),
+                codecPackEnabled = b("codecon", false),
+                codecPackVersion = n("codecver", 0),
+                codecPackUrl = m["codecurl"] ?: "",
+                codecPackSha256 = m["codecsha"] ?: "",
+                codecPackSizeMb = n("codecsize", 0),
+                codecPackSignature = m["codecsig"] ?: "",
             )
         }
     }

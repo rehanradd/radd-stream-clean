@@ -1914,13 +1914,64 @@ internal fun SettingsContent(
                         title = Brand.copy("settings_about_heading", "About ${Brand.name}"),
                         iconRes = R.drawable.ic_action_info,
                     ) {
+                        val design = com.raddstream.app.ui.theme
+                            .LocalAppDesign.current
+                        val settingsContext = LocalContext.current
                         Text(
-                            Brand.copy(
-                                "settings_about_body",
-                                "Movies and shows, in one place.",
-                            ),
+                            design.aboutText.ifBlank {
+                                design.tagline.ifBlank {
+                                    Brand.copy(
+                                        "settings_about_body",
+                                        "Movies and shows, in one place.",
+                                    )
+                                }
+                            },
                             style = settingsHelperStyle(),
                         )
+                        if (design.supportText.isNotBlank()) Text(
+                            design.supportText, style = settingsHelperStyle())
+                        if (design.privacyText.isNotBlank()) Text(
+                            design.privacyText, style = settingsHelperStyle())
+                        if (design.termsText.isNotBlank()) Text(
+                            design.termsText, style = settingsHelperStyle())
+                        // Codec pack entry: status, delete, repair.
+                        val codecBundled = com.raddstream.app.player
+                            .FfmpegSupport.isSoftwareAudioAvailable
+                        Text(
+                            when {
+                                codecBundled ->
+                                    "Extra video support: ready"
+                                design.codecPackEnabled ->
+                                    com.raddstream.app.data.CodecPack
+                                        .SETUP_TEXT
+                                else -> "Extra video support: " +
+                                    "standard formats ready"
+                            },
+                            style = settingsHelperStyle(),
+                        )
+                        Row {
+                            TextButton(onClick = {
+                                com.raddstream.app.work.CodecPackWorker
+                                    .deletePack(settingsContext)
+                                android.widget.Toast.makeText(
+                                    settingsContext,
+                                    "Extra video support removed",
+                                    android.widget.Toast.LENGTH_SHORT,
+                                ).show()
+                            }) { Text("Delete") }
+                            TextButton(onClick = {
+                                com.raddstream.app.work.CodecPackWorker
+                                    .deletePack(settingsContext)
+                                com.raddstream.app.work.CodecPackWorker
+                                    .enqueue(settingsContext, design)
+                                android.widget.Toast.makeText(
+                                    settingsContext,
+                                    com.raddstream.app.data.CodecPack
+                                        .SETUP_TEXT,
+                                    android.widget.Toast.LENGTH_LONG,
+                                ).show()
+                            }) { Text("Repair") }
+                        }
                         // Limrun 3472: the painted line carries version
                         // name AND build number — "Version 0.1.0" alone
                         // never said which build a viewer runs. The theme
