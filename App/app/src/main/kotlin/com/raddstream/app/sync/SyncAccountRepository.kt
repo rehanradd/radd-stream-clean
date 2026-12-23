@@ -455,9 +455,8 @@ class SyncAccountRepository @Inject constructor(
      * that owns the tick loop is the reason this throttle exists; nothing here is called per
      * frame.
      *
-     * Returns the coins this write earned by finishing the title (15 by default), zero
-     * otherwise: the server pays once per title when the reported position reaches 90% of
-     * the duration, and the player shows its toast only on a positive number.
+     * Coins removed 23 Dec: returns nothing; any legacy coins key
+     * the server may still send is ignored.
      */
     suspend fun reportProgress(
         workRef: String?,
@@ -466,10 +465,10 @@ class SyncAccountRepository @Inject constructor(
         positionMs: Long,
         durationMs: Long,
         forced: Boolean = false,
-    ): Int {
-        val ref = workRef?.takeIf { it.isNotBlank() } ?: return 0
-        if (pausedByThrottle) return 0
-        if (forced) progressThrottle.forceNow() else if (!progressThrottle.take()) return 0
+    ) {
+        val ref = workRef?.takeIf { it.isNotBlank() } ?: return
+        if (pausedByThrottle) return
+        if (forced) progressThrottle.forceNow() else if (!progressThrottle.take()) return
         val positionSeconds = positionMs.coerceAtLeast(0L) / 1000.0
         val durationSeconds = durationMs.coerceAtLeast(0L) / 1000.0
         val stamp = System.currentTimeMillis() / 1000.0
@@ -486,7 +485,6 @@ class SyncAccountRepository @Inject constructor(
         // the call, and only a landed report forgets them. A viewer who
         // declined analytics has nothing pending to send.
         val beacons = PlaybackBeacons.takePending()
-        var coinsEarned = 0
         val ack = attempt(hadWorkRef = true) { api, auth ->
             val response = api.putProgress(
                 auth,
@@ -501,7 +499,6 @@ class SyncAccountRepository @Inject constructor(
                     playbackBeacon = beacons.ifEmpty { null },
                 ),
             )
-            coinsEarned = response.coinsEarned
             response
         }
         if (ack == SyncAck.WRITTEN) {
@@ -522,7 +519,6 @@ class SyncAccountRepository @Inject constructor(
                 ),
             )
         }
-        return coinsEarned
     }
 
     /** "Sync now": read both lists, write what the library is missing, fold in what it has. */

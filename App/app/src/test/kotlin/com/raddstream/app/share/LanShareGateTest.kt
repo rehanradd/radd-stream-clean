@@ -2,19 +2,19 @@ package com.raddstream.app.share
 
 import com.raddstream.app.data.RemoteFeatures
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * Two switches gate one socket: the row on the Settings screen and the operators
- * `feature_flags.sharing`. The AND is the whole policy, and it is the kind of rule that a later
- * refactor inverts into an OR — which would make a server-side kill switch decorative.
+ * Lane6 (23 Dec owner decision): LAN share does not return and its
+ * Settings card is gone, so serving is hard-off for every switch
+ * combination — a stale persisted opt-in can never bind a socket
+ * with no UI to stop it.
  */
 class LanShareGateTest {
 
     @Test
-    fun `a viewer who asks and a server that allows is the only serving case`() {
-        assertTrue(LanShareRunner.shouldServe(wantedByViewer = true, allowedByOperator = true))
+    fun `share removed - even viewer plus operator never serves`() {
+        assertFalse(LanShareRunner.shouldServe(wantedByViewer = true, allowedByOperator = true))
     }
 
     @Test
@@ -33,9 +33,8 @@ class LanShareGateTest {
     }
 
     @Test
-    fun `a board that has not answered yet allows sharing`() {
-        // The default the app paints before DataStore replies must not be a silent lock-out:
-        // every switch here defaults to on, matching a deployment that never set the key.
-        assertTrue(LanShareRunner.shouldServe(wantedByViewer = true, allowedByOperator = RemoteFeatures().sharing))
+    fun `a board that has not answered yet keeps sharing off`() {
+        assertFalse(RemoteFeatures().sharing)
+        assertFalse(LanShareRunner.shouldServe(wantedByViewer = true, allowedByOperator = RemoteFeatures().sharing))
     }
 }

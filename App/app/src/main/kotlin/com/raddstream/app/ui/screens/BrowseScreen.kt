@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
@@ -42,16 +43,19 @@ import androidx.paging.compose.collectAsLazyPagingItems
 import com.raddstream.app.R
 import com.raddstream.app.network.friendlyNetworkError
 import com.raddstream.app.network.models.Post
+import com.raddstream.app.ui.components.AdPlacements
 import com.raddstream.app.ui.components.CatalogGridColumns
 import com.raddstream.app.ui.components.EmptyState
 import com.raddstream.app.ui.components.ErrorState
 import com.raddstream.app.ui.components.InlineLoadFailure
+import com.raddstream.app.ui.components.PanelAdCard
 import com.raddstream.app.ui.components.PosterCard
 import com.raddstream.app.ui.components.PosterCellSkeleton
 import com.raddstream.app.ui.components.PosterGridSkeleton
 import com.raddstream.app.ui.components.RaddChip
 import com.raddstream.app.ui.components.prefetchPosterArt
 import com.raddstream.app.ui.components.scrollAheadPrefetchUrls
+import com.raddstream.app.ui.theme.LocalAppDesign
 import com.raddstream.app.viewmodel.BrowseViewModel
 import com.raddstream.app.viewmodel.SearchSort
 
@@ -246,6 +250,7 @@ internal fun BrowsePosterGrid(
     onPostClick: (Post) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val adDesign = LocalAppDesign.current
     LazyVerticalGrid(
         state = gridState,
         columns = CatalogGridColumns,
@@ -254,6 +259,18 @@ internal fun BrowsePosterGrid(
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
+        // Lane6: panel browse/poster grid ad placements (fail-closed
+        // in adPlacementVisible; item only exists when visible).
+        if (adDesign.adPlacementVisible(AdPlacements.BROWSE_GRID)) {
+            item(key = "browseAd", span = { GridItemSpan(maxLineSpan) }) {
+                PanelAdCard(AdPlacements.BROWSE_GRID)
+            }
+        }
+        if (adDesign.adPlacementVisible(AdPlacements.POSTER_GRID)) {
+            item(key = "posterGridAd", span = { GridItemSpan(maxLineSpan) }) {
+                PanelAdCard(AdPlacements.POSTER_GRID)
+            }
+        }
         items(
             count = pagingItems.itemCount,
             // A loaded row is keyed by its post id; a placeholder has no

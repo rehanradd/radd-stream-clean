@@ -63,7 +63,9 @@ import java.util.Locale
 import com.raddstream.app.R
 import com.raddstream.app.viewmodel.AccountOverviewUiState
 import com.raddstream.app.viewmodel.AccountViewModel
+import com.raddstream.app.ui.components.AdPlacements
 import com.raddstream.app.ui.components.ErrorState
+import com.raddstream.app.ui.components.PanelAdCard
 import com.raddstream.app.ui.components.ProfileSkeleton
 import com.raddstream.app.ui.theme.PressHaptics
 import com.raddstream.app.ui.theme.pressScale
@@ -536,6 +538,9 @@ fun ProfileContent(
                     modifier = Modifier.padding(start = 12.dp, top = 8.dp),
                 )
             }
+            // Lane6: panel Profile ad placement, fail-closed, never
+            // in kids mode.
+            if (!kidsMode) PanelAdCard(AdPlacements.PROFILE)
             // Sign out lives in the Scaffold bottomBar above (Limrun
             // 3472) — never the clipped last row of this column.
             // Signed in with a failed refresh: the card above already shows

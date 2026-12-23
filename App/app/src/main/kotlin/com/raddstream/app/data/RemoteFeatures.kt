@@ -17,7 +17,8 @@ package com.raddstream.app.data
  */
 data class RemoteFeatures(
     val downloads: Boolean = true,
-    val sharing: Boolean = true,
+    // Share removed 23 Dec: default off, never a silent socket.
+    val sharing: Boolean = false,
     val search: Boolean = true,
     val pureCinema: Boolean = true,
     // MX #9 — the server's chromecast switch, mirrored since the cast

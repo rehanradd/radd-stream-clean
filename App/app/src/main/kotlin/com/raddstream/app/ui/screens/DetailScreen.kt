@@ -2403,7 +2403,8 @@ private fun DetailHeroSection(
                     ),
                 ),
         )
-        if (trailerEmbedReady && design.trailerOffered(post.trailerUrl)) {
+        // Lane6: no Trailer button over an already-playing trailer hero.
+        if (!trailerHero && trailerEmbedReady && design.trailerOffered(post.trailerUrl)) {
             Box(
                 modifier = Modifier
                     .align(Alignment.TopEnd)

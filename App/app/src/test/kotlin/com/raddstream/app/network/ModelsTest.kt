@@ -2,23 +2,6 @@ package com.raddstream.app.network
 
 import com.raddstream.app.data.local.FavoritePost
 import com.raddstream.app.network.models.Codec
-import com.raddstream.app.network.models.AccountOverviewResponse
-import com.raddstream.app.network.models.CoinBalanceResponse
-import com.raddstream.app.network.models.CoinCapsResponse
-import com.raddstream.app.network.models.CoinHistoryResponse
-import com.raddstream.app.network.models.CoinDownloadCreditRequest
-import com.raddstream.app.network.models.CoinDownloadCreditResponse
-import com.raddstream.app.network.models.CoinEarnRequest
-import com.raddstream.app.network.models.CoinEarnResponse
-import com.raddstream.app.network.models.CoinRedeemRequest
-import com.raddstream.app.network.models.CoinRedeemResponse
-import com.raddstream.app.network.models.CoinRedeemThemeRequest
-import com.raddstream.app.network.models.CoinRedeemThemeResponse
-import com.raddstream.app.network.models.CoinRequestMovieRequest
-import com.raddstream.app.network.models.CoinRequestMovieResponse
-import com.raddstream.app.network.models.CoinShareRequest
-import com.raddstream.app.network.models.CoinShareResponse
-import com.raddstream.app.network.models.CoinThemesResponse
 import com.raddstream.app.network.models.Container
 import com.raddstream.app.network.models.CoverageType
 import com.raddstream.app.network.models.EntitlementResponse
@@ -732,277 +715,28 @@ class ModelsTest {
         assertEquals(listOf("Action"), mixed.genreList)
     }
 
-    @Test
-    fun `coin earn request carries reason only`() {
-        val json = gson.toJson(CoinEarnRequest())
 
-        assertEquals("""{"reason":"daily_login"}""", json)
-    }
 
-    @Test
-    fun `coin earn response decodes the server's claim answer`() {
-        val response = gson.fromJson(
-            """{"earned":{"status":"advanced","current_streak":2,"best_streak":5,"day":"2026-11-07","coins_granted":20}}""",
-            CoinEarnResponse::class.java,
-        )
 
-        val earned = response.earned
-        assertNotNull(earned)
-        assertEquals("advanced", earned?.status)
-        assertEquals(2, earned?.currentStreak)
-        assertEquals(5, earned?.bestStreak)
-        assertEquals(20, earned?.coinsGranted)
-        assertNull(earned?.pass)
-    }
 
-    @Test
-    fun `coin balance response decodes the ledger's own number`() {
-        val response = gson.fromJson(
-            """{"balance":370,"rewarded_grants_today":0}""",
-            CoinBalanceResponse::class.java,
-        )
 
-        assertEquals(370, response.balance)
-        assertEquals(0, response.rewardedGrantsToday)
-    }
 
-    @Test
-    fun `coin caps response decodes the pass tiers by plan`() {
-        val response = gson.fromJson(
-            """{"streak":{"coins":{"1":10},"pass_seconds":86400},"passes":{"day":{"coins":500,"pkr":20},"weekend":{"coins":70,"pkr":50},"monthly_vip":{"coins":200,"pkr":250}}}""",
-            CoinCapsResponse::class.java,
-        )
 
-        assertEquals(500, response.passes["day"]?.coins)
-        assertEquals(20, response.passes["day"]?.pkr)
-        assertEquals(70, response.passes["weekend"]?.coins)
-        assertEquals(200, response.passes["monthly_vip"]?.coins)
-    }
 
-    @Test
-    fun `coin history response decodes the ledger rows newest first`() {
-        val response = gson.fromJson(
-            """{"entries":[{"id":7,"delta":-500,"reason":"redeem_pass","source":"server","ref":"day","created_at":1790000000.0},{"id":6,"delta":20,"reason":"streak_day","source":"server","ref":"day2","created_at":1789913600.0}],"count":2}""",
-            CoinHistoryResponse::class.java,
-        )
 
-        assertEquals(2, response.count)
-        assertEquals(2, response.entries.size)
-        assertEquals(7, response.entries[0].id)
-        assertEquals(-500, response.entries[0].delta)
-        assertEquals("redeem_pass", response.entries[0].reason)
-        assertEquals("day", response.entries[0].ref)
-        assertEquals(1790000000.0, response.entries[0].createdAt, 0.001)
-        assertEquals(20, response.entries[1].delta)
-        assertEquals("streak_day", response.entries[1].reason)
-    }
 
-    @Test
-    fun `account overview response decodes the balance streak and cadence`() {
-        val response = gson.fromJson(
-            """{"balance":370,"streak":{"current_streak":3,"best_streak":5,"last_counted_day":"2026-11-09","tz":"Asia/Karachi","day_boundary_hour":4},"cadence":{"last_preroll_at":0.0,"last_app_open_at":1790000000.0,"native_poster_cursor":2}}""",
-            AccountOverviewResponse::class.java,
-        )
 
-        assertEquals(370, response.balance)
-        assertEquals(3, response.streak.currentStreak)
-        assertEquals(5, response.streak.bestStreak)
-        assertEquals("2026-11-09", response.streak.lastCountedDay)
-        assertEquals("Asia/Karachi", response.streak.tz)
-        assertEquals(4, response.streak.dayBoundaryHour)
-        assertEquals(1790000000.0, response.cadence.lastAppOpenAt, 0.001)
-        assertEquals(2, response.cadence.nativePosterCursor)
-    }
 
-    @Test
-    fun `coin redeem request carries plan only`() {
-        val json = gson.toJson(CoinRedeemRequest("day"))
 
-        assertEquals("""{"plan":"day"}""", json)
-    }
 
-    @Test
-    fun `coin redeem response decodes the server's receipt`() {
-        val response = gson.fromJson(
-            """{"redeemed":{"reward":"day","cost":500,"balance":0,"already_applied":false,"expires_at":1790000000.0,"pass":"token"}}""",
-            CoinRedeemResponse::class.java,
-        )
 
-        val redeemed = response.redeemed
-        assertNotNull(redeemed)
-        assertEquals("day", redeemed?.reward)
-        assertEquals(500, redeemed?.cost)
-        assertEquals(0, redeemed?.balance)
-        assertEquals(false, redeemed?.alreadyApplied)
-        assertEquals(1790000000.0, redeemed?.expiresAt)
-        assertEquals("token", redeemed?.pass)
-    }
 
-    @Test
-    fun `coin caps response decodes the direct download price`() {
-        val response = gson.fromJson(
-            """{"streak":{"coins":{"1":10},"pass_seconds":86400},"passes":{},"download":{"coins":100}}""",
-            CoinCapsResponse::class.java,
-        )
 
-        assertEquals(100, response.download.coins)
-    }
 
-    @Test
-    fun `coin caps response without a download block offers no direct link`() {
-        val response = gson.fromJson(
-            """{"streak":{"coins":{"1":10},"pass_seconds":86400},"passes":{}}""",
-            CoinCapsResponse::class.java,
-        )
 
-        assertEquals(0, response.download.coins)
-    }
 
-    @Test
-    fun `coin download credit request carries handle only`() {
-        val json = gson.toJson(CoinDownloadCreditRequest("abc123"))
 
-        assertEquals("""{"handle":"abc123"}""", json)
-    }
 
-    @Test
-    fun `coin download credit response decodes the server's receipt`() {
-        val response = gson.fromJson(
-            """{"credit":{"token":"cred-token","handle":"abc123","cost":100,"balance":270,"already_applied":false,"expires_at":1790000000.0}}""",
-            CoinDownloadCreditResponse::class.java,
-        )
-
-        val credit = response.credit
-        assertNotNull(credit)
-        assertEquals("cred-token", credit?.token)
-        assertEquals("abc123", credit?.handle)
-        assertEquals(100, credit?.cost)
-        assertEquals(270, credit?.balance)
-        assertEquals(false, credit?.alreadyApplied)
-        assertEquals(1790000000.0, credit?.expiresAt)
-    }
-
-    @Test
-    fun `coin share request carries work_ref only`() {
-        val json = gson.toJson(CoinShareRequest("handle-abc"))
-
-        assertEquals("""{"work_ref":"handle-abc"}""", json)
-    }
-
-    @Test
-    fun `coin share response decodes the server's grant`() {
-        val response = gson.fromJson(
-            """{"share":{"granted":true,"coins":25,"balance":25}}""",
-            CoinShareResponse::class.java,
-        )
-
-        val share = response.share
-        assertNotNull(share)
-        assertEquals(true, share?.granted)
-        assertEquals(25, share?.coins)
-        assertEquals(25, share?.balance)
-    }
-
-    @Test
-    fun `coin share response decodes a second share the same day as no grant`() {
-        val response = gson.fromJson(
-            """{"share":{"granted":false,"coins":25,"balance":25}}""",
-            CoinShareResponse::class.java,
-        )
-
-        assertEquals(false, response.share?.granted)
-        assertEquals(25, response.share?.balance)
-    }
-
-    @Test
-    fun `coin request-movie request carries title and notes`() {
-        val json = gson.toJson(CoinRequestMovieRequest("Dune: Part Three", "please"))
-
-        assertEquals("""{"title":"Dune: Part Three","notes":"please"}""", json)
-    }
-
-    @Test
-    fun `coin request-movie response decodes the queued request`() {
-        val response = gson.fromJson(
-            """{"request":{"id":7,"title":"Dune: Part Three","cost":300,"balance":0,"already_applied":false}}""",
-            CoinRequestMovieResponse::class.java,
-        )
-
-        val request = response.request
-        assertNotNull(request)
-        assertEquals(7, request?.id)
-        assertEquals("Dune: Part Three", request?.title)
-        assertEquals(300, request?.cost)
-        assertEquals(0, request?.balance)
-        assertEquals(false, request?.alreadyApplied)
-    }
-
-    @Test
-    fun `coin redeem-theme request carries theme only`() {
-        val json = gson.toJson(CoinRedeemThemeRequest("midnight"))
-
-        assertEquals("""{"theme":"midnight"}""", json)
-    }
-
-    @Test
-    fun `coin redeem-theme response decodes the theme and the ownership`() {
-        val response = gson.fromJson(
-            """{"theme":{"theme":"midnight","cost":250,"balance":0,"already_applied":false,"owned":["jade","midnight"]}}""",
-            CoinRedeemThemeResponse::class.java,
-        )
-
-        val theme = response.theme
-        assertNotNull(theme)
-        assertEquals("midnight", theme?.theme)
-        assertEquals(250, theme?.cost)
-        assertEquals(0, theme?.balance)
-        assertEquals(false, theme?.alreadyApplied)
-        assertEquals(listOf("jade", "midnight"), theme?.owned)
-    }
-
-    @Test
-    fun `coin themes response decodes owned themes and prices`() {
-        val response = gson.fromJson(
-            """{"themes":["jade"],"prices":{"midnight":{"coins":250},"ember":{"coins":250}}}""",
-            CoinThemesResponse::class.java,
-        )
-
-        assertEquals(listOf("jade"), response.themes)
-        assertEquals(250, response.prices["midnight"]?.coins)
-        assertEquals(250, response.prices["ember"]?.coins)
-    }
-
-    @Test
-    fun `coin caps response decodes the request price and the theme prices`() {
-        val response = gson.fromJson(
-            """{"streak":{"coins":{"1":10},"pass_seconds":86400},"passes":{},"download":{"coins":100},"request":{"coins":300},"themes":{"midnight":{"coins":250},"ember":{"coins":250}}}""",
-            CoinCapsResponse::class.java,
-        )
-
-        assertEquals(300, response.request.coins)
-        assertEquals(250, response.themes["midnight"]?.coins)
-        assertEquals(250, response.themes["ember"]?.coins)
-    }
-
-    @Test
-    fun `progress write response decodes coins earned by a finish`() {
-        val response = gson.fromJson(
-            """{"progress":{"work_ref":"handle-abc","position_seconds":950.0,"duration_seconds":1000.0},"coins_earned":15}""",
-            ProgressWriteResponse::class.java,
-        )
-
-        assertEquals(15, response.coinsEarned)
-    }
-
-    @Test
-    fun `progress write response without coins earned pays nothing`() {
-        val response = gson.fromJson(
-            """{"progress":{"work_ref":"handle-abc","position_seconds":500.0,"duration_seconds":1000.0}}""",
-            ProgressWriteResponse::class.java,
-        )
-
-        assertEquals(0, response.coinsEarned)
-    }
 
     @Test
     fun `vip pass response decodes the pass and its expiry`() {

@@ -150,7 +150,12 @@ class LanShareRunner @Inject constructor(
          * Pure, because this is the whole policy and it is the kind of rule that gets quietly
          * inverted by whoever wires the next switch — either input off must mean nothing served.
          */
+        // Lane6 (23 Dec owner decision): Wi-Fi/LAN share does not
+        // return and its Settings card is gone, so a stale persisted
+        // opt-in must never bind a socket with no UI to stop it.
+        // Hard-off regardless of either switch until the owner
+        // reopens share as a feature.
         fun shouldServe(wantedByViewer: Boolean, allowedByOperator: Boolean): Boolean =
-            wantedByViewer && allowedByOperator
+            false
     }
 }

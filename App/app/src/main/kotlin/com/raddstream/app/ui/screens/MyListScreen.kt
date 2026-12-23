@@ -75,9 +75,11 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.raddstream.app.R
 import com.raddstream.app.network.models.Post
+import com.raddstream.app.ui.components.AdPlacements
 import com.raddstream.app.ui.components.CatalogGridColumns
 import com.raddstream.app.ui.components.ChipRowSkeleton
 import com.raddstream.app.ui.components.EmptyState
+import com.raddstream.app.ui.components.PanelAdCard
 import com.raddstream.app.ui.components.PosterCard
 import com.raddstream.app.ui.components.PosterGridSkeleton
 import com.raddstream.app.ui.components.PosterRailSkeleton
@@ -85,6 +87,7 @@ import com.raddstream.app.ui.components.RaddChip
 import com.raddstream.app.ui.components.RaddSnackbarHost
 import com.raddstream.app.ui.components.ScrollingChipRow
 import com.raddstream.app.ui.components.showRaddSnackbar
+import com.raddstream.app.ui.theme.LocalAppDesign
 import com.raddstream.app.ui.theme.RaddTokens
 import com.raddstream.app.viewmodel.ListSort
 import com.raddstream.app.viewmodel.MyListFilter
@@ -583,6 +586,7 @@ internal fun MyListLoadedContent(
             val visible = remember(state.favorites, filter) {
                 filterMyList(state.favorites, filter)
             }
+            val adDesign = LocalAppDesign.current
             LazyVerticalGrid(
                 columns = CatalogGridColumns,
                 modifier = Modifier.fillMaxSize(),
@@ -759,6 +763,15 @@ internal fun MyListLoadedContent(
             // L4 (round 2): a failed rail load leaves the inline retry as
             // the grid's footer — the retry needs no popular titles, and
             // a failure has none, so the card never competes with a rail.
+            // Lane6: panel My List ad placement, footer, fail-closed.
+            if (adDesign.adPlacementVisible(AdPlacements.MY_LIST)) {
+                item(
+                    key = "my_list_ad",
+                    span = { GridItemSpan(maxLineSpan) },
+                ) {
+                    PanelAdCard(AdPlacements.MY_LIST)
+                }
+            }
             if (state.railsLoadFailed && state.popular.isEmpty()) {
                 item(
                     key = "my_list_rails_error",

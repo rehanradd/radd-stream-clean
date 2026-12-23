@@ -26,16 +26,8 @@ import com.raddstream.app.data.PlaybackBeacon
  *   POST api/v2/account/progress/remove     -> {removed}
  *   POST api/v2/account/payment             -> payment{payment_id, status, plan, amount_pkr, method, submitted_at}
  *   GET  api/v2/account/entitlement         -> entitlement{vip, vip_until, pending}
- *   GET  api/v2/account/overview             -> {balance, streak{current_streak, best_streak,
- *                                                      last_counted_day, tz, day_boundary_hour},
- *                                                cadence{last_preroll_at, last_app_open_at,
- *                                                          native_poster_cursor}}
- *   GET  api/v2/account/coins               -> {balance, rewarded_grants_today, caps}
- *   GET  api/v2/account/coins/history?limit=n -> {entries[{id, delta, reason, source, ref,
- *                                                          created_at}], count}
- *   GET  api/v2/account/coins/caps          -> {caps, passes, streak{coins, pass_seconds}}
- *   POST api/v2/account/coins/earn          -> earned{status, current_streak, best_streak,
- *                                                      day, coins_granted, pass?, pass_expires_at?}
+ *   (Coins/share removed 23 Dec 2026 by owner decision: no coin
+ *   wire models are decoded; a served coins key is ignored.)
  *
  * THREE THINGS THESE MODELS ENFORCE, because the server cannot enforce them for us:
  *
@@ -201,13 +193,6 @@ data class ProgressWriteResponse(
     val progress: ProgressEntry? = null,
     /** False when the server kept what it already had: our stamp was not newer. */
     val applied: Boolean? = null,
-    /**
-     * Coins this write earned by finishing the title (15 by default), zero
-     * otherwise: the server pays once per title, and the player shows the
-     * toast only when this number is positive. Zero on a server that predates
-     * the grant — an older server simply never pays.
-     */
-    @SerializedName("coins_earned") val coinsEarned: Int = 0,
 )
 
 /** Body of both progress writes. Position and duration are seconds, not milliseconds. */
@@ -221,7 +206,7 @@ data class ProgressRequest(
     /**
      * Tracking A: the anonymous totals this install counted since the last
      * report (playback attempts, buffer failures, errors, crashes, rewarded
-     * completions, coins granted — the server's `CLIENT_FIELDS` vocabulary
+     * completions — the server's `CLIENT_FIELDS` vocabulary
      * and nothing else). Null means "nothing to report": Gson omits nulls,
      * so a viewer who declined totals sends a body byte-identical to the one
      * before this field existed, and the server folds a present block into
@@ -327,268 +312,11 @@ data class VipPassResponse(
     @SerializedName("membership_until") val membershipUntil: Double = 0.0,
 )
 
-/**
- * The coin wallet the daily check-in pays into (the `coins` routes in
- * `accounts_api.py`).
- *
- * The server is the only minter: a claim carries `reason` and nothing else, the
- * grant size is the ladder's own, and the day is claimed by one guarded server
- * UPDATE — so a replay answers `same_day_noop` and pays nothing twice. The app
- * never invents a balance, a grant, or a pass; it only reads what these answers say.
- */
-data class CoinEarnRequest(
-    val reason: String = DAILY_LOGIN,
-) {
-    companion object {
-        /** The only reason the earn route accepts. */
-        const val DAILY_LOGIN = "daily_login"
-    }
-}
-
-/** What one daily-login claim answers: the new streak, what it paid, and any pass. */
-data class CoinEarned(
-    val status: String = "",
-    @SerializedName("current_streak") val currentStreak: Int = 0,
-    @SerializedName("best_streak") val bestStreak: Int = 0,
-    val day: String = "",
-    @SerializedName("coins_granted") val coinsGranted: Int = 0,
-    val pass: String? = null,
-    @SerializedName("pass_expires_at") val passExpiresAt: Double = 0.0,
-)
-
-data class CoinEarnResponse(
-    val earned: CoinEarned? = null,
-)
-
-/** This account's own coin balance, the same `SUM(delta)` the spender checks. */
-data class CoinBalanceResponse(
-    val balance: Int = 0,
-    @SerializedName("rewarded_grants_today") val rewardedGrantsToday: Int = 0,
-)
-
-/**
- * The streak ladder the server will actually pay, as the `coins/caps` route
- * publishes it. Keys are day numbers as strings; [byDay] keeps only real days.
- */
-data class StreakLadder(
-    val coins: Map<String, Int> = emptyMap(),
-    @SerializedName("pass_seconds") val passSeconds: Long = 0L,
-) {
-    val byDay: Map<Int, Int>
-        get() = coins.mapNotNull { (key, value) ->
-            key.toIntOrNull()?.takeIf { it in 1..7 }?.let { it to value }
-        }.toMap()
-}
-
-data class CoinCapsResponse(
-    val streak: StreakLadder = StreakLadder(),
-    /** The pass tiers the server publishes (plan -> coin price), empty until read. */
-    val passes: Map<String, PassTier> = emptyMap(),
-    /**
-     * The direct-download price the server publishes (coins for one movie).
-     * Zero when the server predates the credit: the phone offers no direct
-     * link rather than inventing a price.
-     */
-    val download: DownloadCreditPrice = DownloadCreditPrice(),
-    /**
-     * The movie-request price the server publishes (coins for one title).
-     * Zero when the server predates the request: the phone offers no request
-     * form rather than inventing a price.
-     */
-    val request: DownloadCreditPrice = DownloadCreditPrice(),
-    /** The player themes the server publishes (theme -> coin price), empty until read. */
-    val themes: Map<String, DownloadCreditPrice> = emptyMap(),
-)
-
-/** The price of one direct download, as the `coins/caps` route publishes it. */
-data class DownloadCreditPrice(
-    val coins: Int = 0,
-)
-
-/** One pass tier the `coins/caps` route publishes: its coin price and its rupee price. */
-data class PassTier(
-    val coins: Int = 0,
-    val pkr: Int = 0,
-)
-
-/**
- * POST /api/v2/account/coins/redeem — spend coins on a pass. The body carries the
- * plan name and nothing else: the price is the ladder's own and the debit is one
- * guarded server UPDATE, so a replay answers `already_applied` and spends nothing twice.
- */
-data class CoinRedeemRequest(
-    val plan: String,
-)
-
-/** What one redeem answers: the pass, what it cost, and the wallet it left behind. */
-data class CoinRedeemed(
-    val reward: String = "",
-    val cost: Int = 0,
-    val balance: Int = 0,
-    @SerializedName("already_applied") val alreadyApplied: Boolean = false,
-    @SerializedName("expires_at") val expiresAt: Double = 0.0,
-    val pass: String? = null,
-)
-
-data class CoinRedeemResponse(
-    val redeemed: CoinRedeemed? = null,
-)
-
-/**
- * One `coin_ledger` row, as `GET /api/v2/account/coins/history` publishes it:
- * the signed amount, the closed-vocabulary reason and source, and the ref —
- * a ladder tier or a streak day, never a title. `created_at` is the ledger's
- * own epoch seconds, a Double like every other timestamp on this wire.
- */
-data class CoinLedgerEntry(
-    val id: Int = 0,
-    val delta: Int = 0,
-    val reason: String = "",
-    val source: String = "",
-    val ref: String? = null,
-    @SerializedName("created_at") val createdAt: Double = 0.0,
-)
-
-data class CoinHistoryResponse(
-    val entries: List<CoinLedgerEntry> = emptyList(),
-    val count: Int = 0,
-)
-
-/**
- * The streak state `GET /api/v2/account/overview` publishes: the server's own
- * count of consecutive claimed days, the best it ever reached, and the civil
- * day the last claim counted for. The route strips the server primary key
- * before it answers, so no `account_id` appears here — a client has nothing
- * to point at.
- */
-data class AccountStreakState(
-    @SerializedName("current_streak") val currentStreak: Int = 0,
-    @SerializedName("best_streak") val bestStreak: Int = 0,
-    @SerializedName("last_counted_day") val lastCountedDay: String? = null,
-    val tz: String = "",
-    @SerializedName("day_boundary_hour") val dayBoundaryHour: Int = 0,
-)
-
 /** The ad cadence `GET /api/v2/account/overview` publishes: last slot times and the poster cursor. */
 data class AccountCadenceState(
     @SerializedName("last_preroll_at") val lastPrerollAt: Double = 0.0,
     @SerializedName("last_app_open_at") val lastAppOpenAt: Double = 0.0,
     @SerializedName("native_poster_cursor") val nativePosterCursor: Int = 0,
-)
-
-/**
- * `GET /api/v2/account/overview` — the account's own wallet in one read: the
- * derived balance, the streak state the check-in screen shows, and the ad
- * cadence. The balance is the same `SUM(delta)` the spender checks before it
- * debits, so a reply and a refusal cannot disagree about what this account
- * holds.
- */
-data class AccountOverviewResponse(
-    val balance: Int = 0,
-    val streak: AccountStreakState = AccountStreakState(),
-    val cadence: AccountCadenceState = AccountCadenceState(),
-)
-
-/**
- * POST /api/v2/account/coins/redeem-download — spend coins on one direct
- * download of one movie. The body carries the download handle and nothing
- * else: the price is the server's own knob and the debit is one guarded
- * server UPDATE, so a replay answers `already_applied` and spends nothing
- * twice. The answer's token is the credit's signed id — the browser that
- * presents it needs no account.
- */
-data class CoinDownloadCreditRequest(
-    val handle: String,
-)
-
-/** What one download purchase answers: the token, what it cost, and the wallet it left behind. */
-data class CoinDownloadCredit(
-    val token: String? = null,
-    val handle: String = "",
-    val cost: Int = 0,
-    val balance: Int = 0,
-    @SerializedName("already_applied") val alreadyApplied: Boolean = false,
-    @SerializedName("expires_at") val expiresAt: Double = 0.0,
-)
-
-data class CoinDownloadCreditResponse(
-    val credit: CoinDownloadCredit? = null,
-)
-
-/**
- * POST /api/v2/account/coins/share — report one share of a movie. The body
- * carries the work handle and nothing else: the server verifies the handle
- * is one of ours and pays once a day, so a second share the same day answers
- * `granted: false` and pays nothing. The app shows "+N coins" only when the
- * server says it granted.
- */
-data class CoinShareRequest(
-    @SerializedName("work_ref") val workRef: String,
-)
-
-/** What one share claim answers: whether it paid, what it paid, and the wallet it left behind. */
-data class CoinShare(
-    val granted: Boolean = false,
-    val coins: Int = 0,
-    val balance: Int = 0,
-)
-
-data class CoinShareResponse(
-    val share: CoinShare? = null,
-)
-
-/**
- * POST /api/v2/account/coins/request-movie — spend coins on one requested
- * movie. The body carries the title (the viewer's own words) and an optional
- * note: the price is the server's own knob and the spend and the queue entry
- * are one purchase, so a replay answers `already_applied` with the request it
- * already filed.
- */
-data class CoinRequestMovieRequest(
-    val title: String,
-    val notes: String = "",
-)
-
-/** What one movie request answers: the queued request, what it cost, and the wallet it left behind. */
-data class CoinMovieRequest(
-    val id: Int? = null,
-    val title: String = "",
-    val cost: Int = 0,
-    val balance: Int = 0,
-    @SerializedName("already_applied") val alreadyApplied: Boolean = false,
-)
-
-data class CoinRequestMovieResponse(
-    val request: CoinMovieRequest? = null,
-)
-
-/**
- * POST /api/v2/account/coins/redeem-theme — spend coins on one player theme.
- * The body carries the theme id and nothing else: the price is one price for
- * every theme, and a theme already owned answers `already_applied` with the
- * ownership it already holds — no spend runs at all.
- */
-data class CoinRedeemThemeRequest(
-    val theme: String,
-)
-
-/** What one theme purchase answers: the theme, what it cost, the wallet it left behind, and everything owned now. */
-data class CoinTheme(
-    val theme: String = "",
-    val cost: Int = 0,
-    val balance: Int = 0,
-    @SerializedName("already_applied") val alreadyApplied: Boolean = false,
-    val owned: List<String> = emptyList(),
-)
-
-data class CoinRedeemThemeResponse(
-    val theme: CoinTheme? = null,
-)
-
-/** GET /api/v2/account/coins/themes — what this account owns, and what a theme costs. */
-data class CoinThemesResponse(
-    val themes: List<String> = emptyList(),
-    val prices: Map<String, DownloadCreditPrice> = emptyMap(),
 )
 
 /**

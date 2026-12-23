@@ -84,6 +84,7 @@ import com.raddstream.app.player.SleepMode
 import com.raddstream.app.player.StartDeadlineStage
 import com.raddstream.app.player.StartPhase
 import com.raddstream.app.ui.components.rememberReduceMotion
+import com.raddstream.app.ui.theme.LocalAppDesign
 import com.raddstream.app.ui.theme.PlayerChromeTheme
 import com.raddstream.app.ui.theme.PlayerOnVideo
 import com.raddstream.app.ui.theme.PressHaptics
@@ -384,7 +385,13 @@ internal fun TopBar(
         // MediaRouteButton wired by CastButtonFactory; the picker
         // itself reports "no devices". Gated on castAvailable only:
         // receiver-less networks still get the button (PL-20).
-        if (showToolIcons && state.castAvailable) {
+        // Lane6: panel cast switches govern the rendered button too
+        // (features.cast + btn_cast icon show), not only the server
+        // chromecast flag inside castAvailable.
+        val design = LocalAppDesign.current
+        if (showToolIcons && state.castAvailable &&
+            design.castShown() && design.icon("btn_cast").show
+        ) {
             CastRouteButton(targetSize)
         }
         val qualityLabel = state.qualityChoiceLabel?.takeIf { it.isNotBlank() }
