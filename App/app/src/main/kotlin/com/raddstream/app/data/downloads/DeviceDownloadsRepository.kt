@@ -90,6 +90,15 @@ object DeviceDownloadPauseKind {
     const val USER = "user"
     const val STOPPED = "stopped"
     /**
+     * Paused by the notification's Pause all, not one by one. Its own
+     * kind so Resume all can undo exactly that set and leave a title
+     * the viewer paused singly (USER) paused. Rows an older build
+     * stamped USER for Pause all cannot be told apart from a single
+     * pause; Resume all treats that legacy set as all-paused (see
+     * [DownloadConcurrency.resumeAllIds]).
+     */
+    const val PAUSE_ALL = "pause_all"
+    /**
      * 3714: not paused at all — the row was written at tap time, before
      * the resolve/verify step that decides which download system owns
      * the copy, so Downloads shows the attempt from the first second.
@@ -1463,6 +1472,56 @@ class DeviceDownloadsRepository @Inject constructor(
     }
 
     /**
+     * Pause all, decided and stamped on the ledger in one write:
+     * every QUEUED/DOWNLOADING title (both parallel slots and the
+     * queue behind them) plus any PREPARING row, whose tap pipeline
+     * then refuses adoption exactly as for a single preparing pause.
+     * One persist for the whole set — stamping row by row left a
+     * window where a finishing job's pump could promote a queued
+     * title that had not been stamped yet, so Pause all looked like
+     * it had paused only the active one. Already-paused rows keep
+     * their kind, so Resume all can undo this set alone. Returns the
+     * stamped ids; the service cancels their calls/jobs.
+     */
+    @Synchronized
+    internal fun requestPauseAll(): List<String> {
+        val entries = load()
+        val targets = DownloadConcurrency.pauseAllIds(
+            entries.map { Triple(it.id, it.state, it.pauseKind) },
+        )
+        if (targets.isEmpty()) return emptyList()
+        val targetSet = targets.toSet()
+        synchronized(preparingInFlight) { preparingInFlight.removeAll(targetSet) }
+        targets.forEach { dropLiveRate(it) }
+        val updated = entries.map {
+            if (it.id in targetSet) {
+                it.copy(
+                    state = DeviceDownloadState.PAUSED,
+                    pauseKind = DeviceDownloadPauseKind.PAUSE_ALL,
+                    error = null,
+                    errorKind = null,
+                )
+            } else {
+                it
+            }
+        }
+        persist(updated, durable = true)
+        emit(updated)
+        return targets
+    }
+
+    /** How many titles Pause all would stamp right now (ledger truth). */
+    internal fun pauseAllTargetCount(): Int = DownloadConcurrency.pauseAllIds(
+        load().map { Triple(it.id, it.state, it.pauseKind) },
+    ).size
+
+    /** Resume-all targets from the ledger, never the UI flow snapshot. */
+    internal fun resumeAllTargetIds(): List<String> =
+        DownloadConcurrency.resumeAllIds(
+            load().map { Triple(it.id, it.state, it.pauseKind) },
+        )
+
+    /**
      * Phase 4 (Downloads #5 + APP-05 §3.1): a 404/410 retry must re-resolve
      * the handle first — re-GETting the same redirector URL can only 404
      * again unless the server's bank is refreshed. One user tap = at most
@@ -2181,7 +2240,10 @@ class DeviceDownloadsRepository @Inject constructor(
                 error = null,
                 errorKind = null,
                 pauseKind = pauseKind
-                    ?: it.pauseKind?.takeIf { it == DeviceDownloadPauseKind.USER }
+                    ?: it.pauseKind?.takeIf {
+                        it == DeviceDownloadPauseKind.USER ||
+                            it == DeviceDownloadPauseKind.PAUSE_ALL
+                    }
                     ?: DeviceDownloadPauseKind.STOPPED,
             )
         }

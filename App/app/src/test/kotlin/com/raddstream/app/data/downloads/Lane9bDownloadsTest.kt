@@ -18,12 +18,12 @@ class Lane9bDownloadsTest {
     @Test
     fun pauseAllTargetsQueuedAndDownloadingOnly() {
         val rows = listOf(
-            "a" to DeviceDownloadState.DOWNLOADING,
-            "b" to DeviceDownloadState.QUEUED,
-            "c" to DeviceDownloadState.PAUSED,
-            "d" to DeviceDownloadState.READY,
-            "e" to DeviceDownloadState.FAILED,
-            "f" to DeviceDownloadState.PARTIAL,
+            Triple("a", DeviceDownloadState.DOWNLOADING, null),
+            Triple("b", DeviceDownloadState.QUEUED, null),
+            Triple("c", DeviceDownloadState.PAUSED, DeviceDownloadPauseKind.USER),
+            Triple("d", DeviceDownloadState.READY, null),
+            Triple("e", DeviceDownloadState.FAILED, null),
+            Triple("f", DeviceDownloadState.PARTIAL, null),
         )
         assertEquals(listOf("a", "b"), DownloadConcurrency.pauseAllIds(rows))
         assertEquals(emptyList<String>(), DownloadConcurrency.pauseAllIds(emptyList()))

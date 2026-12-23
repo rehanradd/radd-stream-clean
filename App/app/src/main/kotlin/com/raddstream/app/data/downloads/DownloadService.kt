@@ -349,17 +349,16 @@ class DownloadService : Service() {
             ACTION_PAUSE_ALL -> {
                 ensureForeground(id)
                 scope.launch {
-                    // Stamp every queued/moving row PAUSED first, so a
-                    // cancelled job pumping cannot start the next title.
-                    val targets = DownloadConcurrency.pauseAllIds(
-                        repo.downloads.value.map { it.id to it.state },
-                    )
+                    // Stamp the whole moving set PAUSED in one ledger
+                    // write first — both parallel titles, every queued
+                    // title and any preparing row — so a cancelled
+                    // job pumping cannot promote the next title, and
+                    // the PAUSE_ALL kind lets Resume all undo exactly
+                    // this set. Then cancel every target's calls/job;
+                    // a job not registered yet is refused at pump
+                    // registration because its row is already PAUSED.
                     synchronized(pumpLock) { queue.clear() }
-                    targets.forEach { tid ->
-                        repo.entity(tid)?.let {
-                            repo.markPaused(tid, it.bytesDownloaded, DeviceDownloadPauseKind.USER)
-                        }
-                    }
+                    val targets = repo.requestPauseAll()
                     targets.forEach { tid ->
                         cancelActiveCalls(tid)
                         synchronized(pumpLock) { activeJobs[tid] }?.cancel()
@@ -385,9 +384,10 @@ class DownloadService : Service() {
                 ensureForeground(id)
                 scope.launch {
                     notifications.cancel(PAUSED_NOTIFICATION_ID)
-                    val targets = DownloadConcurrency.resumeAllIds(
-                        repo.downloads.value.map { Triple(it.id, it.state, it.pauseKind) },
-                    )
+                    // Ledger truth, and only the Pause-all set when
+                    // one exists — a title paused one by one stays
+                    // paused (see DownloadConcurrency.resumeAllIds).
+                    val targets = repo.resumeAllTargetIds()
                     targets.forEach { tid -> repo.requestResume(tid) }
                     notifyPausedSummary()
                     finishIfIdle()
@@ -563,8 +563,21 @@ class DownloadService : Service() {
             }
             synchronized(pumpLock) {
                 // A pause/cancel may have dropped the claim before this
-                // assignment; only register while still claimed.
-                if (next in activeIds) activeJobs[next] = launched else launched.cancel()
+                // assignment; only register while still claimed. A
+                // Pause-all stamp may also have landed while this job
+                // was launching (no registered job for it to cancel):
+                // a row no longer QUEUED/DOWNLOADING must not register
+                // and run under its PAUSED stamp.
+                val state = repo.entity(next)?.state
+                if (next in activeIds &&
+                    (state == DeviceDownloadState.QUEUED ||
+                        state == DeviceDownloadState.DOWNLOADING)
+                ) {
+                    activeJobs[next] = launched
+                } else {
+                    activeIds.remove(next)
+                    launched.cancel()
+                }
             }
         }
     }
@@ -2721,8 +2734,23 @@ class DownloadService : Service() {
             builder.setProgress(0, 0, true)
         }
         when (state) {
-            DeviceDownloadState.DOWNLOADING, DeviceDownloadState.QUEUED ->
-                builder.addAction(0, "Pause", serviceIntent(ACTION_PAUSE, entry.id))
+            DeviceDownloadState.DOWNLOADING, DeviceDownloadState.QUEUED -> {
+                // With a second title moving, queued or preparing,
+                // a single Pause only stops this title and the pump
+                // promotes the next queued one at once — the tap
+                // must pause the whole set and say so. One title
+                // alone keeps the plain single Pause.
+                val movingCount = repo.pauseAllTargetCount()
+                if (movingCount > 1) {
+                    builder.addAction(
+                        0,
+                        DownloadConcurrency.pauseActionLabel(movingCount),
+                        serviceIntent(ACTION_PAUSE_ALL, ""),
+                    )
+                } else {
+                    builder.addAction(0, "Pause", serviceIntent(ACTION_PAUSE, entry.id))
+                }
+            }
             DeviceDownloadState.PAUSED, DeviceDownloadState.FAILED, DeviceDownloadState.PARTIAL ->
                 builder.addAction(0, "Resume", resumeIntent(entry.id))
             else -> Unit

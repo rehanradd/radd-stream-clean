@@ -68,26 +68,53 @@ object DownloadConcurrency {
         return speed to DownloadSpeed.etaSeconds(remaining, speed)
     }
 
-    /** Pause-all targets: every queued or moving title, nothing finished. */
-    fun pauseAllIds(rows: List<Pair<String, DeviceDownloadState>>): List<String> =
-        rows.filter {
-            it.second == DeviceDownloadState.QUEUED ||
-                it.second == DeviceDownloadState.DOWNLOADING
-        }.map { it.first }
+    /**
+     * Pause-all targets: every title that is moving or will move on
+     * its own — both parallel downloads (default 2), every queued
+     * title behind them, and a PREPARING row whose tap pipeline would
+     * otherwise enqueue and start it a moment after Pause all.
+     * Nothing already paused, finished or failed is touched, so a
+     * title the viewer paused one by one keeps its own USER kind and
+     * Resume all can tell it apart from this set.
+     */
+    fun pauseAllIds(
+        rows: List<Triple<String, DeviceDownloadState, String?>>,
+    ): List<String> = rows.filter {
+        it.second == DeviceDownloadState.QUEUED ||
+            it.second == DeviceDownloadState.DOWNLOADING ||
+            (it.second == DeviceDownloadState.PAUSED &&
+                it.third == DeviceDownloadPauseKind.PREPARING)
+    }.map { it.first }
+
+    /** One moving title pauses by name; more than one pauses as all. */
+    fun pauseActionLabel(movingCount: Int): String =
+        if (movingCount > 1) "Pause all" else "Pause"
 
     /**
-     * Lane9c: Resume-all targets — every truly paused title, nothing
-     * else. A PREPARING row is not paused (its tap pipeline owns it and
-     * its URL is unverified), and FAILED/PARTIAL rows keep their own
-     * per-title Retry: Resume-all must not silently burn attempts on
-     * titles the viewer never paused.
+     * Resume-all targets. When a Pause-all set exists (rows stamped
+     * [DeviceDownloadPauseKind.PAUSE_ALL]) exactly that set resumes —
+     * a title the viewer paused one by one (USER), or one that died
+     * on its own (STOPPED), is never revived by a tap that only
+     * promised to undo Pause all. With no Pause-all set — every row
+     * paused one by one, or rows an older build stamped USER for
+     * Pause all before the kinds could be told apart — every truly
+     * paused title resumes, which is what the summary's Resume /
+     * Resume-all label says in that case. A PREPARING row is never
+     * resumed here (its tap pipeline owns it, URL unverified), and
+     * FAILED/PARTIAL rows keep their own per-title Retry.
      */
     fun resumeAllIds(
         rows: List<Triple<String, DeviceDownloadState, String?>>,
-    ): List<String> = rows.filter {
-        it.second == DeviceDownloadState.PAUSED &&
-            it.third != DeviceDownloadPauseKind.PREPARING
-    }.map { it.first }
+    ): List<String> {
+        val paused = rows.filter {
+            it.second == DeviceDownloadState.PAUSED &&
+                it.third != DeviceDownloadPauseKind.PREPARING
+        }
+        val pauseAllSet = paused.filter {
+            it.third == DeviceDownloadPauseKind.PAUSE_ALL
+        }
+        return (pauseAllSet.ifEmpty { paused }).map { it.first }
+    }
 
     /** Lane9c paused-summary title; null when nothing is paused. */
     fun pausedSummaryTitle(pausedCount: Int): String? = when {
@@ -131,11 +158,16 @@ object DownloadConcurrency {
      * and the last one leaving means no summary at all.
      */
     fun pausedSummary(rows: List<DeviceDownloadEntity>): PausedSummary? {
+        // The summary counts exactly what its Resume tap will resume
+        // ([resumeAllIds]): the Pause-all set when one exists, else
+        // every truly paused title. Counting a one-by-one paused
+        // title the tap will not revive would lie about both.
+        val targetIds = resumeAllIds(
+            rows.map { Triple(it.id, it.state, it.pauseKind) },
+        ).toSet()
         // Newest first, the order the Downloads list itself shows.
-        val paused = rows.filter {
-            it.state == DeviceDownloadState.PAUSED &&
-                it.pauseKind != DeviceDownloadPauseKind.PREPARING
-        }.sortedByDescending { it.enqueuedAt }
+        val paused = rows.filter { it.id in targetIds }
+            .sortedByDescending { it.enqueuedAt }
         val title = pausedSummaryTitle(paused.size) ?: return null
         return PausedSummary(
             count = paused.size,

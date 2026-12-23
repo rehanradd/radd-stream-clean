@@ -93,13 +93,13 @@ class Lane9cDownloadsTest {
     @Test
     fun pauseAllThenResumeAllRoundTripsSameTitles() {
         val moving = listOf(
-            "a" to DeviceDownloadState.DOWNLOADING,
-            "b" to DeviceDownloadState.QUEUED,
-            "c" to DeviceDownloadState.READY,
+            Triple("a", DeviceDownloadState.DOWNLOADING, null),
+            Triple("b", DeviceDownloadState.QUEUED, null),
+            Triple("c", DeviceDownloadState.READY, null),
         )
         val pausedIds = DownloadConcurrency.pauseAllIds(moving)
         val afterPause = pausedIds.map {
-            Triple(it, DeviceDownloadState.PAUSED, DeviceDownloadPauseKind.USER)
+            Triple(it, DeviceDownloadState.PAUSED, DeviceDownloadPauseKind.PAUSE_ALL)
         }
         assertEquals(pausedIds, DownloadConcurrency.resumeAllIds(afterPause))
     }
