@@ -42,6 +42,14 @@ object RaddTokens {
      * values the scale lacked — 10, 14, 28 — are named [Step10],
      * [Step14], [Step28] after the [Step20]/[Step48] precedent.
      * Remainder 783 stays ceiling-pinned in SpacingPaddingRatchetTest.
+     *
+     * Detail spacing lane (23 Dec 2026, stacked on Search 6707ac4):
+     * all 105 DetailScreen spacing/padding literals moved onto this
+     * scale at the same pixels, no snap, scale names only. The two
+     * values the scale lacked — 56 and 64, both Detail top clearances
+     * below the floating top bar — are named [Step56] and [Step64].
+     * Remainder 678 stays ceiling-pinned in SpacingPaddingRatchetTest;
+     * player chrome (242) stays mockup-locked and untouched.
      */
     object Space {
         val Xs: Dp = RaddSpacing.xs
@@ -64,6 +72,10 @@ object RaddTokens {
         val Step20: Dp = 20.dp
         /** The 48dp step the grid skipped: section breaks, sheet top gaps. */
         val Step48: Dp = 48.dp
+        /** The 56dp step: Detail trailer-button top clearance. */
+        val Step56: Dp = 56.dp
+        /** The 64dp step: Detail poster-header top clearance. */
+        val Step64: Dp = 64.dp
         /** Standard page gutter. */
         val Gutter: Dp = RaddSpacing.gutter
         /** The 34dp clearance the brief requires above the bottom bar (L5). */

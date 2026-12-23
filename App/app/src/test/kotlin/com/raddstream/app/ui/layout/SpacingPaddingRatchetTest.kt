@@ -30,16 +30,29 @@ import java.io.File
  * the three half-steps Search shipped unnamed: Step10,
  * Step14, Step28 (Step20/Step48 precedent).
  *
+ * Detail spacing lane (23 Dec 2026, stacked on Search
+ * 6707ac4): all 105 DetailScreen literals (padding 50,
+ * spacedBy 27, Spacer 23, PaddingValues 5; 8dp x26,
+ * 6dp x21, 12dp x18, 16dp x14, 4dp x8, 14dp x4,
+ * 24/64dp x3, 2/10/20dp x2, 28/56dp x1) moved onto
+ * RaddTokens.Space at the same pixels, no snap, scale
+ * names only. The scale gained Step56 and Step64, the
+ * two Detail top clearances it lacked. Poster-first
+ * Detail (140dp poster) and grouped-row shapes are
+ * untouched by this lane.
+ *
  * This ratchet scans every main source: SearchScreen
- * must stay at zero raw spacing literals; everywhere
- * else the remaining count is pinned exactly at the
- * inventoried ceiling (783 = other screens 401, player
- * 242 incl. SubtitleOffsetSheet 16, components 122,
- * other 17, theme 1 — RaddMark's 9dp brand-row gap) so it can only move down — a lane that
- * fixes another screen lowers the pin in the same
- * commit, and any new spacing literal anywhere fails.
- * Player chrome is mockup-locked and moves only with
- * its mockup proof. Search token-ref floors only go up.
+ * and DetailScreen must stay at zero raw spacing
+ * literals; everywhere else the remaining count is
+ * pinned exactly at the inventoried ceiling (678 =
+ * other screens 296, player 242 incl.
+ * SubtitleOffsetSheet 16, components 122, other 17,
+ * theme 1 — RaddMark's 9dp brand-row gap) so it can
+ * only move down — a lane that fixes another screen
+ * lowers the pin in the same commit, and any new
+ * spacing literal anywhere fails. Player chrome is
+ * mockup-locked and moves only with its mockup proof.
+ * Search and Detail token-ref floors only go up.
  *
  * Plain JUnit4, no Robolectric: reads sources from disk
  * like AlphaOpacityRatchetTest, runs anywhere a JDK +
@@ -163,11 +176,12 @@ class SpacingPaddingRatchetTest {
     }
 
     @Test
-    fun searchSpacingStaysOnTokensAndRestOnlyShrinks() {
+    fun searchAndDetailSpacingStayOnTokensAndRestOnlyShrinks() {
         val mainRoot = File(repoRoot, "App/app/src/main")
         val problems = mutableListOf<String>()
         var remaining = 0
         var searchText = ""
+        var detailText = ""
         mainRoot.walkTopDown()
             .filter { it.isFile && it.extension == "kt" }
             .sortedBy { it.path }
@@ -177,8 +191,14 @@ class SpacingPaddingRatchetTest {
                 if (rel.endsWith("ui/theme/RaddTokens.kt")) return@forEach
                 val text = file.readText()
                 val hits = spacingLiteralOffsets(text).size
-                if (rel.endsWith("/ui/screens/SearchScreen.kt")) {
-                    searchText = text
+                if (rel.endsWith("/ui/screens/SearchScreen.kt") ||
+                    rel.endsWith("/ui/screens/DetailScreen.kt")
+                ) {
+                    if (rel.endsWith("/ui/screens/SearchScreen.kt")) {
+                        searchText = text
+                    } else {
+                        detailText = text
+                    }
                     if (hits != 0) {
                         problems += "$rel: $hits raw spacing " +
                             "literals in a tokenised screen — " +
@@ -188,21 +208,21 @@ class SpacingPaddingRatchetTest {
                     remaining += hits
                 }
             }
-        // Inventoried remainder after the Search fix (Search
-        // zero, locked above): other screens 401, player 242,
-        // components 122, other 17, theme 1.
+        // Inventoried remainder after the Search and Detail
+        // fixes (both zero, locked above): other screens 296,
+        // player 242, components 122, other 17, theme 1.
         // Exact pin: new literal fails; a fixing lane lowers
         // this number in the same commit to lock the gain in.
-        if (remaining != 783) {
+        if (remaining != 678) {
             problems += "raw spacing literals outside " +
-                "SearchScreen moved to $remaining (pinned 783) — " +
+                "Search/Detail moved to $remaining (pinned 678) — " +
                 "new literals use RaddTokens.Space; fixed " +
                 "literals lower the pin"
         }
         // Floors measured at the fix: the 116 moved sites plus
         // the Space refs Search already carried (Xs 5, Sm 1,
         // Md 4, Xl 2, Gutter 3).
-        val floors = mapOf(
+        val searchFloors = mapOf(
             "Micro" to 1,
             "Xs" to 24,
             "Xxs" to 7,
@@ -216,11 +236,35 @@ class SpacingPaddingRatchetTest {
             "Step28" to 2,
             "Gutter" to 3,
         )
-        for ((token, floor) in floors) {
+        for ((token, floor) in searchFloors) {
             val refs = searchText.split("RaddTokens.Space.$token").size - 1
             if (refs < floor) {
                 problems += "RaddTokens.Space.$token refs in " +
                     "SearchScreen dropped to $refs (floor $floor)"
+            }
+        }
+        // Floors measured at the Detail fix: the 105 moved
+        // sites; Detail carried no Space refs before it.
+        val detailFloors = mapOf(
+            "Micro" to 2,
+            "Xs" to 8,
+            "Xxs" to 21,
+            "Sm" to 26,
+            "Step10" to 2,
+            "Md" to 18,
+            "Step14" to 4,
+            "Lg" to 14,
+            "Step20" to 2,
+            "Xl" to 3,
+            "Step28" to 1,
+            "Step56" to 1,
+            "Step64" to 3,
+        )
+        for ((token, floor) in detailFloors) {
+            val refs = detailText.split("RaddTokens.Space.$token").size - 1
+            if (refs < floor) {
+                problems += "RaddTokens.Space.$token refs in " +
+                    "DetailScreen dropped to $refs (floor $floor)"
             }
         }
         assertTrue(problems.joinToString("\n"), problems.isEmpty())

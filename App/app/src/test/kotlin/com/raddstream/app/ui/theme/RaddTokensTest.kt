@@ -35,6 +35,10 @@ class RaddTokensTest {
         assertEquals(28.dp, RaddTokens.Space.Step28)
         assertEquals(32.dp, RaddTokens.Space.Xxl)
         assertEquals(48.dp, RaddTokens.Space.Step48)
+        // Detail spacing lane (stacked on 6707ac4): the two top
+        // clearances Detail shipped unnamed, same pixels.
+        assertEquals(56.dp, RaddTokens.Space.Step56)
+        assertEquals(64.dp, RaddTokens.Space.Step64)
         // S6: the shipped rails use a 12dp gap, not the 8dp the token
         // used to carry — the token now says what ships.
         assertEquals(12.dp, RaddTokens.Space.RailGap)

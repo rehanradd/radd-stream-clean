@@ -43,7 +43,11 @@ import java.io.File
  * moved Search 154 -> 38, its 116 padding/spacer/spacedBy
  * literals onto RaddTokens.Space (see
  * SpacingPaddingRatchetTest) — the 38 left are sizes and
- * geometry, not spacing.
+ * geometry, not spacing; the Detail spacing/padding fix
+ * then moved Detail 121 -> 16, its 105 literals onto
+ * RaddTokens.Space (Step56/Step64 added) — the 16 left
+ * sit outside the spacing-call scope (sizes, geometry,
+ * helper defaults).
  *
  * Plain JUnit4, no Robolectric: reads sources from disk like
  * HomeSpacingTokenTest, runs anywhere a JDK + junit4 exist.
@@ -63,7 +67,7 @@ class TokenDriftRatchetTest {
     private val baselines = mapOf(
         "App/app/src/main/kotlin/com/raddstream/app/ui/screens/HomeScreen.kt" to 0,
         "App/app/src/main/kotlin/com/raddstream/app/ui/screens/SearchScreen.kt" to 38,
-        "App/app/src/main/kotlin/com/raddstream/app/ui/screens/DetailScreen.kt" to 121,
+        "App/app/src/main/kotlin/com/raddstream/app/ui/screens/DetailScreen.kt" to 16,
         "App/app/src/main/kotlin/com/raddstream/app/ui/screens/DownloadsScreen.kt" to 6,
         "App/app/src/main/kotlin/com/raddstream/app/ui/screens/ProfileScreen.kt" to 36,
     )
