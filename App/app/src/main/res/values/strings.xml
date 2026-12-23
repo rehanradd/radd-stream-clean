@@ -172,7 +172,7 @@
          warning card, the stale-details note, and the dimmed-tiles
          line — all plain words, no invented numbers. -->
     <string name="detail_showing_saved">Showing saved details.</string>
-    <string name="detail_dimmed_no_copy">Dimmed episodes aren't available yet.</string>
+    <string name="detail_dimmed_no_copy">Dimmed episodes aren\'t available yet.</string>
     <!-- R3: notification channel name for the Media3 HLS keep service. -->
     <string name="media_download_channel_name">Media downloads</string>
     <string name="media_download_channel_description">Notifications for videos saved on this device</string>
