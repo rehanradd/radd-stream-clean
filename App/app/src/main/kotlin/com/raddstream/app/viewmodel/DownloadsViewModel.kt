@@ -959,13 +959,13 @@ class DownloadsViewModel @Inject constructor(
             val result = runCatching { smartDownloads.runCatchUp() }.getOrNull() ?: return@launch
             val message = when {
                 result.enqueuedTitles.size == 1 ->
-                    "Smart Downloads started downloading ${result.enqueuedTitles.first()}."
+                    "Auto next episode started saving ${result.enqueuedTitles.first()}."
                 result.enqueuedTitles.size > 1 ->
-                    "Smart Downloads started downloading ${result.enqueuedTitles.size} episodes."
+                    "Auto next episode started saving ${result.enqueuedTitles.size} episodes."
                 result.skippedNoWifi ->
-                    "Smart Downloads needs Wi-Fi — the next episode will download when you're back on Wi-Fi."
+                    "Auto next episode needs Wi-Fi — the next episode will save when you're back on Wi-Fi."
                 result.skippedLowSpace ->
-                    "Smart Downloads paused — not enough free space on this phone."
+                    "Auto next episode paused — not enough free space on this phone."
                 // REA #5: the budget stopped at least one episode — the
                 // pass still fetched what fit, so this line only shows
                 // when nothing was enqueued at all.
@@ -1014,7 +1014,7 @@ class DownloadsViewModel @Inject constructor(
                     statusMessage = if (restored == swept.size) {
                         if (restored == 1) "Downloading ${swept.first().title} again." else "Downloading ${restored} titles again."
                     } else if (restored > 0) {
-                        "Downloading $restored of ${swept.size} titles again — the rest could not be re-queued."
+                        "Downloading $restored of ${swept.size} titles again — the rest could not be started again."
                     } else {
                         "Could not re-queue those downloads."
                     },
@@ -1365,9 +1365,9 @@ fun watchedPostIds(rows: List<WatchHistoryEntity>): Set<Int> =
  * leaking an internal token onto the screen.
  */
 internal fun failureReasonFor(lastError: String?): String? = when (lastError) {
-    "ephemeral_dead" -> "The source stopped responding."
+    "ephemeral_dead" -> "This copy stopped. Try another copy."
     "no_fresh_url" -> "This download expired. Try again from the title page."
-    "transient" -> "A network error interrupted the download."
+    "transient" -> "Internet stopped the download."
     "sequential_failed" -> "The download could not be completed."
     else -> null
 }

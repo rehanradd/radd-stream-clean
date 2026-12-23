@@ -297,9 +297,9 @@ class DownloadsRulesTest {
 
     @Test
     fun `failure tokens map to viewer words, unknown tokens map to nothing`() {
-        assertEquals("The source stopped responding.", failureReasonFor("ephemeral_dead"))
+        assertEquals("This copy stopped. Try another copy.", failureReasonFor("ephemeral_dead"))
         assertEquals("This download expired. Try again from the title page.", failureReasonFor("no_fresh_url"))
-        assertEquals("A network error interrupted the download.", failureReasonFor("transient"))
+        assertEquals("Internet stopped the download.", failureReasonFor("transient"))
         assertEquals("The download could not be completed.", failureReasonFor("sequential_failed"))
         assertNull(failureReasonFor("something_new"))
         assertNull(failureReasonFor(null))

@@ -2600,7 +2600,7 @@ class DownloadService : Service() {
             0
         }
         val text = when (state) {
-            DeviceDownloadState.QUEUED -> "Queued"
+            DeviceDownloadState.QUEUED -> "Waiting"
             // Phase 4 (Downloads #6): the same percent + bytes + speed +
             // ETA as the row — never percent alone.
             DeviceDownloadState.DOWNLOADING -> {
@@ -2609,8 +2609,8 @@ class DownloadService : Service() {
             }
             DeviceDownloadState.PAUSED -> "Paused — ${formatBytes(downloaded)} saved"
             DeviceDownloadState.READY -> savedNotificationText(ledger.localUri)
-            DeviceDownloadState.FAILED -> "Stopped — open Downloads to resume"
-            DeviceDownloadState.PARTIAL -> "Partially saved — retry to finish the missing parts"
+            DeviceDownloadState.FAILED -> "Stopped — open Downloads to continue"
+            DeviceDownloadState.PARTIAL -> "Half saved — tap Retry to finish"
         }
         val builder = NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.stat_sys_download)

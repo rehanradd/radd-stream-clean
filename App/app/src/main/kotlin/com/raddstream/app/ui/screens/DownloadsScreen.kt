@@ -795,7 +795,7 @@ private fun SmartDownloadsCard(enabled: Boolean, onEnabledChange: (Boolean) -> U
         )
         Column(modifier = Modifier.weight(1f)) {
             Text(
-                "Smart Downloads",
+                "Auto next episode",
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.onSurface,
@@ -813,7 +813,7 @@ private fun SmartDownloadsCard(enabled: Boolean, onEnabledChange: (Boolean) -> U
         Switch(
             checked = enabled,
             onCheckedChange = onEnabledChange,
-            modifier = Modifier.semantics { contentDescription = "Smart Downloads" },
+            modifier = Modifier.semantics { contentDescription = "Auto next episode" },
         )
     }
 }
@@ -899,7 +899,7 @@ internal fun StorageCard(
             )
             Text(
                 text = if (storage == null) {
-                    "Device storage"
+                    "Phone space"
                 } else {
                     "${formatGib(storage.freeBytes)} free"
                 },
@@ -1211,10 +1211,10 @@ internal fun DeviceDownloadRow(
                             if (isDeferred) {
                                 "Waiting for Wi-Fi"
                             } else if (queuePosition != null) {
-                                if (queuePosition == 1) "Queued · next to start"
-                                else "Queued · #$queuePosition in queue"
+                                if (queuePosition == 1) "Waiting · next"
+                                else "Waiting · number $queuePosition"
                             } else {
-                                "Queued"
+                                "Waiting"
                             },
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurface,
@@ -1428,7 +1428,7 @@ internal fun deviceStatusLine(item: DeviceDownload, nowMs: Long = System.current
     return when (item.state) {
         // Phase 4 (Downloads #7): a queued row says it is waiting — never
         // "Queued 0%", which reads as downloading at 0%.
-        DeviceDownloadState.QUEUED -> "Queued"
+        DeviceDownloadState.QUEUED -> "Waiting"
         DeviceDownloadState.DOWNLOADING -> "Downloading$percent"
         // Screenshot pass 2 (30 Nov 2026): a paused row names its cause —
         // pass 2 caught one paused at 1% with no reason at all. A tap
@@ -1468,7 +1468,7 @@ internal fun deviceStatusLine(item: DeviceDownload, nowMs: Long = System.current
         // carries it ("450 MB of 1.0 GB saved · 45%"), and the same
         // wording without a percent is what the notification already
         // paints (DownloadService PARTIAL).
-        DeviceDownloadState.PARTIAL -> "Partial — retry to finish"
+        DeviceDownloadState.PARTIAL -> "Half saved — tap Retry to finish"
     }
 }
 
@@ -1488,9 +1488,9 @@ internal fun sidecarLine(fileNames: List<String>): String? {
         it.lowercase().endsWith(".vtt") || it.lowercase().endsWith(".srt")
     }
     val what = when {
-        audio && subtitles -> "Audio + subtitles saved as separate files"
-        audio -> "Audio saved as a separate file"
-        subtitles -> "Subtitles saved as a separate file"
+        audio && subtitles -> "Sound and subtitles saved with this download"
+        audio -> "Sound saved with this download"
+        subtitles -> "Subtitles saved with this download"
         else -> "Extra files saved separately"
     }
     return "$what · saved with this download in the app"
@@ -1522,7 +1522,7 @@ internal fun bytesSavedLine(
  * started from zero).
  */
 internal fun reusedLine(reusedBytes: Long): String? =
-    if (reusedBytes > 0L) "Reused ${formatMiB(reusedBytes)} watched" else null
+    if (reusedBytes > 0L) "${formatMiB(reusedBytes)} already on phone" else null
 
 /**
  * The downloading lines: real percent + real bytes on one line, real speed
@@ -1557,11 +1557,11 @@ internal fun deviceProgressBytesLine(item: DeviceDownload): String {
 /** The speed half of the downloading line, or null while starting (the bytes line already says "Starting…"). */
 internal fun deviceProgressSpeedLine(item: DeviceDownload): String? {
     // 3849: Starting with no speed/ETA line read as not started.
-    if (item.bytesDownloaded <= 0L && item.bytesTotal <= 0L) return "calculating speed…"
+    if (item.bytesDownloaded <= 0L && item.bytesTotal <= 0L) return "checking speed…"
     // D11: a download at 0 B/s for longer than the stall window says so —
     // "calculating…" is only the first seconds, never minutes of no movement.
     return if (item.stalled) {
-        "Stalled — check connection"
+        "Stopped — check internet"
     } else if (item.bytesPerSec > 0) {
         DownloadSpeed.formatSpeed(item.bytesPerSec) +
             // Round 6: drop the "about " from the ETA — "12.0 MB/s · 1 min
@@ -1765,8 +1765,8 @@ internal fun KeptItemRow(
                         Text(
                             when (queuePosition) {
                                 null -> statusLine(item)
-                                1 -> "Queued · next to start"
-                                else -> "Queued · #$queuePosition in queue"
+                                1 -> "Waiting · next"
+                                else -> "Waiting · number $queuePosition"
                             },
                             style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface,
                         )
@@ -2029,7 +2029,7 @@ private fun statusLine(item: KeptItem): String {
         // P1-13: no percent here — the saved-bytes line below already
         // carries it when anything has arrived, so the state stays one
         // short sentence in words.
-        KeepState.QUEUED -> "Queued"
+        KeepState.QUEUED -> "Waiting"
         KeepState.DOWNLOADING -> "Downloading in app$percent"
         KeepState.PAUSED -> "Paused"
         KeepState.NO_SPACE -> "Not enough space — free room"
@@ -2088,7 +2088,7 @@ internal fun keepProgressSpeedLine(item: KeptItem, includeSpeed: Boolean = true)
     // D11: same stall rule as the device row — 0 B/s past the stall window
     // says so; "calculating…" is only the first seconds.
     return if (item.stalled) {
-        "Stalled — check connection"
+        "Stopped — check internet"
     } else if (item.bytesPerSec > 0) {
         DownloadSpeed.formatSpeed(item.bytesPerSec) +
             // Round 6: same "about " trim as the device row — the ETA
@@ -2322,11 +2322,11 @@ private fun ProgressBarWithPause(
 
 /** D12: a failed keep names its attempt — "Attempt 2 of 6" (the engine caps retries at 6). Null when the count was never recorded. The display is capped at the max too: rows written before the loop fix can still carry 7+, and the screen never prints above 6. */
 internal fun keepAttemptLine(attempt: Int): String? =
-    if (attempt > 0) "Attempt ${attempt.coerceAtMost(RetryPolicy.MAX_ATTEMPTS)} of ${RetryPolicy.MAX_ATTEMPTS}" else null
+    if (attempt > 0) "Try ${attempt.coerceAtMost(RetryPolicy.MAX_ATTEMPTS)} of ${RetryPolicy.MAX_ATTEMPTS}" else null
 
 /** D12: a failed device file names its attempt — "Attempt 2". No cap exists on this side, so none is printed. Null when the count was never recorded. */
 internal fun deviceAttemptLine(attempts: Int): String? =
-    if (attempts > 0) "Attempt $attempts" else null
+    if (attempts > 0) "Try $attempts" else null
 
 /**
  * D15: the finished row's jade check — it draws in with the S7 spatial

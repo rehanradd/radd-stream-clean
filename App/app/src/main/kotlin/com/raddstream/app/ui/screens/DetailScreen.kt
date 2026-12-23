@@ -2973,7 +2973,7 @@ private fun DetailDownloadProgressRow(
     val percentText = progress.percent?.let { " · $it%" }.orEmpty()
     val bytesLine = when (progress.state) {
         DeviceDownloadState.DOWNLOADING -> when {
-            progress.stalled -> "Stalled — check connection"
+            progress.stalled -> "Stopped — check internet"
             progress.bytesTotal > 0 ->
                 "${formatMiB(progress.bytesDownloaded)} of " +
                     "${if (progress.totalApprox) "≈ " else ""}${formatMiB(progress.bytesTotal)}$percentText"
@@ -2996,10 +2996,10 @@ private fun DetailDownloadProgressRow(
             "${formatMiB(progress.bytesDownloaded)} saved"
         }
         DeviceDownloadState.FAILED ->
-            (progress.failureReason ?: "Download failed") +
+            (progress.failureReason ?: "Download stopped") +
                 (progress.percent?.let { " · $it% saved" } ?: "")
         DeviceDownloadState.PARTIAL ->
-            progress.failureReason ?: "Partially saved — retry to finish the missing parts"
+            progress.failureReason ?: "Half saved — tap Retry to finish"
         DeviceDownloadState.READY -> "Downloaded"
     }
     val pauseSource = remember { MutableInteractionSource() }

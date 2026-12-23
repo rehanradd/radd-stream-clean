@@ -28,19 +28,19 @@
     <string name="player_subtitle_preview">Subtitle preview</string>
     <string name="player_shuffle">Shuffle</string>
     <string name="player_time_of">%1$s / %2$s</string>
-    <string name="player_boost_badge">Boosting speed</string>
+    <string name="player_boost_badge">Faster</string>
     <string name="player_back">Back</string>
     <!-- Round 2 (P9): the X-Ray episode label — the format lives here, not
          in code: PlayerChromeCopyTest forbids user-visible words in
          source, and the "S1 E2" shape is the up-next card's. -->
     <string name="player_speed_short">%1$s×</string>
     <!-- MX idea #3: the decoder chip — one tap, HW ↔ SW, far right of the top bar. -->
-    <string name="player_decoder_hw">Hardware mode</string>
-    <string name="player_decoder_title">Video playback</string>
-    <string name="player_decoder_hw_row">Hardware</string>
-    <string name="player_decoder_hw_plus_row">Hardware+</string>
-    <string name="player_decoder_sw_row">Software</string>
-    <string name="player_queue">Playing Queue</string>
+    <string name="player_decoder_hw">Normal mode</string>
+    <string name="player_decoder_title">Way to play</string>
+    <string name="player_decoder_hw_row">Normal way</string>
+    <string name="player_decoder_hw_plus_row">Normal+</string>
+    <string name="player_decoder_sw_row">Other way</string>
+    <string name="player_queue">Videos up next</string>
     <string name="player_queue_now">Now</string>
     <string name="player_queue_next">Next</string>
     <string name="player_queue_next_checking">Next · Checking…</string>
@@ -49,10 +49,10 @@
     <string name="player_now_playing">Now Playing</string>
     <string name="player_now_playing_count">Now Playing (%1$d)</string>
     <string name="player_episode_label">Episode %1$d</string>
-    <string name="player_decoder_sw">Software mode</string>
-    <string name="player_decoder_switch_to_hardware">Switch to hardware playback</string>
-    <string name="player_decoder_switch_to_software">Switch to software playback</string>
-    <string name="player_playback_issue">Playback issue?</string>
+    <string name="player_decoder_sw">Other mode</string>
+    <string name="player_decoder_switch_to_hardware">Try normal way to play</string>
+    <string name="player_decoder_switch_to_software">Try another way to play</string>
+    <string name="player_playback_issue">Video problem?</string>
     <!-- CL-5: the centre pause control announces this instead of bare "Pause",
          so it does not collide with the bottom-bar pause button. -->
     <string name="player_pause_centre">Pause video</string>
@@ -60,53 +60,53 @@
          so it does not collide with the bottom-bar play button — the mirror of
          player_pause_centre ("Pause video"), which exists for the same reason. -->
     <string name="player_play_centre">Play video</string>
-    <string name="player_buffering">Buffering…</string>
+    <string name="player_buffering">Loading…</string>
     <!-- MX #4 (Skip Intro / Skip Recap): the button's label per segment type.
          Four distinct values — the player_* duplicate-value test fails two
          entries that say the same thing, even when both are used. -->
     <string name="player_skip_intro">Skip Intro</string>
     <string name="player_skip_recap">Skip Recap</string>
-    <string name="player_skip_credits">Skip Credits</string>
+    <string name="player_skip_credits">Skip end names</string>
     <string name="player_skip_preview">Skip Preview</string>
     <!-- F29 (Batch B): the mark in place of the scrubber on a live stream — a
          live picture has no time row, so the viewer still sees what it is. -->
     <string name="player_live">Live</string>
     <string name="player_paused">Paused</string>
-    <string name="player_leave_cinema">Leave cinema mode</string>
+    <string name="player_leave_cinema">Show buttons</string>
     <string name="player_lock">Lock</string>
-    <string name="player_locked_hint">Screen locked • Tap to unlock</string>
+    <string name="player_locked_hint">Locked • Tap to unlock</string>
     <string name="player_quality_label">Quality: %1$s</string>
-    <string name="player_quality_unavailable">One quality</string>
-    <string name="player_track_unsupported_label">%1$s · not supported on this device</string>
+    <string name="player_quality_unavailable">Only one quality</string>
+    <string name="player_track_unsupported_label">%1$s · does not work on this phone</string>
     <string name="player_on_label">On</string>
-    <string name="player_audio_only_label">Audio-only playback: %1$s</string>
-    <string name="player_stereo_only_label">Stereo-only track selection: %1$s</string>
+    <string name="player_audio_only_label">Sound only: %1$s</string>
+    <string name="player_stereo_only_label">Simple sound: %1$s</string>
     <string name="player_subtitles_label">Subtitles: %1$s</string>
-    <string name="player_subtitle_sync">Subtitle sync: %1$s</string>
-    <string name="player_audio_tracks">Audio tracks</string>
+    <string name="player_subtitle_sync">Subtitle timing: %1$s</string>
+    <string name="player_audio_tracks">Sound</string>
     <string name="player_speed_label">Speed %1$s×</string>
     <string name="player_rewind_seconds">Rewind %1$d seconds</string>
     <string name="player_forward_seconds">Forward %1$d seconds</string>
-    <string name="player_frame_back">Previous frame</string>
-    <string name="player_frame_forward">Next frame</string>
-    <string name="player_ab_set_a">Set point A</string>
-    <string name="player_ab_set_b">Set point B</string>
-    <string name="player_ab_point">Point %1$s · %2$s</string>
-    <string name="player_ab_clear">Clear A-B repeat</string>
+    <string name="player_frame_back">One step back</string>
+    <string name="player_frame_forward">One step forward</string>
+    <string name="player_ab_set_a">Repeat from here</string>
+    <string name="player_ab_set_b">Repeat to here</string>
+    <string name="player_ab_point">Repeat %1$s · %2$s</string>
+    <string name="player_ab_clear">Stop repeat</string>
     <string name="player_next_episode">Next episode</string>
     <string name="player_previous_episode">Previous episode</string>
     <string name="player_more_to_watch">More to watch</string>
-    <string name="player_sleep_timer">Sleep timer</string>
-    <string name="player_aspect_label">Aspect: %1$s</string>
+    <string name="player_sleep_timer">Stop after…</string>
+    <string name="player_aspect_label">Picture size: %1$s</string>
     <!-- Round 2 (P10): the zoom-reset chip — the visible way back to Fit
          while zoomed; pinch alone is not discoverable. -->
     <string name="player_zoom_reset">Fit video to screen</string>
-    <string name="player_orientation_label">Orientation: %1$s</string>
-    <string name="player_audio_only_toggle">Audio-only playback</string>
-    <string name="player_stereo_only_toggle">Stereo-only track selection</string>
-    <string name="player_cinema_mode">Cinema mode</string>
-    <string name="player_pip">Mini player</string>
-    <string name="player_cast">Cast to TV</string>
+    <string name="player_orientation_label">Turn screen: %1$s</string>
+    <string name="player_audio_only_toggle">Sound only</string>
+    <string name="player_stereo_only_toggle">Simple sound</string>
+    <string name="player_cinema_mode">Dark screen</string>
+    <string name="player_pip">Small window</string>
+    <string name="player_cast">Play on TV</string>
     <string name="player_off">off</string>
     <string name="player_play_again">Play again from 0:00</string>
     <string name="player_retry">Retry</string>
@@ -116,11 +116,11 @@
          left unpainted. -->
     <!-- Session 126: up-next preview (PL-12), data saver (26). -->
     <string name="player_up_next">Up next</string>
-    <string name="player_data_saver">Data Saver</string>
-    <string name="player_data_saver_on">On · starts at 480p</string>
-    <string name="player_playing_band">Playing %1$dp</string>
-    <string name="player_data_saver_suffix">" · Data Saver on"</string>
-    <string name="player_auto_starts_at">Auto starts at %1$s · Data Saver on</string>
+    <string name="player_data_saver">Save data</string>
+    <string name="player_data_saver_on">On · starts in low quality</string>
+    <string name="player_playing_band">Now playing in %1$dp</string>
+    <string name="player_data_saver_suffix">" · Save data on"</string>
+    <string name="player_auto_starts_at">Auto starts in %1$s · Save data on</string>
     <!-- P1-16 (road to 100/100, audit B-21): the pause X-Ray is one line —
          the cast chips only appear when the viewer taps it. -->
     <string name="player_seek">Seek: %1$s of %2$s</string>
@@ -164,46 +164,46 @@
     <string name="detail_showing_saved">Showing saved details.</string>
     <string name="detail_dimmed_no_copy">Dimmed episodes aren\'t available yet.</string>
     <!-- R3: notification channel name for the Media3 HLS keep service. -->
-    <string name="media_download_channel_name">Media downloads</string>
+    <string name="media_download_channel_name">Downloads</string>
     <string name="media_download_channel_description">Notifications for videos saved on this device</string>
     <!-- Detail review (Nov 2026): the server caps the detail at 1,000 releases —
          the list is the first of many, not the whole work. -->
     <!-- REA #4 (Netflix, Nov 2026): the one-tap shuffle — a weighted random
          pick from the "For you" pool, on the Home row header and on the
          player failure row. -->
-    <string name="player_first_frame">Started in %1$s</string>
+    <string name="player_first_frame">Took %1$s to start</string>
     <string name="player_close">Close</string>
     <!-- Removal candidate 14 (player polish): the keep action's home in More. -->
-    <string name="player_keep_offline">Keep for offline</string>
+    <string name="player_keep_offline">Save to watch without internet</string>
     <string name="player_subtitles_for_colour">%1$s subtitles</string>
     <string name="player_selected_suffix">, selected</string>
     <string name="player_start_over">Start over</string>
     <string name="player_resume_chip">Resume from %1$s?</string>
     <string name="player_resume">Resume</string>
-    <string name="player_calibration_title">Calibrate episode start</string>
+    <string name="player_calibration_title">Mark where the episode starts</string>
     <string name="player_calibration_body">Pause where the episode starts, then confirm.</string>
     <string name="player_episode_number">Episode number</string>
     <string name="player_mark_position">Mark current position</string>
     <string name="player_cancel">Cancel</string>
-    <string name="player_play_from_title">Play from</string>
-    <string name="player_play_from_hint">mm:ss or h:mm:ss</string>
+    <string name="player_play_from_title">Start at a time</string>
+    <string name="player_play_from_hint">minutes:seconds</string>
     <string name="player_go">Go</string>
-    <string name="player_speed_title">Playback speed</string>
-    <string name="player_boost_note">Long-press video for 2× boost.</string>
+    <string name="player_speed_title">Speed</string>
+    <string name="player_boost_note">Hold the video to play faster.</string>
     <string name="player_quality_title">Quality</string>
     <string name="player_quality_auto">Auto</string>
     <string name="player_playing">Playing</string>
-    <string name="player_sleep_fading">Fading out — %1$s left</string>
+    <string name="player_sleep_fading">Sound going down — %1$s left</string>
     <string name="player_sleep_at_end">At end of this video</string>
     <string name="player_off_label">Off</string>
-    <string name="player_sleep_note">Fades out, then pauses.</string>
-    <string name="player_external_subtitle">external subtitle</string>
+    <string name="player_sleep_note">Sound goes down slowly, then video pauses.</string>
+    <string name="player_external_subtitle">added subtitle</string>
     <string name="player_subtitles_title">Subtitles</string>
     <!-- Hate-audit H25: one sheet for both — the audio-language switch lives
          inside the Subtitles sheet now, so the sheet is named for both. -->
-    <string name="player_audio_subtitles_title">Audio &amp; Subtitles</string>
-    <string name="player_sheet_section_tracks">Tracks</string>
-    <string name="player_sheet_section_appearance">Appearance</string>
+    <string name="player_audio_subtitles_title">Sound &amp; Subtitles</string>
+    <string name="player_sheet_section_tracks">Sound and subtitles</string>
+    <string name="player_sheet_section_appearance">Style</string>
     <string name="player_subtitle_none">No subtitles in this file.</string>
     <string name="player_subtitle_none_copy">No subtitles available.</string>
     <string name="player_subtitle_online">Search online subtitles — not ready yet</string>
@@ -228,58 +228,58 @@
     <string name="player_subtitle_bold">Bold</string>
     <string name="player_subtitle_background">Text background</string>
     <string name="player_subtitle_colour">Colour</string>
-    <string name="player_subtitle_load">Add from device (SRT/VTT)</string>
+    <string name="player_subtitle_load">Add subtitle file</string>
     <string name="player_subtitle_remove">Remove “%1$s”</string>
     <string name="player_subtitle_sync_note">Applies to all subtitle tracks.</string>
-    <string name="player_subtitle_sync_always_note">Sync offset applies when subtitles are added.</string>
-    <string name="player_subtitle_font">Font</string>
-    <string name="player_subtitle_edge">Edge</string>
-    <string name="player_subtitle_embedded_styles">Use file’s subtitle style</string>
+    <string name="player_subtitle_sync_always_note">Timing change works on subtitles you added.</string>
+    <string name="player_subtitle_font">Letter style</string>
+    <string name="player_subtitle_edge">Border</string>
+    <string name="player_subtitle_embedded_styles">Use the file’s style</string>
     <string name="player_subtitle_embedded_styles_note">Off keeps your style.</string>
     <string name="player_subtitle_next_line">Next subtitle line</string>
     <string name="player_subtitle_previous_line">Previous subtitle line</string>
     <string name="player_subtitle_gesture_hint">Swipe: re-time · Pinch: resize · Drag: move</string>
-    <string name="player_tracks_checking">Checking tracks…</string>
-    <string name="player_audio_none">No audio tracks in this file.</string>
-    <string name="player_audio_tracks_unavailable">Audio tracks unavailable.</string>
+    <string name="player_tracks_checking">Checking sound and subtitles…</string>
+    <string name="player_audio_none">No sound in this file.</string>
+    <string name="player_audio_tracks_unavailable">Sound is not available.</string>
     <string name="player_subtitles_unavailable">Subtitles unavailable.</string>
-    <string name="player_cycle_audio">Cycle audio track</string>
+    <string name="player_cycle_audio">Change sound</string>
     <string name="player_preferred_audio">Preferring %1$s (Settings)</string>
-    <string name="player_stereo_note">Stereo only — no 5.1.</string>
+    <string name="player_stereo_note">Simple sound only.</string>
     <!-- MX idea #8 — equalizer (More sheet → EQ sheet). Every value is
          unique among player_* strings and every one is used; the band
          labels are resources, not literals, so the screen holds no prose. -->
-    <string name="player_equalizer">Equalizer</string>
-    <string name="player_equalizer_with_preset">Equalizer — %1$s</string>
-    <string name="player_eq_on">Equalizer on</string>
-    <string name="player_eq_off">Equalizer off</string>
-    <string name="player_eq_presets_title">Presets</string>
-    <string name="player_eq_bands_title">Bands</string>
-    <string name="player_eq_preset_flat">Flat</string>
-    <string name="player_eq_preset_normal">Normal</string>
+    <string name="player_equalizer">Sound style</string>
+    <string name="player_equalizer_with_preset">Sound style — %1$s</string>
+    <string name="player_eq_on">Sound style on</string>
+    <string name="player_eq_off">Sound style off</string>
+    <string name="player_eq_presets_title">Ready styles</string>
+    <string name="player_eq_bands_title">Adjust sound</string>
+    <string name="player_eq_preset_flat">Plain</string>
+    <string name="player_eq_preset_normal">Normal way</string>
     <string name="player_eq_preset_bass">Bass boost</string>
-    <string name="player_eq_preset_treble">Treble boost</string>
-    <string name="player_eq_preset_vocal">Vocal</string>
+    <string name="player_eq_preset_treble">Sharp sound</string>
+    <string name="player_eq_preset_vocal">Voice clear</string>
     <string name="player_eq_preset_custom">Custom</string>
-    <string name="player_eq_band_60">60 Hz</string>
-    <string name="player_eq_band_230">230 Hz</string>
-    <string name="player_eq_band_910">910 Hz</string>
-    <string name="player_eq_band_3600">3.6 kHz</string>
-    <string name="player_eq_band_14000">14 kHz</string>
-    <string name="player_eq_gain">%1$d dB</string>
-    <string name="player_prints_title">Switch version</string>
-    <string name="player_failover_log">Failover log</string>
-    <string name="player_switch_keeps_place">Switching keeps your place.</string>
+    <string name="player_eq_band_60">Very low</string>
+    <string name="player_eq_band_230">Low</string>
+    <string name="player_eq_band_910">Middle</string>
+    <string name="player_eq_band_3600">High</string>
+    <string name="player_eq_band_14000">Very high</string>
+    <string name="player_eq_gain">Level %1$d</string>
+    <string name="player_prints_title">Try another copy</string>
+    <string name="player_failover_log">What was tried</string>
+    <string name="player_switch_keeps_place">You will not lose your place.</string>
     <string name="player_failover_record">#%1$d %2$s: %3$s → %4$s</string>
-    <string name="player_play_from_row">Play from a position…</string>
+    <string name="player_play_from_row">Start at a time…</string>
     <string name="player_change_quality">Change quality (%1$s)</string>
     <string name="player_calibrate_row">Mark episode start…</string>
-    <string name="player_retry_row">Retry this version</string>
-    <string name="player_open_external_row">Open in external player</string>
-    <string name="player_pip_refused">Picture-in-picture isn\'t available right now.</string>
-    <string name="player_pip_unsupported">Picture-in-picture needs Android 8.0+</string>
-    <string name="player_chooser">Play with…</string>
-    <string name="player_no_external_player">No external video player found</string>
+    <string name="player_retry_row">Try this copy again</string>
+    <string name="player_open_external_row">Open in another app</string>
+    <string name="player_pip_refused">Small window is not available right now.</string>
+    <string name="player_pip_unsupported">Small window does not work on this phone</string>
+    <string name="player_chooser">Open with…</string>
+    <string name="player_no_external_player">No other video app found</string>
     <!-- ═══ PROVIDER PAGE ═══
          The screen that shows a hoster's own page for a link the server calls a page and not a
          file. Copy the viewer reads while watching somebody else's player. -->

@@ -24,14 +24,14 @@ class ProfileSettingsAuditDec23Test {
     @Test
     fun settingsSearchFindsEveryPaintedCardTitle() {
         val cases = listOf(
-            "Content preference" to settingsSearchContentPreferenceKeywords,
+            "What you watch" to settingsSearchContentPreferenceKeywords,
             "Languages" to settingsSearchLanguagesKeywords,
-            "Display" to settingsSearchDisplayKeywords,
+            "Screen" to settingsSearchDisplayKeywords,
             "Audio" to settingsSearchAudioKeywords,
             "Player" to settingsSearchPlayerKeywords,
             "Kids Lock" to settingsSearchKidsLockKeywords,
             "Watch history" to settingsSearchWatchHistoryKeywords,
-            "Offline" to settingsSearchOfflineKeywords,
+            "Saved videos" to settingsSearchOfflineKeywords,
             "Wi-Fi sharing" to settingsSearchShareKeywords,
             "Premium" to settingsSearchVipKeywords,
             "Account" to settingsSearchAccountKeywords,
@@ -39,9 +39,9 @@ class ProfileSettingsAuditDec23Test {
             "Contact us" to settingsSearchContactKeywords,
             "Disclaimer" to settingsSearchDisclaimerKeywords,
             "Privacy" to settingsSearchPrivacyKeywords,
-            "Playback checks" to settingsSearchProbeKeywords,
+            "Help fix broken videos" to settingsSearchProbeKeywords,
             "About" to settingsSearchAboutKeywords,
-            "Advanced settings" to settingsSearchAdvancedKeywords,
+            "More settings" to settingsSearchAdvancedKeywords,
         )
         for ((query, keywords) in cases) {
             assertTrue("search \"$query\" must find its card", matches(query, keywords))
@@ -52,25 +52,25 @@ class ProfileSettingsAuditDec23Test {
     fun settingsSearchFindsPaintedRowLabels() {
         val cases = listOf(
             "Posters on mobile data" to settingsSearchDisplayKeywords,
-            "Keep previews for" to settingsSearchDisplayKeywords,
+            "Keep short previews" to settingsSearchDisplayKeywords,
             "Data used" to settingsSearchDisplayKeywords,
-            "Audio level" to settingsSearchAudioKeywords,
+            "Sound level" to settingsSearchAudioKeywords,
             "boost" to settingsSearchAudioKeywords,
             "Auto-play next episode" to settingsSearchPlayerKeywords,
             "Auto-play Home previews" to settingsSearchPlayerKeywords,
-            "Auto PiP" to settingsSearchPlayerKeywords,
+            "Small window" to settingsSearchPlayerKeywords,
             "pip" to settingsSearchPlayerKeywords,
-            "mini player" to settingsSearchPlayerKeywords,
-            "Default quality" to settingsSearchPlayerKeywords,
+            "small window" to settingsSearchPlayerKeywords,
+            "Quality" to settingsSearchPlayerKeywords,
             "Subtitle size" to settingsSearchPlayerKeywords,
             "Download only on Wi-Fi" to settingsSearchOfflineKeywords,
             "Delete watched downloads" to settingsSearchOfflineKeywords,
-            "Smart Downloads" to settingsSearchOfflineKeywords,
-            "Auto-download limit" to settingsSearchOfflineKeywords,
+            "Auto next episode" to settingsSearchOfflineKeywords,
+            "Most auto downloads" to settingsSearchOfflineKeywords,
             "storage" to settingsSearchOfflineKeywords,
             "Share downloads on Wi-Fi" to settingsSearchShareKeywords,
             "sharing" to settingsSearchShareKeywords,
-            "Share anonymous totals" to settingsSearchPrivacyKeywords,
+            "Share counts" to settingsSearchPrivacyKeywords,
             "Help keep playback smooth" to settingsSearchProbeKeywords,
             "Sign out" to settingsSearchAccountKeywords,
         )

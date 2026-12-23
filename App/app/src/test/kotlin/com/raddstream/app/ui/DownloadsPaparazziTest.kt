@@ -169,7 +169,7 @@ class DownloadsPaparazziTest {
                             state = KeepState.FAILED,
                             bytesDownloaded = 100_000_000L,
                             bytesTotal = 1_000_000_000L,
-                            failureReason = "The source stopped responding.",
+                            failureReason = "This copy stopped. Try another copy.",
                             attempt = 3,
                         ),
                         onPlay = {},

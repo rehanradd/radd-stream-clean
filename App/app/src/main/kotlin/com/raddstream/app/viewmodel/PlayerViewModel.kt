@@ -2283,7 +2283,7 @@ class PlayerViewModel @Inject constructor(
                     if (hosts.isNotEmpty()) {
                         "Couldn't play this. Please try again."
                     } else {
-                        "This link expired and could not be refreshed"
+                        "This copy is too old. Tap Retry"
                     },
                     HandoffWhy.EXPIRED_LINK,
                 )
@@ -2900,7 +2900,7 @@ class PlayerViewModel @Inject constructor(
             "PlayerViewModel",
             "auto-start: $cappedStartBand auto=$auto source=${decision.source.label} " +
                 "staged=${staged.startBand} autoDefault=$autoDefault" +
-                if (cappedStartBand != startBand) " (Data Saver capped from $startBand)" else "",
+                if (cappedStartBand != startBand) " (Save data started in low quality)" else "",
         )
         val wasPreservingManual = preserveManualBandOnNextArm
         val preservedManual = if (wasPreservingManual) {
@@ -6267,7 +6267,7 @@ class PlayerViewModel @Inject constructor(
         val next = AspectMode.nextOf(_ui.value.aspect)
         _ui.update { it.copy(aspect = next, videoPan = Offset.Zero) }
         viewModelScope.launch { settingsRepository.saveAspectMode(next.name) }
-        viewModelScope.launch { _events.emit(PlayerEvent.Message("Aspect: ${next.label}")) }
+        viewModelScope.launch { _events.emit(PlayerEvent.Message("Picture size: ${next.label}")) }
     }
 
     fun setAspect(mode: AspectMode) {
@@ -6933,9 +6933,9 @@ class PlayerViewModel @Inject constructor(
                     PlayerEvent.Message(
                         when (state.audioTrackInventory) {
                             com.raddstream.app.player.PlayerAuditPolicy.TrackInventory.UNKNOWN ->
-                                "Checking audio tracks…"
+                                "Checking sound…"
                             com.raddstream.app.player.PlayerAuditPolicy.TrackInventory.NONE ->
-                                "No audio tracks available"
+                                "No sound available"
                             else -> "Only one audio track available — nothing to switch to"
                         },
                     ),

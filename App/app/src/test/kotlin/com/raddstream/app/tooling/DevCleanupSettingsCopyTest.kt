@@ -55,11 +55,11 @@ class DevCleanupSettingsCopyTest {
     @Test
     fun `a paused sync says so without a count, signed in or not`() {
         assertEquals(
-            "Signed in, but syncing is paused until you restart the app.",
+            "Signed in, but saving to account is paused — restart app.",
             syncSentence(SyncReport(completed = false), paused = true, signedIn = true),
         )
         assertEquals(
-            "Syncing is paused until you restart the app.",
+            "Saving to account is paused — restart app.",
             syncSentence(SyncReport(completed = false), paused = true, signedIn = false),
         )
     }
@@ -117,7 +117,7 @@ class DevCleanupSettingsCopyTest {
             refusalSentence(Refusal.REJECTED),
         )
         assertEquals(
-            "Syncing is paused until you restart the app.",
+            "Saving to account is paused — restart app.",
             refusalSentence(Refusal.THROTTLED),
         )
         assertEquals(
@@ -311,7 +311,7 @@ class DevCleanupSettingsCopyTest {
         assertTrue(settingsScreen.contains("Not connected yet."))
         assertTrue(settingsScreen.contains("Sharing on — Wi-Fi devices can play"))
         assertTrue(settingsScreen.contains("About this app."))
-        assertTrue(settingsScreen.contains("Saved on this device."))
+        assertTrue(settingsScreen.contains("Saved on this phone."))
         assertTrue(settingsScreen.contains("aboutBuildDetailsLine()"))
         assertFalse(setupScreen.contains("Use your own catalog"))
         assertFalse(setupScreen.contains("Catalog address"))
