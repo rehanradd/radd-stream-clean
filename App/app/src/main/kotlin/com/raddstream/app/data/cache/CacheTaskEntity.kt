@@ -104,9 +104,16 @@ data class CacheTaskEntity(
     val stateEnum: CacheTaskState get() =
         runCatching { CacheTaskState.valueOf(state) }.getOrDefault(CacheTaskState.QUEUED)
 
-    /** Percent, derived for the UI only. Returns null when size is unknown. */
+    /**
+     * Percent, derived for the UI only. Returns null when size is
+     * unknown. Never 100 before COMPLETED proof — the device row
+     * already caps at 99, a keep row reading 100% while still
+     * downloading was the odd one out.
+     */
     fun percent(): Int? = if (totalSizeBytes > 0)
-        ((downloadedBytes * 100) / totalSizeBytes).toInt().coerceIn(0, 100) else null
+        ((downloadedBytes * 100) / totalSizeBytes).toInt()
+            .coerceIn(0, if (stateEnum == CacheTaskState.COMPLETED) 100 else 99)
+    else null
 
     companion object {
         const val TABLE = "cache_tasks"

@@ -63,3 +63,74 @@ object DownloadConcurrency {
         return ((done * 100L) / total).toInt().coerceIn(0, 99)
     }
 }
+
+/**
+ * Lane3 shared gate (23 Dec 2026): ONE title budget for both download
+ * engines. Before this, the device-file service allowed 2 titles and
+ * the in-app keep engine allowed its own 2, so 4 titles could pull at
+ * once on one link — every speed/ETA lied and hosts saw double the
+ * connections. Now both engines claim here first (default 2 total,
+ * panel max_parallel_downloads), release on finish/pause/cancel, and
+ * a release wakes BOTH queues so the next title starts at once,
+ * whichever engine it belongs to. Preview/playback buffering is not a
+ * download claim; a preview promoted to a keep claims then.
+ */
+object SharedDownloadGate {
+    private val lock = Any()
+    private val claims = mutableSetOf<String>()
+    private val wakeActions = mutableMapOf<String, () -> Unit>()
+
+    @Volatile
+    var limit: Int = DownloadConcurrency.DEFAULT_PARALLEL
+        private set
+
+    fun setLimit(value: Int) {
+        limit = value.coerceIn(1, DownloadConcurrency.MAX_PARALLEL)
+    }
+
+    /** One wake action per engine; re-registering replaces, never stacks. */
+    fun setWake(owner: String, action: () -> Unit) {
+        synchronized(lock) { wakeActions[owner] = action }
+    }
+
+    /** Claim one title slot. Same owner+key twice is the same claim. */
+    fun tryClaim(owner: String, key: String, limit: Int): Boolean {
+        setLimit(limit)
+        val id = "$owner:$key"
+        synchronized(lock) {
+            if (id in claims) return true
+            if (claims.size >= this.limit) return false
+            claims += id
+            return true
+        }
+    }
+
+    fun isClaimed(owner: String, key: String): Boolean =
+        synchronized(lock) { "$owner:$key" in claims }
+
+    fun activeCount(): Int = synchronized(lock) { claims.size }
+
+    /** Release one claim and wake both queues; no claim = no wake. */
+    fun release(owner: String, key: String) {
+        val actions: List<() -> Unit>
+        synchronized(lock) {
+            if (!claims.remove("$owner:$key")) return
+            actions = wakeActions.values.toList()
+        }
+        actions.forEach { runCatching { it() } }
+    }
+
+    /** Panel raised the limit: queued titles in both engines may start. */
+    fun wakeAll() {
+        val actions = synchronized(lock) { wakeActions.values.toList() }
+        actions.forEach { runCatching { it() } }
+    }
+
+    fun resetForTest() {
+        synchronized(lock) {
+            claims.clear()
+            wakeActions.clear()
+        }
+        limit = DownloadConcurrency.DEFAULT_PARALLEL
+    }
+}

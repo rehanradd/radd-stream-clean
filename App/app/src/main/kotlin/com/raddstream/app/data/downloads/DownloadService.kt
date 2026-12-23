@@ -239,6 +239,9 @@ class DownloadService : Service() {
         scope.launch {
             serverSettingsRepository.deferredDownloads.collect { deferredIds = it }
         }
+        // Lane3 shared gate: a keep finishing frees a title slot for
+        // this queue too (and the reverse below), not only its own.
+        SharedDownloadGate.setWake("device") { scope.launch { pump() } }
         // Lane3: the panel knobs actually drive this service now —
         // max_parallel_downloads (default 2) and download_parts_max
         // were stored but never consumed. A raised limit pumps at once.
@@ -248,6 +251,8 @@ class DownloadService : Service() {
                 panelPartsMax = panel.downloadPartsMax
                 if (next != parallelLimit) {
                     parallelLimit = next
+                    SharedDownloadGate.setLimit(next)
+                    SharedDownloadGate.wakeAll()
                     pump()
                 }
             }
@@ -487,6 +492,10 @@ class DownloadService : Service() {
                     finishIfIdleLocked()
                     return
                 }
+                // Shared gate: device + keep titles together stay at
+                // the panel limit (default 2). Full = stay QUEUED; the
+                // finishing title wakes this pump through the gate.
+                if (!SharedDownloadGate.tryClaim("device", next, parallelLimit)) return
                 queue.remove(next)
                 activeIds += next
             }
@@ -494,6 +503,7 @@ class DownloadService : Service() {
                 try {
                     download(next)
                 } finally {
+                    var releasedClaim = false
                     synchronized(pumpLock) {
                         // Identity check: a restart may have registered
                         // a newer job for this id already; a null entry
@@ -505,8 +515,10 @@ class DownloadService : Service() {
                         ) {
                             activeJobs.remove(next)
                             activeIds.remove(next)
+                            releasedClaim = true
                         }
                     }
+                    if (releasedClaim) SharedDownloadGate.release("device", next)
                     pump()
                 }
             }

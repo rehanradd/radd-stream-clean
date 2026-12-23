@@ -108,10 +108,24 @@ internal fun pickPreferredPrint(
     preferredBand: String?,
 ): com.raddstream.app.viewmodel.RankedPrint? {
     if (prints.isEmpty()) return null
-    val preferredHeight = preferredBand?.filter { it.isDigit() }?.toIntOrNull()
+    // Smart band words, not raw digits: "4k" used to parse as height 4
+    // (so Smart Downloads took the LOWEST print), "uhd" parsed as no
+    // preference (biggest print), and panel "auto" also took the
+    // biggest print — the opposite of smart. Auto = the 480 class,
+    // the same default Play/Download use; 4k/uhd = 2160, sd = 480.
+    fun bandHeight(band: String?): Int? = when (band?.trim()?.lowercase()) {
+        null, "" -> null
+        "auto" -> 480
+        "4k", "uhd", "ultra hd", "ultra-hd" -> 2160
+        "sd" -> 480
+        "hd" -> 720
+        "fhd", "fullhd", "full hd" -> 1080
+        else -> band.filter { it.isDigit() }.toIntOrNull()?.takeIf { it >= 144 }
+    }
+    val preferredHeight = bandHeight(preferredBand)
         ?: return prints.maxByOrNull { it.rankKey }
     fun heightOf(print: com.raddstream.app.viewmodel.RankedPrint): Int? =
-        print.resolution.wire.filter { it.isDigit() }.toIntOrNull()
+        bandHeight(print.resolution.wire)
     val known = prints.filter { heightOf(it) != null }
     if (known.isEmpty()) return prints.maxByOrNull { it.rankKey }
     val atOrBelow = known.filter { (heightOf(it) ?: 0) <= preferredHeight }
