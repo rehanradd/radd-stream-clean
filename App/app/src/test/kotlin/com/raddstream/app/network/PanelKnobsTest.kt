@@ -107,6 +107,24 @@ class PanelKnobsTest {
         val decoded = Gson().fromJson("{\"future_sms_retriever_enabled\":1,\"future_tracking_enabled\":0}", PanelControl::class.java)
         assertEquals(1, decoded.futureSmsRetrieverEnabled); assertEquals(0, decoded.futureTrackingEnabled)
     }
+    @Test fun personAdFlatAbsentIsAbsoluteOff() {
+        val nestedOn = com.raddstream.app.network.models.VipRemoteAds(
+            placements = mapOf("person" to true))
+        // Flat ad_place_person absent + nested true: OFF, never fallback ON.
+        assertFalse(PanelKnobs.designTokens(PanelControl(), ads = nestedOn)
+            .adPlacements["person"] == true)
+        // Flat absent + nested absent: OFF.
+        assertFalse(PanelKnobs.designTokens(PanelControl())
+            .adPlacements["person"] == true)
+        // Flat 0 + nested true: OFF.
+        assertFalse(PanelKnobs.designTokens(
+            PanelControl(adPlacePerson = 0), ads = nestedOn)
+            .adPlacements["person"] == true)
+        // Flat 1: ON.
+        assertTrue(PanelKnobs.designTokens(
+            PanelControl(adPlacePerson = 1), ads = nestedOn)
+            .adPlacements["person"] == true)
+    }
     @Test fun contractEveryLiveKeyDecodedOrServerOnly() {
         val decoded = PanelControl::class.java.declaredFields.mapNotNull {
             it.getAnnotation(SerializedName::class.java)?.value

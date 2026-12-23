@@ -600,7 +600,10 @@ object PanelKnobs {
                     "rewarded_vip" to c.adPlaceRewardedVip,
                 )
                 flat.mapValues { (place, v) ->
-                    v?.let { it == 1 } ?: (ads?.placements?.get(place) == true)
+                    // Person page: flat ad_place_person absent/null is
+                    // absolute OFF; nested placements must never turn it on.
+                    if (place == "person") v == 1
+                    else v?.let { it == 1 } ?: (ads?.placements?.get(place) == true)
                 }
             },
             adEvery = run {
