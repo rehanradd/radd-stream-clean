@@ -80,6 +80,14 @@ class RaddTokensTest {
     }
 
     @Test
+    fun sizesAreNamedByMeaning() {
+        // Designer Help size pass (23 Dec): exact shipped values.
+        assertEquals(56.dp, RaddTokens.Size.RowMinHeight)
+        assertEquals(40.dp, RaddTokens.Size.IconTile)
+        assertEquals(24.dp, RaddTokens.Size.Icon)
+    }
+
+    @Test
     fun motionKeepsOnlyThePressScale() {
         // Session 154 (T-1): the duration/easing/spring duplicates were
         // deleted — they were unused and their values did not match the

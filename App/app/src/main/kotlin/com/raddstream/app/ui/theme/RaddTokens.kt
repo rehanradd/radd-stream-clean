@@ -145,6 +145,21 @@ object RaddTokens {
     }
 
     /**
+     * Size - component sizes, named by what they size, never borrowed
+     * spacing steps (designer Help size pass, 23 Dec 2026: the Help
+     * row's three raw literals had no semantic owner). Exact shipped
+     * values, zero visual change.
+     */
+    object Size {
+        /** List row minimum height: 56 (Help rows). */
+        val RowMinHeight: Dp = 56.dp
+        /** Icon tile square behind a row icon: 40 (Help rows). */
+        val IconTile: Dp = 40.dp
+        /** Standard row icon: 24 (Help rows). */
+        val Icon: Dp = 24.dp
+    }
+
+    /**
      * Component sizes — geometry that belongs to one named component,
      * not to the spacing/radius/icon scales (designer Downloads +
      * Profile drift slices, 23 Dec 2026; integrator token union:

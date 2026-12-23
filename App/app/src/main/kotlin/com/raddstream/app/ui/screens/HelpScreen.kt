@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -149,7 +148,7 @@ fun HelpScreen(
                 )
             },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm)) {
                     Text(
                         Brand.copy(
                             "settings_about_body",
@@ -205,8 +204,8 @@ internal fun HelpContent(
         modifier = modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+            .padding(RaddTokens.Space.Gutter),
+        verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Md),
     ) {
         // Feedback first: with FAQ expanded the old bottom slot was below
         // the fold, so a sent/failed report looked like nothing happened.
@@ -312,7 +311,8 @@ private fun HelpRow(
     content: @Composable (() -> Unit)? = null,
 ) {
     Surface(
-        shape = RoundedCornerShape(16.dp),
+        // Designer Help: standalone row card, Card family (16dp exact).
+        shape = RaddTokens.Shape.Card,
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
         modifier = Modifier.fillMaxWidth(),
     ) {
@@ -320,17 +320,20 @@ private fun HelpRow(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(min = 56.dp)
-                    .clip(RoundedCornerShape(16.dp))
+                    .heightIn(min = RaddTokens.Size.RowMinHeight)
+                    // Same Card owner as the Surface above: ripple clip
+                    // and card corner can never drift apart.
+                    .clip(RaddTokens.Shape.Card)
                     .clickable { onClick() }
                     .testTag(testTag)
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                    .padding(horizontal = RaddTokens.Space.Lg, vertical = RaddTokens.Space.Md),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Box(
                     modifier = Modifier
-                        .size(40.dp)
-                        .clip(RoundedCornerShape(12.dp))
+                        .size(RaddTokens.Size.IconTile)
+                        // Icon tile: Input family, the 12dp tier (exact).
+                        .clip(RaddTokens.Shape.Input)
                         .background(MaterialTheme.colorScheme.surfaceVariant),
                     contentAlignment = Alignment.Center,
                 ) {
@@ -338,7 +341,7 @@ private fun HelpRow(
                         imageVector = icon,
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(24.dp),
+                        modifier = Modifier.size(RaddTokens.Size.Icon),
                     )
                 }
                 Text(
@@ -347,7 +350,7 @@ private fun HelpRow(
                     color = MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier
                         .weight(1f)
-                        .padding(start = 12.dp),
+                        .padding(start = RaddTokens.Space.Md),
                 )
                 Icon(
                     painter = painterResource(if (expanded == true) R.drawable.ic_action_keyboard_arrow_down
@@ -363,8 +366,8 @@ private fun HelpRow(
                     modifier = Modifier.padding(horizontal = RaddTokens.Space.Lg),
                 )
                 Column(
-                    modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(20.dp),
+                    modifier = Modifier.padding(RaddTokens.Space.Lg),
+                    verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Step20),
                 ) {
                     content()
                 }
@@ -380,7 +383,7 @@ private fun HelpSection(
     body: String,
 ) {
     Column(
-        verticalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Xxs),
     ) {
         Text(
             text = title,

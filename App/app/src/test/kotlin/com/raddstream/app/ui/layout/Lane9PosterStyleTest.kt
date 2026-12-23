@@ -190,4 +190,72 @@ class Lane9PosterStyleTest {
             assertTrue("component token lost its exact dp: $exact", exact in tokens)
         }
     }
+
+    @Test
+    fun helpRowsUseCardAndInputFamiliesWithZeroNumericShapes() {
+        val help = uiSource("screens/HelpScreen.kt")
+        // Designer Help (23 Dec 2026): the three numeric shapes were the
+        // row Surface (16), its ripple clip (16) and the icon tile (12).
+        // Exact radii preserved, family owners: Card, Card, Input.
+        assertEquals(
+            "help numeric RoundedCornerShape literals are back",
+            0,
+            Regex("""RoundedCornerShape\(\s*[0-9]""").findAll(help).count(),
+        )
+        assertFalse("help builds its own shape again", "RoundedCornerShape" in help)
+        assertEquals(
+            "help row surface + clip share the Card family",
+            2,
+            Regex("""RaddTokens\.Shape\.Card""").findAll(help).count(),
+        )
+        assertEquals(
+            "help icon tile uses the Input family",
+            1,
+            Regex("""RaddTokens\.Shape\.Input""").findAll(help).count(),
+        )
+    }
+
+    @Test
+    fun helpSpacingAndSizesUseTokensWithOnlyDialogTargetLeft() {
+        val help = uiSource("screens/HelpScreen.kt")
+        // Designer Help drift remainder (23 Dec 2026): the ten exact
+        // spacing literals moved onto Space tokens, same values.
+        // Sm x1 (About gap), Gutter x1 (page padding), Md x3 (row
+        // gap, row vertical padding, label start), Lg x3 (row
+        // horizontal padding, divider inset, expanded padding),
+        // Step20 x1 (expanded gap), Xxs x1 (section gap).
+        val expected = mapOf(
+            "Sm" to 1,
+            "Gutter" to 1,
+            "Md" to 3,
+            "Lg" to 3,
+            "Step20" to 1,
+            "Xxs" to 1,
+        )
+        for ((token, count) in expected) {
+            assertEquals(
+                "help Space.$token count drifted",
+                count,
+                Regex("""RaddTokens\.Space\.$token\b""").findAll(help).count(),
+            )
+        }
+        // Designer Help size pass (23 Dec 2026): row min height,
+        // icon tile and icon moved onto true Size tokens, exact
+        // 56/40/24dp — not borrowed spacing steps.
+        for (token in listOf("RowMinHeight", "IconTile", "Icon")) {
+            assertEquals(
+                "help Size.$token count drifted",
+                1,
+                Regex("""RaddTokens\.Size\.$token\b""").findAll(help).count(),
+            )
+        }
+        // Only raw literal left: the sanctioned 48dp About-dialog
+        // Close touch target (TokenDrift exempts 48.dp by value).
+        // Any spacing/size literal coming back breaks this list.
+        assertEquals(
+            "help raw .dp literals are not only the dialog target",
+            listOf("48.dp"),
+            Regex("""[0-9]+(?:\.[0-9]+)?\.dp""").findAll(help).map { it.value }.toList(),
+        )
+    }
 }

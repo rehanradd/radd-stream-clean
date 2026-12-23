@@ -51,6 +51,16 @@ import java.io.File
  * onto ProgressBar.Download (8dp exact), pull disc 40dp and simple
  * icon action 52dp onto role-named Component tokens. Poster 64x96
  * and title-in-semantics unchanged; Downloads is now a hard 0 gate.
+ * Help joined 23 Dec 2026 (designer Help shapes, base 8ed8be6): its
+ * drift was 16, the three numeric shape literals became Shape tokens,
+ * so the honest locked baseline was 13. The Help drift remainder then
+ * moved its ten exact spacing literals onto Space tokens (Sm/Gutter/
+ * Md/Lg/Step20/Xxs, same values, zero visual change), so the baseline
+ * was 3 — the raw size literals left (row min height, icon tile, icon).
+ * The Help size pass then gave those three true semantic owners
+ * (RaddTokens.Size.RowMinHeight/IconTile/Icon, exact 56/40/24dp), so
+ * the baseline is 0: the only raw literal left is the sanctioned
+ * 48dp dialog touch target, which this count exempts by value.
  *
  * Plain JUnit4, no Robolectric: reads sources from disk like
  * HomeSpacingTokenTest, runs anywhere a JDK + junit4 exist.
@@ -82,6 +92,7 @@ class TokenDriftRatchetTest {
         // floor sizes read semantic Component tokens - hard gate now,
         // same as Home. Only sanctioned 48.dp touch floors remain.
         "App/app/src/main/kotlin/com/raddstream/app/ui/screens/ProfileScreen.kt" to 0,
+        "App/app/src/main/kotlin/com/raddstream/app/ui/screens/HelpScreen.kt" to 0,
     )
 
     private val dpLiteral = Regex("""[0-9]+(?:\.[0-9]+)?\.dp""")
