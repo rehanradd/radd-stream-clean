@@ -2068,9 +2068,9 @@ internal fun SettingsContent(
                                 // failure class, behind the version tap
                                 // only — never host/recipe words for a
                                 // normal user.
-                                lastPlaybackDiagnosticLine(
-                                    PlayerSessionStore.Instance.lastStartError.value,
-                                )?.let { diagnostic ->
+                                val lastStartError by PlayerSessionStore.Instance
+                                    .lastStartError.collectAsState()
+                                lastPlaybackDiagnosticLine(lastStartError)?.let { diagnostic ->
                                     Text(
                                         diagnostic,
                                         style = MaterialTheme.typography.labelSmall,
