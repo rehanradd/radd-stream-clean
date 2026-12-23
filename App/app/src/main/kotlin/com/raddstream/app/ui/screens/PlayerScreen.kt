@@ -94,6 +94,7 @@ import com.raddstream.app.player.PlayerCenterFeedback
 import com.raddstream.app.player.PlayerOrientation
 import com.raddstream.app.player.PipModeState
 import com.raddstream.app.player.PlayerUiState
+import com.raddstream.app.player.posterSeedVisible
 import com.raddstream.app.player.playerBottomChromeVisible
 import com.raddstream.app.player.playerCenterFeedback
 import com.raddstream.app.player.playerDisplayTitle
@@ -780,7 +781,18 @@ private fun PlayerScreenContent(
         // blurred behind the notice card, with the real progress ring on top. (Blur is a
         // no-op below API 31; the scrim carries the dimming there.) It stands down the
         // moment the picture starts, and a deep link with no staged poster shows none.
-        if (!inPipState && state.startPhase != StartPhase.NONE && !state.posterUrl.isNullOrBlank()) {
+        // Team B: poster seed from Play tap through buffering and
+        // silent wave fetch, not only startPhase — black centre
+        // while minting read as dead (APK4430). Centre stays clear;
+        // buffering words live beside the title in the top bar.
+        if (!inPipState && posterSeedVisible(
+                posterUrl = state.posterUrl,
+                startPhase = state.startPhase,
+                isPlaying = state.isPlaying,
+                isBuffering = state.isBuffering || state.isBufferingPaused,
+                autoWavePending = state.autoWavePending,
+            )
+        ) {
             Box(Modifier.fillMaxSize()) {
                 CatalogImage(
                     url = state.posterUrl,
@@ -1144,11 +1156,9 @@ private fun PlayerScreenContent(
         if (state.showGiveUpActions) {
             PlayerFailureActions(
                 onRetry = { vm.retryCurrentCandidates() },
-                onChangeQuality = if (state.qualitySheetRows.isNotEmpty()) {
-                    { vm.changeQualityFromError() }
-                } else {
-                    null
-                },
+                // Team B: Change quality always — sheet shows Auto +
+                // manual 480/720/1080 honest rows even with no rung.
+                onChangeQuality = { vm.changeQualityFromError() },
             )
         }
 
@@ -1157,21 +1167,17 @@ private fun PlayerScreenContent(
         if (state.showConnectionActions) {
             PlayerFailureActions(
                 onRetry = { vm.retryCurrentCandidates() },
-                onChangeQuality = if (state.qualitySheetRows.isNotEmpty()) {
-                    { vm.changeQualityFromError() }
-                } else {
-                    null
-                },
+                // Team B: Change quality always — sheet shows Auto +
+                // manual 480/720/1080 honest rows even with no rung.
+                onChangeQuality = { vm.changeQualityFromError() },
             )
         }
         if (state.showOfflineActions) {
             PlayerFailureActions(
                 onRetry = { vm.retryCurrentCandidates() },
-                onChangeQuality = if (state.qualitySheetRows.isNotEmpty()) {
-                    { vm.changeQualityFromError() }
-                } else {
-                    null
-                },
+                // Team B: Change quality always — sheet shows Auto +
+                // manual 480/720/1080 honest rows even with no rung.
+                onChangeQuality = { vm.changeQualityFromError() },
             )
         }
 

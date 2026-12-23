@@ -701,9 +701,20 @@ data class PlayerUiState(
      */
     val qualityLabel: String
         // 3718: sanitised — a title-shaped band reads Auto, never the title.
-        get() = PlayerAuditPolicy.qualityBandLabel(
-            if (qualityAuto) autoQualityBand ?: qualityBand else qualityBand,
-        ) ?: "Auto"
+        // Team B: Auto paint caps at 720 (APK4430 painted 1080P/2160P
+        // then landed 720); manual paints its band honestly.
+        get() {
+            val band = PlayerAuditPolicy.qualityBandLabel(
+                if (qualityAuto) autoQualityBand ?: qualityBand else qualityBand,
+            ) ?: return "Auto"
+            return if (qualityAuto) {
+                AutoLabelTruth.capHeightLabel(playingVideoHeight)?.uppercase()
+                    ?: AutoLabelTruth.capBandLabel(band)?.uppercase()
+                    ?: band
+            } else {
+                band
+            }
+        }
 
     /**
      * The quality CHOICE in words, for the rows that open the Quality
@@ -728,15 +739,15 @@ data class PlayerUiState(
             // two qualities at once. Once Media3 reports the real
             // variant, the label IS that actual band (category) —
             // never the picked/vague band wearing a second number.
-            val actual = playingVideoHeight?.takeIf { it > 0 }
-                ?.let { com.raddstream.app.data.QualityCategory.labelForHeight(it)?.uppercase() }
-            return when {
-                qualityAuto && actual != null -> "Auto · $actual"
-                qualityAuto && band != null -> "Auto · $band"
-                qualityAuto -> "Auto"
-                actual != null -> actual
-                else -> band
-            }
+            // Team B: one pure truth — Auto caps paint at 720 even
+            // when the actual variant is 1080/2160 (APK4430), the
+            // painted band is the actual locked band capped;
+            // manual paints actual/band honestly.
+            return AutoLabelTruth.choiceLabel(
+                qualityAuto = qualityAuto,
+                bandLabel = band,
+                actualHeight = playingVideoHeight,
+            )
         }
 
     /**

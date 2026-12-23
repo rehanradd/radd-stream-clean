@@ -9,6 +9,7 @@ import com.raddstream.app.data.downloads.normalizeSavedQualityLabel
 import com.raddstream.app.data.downloads.provenRecipeCeilingBand
 import com.raddstream.app.network.models.OptionGroup
 import com.raddstream.app.network.models.VerifiedDownloadQuality
+import com.raddstream.app.player.AutoLabelTruth
 import com.raddstream.app.player.DataSaver
 import com.raddstream.app.player.LadderForScope
 import com.raddstream.app.player.LadderRung
@@ -320,9 +321,13 @@ fun sheetRowsFor(
             band = LadderForScope.AUTO,
             // 3872: Auto names the proven band it starts at — a bare
             // "Auto" beside a lone 720p row read as a second mystery copy.
+            // Team B: Auto paint caps at 720 — "Auto · up to 2160p"
+            // promised a band Auto never starts at (APK4430).
             title = ladder.autoOption?.band
                 ?.takeIf { bandHeight(it) > 0 }
-                ?.let { "Auto · up to ${shortBandLabel(it)}" } ?: "Auto",
+                ?.let {
+                    "Auto · up to ${shortBandLabel(AutoLabelTruth.capBandLabel(it) ?: it)}"
+                } ?: "Auto",
             sizeLine = ladder.autoOption?.sizeLine,
             dataPerHour = null,
             bestFor = null,
@@ -494,7 +499,9 @@ fun videoQualityTextFor(
         ?.let { band -> playable.firstOrNull { sameBand(it.band, band) } }
     if (picked != null) return picked.band
     val best = ladder.effectiveAutoBand ?: playable.first().band
-    return if (dataSaverCapped) "Auto · starts at 480p" else "Auto · up to $best"
+    // Team B: Auto paint caps at 720, never "up to 1080p/2160p".
+    val capped = AutoLabelTruth.capBandLabel(best) ?: best
+    return if (dataSaverCapped) "Auto · starts at 480p" else "Auto · up to $capped"
 }
 
 /**
@@ -1268,7 +1275,8 @@ fun episodePlayBandChipLabel(
     return when {
         cleanBand == null -> "Auto"
         explicit -> cleanBand
-        else -> "Auto · $cleanBand"
+        // Team B: Auto chip caps at 720; explicit pick paints honest.
+        else -> "Auto · ${AutoLabelTruth.capBandLabel(cleanBand) ?: cleanBand}"
     }
 }
 

@@ -1392,10 +1392,11 @@ class PlayerViewModel @Inject constructor(
                 if (willAutoWave) {
                     moreRecipeRounds++
                     // Stored + cancellable: a manual Retry / dismiss
-                    // inside the 600 ms must not double-fire a wave
-                    // fetch over the viewer's own tap.
+                    // cancels this job, so no double-fire over the
+                    // viewer's own tap. Team B: wave-2 starts at
+                    // once — the old 600 ms delay was pure black
+                    // time on Stranger-class give-ups.
                     autoWaveJob = viewModelScope.launch {
-                        kotlinx.coroutines.delay(600)
                         retryCurrentCandidates(autoWave = true)
                     }
                 }

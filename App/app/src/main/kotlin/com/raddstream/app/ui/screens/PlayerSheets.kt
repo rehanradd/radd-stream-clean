@@ -58,6 +58,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.raddstream.app.R
+import com.raddstream.app.player.AutoLabelTruth
 import com.raddstream.app.player.AudioTrackMatcher
 import com.raddstream.app.player.AudioTrackPolicy
 import com.raddstream.app.player.DecoderMode
@@ -413,6 +414,21 @@ internal fun QualitySheet(state: PlayerUiState, vm: PlayerViewModel) {
                         onClick = { vm.selectQualityBand(rung.band) },
                     )
                 }
+                // Team B: manual 480/720/1080 always visible. A band
+                // with no real rung stays as a disabled honest row
+                // (Stranger S1E1 showed no manual options at all);
+                // available bands already rendered as rung rows above.
+                AutoLabelTruth.manualOptions(
+                    state.qualitySheetRows.map { it.first.band },
+                ).filter { !it.available }.forEach { option ->
+                    QualityRow(
+                        title = option.label,
+                        sizeText = stringResource(R.string.detail_sheet_no_working_link),
+                        selected = false,
+                        enabled = false,
+                        onClick = {},
+                    )
+                }
             }
             Row(
                 Modifier
@@ -477,6 +493,7 @@ private fun QualityRow(
     selected: Boolean,
     onClick: () -> Unit,
     badgeText: String? = null,
+    enabled: Boolean = true,
 ) {
     Row(
         Modifier
@@ -495,7 +512,7 @@ private fun QualityRow(
                 color = if (selected) MxBlue else Color.White.copy(alpha = 0.14f),
                 shape = RaddTokens.Shape.Group,
             )
-            .clickableNoRipple(onClick)
+            .then(if (enabled) Modifier.clickableNoRipple(onClick) else Modifier)
             .heightIn(min = RaddTokens.Component.DetailQualityCardMinHeight)
             .padding(
                 horizontal = RaddTokens.Component.DetailQualityRowPaddingHorizontal,
@@ -526,7 +543,7 @@ private fun QualityRow(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     title,
-                    color = Color.White,
+                    color = if (enabled) Color.White else Color.White.copy(alpha = 0.45f),
                     fontSize = brandSp(14),
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
@@ -1630,11 +1647,12 @@ internal fun PrintLogSheet(state: PlayerUiState, vm: PlayerViewModel) {
             }
             Spacer(Modifier.height(6.dp))
             SheetRow(label = stringResource(R.string.player_play_from_row)) { vm.showPlayFromDialog() }
-            if (state.canSwitchQuality) {
-                SheetRow(label = stringResource(R.string.player_change_quality, state.qualityChoiceLabel ?: state.qualityLabel)) {
-                    vm.hidePrintSheet()
-                    vm.showQualitySheet()
-                }
+            // Team B: Change quality always reachable — the sheet
+            // always shows Auto + manual 480/720/1080 honest rows,
+            // even with one/no rung (Stranger manual options missing).
+            SheetRow(label = stringResource(R.string.player_change_quality, state.qualityChoiceLabel ?: state.qualityLabel)) {
+                vm.hidePrintSheet()
+                vm.showQualitySheet()
             }
             SheetRow(label = stringResource(R.string.player_calibrate_row)) { vm.openCalibration() }
             SheetRow(label = stringResource(R.string.player_retry_row)) { vm.retryCurrentCandidates() }

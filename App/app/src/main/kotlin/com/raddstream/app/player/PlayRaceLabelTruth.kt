@@ -1,0 +1,148 @@
+package com.raddstream.app.player
+
+import com.raddstream.app.data.QualityCategory
+
+/**
+ * Team B 24 Dec 2026 (APK4430): one pure Auto-label truth.
+ *
+ * Flaw: Auto painted 1080P on many titles and 2160P on some, then
+ * landed 720 — the label lied before the first frame. Lesson 2:
+ * cap in one place is not cap everywhere. Every Auto paint site
+ * (player pill, quality sheet, Detail play rows) now goes through
+ * here: Auto never paints above 720, and the painted band is the
+ * actual locked band capped — never the server's best band.
+ * Manual picks are the viewer's own choice and paint honestly
+ * (manual 1080 paints 1080).
+ */
+object AutoLabelTruth {
+
+    /** Auto first-frame paint ceiling, every device, every site. */
+    const val AUTO_PAINT_CEILING = 720
+
+    /**
+     * [band] fitted for Auto paint: any band above the ceiling
+     * paints as the ceiling band, at/below paints as itself
+     * (normalised "720p" shape), unknown/title-shaped paints null
+     * (caller shows plain "Auto", never a fabricated band).
+     */
+    fun capBandLabel(band: String?): String? {
+        val height = QualityCategory.heightOf(band) ?: return null
+        if (height <= 0) return null
+        return QualityCategory.labelForHeight(minOf(height, AUTO_PAINT_CEILING))
+    }
+
+    /** Actual playing height fitted for Auto paint. */
+    fun capHeightLabel(height: Int?): String? {
+        if (height == null || height <= 0) return null
+        return QualityCategory.labelForHeight(minOf(height, AUTO_PAINT_CEILING))
+    }
+
+    /**
+     * The one quality-choice label: Auto names itself + its capped
+     * actual/locked band; manual names its actual/band honestly;
+     * no band truth is null (row disabled), except Auto which
+     * always honestly exists as a choice.
+     */
+    fun choiceLabel(
+        qualityAuto: Boolean,
+        bandLabel: String?,
+        actualHeight: Int?,
+    ): String? {
+        val actual = actualHeight?.takeIf { it > 0 }
+            ?.let { QualityCategory.labelForHeight(it)?.uppercase() }
+        val band = bandLabel?.takeIf { it.isNotBlank() && it != "DOWNLOADED" }
+        return if (qualityAuto) {
+            val capped = capHeightLabel(actualHeight)?.uppercase()
+                ?: capBandLabel(band)?.uppercase()
+                // Non-numeric honest bands (HD/SD) paint as themselves;
+                // they never claim a height above the ceiling.
+                ?: band?.takeIf { QualityCategory.heightOf(it) == null }
+            if (capped != null) "Auto · $capped" else "Auto"
+        } else {
+            actual ?: band
+        }
+    }
+
+    /** One manual quality option row: always offered, honest state. */
+    data class ManualOption(
+        val band: String,
+        val label: String,
+        val available: Boolean,
+    )
+
+    /** Manual bands that must always be visible in the sheet. */
+    val MANUAL_BANDS = listOf("480p", "720p", "1080p")
+
+    /**
+     * Manual options for [rungBands]: 480/720/1080 always present
+     * (Stranger S1E1 showed no manual options at all), each marked
+     * available only when a real rung fills it; extra offered
+     * bands above 1080 (2160) append available. Unavailable rows
+     * render disabled with plain words — never hidden, never a
+     * tap that promises a copy that does not exist.
+     */
+    fun manualOptions(rungBands: List<String>): List<ManualOption> {
+        val offered = rungBands.mapNotNull { QualityCategory.labelOf(it) }
+        val base = MANUAL_BANDS.map { band ->
+            ManualOption(
+                band = band,
+                label = band.uppercase(),
+                available = offered.any { it.equals(band, ignoreCase = true) },
+            )
+        }
+        val extra = offered
+            .filter { (QualityCategory.heightOf(it) ?: 0) > 1080 }
+            .distinct()
+            .sortedBy { QualityCategory.heightOf(it) ?: 0 }
+            .map { ManualOption(it, it.uppercase(), available = true) }
+        return base + extra
+    }
+}
+
+/**
+ * Poster seed gate (Play tap instant): the staged poster sits
+ * dimmed behind the player from the tap until the first frame —
+ * starting, buffering, or a silent wave fetch — never a black
+ * void. Centre stays clear (buffering words live beside the
+ * title in the top bar); playing or no poster hides the seed.
+ */
+fun posterSeedVisible(
+    posterUrl: String?,
+    startPhase: StartPhase,
+    isPlaying: Boolean,
+    isBuffering: Boolean,
+    autoWavePending: Boolean,
+): Boolean = !posterUrl.isNullOrBlank() && !isPlaying &&
+    (startPhase != StartPhase.NONE || isBuffering || autoWavePending)
+
+/**
+ * Parallel crown policy (first frame seconds): truth waves race
+ * best+2 in parallel; a hanging wave hedges the next wave in
+ * after [HEDGE_MS] instead of blocking fallbacks for a full
+ * per-recipe timeout (APK4430: 20-30s Preparing). A lower-truth
+ * ready copy is held only [TRUTH_GRACE_MS] for an earlier wave
+ * still pending — truth wins ties, speed wins hangs. A fast
+ * best copy crowns before any hedge starts, so lower-truth
+ * copies never even race it (Lane10b pins keep holding).
+ */
+object PlayRaceCrown {
+
+    /** Start the next truth wave when this wave has not crowned. */
+    const val HEDGE_MS: Long = 2_500L
+
+    /** Hold a lower-truth winner for an earlier pending wave. */
+    const val TRUTH_GRACE_MS: Long = 1_000L
+
+    fun hedgeDue(elapsedMs: Long): Boolean = elapsedMs >= HEDGE_MS
+
+    /**
+     * May the held winner from [heldWave] crown now? Yes when no
+     * earlier wave is pending, or the truth grace has run out.
+     */
+    fun heldCrowns(
+        heldWave: Int,
+        pendingWaves: Set<Int>,
+        heldMs: Long,
+    ): Boolean = pendingWaves.none { it < heldWave } ||
+        heldMs >= TRUTH_GRACE_MS
+}

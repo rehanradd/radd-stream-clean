@@ -5,6 +5,7 @@ import com.raddstream.app.diagnostics.DiagnosticsEvent
 import com.raddstream.app.diagnostics.DiagnosticsSeverity
 import com.raddstream.app.diagnostics.DiagnosticsType
 import com.raddstream.app.network.models.WireRecipe
+import com.raddstream.app.player.PlayRaceCrown
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.async
@@ -393,6 +394,9 @@ class RecipeRunner(
                 plan, recipes, perRecipeTimeoutMs,
                 headStartMs = if (pinned.isEmpty()) 0L else MANUAL_HEAD_START_MS,
                 raceLimit = PLAY_RACE_MAX_RECIPES,
+                // Download same-copy truth stays sequential: a
+                // hanging proven copy is never hedged past.
+                hedge = false,
             )) {
                 is MintAttempt.Minted -> return attempt
                 is MintAttempt.AllFailed -> failures += attempt.failures
@@ -440,6 +444,7 @@ class RecipeRunner(
         headStartMs: Long = 0L,
         raceLimit: Int? = null,
         allowLanguageFallback: Boolean = false,
+        hedge: Boolean = true,
     ): MintAttempt {
         // Debug-only forced-fallback proof (release: untouched).
         val activeRecipes = DebugForceFail.filter(recipes)
@@ -478,6 +483,10 @@ class RecipeRunner(
         val tiers = (proofCoverGroups + listOf(tier3))
             .filter { it.isNotEmpty() }
         val waveSize = (raceLimit ?: PLAY_RACE_MAX_RECIPES).coerceAtLeast(1)
+        // Team B hedged crown: build every truth wave first, then
+        // race them hedged (see raceHedgedWaves) — a hanging best
+        // wave no longer blocks fallbacks for a full timeout.
+        val waves = ArrayList<Pair<List<WireRecipe>, Long>>()
         var firstWave = true
         for (tier in tiers) {
             // Same-copy waves before download mirrors, best+2 in
@@ -510,15 +519,13 @@ class RecipeRunner(
             ).map { it.value }).filter { it.isNotEmpty() }
             for (group in groups) {
                 for (wave in group.chunked(waveSize)) {
-                    val winner = raceWave(
-                        plan, wave, perRecipeTimeoutMs,
-                        if (firstWave) headStartMs else 0L, failures,
-                    )
+                    waves += wave to if (firstWave) headStartMs else 0L
                     firstWave = false
-                    if (winner != null) return MintAttempt.Minted(winner)
                 }
             }
         }
+        raceHedgedWaves(plan, waves, perRecipeTimeoutMs, failures, hedge)
+            ?.let { return MintAttempt.Minted(it) }
         // Report stale skips only when nothing could play at all.
         for (recipe in activeRecipes) {
             if (recipe.isStale(serverTime) &&
@@ -529,6 +536,159 @@ class RecipeRunner(
         val order = activeRecipes.mapIndexed { i, r -> r.recipeId to i }.toMap()
         return MintAttempt.AllFailed(
             failures.sortedBy { order[it.recipeId] ?: Int.MAX_VALUE })
+    }
+
+    /**
+     * Team B hedged parallel crown (APK4430 first frame 20-30s):
+     * truth waves still order best-first and best+2 race in
+     * parallel inside a wave, but a wave that has not crowned in
+     * [PlayRaceCrown.HEDGE_MS] hedges the next wave in parallel
+     * instead of blocking fallbacks for a full per-recipe timeout
+     * (9.5s+, step-scaled longer). A lower-truth winner is held
+     * only [PlayRaceCrown.TRUTH_GRACE_MS] for an earlier pending
+     * wave: truth wins ties, speed wins hangs. A fast best wave
+     * crowns before any hedge launches, so lower-truth copies
+     * never race it (Lane10b). All-failed waves launch the next
+     * wave at once. Failures merge from every finished wave.
+     */
+    private suspend fun raceHedgedWaves(
+        plan: RecipePlan,
+        waves: List<Pair<List<WireRecipe>, Long>>,
+        perRecipeTimeoutMs: Long,
+        failures: MutableList<AttemptFailure>,
+        hedge: Boolean = true,
+    ): MintedRecipe? {
+        if (waves.isEmpty()) return null
+        return coroutineScope {
+            val waveFailures = waves.map { ArrayList<AttemptFailure>() }
+            val pending = LinkedHashMap<Int, Deferred<MintedRecipe?>>()
+            var nextToLaunch = 0
+            var lastLaunchMs = System.currentTimeMillis()
+            var held: Pair<Int, MintedRecipe>? = null
+            var heldSinceMs = 0L
+
+            fun launchNext() {
+                if (nextToLaunch >= waves.size) return
+                val index = nextToLaunch++
+                val (wave, headStart) = waves[index]
+                lastLaunchMs = System.currentTimeMillis()
+                pending[index] = async {
+                    raceWave(
+                        plan, wave, perRecipeTimeoutMs, headStart,
+                        waveFailures[index],
+                    )
+                }
+            }
+
+            fun crown(winner: MintedRecipe): MintedRecipe {
+                pending.values.forEach { it.cancel() }
+                pending.clear()
+                waveFailures.forEach { failures += it }
+                return winner
+            }
+
+            launchNext()
+            var result: MintedRecipe? = null
+            while (result == null) {
+                if (pending.isEmpty()) {
+                    val heldNow = held
+                    if (heldNow != null) {
+                        result = crown(heldNow.second)
+                    } else if (nextToLaunch < waves.size) {
+                        launchNext()
+                        continue
+                    } else {
+                        break
+                    }
+                    break
+                }
+                val now = System.currentTimeMillis()
+                val hedgeWait = if (hedge && nextToLaunch < waves.size) {
+                    (lastLaunchMs + PlayRaceCrown.HEDGE_MS - now)
+                        .coerceAtLeast(0L)
+                } else {
+                    Long.MAX_VALUE
+                }
+                val graceWait = if (held != null) {
+                    (heldSinceMs + PlayRaceCrown.TRUTH_GRACE_MS - now)
+                        .coerceAtLeast(0L)
+                } else {
+                    Long.MAX_VALUE
+                }
+                val waitMs = minOf(hedgeWait, graceWait)
+                val done = withTimeoutOrNull(waitMs) {
+                    select<Pair<Int, MintedRecipe?>> {
+                        pending.forEach { (index, job) ->
+                            job.onAwait { index to it }
+                        }
+                    }
+                }
+                if (done == null) {
+                    // Real wait elapsed: grace expiry crowns the held
+                    // winner; hedge expiry launches the next wave.
+                    val heldNow = held
+                    if (heldNow != null && PlayRaceCrown.heldCrowns(
+                            heldNow.first, pending.keys.toSet(),
+                            System.currentTimeMillis() - heldSinceMs,
+                        )
+                    ) {
+                        result = crown(heldNow.second)
+                    } else if (hedge && nextToLaunch < waves.size &&
+                        PlayRaceCrown.hedgeDue(
+                            System.currentTimeMillis() - lastLaunchMs,
+                        )
+                    ) {
+                        launchNext()
+                    } else if (heldNow != null) {
+                        // Grace was the shorter wait and it elapsed.
+                        result = crown(heldNow.second)
+                    } else if (hedge && nextToLaunch < waves.size) {
+                        launchNext()
+                    }
+                    continue
+                }
+                val (index, winner) = done
+                pending.remove(index)
+                if (winner == null) {
+                    val heldNow = held
+                    if (heldNow != null && PlayRaceCrown.heldCrowns(
+                            heldNow.first, pending.keys.toSet(),
+                            System.currentTimeMillis() - heldSinceMs,
+                        )
+                    ) {
+                        result = crown(heldNow.second)
+                    } else if (pending.isEmpty() &&
+                        nextToLaunch < waves.size && heldNow == null
+                    ) {
+                        // Every launched wave failed fast: next wave
+                        // now, no hedge wait.
+                        launchNext()
+                    }
+                    continue
+                }
+                val heldNow = held
+                val best = when {
+                    heldNow == null -> index to winner
+                    index < heldNow.first -> index to winner
+                    else -> heldNow
+                }
+                if (PlayRaceCrown.heldCrowns(
+                        best.first, pending.keys.toSet(), 0L,
+                    )
+                ) {
+                    result = crown(best.second)
+                } else {
+                    if (held == null || best.first != heldNow?.first) {
+                        heldSinceMs = System.currentTimeMillis()
+                    }
+                    held = best
+                }
+            }
+            if (result == null) {
+                waveFailures.forEach { failures += it }
+            }
+            result
+        }
     }
 
     private suspend fun raceWave(
