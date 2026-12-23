@@ -212,10 +212,29 @@ class RecipeWireTest {
 
     @Test
     fun `unknown ops safe-skip as invalid, never execute`() {
-        for (type in listOf("dispatch", "template", "json_pick", "header_pick", "cookie_pick")) {
+        for (type in listOf("template", "json_pick", "header_pick", "cookie_pick")) {
             val r = validRecipe().copy(steps = listOf(WireRecipeStep(type = type, out = "file_url")))
             assertTrue(type, r.validate()?.contains("unknown type") == true)
         }
+        // Dispatch is a census op now: bare (no child/url) is
+        // invalid by name, platform+code is a valid shape.
+        val bare = validRecipe().copy(
+            steps = listOf(WireRecipeStep(type = "dispatch", out = "file_url")),
+        )
+        assertTrue(bare.validate()?.contains("dispatch") == true)
+        val child = validRecipe().copy(
+            steps = listOf(
+                WireRecipeStep(
+                    type = "dispatch", platform = "childhost",
+                    code = "abc", out = "page",
+                ),
+                WireRecipeStep(
+                    type = "extract", from = "page.body",
+                    pattern = "https://.+", out = "file_url",
+                ),
+            ),
+        )
+        assertNull(child.validate())
     }
 
     @Test

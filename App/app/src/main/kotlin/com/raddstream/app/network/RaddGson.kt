@@ -42,8 +42,16 @@ fun buildRaddGson(): Gson = GsonBuilder()
     // Same contract as the scalar adapters: normalize every
     // spelling the server can produce, unknown becomes empty/null.
     .registerTypeHierarchyAdapter(String::class.java, LenientStringAdapter())
+    // Kotlin Map/List are covariant, so wire fields arrive as
+    // Map<? extends String, ? extends String> etc. — register the
+    // wildcard spellings too or Gson's default map/list adapters
+    // win and a list-shaped headers map throws again.
     .registerTypeAdapter(
         object : TypeToken<Map<String, String>>() {}.type,
+        LenientStringMapAdapter(),
+    )
+    .registerTypeAdapter(
+        object : TypeToken<Map<out String, out String>>() {}.type,
         LenientStringMapAdapter(),
     )
     .registerTypeAdapter(
@@ -51,7 +59,15 @@ fun buildRaddGson(): Gson = GsonBuilder()
         LenientStringListAdapter(),
     )
     .registerTypeAdapter(
+        object : TypeToken<List<out String>>() {}.type,
+        LenientStringListAdapter(),
+    )
+    .registerTypeAdapter(
         object : TypeToken<List<Int>>() {}.type,
+        LenientIntListAdapter(),
+    )
+    .registerTypeAdapter(
+        object : TypeToken<List<out Int>>() {}.type,
         LenientIntListAdapter(),
     )
     .create()

@@ -437,7 +437,10 @@ data class WireRecipe(
             val n = index + 1
             headerMapReason(s.headers.orEmpty(), stepScoped = true)
                 ?.let { return "step $n: $it" }
-            when (normalizeStepType(s.type)) {
+            // Strict spec diagnostic: aliases the engine tolerates
+            // (fetch/template/rot13) are still not spec shapes;
+            // dispatch/nonce are census ops and validate as such.
+            when (s.type?.trim()?.lowercase()) {
                 "get" -> {
                     if (s.url.isNullOrBlank()) return "step $n: get without url"
                     if (s.url.length > MAX_URL_CHARS) return "step $n: url too long"
@@ -499,7 +502,13 @@ data class WireRecipe(
                     if (s.from.isNullOrBlank()) return "step $n: decode without from"
                     if (!isExtractSource(s.from)) return "step $n: bad decode source ${s.from}"
                     if (s.out.isNullOrBlank()) return "step $n: decode without out"
-                    if (normalizeEncoding(s.encoding) == null) {
+                    val enc = s.encoding?.trim()?.lowercase()
+                    if (enc !in ALLOWED_ENCODINGS &&
+                        enc !in setOf(
+                            "b64url_nopad", "aes_gcm_b64url_iv12",
+                            "aes_gcm_v2_sha256_keymat",
+                        )
+                    ) {
                         return "step $n: encoding not allowed ${s.encoding}"
                     }
                 }

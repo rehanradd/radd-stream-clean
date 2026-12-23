@@ -185,11 +185,12 @@ class RecipeWireShapes20261224Test {
         assertEquals("iframe", sent["Sec-Fetch-Dest"])
         assertEquals("?1", sent["sec-ch-ua-mobile"])
         assertEquals("step-only", sent["X-VB-Token"])
-        // Final media identity: UA/Referer/client-hints ride, the
-        // embed-page fetch metadata and step token never do.
+        // Final media identity: UA/Referer/client-hints/Sec-Fetch
+        // ride (same browser identity every hop); the step token
+        // never leaves its step.
         assertEquals("Mozilla/5.0 Chrome/120", minted.headers["User-Agent"])
         assertEquals("?1", minted.headers["sec-ch-ua-mobile"])
-        assertFalse(minted.headers.containsKey("Sec-Fetch-Dest"))
+        assertEquals("iframe", minted.headers["Sec-Fetch-Dest"])
         assertFalse(minted.headers.containsKey("X-VB-Token"))
     }
 
