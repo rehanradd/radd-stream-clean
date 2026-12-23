@@ -509,6 +509,9 @@ data class PendingKeep(
     /** Same copy Detail=Play=Download: prepare copy_id/recipe_id, never re-derived. */
     val copyId: Long? = null,
     val recipeId: String? = null,
+    /** Same-copy size truth Detail painted; Downloads paints it the same way. */
+    val copySizeBytes: Long? = null,
+    val sizeTruth: String? = null,
 )
 
 /**
@@ -2998,6 +3001,8 @@ class DetailViewModel @Inject constructor(
                         recipeId = option.recipeId,
                         recipePlan = option.recipePlan,
                         protocol = option.protocol,
+                        copySizeBytes = option.copySizeBytes,
+                        sizeTruth = option.sizeTruth,
                     )
                 }.getOrNull()
             }
@@ -3037,6 +3042,8 @@ class DetailViewModel @Inject constructor(
                         recipeId = opt.recipeId,
                         recipePlan = opt.recipePlan,
                         protocol = opt.protocol,
+                        copySizeBytes = opt.copySizeBytes,
+                        sizeTruth = opt.sizeTruth,
                     )
                 }.getOrNull()
                 currentPreparingId = preparingId
@@ -3092,7 +3099,7 @@ class DetailViewModel @Inject constructor(
                     // segment-merge device file with copy identity,
                     // size/ETA and checkpoint resume. Wi-Fi-only
                     // defers in the service, never refuses here.
-                    when (val outcome = deviceDownloads.enqueueHlsFile(verified.streamId, title, verified.title, _uiState.value.post?.posterUrl, fileName = verified.fileName, band = verified.band, headers = verified.headers, scope = downloadScope(target.season, target.episode), preparingId = preparingId, recipePlan = verified.recipePlan, copyId = verified.copyId, recipeId = verified.recipeId, sizeBytes = verified.sizeBytes)) {
+                    when (val outcome = deviceDownloads.enqueueHlsFile(verified.streamId, title, verified.title, _uiState.value.post?.posterUrl, fileName = verified.fileName, band = verified.band, headers = verified.headers, scope = downloadScope(target.season, target.episode), preparingId = preparingId, recipePlan = verified.recipePlan, copyId = verified.copyId, recipeId = verified.recipeId, sizeBytes = verified.sizeBytes, copySizeBytes = verified.copySizeBytes, sizeTruth = verified.sizeTruth)) {
                         is DeviceDownloadResult.Enqueued -> {
                             if (outcome.download.state == DeviceDownloadState.READY) {
                                 alreadyDownloaded++
@@ -3130,7 +3137,7 @@ class DetailViewModel @Inject constructor(
                         }
                         is FreeSpaceVerdict.Ok -> Unit
                     }
-                    when (val outcome = deviceDownloads.enqueue(verified.streamId, title, verified.title, _uiState.value.post?.posterUrl, emptyList(), fileName = verified.fileName, band = verified.band, resolvedMeta = null, scope = downloadScope(target.season, target.episode), preparingId = preparingId, recipePlan = verified.recipePlan, protocol = verified.protocol, copyId = verified.copyId, recipeId = verified.recipeId, sizeBytes = verified.sizeBytes)) {
+                    when (val outcome = deviceDownloads.enqueue(verified.streamId, title, verified.title, _uiState.value.post?.posterUrl, emptyList(), fileName = verified.fileName, band = verified.band, resolvedMeta = null, scope = downloadScope(target.season, target.episode), preparingId = preparingId, recipePlan = verified.recipePlan, protocol = verified.protocol, copyId = verified.copyId, recipeId = verified.recipeId, sizeBytes = verified.sizeBytes, copySizeBytes = verified.copySizeBytes, sizeTruth = verified.sizeTruth)) {
                         is DeviceDownloadResult.Enqueued -> {
                             if (outcome.download.state == DeviceDownloadState.READY) {
                                 alreadyDownloaded++
@@ -3217,7 +3224,7 @@ class DetailViewModel @Inject constructor(
                 // Reuse-proven-play-link (Dec 2026): the descriptor the
                 // resolve above already fetched rides along, so the tap
                 // costs one metadata ask instead of two.
-                when (val outcome = deviceDownloads.enqueue(choice.handle, title, option.title, _uiState.value.post?.posterUrl, choice.remainingBackups, band = option.band, resolvedMeta = choice.meta, scope = downloadScope(target.season, target.episode), preparingId = preparingId, recipePlan = option.recipePlan, protocol = option.protocol, copyId = option.copyId?.takeIf { choice.handle == option.streamId }, recipeId = option.recipeId?.takeIf { choice.handle == option.streamId }, sizeBytes = choice.sizeBytes ?: option.sizeBytes)) {
+                when (val outcome = deviceDownloads.enqueue(choice.handle, title, option.title, _uiState.value.post?.posterUrl, choice.remainingBackups, band = option.band, resolvedMeta = choice.meta, scope = downloadScope(target.season, target.episode), preparingId = preparingId, recipePlan = option.recipePlan, protocol = option.protocol, copyId = option.copyId?.takeIf { choice.handle == option.streamId }, recipeId = option.recipeId?.takeIf { choice.handle == option.streamId }, sizeBytes = choice.sizeBytes ?: option.sizeBytes, copySizeBytes = option.copySizeBytes?.takeIf { choice.handle == option.streamId }, sizeTruth = option.sizeTruth?.takeIf { choice.handle == option.streamId })) {
                     is DeviceDownloadResult.Enqueued -> {
                         if (outcome.download.state == DeviceDownloadState.READY) {
                             alreadyDownloaded++
@@ -4088,6 +4095,8 @@ class DetailViewModel @Inject constructor(
             httpHeaders = option.headers,
             copyId = option.copyId,
             recipeId = option.recipeId,
+            copySizeBytes = option.copySizeBytes,
+            sizeTruth = option.sizeTruth,
         )
     }
 
@@ -4160,6 +4169,8 @@ class DetailViewModel @Inject constructor(
         httpHeaders: Map<String, String> = emptyMap(),
         copyId: Long? = null,
         recipeId: String? = null,
+        copySizeBytes: Long? = null,
+        sizeTruth: String? = null,
     ) {
         lastDownload = handle to printLabel
         // A download owns the bandwidth: stop mint-warm speculation.
@@ -4205,6 +4216,8 @@ class DetailViewModel @Inject constructor(
                 recipeId = recipeId,
                 recipePlan = recipePlan,
                 protocol = protocol,
+                copySizeBytes = copySizeBytes,
+                sizeTruth = sizeTruth,
             )
         }.getOrNull()
         // 3669: the sheet closes on tap; say something at once while
@@ -4273,6 +4286,8 @@ class DetailViewModel @Inject constructor(
                         protocol = recipeProtocol,
                         copyId = copyId,
                         recipeId = recipeId,
+                        copySizeBytes = copySizeBytes,
+                        sizeTruth = sizeTruth,
                     ),
                 )
                 return@launch
@@ -4308,6 +4323,8 @@ class DetailViewModel @Inject constructor(
                         protocol = protocol?.takeIf { playingChoice.handle == handle },
                         copyId = copyId?.takeIf { playingChoice.handle == handle },
                         recipeId = recipeId?.takeIf { playingChoice.handle == handle },
+                        copySizeBytes = copySizeBytes?.takeIf { playingChoice.handle == handle },
+                        sizeTruth = sizeTruth?.takeIf { playingChoice.handle == handle },
                     ),
                 )
                 return@launch
@@ -4370,6 +4387,8 @@ class DetailViewModel @Inject constructor(
                     // Substituted runner-up is a different copy: drop identity.
                     copyId = copyId?.takeIf { choice.handle == handle },
                     recipeId = recipeId?.takeIf { choice.handle == handle },
+                    copySizeBytes = copySizeBytes?.takeIf { choice.handle == handle },
+                    sizeTruth = sizeTruth?.takeIf { choice.handle == handle },
                 ),
             )
           } catch (cancelled: CancellationException) {
@@ -4601,6 +4620,8 @@ class DetailViewModel @Inject constructor(
                     copyId = pending.copyId,
                     recipeId = pending.recipeId,
                     sizeBytes = pending.sizeBytes,
+                    copySizeBytes = pending.copySizeBytes,
+                    sizeTruth = pending.sizeTruth,
                 )
             } else {
                 deviceDownloads.enqueue(
@@ -4627,6 +4648,8 @@ class DetailViewModel @Inject constructor(
                     copyId = pending.copyId,
                     recipeId = pending.recipeId,
                     sizeBytes = pending.sizeBytes,
+                    copySizeBytes = pending.copySizeBytes,
+                    sizeTruth = pending.sizeTruth,
                 )
             }
             when (outcome) {

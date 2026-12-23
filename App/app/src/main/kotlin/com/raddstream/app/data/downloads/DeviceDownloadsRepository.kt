@@ -430,6 +430,35 @@ internal fun deviceFileFreeSpaceVerdict(
 }
 
 /**
+ * Same-copy size truth for the Downloads denominator (23 Dec 2026):
+ * Detail paints copy-exact as "Copy size X" with no approx mark and an
+ * estimate as "≈ X". The Downloads row must paint the same copy the
+ * same way. Exact only when the denominator IS the copy-exact size
+ * (plausible, ≥1 MB as on Detail); a different band size stays an
+ * estimate, and no size stays unknown. Pure.
+ */
+internal data class DownloadTotalTruth(
+    val bytesTotal: Long,
+    val totalApprox: Boolean,
+    val exactTotalBytes: Long?,
+)
+
+internal fun downloadTotalTruth(
+    sizeBytes: Long?,
+    copySizeBytes: Long? = null,
+    sizeTruth: String? = null,
+): DownloadTotalTruth {
+    val denominator = sizeBytes?.takeIf { it > 0L } ?: 0L
+    val copyExact = (copySizeBytes ?: sizeBytes)
+        ?.takeIf { sizeTruth == "copy_exact_not_per_band" && it >= 1_000_000L }
+    return if (copyExact != null && denominator == copyExact) {
+        DownloadTotalTruth(denominator, totalApprox = false, exactTotalBytes = copyExact)
+    } else {
+        DownloadTotalTruth(denominator, totalApprox = denominator > 0L, exactTotalBytes = null)
+    }
+}
+
+/**
  * The persisted half of one public download. [url] is always our own redirector — the server's
  * resolve answer is used only to verify the handle and name the container, never to learn an
  * upstream location. The service owns the bytes; this class owns the durable state and the
@@ -796,6 +825,8 @@ class DeviceDownloadsRepository @Inject constructor(
         recipeId: String? = null,
         recipePlan: RecipePlan? = null,
         protocol: String? = null,
+        copySizeBytes: Long? = null,
+        sizeTruth: String? = null,
     ): String? {
         if (handle.isBlank()) return null
         val entries = load()
@@ -806,6 +837,7 @@ class DeviceDownloadsRepository @Inject constructor(
             if (it.equals(printLabel.trim(), ignoreCase = true)) "Video" else it
         }
         val cleanLabel = printLabel.trim()
+        val truth = downloadTotalTruth(sizeBytes, copySizeBytes, sizeTruth)
         val entry = DeviceDownloadEntity(
             id = UUID.randomUUID().toString(),
             handle = handle,
@@ -817,7 +849,7 @@ class DeviceDownloadsRepository @Inject constructor(
             fileName = fileName?.trim()?.takeIf { it.isNotEmpty() }
                 ?.let { verbatimFileName(it, entries) }
                 ?: uniqueFileName(cleanTitle, cleanLabel, "mp4", entries),
-            bytesTotal = sizeBytes?.takeIf { it > 0 } ?: 0L,
+            bytesTotal = truth.bytesTotal,
             state = DeviceDownloadState.PAUSED,
             enqueuedAt = System.currentTimeMillis(),
             attempts = 0,
@@ -833,10 +865,12 @@ class DeviceDownloadsRepository @Inject constructor(
             workType = scope?.normalized()?.workType,
             localOnly = scope?.normalized()?.localOnly ?: false,
             hostName = RecipePlan.cleanHostName(hostName),
-            // Server-named size at tap time is the frozen denominator,
-            // approximate (≈) until transport/manifest proof.
+            // Server-named size at tap time is the denominator: copy-
+            // exact paints exact as Detail does, an estimate keeps ≈
+            // until transport/manifest proof.
             totalFrozen = false,
-            totalApprox = (sizeBytes ?: 0L) > 0L,
+            totalApprox = truth.totalApprox,
+            exactTotalBytes = truth.exactTotalBytes,
             // Same copy from the tap: identity + plan ride the
             // preparing row itself, so a failed prepare / process
             // death / retry never re-derives a different copy.
@@ -977,6 +1011,8 @@ class DeviceDownloadsRepository @Inject constructor(
         copyId: Long? = null,
         recipeId: String? = null,
         sizeBytes: Long? = null,
+        copySizeBytes: Long? = null,
+        sizeTruth: String? = null,
     ): DeviceDownloadResult {
         // Recipe HLS belongs to Save-as-file transfer, same copy/band.
         if (recipePlan != null && (protocol == "hls" || recipePlan.protocol == "hls")) {
@@ -984,13 +1020,13 @@ class DeviceDownloadsRepository @Inject constructor(
                 recipePlan.remintRecipe()?.headers.orEmpty(), resolvedMeta, scope, preparingId, recipePlan,
                 copyId = copyId ?: recipePlan.remintRecipe()?.copyId,
                 recipeId = recipeId ?: recipePlan.recommendedRecipeId,
-                sizeBytes = sizeBytes)
+                sizeBytes = sizeBytes, copySizeBytes = copySizeBytes, sizeTruth = sizeTruth)
         }
         return enqueueProgressive(handle, title, printLabel, posterUrl, backupHandles, fileName,
             band, resolvedMeta, scope, preparingId, recipePlan, protocol,
             copyId = copyId ?: recipePlan?.remintRecipe()?.copyId,
             recipeId = recipeId ?: recipePlan?.recommendedRecipeId,
-            sizeBytes = sizeBytes)
+            sizeBytes = sizeBytes, copySizeBytes = copySizeBytes, sizeTruth = sizeTruth)
     }
 
     private suspend fun enqueueProgressive(
@@ -999,6 +1035,7 @@ class DeviceDownloadsRepository @Inject constructor(
         resolvedMeta: StreamResponse? = null, scope: DownloadScope? = null,
         preparingId: String? = null, recipePlan: RecipePlan? = null, protocol: String? = null,
         copyId: Long? = null, recipeId: String? = null, sizeBytes: Long? = null,
+        copySizeBytes: Long? = null, sizeTruth: String? = null,
     ): DeviceDownloadResult = withContext(Dispatchers.IO) {
         if (handle.isBlank()) return@withContext DeviceDownloadResult.Refused(
             "This copy cannot be downloaded. Try another copy.",
@@ -1161,11 +1198,20 @@ class DeviceDownloadsRepository @Inject constructor(
                 ?.takeIf { it.isNotEmpty() } ?: preparing?.httpHeaders.orEmpty(),
             hostName = recipePlan?.hostName() ?: preparing?.hostName,
             totalFrozen = (meta.fileSizeBytes ?: 0L) > 0L,
-            totalApprox = (meta.fileSizeBytes ?: 0L) <= 0L &&
-                ((sizeBytes ?: 0L) > 0L || (preparing?.bytesTotal ?: 0L) > 0L),
+            // Same-copy truth survives adoption: a copy-exact
+            // denominator paints exact, an estimate keeps ≈.
+            totalApprox = (meta.fileSizeBytes ?: 0L) <= 0L && downloadTotalTruth(
+                sizeBytes ?: preparing?.bytesTotal,
+                copySizeBytes ?: preparing?.exactTotalBytes,
+                sizeTruth ?: preparing?.exactTotalBytes?.let { "copy_exact_not_per_band" },
+            ).totalApprox,
             copyId = copyId ?: preparing?.copyId,
             recipeId = recipeId ?: preparing?.recipeId,
-            exactTotalBytes = meta.fileSizeBytes?.takeIf { it > 0L } ?: preparing?.exactTotalBytes,
+            exactTotalBytes = meta.fileSizeBytes?.takeIf { it > 0L } ?: downloadTotalTruth(
+                sizeBytes ?: preparing?.bytesTotal,
+                copySizeBytes ?: preparing?.exactTotalBytes,
+                sizeTruth ?: preparing?.exactTotalBytes?.let { "copy_exact_not_per_band" },
+            ).exactTotalBytes,
         )
         // Single-writer: recompute against the CURRENT ledger under
         // the lock — a pause that landed during the long resolve
@@ -1245,6 +1291,8 @@ class DeviceDownloadsRepository @Inject constructor(
         copyId: Long? = null,
         recipeId: String? = null,
         sizeBytes: Long? = null,
+        copySizeBytes: Long? = null,
+        sizeTruth: String? = null,
     ): DeviceDownloadResult = withContext(Dispatchers.IO) {
         if (handle.isBlank()) return@withContext DeviceDownloadResult.Refused(
             "This copy cannot be downloaded. Try another copy.",
@@ -1282,7 +1330,14 @@ class DeviceDownloadsRepository @Inject constructor(
                             bytesTotal = it.bytesTotal.takeIf { t -> t > 0L }
                                 ?: sizeBytes?.takeIf { s -> s > 0L }
                                 ?: preparing?.bytesTotal?.takeIf { t -> t > 0L } ?: 0L,
-                            totalApprox = it.totalApprox || it.bytesTotal <= 0L &&
+                            totalApprox = if (downloadTotalTruth(
+                                    it.bytesTotal.takeIf { t -> t > 0L } ?: sizeBytes
+                                        ?: preparing?.bytesTotal,
+                                    copySizeBytes ?: preparing?.exactTotalBytes,
+                                    sizeTruth ?: preparing?.exactTotalBytes
+                                        ?.let { "copy_exact_not_per_band" },
+                                ).exactTotalBytes != null
+                            ) false else it.totalApprox || it.bytesTotal <= 0L &&
                                 ((sizeBytes ?: 0L) > 0L ||
                                     (preparing?.bytesTotal ?: 0L) > 0L),
                         )
@@ -1389,11 +1444,19 @@ class DeviceDownloadsRepository @Inject constructor(
             localOnly = scope?.normalized()?.localOnly ?: preparing?.localOnly ?: false,
             hostName = recipePlan?.hostName() ?: preparing?.hostName,
             totalFrozen = false,
-            totalApprox = (sizeBytes ?: 0L) > 0L ||
-                (preparing?.bytesTotal ?: 0L) > 0L,
+            // Same-copy truth survives adoption, as in enqueue.
+            totalApprox = downloadTotalTruth(
+                sizeBytes ?: preparing?.bytesTotal,
+                copySizeBytes ?: preparing?.exactTotalBytes,
+                sizeTruth ?: preparing?.exactTotalBytes?.let { "copy_exact_not_per_band" },
+            ).totalApprox,
             copyId = copyId ?: recipePlan?.remintRecipe()?.copyId ?: preparing?.copyId,
             recipeId = recipeId ?: recipePlan?.recommendedRecipeId ?: preparing?.recipeId,
-            exactTotalBytes = preparing?.exactTotalBytes,
+            exactTotalBytes = downloadTotalTruth(
+                sizeBytes ?: preparing?.bytesTotal,
+                copySizeBytes ?: preparing?.exactTotalBytes,
+                sizeTruth ?: preparing?.exactTotalBytes?.let { "copy_exact_not_per_band" },
+            ).exactTotalBytes,
         )
         // Single-writer: recompute against the CURRENT ledger under
         // the lock — a pause that landed during the long resolve

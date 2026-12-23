@@ -360,6 +360,8 @@ class SmartDownloadsRunner @Inject constructor(
                 recipeId = quality?.recipeId,
                 sizeBytes = quality?.sizeBytes ?: quality?.copySizeBytes
                     ?: candidate.sizeBytes,
+                copySizeBytes = quality?.copySizeBytes,
+                sizeTruth = quality?.sizeTruth,
             )) {
                 is DeviceDownloadResult.Enqueued -> {
                     // Already in the ledger: no fresh fetch happened, so
