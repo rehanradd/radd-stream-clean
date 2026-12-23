@@ -1043,7 +1043,7 @@ private fun SimpleIconAction(
             painter = painterResource(iconRes),
             contentDescription = null,
             tint = MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier.size(34.dp),
+            modifier = Modifier.size(RaddTokens.Icon.Empty),
         )
     }
 }
