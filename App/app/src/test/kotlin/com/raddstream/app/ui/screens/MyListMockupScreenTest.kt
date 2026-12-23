@@ -274,7 +274,7 @@ class MyListMockupScreenTest {
     // spacing, compact meta on both sides), so the only height difference
     // is the title slot.
     @Test
-    fun popularRowTitlesGetTwoLines() {
+    fun popularRowTitlesStayOneLinePosterFirst() {
         val railTitles = listOf("Alpha One Long Title Here", "Alpha Two Long Title Here", "Alpha Three Long Title")
         val gridTitles = listOf("Beta One Long Title Here", "Beta Two Long Title Here", "Beta Three Long Title")
         compose.setContent {
@@ -304,7 +304,7 @@ class MyListMockupScreenTest {
                 .fetchSemanticsNode().boundsInRoot.height
         val rail = heightFor("Alpha One Long")
         val grid = heightFor("Beta One Long")
-        assertTrue("rail card ($rail px) is not taller than the one-line card ($grid px)", rail > grid)
+        assertTrue("rail card ($rail px) differs from the one-line card ($grid px)", kotlin.math.abs(rail - grid) < 1f)
     }
 
     // ── My List review fixes (Nov 2026) ──────────────────────────────
