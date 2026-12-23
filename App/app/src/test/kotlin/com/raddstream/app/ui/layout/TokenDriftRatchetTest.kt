@@ -25,6 +25,11 @@ import java.io.File
  * on lines without `token-exempt:`. Baselines measured on main
  * d538c1d after the Lane2b chip/saved-filter fixes (Home drift is 0;
  * its 29 exempt exact-copy literals stay under the Home gate).
+ * Detail dropped 163 -> 122 on 23 Dec 2026: its 41 radius/icon/stroke
+ * literals moved to exact-value RaddTokens Shape/Icon/Stroke tokens
+ * (no visual change, no new token-exempt lines, poster width/radius
+ * and meta cap unchanged). The remaining 122 are spacing/component
+ * literals for later slices.
  *
  * Plain JUnit4, no Robolectric: reads sources from disk like
  * HomeSpacingTokenTest, runs anywhere a JDK + junit4 exist.
@@ -44,7 +49,7 @@ class TokenDriftRatchetTest {
     private val baselines = mapOf(
         "App/app/src/main/kotlin/com/raddstream/app/ui/screens/HomeScreen.kt" to 0,
         "App/app/src/main/kotlin/com/raddstream/app/ui/screens/SearchScreen.kt" to 65,
-        "App/app/src/main/kotlin/com/raddstream/app/ui/screens/DetailScreen.kt" to 163,
+        "App/app/src/main/kotlin/com/raddstream/app/ui/screens/DetailScreen.kt" to 122,
         "App/app/src/main/kotlin/com/raddstream/app/ui/screens/DownloadsScreen.kt" to 20,
         "App/app/src/main/kotlin/com/raddstream/app/ui/screens/ProfileScreen.kt" to 31,
     )

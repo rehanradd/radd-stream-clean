@@ -53,6 +53,8 @@ object RaddTokens {
 
     /** Radii — one radius language (benchmark §14). */
     object Radius {
+        /** Skeleton bars, the pinned All chip and the Detail next-episode badge: 4 (exact value, 23 Dec). */
+        val Xs: Dp = 4.dp
         /**
          * Posters: 16 (brief's 16-20dp card radius, round 2 - was 8dp.
          * The 10dp/12dp the plan called unresolved was the token (8dp)
@@ -88,6 +90,7 @@ object RaddTokens {
 
     /** Shapes built from the radius tokens, for the call sites that take one. */
     object Shape {
+        val Xs: RoundedCornerShape = RoundedCornerShape(Radius.Xs)
         val Poster: RoundedCornerShape = RoundedCornerShape(Radius.Poster)
         val Thumb: RoundedCornerShape = RoundedCornerShape(Radius.Thumb)
         val Chip: RoundedCornerShape = RoundedCornerShape(Radius.Chip)
@@ -98,6 +101,33 @@ object RaddTokens {
         val ChoiceCard: RoundedCornerShape = RoundedCornerShape(Radius.ChoiceCard)
         val FloatingBar: RoundedCornerShape = RoundedCornerShape(Radius.FloatingBar)
         val Pill: RoundedCornerShape = RoundedCornerShape(Radius.Pill)
+    }
+
+    /**
+     * Icon sizes — exact values migrated from Detail (23 Dec 2026), no
+     * visual change. Xxs: the watched-badge check glyph. Xs: lock glyphs.
+     * Sm: download-state and morph glyphs. Md: chevron, audio/subtitle
+     * and row glyphs. Action: the Play and episode-download glyphs.
+     * Xs/Sm/Md hold the same values as the Search icon scale.
+     */
+    object Icon {
+        val Xxs: Dp = 14.dp
+        val Xs: Dp = 16.dp
+        val Sm: Dp = 18.dp
+        val Md: Dp = 20.dp
+        val Action: Dp = 22.dp
+    }
+
+    /**
+     * Border and indicator strokes — exact Detail values (23 Dec 2026).
+     * Hairline: poster frame, glass rim and recommended-row border (the
+     * same value as the Search hairline). ProgressThin/Progress: the
+     * download and Play progress-indicator strokes.
+     */
+    object Stroke {
+        val Hairline: Dp = 1.dp
+        val ProgressThin: Dp = 2.dp
+        val Progress: Dp = 2.5.dp
     }
 
     /**
