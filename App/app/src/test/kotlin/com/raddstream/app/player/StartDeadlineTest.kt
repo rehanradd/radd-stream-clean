@@ -101,13 +101,13 @@ class StartDeadlineTest {
         val acting = PlayerUiState(connected = true, startElapsedMs = 6_000)
         assertEquals(StartDeadlineStage.ACTIONS, acting.startDeadlineStage)
 
-        val late = PlayerUiState(connected = true, startElapsedMs = 65_000)
+        val late = PlayerUiState(connected = true, startElapsedMs = 95_000)
         assertEquals(StartDeadlineStage.GIVE_UP, late.startDeadlineStage)
 
-        val playing = PlayerUiState(connected = true, isPlaying = true, startElapsedMs = 65_000)
+        val playing = PlayerUiState(connected = true, isPlaying = true, startElapsedMs = 95_000)
         assertEquals(StartDeadlineStage.SILENT, playing.startDeadlineStage)
 
-        val givenUp = PlayerUiState(connected = true, deadlineGiveUp = true, startElapsedMs = 65_000)
+        val givenUp = PlayerUiState(connected = true, deadlineGiveUp = true, startElapsedMs = 95_000)
         assertEquals(StartDeadlineStage.GIVE_UP, givenUp.startDeadlineStage)
     }
 
