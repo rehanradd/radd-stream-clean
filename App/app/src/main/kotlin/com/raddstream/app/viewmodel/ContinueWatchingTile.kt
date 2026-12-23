@@ -33,7 +33,11 @@ data class ResumeTile(
     val progressLabel: String? get() = ContinueWatchingTile.progressLabel(positionMs, durationMs)
     val scopeLabel: String? get() = ContinueWatchingTile.scopeLabel(season, episode)
 
-    /** What the tile says out loud, in the one node TalkBack reads for the whole card. */
+    /**
+     * The painted short resume line ("S1 E9 · 36 min left"). Speech
+     * expands it to plain words in continueSpokenLabel; this painted
+     * form is never read out as-is.
+     */
     val resumeLabel: String?
         get() = listOfNotNull(scopeLabel, progressLabel).joinToString(" · ")
             .takeIf { it.isNotBlank() }

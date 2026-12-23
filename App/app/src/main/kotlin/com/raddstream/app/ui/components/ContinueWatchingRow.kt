@@ -2,6 +2,7 @@ package com.raddstream.app.ui.components
 
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.offset
@@ -30,9 +31,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -44,6 +45,54 @@ import com.raddstream.app.ui.theme.RaddContinueCard
 import com.raddstream.app.ui.theme.RaddMotion
 import com.raddstream.app.ui.theme.RaddTokens
 import com.raddstream.app.viewmodel.ResumeTile
+
+/**
+ * Continue speech, pure so the form is assertable without a layout.
+ * The poster and the painted title name the work, so the spoken
+ * line is the same easy shape as the Home hero and rail card:
+ * title once, then where viewing stopped in plain words —
+ * "Season 1, Episode 9, 36 minutes left". The painted short forms
+ * ("S1 E9", "36 min left", "2 h left") are expanded, never
+ * invented: [progressLabel] is the tile's own true remaining-time
+ * label, and a missing label speaks no time at all. No rating
+ * (the row paints one; Detail carries it), no percent, no inside
+ * words. Blank or repeated parts drop out; a blank title still
+ * speaks one plain word so the card is never silent.
+ */
+internal fun continueSpokenLabel(
+    title: String,
+    season: Int,
+    episode: Int,
+    progressLabel: String?,
+): String {
+    val parts = mutableListOf(title.trim().ifBlank { "Untitled" })
+    if (season > 0 && episode > 0) {
+        parts += "Season $season"
+        parts += "Episode $episode"
+    }
+    plainTimeLeft(progressLabel)?.let { parts += it }
+    return parts.distinctBy { it.lowercase() }.joinToString(", ")
+}
+
+/** Painted "36 min left" / "1 h 40 m left" said in full words. */
+private fun plainTimeLeft(progressLabel: String?): String? {
+    val label = progressLabel?.trim().orEmpty()
+    if (label.isEmpty()) return null
+    fun unit(value: String, one: String, many: String) =
+        "$value ${if (value == "1") one else many}"
+    Regex("""(\d+) min left""").matchEntire(label)?.let { match ->
+        return "${unit(match.groupValues[1], "minute", "minutes")} left"
+    }
+    Regex("""(\d+) h (\d+) m left""").matchEntire(label)?.let { match ->
+        return "${unit(match.groupValues[1], "hour", "hours")} " +
+            "${unit(match.groupValues[2], "minute", "minutes")} left"
+    }
+    Regex("""(\d+) h left""").matchEntire(label)?.let { match ->
+        return "${unit(match.groupValues[1], "hour", "hours")} left"
+    }
+    // Already plain ("Less than a minute left") — say it as painted.
+    return label
+}
 
 /**
  * Mockup (Nov 2026): one Continue Watching row — full width, thumb, title,
@@ -68,8 +117,26 @@ internal fun ContinueWatchingRow(
     // so it passes 0.dp and the row lines up with the cards.
     horizontalPadding: Dp = RaddTokens.Space.Gutter,
 ) {
+    val paintedTitle = UserWords.detailTitle(
+        displayTitle = tile.post.displayTitleWire,
+        cleanTitle = tile.post.cleanTitle,
+        title = tile.post.title,
+        year = tile.post.year,
+        contentType = tile.post.contentType,
+        languages = emptyList(),
+    )
+    // Plain once (23 Dec 2026): one spoken line for the whole row —
+    // title, season/episode, time left in full words. The painted
+    // title, the rating/resume meta line and the progress bar are
+    // silent below, so nothing repeats and no percent is heard;
+    // the tap says only "Resume", like the hero's plain "Open".
+    val spoken = continueSpokenLabel(
+        title = paintedTitle,
+        season = tile.season,
+        episode = tile.episode,
+        progressLabel = tile.progressLabel,
+    )
     Surface(
-        onClick = onClick,
         modifier = modifier
             .fillMaxWidth()
             .pressPrefetch(tile.post)
@@ -77,8 +144,14 @@ internal fun ContinueWatchingRow(
         shape = RaddTokens.Shape.Card,
         color = MaterialTheme.colorScheme.surfaceVariant,
     ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .semantics { contentDescription = spoken }
+                .clickable(onClickLabel = "Resume", role = Role.Button, onClick = onClick),
+        ) {
         Row(
-            modifier = Modifier.padding(RaddTokens.Space.Sm),
+            modifier = Modifier.fillMaxWidth().padding(RaddTokens.Space.Sm),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             val thumbModifier = Modifier
@@ -93,19 +166,15 @@ internal fun ContinueWatchingRow(
                 verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Xs),
             ) {
                 Text(
-                    text = UserWords.detailTitle(
-                        displayTitle = tile.post.displayTitleWire,
-                        cleanTitle = tile.post.cleanTitle,
-                        title = tile.post.title,
-                        year = tile.post.year,
-                        contentType = tile.post.contentType,
-                        languages = emptyList(),
-                    ),
+                    text = paintedTitle,
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
+                    // Painted words are silent: the row's one spoken
+                    // line already said the title once.
+                    modifier = Modifier.clearAndSetSemantics { },
                 )
                 // Spacious pass (Dec 2026): the rating and the resume
                 // label are ONE bodySmall line — "★ 8.6 · 20 min left" —
@@ -125,13 +194,18 @@ internal fun ContinueWatchingRow(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
+                        // Paint only: rating stays a painted fact here
+                        // (Detail speaks it), time left is already in
+                        // the row's one spoken line.
+                        modifier = Modifier.clearAndSetSemantics { },
                     )
                 }
                 (tile.progressFraction ?: 0f).let { fraction ->
                     // Round 6 (motion): the bar glides to its value on a
                     // spring — animateFloatAsState starts at the target on
                     // first composition, so a golden still shows the
-                    // settled fraction. The semantics keep the true value.
+                    // settled fraction. The bar paints only: time left
+                    // is spoken once in the row's line, no percent.
                     val animatedFraction by animateFloatAsState(
                         targetValue = fraction.coerceIn(0f, 1f),
                         animationSpec = if (rememberReduceMotion()) snap() else RaddMotion.defaultSpatial(),
@@ -143,14 +217,7 @@ internal fun ContinueWatchingRow(
                             .fillMaxWidth()
                             .height(6.dp) // token-exempt: progress-bar thickness, not spacing
                             .clip(RoundedCornerShape(50))
-                            .semantics {
-                                progressBarRangeInfo = ProgressBarRangeInfo(
-                                    fraction,
-                                    0f..1f,
-                                )
-                                contentDescription = tile.resumeLabel
-                                    ?: "Continue watching progress"
-                            },
+                            .clearAndSetSemantics { },
                         color = MaterialTheme.colorScheme.primary,
                         trackColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.22f),
                         // Batch8: M3's stop dot sits at the track end
@@ -171,10 +238,13 @@ internal fun ContinueWatchingRow(
                 ) {
                     Icon(
                         painter = painterResource(R.drawable.ic_action_close),
-                        contentDescription = "Remove ${tile.post.displayTitle} from Continue Watching",
+                        // Plain action only: the row already said the
+                        // title once, the × must not say it again.
+                        contentDescription = "Remove",
                     )
                 }
             }
+        }
         }
     }
 }
@@ -203,14 +273,35 @@ internal fun ContinueWatchingCard(
     modifier: Modifier = Modifier,
     cardWidth: Dp = 164.dp,
 ) {
+    val paintedTitle = UserWords.detailTitle(
+        displayTitle = tile.post.displayTitleWire,
+        cleanTitle = tile.post.cleanTitle,
+        title = tile.post.title,
+        year = tile.post.year,
+        contentType = tile.post.contentType,
+        languages = emptyList(),
+    )
+    // Plain once (23 Dec 2026), same line as the row above: title,
+    // season/episode, time left in full words; painted title,
+    // resume line and progress bar silent below; tap is "Resume".
+    val spoken = continueSpokenLabel(
+        title = paintedTitle,
+        season = tile.season,
+        episode = tile.episode,
+        progressLabel = tile.progressLabel,
+    )
     Surface(
-        onClick = onClick,
         modifier = modifier.width(cardWidth).heightIn(min = 62.dp).pressPrefetch(tile.post), // 3797: 50dp read tiny, bar clipped-feeling
         shape = RaddTokens.Shape.Card, // Lane9: 16dp, concentric-ish with thumb 8 + 6dp inset
         // OpenCode best-pick: jade-tinted charcoal container #141A17.
         color = RaddContinueCard,
     ) {
         Box {
+        Box(
+            modifier = Modifier
+                .semantics { contentDescription = spoken }
+                .clickable(onClickLabel = "Resume", role = Role.Button, onClick = onClick),
+        ) {
         Row(
             Modifier.padding(start = 6.dp, end = 24.dp, top = 4.dp, bottom = 4.dp), // Lane9: 4dp grid, was 5
             verticalAlignment = Alignment.CenterVertically,
@@ -224,19 +315,15 @@ internal fun ContinueWatchingCard(
                 verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
                 Text(
-                    text = UserWords.detailTitle(
-                        displayTitle = tile.post.displayTitleWire,
-                        cleanTitle = tile.post.cleanTitle,
-                        title = tile.post.title,
-                        year = tile.post.year,
-                        contentType = tile.post.contentType,
-                        languages = emptyList(),
-                    ),
+                    text = paintedTitle,
                     style = MaterialTheme.typography.bodyMedium.copy(fontSize = androidx.compose.ui.unit.TextUnit(14f, androidx.compose.ui.unit.TextUnitType.Sp)),
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
+                    // Painted words are silent: the card's one spoken
+                    // line already said the title once.
+                    modifier = Modifier.clearAndSetSemantics { },
                 )
                 tile.resumeLabel?.let { label ->
                     Text(
@@ -245,26 +332,28 @@ internal fun ContinueWatchingCard(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
+                        // Paint only: time left is already in the
+                        // card's one spoken line, in full words.
+                        modifier = Modifier.clearAndSetSemantics { },
                     )
                 }
                 tile.progressFraction?.let { fraction ->
                     // 3797: bar always paints when fraction is known
                     // (3791 hid it under 1% — read as absent on device);
-                    // minimum paint 3% so barely-started still shows,
-                    // semantics below keep the true fraction.
+                    // minimum paint 3% so barely-started still shows.
+                    // The bar paints only: time left is spoken once
+                    // in the card's line, no percent.
                     LinearProgressIndicator(
                         progress = { fraction.coerceIn(0.03f, 1f) },
                         modifier = Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(50))
-                            .semantics {
-                                progressBarRangeInfo = ProgressBarRangeInfo(fraction, 0f..1f)
-                                contentDescription = tile.resumeLabel ?: "Continue watching progress"
-                            },
+                            .clearAndSetSemantics { },
                         color = MaterialTheme.colorScheme.primary,
                         trackColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.22f),
                         drawStopIndicator = {},
                     )
                 }
             }
+        }
         }
         if (onRemove != null) {
             // 3777: 48dp touch centred on the corner glyph INSIDE the card —
@@ -273,7 +362,9 @@ internal fun ContinueWatchingCard(
             IconButton(onClick = onRemove, modifier = Modifier.size(48.dp).align(Alignment.TopEnd).offset(x = 8.dp, y = (-12).dp)) {
                 Icon(
                     painter = painterResource(R.drawable.ic_action_close),
-                    contentDescription = "Remove ${tile.post.displayTitle} from Continue Watching",
+                    // Plain action only: the card already said the
+                    // title once, the × must not say it again.
+                    contentDescription = "Remove",
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.size(14.dp),
                 )

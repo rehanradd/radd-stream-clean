@@ -289,7 +289,9 @@ class HomeAuditFixesTest {
         }
         compose.onNodeWithContentDescription("Dismiss announcement")
             .assertHeightIsEqualTo(48.dp).assertWidthIsEqualTo(48.dp)
-        compose.onNodeWithContentDescription("Remove Jawan from Continue Watching")
+        // Plain once (23 Dec 2026): the card said the title, the ×
+        // says only "Remove".
+        compose.onNodeWithContentDescription("Remove")
             .assertHeightIsEqualTo(48.dp).assertWidthIsEqualTo(48.dp)
         // HM-2 (sweep, 7 Dec 2026): the strip STACKS now — the trial note
         // no longer loses to the broadcast. With both showing, both
