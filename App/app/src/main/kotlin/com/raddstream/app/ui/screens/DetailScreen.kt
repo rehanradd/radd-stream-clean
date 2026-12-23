@@ -3240,7 +3240,7 @@ private fun PrimaryActions(
                 // arc is gone: its fractions were stages, not progress.
                 if (playStarting) {
                     CircularProgressIndicator(
-                        modifier = Modifier.size(20.dp),
+                        modifier = Modifier.size(RaddTokens.Icon.Md),
                         color = MaterialTheme.colorScheme.onPrimary,
                         strokeWidth = RaddTokens.Stroke.Progress,
                     )
@@ -3321,7 +3321,7 @@ private fun PrimaryActions(
                 // pauses / resumes / retries in place.
                 if (downloadLabel == DOWNLOAD_PREPARING_LABEL) {
                     CircularProgressIndicator(
-                        modifier = Modifier.size(16.dp),
+                        modifier = Modifier.size(RaddTokens.Icon.Xs),
                         color = MaterialTheme.colorScheme.primary,
                         strokeWidth = RaddTokens.Stroke.ProgressThin,
                     )
@@ -3337,7 +3337,7 @@ private fun PrimaryActions(
                         DeviceDownloadState.DOWNLOADING -> {
                             CircularProgressIndicator(
                                 progress = { downloadProgress.progress ?: Float.NaN },
-                                modifier = Modifier.size(18.dp),
+                                modifier = Modifier.size(RaddTokens.Icon.Sm),
                                 color = MaterialTheme.colorScheme.primary,
                                 strokeWidth = RaddTokens.Stroke.Progress,
                             )
@@ -3351,7 +3351,7 @@ private fun PrimaryActions(
                         }
                         DeviceDownloadState.QUEUED -> {
                             CircularProgressIndicator(
-                                modifier = Modifier.size(18.dp),
+                                modifier = Modifier.size(RaddTokens.Icon.Sm),
                                 color = MaterialTheme.colorScheme.primary,
                                 strokeWidth = RaddTokens.Stroke.Progress,
                             )
@@ -3983,7 +3983,7 @@ private fun DetailQualityRowView(
         } else {
             null
         },
-        shadowElevation = if (row.isRecommended) 8.dp else 0.dp,
+        shadowElevation = if (row.isRecommended) RaddTokens.Elevation.Card else 0.dp,
     ) {
         Row(
             modifier = Modifier
@@ -3997,7 +3997,7 @@ private fun DetailQualityRowView(
             if (row.isRecommended) {
                 Box(
                     modifier = Modifier
-                        .size(8.dp)
+                        .size(RaddTokens.Space.Sm)
                         .background(RaddSuccess, CircleShape)
                         .clearAndSetSemantics { },
                 )
@@ -4074,7 +4074,7 @@ private fun DetailQualityRowView(
                                 progress = { rung.progress ?: Float.NaN },
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .height(4.dp)
+                                    .height(RaddTokens.Space.Xs)
                                     .alpha(if (rung.state == DeviceDownloadState.PAUSED) 0.45f else 1f),
                                 color = MaterialTheme.colorScheme.primary,
                                 trackColor = MaterialTheme.colorScheme.surfaceVariant,
@@ -4651,7 +4651,7 @@ internal fun EpisodeListRow(
                     modifier = Modifier
                         .align(Alignment.TopEnd)
                         .padding(RaddTokens.Space.Xxs)
-                        .size(24.dp)
+                        .size(RaddTokens.Space.Xl)
                         .clip(CircleShape)
                         .background(MaterialTheme.colorScheme.primary),
                     contentAlignment = Alignment.Center,

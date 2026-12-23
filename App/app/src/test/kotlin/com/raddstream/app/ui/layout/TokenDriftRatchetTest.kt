@@ -35,7 +35,17 @@ import java.io.File
  * Gutter 16, Step20 20, Xl 24; no visual change, no new token-exempt
  * lines, poster 140dp width/radius and meta cap unchanged). The
  * remaining 29 are component/geometry literals (sizes, hero heights,
- * non-grid 10/14/28/56/64dp padding) for later slices.
+ * non-grid 10/14/28/56/64dp padding) for later slices. Detail then
+ * dropped 29 -> 21: 8 geometry literals whose exact value already
+ * exists in a RaddTokens scale moved over (spinner sizes 16/18/20 to
+ * Icon Xs/Sm/Md, watched-badge disc 24 to Space.Xl, live dot 8 to
+ * Space.Sm, download bar height 4 to Space.Xs, recommended-row
+ * shadow 8 to Elevation.Card; no visual change, no new tokens, no
+ * new token-exempt lines). The remaining 21 have no exact existing
+ * token or are the non-grid 10/14/28/56/64dp padding left for a
+ * later slice: hero heights 120/160/220/224/272, sizes 36/72,
+ * button min-height 56 x2, padding 10 x2 / 14 x4 / 28 / 56 x2 /
+ * 64 x3.
  *
  * Plain JUnit4, no Robolectric: reads sources from disk like
  * HomeSpacingTokenTest, runs anywhere a JDK + junit4 exist.
@@ -55,7 +65,7 @@ class TokenDriftRatchetTest {
     private val baselines = mapOf(
         "App/app/src/main/kotlin/com/raddstream/app/ui/screens/HomeScreen.kt" to 0,
         "App/app/src/main/kotlin/com/raddstream/app/ui/screens/SearchScreen.kt" to 65,
-        "App/app/src/main/kotlin/com/raddstream/app/ui/screens/DetailScreen.kt" to 29,
+        "App/app/src/main/kotlin/com/raddstream/app/ui/screens/DetailScreen.kt" to 21,
         "App/app/src/main/kotlin/com/raddstream/app/ui/screens/DownloadsScreen.kt" to 20,
         "App/app/src/main/kotlin/com/raddstream/app/ui/screens/ProfileScreen.kt" to 31,
     )
