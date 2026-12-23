@@ -849,6 +849,11 @@ class PlayerSessionStore(
         explicitStart: Boolean = false,
         resolvedStart: Boolean = false,
         autoBand: String? = null,
+        // APK4423: a proven race winner (<=720 candidates failed or
+        // absent) keeps its honest band; the cap below is for pointer
+        // seeds, and relabelling a 1080 winner as 720 lies about the
+        // file actually loading.
+        lockedWinner: Boolean = false,
     ) {
         if (streamId.isBlank()) return
         val usable = rungs.filter { it.usable }.distinctBy { it.band }
@@ -865,7 +870,7 @@ class PlayerSessionStore(
             // APK4411: even if a caller stages the server 1080 pointer as
             // Auto start, first frame caps at <=720 when such a rung is
             // usable. Explicit manual taps are never retargeted.
-            val cappedStart = if (auto && !explicitStart &&
+            val cappedStart = if (auto && !explicitStart && !lockedWinner &&
                 bandHeight(startBand.orEmpty()) > LadderForScope.AUTO_FIRST_FRAME_CEILING
             ) usable.filter { bandHeight(it.band) in 1..LadderForScope.AUTO_FIRST_FRAME_CEILING }
                 .maxByOrNull { bandHeight(it.band) }?.band ?: startBand else startBand
@@ -874,14 +879,14 @@ class PlayerSessionStore(
             // re-targeted 1080 (AUTO1080 black) even after a 720
             // start. Cap the Auto pointer the same way; explicit
             // manual starts keep their band untouched.
-            val cappedAutoBand = if (auto && !explicitStart &&
+            val cappedAutoBand = if (auto && !explicitStart && !lockedWinner &&
                 bandHeight(autoBand.orEmpty()) > LadderForScope.AUTO_FIRST_FRAME_CEILING
             ) usable.filter { bandHeight(it.band) in 1..LadderForScope.AUTO_FIRST_FRAME_CEILING }
                 .maxByOrNull { bandHeight(it.band) }?.band ?: autoBand else autoBand
             val plan = AutoLadderPlan(
                 usable, cappedStart?.takeIf { it.isNotBlank() }, auto,
                 autoBand = cappedAutoBand, explicitStart = explicitStart,
-                resolvedStart = resolvedStart,
+                resolvedStart = resolvedStart, lockedWinner = lockedWinner,
             )
             handles.forEach { stagedAutoLadders[it] = plan }
         }
@@ -948,6 +953,8 @@ class PlayerSessionStore(
         val explicitStart: Boolean = false,
         /** b3745: startBand already went through the single resolver; UI/service trust it as-is. */
         val resolvedStart: Boolean = false,
+        /** APK4423: startBand is a proven race winner, honest even above ceiling. */
+        val lockedWinner: Boolean = false,
     )
 
     /**

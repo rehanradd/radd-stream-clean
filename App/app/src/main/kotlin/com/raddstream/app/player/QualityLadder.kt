@@ -278,6 +278,43 @@ fun bandHeight(band: String): Int = when (band.trim().lowercase()) {
 }
 
 /**
+ * APK4423 first-tap arm truth: the band Auto arms/paints on load.
+ * The landed bundle handle is the server winner (often 1080p) — it
+ * must never outrank the capped staged plan on an Auto first tap,
+ * or the director arms 1080, autoStartBundle sees director==landed,
+ * never swaps down, and the pill paints AUTO 1080P over a black
+ * first frame. A failover landing at/below the ceiling stands
+ * (3777), a manual/explicit band is exact, and a sole above-ceiling
+ * copy still plays honestly labelled.
+ */
+fun autoArmStartBand(
+    landedBand: String?,
+    planStartBand: String?,
+    auto: Boolean,
+    explicitStart: Boolean,
+    rungBands: List<String>,
+): String? {
+    val ceiling = LadderForScope.AUTO_FIRST_FRAME_CEILING
+    val bestAllowed = rungBands
+        .filter { bandHeight(it) in 1..ceiling }
+        .maxByOrNull { bandHeight(it) }
+    if (auto && !explicitStart && bestAllowed != null) {
+        val landedHeight = bandHeight(landedBand.orEmpty())
+        if (landedHeight > ceiling) {
+            val planned = planStartBand?.takeIf {
+                bandHeight(it) in 1..ceiling
+            }
+            return planned ?: bestAllowed
+        }
+        if (landedBand == null) {
+            val plannedHeight = bandHeight(planStartBand.orEmpty())
+            if (plannedHeight > ceiling) return bestAllowed
+        }
+    }
+    return landedBand ?: planStartBand
+}
+
+/**
  * True when this rung's measured file contradicts its label against
  * another rung of the SAME ladder. The ladder carries no measured
  * height on the wire — only the probe-measured `sizeBytes` — but for

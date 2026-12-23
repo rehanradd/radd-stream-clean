@@ -6378,6 +6378,8 @@ class DetailViewModel @Inject constructor(
             // (the Play-button winner path passes false); null keeps the
             // tap-path rule, explicit exactly when the row is not Auto.
             explicitStart = explicitStart ?: !auto,
+            // Race winner band is actual, never relabelled by cap.
+            lockedWinner = lockedAutoBand != null,
         )
     }
 

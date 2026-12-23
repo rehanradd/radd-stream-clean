@@ -148,7 +148,12 @@ class RecipeRunner(
         // Crown/wait ceiling: an explicit Auto cap, else the 720p
         // first-frame band. Candidates above it are truthful
         // fallback only (1080p-only host), never fake-labelled.
-        val ceiling = autoMaxHeight ?: AutoRacePolicy.INSTANT_CROWN_HEIGHT
+        // APK4423: Auto ceiling is 720 on every device — a caller
+        // passing a higher cap must not crown 1080 over a ready 720.
+        val ceiling = minOf(
+            autoMaxHeight ?: AutoRacePolicy.INSTANT_CROWN_HEIGHT,
+            AutoRacePolicy.INSTANT_CROWN_HEIGHT,
+        )
         // Wait/grace threshold: a cap above 720 (tablet/premium
         // 1080) must still wait for a pending 720 first-frame
         // candidate; a cap below 720 (Data Saver 600) waits for

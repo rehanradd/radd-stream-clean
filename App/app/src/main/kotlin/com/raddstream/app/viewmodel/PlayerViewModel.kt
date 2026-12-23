@@ -45,6 +45,7 @@ import com.raddstream.app.player.AudioTrackRow
 import com.raddstream.app.player.reconcileSelectedTrackId
 import com.raddstream.app.player.AutoDefaultQuality
 import com.raddstream.app.player.bandHeight
+import com.raddstream.app.player.autoArmStartBand
 import com.raddstream.app.player.AutoplayCountdown
 import com.raddstream.app.player.BingePrefetchPlanner
 import com.raddstream.app.player.BingePreloadDecision
@@ -2713,7 +2714,7 @@ class PlayerViewModel @Inject constructor(
         store.stageAutoLadder(
             activeId, rungs, plan.startBand, plan.auto,
             explicitStart = plan.explicitStart, resolvedStart = true,
-            autoBand = plan.autoBand,
+            autoBand = plan.autoBand, lockedWinner = plan.lockedWinner,
         )
         store.autoQuality.configure(rungs, currentBand, plan.auto)
         store.autoQuality.lock()
@@ -2862,14 +2863,35 @@ class PlayerViewModel @Inject constructor(
                 plan
             } else {
             val landed = ladderBandForHandle(carried.rungs, handle)
+            // APK4423: carried restage painted the landed 1080 band
+            // locally even though the store capped its copy.
+            val restagedStart = autoArmStartBand(
+                landedBand = landed,
+                planStartBand = carried.startBand,
+                auto = carried.auto,
+                explicitStart = carried.explicitStart || carried.lockedWinner,
+                rungBands = carried.rungs.map { it.band },
+            )
             val restaged = carried.copy(
-                startBand = landed ?: carried.startBand,
+                startBand = restagedStart,
+                autoBand = if (carried.auto) {
+                    autoArmStartBand(
+                        landedBand = carried.autoBand,
+                        planStartBand = restagedStart,
+                        auto = true,
+                        explicitStart = carried.explicitStart || carried.lockedWinner,
+                        rungBands = carried.rungs.map { it.band },
+                    )
+                } else {
+                    carried.autoBand
+                },
                 resolvedStart = true,
             )
             store.stageAutoLadder(
                 handle, restaged.rungs, restaged.startBand, restaged.auto,
                 explicitStart = restaged.explicitStart,
                 resolvedStart = true, autoBand = restaged.autoBand,
+                lockedWinner = restaged.lockedWinner,
             )
             restaged
             }
@@ -2907,12 +2929,34 @@ class PlayerViewModel @Inject constructor(
                 PlayerAuditPolicy.manualBandCarry(manualVideoBand, rungs.map { it.band })
             } else null
             preserveManualBandOnNextArm = false
+            // APK4423 paint defence: a resolved Auto plan naming
+            // >720 beside a <=720 rung never paints AUTO 1080P.
+            val cappedStagedStart = if (preservedManual != null) {
+                staged.startBand
+            } else {
+                autoArmStartBand(
+                    landedBand = staged.startBand,
+                    planStartBand = null,
+                    auto = staged.auto,
+                    explicitStart = staged.explicitStart || staged.lockedWinner,
+                    rungBands = rungs.map { it.band },
+                )
+            }
             val plan = staged.copy(
                 rungs = rungs,
-                startBand = preservedManual ?: staged.startBand,
+                startBand = preservedManual ?: cappedStagedStart,
                 auto = if (preservedManual != null) false else staged.auto,
                 autoBand = staged.autoBand?.takeIf { band -> rungs.any { it.band == band } }
-                    ?: if (staged.auto) staged.startBand else null,
+                    ?.let { band ->
+                        if (preservedManual != null) band else autoArmStartBand(
+                            landedBand = band,
+                            planStartBand = cappedStagedStart,
+                            auto = staged.auto,
+                            explicitStart = staged.explicitStart || staged.lockedWinner,
+                            rungBands = rungs.map { it.band },
+                        )
+                    }
+                    ?: if (staged.auto) cappedStagedStart else null,
                 explicitStart = staged.explicitStart || preservedManual != null,
             )
             ladderPlan = plan
@@ -5197,6 +5241,7 @@ class PlayerViewModel @Inject constructor(
                         explicitStart = manualBand != null,
                         resolvedStart = true,
                         autoBand = if (ladder.auto) minted.band ?: ladder.autoBand else null,
+                        lockedWinner = ladder.auto && manualBand == null && minted.band != null,
                     )
                 }
                 runner.reportPlayed(finalPlan, minted.recipe)
@@ -6198,6 +6243,8 @@ class PlayerViewModel @Inject constructor(
                             } else {
                                 null
                             },
+                            lockedWinner = manualBand == null && prepared.auto &&
+                                minted.band != null,
                         )
                     }
                     runner.reportPlayed(finalPlan, minted.recipe)

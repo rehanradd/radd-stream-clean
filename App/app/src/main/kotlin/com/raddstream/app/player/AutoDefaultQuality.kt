@@ -93,8 +93,14 @@ object AutoDefaultQuality {
             AdaptiveQualitySwitcher.nominalBitrateFor(atOrBelow) <
             AdaptiveQualitySwitcher.nominalBitrateFor("480p")
         ) {
+            // APK4423: the step-up seed must stay at/below the Auto
+            // first-frame ceiling when such a rung exists — ladder
+            // 360+1080 seeded Auto at 1080 beside a playable low rung.
             rungBands
-                .filter { AdaptiveQualitySwitcher.nominalBitrateFor(it) > target }
+                .filter {
+                    AdaptiveQualitySwitcher.nominalBitrateFor(it) > target &&
+                        bandHeight(it) in 1..LadderForScope.AUTO_FIRST_FRAME_CEILING
+                }
                 .minByOrNull { AdaptiveQualitySwitcher.nominalBitrateFor(it) }
                 ?.let { return it }
         }

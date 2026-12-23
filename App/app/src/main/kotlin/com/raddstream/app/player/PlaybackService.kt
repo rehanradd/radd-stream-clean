@@ -1969,9 +1969,21 @@ class PlaybackService : MediaSessionService() {
         // survive with the LANDED band, not reset to the original start
         // band (label lied, director believed the wrong rung).
         val landedBand = ladderBandForHandle(rungs, activeHandle)
-        val startBand = landedBand ?: plan?.startBand ?: bundleAutoDefaultBand(rungs.map { it.band })
-            ?: bundle.renditions.getOrNull(index)?.print?.resolution?.trim()?.lowercase()
         val auto = plan?.auto ?: rungs.isNotEmpty()
+        // APK4423 root cause: landedBand (server 1080 winner handle)
+        // outranked the capped plan, so the director armed 1080,
+        // autoStartBundle never swapped, first tap painted/loaded
+        // AUTO 1080P black. Auto arm truth caps the landed seed;
+        // failover <=720 and manual bands stand exact.
+        val startBand = autoArmStartBand(
+            landedBand = landedBand,
+            planStartBand = plan?.startBand
+                ?: bundleAutoDefaultBand(rungs.map { it.band })
+                ?: bundle.renditions.getOrNull(index)?.print?.resolution?.trim()?.lowercase(),
+            auto = auto,
+            explicitStart = (plan?.explicitStart ?: false) || (plan?.lockedWinner ?: false),
+            rungBands = rungs.map { it.band },
+        )
         lockedRetryUsedFor = null
         store.autoQuality.configure(rungs, startBand, auto)
         // Owner lock: this start choice is final for the whole video.

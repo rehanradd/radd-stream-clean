@@ -356,7 +356,16 @@ object AutoRacePolicy {
                 // Seed <=720 beats a proven >720 fallback (it may
                 // first-frame), loses to any proven allowed band.
                 if (it.first.seedOnly) {
-                    430 + minOf(QualityCategory.heightOf(it.first.band) ?: 0, 720) / 100
+                    // APK4423: a >720 seed guess must lose to every
+                    // <=720 seed (720 seed and 1080 seed tied at 437,
+                    // host order crowned the 1080 label). It still
+                    // beats a proven >720 fallback: its file may be low.
+                    val seedHeight = QualityCategory.heightOf(it.first.band) ?: 0
+                    if (seedHeight in 1..INSTANT_CROWN_HEIGHT) {
+                        430 + seedHeight / 100
+                    } else {
+                        415
+                    }
                 } else {
                     crownScore(it.first.height, maxHeight)
                 }
