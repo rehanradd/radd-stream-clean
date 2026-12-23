@@ -985,8 +985,8 @@ internal fun StorageCard(
  * Owner user-behavior rule (23 Dec 2026): easy, not more things. A
  * download row is identified by its poster, not its title — nobody
  * reads the title to watch. The row shows only a big poster, a thick
- * percentage line, big percent + speed, and simple icons
- * (play / pause / delete). Title, quality, size, bytes, ETA, attempt
+ * percentage line, big percent + speed + time left, and simple icons
+ * (play / pause / delete). Title, quality, size, bytes, attempt
  * and badge text are gone from the row; the title stays in semantics
  * so TalkBack still names the download. Episode (S1 E3) stays small:
  * every episode of a season shares one poster, so it is part of
@@ -1000,6 +1000,16 @@ internal fun simpleSpeedText(bytesPerSec: Long, stalled: Boolean): String = when
     bytesPerSec > 0L -> DownloadSpeed.formatSpeed(bytesPerSec)
     else -> "…"
 }
+
+/**
+ * Owner rule (23 Dec 2026): percent line + speed + time left, minimum
+ * text. Time left paints only when the honest ETA is known and the
+ * download is moving — a stopped or unknown download shows no made-up
+ * time. Short words only: "4 min left", never "about".
+ */
+internal fun simpleEtaText(etaSeconds: Long?, stalled: Boolean): String? =
+    if (stalled) null
+    else DownloadSpeed.formatEta(etaSeconds)?.removePrefix("about ")
 
 @Composable
 private fun BigPercentLine(big: String, side: String? = null) {
@@ -1141,6 +1151,15 @@ internal fun DeviceDownloadRow(
                             },
                             side = simpleSpeedText(item.bytesPerSec, item.stalled),
                         )
+                        simpleEtaText(item.etaSeconds, item.stalled)?.let { eta ->
+                            Text(
+                                eta,
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                            )
+                        }
                     }
                     DeviceDownloadState.QUEUED -> {
                         BigPercentLine(
