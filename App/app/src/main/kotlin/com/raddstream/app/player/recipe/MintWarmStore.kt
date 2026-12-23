@@ -206,7 +206,7 @@ internal fun mintWarmJoinReusable(
 }
 
 /** Where a warm race started; a Home runner carries no reporter. */
-enum class MintWarmSource { HOME, DETAIL, SEARCH }
+enum class MintWarmSource { HOME, DETAIL, SEARCH, PRESS, SIMILAR }
 
 object MintWarmStore {
 
