@@ -75,7 +75,10 @@ import com.raddstream.app.player.recipeSubtitleTracks
 import com.raddstream.app.player.recipe.MintedRecipe
 import com.raddstream.app.player.recipe.RecipePlan
 import com.raddstream.app.player.recipe.RecipeReporter
+import com.raddstream.app.player.recipe.MintWarmSource
+import com.raddstream.app.player.recipe.MintWarmStore
 import com.raddstream.app.player.recipe.RecipeRunner
+import com.raddstream.app.player.recipe.mintWarmJoinReusable
 import com.raddstream.app.player.recipe.shouldRaceRecipePlan
 import com.raddstream.app.player.recipe.RecipeWavePolicy
 import com.raddstream.app.player.recipe.raceRecipeWaves
@@ -4148,6 +4151,8 @@ class DetailViewModel @Inject constructor(
         recipeId: String? = null,
     ) {
         lastDownload = handle to printLabel
+        // A download owns the bandwidth: stop mint-warm speculation.
+        MintWarmStore.cancelInFlight(reason = "download")
         if (!downloadsEnabled) {
             lastDownload = null
             _uiState.update { it.copy(actionMessage = "Keeping files for offline is switched off for this server.") }
@@ -4896,6 +4901,7 @@ class DetailViewModel @Inject constructor(
         val runner: RecipeRunner,
         val deferred: Deferred<RecipeRunner.MintAttempt>,
         @Volatile var mintedAtMs: Long? = null,
+        val source: MintWarmSource = MintWarmSource.DETAIL,
     )
     private var prewarmMint: PrewarmMint? = null
     private val warmedRungHandles = mutableSetOf<String>()
@@ -5064,7 +5070,9 @@ class DetailViewModel @Inject constructor(
      * owned by this screen too.
      */
     override fun onCleared() {
-        prewarmMint?.deferred?.cancel()
+        // The mint race lives in MintWarmStore (shared with Home):
+        // leaving Detail must not kill a winner Play can still join
+        // on a quick return — freshness ends it, not this screen.
         prewarmMint = null
         preresolveJob?.cancel()
         preresolveRungsJob?.cancel()
@@ -5186,10 +5194,13 @@ class DetailViewModel @Inject constructor(
      * first, and cancelling the second would disable Download for a
      * viewer who comes back from the player.
      */
-    private fun cancelDetailBackgroundWork() {
+    private fun cancelDetailBackgroundWork(exceptReleaseId: Int? = preresolvedReleaseId) {
         preresolveRungsJob?.cancel()
         liveFillJob?.cancel()
         previewSeedGate.cancel()
+        // Playback owns the bandwidth now: cancel every other title's
+        // in-flight mint warm, keep only the print Play may join.
+        MintWarmStore.cancelInFlight(exceptReleaseId = exceptReleaseId, reason = "playback")
     }
 
     /**
@@ -5206,7 +5217,8 @@ class DetailViewModel @Inject constructor(
      * just waits on the first bytes again. Mobile data never pre-buffers.
      */
     private fun preresolveTopLink() {
-        prewarmMint?.deferred?.cancel()
+        // Shared store race: adopt-or-start in startDetailMintRace,
+        // never cancel a Home warm this title is about to join.
         prewarmMint = null
         preresolveJob?.cancel()
         previewSeedGate.cancel()
@@ -5265,28 +5277,29 @@ class DetailViewModel @Inject constructor(
         if (racePlan.recipes.isEmpty()) return
         val key = prewarmMintKey(print.releaseId, racePlan.band, racePlan.recipes.map { it.recipeId })
         if (prewarmMint?.key == key) return
-        prewarmMint?.deferred?.cancel()
-        val runner = recipeRunner()
-        val startedAtMs = System.currentTimeMillis()
-        lateinit var holder: PrewarmMint
-        val deferred = viewModelScope.async {
-            val attempt = runCatching { runner.mintForPlay(racePlan) }
-                .getOrElse { RecipeRunner.MintAttempt.AllFailed(emptyList()) }
-            if (attempt is RecipeRunner.MintAttempt.Minted) {
-                holder.mintedAtMs = System.currentTimeMillis()
-                Log.i("DetailMintRace", "winner host=" + (attempt.minted.recipe.host ?: "?") +
-                    " recipes=" + racePlan.recipes.size +
-                    " mintMs=" + (holder.mintedAtMs!! - startedAtMs))
-            } else {
-                Log.i("DetailMintRace", "allFailed recipes=" + racePlan.recipes.size +
-                    " mintMs=" + (System.currentTimeMillis() - startedAtMs))
-            }
-            attempt
-        }
-        holder = PrewarmMint(key, print.releaseId, racePlan.band, startedAtMs, runner, deferred)
-        prewarmMint = holder
-        Log.i("DetailMintRace", "start release=" + print.releaseId +
-            " band=" + (racePlan.band ?: "auto") + " recipes=" + racePlan.recipes.size)
+        // Home top-titles warm: if Home already raced this print at a
+        // compatible band, adopt that race — Play joins the winner
+        // instead of paying a second mint. Otherwise register this
+        // Detail race in the shared store so a return visit joins it.
+        val entry = MintWarmStore.startOrJoin(
+            releaseId = print.releaseId,
+            plan = racePlan,
+            source = MintWarmSource.DETAIL,
+            runner = recipeRunner(),
+        ) ?: return
+        prewarmMint = PrewarmMint(
+            key = entry.key,
+            releaseId = entry.releaseId,
+            band = entry.band,
+            startedAtMs = entry.startedAtMs,
+            runner = entry.runner,
+            deferred = entry.deferred,
+            mintedAtMs = entry.mintedAtMs,
+            source = entry.source,
+        )
+        Log.i("DetailMintRace", "adoptOrStart source=" + entry.source +
+            " release=" + print.releaseId +
+            " band=" + (entry.band ?: "auto") + " recipes=" + entry.recipeIds.size)
     }
 
     /**
@@ -5299,7 +5312,18 @@ class DetailViewModel @Inject constructor(
         print: RankedPrint,
         plan: RecipePlan,
     ): Pair<RecipeRunner.MintAttempt, RecipeRunner>? {
-        val holder = prewarmMint ?: return null
+        val holder = prewarmMint ?: MintWarmStore.peek(print.releaseId)?.let { entry ->
+            PrewarmMint(
+                key = entry.key,
+                releaseId = entry.releaseId,
+                band = entry.band,
+                startedAtMs = entry.startedAtMs,
+                runner = entry.runner,
+                deferred = entry.deferred,
+                mintedAtMs = entry.mintedAtMs,
+                source = entry.source,
+            ).also { prewarmMint = it }
+        } ?: return null
         // Detail lane: Play's plan is the bundle plan MERGED with the
         // ladder/manual plan, so its best+2 set rarely equals the
         // Detail-open set — exact-key join almost never hit. Join on
@@ -5307,29 +5331,36 @@ class DetailViewModel @Inject constructor(
         // checked against Play's plan below before any reuse.
         if (holder.releaseId != print.releaseId) return null
         if (holder.band != null && plan.band != null && !sameBand(holder.band, plan.band)) return null
-        if (holder.deferred.isCompleted &&
-            !isPrewarmMintFresh(holder.mintedAtMs, System.currentTimeMillis())) {
-            Log.i("DetailMintRace", "join miss stale")
-            return null
-        }
+        // No pre-await freshness read: an adopted in-flight race has
+        // no mintedAt yet, and the holder snapshot never updates.
+        // The post-await policy below reads the mint's own timestamp.
         val attempt = runCatching { holder.deferred.await() }.getOrNull() ?: return null
         // All-failed best+2 / TTL-expired mint: return null so Play
         // races fresh over the full plan (recipes past best+2 included),
         // exactly as the start comment promises. Never a dead end that
         // only exists because Play tapped while the prewarm ran.
         val minted = (attempt as? RecipeRunner.MintAttempt.Minted)?.minted
-        if (minted == null || plan.recipeById(minted.recipe.recipeId ?: "") == null ||
-            !shouldReusePrewarmMint(
-                minted = true,
+        if (minted == null || !mintWarmJoinReusable(
+                entryReleaseId = holder.releaseId,
+                entryBand = holder.band,
+                printReleaseId = print.releaseId,
+                planBand = plan.band,
+                winnerRecipeId = minted.recipe.recipeId,
+                planRecipeIds = plan.recipes.map { it.recipeId },
                 mintedAtMs = minted.mintedAtMs,
-                nowMs = System.currentTimeMillis(),
                 mintTtlSeconds = minted.recipe.mintTtlSeconds,
+                nowMs = System.currentTimeMillis(),
             )) {
             Log.i("DetailMintRace", "join miss allFailedOrExpired freshRace=1")
             return null
         }
-        Log.i("DetailMintRace", "join hit minted=true")
-        return attempt to holder.runner
+        Log.i("DetailMintRace", "join hit source=" + holder.source +
+            " host=" + (minted.recipe.host ?: "?") + " minted=true")
+        // A Home warm ran on a reporter-less runner; the played
+        // report must still reach ranking, so Detail joins with its
+        // own runner. A Detail race keeps the runner that minted.
+        val joinRunner = if (holder.source == MintWarmSource.HOME) recipeRunner() else holder.runner
+        return attempt to joinRunner
     }
 
     /**
@@ -6261,7 +6292,7 @@ class DetailViewModel @Inject constructor(
         // a healthy call under load (the server alone pays 0.25-0.37 s of CPU per
         // request before the bundle reads), and the fallback is a cold single link
         // — strictly worse than the ranked bundle with its runner-ups.
-        cancelDetailBackgroundWork()
+        cancelDetailBackgroundWork(exceptReleaseId = print.releaseId)
         viewModelScope.launch {
             // Gap A2: the detail-open pre-resolve, when it is fresh and for
             // this very print — Play then starts on the bundle that is

@@ -26,6 +26,11 @@ import com.raddstream.app.network.models.displayYearLabel
 import com.raddstream.app.network.models.WireText
 import com.raddstream.app.ui.components.UserWords
 import com.raddstream.app.player.AdCadenceGovernor
+import com.raddstream.app.player.recipe.HOME_MINT_WARM_TITLES
+import com.raddstream.app.player.recipe.MintWarmSource
+import com.raddstream.app.player.recipe.MintWarmStore
+import com.raddstream.app.player.recipe.RecipeRunner
+import com.raddstream.app.player.recipe.homeMintWarmAllowed
 import com.raddstream.app.player.AdSurface
 import com.raddstream.app.repository.CacheRepository
 import com.raddstream.app.repository.CatalogRepository
@@ -1038,6 +1043,12 @@ class HomeViewModel @Inject constructor(
         viewModelScope.launch {
             connectivityProbe.observe().collect { networkClass ->
                 _uiState.update { it.copy(isOffline = networkClass == NetworkClass.NONE) }
+                // Mint warm is Wi-Fi/unmetered speculation only: the
+                // network turning metered (or dropping) cancels every
+                // in-flight warm race at once.
+                if (networkClass != NetworkClass.WIFI || connectivityProbe.isMetered()) {
+                    MintWarmStore.cancelInFlight(reason = "metered")
+                }
             }
         }
     }
@@ -1753,16 +1764,35 @@ class HomeViewModel @Inject constructor(
                     val firstById = top.distinctBy { it.id }.associateBy { it.id }
                     val warm = ids.mapNotNull { firstById[it] }
                     var warmed = 0
-                    for (post in warm) {
+                    var mintWarmed = 0
+                    for ((index, post) in warm.withIndex()) {
                         // Network turned metered mid-pass: stop, do not
                         // keep spending the viewer's data on warm-ups.
                         if (!mobileAllowed && connectivityProbe.isMetered()) break
-                        catalogRepository.prefetchDetailFor(post, audio = audio, warm = true)
+                        val detail = catalogRepository.prefetchDetailFor(post, audio = audio, warm = true)
                         warmed++
+                        // Owner rule (23 Dec): the top titles start
+                        // their best+2 mint race at app open, so the
+                        // winner is ready when Detail Play joins it.
+                        // Wi-Fi/unmetered only — stricter than the
+                        // plan warm above, which may use allowed
+                        // mobile data. One title at a time; inside a
+                        // title the runner races best+2 and probes
+                        // only, no video bytes beyond the probe.
+                        if (index < HOME_MINT_WARM_TITLES && detail != null &&
+                            homeMintWarmAllowed(
+                                onWifi = connectivityProbe.current() == NetworkClass.WIFI,
+                                metered = connectivityProbe.isMetered(),
+                                playbackOrDownloadBusy = false,
+                            )
+                        ) {
+                            if (mintWarmTopTitle(post, detail)) mintWarmed++
+                        }
                     }
                     Log.i(
                         "HomePrewarm",
-                        "warmed=" + warmed + " audio=" + (audio ?: "none") +
+                        "warmed=" + warmed + " mintWarmed=" + mintWarmed +
+                            " audio=" + (audio ?: "none") +
                             " ms=" + (System.currentTimeMillis() - startedAtMs),
                     )
                 }
@@ -1779,6 +1809,79 @@ class HomeViewModel @Inject constructor(
                 }
             }
         }
+    }
+
+    /**
+     * Home mint warm for one top title: same print Detail's top-link
+     * pre-resolve would pick (best playable, VIP-aware, stepped down
+     * to a free print), same starting band Play locks (the viewer's
+     * set default, else the 480p Auto start), best+2 race registered
+     * in [MintWarmStore] for Detail to join. Silent on any failure —
+     * Detail then races at open exactly as before. The runner carries
+     * no reporter; Detail reports `played` with its own runner when it
+     * joins a Home winner. Returns true when a race is registered.
+     */
+    private suspend fun mintWarmTopTitle(
+        post: Post,
+        detail: com.raddstream.app.network.models.PostDetail,
+    ): Boolean {
+        return runCatching {
+            val region = runCatching { settingsRepository.userRegion.first() }
+                .getOrDefault(UserRegion.DEFAULT)
+            val layout = ReleaseLayoutBuilder.build(
+                detail.contentType,
+                detail.releases,
+                detail.backdropList.ifEmpty {
+                    listOfNotNull(detail.posterUrl?.takeIf(String::isNotBlank))
+                },
+                detail.seasonArtwork,
+                region = region,
+                episodeGuide = detail.episodeGuide,
+            )
+            val gateEnabled = runCatching { settingsRepository.qualityGateEnabled.first() }
+                .getOrDefault(true)
+            val freeCap = runCatching { settingsRepository.freeQualityCap.first() }
+                .getOrDefault("480p")
+            val premium = VipQualityGate.premiumAccess(
+                gateEnabled,
+                qualityVipAccess(
+                    syncAccountRepository.entitlement.value?.vip == true,
+                    syncAccountRepository.hasLiveVipPass(),
+                ),
+            )
+            val best = bestPlayablePrintOf(layout, premium, freeCap) ?: return false
+            val print = playStartPrint(layout, best, premium, freeCap) ?: return false
+            val defaultSet = runCatching { settingsRepository.defaultQualitySet.first() }
+                .getOrDefault(false)
+            val band = if (defaultSet) {
+                runCatching { settingsRepository.defaultQuality.first() }.getOrNull()
+                    ?.takeIf { it.isNotBlank() && it != com.raddstream.app.player.LadderForScope.AUTO }
+            } else {
+                null
+            } ?: com.raddstream.app.player.AutoDefaultQuality.PHONE_DEFAULT_BAND
+            val result = kotlinx.coroutines.withTimeoutOrNull(8_000L) {
+                catalogRepository.playV2(
+                    print.releaseId,
+                    legacyReleaseId = (post.workId ?: 0L) <= 0L,
+                    quality = band,
+                )
+            } ?: return false
+            val plan = result.recipePlan() ?: return false
+            // Re-check the gate after the bundle call: the network may
+            // have turned metered while it was on the wire.
+            if (!homeMintWarmAllowed(
+                    onWifi = connectivityProbe.current() == NetworkClass.WIFI,
+                    metered = connectivityProbe.isMetered(),
+                    playbackOrDownloadBusy = false,
+                )
+            ) return false
+            MintWarmStore.startOrJoin(
+                releaseId = print.releaseId,
+                plan = plan,
+                source = MintWarmSource.HOME,
+                runner = RecipeRunner(),
+            ) != null
+        }.getOrDefault(false)
     }
 
     private suspend fun loadSection(section: HomeSection, attempt: Int = 0) {
