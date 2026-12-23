@@ -422,22 +422,6 @@ fun ProfileContent(
                                     maxLines = 2,
                                     overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                                 )
-                                state.createdAt?.let { formatAccountDay(it) }
-                                    ?.takeIf { it.isNotBlank() }?.let { created ->
-                                    Text(
-                                        "Created: $created",
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                }
-                                state.lastSeenAt?.let { formatAccountDay(it) }
-                                    ?.takeIf { it.isNotBlank() }?.let { seen ->
-                                    Text(
-                                        "Last opened: $seen",
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                }
                                 // ST-4 (Dec 2026): the label finally has a
                                 // reader. The Settings field promises it is
                                 // "shown on this device only… tell your own
@@ -451,11 +435,6 @@ fun ProfileContent(
                                 }
                             }
                         }
-                        Text(
-                            "Code only. No personal details.",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
                     }
                 }
                 }
@@ -482,7 +461,11 @@ fun ProfileContent(
                     iconRes = R.drawable.ic_action_dashboard,
                     onClick = onOpenDashboard,
                 )
-                if (state.paywallVisible && !kidsMode) {
+                // Screens sprint: Premium once — a Premium member's
+                // card already says it, so the row is only the
+                // upgrade door for a free viewer while the paywall
+                // is visible.
+                if (state.paywallVisible && !state.isVip && !kidsMode) {
                     ProfileHubRow(
                         label = "Premium",
                         iconRes = R.drawable.ic_action_award,

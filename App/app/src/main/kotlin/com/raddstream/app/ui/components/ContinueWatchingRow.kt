@@ -187,10 +187,12 @@ internal fun ContinueWatchingRow(
 /**
  * 3797 Lane D: one tile fills the row (no dead peek slot), two fill
  * halves, three or more show 2 + peek so scroll is discoverable.
- * Pure, dp in/out.
+ * Screens sprint (23 Dec 2026): a lone tile is fillMaxWidth inside
+ * the 10dp gutters at any width — the old 340dp cap left dead space
+ * on the right of wider phones (393dp golden). Pure, dp in/out.
  */
 internal fun continueCardWidthDp(screenWidthDp: Float, tileCount: Int): Float = when {
-    tileCount <= 1 -> (screenWidthDp - 20f).coerceIn(140f, 340f)
+    tileCount <= 1 -> (screenWidthDp - 20f).coerceAtLeast(140f)
     tileCount == 2 -> ((screenWidthDp - 25f) / 2f).coerceIn(140f, 240f)
     else -> ((screenWidthDp - 25f) / 2.25f).coerceIn(140f, 164f)
 }

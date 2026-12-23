@@ -192,11 +192,12 @@ class DownloadRowLabelTest {
                 )
             }
         }
-        // Lane9d: a real quality label paints zero and is not spoken
-        // either — the title alone names the row in semantics.
+        // A real quality label paints zero and is not spoken
+        // either — the one-line title names the row, painted and
+        // in semantics.
         compose.onAllNodes(hasText("1080p", substring = true)).assertCountEquals(0)
         compose.onAllNodes(hasText("High bitrate")).assertCountEquals(0)
-        compose.onAllNodes(hasText("Fall")).assertCountEquals(0)
+        compose.onAllNodes(hasText("Fall")).assertCountEquals(1)
         compose.onNode(hasContentDescription("Fall")).assertIsDisplayed()
         compose.onAllNodes(
             hasContentDescription("Fall — 1080p · High bitrate"),
@@ -226,10 +227,10 @@ class DownloadRowLabelTest {
         }
         compose.onNodeWithText("Save as file").assertDoesNotExist()
         compose.onNodeWithText("Keep in app").assertDoesNotExist()
-        // Title paints zero on both rows. The device poster speaks
-        // it once; the compact keep row has no poster, so it does
-        // not speak it a second time.
-        compose.onAllNodes(hasText("Poison")).assertCountEquals(0)
+        // Title paints once on the merged card (device half; the
+        // compact keep half does not repeat it). The device poster
+        // speaks it once too.
+        compose.onAllNodes(hasText("Poison")).assertCountEquals(1)
         compose.onAllNodes(hasContentDescription("Poison")).assertCountEquals(1)
         compose.onAllNodes(hasText("Failed")).assertCountEquals(2)
     }

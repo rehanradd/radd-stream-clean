@@ -575,6 +575,14 @@ internal fun HomeContent(
     // P0-5: the status strip's sync row dismisses for this visit only — a
     // fresh sync brings the line back on its own.
     var syncDismissed by remember { mutableStateOf(false) }
+    // Screens sprint (23 Dec 2026): the panel banner's dismiss lives
+    // above the feed — the one-banner selector below may hold it back
+    // behind an urgent/trial banner, and a dismiss remembered inside
+    // a lazy item would be forgotten while it waits its turn.
+    val panelBannerText = design.bannerText.ifBlank { design.welcomeText }
+    var panelBannerDismissed by rememberSaveable(panelBannerText) {
+        mutableStateOf(false)
+    }
     // Home fix (Nov 2026): the feed is a LazyColumn now — the old scrolling
     // Column composed every rail at once, so first paint waited on the whole
     // catalog and a low-end phone held all of it in memory. The lazy list
@@ -898,83 +906,70 @@ internal fun HomeContent(
         // rails 2+ → Browse. Nothing non-content sits above Rail 1.
         // The strip and Continue Watching stay off the fatal screen: the
         // error owns that page, with the operator's broadcast above it.
-        // Panel safe-rule banner (show_banner home): rendered on Home,
-        // dismissible for this visit; kids never see operator text.
-        val panelBannerText = design.bannerText.ifBlank { design.welcomeText }
-        if (!kidsMode && panelBannerText.isNotBlank()) {
-            item(key = "panelBanner") {
-                var bannerDismissed by rememberSaveable(panelBannerText) {
-                    mutableStateOf(false)
+        // Screens sprint (23 Dec 2026): ONE dismissible banner at a
+        // time above the hero — urgent broadcast > trial > panel /
+        // Live TV broadcast > sync — so two stacked cards never eat
+        // the top of Home before the first poster. Dismissing the
+        // shown banner reveals the next in line (broadcast/trial
+        // dismissals clear their state in the ViewModel; panel/sync
+        // dismiss for this visit). The offline banner is live state,
+        // not a dismissible banner: it always shows while offline
+        // and is never hidden behind the winner. The sync line is
+        // suppressed while offline — the offline banner already
+        // says it, and its text would only repeat the same fact.
+        // Context (kids): operator broadcasts, panel text and
+        // trial/commerce notes are adult surfaces — offline/sync
+        // facts still show.
+        if (!isFatal) {
+            val trialDays = if (kidsMode) null else state.trialDaysRemaining
+            if (state.isOffline) {
+                item(key = "statusOffline") {
+                    OfflineBanner(onRetry = onRefresh, modifier = Modifier.padding(horizontal = RaddTokens.Space.Gutter))
+                    Spacer(Modifier.height(RaddTokens.Space.Sm))
                 }
-                if (!bannerDismissed) {
+            }
+            when (val banner = homeBannerChoice(
+                broadcasts = if (kidsMode) emptyList() else state.broadcasts,
+                trialDays = trialDays,
+                panelText = if (kidsMode) "" else panelBannerText,
+                panelDismissed = panelBannerDismissed,
+                syncText = if (showSyncLine && !state.isOffline) syncLine else null,
+                syncDismissed = syncDismissed,
+            )) {
+                is HomeBannerChoice.Broadcast -> item(
+                    key = "statusBroadcast:${banner.broadcast.id}",
+                ) {
                     HomeStatusRow(
-                        text = panelBannerText,
-                        onDismiss = { bannerDismissed = true },
+                        text = banner.broadcast.title,
+                        onDismiss = { onDismissBroadcast(banner.broadcast.id) },
                         dismissDescription = "Dismiss announcement",
                     )
                     Spacer(Modifier.height(RaddTokens.Space.Sm))
                 }
-            }
-        }
-        if (!isFatal) {
-            // HM-2 (sweep, 7 Dec 2026): the status messages STACK, one row
-            // each, in the same priority order (broadcast > offline >
-            // trial > sync) — the old single-winner strip hid the trial
-            // note and the offline banner behind a long-lived broadcast,
-            // so a viewer could dismiss the broadcast and only then
-            // discover the next message, and the trial countdown could
-            // stay hidden for days. Each row keeps its own dismiss and
-            // its own lazy key, so dismissing one never disturbs the
-            // others; the sync row still dismisses for this visit only,
-            // the offline row is live state and clears itself when the
-            // phone is back online.
-            // Context (kids): operator broadcasts + trial/commerce notes
-            // are adult surfaces — offline/sync facts still show.
-            val trialDays = if (kidsMode) null else state.trialDaysRemaining
-            val showStatusStrip = (!kidsMode && state.broadcasts.isNotEmpty()) ||
-                state.isOffline ||
-                trialDays != null ||
-                (showSyncLine && !syncDismissed)
-            if (showStatusStrip) {
-                // Polish 12 Dec 2026: ONE broadcast banner at a time (Gemini:
-                // two alerts + Continue Watching ate >55% of the viewport).
-                // Dismissing it reveals the next; offline/trial/sync rows
-                // below still stack (HM-2), so no live state hides.
-                if (!kidsMode) state.broadcasts.take(1).forEach { broadcast ->
-                    item(key = "statusBroadcast:${broadcast.id}") {
-                        HomeStatusRow(
-                            text = broadcast.title,
-                            onDismiss = { onDismissBroadcast(broadcast.id) },
-                            dismissDescription = "Dismiss announcement",
-                        )
-                        Spacer(Modifier.height(RaddTokens.Space.Sm))
-                    }
+                is HomeBannerChoice.Trial -> item(key = "statusTrial") {
+                    TrialNoteLine(
+                        daysRemaining = banner.daysRemaining,
+                        onDismiss = onDismissTrialNote,
+                    )
+                    Spacer(Modifier.height(RaddTokens.Space.Sm))
                 }
-                if (state.isOffline) {
-                    item(key = "statusOffline") {
-                        OfflineBanner(onRetry = onRefresh, modifier = Modifier.padding(horizontal = RaddTokens.Space.Gutter))
-                        Spacer(Modifier.height(RaddTokens.Space.Sm))
-                    }
+                is HomeBannerChoice.Panel -> item(key = "panelBanner") {
+                    HomeStatusRow(
+                        text = banner.text,
+                        onDismiss = { panelBannerDismissed = true },
+                        dismissDescription = "Dismiss announcement",
+                    )
+                    Spacer(Modifier.height(RaddTokens.Space.Sm))
                 }
-                if (trialDays != null) {
-                    item(key = "statusTrial") {
-                        TrialNoteLine(
-                            daysRemaining = trialDays,
-                            onDismiss = onDismissTrialNote,
-                        )
-                        Spacer(Modifier.height(RaddTokens.Space.Sm))
-                    }
+                is HomeBannerChoice.Sync -> item(key = "statusSync") {
+                    HomeStatusRow(
+                        text = banner.text,
+                        onDismiss = { syncDismissed = true },
+                        dismissDescription = "Dismiss sync notice",
+                    )
+                    Spacer(Modifier.height(RaddTokens.Space.Sm))
                 }
-                if (showSyncLine && !syncDismissed) {
-                    item(key = "statusSync") {
-                        HomeStatusRow(
-                            text = syncLine ?: "",
-                            onDismiss = { syncDismissed = true },
-                            dismissDescription = "Dismiss sync notice",
-                        )
-                        Spacer(Modifier.height(RaddTokens.Space.Sm))
-                    }
-                }
+                null -> Unit
             }
         }
         // P0-5: the hero is second content now, after Continue Watching —
@@ -1140,7 +1135,19 @@ internal fun HomeContent(
             // H1: the operator's channel stays above the error — a broadcast
             // is exactly what the operator has to say when the catalog is
             // down, and there is no Continue Watching here to displace.
-            if (!kidsMode) state.broadcasts.forEach { broadcast ->
+            // One banner at a time here too, urgent first; dismissing
+            // it reveals the next broadcast above the error.
+            if (!kidsMode) listOfNotNull(
+                homeBannerChoice(
+                    broadcasts = state.broadcasts,
+                    trialDays = null,
+                    panelText = "",
+                    panelDismissed = true,
+                    syncText = null,
+                    syncDismissed = true,
+                ) as? HomeBannerChoice.Broadcast,
+            ).forEach { choice ->
+                val broadcast = choice.broadcast
                 item(key = "broadcast:${broadcast.id}") {
                     BroadcastBanner(
                         broadcast = broadcast,
@@ -1560,11 +1567,50 @@ internal fun HomeHeader(
 // route-picker; the transfer code stays for a future safe entry point.
 
 /**
+ * Screens sprint (23 Dec 2026): the one dismissible Home banner.
+ * Priority urgent/critical broadcast > trial > panel text / other
+ * broadcast (the Live TV announcement) > sync line. Pure, so the
+ * order is pinned by a test; dismissing the winner removes its
+ * input (ViewModel state or a local dismissed flag) and the next
+ * choice falls out of the same call. Offline is not a choice here:
+ * it is live state and always paints beside the winner.
+ */
+internal sealed interface HomeBannerChoice {
+    data class Broadcast(val broadcast: PanelBroadcast) : HomeBannerChoice
+    data class Trial(val daysRemaining: Int) : HomeBannerChoice
+    data class Panel(val text: String) : HomeBannerChoice
+    data class Sync(val text: String) : HomeBannerChoice
+}
+
+internal fun homeBannerChoice(
+    broadcasts: List<PanelBroadcast>,
+    trialDays: Int?,
+    panelText: String,
+    panelDismissed: Boolean,
+    syncText: String?,
+    syncDismissed: Boolean,
+): HomeBannerChoice? {
+    val urgent = broadcasts.firstOrNull {
+        it.severity.lowercase() in setOf("urgent", "critical")
+    }
+    if (urgent != null) return HomeBannerChoice.Broadcast(urgent)
+    if (trialDays != null) return HomeBannerChoice.Trial(trialDays)
+    if (panelText.isNotBlank() && !panelDismissed) {
+        return HomeBannerChoice.Panel(panelText)
+    }
+    broadcasts.firstOrNull()?.let { return HomeBannerChoice.Broadcast(it) }
+    if (!syncText.isNullOrBlank() && !syncDismissed) {
+        return HomeBannerChoice.Sync(syncText)
+    }
+    return null
+}
+
+/**
  * P0-5: one status-strip row — a compact one-line message on the tonal
  * surface with an explicit 48dp dismiss (the pinned touch floor; the
  * audit's 32dp visual ideal yields to it, see the strip comment in
- * [HomeContent]). P1-5: [HomeContent] renders only the highest-priority
- * row (broadcast > offline > trial > sync) — one row max, never stacked.
+ * [HomeContent]). [HomeContent] renders one dismissible banner max
+ * ([homeBannerChoice]); the offline live-state banner rides beside it.
  * The strip shows each row only when its message matters: a broadcast,
  * a stale/offline sync line, the trial note (which rides the existing
  * [TrialNoteLine] instead), the offline banner (live state, no

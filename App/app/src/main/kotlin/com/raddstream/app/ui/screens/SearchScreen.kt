@@ -2024,7 +2024,7 @@ internal fun LocalSearchResults(
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.Medium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 2,
+                            maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
                     }
@@ -3101,7 +3101,9 @@ internal fun SearchContent(
                                             modifier = Modifier
                                                 .width(resultCardWidthDp.dp)
                                                 .testTag(SearchResultRowTag),
-                                            titleMaxLines = 2,
+                                            // Screens sprint: 3-up grid,
+                                            // one-line title, small meta.
+                                            titleMaxLines = 1,
                                             showLanguageBadge = true,
                                             sharedTransitionScope = sharedTransitionScope,
                                             animatedVisibilityScope = animatedVisibilityScope,

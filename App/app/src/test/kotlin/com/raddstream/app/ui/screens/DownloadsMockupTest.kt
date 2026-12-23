@@ -29,15 +29,17 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
 /**
- * Downloads, simple-row rule (Lane9b/9d, 23 Dec 2026): a storage card,
- * then rows identified by poster — big percent + speed (or one short
- * state word: Paused / Failed / Partial / Preparing… / Stalled /
- * No space / Waiting · number 2 / Downloaded / Premium) and simple icons only.
- * Title, quality, rank, bytes, ETA and attempt are painted zero times;
- * the title lives in semantics (poster + icon content descriptions),
- * and an episode tag (S1 E3) stays painted because episodes of one
- * season share a poster. "…" means starting / speed not known yet;
- * an unknown total paints the bytes so far, never a fake percent.
+ * Downloads, simple-row rule (screens sprint, 23 Dec 2026): a
+ * storage card, then rows of a 56dp poster, a one-line title, and
+ * percent · speed · time-left on one small row (or one short state
+ * word: Paused / Failed / Partial / Preparing… / Stalled /
+ * No space / Waiting · number 2 / Downloaded / Premium) and simple
+ * icons only. Quality, rank, bytes and attempt are painted zero
+ * times; the title also lives in semantics (poster + icon content
+ * descriptions), and an episode tag (S1 E3) stays painted because
+ * episodes of one season share a poster. "…" means starting /
+ * speed not known yet; an unknown total paints the bytes so far,
+ * never a fake percent.
  * No bottom nav — the screen is a sub-screen, and its Scaffold
  * carries no bottomBar.
  *
@@ -135,15 +137,15 @@ class DownloadsMockupTest {
                 )
             }
         }
-        // Simple row: big percent + speed + time left are the only
-        // numbers painted. Bytes, quality and title paint zero times;
-        // the title is spoken (poster + icon descriptions), and the
-        // episode tag stays because episodes share one poster.
+        // Simple row: one-line title, then percent · speed · time
+        // left on one small row. Bytes and quality paint zero times;
+        // the title is also spoken (poster + icon descriptions), and
+        // the episode tag stays because episodes share one poster.
         compose.onNodeWithText("45%").assertIsDisplayed()
         compose.onNodeWithText("12.0 MB/s").assertIsDisplayed()
         compose.onNodeWithText("1 min left").assertIsDisplayed()
         compose.onNodeWithText("S1 E3").assertIsDisplayed()
-        compose.onAllNodes(hasText("Echoes of Silence")).assertCountEquals(0)
+        compose.onAllNodes(hasText("Echoes of Silence")).assertCountEquals(1)
         compose.onNode(hasContentDescription("Echoes of Silence")).assertIsDisplayed()
         compose.onNode(hasContentDescription("Pause Echoes of Silence")).assertIsDisplayed()
         compose.onNode(hasContentDescription("Cancel Echoes of Silence")).assertIsDisplayed()
@@ -201,11 +203,12 @@ class DownloadsMockupTest {
             }
         }
         // Starting: percent and speed are both "…". The device row
-        // merges descendants, so one semantics node carries both
-        // texts — pin the pair, and no "Starting…" sentence paints.
+        // merges descendants, so one semantics node carries the
+        // title and both texts — pin them, and no "Starting…"
+        // sentence paints.
         val startingTexts = compose.onNode(hasText("…"))
             .fetchSemanticsNode().config[SemanticsProperties.Text].map { it.text }
-        assertEquals(listOf("…", "…"), startingTexts)
+        assertEquals(listOf("Echoes of Silence", "…", "·", "…"), startingTexts)
         compose.onAllNodes(hasText("Starting", substring = true)).assertCountEquals(0)
         compose.onNode(hasContentDescription("Echoes of Silence")).assertIsDisplayed()
         compose.onNode(hasContentDescription("Pause Echoes of Silence")).assertIsDisplayed()
@@ -371,10 +374,10 @@ class DownloadsMockupTest {
         compose.onNode(hasContentDescription("Play Severance")).assertIsDisplayed()
         compose.onNode(hasContentDescription("Delete Severance")).assertIsDisplayed()
         compose.onNode(hasContentDescription("Pause Severance")).assertDoesNotExist()
-        // Finished: check + "Downloaded" only. Title is spoken,
-        // quality and size paint zero times.
+        // Finished: one-line title + check + "Downloaded". Quality
+        // and size paint zero times.
         compose.onNodeWithText("Downloaded").assertIsDisplayed()
-        compose.onAllNodes(hasText("Severance")).assertCountEquals(0)
+        compose.onAllNodes(hasText("Severance")).assertCountEquals(1)
         compose.onNode(hasContentDescription("Severance")).assertIsDisplayed()
         compose.onAllNodes(hasText("High bitrate")).assertCountEquals(0)
         compose.onAllNodes(hasText("1080p")).assertCountEquals(0)
@@ -1087,7 +1090,7 @@ class DownloadsMockupTest {
             }
         }
         compose.onNodeWithText("Downloaded").assertIsDisplayed()
-        compose.onAllNodes(hasText("Severance")).assertCountEquals(0)
+        compose.onAllNodes(hasText("Severance")).assertCountEquals(1)
         compose.onNode(hasContentDescription("Severance")).assertIsDisplayed()
         compose.onNode(hasContentDescription("Play Severance")).assertIsDisplayed()
         compose.onNode(hasContentDescription("Delete Severance")).assertIsDisplayed()
@@ -1131,11 +1134,11 @@ class DownloadsMockupTest {
                 }
             }
         }
-        // Title paints zero times; the spoken title strips the
-        // trailing year. A trailing "Movie" the row cannot prove
-        // is a suffix stays put in the spoken title.
-        compose.onAllNodes(hasText("Salaar")).assertCountEquals(0)
-        compose.onAllNodes(hasText("Scary Movie")).assertCountEquals(0)
+        // Title paints once per row, year stripped; the spoken
+        // title strips it too. A trailing "Movie" the row cannot
+        // prove is a suffix stays put in both.
+        compose.onAllNodes(hasText("Salaar")).assertCountEquals(1)
+        compose.onAllNodes(hasText("Scary Movie")).assertCountEquals(1)
         compose.onNode(hasContentDescription("Salaar")).assertIsDisplayed()
         compose.onAllNodes(hasContentDescription("Salaar (2023)")).assertCountEquals(0)
         compose.onNode(hasContentDescription("Scary Movie")).assertIsDisplayed()
@@ -1378,7 +1381,7 @@ class DownloadsMockupTest {
 
     @Test
     fun finishedKeepRowSaysDownloaded() {
-        // Finished keep: check + "Downloaded" only, same as device.
+        // Finished keep: title + check + "Downloaded", same as device.
         // Frame-audit D5 (29 Nov 2026): the check lives in the DoneCheck
         // icon — "Downloaded ✓" in words was a second checkmark.
         compose.setContent {
@@ -1401,7 +1404,7 @@ class DownloadsMockupTest {
         }
         compose.onNodeWithText("Downloaded").assertIsDisplayed()
         compose.onAllNodes(hasText("Downloaded · in app")).assertCountEquals(0)
-        compose.onAllNodes(hasText("Severance")).assertCountEquals(0)
+        compose.onAllNodes(hasText("Severance")).assertCountEquals(1)
         compose.onNode(hasContentDescription("Severance")).assertIsDisplayed()
         compose.onNode(hasContentDescription("Play Severance")).assertIsDisplayed()
         compose.onNode(hasContentDescription("Delete Severance")).assertIsDisplayed()

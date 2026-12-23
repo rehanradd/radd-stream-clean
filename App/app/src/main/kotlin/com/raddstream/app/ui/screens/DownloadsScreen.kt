@@ -982,15 +982,14 @@ internal fun StorageCard(
 // in words, so the pill said it twice.
 
 /**
- * Owner user-behavior rule (23 Dec 2026): easy, not more things. A
- * download row is identified by its poster, not its title — nobody
- * reads the title to watch. The row shows only a big poster, a thick
- * percentage line, big percent + speed + time left, and simple icons
- * (play / pause / delete). Title, quality, size, bytes, attempt
- * and badge text are gone from the row; the title stays in semantics
- * so TalkBack still names the download. Episode (S1 E3) stays small:
- * every episode of a season shares one poster, so it is part of
- * identifying the row, like the poster itself.
+ * Screens sprint (23 Dec 2026): easy, not more things. A download
+ * row is a 56dp poster, a one-line title, then the progress bar and
+ * one small percent · speed · time-left row, with simple icons
+ * (play / pause / delete). Quality, size, bytes, attempt and badge
+ * text stay off the row; the title also stays in semantics so
+ * TalkBack names the download the same way. Episode (S1 E3) stays
+ * small: every episode of a season shares one poster, so it is
+ * part of identifying the row, like the poster itself.
  */
 internal fun simplePercentText(percent: Int?): String =
     percent?.let { "$it%" } ?: "…"
@@ -1073,6 +1072,71 @@ private fun EpisodeTag(label: String?) {
     }
 }
 
+/** Screens sprint: the row's one-line painted title. */
+@Composable
+private fun DownloadRowTitle(title: String) {
+    Text(
+        title,
+        style = MaterialTheme.typography.titleSmall,
+        fontWeight = FontWeight.SemiBold,
+        color = MaterialTheme.colorScheme.onSurface,
+        maxLines = 1,
+        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+    )
+}
+
+/**
+ * Screens sprint: percent · speed · time-left on ONE small row
+ * (the ETA used to stack under a big percent). Each part stays its
+ * own text node; a missing ETA simply leaves the row shorter —
+ * never a made-up time.
+ */
+@Composable
+private fun DownloadMetaLine(percent: String, speed: String, eta: String?) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Xs),
+    ) {
+        Text(
+            percent,
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 1,
+        )
+        Text(
+            "·",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+        )
+        Text(
+            speed,
+            style = MaterialTheme.typography.bodySmall,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.primary,
+            maxLines = 1,
+            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f, fill = false),
+        )
+        eta?.let {
+            Text(
+                "·",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+            )
+            Text(
+                it,
+                style = MaterialTheme.typography.bodySmall,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+            )
+        }
+    }
+}
+
 @Composable
 internal fun DeviceDownloadRow(
     item: DeviceDownload,
@@ -1124,8 +1188,7 @@ internal fun DeviceDownloadRow(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Md),
         ) {
-            // Poster first and big: this is how the row is identified.
-            // The title is spoken, not painted.
+            // Poster first (56dp), then the one-line title.
             Box(modifier = Modifier.semantics { contentDescription = cleanTitle }) {
                 DownloadThumb(posterUrl = item.posterUrl)
             }
@@ -1133,6 +1196,7 @@ internal fun DeviceDownloadRow(
                 modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm),
             ) {
+                DownloadRowTitle(cleanTitle)
                 EpisodeTag(item.scope.episodeLabel(cleanTitle, item.printLabel, forceShow = true))
                 when (item.state) {
                     DeviceDownloadState.DOWNLOADING -> {
@@ -1141,25 +1205,17 @@ internal fun DeviceDownloadRow(
                             modifier = Modifier.fillMaxWidth(),
                             color = MaterialTheme.colorScheme.primary,
                         )
-                        BigPercentLine(
-                            big = if (item.percent != null) {
+                        DownloadMetaLine(
+                            percent = if (item.percent != null) {
                                 simplePercentText(item.percent)
                             } else if (item.bytesDownloaded > 0L) {
                                 formatMiB(item.bytesDownloaded)
                             } else {
                                 "…"
                             },
-                            side = simpleSpeedText(item.bytesPerSec, item.stalled),
+                            speed = simpleSpeedText(item.bytesPerSec, item.stalled),
+                            eta = simpleEtaText(item.etaSeconds, item.stalled),
                         )
-                        simpleEtaText(item.etaSeconds, item.stalled)?.let { eta ->
-                            Text(
-                                eta,
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                            )
-                        }
                     }
                     DeviceDownloadState.QUEUED -> {
                         BigPercentLine(
@@ -1473,6 +1529,7 @@ internal fun KeptItemRow(
                 verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm),
             ) {
                 if (!mergedCompact) {
+                    DownloadRowTitle(cleanTitle)
                     EpisodeTag(item.scope.episodeLabel(cleanTitle, item.printLabel, forceShow = true))
                 }
                 when (item.state) {
@@ -1482,25 +1539,19 @@ internal fun KeptItemRow(
                             modifier = Modifier.fillMaxWidth(),
                             color = MaterialTheme.colorScheme.primary,
                         )
-                        BigPercentLine(
-                            big = simplePercentText(item.percent),
-                            side = if (item.state == KeepState.NO_SPACE) {
+                        DownloadMetaLine(
+                            percent = simplePercentText(item.percent),
+                            speed = if (item.state == KeepState.NO_SPACE) {
                                 "No space"
                             } else {
                                 simpleSpeedText(item.bytesPerSec, item.stalled)
                             },
+                            eta = if (item.state == KeepState.DOWNLOADING) {
+                                simpleEtaText(item.etaSeconds, item.stalled)
+                            } else {
+                                null
+                            },
                         )
-                        if (item.state == KeepState.DOWNLOADING) {
-                            simpleEtaText(item.etaSeconds, item.stalled)?.let { eta ->
-                                Text(
-                                    eta,
-                                    style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 1,
-                                )
-                            }
-                        }
                         if (item.state == KeepState.NO_SPACE) {
                             Text(
                                 "Not enough space — free room",
@@ -1767,9 +1818,8 @@ private fun DownloadThumb(posterUrl: String?) {
     // two-letter box, and never the title twice — the title already sits
     // in the text column beside the thumb, and a monogram ("IO", "IC")
     // reads as content that is not there). Same fix as SearchResultRow.
-    // Lane9 (23 Dec 2026): 64dp wide, 96dp tall by poster aspect — the
-    // old 48×72dp thumb was the app's smallest poster. Radius tier:
-    // 64dp poster, 12dp (Input) corner.
+    // Screens sprint (23 Dec 2026): 56dp wide, 84dp tall by poster
+    // aspect, beside the one-line title. Radius tier: 12dp (Input).
     val thumbModifier = Modifier
         .width(CardGeometry.DOWNLOADS_ROW_THUMB_WIDTH_DP.dp)
         .aspectRatio(CardGeometry.POSTER_ASPECT)
@@ -1793,7 +1843,7 @@ private fun DownloadThumb(posterUrl: String?) {
             CatalogImage(
                 url = posterUrl,
                 contentDescription = "Download",
-                // Speed audit S-7 (Dec 2026): a 64dp row thumb, not a rail tile.
+                // Speed audit S-7 (Dec 2026): a row thumb, not a rail tile.
                 surface = ImageSurface.Thumb,
                 // Video audit issue 32: no monogram on the error slot either —
                 // a dead poster URL paints the branded placeholder, never the

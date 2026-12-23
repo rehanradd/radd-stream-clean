@@ -2072,9 +2072,10 @@ internal fun DetailContent(
                     MediaRail(
                         items = similarTitles,
                         key = { it.id },
-                        // Home-rail card is designed for 136dp; the
-                        // 100dp rail default clipped More Like titles.
-                        itemWidthDp = 136,
+                        // Screens sprint (23 Dec 2026): More Like
+                        // matches the Home rail — 112dp, one-line
+                        // title, year · language meta (homeRailStyle).
+                        itemWidthDp = 112,
                         contentPadding = PaddingValues(end = RaddTokens.Space.Lg),
                         edgeFade = true,
                     ) { similar ->
@@ -2084,7 +2085,7 @@ internal fun DetailContent(
                             post = similar,
                             onClick = { onPostClick(similar) },
                             homeRailStyle = true,
-                            titleMaxLines = 2,
+                            titleMaxLines = 1,
                         )
                     }
                 }

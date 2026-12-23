@@ -37,7 +37,7 @@ class Lane9PosterStyleTest {
 
     @Test
     fun posterSurfacesHaveOneOwnerAndSaneSizes() {
-        assertEquals(64, CardGeometry.DOWNLOADS_ROW_THUMB_WIDTH_DP)
+        assertEquals(56, CardGeometry.DOWNLOADS_ROW_THUMB_WIDTH_DP)
         assertEquals(44, CardGeometry.PLAYER_UP_NEXT_POSTER_WIDTH_DP)
         assertEquals(36, CardGeometry.PLAYER_QUEUE_POSTER_WIDTH_DP)
         assertEquals(80, CardGeometry.EPISODE_STILL_WIDTH_DP)
@@ -109,14 +109,14 @@ class Lane9PosterStyleTest {
         assertTrue("downloads grouped rows are Card corners", "RaddTokens.Shape.Card" in downloads)
         assertTrue("downloads poster thumb is the Input tier", "RaddTokens.Shape.Input" in downloads)
         // Mobile-scale sizes: Search is three posters per row, the
-        // Downloads poster stays 64 wide (96 tall at the
-        // poster aspect), and the percent line stays one clear thick
-        // line with the speed line beside the row text.
+        // Downloads poster is 56 wide (84 tall at the poster
+        // aspect, screens sprint), and the percent line stays one
+        // clear thick line beside the row text.
         assertTrue(
             "search keeps three posters per row",
             "(screenWidthDp - 40) / 3" in search,
         )
-        assertEquals(64, CardGeometry.DOWNLOADS_ROW_THUMB_WIDTH_DP)
+        assertEquals(56, CardGeometry.DOWNLOADS_ROW_THUMB_WIDTH_DP)
         assertTrue(
             "downloads thumb reads its geometry owner",
             "DOWNLOADS_ROW_THUMB_WIDTH_DP" in downloads,

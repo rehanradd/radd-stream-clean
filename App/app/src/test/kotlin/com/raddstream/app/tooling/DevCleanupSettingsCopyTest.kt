@@ -316,7 +316,11 @@ class DevCleanupSettingsCopyTest {
         assertFalse(setupScreen.contains("Use your own catalog"))
         assertFalse(setupScreen.contains("Catalog address"))
         assertFalse(maintenanceScreen.contains("Use a different catalog"))
-        assertTrue(profileScreen.contains("Last opened:"))
+        // Screens sprint: account jargon dates/code leave the main
+        // Profile card — membership once, no Created/Last opened.
+        assertFalse(profileScreen.contains("Last opened:"))
+        assertFalse(profileScreen.contains("Created:"))
+        assertFalse(profileScreen.contains("Code only. No personal details."))
         // Frame-audit e7eb2d58: the signed-out paragraph is an EmptyState
         // now — title + message + an Open Settings button — not the old
         // one-liner. The account-code reassurance lives at sign-in, not

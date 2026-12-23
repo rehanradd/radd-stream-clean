@@ -144,6 +144,8 @@ class ContinueWatchingTileTest {
     @Test
     fun `continue card width by tile count`() {
         assertEquals(340f, continueCardWidthDp(360f, 1), 0.001f)
+        // Screens sprint: lone tile fills inside the gutters, no cap.
+        assertEquals(373f, continueCardWidthDp(393f, 1), 0.001f)
         assertEquals(167.5f, continueCardWidthDp(360f, 2), 0.001f)
         assertEquals(148.9f, continueCardWidthDp(360f, 3), 0.1f)
         assertEquals(148.9f, continueCardWidthDp(360f, 9), 0.1f)

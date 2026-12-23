@@ -1,6 +1,9 @@
 package com.raddstream.app.ui.screens
 
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.test.assertHeightIsEqualTo
 import androidx.compose.ui.test.assertWidthIsEqualTo
@@ -256,13 +259,14 @@ class HomeAuditFixesTest {
 
     // ── Audit #12: the three dismissals are 48dp, in the end corner ─────
 
-    // P1-5 (re-rate 6, evidence gap #6): the status strip is ONE row max —
-    // broadcast > offline > trial > sync, only the winner renders. With a
-    // broadcast AND a trial, only the broadcast's dismiss exists; the trial
-    // note's dismiss appears once the broadcast is gone.
+    // Screens sprint (23 Dec 2026): ONE dismissible banner at a time —
+    // urgent > trial > panel/Live TV. An info "Live TV is here"
+    // broadcast and a trial note never stack: the trial wins, and
+    // dismissing it reveals the broadcast. Both dismisses are 48dp.
     @Test
     fun dismissButtonsAre48dp() {
         val jawan = post(1, "Jawan", 2023, workRef = "work:jawan")
+        var trialDays by mutableStateOf<Int?>(5)
         compose.setContent {
             RaddStreamTheme {
                 HomeContent(
@@ -281,21 +285,64 @@ class HomeAuditFixesTest {
                                 severity = "info",
                             ),
                         ),
-                        trialDaysRemaining = 5,
+                        trialDaysRemaining = trialDays,
                     ),
                     heroAutoplay = false,
+                    onDismissTrialNote = { trialDays = null },
                 )
             }
         }
         compose.onNodeWithContentDescription("Dismiss announcement")
-            .assertHeightIsEqualTo(48.dp).assertWidthIsEqualTo(48.dp)
+            .assertDoesNotExist()
         compose.onNodeWithContentDescription("Remove Jawan from Continue Watching")
             .assertHeightIsEqualTo(48.dp).assertWidthIsEqualTo(48.dp)
-        // HM-2 (sweep, 7 Dec 2026): the strip STACKS now — the trial note
-        // no longer loses to the broadcast. With both showing, both
-        // dismisses exist and both are 48dp.
         compose.onNodeWithContentDescription("Dismiss trial note")
             .assertHeightIsEqualTo(48.dp).assertWidthIsEqualTo(48.dp)
+            .performClick()
+        // Dismissed reveals the next banner in line.
+        compose.onNodeWithContentDescription("Dismiss announcement")
+            .assertHeightIsEqualTo(48.dp).assertWidthIsEqualTo(48.dp)
+        compose.onNodeWithText("Live TV is here").assertExists()
+    }
+
+    @Test
+    fun homeBannerPriorityUrgentTrialPanelLiveTvSync() {
+        val info = PanelBroadcast(id = 1, title = "Live TV is here", severity = "info")
+        val urgent = PanelBroadcast(id = 2, title = "Urgent", severity = "urgent")
+        fun choice(
+            broadcasts: List<PanelBroadcast> = listOf(info, urgent),
+            trialDays: Int? = 5,
+            panelText: String = "Welcome",
+            panelDismissed: Boolean = false,
+            syncText: String? = "Updated 1 hour ago",
+            syncDismissed: Boolean = false,
+        ) = homeBannerChoice(
+            broadcasts, trialDays, panelText, panelDismissed, syncText, syncDismissed,
+        )
+        assertEquals(HomeBannerChoice.Broadcast(urgent), choice())
+        assertEquals(
+            HomeBannerChoice.Trial(5),
+            choice(broadcasts = listOf(info)),
+        )
+        assertEquals(
+            HomeBannerChoice.Panel("Welcome"),
+            choice(broadcasts = listOf(info), trialDays = null),
+        )
+        assertEquals(
+            HomeBannerChoice.Broadcast(info),
+            choice(broadcasts = listOf(info), trialDays = null, panelDismissed = true),
+        )
+        assertEquals(
+            HomeBannerChoice.Sync("Updated 1 hour ago"),
+            choice(broadcasts = emptyList(), trialDays = null, panelDismissed = true),
+        )
+        assertEquals(
+            null,
+            choice(
+                broadcasts = emptyList(), trialDays = null,
+                panelDismissed = true, syncDismissed = true,
+            ),
+        )
     }
 
     @Test

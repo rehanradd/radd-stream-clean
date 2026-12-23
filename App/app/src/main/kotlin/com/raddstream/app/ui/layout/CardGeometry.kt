@@ -102,11 +102,12 @@ object CardGeometry {
     // searchPosterCardWidthDp — no small row thumb geometry remains.
 
     /**
-     * Downloads row thumb (Lane9, 23 Dec 2026): 64dp wide (96dp tall).
-     * The old 48x72dp thumb was the smallest poster in the app on the
-     * screen whose whole job is recognising your own files.
+     * Downloads row thumb (screens sprint, 23 Dec 2026): 56dp wide
+     * (84dp tall) — poster first, then a one-line title and the
+     * percent · speed · time-left row fit beside it without the
+     * row reading as a poster with numbers stuck to it.
      */
-    const val DOWNLOADS_ROW_THUMB_WIDTH_DP: Int = 64
+    const val DOWNLOADS_ROW_THUMB_WIDTH_DP: Int = 56
 
     /**
      * Player up-next poster (Lane9, 23 Dec 2026): the asset is the
