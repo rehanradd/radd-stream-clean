@@ -97,6 +97,7 @@ import com.raddstream.app.ui.components.prefetchPosterArt
 import com.raddstream.app.ui.components.rememberDelayedVisible
 import com.raddstream.app.ui.components.raddFilterChipColors
 import com.raddstream.app.ui.components.showRaddSnackbar
+import com.raddstream.app.ui.components.rememberReduceMotion
 import com.raddstream.app.ui.theme.RaddTokens
 import com.raddstream.app.ui.theme.rememberArtworkAccent
 import com.raddstream.app.viewmodel.LiveTvViewModel
@@ -579,8 +580,11 @@ internal fun LiveTvChannelGrid(
             }
         }
         if (showBackToTop) {
+            val reduceMotion = rememberReduceMotion()
             IconButton(
-                onClick = { scope.launch { gridState.animateScrollToItem(0) } },
+                onClick = { scope.launch {
+                    if (reduceMotion) gridState.scrollToItem(0) else gridState.animateScrollToItem(0)
+                } },
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
                     .padding(RaddTokens.Space.Lg)

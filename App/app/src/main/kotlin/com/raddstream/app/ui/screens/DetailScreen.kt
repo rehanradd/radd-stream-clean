@@ -1500,10 +1500,14 @@ internal fun DetailContent(
         }
         if (post.id > 0) previousDetailId = post.id
     }
-    LaunchedEffect(browseSimilarSignal) {
+    val reduceMotion = rememberReduceMotion()
+    LaunchedEffect(browseSimilarSignal, reduceMotion) {
         if (browseSimilarSignal > 0) {
             val last = detailListState.layoutInfo.totalItemsCount - 1
-            if (last > 0) detailListState.animateScrollToItem(last)
+            if (last > 0) {
+                if (reduceMotion) detailListState.scrollToItem(last)
+                else detailListState.animateScrollToItem(last)
+            }
         }
     }
     val actionsItemIndex = if (reloadError != null) 2 else 1
@@ -2650,8 +2654,9 @@ private fun DetailTitleBlock(
         // a stale shrink.
         // Lane4: over backdrop headlineMedium (28sp) not displaySmall
         // (36sp) — smaller Detail font, backdrop stays visible.
-        val titleStyle = if (onArtwork) MaterialTheme.typography.headlineMedium
-            else MaterialTheme.typography.displaySmall
+        // Screens batch: one hero title size on art or not — 36sp
+        // displaySmall shouted over the poster-first page.
+        val titleStyle = MaterialTheme.typography.headlineMedium
         val titleMinFontSize = titleStyle.fontSize * 0.85f * 0.85f
         val fontScale = LocalDensity.current.fontScale
         var titleFontSize by remember(titleText, titleMaxLines, fontScale) {
@@ -2673,7 +2678,7 @@ private fun DetailTitleBlock(
             },
             // 3849: start inset — bold display glyphs clipped first letter
             // (Poison -> OISON) at the column edge.
-            modifier = Modifier.fillMaxWidth().padding(start = RaddTokens.Space.Micro, end = RaddTokens.Space.Sm)
+            modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(start = RaddTokens.Space.Micro, end = RaddTokens.Space.Sm)
                 .semantics { contentDescription = "Title: $titleText" },
         )
         val meta = detailMetaParts(post, seasonCount, matchPercent, quality, seasonLabel)

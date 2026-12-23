@@ -818,10 +818,10 @@ fun RaddStreamNavGraph(
     // kids-filtered, Downloads/Profile are unfiltered adult surfaces.
     // Bottom bar itself (jade, Home·Search·Live TV·Downloads·Profile)
     // for adults; a parent unlock restores every tab.
-    // Puppet tabs: panel order/labels/show win; kids lock still wins
-    // over the panel. Home can never be hidden (no stranded user).
-    val orderedTabs = (design.tabOrder + PanelTabs.DEFAULT).distinct()
-        .filter { it in PanelTabs.DEFAULT }
+    // Screens batch: bottom-bar order is locked in code. Panel may
+    // label/icon tabs, never reorder or resurrect a removed tab.
+    // Kids lock still wins over the panel; Home can never be hidden.
+    val orderedTabs = PanelTabs.DEFAULT
     val bottomNavItems = orderedTabs
         .filter { it == "home" || design.tabShown(it) }
         .filter { it != "search" || features.search }
@@ -861,8 +861,9 @@ fun RaddStreamNavGraph(
     // them with no tab to leave by. Detail/player still hide it
     // (immersive), and returning restores the same selected tab.
     val imeVisible = WindowInsets.isImeVisible
-    val showBottomBar = design.bottomBarShow &&
-        bottomBarVisible(currentRoute, imeVisible, onboardingOverlayVisible)
+    // Invisible-tab guard: panel bottomBarShow cannot strand the
+    // viewer on a tab route with no bar to leave by.
+    val showBottomBar = bottomBarVisible(currentRoute, imeVisible, onboardingOverlayVisible)
 
     // Revyl 3413: a tab switch dismisses the keyboard and clears
     // focus first. A field left focused on the tab being left (the

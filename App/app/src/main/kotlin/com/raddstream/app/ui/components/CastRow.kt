@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -148,6 +149,7 @@ private fun CastPerson(actor: String, photoUrl: String?, character: String? = nu
     Column(
         modifier = Modifier
             .width(CardGeometry.CAST_CARD_WIDTH_DP.dp)
+            .height(124.dp)
             .clip(RaddTokens.Shape.Group)
             .clickable(onClick = onClick, role = Role.Button)
             // The whole item is one button named for the actor; the
@@ -206,10 +208,12 @@ private fun CastPerson(actor: String, photoUrl: String?, character: String? = nu
             ),
             color = MaterialTheme.colorScheme.onSurface,
             maxLines = 2, // LaneA: full name, never cut mid-name
+            minLines = 2,
             overflow = TextOverflow.Ellipsis,
             textAlign = TextAlign.Center,
             modifier = Modifier.fillMaxWidth().padding(horizontal = 2.dp),
         )
+        Box(modifier = Modifier.height(16.dp), contentAlignment = Alignment.Center) {
         character?.trim()?.takeIf { it.isNotEmpty() }?.let { role ->
             Text(
                 text = role,
@@ -220,6 +224,7 @@ private fun CastPerson(actor: String, photoUrl: String?, character: String? = nu
                 textAlign = TextAlign.Center,
                 modifier = Modifier.fillMaxWidth(),
             )
+        }
         }
     }
 }

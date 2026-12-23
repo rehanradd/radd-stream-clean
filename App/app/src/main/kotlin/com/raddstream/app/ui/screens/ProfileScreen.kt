@@ -545,11 +545,18 @@ fun ProfileContent(
             // !signedIn error branch owns that shape above).
             if (state.signedIn) {
                 state.loadError?.let { error ->
-                    Text(
-                        error,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            error,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.weight(1f),
+                        )
+                        TextButton(
+                            onClick = onRetryLoad,
+                            modifier = Modifier.heightIn(min = 48.dp),
+                        ) { Text("Retry") }
+                    }
                 }
             }
         }

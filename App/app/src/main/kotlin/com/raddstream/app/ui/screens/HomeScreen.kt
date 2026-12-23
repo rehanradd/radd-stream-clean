@@ -139,7 +139,6 @@ import com.raddstream.app.viewmodel.GenreFilter
 import com.raddstream.app.viewmodel.IndustryFilter
 import com.raddstream.app.viewmodel.LanguageFilter
 import com.raddstream.app.ui.theme.RaddMotion
-import com.raddstream.app.ui.theme.MaterialTheme.colorScheme.primary
 import com.raddstream.app.ui.theme.RaddStreamMark
 import com.raddstream.app.ui.theme.RaddTokens
 import com.raddstream.app.update.InAppUpdate
@@ -592,8 +591,11 @@ internal fun HomeContent(
     // scrolled plate, where the scroll state used to live.
     val listState = rememberLazyListState()
     // Tab re-tap = scroll to top (the tap used to be a silent no-op).
-    LaunchedEffect(scrollToTopTick) {
-        if (scrollToTopTick > 0) listState.animateScrollToItem(0)
+    val reduceMotion = rememberReduceMotion()
+    LaunchedEffect(scrollToTopTick, reduceMotion) {
+        if (scrollToTopTick > 0) {
+            if (reduceMotion) listState.scrollToItem(0) else listState.animateScrollToItem(0)
+        }
     }
     // 3963: chip change changes item count above viewport; retained
     // index landed mid-rail with half-clipped cards. Reset to top.
@@ -1159,7 +1161,7 @@ internal fun HomeContent(
             }
             item(key = "fatal") {
                 ErrorState(
-                    message = state.fatal ?: "Can't load right now.",
+                    message = "Home did not load. Check your internet, then try again.",
                     onRetry = onRefresh,
                     // Audit #6: the block is centred in the viewport, not
                     // stranded at the top — a lazy item's fillMaxSize is a

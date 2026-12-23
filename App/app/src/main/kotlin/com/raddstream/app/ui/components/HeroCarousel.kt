@@ -81,7 +81,6 @@ import com.raddstream.app.ui.theme.RaddHeroPlaceholderLow
 import com.raddstream.app.ui.theme.RaddMotion
 import com.raddstream.app.ui.theme.RaddStreamMark
 import com.raddstream.app.ui.theme.RaddTokens
-import com.raddstream.app.ui.theme.MaterialTheme.colorScheme.primary
 import com.raddstream.app.ui.theme.brandSp
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch

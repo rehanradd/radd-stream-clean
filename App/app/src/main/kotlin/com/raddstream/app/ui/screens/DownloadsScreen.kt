@@ -100,6 +100,7 @@ import com.raddstream.app.ui.components.CatalogImage
 import com.raddstream.app.ui.components.PanelAdCard
 import com.raddstream.app.ui.components.DownloadsSkeleton
 import com.raddstream.app.ui.components.EmptyState
+import com.raddstream.app.ui.components.ErrorState
 import com.raddstream.app.ui.components.ImageFallbackCard
 import com.raddstream.app.ui.components.UserWords
 import com.raddstream.app.ui.components.rememberReduceMotion
@@ -425,6 +426,17 @@ fun DownloadsScreen(
             if (state.isLoading && !state.hasAnything) {
                 item { DownloadsSkeleton() }
             }
+            if (state.loadError != null && !state.hasAnything && !state.isLoading) {
+                item {
+                    ErrorState(
+                        title = "Downloads did not load",
+                        message = state.loadError ?: "Downloads did not load. Try again.",
+                        onRetry = viewModel::refresh,
+                        fillScreen = false,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            }
 
             if (state.hasAnything) {
                 // Storage strip first (24 Dec spec frame 4), then rows.
@@ -688,7 +700,7 @@ fun DownloadsScreen(
                 }
             }
 
-            if (!state.hasAnything && !state.isLoading) {
+            if (!state.hasAnything && !state.isLoading && state.loadError == null) {
                 item {
                     // A4-F7: the empty state wraps its own content instead of
                     // sitting in a fixed 240dp box. Robo v7 (v7-11.png) caught

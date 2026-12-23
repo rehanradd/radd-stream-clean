@@ -280,6 +280,7 @@ data class DownloadsUiState(
      */
     val keepsBudget: KeepsBudgetStatus? = null,
     val isLoading: Boolean = true,
+    val loadError: String? = null,
     val statusMessage: String? = null,
     /**
      * Data Saver mode (Dec 2026): the ids deferred to Wi-Fi — a download
@@ -648,14 +649,17 @@ class DownloadsViewModel @Inject constructor(
             // 1-23: a corrupt Room DB throws on the first query — degrade
             // to an empty list, never crash the launch.
             cacheRepository.tasksFlow()
-                .catch { emit(emptyList()) }
+                .catch {
+                    _uiState.update { s -> s.copy(loadError = "Downloads did not load. Try again.", isLoading = false) }
+                    emit(emptyList())
+                }
                 .collect { rows ->
                     lastTasks = rows
                     seenTasksEmission = true
                     val items = rows.mapNotNull(::toKeptItem)
                         .filterNot { isPendingRemoved(pendingRemovedKeepIds, it.id) }
                     prunePendingRemoved(pendingRemovedKeepIds, rows.map { it.id.toString() }.toSet())
-                    _uiState.update { it.copy(items = items, isLoading = !seenDeviceEmission) }
+                    _uiState.update { it.copy(items = items, isLoading = !seenDeviceEmission, loadError = null) }
                     maybeRefreshStorage()
                     noteReady()
                     sweepWatched(items)
@@ -689,7 +693,7 @@ class DownloadsViewModel @Inject constructor(
      */
     fun refresh() {
         viewModelScope.launch {
-            _uiState.update { it.copy(isRefreshing = true, storage = readStorage()) }
+            _uiState.update { it.copy(isRefreshing = true, loadError = null, storage = readStorage()) }
             // Lane 5 offline truth: a READY file deleted outside the
             // app must stop painting "Downloaded" with a dead tap.
             kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {

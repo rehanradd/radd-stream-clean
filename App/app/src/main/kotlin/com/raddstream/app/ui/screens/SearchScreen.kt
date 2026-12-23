@@ -41,6 +41,7 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.gestures.animateScrollBy
+import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -1240,6 +1241,8 @@ private fun QuickFilterChip(
         animationSpec = RaddMotion.defaultEffects(),
         label = "quickChipPressScale",
     )
+    // Screens batch: 48dp touch row, 34dp visual chip centred in it.
+    Box(modifier = modifier.heightIn(min = 48.dp), contentAlignment = androidx.compose.ui.Alignment.Center) {
     FilterChip(
         colors = raddFilterChipColors(),
         selected = selected,
@@ -1260,10 +1263,11 @@ private fun QuickFilterChip(
         interactionSource = interactionSource,
         // Video-audit #38: 36dp, not the 48dp floor — same smaller-chip
         // direction as RaddChip.
-        modifier = modifier
+        modifier = Modifier
             .heightIn(min = RaddTokens.Component.QuickChipMinHeight)
             .graphicsLayer { scaleX = scale; scaleY = scale },
     )
+    }
 }
 
 /**
@@ -1642,7 +1646,8 @@ internal fun FilterRail(
     // them down.
     val effectiveType = effectiveTypeChip(state.filters.type, groups)
     val listState = rememberLazyListState()
-    LaunchedEffect(effectiveType) {
+    val reduceMotion = rememberReduceMotion()
+    LaunchedEffect(effectiveType, reduceMotion) {
         // All is pinned outside the scrolling row; indices shift by one.
         val selectedIndex = railTypeChips.indexOfFirst { it.second == effectiveType } - 1
         if (selectedIndex < 0) return@LaunchedEffect
@@ -1655,7 +1660,7 @@ internal fun FilterRail(
         val item = visible.firstOrNull { it.index == selectedIndex }
         if (item == null) {
             // Not composed yet (far off-screen) — bring it to the start.
-            listState.animateScrollToItem(selectedIndex)
+            if (reduceMotion) listState.scrollToItem(selectedIndex) else listState.animateScrollToItem(selectedIndex)
             return@LaunchedEffect
         }
         val start = info.viewportStartOffset
@@ -1663,8 +1668,8 @@ internal fun FilterRail(
         val itemStart = item.offset
         val itemEnd = item.offset + item.size
         when {
-            itemStart < start -> listState.animateScrollBy((itemStart - start).toFloat())
-            itemEnd > end -> listState.animateScrollBy((itemEnd - end).toFloat())
+            itemStart < start -> if (reduceMotion) listState.scrollBy((itemStart - start).toFloat()) else listState.animateScrollBy((itemStart - start).toFloat())
+            itemEnd > end -> if (reduceMotion) listState.scrollBy((itemEnd - end).toFloat()) else listState.animateScrollBy((itemEnd - end).toFloat())
         }
         // Video audit #33 (Nov 2026): the reveal scroll is programmatic,
         // so the snap fling behaviour never runs for it — it can leave
@@ -1679,7 +1684,7 @@ internal fun FilterRail(
         val first = settled.visibleItemsInfo.firstOrNull()
         if (first != null && first.offset < settled.viewportStartOffset) {
             val cut = settled.viewportStartOffset - first.offset
-            listState.animateScrollBy((first.size - cut).toFloat())
+            if (reduceMotion) listState.scrollBy((first.size - cut).toFloat()) else listState.animateScrollBy((first.size - cut).toFloat())
         }
     }
     val activeFilterCount = listOf(

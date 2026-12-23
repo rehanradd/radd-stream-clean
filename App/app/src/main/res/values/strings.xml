@@ -318,7 +318,7 @@
          every other ErrorState caller already does ("Couldn't search",
          "Could not load this row"); the shared default "Something went
          wrong" is the vaguest headline on the most important screen. -->
-    <string name="home_fatal_title">Couldn\'t load Home</string>
+    <string name="home_fatal_title">Home did not load</string>
     <string name="mylist_empty_message">Tap the heart to save titles here.</string>
     <!-- A4-F5: the empty state's primary way out — a filled button, not a
          sentence telling the viewer to go find the catalog. -->

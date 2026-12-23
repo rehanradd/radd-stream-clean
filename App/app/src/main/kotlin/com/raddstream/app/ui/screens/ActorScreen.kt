@@ -213,11 +213,18 @@ internal fun ActorContent(
                         ExpandableBio(text = bio)
                     }
                     state.personState == PersonState.Unavailable -> {
-                        Text(
-                            text = stringResource(R.string.actor_details_unavailable),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text(
+                                text = stringResource(R.string.actor_details_unavailable),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            TextButton(
+                                onClick = onRetryWorks,
+                                modifier = Modifier.heightIn(min = 48.dp),
+                                contentPadding = PaddingValues(0.dp),
+                            ) { Text("Retry") }
+                        }
                     }
                     else -> {
                         Text(

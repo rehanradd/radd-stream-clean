@@ -272,7 +272,7 @@ internal fun ContinueWatchingCard(
             // 3777: 48dp touch centred on the corner glyph INSIDE the card —
             // the old +12/-8 offset clipped in the LazyRow and overlapped
             // the next card's tap area.
-            IconButton(onClick = onRemove, modifier = Modifier.size(48.dp).align(Alignment.TopEnd).offset(x = 8.dp, y = (-12).dp)) {
+            IconButton(onClick = onRemove, modifier = Modifier.size(48.dp).align(Alignment.TopEnd)) {
                 Icon(
                     painter = painterResource(R.drawable.ic_action_close),
                     contentDescription = "Remove ${tile.post.displayTitle} from Continue Watching",
