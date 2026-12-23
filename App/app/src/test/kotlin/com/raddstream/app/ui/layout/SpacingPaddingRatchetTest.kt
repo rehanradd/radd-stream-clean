@@ -129,12 +129,25 @@ import java.io.File
  * TokenDriftRatchetTest does not count HelpScreen on
  * this stack, so it is untouched here.
  *
+ * DeadLink spacing lane (23 Dec 2026, stacked on Help
+ * 9fa35d9): all 5 DeadLinkScreen literals (padding 3,
+ * Spacer 2; 16dp x2, 32/20/10dp x1) moved onto
+ * RaddTokens.Space at the same pixels, no snap, scale
+ * names only — no Gutter/RailGap/SectionGap job token
+ * was borrowed, and the scale already held every
+ * value, so no Step token was added. Player files and
+ * DeadLink shapes, sizes and height floors are
+ * untouched. TokenDriftRatchetTest does not count
+ * DeadLinkScreen on this stack, so it is untouched
+ * here.
+ *
  * This ratchet scans every main source: SearchScreen,
  * DetailScreen, CommonUi, VipUpgradeScreen, SeasonScreen,
- * ProfileScreen, SettingsScreen, LiveTvScreen and
- * HelpScreen must stay at zero raw spacing literals;
+ * ProfileScreen, SettingsScreen, LiveTvScreen,
+ * HelpScreen and DeadLinkScreen must stay at zero raw
+ * spacing literals;
  * everywhere else the remaining count is pinned exactly
- * at the inventoried ceiling (457 = other screens 144,
+ * at the inventoried ceiling (452 = other screens 139,
  * player 242 incl.
  * SubtitleOffsetSheet 16, components 53, other 17,
  * theme 1 — RaddMark's 9dp brand-row gap) so it can
@@ -143,7 +156,8 @@ import java.io.File
  * spacing literal anywhere fails. Player chrome is
  * mockup-locked and moves only with its mockup proof.
  * Search, Detail, CommonUi, VipUpgrade, Season, Profile,
- * Settings, LiveTv and Help token-ref floors only go up.
+ * Settings, LiveTv, Help and DeadLink token-ref floors
+ * only go up.
  *
  * Plain JUnit4, no Robolectric: reads sources from disk
  * like AlphaOpacityRatchetTest, runs anywhere a JDK +
@@ -267,7 +281,7 @@ class SpacingPaddingRatchetTest {
     }
 
     @Test
-    fun searchDetailCommonUiVipUpgradeSeasonProfileSettingsLiveTvAndHelpSpacingStayOnTokensAndRestOnlyShrinks() {
+    fun searchDetailCommonUiVipUpgradeSeasonProfileSettingsLiveTvHelpAndDeadLinkSpacingStayOnTokensAndRestOnlyShrinks() {
         val mainRoot = File(repoRoot, "App/app/src/main")
         val problems = mutableListOf<String>()
         var remaining = 0
@@ -280,6 +294,7 @@ class SpacingPaddingRatchetTest {
         var settingsText = ""
         var liveTvText = ""
         var helpText = ""
+        var deadLinkText = ""
         mainRoot.walkTopDown()
             .filter { it.isFile && it.extension == "kt" }
             .sortedBy { it.path }
@@ -297,7 +312,8 @@ class SpacingPaddingRatchetTest {
                     rel.endsWith("/ui/screens/ProfileScreen.kt") ||
                     rel.endsWith("/ui/screens/SettingsScreen.kt") ||
                     rel.endsWith("/ui/screens/LiveTvScreen.kt") ||
-                    rel.endsWith("/ui/screens/HelpScreen.kt")
+                    rel.endsWith("/ui/screens/HelpScreen.kt") ||
+                    rel.endsWith("/ui/screens/DeadLinkScreen.kt")
                 ) {
                     when {
                         rel.endsWith("/ui/screens/SearchScreen.kt") ->
@@ -316,7 +332,9 @@ class SpacingPaddingRatchetTest {
                             settingsText = text
                         rel.endsWith("/ui/screens/LiveTvScreen.kt") ->
                             liveTvText = text
-                        else -> helpText = text
+                        rel.endsWith("/ui/screens/HelpScreen.kt") ->
+                            helpText = text
+                        else -> deadLinkText = text
                     }
                     if (hits != 0) {
                         problems += "$rel: $hits raw spacing " +
@@ -329,15 +347,15 @@ class SpacingPaddingRatchetTest {
             }
         // Inventoried remainder after the Search, Detail,
         // CommonUi, VipUpgrade, Season, Profile, Settings,
-        // LiveTv and Help fixes (all zero, locked above):
-        // other screens 144,
+        // LiveTv, Help and DeadLink fixes (all zero, locked
+        // above): other screens 139,
         // player 242, components 53, other 17, theme 1.
         // Exact pin: new literal fails; a fixing lane lowers
         // this number in the same commit to lock the gain in.
-        if (remaining != 457) {
+        if (remaining != 452) {
             problems += "raw spacing literals outside " +
-                "Search/Detail/CommonUi/VipUpgrade/Season/Profile/Settings/LiveTv/Help " +
-                "moved to $remaining (pinned 457) — " +
+                "Search/Detail/CommonUi/VipUpgrade/Season/Profile/Settings/LiveTv/Help/DeadLink " +
+                "moved to $remaining (pinned 452) — " +
                 "new literals use RaddTokens.Space; fixed " +
                 "literals lower the pin"
         }
@@ -526,6 +544,21 @@ class SpacingPaddingRatchetTest {
             if (refs < floor) {
                 problems += "RaddTokens.Space.$token refs in " +
                     "HelpScreen dropped to $refs (floor $floor)"
+            }
+        }
+        // Floors measured at the DeadLink fix: the 5 moved
+        // sites; DeadLink carried no Space refs before it.
+        val deadLinkFloors = mapOf(
+            "Step10" to 1,
+            "Lg" to 2,
+            "Step20" to 1,
+            "Xxl" to 1,
+        )
+        for ((token, floor) in deadLinkFloors) {
+            val refs = deadLinkText.split("RaddTokens.Space.$token").size - 1
+            if (refs < floor) {
+                problems += "RaddTokens.Space.$token refs in " +
+                    "DeadLinkScreen dropped to $refs (floor $floor)"
             }
         }
         assertTrue(problems.joinToString("\n"), problems.isEmpty())

@@ -65,7 +65,7 @@ fun DeadLinkScreen(onHomeClick: () -> Unit) {
         Column(
             modifier = Modifier
                 .weight(1f)
-                .padding(horizontal = 32.dp),
+                .padding(horizontal = RaddTokens.Space.Xxl),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
         ) {
@@ -83,14 +83,14 @@ fun DeadLinkScreen(onHomeClick: () -> Unit) {
                     tint = MaterialTheme.colorScheme.primary,
                 )
             }
-            Spacer(Modifier.height(20.dp))
+            Spacer(Modifier.height(RaddTokens.Space.Step20))
             Text(
                 text = stringResource(R.string.dead_link_title),
                 style = MaterialTheme.typography.headlineSmall,
                 fontWeight = FontWeight.Bold,
                 textAlign = TextAlign.Center,
             )
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(RaddTokens.Space.Step10))
             Text(
                 text = stringResource(R.string.dead_link_body),
                 style = MaterialTheme.typography.bodyMedium,
@@ -103,8 +103,8 @@ fun DeadLinkScreen(onHomeClick: () -> Unit) {
             onClick = onHomeClick,
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp)
-                .padding(bottom = 16.dp)
+                .padding(horizontal = RaddTokens.Space.Lg)
+                .padding(bottom = RaddTokens.Space.Lg)
                 .height(56.dp),
         ) {
             Text(
