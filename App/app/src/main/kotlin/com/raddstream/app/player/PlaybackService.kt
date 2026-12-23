@@ -2280,9 +2280,9 @@ class PlaybackService : MediaSessionService() {
         val active = store.activeRendition() ?: return
         // Local/live guard: nothing to preload for a file or a channel.
         if (active.playback.streamId == "local") return
-        // Data guard: background preload never spends metered data; the
-        // foreground VM path still honours the viewer's own settings.
-        if (ConnectivityProbe.isMetered(applicationContext)) return
+        // Owner 04:20 PKT: mobile net preloads the next head too —
+        // firstSeed small window only, and the healthy-buffer guard
+        // below still means it never steals current playback.
         val duration = exo.duration
         if (duration <= 0L) return
         val position = exo.currentPosition.coerceAtLeast(0L)

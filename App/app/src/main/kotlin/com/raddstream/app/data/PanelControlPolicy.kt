@@ -56,6 +56,8 @@ data class PanelControlState(
     val videoEnhanceDefault: Int = 0,
     val subtitleStyleDefault: Int = 0,
     val prewarmNextEnabled: Boolean = true,
+    /** Panel ranking.prewarm_count cap for host-race titles; 0 = off. */
+    val prewarmCount: Int = 12,
     val downloadQualityCapFree: Int = 1080,
     val futureGates: Map<String, Boolean> = emptyMap(),
     /** App Design puppet tokens + safe-rule outcomes. */
@@ -88,6 +90,7 @@ object PanelControlPolicy {
         detail: com.raddstream.app.network.models.VipDetailConfig? = null,
         ads: com.raddstream.app.network.models.VipRemoteAds? = null,
         premiumForAll: Boolean = false,
+        ranking: com.raddstream.app.network.models.RankingTuning? = null,
     ): PanelControlState = PanelControlState(
         // control seek_step_s is the newer knob; app_tuning seek_seconds
         // is the older spelling. Either panel save must work.
@@ -146,6 +149,7 @@ object PanelControlPolicy {
         videoEnhanceDefault = PanelKnobs.videoEnhanceDefault(control),
         subtitleStyleDefault = PanelKnobs.subtitleStyleDefault(control),
         prewarmNextEnabled = PanelKnobs.prewarmNextEnabled(control),
+        prewarmCount = (ranking?.prewarmCount ?: 12).coerceIn(0, 20),
         downloadQualityCapFree = PanelKnobs.downloadQualityCapFree(control),
         futureGates = mapOf(
             "future_login_enabled" to ((control.futureLoginEnabled ?: 0) != 0),

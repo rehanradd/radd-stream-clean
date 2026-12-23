@@ -138,12 +138,20 @@ internal fun predictivePrewarmGate(g: PrewarmGateInput): PrewarmLevel {
  * still races (owner correction) but narrower, one title at a
  * time, best+2 inside the title — safe load, small seed.
  */
-internal fun prewarmMintBudget(onWifi: Boolean, level: PrewarmLevel): Int =
-    when {
-        level != PrewarmLevel.DETAIL_AND_MINT -> 0
-        onWifi -> 6
-        else -> 3
-    }
+internal fun prewarmMintBudget(
+    onWifi: Boolean,
+    level: PrewarmLevel,
+    panelPrewarmCount: Int? = null,
+): Int {
+    if (level != PrewarmLevel.DETAIL_AND_MINT) return 0
+    // Owner 04:19 PKT: Wi-Fi races ahead as much as safely
+    // possible (12 titles), mobile same race narrower (6).
+    val base = raceBudget(
+        if (onWifi) RaceNetwork.WIFI else RaceNetwork.MOBILE,
+        panelPrewarmCount,
+    ).titles
+    return base
+}
 
 /** Detail-plan warm cap per pass (cheap JSON, no video bytes). */
 internal fun prewarmDetailBudget(onWifi: Boolean, level: PrewarmLevel): Int =

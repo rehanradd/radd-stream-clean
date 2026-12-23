@@ -44,6 +44,7 @@ import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
@@ -776,7 +777,9 @@ class SearchViewModel @Inject constructor(
                                     industries = params.filters.industry.wireValues.takeIf { it.isNotEmpty() },
                                     qualities = params.filters.quality.wireValue?.let { listOf(it) },
                                     languages = params.filters.language.wireValue?.let { listOf(it) },
-                                )
+                                ).also { page ->
+                                    page?.posts?.let { prewarmSearchResults(it, params.query) }
+                                }
                             }
                         },
                         loadV1 = { page, limit ->
@@ -791,7 +794,9 @@ class SearchViewModel @Inject constructor(
                                 freeOnly = params.filters.includedOnly.takeIf { it },
                                 page = page,
                                 limit = limit,
-                            )
+                            ).also { response ->
+                                prewarmSearchResults(response.results, params.query)
+                            }
                         },
                         onPageMeta = { meta -> onPageMeta(params, generation, meta) },
                         onFirstPageError = { onFirstPageError(generation) },

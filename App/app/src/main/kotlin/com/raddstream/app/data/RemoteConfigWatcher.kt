@@ -321,6 +321,7 @@ class RemoteConfigWatcher @Inject constructor(
                 detail = config.detail,
                 ads = config.ads,
                 premiumForAll = config.premiumForAll,
+                ranking = config.ranking,
             ),
         )
         // Helper pack: master OFF/kill/no pack or user OFF deletes

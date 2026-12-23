@@ -34,7 +34,7 @@ import kotlinx.coroutines.async
  *    cancels every in-flight warm except the print about to play.
  *  - Diagnostics log host + timing only. A minted URL is never logged.
  */
-internal const val HOME_MINT_WARM_TITLES: Int = 4
+internal const val HOME_MINT_WARM_TITLES: Int = 12
 internal const val MINT_WARM_FRESH_MS: Long = 90_000L
 internal const val MINT_WARM_MAX_RECIPES: Int = 3
 /** A warm race is best+2 in parallel under a 9.5 s per-recipe cap;
@@ -46,10 +46,61 @@ internal const val MINT_WARM_MAX_ENTRIES: Int = 16
  *  fresh 90 s; re-racing on every Home refresh inside 2 min only
  *  re-spends host bandwidth, and an all-failed pass hammered the
  *  same best+2 hosts on each reload. */
-internal const val HOME_MINT_WARM_COOLDOWN_MS: Long = 75_000L
-/** Lane B: bounded parallel Home mint races (visible titles
- *  ready sooner; each race still best+2 probe-only). */
-internal const val HOME_MINT_WARM_PARALLEL: Int = 2
+internal const val HOME_MINT_WARM_COOLDOWN_MS: Long = 45_000L
+/** Wi-Fi parallel title races (budget table below). */
+internal const val HOME_MINT_WARM_PARALLEL: Int = 3
+
+/** Owner 04:19-04:20 PKT 24 Dec: Wi-Fi races hosts ahead as much as
+ * safely possible; mobile net gets the same race with a small seed.
+ * One budget table so Home/Search/Detail/Next cannot drift apart. */
+enum class RaceNetwork { WIFI, MOBILE, OFF }
+
+data class RaceBudget(
+    val titles: Int,
+    val parallelTitles: Int,
+    val seedBytes: Long,
+    val cooldownMs: Long,
+    val refreshAfterMs: Long,
+)
+
+internal fun raceBudget(network: RaceNetwork, panelPrewarmCount: Int? = null): RaceBudget {
+    val base = when (network) {
+        RaceNetwork.WIFI -> RaceBudget(12, 3, 2L * 1024 * 1024, 45_000L, 60_000L)
+        RaceNetwork.MOBILE -> RaceBudget(6, 2, 256L * 1024, 60_000L, 60_000L)
+        RaceNetwork.OFF -> RaceBudget(0, 0, 0L, 60_000L, 60_000L)
+    }
+    // Panel prewarm_count is a cap, never a raise past the safe budget;
+    // 0 from the panel disables speculation outright.
+    val cap = panelPrewarmCount?.coerceIn(0, 20) ?: return base
+    return base.copy(titles = minOf(base.titles, cap))
+}
+
+internal fun raceAllowed(
+    network: RaceNetwork,
+    mobileAllowed: Boolean,
+    playbackOrDownloadBusy: Boolean,
+    cooldownElapsed: Boolean = true,
+    panelPrewarmCount: Int? = null,
+): Boolean = !playbackOrDownloadBusy && cooldownElapsed &&
+    raceBudget(network, panelPrewarmCount).titles > 0 &&
+    (network == RaceNetwork.WIFI || (network == RaceNetwork.MOBILE && mobileAllowed))
+
+/** Winner refresh: re-race before the 90 s freshness window dies, so a
+ * viewer still reading Detail never taps into an expired mint. */
+internal fun mintWarmRefreshDue(mintedAtMs: Long?, nowMs: Long, network: RaceNetwork): Boolean {
+    val at = mintedAtMs ?: return false
+    return nowMs >= at && nowMs - at >= raceBudget(network).refreshAfterMs
+}
+
+/** Offscreen cancel set: warmed prints no longer visible/likely. */
+internal fun offscreenCancelIds(warmedIds: Collection<Int>, visibleIds: Collection<Int>): Set<Int> =
+    warmedIds.toSet() - visibleIds.toSet()
+
+/** Cache-hit truth for the race shelf: hits/(hits+misses), 0 when none. */
+internal fun mintWarmHitPercent(hits: Long, misses: Long): Int {
+    val total = hits + misses
+    return if (total <= 0L) 0 else ((hits * 100L) / total).toInt()
+}
 
 /** Lane4b busy truth: PiP, real playback (playing/buffering) or a
  *  download in flight each own the bandwidth. PiP alone missed
@@ -152,7 +203,7 @@ internal fun mintWarmJoinReusable(
 }
 
 /** Where a warm race started; a Home runner carries no reporter. */
-enum class MintWarmSource { HOME, DETAIL, SEARCH, PRESS, SIMILAR }
+enum class MintWarmSource { HOME, DETAIL, SEARCH }
 
 object MintWarmStore {
 
@@ -306,6 +357,37 @@ object MintWarmStore {
                 " band=" + (racePlan.band ?: "auto") + " recipes=" + racePlan.recipes.size,
         )
         holder
+    }
+
+    private val joinHits = java.util.concurrent.atomic.AtomicLong(0)
+    private val joinMisses = java.util.concurrent.atomic.AtomicLong(0)
+
+    /** Play joined a ready/in-flight warm (hit) or raced fresh (miss). */
+    fun recordJoin(hit: Boolean) {
+        if (hit) joinHits.incrementAndGet() else joinMisses.incrementAndGet()
+        val h = joinHits.get(); val m = joinMisses.get()
+        logWarm("join hit=" + hit + " hits=" + h + " misses=" + m +
+            " hitPct=" + mintWarmHitPercent(h, m))
+    }
+
+    fun joinStats(): Pair<Long, Long> = joinHits.get() to joinMisses.get()
+
+    /** Offscreen stop: cancel in-flight warms whose print left the
+     * visible/likely set; finished winners cost nothing and stay. */
+    fun cancelExcept(keepReleaseIds: Collection<Int>, reason: String) {
+        val keep = keepReleaseIds.toSet()
+        var cancelled = 0
+        synchronized(lock) {
+            for ((releaseId, entry) in entries) {
+                if (releaseId in keep) continue
+                if (!entry.deferred.isCompleted) {
+                    entry.deferred.cancel()
+                    entries.remove(releaseId, entry)
+                    cancelled++
+                }
+            }
+        }
+        if (cancelled > 0) logWarm("cancelExcept reason=" + reason + " count=" + cancelled)
     }
 
     /**

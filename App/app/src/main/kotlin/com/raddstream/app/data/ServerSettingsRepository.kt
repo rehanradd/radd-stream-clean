@@ -771,6 +771,7 @@ class ServerSettingsRepository @Inject constructor(
             videoEnhanceDefault = (preferences[PANEL_VIDEO_ENHANCE_KEY] ?: 0).coerceIn(0, 3),
             subtitleStyleDefault = (preferences[PANEL_SUBTITLE_STYLE_KEY] ?: 0).coerceIn(0, 9),
             prewarmNextEnabled = preferences[PANEL_PREWARM_NEXT_KEY] ?: true,
+            prewarmCount = (preferences[PANEL_PREWARM_COUNT_KEY] ?: 12).coerceIn(0, 20),
             downloadQualityCapFree = (preferences[PANEL_DL_CAP_FREE_KEY] ?: 1080).coerceIn(480, 2160),
             futureGates = preferences[PANEL_FUTURE_GATES_KEY]
                 ?.split(",")?.filter { it.isNotBlank() }?.associateWith { true } ?: emptyMap(),
@@ -819,6 +820,7 @@ class ServerSettingsRepository @Inject constructor(
             preferences[PANEL_VIDEO_ENHANCE_KEY] = state.videoEnhanceDefault
             preferences[PANEL_SUBTITLE_STYLE_KEY] = state.subtitleStyleDefault
             preferences[PANEL_PREWARM_NEXT_KEY] = state.prewarmNextEnabled
+            preferences[PANEL_PREWARM_COUNT_KEY] = state.prewarmCount.coerceIn(0, 20)
             preferences[PANEL_DL_CAP_FREE_KEY] = state.downloadQualityCapFree
             preferences[PANEL_FUTURE_GATES_KEY] =
                 state.futureGates.filterValues { it }.keys.joinToString(",")
@@ -1982,6 +1984,7 @@ class ServerSettingsRepository @Inject constructor(
         private val PANEL_VIDEO_ENHANCE_KEY = intPreferencesKey("panel_video_enhance_default")
         private val PANEL_SUBTITLE_STYLE_KEY = intPreferencesKey("panel_subtitle_style_default")
         private val PANEL_PREWARM_NEXT_KEY = booleanPreferencesKey("panel_prewarm_next_enabled")
+        private val PANEL_PREWARM_COUNT_KEY = intPreferencesKey("panel_prewarm_count")
         private val PANEL_DL_CAP_FREE_KEY = intPreferencesKey("panel_download_quality_cap_free")
         private val PANEL_FUTURE_GATES_KEY = stringPreferencesKey("panel_future_gates_enabled")
         private val PANEL_DESIGN_KEY = stringPreferencesKey("panel_app_design_tokens")

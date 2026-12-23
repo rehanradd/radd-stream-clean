@@ -84,8 +84,8 @@ class PredictivePrewarmPolicyTest {
                 PrewarmGateInput(onWifi = false, metered = true, mobileAllowed = true),
             ),
         )
-        assertEquals(6, prewarmMintBudget(onWifi = true, PrewarmLevel.DETAIL_AND_MINT))
-        assertEquals(3, prewarmMintBudget(onWifi = false, PrewarmLevel.DETAIL_AND_MINT))
+        assertEquals(12, prewarmMintBudget(onWifi = true, PrewarmLevel.DETAIL_AND_MINT))
+        assertEquals(6, prewarmMintBudget(onWifi = false, PrewarmLevel.DETAIL_AND_MINT))
     }
 
     @Test

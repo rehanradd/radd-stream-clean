@@ -27,11 +27,13 @@ import com.raddstream.app.network.models.displayYearLabel
 import com.raddstream.app.network.models.WireText
 import com.raddstream.app.ui.components.UserWords
 import com.raddstream.app.player.AdCadenceGovernor
-import com.raddstream.app.player.recipe.HOME_MINT_WARM_PARALLEL
 import com.raddstream.app.player.recipe.MintWarmSource
 import com.raddstream.app.player.recipe.MintWarmStore
 import com.raddstream.app.player.recipe.homeMintWarmCooldownElapsed
+import com.raddstream.app.player.recipe.RaceNetwork
 import com.raddstream.app.player.recipe.homeWarmBusy
+import com.raddstream.app.player.recipe.raceAllowed
+import com.raddstream.app.player.recipe.raceBudget
 import com.raddstream.app.player.AdSurface
 import com.raddstream.app.repository.CacheRepository
 import com.raddstream.app.repository.CatalogRepository
@@ -1087,8 +1089,10 @@ class HomeViewModel @Inject constructor(
                 // Mint warm is Wi-Fi/unmetered speculation only: the
                 // network turning metered (or dropping) cancels every
                 // in-flight warm race at once.
-                if (networkClass != NetworkClass.WIFI || connectivityProbe.isMetered()) {
-                    MintWarmStore.cancelInFlight(reason = "metered")
+                // Owner 04:20 PKT: mobile net races too (small seed);
+                // only a dropped network cancels in-flight warms.
+                if (networkClass == NetworkClass.NONE) {
+                    MintWarmStore.cancelInFlight(reason = "offline")
                 }
             }
         }
@@ -1879,9 +1883,19 @@ class HomeViewModel @Inject constructor(
                         com.raddstream.app.player.recipe.prewarmDetailBudget(
                             mintWarmStarter.onWifi(), warmLevel,
                         )
+                    val panelPrewarmCount = runCatching {
+                        settingsRepository.panelControl.first().prewarmCount
+                    }.getOrDefault(12)
+                    val raceNetwork = when (connectivityProbe.current()) {
+                        NetworkClass.WIFI -> RaceNetwork.WIFI
+                        NetworkClass.NONE -> RaceNetwork.OFF
+                        else -> RaceNetwork.MOBILE
+                    }
+                    val budget = raceBudget(raceNetwork, panelPrewarmCount)
                     val mintBudget = com.raddstream.app.player.recipe
                         .prewarmMintBudget(
                             mintWarmStarter?.onWifi() == true, warmLevel,
+                            panelPrewarmCount,
                         )
                     val warm = com.raddstream.app.player.recipe
                         .rankPrewarmCandidates(candidates, detailBudget)
@@ -1944,7 +1958,7 @@ class HomeViewModel @Inject constructor(
                                 inFlightMint.addLast(entry.deferred)
                                 // A Play/download cancel of a race
                                 // is not Home's cancellation.
-                                if (inFlightMint.size >= HOME_MINT_WARM_PARALLEL) {
+                                if (inFlightMint.size >= budget.parallelTitles.coerceAtLeast(1)) {
                                     try {
                                         inFlightMint.removeFirst().await()
                                     } catch (cancelled: CancellationException) {
@@ -1964,6 +1978,9 @@ class HomeViewModel @Inject constructor(
                     Log.i(
                         "HomePrewarm",
                         "warmed=" + warmed + " mintWarmed=" + mintWarmed +
+                            " net=" + raceNetwork + " budgetTitles=" + budget.titles +
+                            " parallel=" + budget.parallelTitles +
+                            " seedBytes=" + budget.seedBytes +
                             " audio=" + (audio ?: "none") +
                             " ms=" + (System.currentTimeMillis() - startedAtMs),
                     )

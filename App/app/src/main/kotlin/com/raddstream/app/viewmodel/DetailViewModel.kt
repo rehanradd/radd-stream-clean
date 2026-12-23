@@ -5592,14 +5592,16 @@ class DetailViewModel @Inject constructor(
             // immediate any more: the gate waits out the linger and
             // re-checks this bundle is still current and the device is
             // still on Wi-Fi before a single byte moves.
-            if (onWifi) {
+            // Owner 04:20 PKT: mobile seeds too, small first-seed
+            // window only; Wi-Fi takes the same bounded seed.
+            if (connectivityProbe.current() != NetworkClass.NONE) {
                 previewSeedGate.schedule(
                     stillWanted = {
                         shouldSeedAfterLinger(
                             preresolvedReleaseId,
                             preresolvedAtMs,
                             warm.releaseId,
-                            onWifi,
+                            connectivityProbe.current() != NetworkClass.NONE,
                             System.currentTimeMillis(),
                         )
                     },
@@ -5713,9 +5715,11 @@ class DetailViewModel @Inject constructor(
                 winnerBand = minted.band,
                 autoMaxHeight = if (isAutoPlay(null)) autoRaceMaxHeight() else null,
             )) {
+            MintWarmStore.recordJoin(hit = false)
             Log.i("DetailMintRace", "join miss allFailedOrExpired freshRace=1")
             return null
         }
+        MintWarmStore.recordJoin(hit = true)
         Log.i("DetailMintRace", "join hit source=" + holder.source +
             " host=" + (minted.recipe.host ?: "?") + " minted=true")
         // A Home warm ran on a reporter-less runner; the played
