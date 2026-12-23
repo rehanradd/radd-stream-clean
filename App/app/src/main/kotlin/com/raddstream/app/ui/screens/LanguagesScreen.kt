@@ -113,8 +113,8 @@ internal fun LanguagesContent(
         modifier = modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(20.dp),
+            .padding(RaddTokens.Space.Lg),
+        verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Step20),
     ) {
         // 3941 flaw 5: a preference is not a promise — the lists name
         // every language a title COULD carry, not what this title has.
@@ -150,8 +150,8 @@ internal fun LanguagesContent(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 12.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                        .padding(horizontal = RaddTokens.Space.Lg, vertical = RaddTokens.Space.Md),
+                    verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Xs),
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -189,7 +189,7 @@ private fun LanguageSection(
     content: @Composable () -> Unit,
 ) {
     Column(
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm),
     ) {
         Text(
             text = title.uppercase(),
@@ -238,7 +238,7 @@ private fun LanguageOptionCard(
                         .semantics {
                             contentDescription = "$rowName: $label"
                         }
-                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                        .padding(horizontal = RaddTokens.Space.Lg, vertical = RaddTokens.Space.Md),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
