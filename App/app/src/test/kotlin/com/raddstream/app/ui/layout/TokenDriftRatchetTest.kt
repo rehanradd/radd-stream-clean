@@ -44,7 +44,7 @@ class TokenDriftRatchetTest {
     private val baselines = mapOf(
         "App/app/src/main/kotlin/com/raddstream/app/ui/screens/HomeScreen.kt" to 0,
         "App/app/src/main/kotlin/com/raddstream/app/ui/screens/SearchScreen.kt" to 182,
-        "App/app/src/main/kotlin/com/raddstream/app/ui/screens/DetailScreen.kt" to 163,
+        "App/app/src/main/kotlin/com/raddstream/app/ui/screens/DetailScreen.kt" to 148,
         "App/app/src/main/kotlin/com/raddstream/app/ui/screens/DownloadsScreen.kt" to 20,
         "App/app/src/main/kotlin/com/raddstream/app/ui/screens/ProfileScreen.kt" to 31,
     )

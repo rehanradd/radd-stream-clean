@@ -85,4 +85,27 @@ class Lane9PosterStyleTest {
         assertTrue("profile rows are concentric Card corners", "RaddTokens.Shape.Card" in profile)
         assertTrue("settings groups use the Group family", "RaddTokens.Shape.Group" in settings)
     }
+
+    @Test
+    fun detailGroupedRowsShareOneFamily() {
+        val detail = uiSource("screens/DetailScreen.kt")
+        // One family means no numeric shape literal at all in Detail,
+        // same guard Profile/Settings carry: grouped rows, the header
+        // poster, quality chips and the Next badge all read
+        // RaddTokens.Shape (Card/Input/Chip/Poster).
+        val numericShape = Regex("""RoundedCornerShape\(\s*\d""")
+        assertFalse("detail numeric shape literal is back", numericShape.containsMatchIn(detail))
+        assertTrue("detail grouped rows are Card corners", "RaddTokens.Shape.Card" in detail)
+        assertTrue("detail grouped rows are Input corners", "RaddTokens.Shape.Input" in detail)
+        assertTrue("detail quality chips are the Chip family", "RaddTokens.Shape.Chip" in detail)
+        assertTrue("detail header poster is the Poster tier", "RaddTokens.Shape.Poster" in detail)
+        // Poster-first size preserved: the header poster stays 140
+        // wide (210 tall at the poster aspect) and reads its
+        // geometry owner, never a raw width literal.
+        assertEquals(140, CardGeometry.DETAIL_POSTER_WIDTH_DP)
+        assertTrue(
+            "detail poster reads its geometry owner",
+            "DETAIL_POSTER_WIDTH_DP" in detail,
+        )
+    }
 }

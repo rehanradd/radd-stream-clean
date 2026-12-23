@@ -64,7 +64,6 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
@@ -1002,7 +1001,7 @@ internal fun ReportBrokenStreamSheetBody(
             Surface(
                 onClick = { if (!isSubmitting) onSubmit(reason) },
                 enabled = !isSubmitting,
-                shape = RoundedCornerShape(16.dp),
+                shape = RaddTokens.Shape.Card, // grouped reason row family
                 color = MaterialTheme.colorScheme.surfaceVariant,
             ) {
                 Row(
@@ -2765,12 +2764,12 @@ private fun PosterHeader(
             modifier = Modifier
                 .width(CardGeometry.DETAIL_POSTER_WIDTH_DP.dp)
                 .aspectRatio(CardGeometry.POSTER_ASPECT)
-                .clip(RoundedCornerShape(16.dp))
+                .clip(RaddTokens.Shape.Poster) // header poster tier
                 .background(MaterialTheme.colorScheme.surfaceVariant)
                 .border(
                     width = 1.dp,
                     color = if (posterBitmap != null) posterAccent.copy(alpha = 0.6f) else MaterialTheme.colorScheme.outlineVariant,
-                    shape = RoundedCornerShape(16.dp),
+                    shape = RaddTokens.Shape.Poster, // header poster tier
                 )
                 .then(posterSharedElement),
             contentAlignment = Alignment.Center,
@@ -3007,7 +3006,7 @@ private fun DetailDownloadProgressRow(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
+            .clip(RaddTokens.Shape.Card) // grouped download row family
             .background(MaterialTheme.colorScheme.surface)
             .clickable(onClick = onOpenDownloads)
             .padding(16.dp),
@@ -3218,7 +3217,7 @@ private fun PrimaryActions(
                 // floor, not the button's painted size. The Download pill
                 // beside it keeps its tonal treatment — Play is the one
                 // strong element on the page, everything else quiet.
-                shape = RoundedCornerShape(12.dp),
+                shape = RaddTokens.Shape.Input, // play button radius family
                 // D-29: a disabled Play keeps the same shape and language as the
                 // enabled one — a tonal fill, not a dead grey slab. The reason it
                 // cannot start rides right under the button, so the tonal state
@@ -3808,7 +3807,7 @@ internal fun DetailQualitySheetContent(
                                 }
                             },
                             enabled = downloadable,
-                            shape = RoundedCornerShape(12.dp),
+                            shape = RaddTokens.Shape.Input, // grouped episode row family
                             color = MaterialTheme.colorScheme.surfaceVariant,
                         ) {
                             Row(
@@ -3973,7 +3972,7 @@ private fun DetailQualityRowView(
         enabled = !row.isDead,
         modifier = Modifier.pressScale(rowPressSource, pressedScale = 0.98f),
         interactionSource = rowPressSource,
-        shape = RoundedCornerShape(8.dp),
+        shape = RaddTokens.Shape.Chip, // quality row chip family
         color = if (row.isRecommended) MaterialTheme.colorScheme.primaryContainer
         else MaterialTheme.colorScheme.surfaceVariant,
         border = if (row.isRecommended) {
@@ -4104,7 +4103,7 @@ private fun DetailQualitySeriesRow(
 ) {
     Surface(
         onClick = onClick,
-        shape = RoundedCornerShape(16.dp),
+        shape = RaddTokens.Shape.Card, // grouped series row family
         color = MaterialTheme.colorScheme.surfaceVariant,
     ) {
         Row(
@@ -4219,7 +4218,7 @@ private fun DetailQualityBatchRow(
 ) {
     Surface(
         onClick = onClick,
-        shape = RoundedCornerShape(16.dp),
+        shape = RaddTokens.Shape.Card, // grouped batch row family
         color = if (isRecommended) MaterialTheme.colorScheme.primaryContainer
         else MaterialTheme.colorScheme.surfaceVariant,
     ) {
@@ -4406,7 +4405,7 @@ internal fun SeasonDropdown(
             modifier = Modifier
                 .fillMaxWidth()
                 .heightIn(min = 48.dp)
-                .clip(RoundedCornerShape(12.dp))
+                .clip(RaddTokens.Shape.Input) // season selector row family
                 .background(MaterialTheme.colorScheme.surface)
                 .then(
                     if (seasons.size > 1) {
@@ -4577,7 +4576,7 @@ internal fun EpisodeListRow(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
+            .clip(RaddTokens.Shape.Input) // grouped episode row family
             .background(MaterialTheme.colorScheme.surface)
             .alpha(if (playable) 1f else 0.55f)
             .clickable(enabled = playable, onClick = onPlay, role = Role.Button, interactionSource = episodeSource)
@@ -4667,7 +4666,7 @@ internal fun EpisodeListRow(
                     modifier = Modifier
                         .align(Alignment.BottomStart)
                         .padding(6.dp)
-                        .clip(RoundedCornerShape(4.dp))
+                        .clip(RaddTokens.Shape.Chip) // next badge joins the chip family
                         .background(MaterialTheme.colorScheme.primary),
                     contentAlignment = Alignment.Center,
                 ) {
@@ -4712,7 +4711,7 @@ internal fun EpisodeListRow(
         if (qualityLabel != null) {
             Box(
                 modifier = Modifier
-                    .clip(RoundedCornerShape(8.dp))
+                    .clip(RaddTokens.Shape.Chip) // quality chip family
                     .background(MaterialTheme.colorScheme.surfaceVariant)
                     .then(
                         if (onQualityClick != null && playable) {
@@ -4834,7 +4833,7 @@ private fun DetailsSection(
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(min = 48.dp)
-                    .clip(RoundedCornerShape(12.dp))
+                    .clip(RaddTokens.Shape.Input) // grouped audio row family
                     .background(MaterialTheme.colorScheme.surface)
                     .clickable(onClick = onOpenLanguages, role = Role.Button)
                     .padding(horizontal = 12.dp, vertical = 10.dp),
@@ -4880,7 +4879,7 @@ private fun DetailsSection(
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(min = 48.dp)
-                        .clip(RoundedCornerShape(12.dp))
+                        .clip(RaddTokens.Shape.Input) // grouped match row family
                         .background(MaterialTheme.colorScheme.surface)
                         .clickable(
                             onClick = { showMatchInfo = !showMatchInfo },
