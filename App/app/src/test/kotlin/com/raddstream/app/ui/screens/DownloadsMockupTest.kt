@@ -135,12 +135,13 @@ class DownloadsMockupTest {
                 )
             }
         }
-        // Lane9d simple row: big percent + speed are the only numbers
-        // painted. Bytes, ETA, quality and title paint zero times;
+        // Simple row: big percent + speed + time left are the only
+        // numbers painted. Bytes, quality and title paint zero times;
         // the title is spoken (poster + icon descriptions), and the
         // episode tag stays because episodes share one poster.
         compose.onNodeWithText("45%").assertIsDisplayed()
         compose.onNodeWithText("12.0 MB/s").assertIsDisplayed()
+        compose.onNodeWithText("1 min left").assertIsDisplayed()
         compose.onNodeWithText("S1 E3").assertIsDisplayed()
         compose.onAllNodes(hasText("Echoes of Silence")).assertCountEquals(0)
         compose.onNode(hasContentDescription("Echoes of Silence")).assertIsDisplayed()
@@ -151,7 +152,6 @@ class DownloadsMockupTest {
         compose.onAllNodes(hasText("High bitrate")).assertCountEquals(0)
         compose.onAllNodes(hasText("450 MB", substring = true)).assertCountEquals(0)
         compose.onAllNodes(hasText("1.0 GB", substring = true)).assertCountEquals(0)
-        compose.onAllNodes(hasText("left", substring = true)).assertCountEquals(0)
     }
 
     @Test
@@ -461,7 +461,7 @@ class DownloadsMockupTest {
         }
         compose.onNodeWithText("45%").assertIsDisplayed()
         compose.onNodeWithText("12.0 MB/s").assertIsDisplayed()
-        compose.onAllNodes(hasText("left", substring = true)).assertCountEquals(0)
+        compose.onNodeWithText("45 sec left").assertIsDisplayed()
     }
 
     @Test

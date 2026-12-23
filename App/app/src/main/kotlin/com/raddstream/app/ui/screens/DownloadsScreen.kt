@@ -1490,6 +1490,17 @@ internal fun KeptItemRow(
                                 simpleSpeedText(item.bytesPerSec, item.stalled)
                             },
                         )
+                        if (item.state == KeepState.DOWNLOADING) {
+                            simpleEtaText(item.etaSeconds, item.stalled)?.let { eta ->
+                                Text(
+                                    eta,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                )
+                            }
+                        }
                         if (item.state == KeepState.NO_SPACE) {
                             Text(
                                 "Not enough space — free room",
