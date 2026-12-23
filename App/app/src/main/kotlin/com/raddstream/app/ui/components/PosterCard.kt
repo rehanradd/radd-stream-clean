@@ -320,18 +320,37 @@ fun PosterCard(
         post.yearLabel,
         typeLabel,
     ).joinToString(" · ")
-    val a11y = buildString {
-        if (rank != null && rank in 1..10) append("Rank ").append(rank).append(", ")
-        append(title)
-        if (spokenDetails.isNotBlank()) append(", ").append(spokenDetails)
-        post.imdbRating?.let { UserWords.displayRating(it) }?.let { rating ->
-            append(", rating ").append(rating).append(" out of 10")
+    // Poster-first (23 Dec 2026): a Home rail card paints the poster
+    // and one small title, so it also speaks plain and short — title,
+    // year, one short audio word, and only the painted saved /
+    // downloaded / progress facts, each once. Type, rating and match
+    // percent are extra labels here (the rail head and Detail carry
+    // them), and the long badge sentence repeated on every tile.
+    // Search, My List and Downloads keep the fuller sentence below:
+    // there the user is comparing, not browsing posters.
+    val a11y = if (homeRailStyle) {
+        homePosterSpokenLabel(
+            title = title,
+            yearLabel = post.yearLabel,
+            audioLabel = tileBadges.firstOrNull()?.label,
+            isDownloaded = isDownloaded,
+            isSaved = isInMyList,
+            progressLabel = progressLabel,
+        )
+    } else {
+        buildString {
+            if (rank != null && rank in 1..10) append("Rank ").append(rank).append(", ")
+            append(title)
+            if (spokenDetails.isNotBlank()) append(", ").append(spokenDetails)
+            post.imdbRating?.let { UserWords.displayRating(it) }?.let { rating ->
+                append(", rating ").append(rating).append(" out of 10")
+            }
+            if (tileBadges.isNotEmpty()) append(", ").append(tileBadges.joinToString(", ") { it.a11y })
+            if (matchPercent != null) append(", $matchPercent percent match")
+            if (isDownloaded) append(", downloaded")
+            if (isInMyList) append(", in My List")
+            if (progressLabel != null) append(", ").append(progressLabel)
         }
-        if (tileBadges.isNotEmpty()) append(", ").append(tileBadges.joinToString(", ") { it.a11y })
-        if (matchPercent != null) append(", $matchPercent percent match")
-        if (isDownloaded) append(", downloaded")
-        if (isInMyList) append(", in My List")
-        if (progressLabel != null) append(", ").append(progressLabel)
     }
 
     // Review redesign (Nov 2026): the title slot is exactly one line tall,
@@ -985,6 +1004,35 @@ internal fun homePosterMetaLine(post: Post): String {
         ?.trim()?.replaceFirstChar { it.uppercase() } ?: post.typeLabel
     return listOfNotNull(post.yearLabel, second).joinToString(" \u00b7 ")
 }
+
+/**
+ * Poster-first Home rail speech, pure so the form is assertable
+ * without a layout. The poster names the title for a sighted user
+ * and the painted title stays one small line, so the spoken line
+ * is the same easy shape: title first, then the year (it tells two
+ * same-name titles apart), one short audio word when the row
+ * carries one ("Hindi Dubbed", never the long badge sentence),
+ * and the painted facts only — saved check, downloaded pill,
+ * progress line — each said once, in plain words. No type, no
+ * rating, no match percent: extra labels the rail head and Detail
+ * already carry. Blank parts drop out; a blank title still speaks
+ * one plain word so the tile is never silent.
+ */
+internal fun homePosterSpokenLabel(
+    title: String,
+    yearLabel: String?,
+    audioLabel: String?,
+    isDownloaded: Boolean,
+    isSaved: Boolean,
+    progressLabel: String?,
+): String = listOfNotNull(
+    title.trim().ifBlank { "Untitled" },
+    yearLabel?.trim()?.takeIf { it.isNotEmpty() },
+    audioLabel?.trim()?.takeIf { it.isNotEmpty() },
+    if (isSaved) "Saved" else null,
+    if (isDownloaded) "Downloaded" else null,
+    progressLabel?.trim()?.takeIf { it.isNotEmpty() },
+).joinToString(", ")
 
 internal fun posterMetaLine(
     post: Post,
