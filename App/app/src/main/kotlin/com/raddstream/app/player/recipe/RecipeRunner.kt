@@ -494,6 +494,10 @@ class RecipeRunner(
             val honourFirst = headStartMs > 0L && firstWave && tier.isNotEmpty()
             val head = if (honourFirst) listOf(tier.first()) else emptyList()
             val rest = if (honourFirst) tier.drop(1) else tier
+            // Proof tier leads the group key: a conditional copy
+            // never races in the same wave as a proven one, so
+            // speed alone cannot crown unproven over proven. It
+            // still plays when every proven group has failed.
             val groups = (listOf(head) + rest.groupBy {
                 listOf(
                     it.proofTier(),
@@ -1203,6 +1207,7 @@ fun timeoutForRecipe(recipe: WireRecipe): Long {
     val fetchSteps = recipe.steps.orEmpty().filterNotNull().count { step ->
         val type = step.type?.trim()?.lowercase()
         type == "get" || type == "post" || type == "head" ||
+            type == "dispatch" ||
             (type.isNullOrEmpty() && !step.url.isNullOrBlank())
     }
     val extra = (fetchSteps - 2).coerceAtLeast(0)

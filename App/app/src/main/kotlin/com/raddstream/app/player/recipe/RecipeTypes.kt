@@ -38,13 +38,18 @@ data class RecipeFeatureFlags(
  * never sends it and never hands it to the player/downloader.
  * Pure; allowlist names only ([WireRecipe.ALLOWED_HEADERS]).
  */
-fun sanitizeRecipeHeaders(headers: Map<String, String>): Map<String, String> =
+fun sanitizeRecipeHeaders(
+    headers: Map<String, String>,
+    stepScoped: Boolean = false,
+): Map<String, String> =
     headers.orEmpty().filter { (name, value) ->
         name != null && value != null &&
         // Name allowlist plus value side: a `${var}` template or a
         // control-char value never rides to transport/player/download,
         // even if wire validation was bypassed by a stale payload.
-        WireRecipe.isAllowedHeader(name) &&
+        // stepScoped=true is the one step's own header map only
+        // (bridge token); recipe/output maps stay strict.
+        WireRecipe.isAllowedHeader(name, stepScoped) &&
             "\${" !in value &&
             value.none { it.code < 0x20 || it.code == 0x7f }
     }

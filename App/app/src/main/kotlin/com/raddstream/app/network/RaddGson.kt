@@ -3,6 +3,7 @@ package com.raddstream.app.network
 import com.google.gson.Gson
 import com.google.gson.GsonBuilder
 import com.google.gson.TypeAdapter
+import com.google.gson.reflect.TypeToken
 import com.google.gson.stream.JsonReader
 import com.google.gson.stream.JsonToken
 import com.google.gson.stream.JsonWriter
@@ -35,7 +36,203 @@ fun buildRaddGson(): Gson = GsonBuilder()
     .registerTypeHierarchyAdapter(java.lang.Long::class.java, LenientLongAdapter())
     .registerTypeHierarchyAdapter(java.lang.Double::class.java, LenientDoubleAdapter())
     .registerTypeHierarchyAdapter(java.lang.Boolean::class.java, LenientBooleanAdapter())
+    // 24 Dec RecipeWire census: one shape surprise (numeric id,
+    // headers as a name/value list, a lone string where a list
+    // belongs) used to throw and kill the whole play response.
+    // Same contract as the scalar adapters: normalize every
+    // spelling the server can produce, unknown becomes empty/null.
+    .registerTypeHierarchyAdapter(String::class.java, LenientStringAdapter())
+    .registerTypeAdapter(
+        object : TypeToken<Map<String, String>>() {}.type,
+        LenientStringMapAdapter(),
+    )
+    .registerTypeAdapter(
+        object : TypeToken<List<String>>() {}.type,
+        LenientStringListAdapter(),
+    )
+    .registerTypeAdapter(
+        object : TypeToken<List<Int>>() {}.type,
+        LenientIntListAdapter(),
+    )
     .create()
+
+/** String | number | boolean -> String; object/array -> null (skipped). */
+class LenientStringAdapter : TypeAdapter<String?>() {
+    override fun write(out: JsonWriter, value: String?) {
+        if (value == null) out.nullValue() else out.value(value)
+    }
+
+    override fun read(reader: JsonReader): String? = when (reader.peek()) {
+        JsonToken.NULL -> { reader.nextNull(); null }
+        JsonToken.STRING, JsonToken.NUMBER -> reader.nextString()
+        JsonToken.BOOLEAN -> reader.nextBoolean().toString()
+        else -> { reader.skipValue(); null }
+    }
+}
+
+/**
+ * Map<String,String> from: an object (scalar values stringified,
+ * nested values skipped), a list of {name|key, value} objects or
+ * [name, value] pairs, or "Name: value" lines. Anything else is
+ * an empty map, never a throw — headers/fields must not kill a
+ * whole recipe response.
+ */
+class LenientStringMapAdapter : TypeAdapter<Map<String, String>?>() {
+    override fun write(out: JsonWriter, value: Map<String, String>?) {
+        if (value == null) { out.nullValue(); return }
+        out.beginObject()
+        for ((k, v) in value) out.name(k).value(v)
+        out.endObject()
+    }
+
+    override fun read(reader: JsonReader): Map<String, String>? {
+        val out = LinkedHashMap<String, String>()
+        when (reader.peek()) {
+            JsonToken.NULL -> { reader.nextNull(); return null }
+            JsonToken.BEGIN_OBJECT -> {
+                reader.beginObject()
+                while (reader.hasNext()) {
+                    val name = reader.nextName()
+                    when (reader.peek()) {
+                        JsonToken.STRING, JsonToken.NUMBER ->
+                            out[name] = reader.nextString()
+                        JsonToken.BOOLEAN ->
+                            out[name] = reader.nextBoolean().toString()
+                        else -> reader.skipValue()
+                    }
+                }
+                reader.endObject()
+            }
+            JsonToken.BEGIN_ARRAY -> {
+                reader.beginArray()
+                while (reader.hasNext()) {
+                    when (reader.peek()) {
+                        JsonToken.BEGIN_OBJECT -> {
+                            var name: String? = null
+                            var value: String? = null
+                            reader.beginObject()
+                            while (reader.hasNext()) {
+                                val key = reader.nextName()
+                                val scalar = when (reader.peek()) {
+                                    JsonToken.STRING, JsonToken.NUMBER ->
+                                        reader.nextString()
+                                    JsonToken.BOOLEAN ->
+                                        reader.nextBoolean().toString()
+                                    else -> { reader.skipValue(); null }
+                                }
+                                when (key.lowercase()) {
+                                    "name", "key", "header" -> name = scalar
+                                    "value", "val" -> value = scalar
+                                }
+                            }
+                            reader.endObject()
+                            if (!name.isNullOrBlank() && value != null) {
+                                out[name] = value
+                            }
+                        }
+                        JsonToken.BEGIN_ARRAY -> {
+                            val pair = ArrayList<String>()
+                            reader.beginArray()
+                            while (reader.hasNext()) {
+                                when (reader.peek()) {
+                                    JsonToken.STRING, JsonToken.NUMBER ->
+                                        pair += reader.nextString()
+                                    JsonToken.BOOLEAN ->
+                                        pair += reader.nextBoolean().toString()
+                                    else -> reader.skipValue()
+                                }
+                            }
+                            reader.endArray()
+                            if (pair.size >= 2 && pair[0].isNotBlank()) {
+                                out[pair[0]] = pair[1]
+                            }
+                        }
+                        else -> reader.skipValue()
+                    }
+                }
+                reader.endArray()
+            }
+            JsonToken.STRING -> {
+                for (line in reader.nextString().lines()) {
+                    val idx = line.indexOf(':')
+                    if (idx > 0) {
+                        out[line.substring(0, idx).trim()] =
+                            line.substring(idx + 1).trim()
+                    }
+                }
+            }
+            else -> reader.skipValue()
+        }
+        return out
+    }
+}
+
+/** List<String> from an array of scalars or one lone scalar. */
+class LenientStringListAdapter : TypeAdapter<List<String>?>() {
+    override fun write(out: JsonWriter, value: List<String>?) {
+        if (value == null) { out.nullValue(); return }
+        out.beginArray()
+        for (item in value) out.value(item)
+        out.endArray()
+    }
+
+    override fun read(reader: JsonReader): List<String>? {
+        val out = ArrayList<String>()
+        when (reader.peek()) {
+            JsonToken.NULL -> { reader.nextNull(); return null }
+            JsonToken.BEGIN_ARRAY -> {
+                reader.beginArray()
+                while (reader.hasNext()) {
+                    when (reader.peek()) {
+                        JsonToken.STRING, JsonToken.NUMBER ->
+                            out += reader.nextString()
+                        JsonToken.BOOLEAN ->
+                            out += reader.nextBoolean().toString()
+                        else -> reader.skipValue()
+                    }
+                }
+                reader.endArray()
+            }
+            JsonToken.STRING, JsonToken.NUMBER -> out += reader.nextString()
+            JsonToken.BOOLEAN -> out += reader.nextBoolean().toString()
+            else -> reader.skipValue()
+        }
+        return out
+    }
+}
+
+/** List<Int> from an array or one lone number/string (expect_status). */
+class LenientIntListAdapter : TypeAdapter<List<Int>?>() {
+    override fun write(out: JsonWriter, value: List<Int>?) {
+        if (value == null) { out.nullValue(); return }
+        out.beginArray()
+        for (item in value) out.value(item.toLong())
+        out.endArray()
+    }
+
+    override fun read(reader: JsonReader): List<Int>? {
+        val out = ArrayList<Int>()
+        when (reader.peek()) {
+            JsonToken.NULL -> { reader.nextNull(); return null }
+            JsonToken.BEGIN_ARRAY -> {
+                reader.beginArray()
+                while (reader.hasNext()) {
+                    when (reader.peek()) {
+                        JsonToken.NUMBER, JsonToken.STRING ->
+                            parseLenientInt(reader.nextString())
+                                ?.let { out += it }
+                        else -> reader.skipValue()
+                    }
+                }
+                reader.endArray()
+            }
+            JsonToken.NUMBER, JsonToken.STRING ->
+                parseLenientInt(reader.nextString())?.let { out += it }
+            else -> reader.skipValue()
+        }
+        return out
+    }
+}
 
 /** Integer | "2026" | "2026.0" | null → Int?. Anything unparseable is null, not 0. */
 class LenientIntAdapter : TypeAdapter<Int?>() {

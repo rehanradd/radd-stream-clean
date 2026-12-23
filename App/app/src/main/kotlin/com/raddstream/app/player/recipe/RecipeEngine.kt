@@ -550,12 +550,25 @@ class RecipeEngine(
         // Gson can hand back null lists/maps/elements despite
         // Kotlin types; deep-normalise once (incl. quality-option
         // tracks and null header values) so no reader meets null.
-        val recipe = rawRecipe.normalized()
+        var recipe = rawRecipe.normalized()
         recipe.fatalReason()?.let { reason ->
             return RecipeOutcome.Failed(
                 RecipeFailure(RecipeErrorClass.INVALID_RECIPE, 0, detail = reason),
             )
         }
+        // Dispatch with nested child steps expands inline (depth
+        // capped, platform/code bound as scoped vars); a bare
+        // dispatch stays an op the loop fails honestly per-copy.
+        val expanded = expandDispatch(recipe.steps)
+        if (expanded.size > MAX_EXPANDED_STEPS) {
+            return RecipeOutcome.Failed(
+                RecipeFailure(
+                    RecipeErrorClass.INVALID_RECIPE, 0,
+                    detail = "too many steps after dispatch expand",
+                ),
+            )
+        }
+        recipe = recipe.copy(steps = expanded)
         if (!flags.extendedStepsEnabled && WireRecipe.usesExtendedSteps(recipe)) {
             return RecipeOutcome.Failed(
                 RecipeFailure(
@@ -613,11 +626,46 @@ class RecipeEngine(
                         )
                     } else bind(out, unescapeExtracted(value.trim()))
                 }
-                "get", "post" -> {
+                "nonce" -> {
+                    val count = (step.bytes ?: 16).coerceIn(8, 64)
+                    val raw = ByteArray(count)
+                    java.security.SecureRandom().nextBytes(raw)
+                    val value = when (WireRecipe.normalizeEncoding(step.encoding)) {
+                        "hex" -> raw.joinToString("") { "%02x".format(it) }
+                        "base64" -> encodeBase64(raw, urlSafe = false)
+                        else -> encodeBase64(raw, urlSafe = true)
+                    }
+                    bind(out, value)
+                }
+                "get", "post", "dispatch" -> {
+                    if (type == "dispatch") {
+                        // Bind platform/code for the url template;
+                        // a bare dispatch (no child recipe, no url)
+                        // fails this copy by name so silent fallback
+                        // moves on — no host route is ever guessed.
+                        step.platform?.let { template ->
+                            substitute(template, outputs)?.let {
+                                outputs["platform"] = StepOutput(it, emptyMap())
+                            }
+                        }
+                        step.code?.let { template ->
+                            substitute(template, outputs)?.let {
+                                outputs["code"] = StepOutput(it, emptyMap())
+                            }
+                        }
+                        if (step.url.isNullOrBlank()) {
+                            failure = RecipeFailure(
+                                RecipeErrorClass.INVALID_RECIPE, stepNo,
+                                detail = "dispatch without child recipe",
+                            )
+                        }
+                    }
                     val rawUrl = step.url.orEmpty()
                     val substituted = substituteUrl(rawUrl, outputs)
                     val url = substituted?.let { normalizeUrl(it, lastUrl ?: headerValue(headers, "referer")) }
-                    if (url == null || !isHttpUrl(url) || url.length > WireRecipe.MAX_URL_CHARS) {
+                    if (failure != null) {
+                        // Bare dispatch already named above.
+                    } else if (url == null || !isHttpUrl(url) || url.length > WireRecipe.MAX_URL_CHARS) {
                         failure = RecipeFailure(
                             RecipeErrorClass.EXTRACT_FAILED, stepNo,
                             detail = "unbound or invalid step url",
@@ -697,7 +745,9 @@ class RecipeEngine(
                         if (failure == null) {
                             val stepHeaders = defaultStepHeaders(
                                 base = headers + HttpHeaders.sanitize(
-                                    sanitizeRecipeHeaders(step.headers)),
+                                    sanitizeRecipeHeaders(
+                                        step.headers, stepScoped = true,
+                                    )),
                                 url = url, method = method, lastUrl = lastUrl,
                             )
                             // Lane5: honour server retries hint (clamped
@@ -779,7 +829,7 @@ class RecipeEngine(
                 }
                 "decode" -> {
                     val source = resolveSource(step.from, outputs, lastOut)
-                    val decoded = source?.let { decodeAny(step.encoding, it) }
+                    val decoded = source?.let { decodeAny(step, it) }
                     if (decoded.isNullOrBlank()) {
                         failure = sourceStatusFailure(
                             step.from, outputs, lastOut, stepNo,
@@ -806,8 +856,15 @@ class RecipeEngine(
                 }
             }
             if (failure != null) {
-                if (isNeeded(out)) return RecipeOutcome.Failed(failure)
-                // Optional step failed: skip it, keep minting.
+                if (step.optional == true) {
+                    // Checker optional probe: a miss is "not
+                    // present", never a failed recipe. Bind empty
+                    // so later templates read absence, not a crash.
+                    if (out !in outputs) bind(out, "")
+                } else if (isNeeded(out)) {
+                    return RecipeOutcome.Failed(failure)
+                }
+                // Optional/unneeded step failed: skip, keep minting.
             }
         }
         val fileUrl = selectFileUrl(outputs, lastUrl)
@@ -921,10 +978,161 @@ class RecipeEngine(
         )
     }
 
+    /**
+     * Flatten dispatch steps that carry nested child steps.
+     * Platform/code bind as dispatch-scoped vars (set steps), child
+     * templates are renamed onto them, depth capped at 2 like the
+     * server checker. A dispatch without child steps is left for
+     * the loop (url template fetch, or honest per-copy failure).
+     */
+    private fun expandDispatch(
+        steps: List<com.raddstream.app.network.models.WireRecipeStep>,
+        depth: Int = 0,
+    ): List<com.raddstream.app.network.models.WireRecipeStep> {
+        if (depth > 2) return steps
+        val out = ArrayList<com.raddstream.app.network.models.WireRecipeStep>()
+        var counter = 0
+        for (step in steps) {
+            val children = step.childSteps.orEmpty().filterNotNull()
+            if (WireRecipe.normalizeStepType(step.type) != "dispatch" ||
+                children.isEmpty()
+            ) {
+                out += step
+                continue
+            }
+            val scope = "__dispatch${depth}_$counter"
+            counter++
+            fun rename(template: String?): String? = template
+                ?.replace("\${platform}", "\${${scope}_platform}")
+                ?.replace("\${code}", "\${${scope}_code}")
+                ?.replace("{{platform}}", "\${${scope}_platform}")
+                ?.replace("{{code}}", "\${${scope}_code}")
+            step.platform?.let {
+                out += step.copy(
+                    type = "set", url = null, body = it,
+                    out = "${scope}_platform", childSteps = null,
+                )
+            }
+            step.code?.let {
+                out += step.copy(
+                    type = "set", url = null, body = it,
+                    out = "${scope}_code", childSteps = null,
+                )
+            }
+            val renamed = children.map { child ->
+                child.copy(
+                    url = rename(child.url),
+                    body = rename(child.body),
+                    platform = rename(child.platform),
+                    code = rename(child.code),
+                    fields = child.fields?.mapValues { rename(it.value) ?: it.value },
+                )
+            }
+            out += expandDispatch(renamed, depth + 1)
+        }
+        return out
+    }
+
+    /** Base64 without padding, manual (java.util.Base64 is API 26+). */
+    private fun encodeBase64(raw: ByteArray, urlSafe: Boolean): String {
+        val alphabet = if (urlSafe) {
+            "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_"
+        } else {
+            "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
+        }
+        val sb = StringBuilder()
+        var i = 0
+        while (i < raw.size) {
+            val b0 = raw[i].toInt() and 0xff
+            val b1 = if (i + 1 < raw.size) raw[i + 1].toInt() and 0xff else 0
+            val b2 = if (i + 2 < raw.size) raw[i + 2].toInt() and 0xff else 0
+            sb.append(alphabet[b0 shr 2])
+            sb.append(alphabet[((b0 and 3) shl 4) or (b1 shr 4)])
+            if (i + 1 < raw.size) {
+                sb.append(alphabet[((b1 and 15) shl 2) or (b2 shr 6)])
+            }
+            if (i + 2 < raw.size) sb.append(alphabet[b2 and 63])
+            i += 3
+        }
+        return sb.toString()
+    }
+
+    /**
+     * AES-GCM decode shapes from the registry census: input is
+     * b64url(iv12 || ciphertext+tag); key is key_hex bytes, or
+     * SHA-256(keymat). GCM tag verification means a wrong key or
+     * framing fails the copy — a guessed URL is never minted.
+     */
+    private fun decodeAesGcm(
+        kind: String,
+        step: com.raddstream.app.network.models.WireRecipeStep,
+        source: String,
+    ): String? {
+        val input = source.trim().trim('"', '\'')
+        if (input.isEmpty() || input.length > WireRecipe.MAX_DECODE_INPUT_CHARS) {
+            return null
+        }
+        val key = when (kind) {
+            "aes_gcm_b64url_iv12" -> {
+                val hex = step.keyHex?.trim().orEmpty()
+                if (hex.length !in setOf(32, 48, 64) ||
+                    hex.any { it.digitToIntOrNull(16) == null }
+                ) return null
+                ByteArray(hex.length / 2) { i ->
+                    hex.substring(i * 2, i * 2 + 2).toInt(16).toByte()
+                }
+            }
+            else -> {
+                val keymat = step.keymat?.takeIf { it.isNotBlank() }
+                    ?: return null
+                java.security.MessageDigest.getInstance("SHA-256")
+                    .digest(keymat.toByteArray(Charsets.UTF_8))
+            }
+        }
+        val packed = decodeBase64Bytes(input) ?: return null
+        if (packed.size <= 12 + 16) return null
+        return try {
+            val cipher = javax.crypto.Cipher.getInstance("AES/GCM/NoPadding")
+            cipher.init(
+                javax.crypto.Cipher.DECRYPT_MODE,
+                javax.crypto.spec.SecretKeySpec(key, "AES"),
+                javax.crypto.spec.GCMParameterSpec(128, packed.copyOfRange(0, 12)),
+            )
+            val plain = cipher.doFinal(packed.copyOfRange(12, packed.size))
+            String(plain, Charsets.UTF_8)
+                .takeIf { it.isNotBlank() && '\uFFFD' !in it }
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun decodeBase64Bytes(input: String): ByteArray? {
+        val alphabet =
+            "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_"
+        val clean = input.trimEnd('=')
+        if (clean.isEmpty() || clean.any { it !in alphabet }) return null
+        if (clean.length % 4 == 1) return null
+        val out = java.io.ByteArrayOutputStream()
+        var buffer = 0
+        var bits = 0
+        for (ch in clean) {
+            buffer = (buffer shl 6) or alphabet.indexOf(ch)
+            bits += 6
+            if (bits >= 8) {
+                bits -= 8
+                out.write((buffer shr bits) and 0xff)
+            }
+        }
+        return out.toByteArray()
+    }
+
     /** Canonical op, with shape inference for missing/unknown types. */
     private fun canonicalStepType(step: com.raddstream.app.network.models.WireRecipeStep): String? {
         WireRecipe.normalizeStepType(step.type)?.let { return it }
         return when {
+            !step.platform.isNullOrBlank() && !step.code.isNullOrBlank() ->
+                "dispatch"
+            step.bytes != null && !step.encoding.isNullOrBlank() -> "nonce"
             !step.url.isNullOrBlank() -> {
                 val method = step.method?.trim()?.uppercase()
                 if (method in BODY_METHODS || !step.fields.isNullOrEmpty() ||
@@ -955,11 +1163,14 @@ class RecipeEngine(
         // does not make its producer needed — otherwise one
         // optional future op failed the whole recipe (no-alias
         // shape marked every step needed).
-        val knownTypes = setOf("get", "post", "extract", "decode", "set")
+        val knownTypes = setOf(
+            "get", "post", "extract", "decode", "set", "dispatch", "nonce",
+        )
         for (step in recipe.steps) {
             if (canonicalStepType(step) !in knownTypes) continue
-            for (template in listOfNotNull(step.url, step.body) +
-                step.fields.orEmpty().values.filterNotNull()) {
+            for (template in listOfNotNull(
+                step.url, step.body, step.platform, step.code,
+            ) + step.fields.orEmpty().values.filterNotNull()) {
                 for (m in VAR_PATTERN.findAll(template)) {
                     needed += m.groupValues[1].ifEmpty { m.groupValues[3] }
                 }
@@ -1141,8 +1352,14 @@ class RecipeEngine(
     }
 
     /** Decode with alias + auto-detect; unknown never executes code. */
-    private fun decodeAny(encoding: String?, source: String): String? {
-        val kind = WireRecipe.normalizeEncoding(encoding)
+    private fun decodeAny(
+        step: com.raddstream.app.network.models.WireRecipeStep,
+        source: String,
+    ): String? {
+        val kind = WireRecipe.normalizeEncoding(step.encoding)
+        if (kind == "aes_gcm_b64url_iv12" ||
+            kind == "aes_gcm_v2_sha256_keymat"
+        ) return decodeAesGcm(kind, step, source)
         if (kind != null) {
             return when (kind) {
                 "none" -> source.trim().takeIf { it.isNotEmpty() }
@@ -1650,6 +1867,7 @@ class RecipeEngine(
             "user-agent", "referer", "origin", "accept", "accept-language",
             "sec-ch-ua", "sec-ch-ua-mobile", "sec-ch-ua-platform",
         )
+        const val MAX_EXPANDED_STEPS: Int = 64
         val BODY_METHODS: Set<String> = setOf("POST", "PUT", "PATCH", "DELETE")
         val KNOWN_METHODS: Set<String> =
             setOf("GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS")

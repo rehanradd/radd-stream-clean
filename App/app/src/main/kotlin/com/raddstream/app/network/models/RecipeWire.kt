@@ -23,15 +23,24 @@ import com.google.gson.annotations.SerializedName
  */
 data class WireRecipeStep(
     val step: Int = 0,
+    // Universal frame aliases (24 Dec census): the same op may ride
+    // as type/op/kind/action; one reader, every spelling.
+    @SerializedName(value = "type", alternate = ["op", "kind", "action"])
     val type: String? = null,
+    @SerializedName(value = "url", alternate = ["href", "target"])
     val url: String? = null,
     val method: String? = null,
     @SerializedName("follow_redirects")
     val followRedirects: Boolean? = null,
+    @SerializedName(value = "fields", alternate = ["form", "params"])
     val fields: Map<String, String>? = null,
+    @SerializedName(value = "from", alternate = ["source", "input"])
     val from: String? = null,
+    @SerializedName(value = "pattern", alternate = ["regex"])
     val pattern: String? = null,
+    @SerializedName(value = "out", alternate = ["output", "as"])
     val out: String? = null,
+    @SerializedName(value = "ms", alternate = ["delay_ms", "wait_ms"])
     val ms: Long? = null,
     @SerializedName("expect_status")
     val expectStatus: List<Int>? = null,
@@ -41,7 +50,7 @@ data class WireRecipeStep(
      * application/json (Filepress 2-POST chain). Any other value is
      * invalid — the engine never guesses a content type.
      */
-    @SerializedName("content_type")
+    @SerializedName(value = "content_type", alternate = ["contentType"])
     val contentType: String? = null,
     /**
      * 3864: JSON body template for a json POST, `${var}`-substituted
@@ -50,6 +59,7 @@ data class WireRecipeStep(
      * Capped ([WireRecipe.MAX_JSON_BODY_CHARS]); secret keys
      * (cookie/authorization/api-key/password/secret) are rejected.
      */
+    @SerializedName(value = "body", alternate = ["data", "payload"])
     val body: String? = null,
     /**
      * 3864: decode-step encoding, allowlisted: "base64", "base64url",
@@ -59,9 +69,28 @@ data class WireRecipeStep(
      * (StreamHG/EarnVids + old packer families) — pure word
      * substitution, never JS eval. Input/output capped.
      */
+    @SerializedName(value = "encoding", alternate = ["codec"])
     val encoding: String? = null,
     /** Step-scoped headers: sent only on this step, never final media. */
+    @SerializedName(value = "headers", alternate = ["http_headers"])
     val headers: Map<String, String> = emptyMap(),
+    /**
+     * 24 Dec census shapes the reader had no field for, so Gson
+     * dropped them and the copy died as an unknown op:
+     * dispatch (platform+code, optional url template or nested
+     * child steps), nonce (random bytes, encoding names the
+     * spelling), aes-gcm decode key material, and the checker
+     * optional flag (a probe step whose miss is not a failure).
+     */
+    val platform: String? = null,
+    val code: String? = null,
+    @SerializedName(value = "child_steps", alternate = ["childSteps", "then"])
+    val childSteps: List<WireRecipeStep>? = null,
+    val bytes: Int? = null,
+    val keymat: String? = null,
+    @SerializedName("key_hex")
+    val keyHex: String? = null,
+    val optional: Boolean? = null,
     /**
      * Lane5 23 Dec: server step retry hint (streamhg sends retries=2;
      * app ignored it, one transient 429/5xx/network fail killed the
@@ -128,12 +157,28 @@ data class WireQualityOption(
     @SerializedName("seed_only") val seedOnly: Boolean? = null,
     @SerializedName("quality_truth") val qualityTruth: String? = null,
     @SerializedName("tracks_unknown") val tracksUnknown: Boolean? = null,
-    /** Universal 58-key frame option truth (Team D 24 Dec). */
+    /** Universal frame option truth + census format/peak. */
+    val format: String? = null,
     @SerializedName("copy_size_bytes") val copySizeBytes: Long? = null,
     @SerializedName("size_truth") val sizeTruth: String? = null,
     @SerializedName("size_is_estimate") val sizeIsEstimate: Boolean? = null,
     @SerializedName("audio_count") val audioCount: Int? = null,
     @SerializedName("subtitle_count") val subtitleCount: Int? = null,
+    @SerializedName("peak_bw") val peakBw: Long? = null,
+)
+
+/**
+ * Expiry/refresh hint object on every live recipe (census:
+ * mint/recipe TTL + refresh points). Typed as the object it is —
+ * a String field here threw on the whole play response.
+ */
+data class WireExpiryRefreshHint(
+    @SerializedName("mint_ttl_seconds") val mintTtlSeconds: Long? = null,
+    @SerializedName("recipe_ttl_seconds") val recipeTtlSeconds: Long? = null,
+    @SerializedName("refresh_after_seconds")
+    val refreshAfterSeconds: Long? = null,
+    @SerializedName("refresh_before_expiry_seconds")
+    val refreshBeforeExpirySeconds: Long? = null,
 )
 
 /**
@@ -141,7 +186,7 @@ data class WireQualityOption(
  * only — the engine never branches on it.
  */
 data class WireRecipe(
-    @SerializedName("recipe_id")
+    @SerializedName(value = "recipe_id", alternate = ["id"])
     val recipeId: String? = null,
     @SerializedName("recipe_version")
     val recipeVersion: Int? = null,
@@ -160,10 +205,17 @@ data class WireRecipe(
     val maxAttempts: Int? = null,
     @SerializedName("resume_supported")
     val resumeSupported: Boolean? = null,
+    @SerializedName(value = "headers", alternate = ["http_headers"])
     val headers: Map<String, String> = emptyMap(),
-    /** Final media headers only; step tokens never leak here. */
-    @SerializedName("output_headers")
+    /** Final media headers only; step tokens never leak here.
+     *  Live census: server sends none today (identity rides
+     *  [headers]); the alias spellings still parse if it does. */
+    @SerializedName(
+        value = "output_headers",
+        alternate = ["media_headers", "final_headers"],
+    )
     val outputHeaders: Map<String, String> = emptyMap(),
+    @SerializedName(value = "steps", alternate = ["ops", "actions"])
     val steps: List<WireRecipeStep> = emptyList(),
     /**
      * 3864 kill switch: the server can retire a recipe in place by
@@ -268,14 +320,20 @@ data class WireRecipe(
     val container: String? = null,
     @SerializedName("tracks_known")
     val tracksKnown: Boolean? = null,
+    @SerializedName("tracks_unknown")
+    val tracksUnknown: Boolean? = null,
     @SerializedName("audio_count")
     val audioCount: Int? = null,
     @SerializedName("subtitle_count")
     val subtitleCount: Int? = null,
+    @SerializedName("copy_size_bytes")
+    val copySizeBytes: Long? = null,
     @SerializedName("size_truth")
     val sizeTruth: String? = null,
+    @SerializedName("size_is_estimate")
+    val sizeIsEstimate: Boolean? = null,
     @SerializedName("expiry_refresh_hint")
-    val expiryRefreshHint: String? = null,
+    val expiryRefreshHint: WireExpiryRefreshHint? = null,
     @SerializedName("refresh_after_seconds")
     val refreshAfterSeconds: Long? = null,
     @SerializedName("copy_size_bytes")
@@ -381,8 +439,9 @@ data class WireRecipe(
         var delayTotalMs = 0L
         for ((index, s) in steps.orEmpty().filterNotNull().withIndex()) {
             val n = index + 1
-            headerMapReason(s.headers.orEmpty())?.let { return "step $n: $it" }
-            when (s.type?.trim()?.lowercase()) {
+            headerMapReason(s.headers.orEmpty(), stepScoped = true)
+                ?.let { return "step $n: $it" }
+            when (normalizeStepType(s.type)) {
                 "get" -> {
                     if (s.url.isNullOrBlank()) return "step $n: get without url"
                     if (s.url.length > MAX_URL_CHARS) return "step $n: url too long"
@@ -444,8 +503,7 @@ data class WireRecipe(
                     if (s.from.isNullOrBlank()) return "step $n: decode without from"
                     if (!isExtractSource(s.from)) return "step $n: bad decode source ${s.from}"
                     if (s.out.isNullOrBlank()) return "step $n: decode without out"
-                    val enc = s.encoding?.trim()?.lowercase()
-                    if (enc !in ALLOWED_ENCODINGS) {
+                    if (normalizeEncoding(s.encoding) == null) {
                         return "step $n: encoding not allowed ${s.encoding}"
                     }
                 }
@@ -455,6 +513,23 @@ data class WireRecipe(
                     if (ms <= 0 || ms > MAX_DELAY_MS) return "step $n: delay out of range"
                     delayTotalMs += ms
                 }
+                "dispatch" -> {
+                    // Generic child dispatch: a url template, nested
+                    // child steps, or platform+code the engine fails
+                    // honestly per-copy (no host route is guessed).
+                    if (s.url.isNullOrBlank() && s.childSteps.isNullOrEmpty() &&
+                        (s.platform.isNullOrBlank() || s.code.isNullOrBlank())
+                    ) return "step $n: dispatch without child"
+                    if (!s.url.isNullOrBlank() && !isHttpOrVarUrl(s.url)) {
+                        return "step $n: url must be http(s)"
+                    }
+                }
+                "nonce" -> {
+                    val count = s.bytes ?: 16
+                    if (count !in 8..64) return "step $n: nonce bytes out of range"
+                    if (s.out.isNullOrBlank()) return "step $n: nonce without out"
+                }
+                "set", "noop" -> Unit
                 else -> return "step $n: unknown type ${s.type}"
             }
         }
@@ -565,6 +640,9 @@ data class WireRecipe(
                 "delay", "wait", "sleep", "pause", "countdown" -> "delay"
                 "set", "assign", "template", "value" -> "set"
                 "noop", "no_op", "log", "comment", "note" -> "noop"
+                "dispatch", "child", "child_dispatch", "embed_dispatch",
+                "delegate" -> "dispatch"
+                "nonce", "random", "random_bytes" -> "nonce"
                 else -> null
             }
 
@@ -584,9 +662,13 @@ data class WireRecipe(
         /** Decode-encoding aliases -> canonical, null = unknown. */
         fun normalizeEncoding(raw: String?): String? =
             when (raw?.trim()?.lowercase()?.replace('-', '_')?.replace(' ', '_')) {
-                "base64", "b64", "base_64" -> "base64"
+                "base64", "b64", "base_64", "b64_nopad",
+                "base64_nopad" -> "base64"
                 "base64url", "base64_url", "b64url", "urlsafe_base64",
-                "base64_urlsafe" -> "base64url"
+                "base64_urlsafe", "b64url_nopad",
+                "base64url_nopad" -> "base64url"
+                "aes_gcm_b64url_iv12" -> "aes_gcm_b64url_iv12"
+                "aes_gcm_v2_sha256_keymat" -> "aes_gcm_v2_sha256_keymat"
                 "url", "percent", "urldecode", "url_decode", "uri",
                 "uri_decode", "percent_decode" -> "url"
                 "packer", "packed", "p_a_c_k_e_r" -> "packer"
@@ -656,20 +738,40 @@ data class WireRecipe(
             ).any { it in lower }
         }
 
-        fun isAllowedHeader(name: String): Boolean {
+        fun isAllowedHeader(name: String, stepScoped: Boolean = false): Boolean {
             val lower = name.trim().lowercase()
-            if (isSecretHeaderName(lower)) return false
             if (lower in ALLOWED_HEADERS) return true
+            if (isSecretHeaderName(lower)) {
+                // Step-scoped bridge token (census: X-VB-Token on
+                // one vidbolt step): server-sent, sent only on
+                // that step, never recipe/output/final media.
+                // Hard secrets (cookie/auth/key/session/secret/
+                // password/csrf) stay refused even step-scoped.
+                if (!stepScoped) return false
+                val hard = listOf(
+                    "cookie", "authorization", "api-key", "apikey",
+                    "auth", "secret", "password", "session",
+                    "credential", "private", "bearer", "key",
+                    "jwt", "csrf", "xsrf", "signature",
+                )
+                if (hard.any { it in lower }) return false
+                return Regex("x-[a-z0-9][a-z0-9-]*token[a-z0-9-]*")
+                    .matches(lower)
+            }
             return Regex("x-[a-z0-9][a-z0-9-]*").matches(lower)
         }
-        fun headerMapReason(map: Map<String,String>, allowContentType: Boolean = true): String? {
+        fun headerMapReason(
+            map: Map<String,String>,
+            allowContentType: Boolean = true,
+            stepScoped: Boolean = false,
+        ): String? {
             if (map.orEmpty().size > MAX_HEADERS) return "too many headers (${map.orEmpty().size})"
             for ((name, value) in map.orEmpty()) {
                 if (name == null || value == null) continue
                 val lower = name.trim().lowercase()
                 if (lower in FORBIDDEN_HEADERS) return "forbidden header $name"
                 if (!allowContentType && lower == "content-type") return "header not allowed $name"
-                if (!isAllowedHeader(lower)) return "header not allowed $name"
+                if (!isAllowedHeader(lower, stepScoped)) return "header not allowed $name"
                 if (value.length > MAX_HEADER_VALUE_CHARS) return "header value too long $name"
                 if (value.any { it.code < 0x20 || it.code == 0x7f }) return "header value has control chars $name"
                 // Header values are never ${'$'}{var}-substituted: a template
@@ -695,7 +797,8 @@ data class WireRecipe(
         fun usesExtendedSteps(recipe: WireRecipe): Boolean =
             recipe.steps.orEmpty().size > LEGACY_MAX_RECIPE_STEPS ||
                 recipe.steps.orEmpty().any { step ->
-                    normalizeStepType(step.type) == "decode" ||
+                    normalizeStepType(step.type) in
+                        setOf("decode", "dispatch", "nonce") ||
                         normalizeContentType(step.contentType) == "json"
                 }
 
