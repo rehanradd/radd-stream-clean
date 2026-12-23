@@ -307,7 +307,7 @@ internal fun LiveTvContent(
                 // with one tap to retry — never a raw code, never a dead tab.
                 if (state.error != null) {
                     Row(
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = RaddTokens.Space.Lg, vertical = RaddTokens.Space.Xs),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
@@ -356,7 +356,7 @@ internal fun LiveTvContent(
                     onQueryChanged = onQueryChanged,
                     onSubmit = {},
                     label = "Filter channels",
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                    modifier = Modifier.padding(horizontal = RaddTokens.Space.Lg, vertical = RaddTokens.Space.Xs),
                 )
                 LiveTvCategoryRow(
                     categories = state.categories,
@@ -486,7 +486,7 @@ internal fun LiveTvChannelCountHeading(
         style = MaterialTheme.typography.titleSmall,
         fontWeight = FontWeight.SemiBold,
         color = MaterialTheme.colorScheme.onSurface,
-        modifier = modifier.padding(horizontal = 16.dp, vertical = 4.dp)
+        modifier = modifier.padding(horizontal = RaddTokens.Space.Lg, vertical = RaddTokens.Space.Xs)
             .testTag("liveTv_channelCount")
             .semantics { heading() },
     )

@@ -136,4 +136,33 @@ class Lane9PosterStyleTest {
             "size(width = 72.dp, height = 56.dp)" in liveTv,
         )
     }
+
+    @Test
+    fun liveTvGutterRowsReadSpaceTokensAndKeepChannelArtGeometry() {
+        val liveTv = uiSource("screens/LiveTvScreen.kt")
+        // Header/search/count gutter rows were 3 raw 16/4 pairs
+        // (cached notice, search field, channel count heading).
+        // Every token holds the exact shipped value (Lg 16, Xs 4),
+        // so nothing moves on screen.
+        assertFalse(
+            "liveTv gutter raw 16/4 rows are back",
+            "padding(horizontal = 16.dp, vertical = 4.dp)" in liveTv,
+        )
+        assertEquals(
+            "liveTv header/search/count gutter rows read Space.Lg/Xs",
+            3,
+            Regex(
+                Regex.escape(
+                    "padding(horizontal = RaddTokens.Space.Lg, vertical = RaddTokens.Space.Xs)",
+                ),
+            ).findAll(liveTv).count(),
+        )
+        // Channel art geometry preserved, same as the shapes guard:
+        // 88dp home-rail plate height, compact 72x56dp plate.
+        assertTrue("liveTv home-rail plate height kept", "height(88.dp)" in liveTv)
+        assertTrue(
+            "liveTv compact logo plate geometry kept",
+            "size(width = 72.dp, height = 56.dp)" in liveTv,
+        )
+    }
 }
