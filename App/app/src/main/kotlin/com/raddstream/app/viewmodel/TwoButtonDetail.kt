@@ -787,9 +787,14 @@ fun verifiedDownloadOptions(
         val isHls = effectiveCategory?.kind == StreamCategory.Kind.INSTANT_STREAM
         val estimateFlag = quality.sizeIsEstimate ?: ownRecipe?.sizeIsEstimate
         val truthWord = quality.sizeTruth ?: ownRecipe?.sizeTruth
-        val mergedEstimate = estimateFlag == true ||
-            truthWord?.startsWith("estimate") == true ||
-            truthWord == "unknown_or_estimate"
+        // Flag true beside a separate estimate means exact+estimate:
+        // exact plain. Only a truth-estimate word, or flag true with
+        // no separate estimate bytes, means size_bytes itself merged
+        // the estimate and must render ~size.
+        val mergedEstimate = truthWord?.startsWith("estimate") == true ||
+            truthWord == "unknown_or_estimate" ||
+            (estimateFlag == true && quality.sizeEstimateBytes == null &&
+                ownRecipe?.sizeEstimateBytes == null)
         // 3864: a playlist's measured bytes are not a file size, but
         // the server's size ESTIMATE is proven band data and the sheet
         // labels it ~size — dropping it made Detail read Size not
