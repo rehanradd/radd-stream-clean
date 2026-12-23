@@ -53,7 +53,7 @@ object AutoRacePolicy {
      *  beats lower, lower keeps height order. */
     fun crownScore(height: Int): Int = when {
         height == INSTANT_CROWN_HEIGHT -> 3_000
-        height > INSTANT_CROWN_HEIGHT -> 2_000 + minOf(height, 1_999)
+        height > INSTANT_CROWN_HEIGHT -> 2_000 + minOf(height / 10, 999)
         else -> height
     }
 

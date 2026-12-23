@@ -859,7 +859,7 @@ class TwoButtonDetailTest {
     }
 
     @Test
-    fun `ready download enables the button with the plain Download label`() {
+    fun `ready download enables the button with the actual band label`() {
         val ready = DownloadPrepareState.Ready(
             listOf(VerifiedDownloadQuality("720p", "Show S01 720p.mkv", "tok720", 294_036_824L)),
         )
@@ -872,7 +872,7 @@ class TwoButtonDetailTest {
             legacyHint = null,
             isSeriesLike = false,
         )
-        assertEquals("Download", label)
+        assertEquals("Download · 720p", label)
         assertTrue(enabled)
         assertNull(hint)
         // A series names what the tap saves; a movie needs no hint.

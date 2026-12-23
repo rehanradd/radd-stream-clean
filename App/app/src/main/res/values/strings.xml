@@ -105,6 +105,7 @@
     <string name="player_cinema_mode">Dark screen</string>
     <string name="player_pip">Small window</string>
     <string name="player_cast">Play on TV</string>
+    <string name="player_cast_no_tv">No TV found nearby</string>
     <string name="player_off">off</string>
     <string name="player_play_again">Play again from 0:00</string>
     <string name="player_retry">Retry</string>

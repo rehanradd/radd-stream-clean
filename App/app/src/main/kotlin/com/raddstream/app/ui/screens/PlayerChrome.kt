@@ -479,11 +479,11 @@ internal fun CastRouteButton(targetSize: Dp) {
                         val routes = router.routes.filter { !it.isDefault && !it.isBluetooth }
                         if (routes.isEmpty()) {
                             android.widget.Toast.makeText(
-                                context, "No TV found nearby", android.widget.Toast.LENGTH_SHORT,
+                                context, context.getString(R.string.player_cast_no_tv), android.widget.Toast.LENGTH_SHORT,
                             ).show()
                         } else {
                             android.app.AlertDialog.Builder(context)
-                                .setTitle("Play on TV")
+                                .setTitle(label)
                                 .setItems(routes.map { it.name }.toTypedArray()) { _, which ->
                                     runCatching { router.selectRoute(routes[which]) }
                                 }
@@ -492,7 +492,7 @@ internal fun CastRouteButton(targetSize: Dp) {
                     }.isSuccess
                     if (!shown) {
                         android.widget.Toast.makeText(
-                            context, "No TV found nearby", android.widget.Toast.LENGTH_SHORT,
+                            context, context.getString(R.string.player_cast_no_tv), android.widget.Toast.LENGTH_SHORT,
                         ).show()
                     }
                 }
