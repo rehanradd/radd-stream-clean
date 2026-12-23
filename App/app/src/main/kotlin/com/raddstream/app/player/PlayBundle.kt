@@ -273,8 +273,10 @@ internal fun bundleLadderRungs(bundle: PlaybackBundle): List<LadderRung> =
             label = rendition.playback.label,
             hostName = com.raddstream.app.player.recipe.RecipePlan.cleanHostName(rendition.playback.host),
             sizeBytes = rendition.print.sizeBytes.takeIf { it > 0L },
+            sizeTruth = rendition.print.sizeTruth,
             sizeEstimateBytes = rendition.print.sizeEstimateBytes,
             sizeIsEstimate = rendition.print.sizeEstimateFlag,
+            sizeEstimateSource = rendition.print.sizeEstimateSource,
             isHls = rendition.playback.isHls(),
         )
     }.distinctBy { it.band }
@@ -691,9 +693,17 @@ data class PlaybackBundle(
                     print = PrintInfo(
                         label = title,
                         resolution = rung.band,
-                        sizeBytes = rung.sizeBytes ?: 0L,
+                        // Copy-exact scope only: a copy size never
+                        // labels a band outside that scope.
+                        sizeBytes = (if (rung.sizeTruth == "copy_exact_not_per_band") {
+                            rung.sizeBytes ?: rung.copySizeBytes
+                        } else {
+                            rung.sizeBytes
+                        }) ?: 0L,
                         sizeEstimateBytes = rung.sizeEstimateBytes,
                         sizeIsEstimate = rung.sizeIsEstimate,
+                        sizeEstimateSource = rung.sizeEstimateSource,
+                        sizeTruth = rung.sizeTruth,
                     ),
                     playback = PlaybackInfo(
                         playUrl = playUrl,

@@ -124,7 +124,15 @@ fun mergeExpandedQualityBands(ladder: LadderForScope, provenBands: List<String>)
             winner.copy(
                 band = band,
                 title = bandDisplayName(band),
+                // Per-band no borrow: the winner band size (exact,
+                // copy-exact or estimate) never labels an expanded
+                // band; its size is not known until proven for it.
                 sizeBytes = null,
+                copySizeBytes = null,
+                sizeTruth = null,
+                sizeEstimateBytes = null,
+                sizeIsEstimate = null,
+                sizeEstimateSource = null,
                 backupHandles = emptyList(),
                 copies = 1,
             )
@@ -775,6 +783,48 @@ fun verifiedDownloadOptions(
         } else {
             null
         }
+        val ownRecipe = quality.recipes.firstOrNull { it.recipeId == quality.recipeId }
+        val isHls = effectiveCategory?.kind == StreamCategory.Kind.INSTANT_STREAM
+        val estimateFlag = quality.sizeIsEstimate ?: ownRecipe?.sizeIsEstimate
+        val truthWord = quality.sizeTruth ?: ownRecipe?.sizeTruth
+        val mergedEstimate = estimateFlag == true ||
+            truthWord?.startsWith("estimate") == true ||
+            truthWord == "unknown_or_estimate"
+        // 3864: a playlist's measured bytes are not a file size, but
+        // the server's size ESTIMATE is proven band data and the sheet
+        // labels it ~size — dropping it made Detail read Size not
+        // known while Download named a size. HLS segment-merge lands
+        // a real file: the copy's own proven size is the honest
+        // denominator, estimate next, never invented. Plain sizeBytes
+        // is the measured playlist response, not the merged file — a
+        // 5 MB "720p file" is exactly that false claim, so it never
+        // rides an HLS row. The chosen size stays in sizeBytes as the
+        // download denominator (poster/%/speed row unchanged); when
+        // that size IS the estimate, flag+source carry and
+        // sizeEstimateBytes stays empty, or sizeLabel would read the
+        // estimate as exact plain beside itself. Exact beside an
+        // estimate stays plain, estimate beside exact is kept.
+        val (chosenRaw, chosenIsEstimate) = when {
+            isHls && quality.copySizeBytes != null ->
+                quality.copySizeBytes to false
+            isHls && quality.sizeEstimateBytes != null ->
+                quality.sizeEstimateBytes to true
+            isHls && ownRecipe?.sizeBytes != null ->
+                ownRecipe.sizeBytes to mergedEstimate
+            isHls && ownRecipe?.sizeEstimateBytes != null ->
+                ownRecipe.sizeEstimateBytes to true
+            !isHls && quality.sizeBytes != null ->
+                quality.sizeBytes to mergedEstimate
+            !isHls && quality.copySizeBytes != null ->
+                quality.copySizeBytes to false
+            !isHls && quality.sizeEstimateBytes != null ->
+                quality.sizeEstimateBytes to true
+            else -> sizeByBand.entries
+                .firstOrNull { sameBand(it.key, band) }?.value to false
+        }
+        val chosenSize = chosenRaw?.takeIf { it >= 1_000_000 }
+        val estimateBytes = (quality.sizeEstimateBytes
+            ?: ownRecipe?.sizeEstimateBytes)?.takeIf { it >= 1_000_000 }
         byBand[key] = QualityOption(
             band = band,
             title = bandDisplayName(band),
@@ -782,30 +832,21 @@ fun verifiedDownloadOptions(
             // The download path asks our own redirector by handle, never
             // by a stored play URL — and the prepare answer carries none.
             playUrl = null,
-            // 3864: a playlist's measured bytes are not a file size,
-            // but the server's size ESTIMATE is proven band data and
-            // the sheet labels it approx — dropping it made Detail
-            // read Size unknown while Download named a size.
-            ((if (effectiveCategory?.kind == StreamCategory.Kind.INSTANT_STREAM) {
-                // HLS segment-merge lands a real file: the copy's own
-                // proven size is the honest denominator (approx paint
-                // is the row's job), estimate next, never invented.
-                // Plain sizeBytes is the measured playlist response,
-                // not the merged file — a 5 MB "720p file" is exactly
-                // that false claim, so it never rides an HLS row.
-                quality.copySizeBytes ?: quality.sizeEstimateBytes
-                    ?: quality.recipes.firstOrNull {
-                        it.recipeId == quality.recipeId
-                    }?.sizeBytes
-                    ?: quality.recipes.firstOrNull {
-                        it.recipeId == quality.recipeId
-                    }?.sizeEstimateBytes
+            sizeBytes = chosenSize,
+            copySizeBytes = quality.copySizeBytes,
+            sizeTruth = truthWord,
+            sizeEstimateBytes = if (chosenSize != null && chosenIsEstimate) {
+                null
             } else {
-                quality.sizeBytes ?: quality.copySizeBytes
-                    ?: quality.sizeEstimateBytes
-            }) ?: sizeByBand.entries
-                .firstOrNull { sameBand(it.key, band) }?.value)
-                ?.takeIf { it >= 1_000_000 },
+                estimateBytes
+            },
+            sizeIsEstimate = if (chosenSize != null && chosenIsEstimate) {
+                true
+            } else {
+                estimateFlag
+            },
+            sizeEstimateSource = quality.sizeEstimateSource
+                ?: ownRecipe?.sizeEstimateSource,
             backupHandles = backups,
             // The handle is the same kind /api/v2/play returns in its
             // tiers, so it names a playable copy; these options only ever
@@ -851,15 +892,31 @@ fun unifyProvenLadder(selector: LadderForScope, verified: LadderForScope): Ladde
     val merged = selector.options.map { sel ->
         val ver = verified.options.firstOrNull { sameBand(it.band, sel.band) }
             ?: return@map sel
+        // One-tap same copy: prepare often names no size (title 1
+        // live: size/estimate absent, copy_id 1, HLS). A verified
+        // null must not wipe the selector band size Detail/Play
+        // already show, or Download reads Size not known and its row
+        // can never name honest size/ETA. When verified proved a
+        // size, its whole size slice wins — flag/source/truth never
+        // borrow from the selector copy of the same band.
+        val verHasSize = ver.sizeBytes != null || ver.copySizeBytes != null ||
+            ver.sizeEstimateBytes != null
         sel.copy(
             streamId = ver.streamId.ifBlank { sel.streamId },
-            // One-tap same copy: prepare often names no size (title 1
-            // live: size/estimate absent, copy_id 1, HLS). A verified
-            // null must not wipe the selector band size Detail/Play
-            // already show, or Download reads Size unknown and its
-            // row can never name honest size/ETA. Verified wins when
-            // it actually proved one.
-            sizeBytes = ver.sizeBytes ?: sel.sizeBytes,
+            sizeBytes = if (verHasSize) ver.sizeBytes else sel.sizeBytes,
+            copySizeBytes = if (verHasSize) ver.copySizeBytes else sel.copySizeBytes,
+            sizeTruth = if (verHasSize) ver.sizeTruth else sel.sizeTruth,
+            sizeEstimateBytes = if (verHasSize) {
+                ver.sizeEstimateBytes
+            } else {
+                sel.sizeEstimateBytes
+            },
+            sizeIsEstimate = if (verHasSize) ver.sizeIsEstimate else sel.sizeIsEstimate,
+            sizeEstimateSource = if (verHasSize) {
+                ver.sizeEstimateSource
+            } else {
+                sel.sizeEstimateSource
+            },
             backupHandles = (ver.backupHandles + sel.backupHandles + sel.streamId)
                 .filter { it.isNotBlank() && it != ver.streamId }.distinct(),
             playsHere = sel.playsHere || ver.playsHere,

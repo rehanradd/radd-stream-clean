@@ -41,6 +41,9 @@ data class QualityOption(
      * shown when no exact [sizeBytes] is known, and then as ~size. */
     val sizeEstimateBytes: Long? = null,
     val sizeIsEstimate: Boolean? = null,
+    /** Where the estimate came from (same copy only); display never
+     * shows it, it keeps Detail/Download/player print in parity. */
+    val sizeEstimateSource: String? = null,
     /** Same-band runner-ups, handles only — the silent failover ladder. */
     val backupHandles: List<String>,
     val playsHere: Boolean,
@@ -589,6 +592,7 @@ object QualityLadder {
             (sizeEstimateBytes ?: winner?.sizeEstimateBytes)
                 ?.takeIf { it >= 1_000_000 },
             sizeIsEstimate ?: winner?.sizeIsEstimate,
+            sizeEstimateSource ?: winner?.sizeEstimateSource,
             backupHandles = backupHandles.orEmpty().filter { it.isNotBlank() },
             playsHere = (playable && winner?.playable == true &&
                 winner?.isDead != true) ||

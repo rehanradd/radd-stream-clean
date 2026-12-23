@@ -1,12 +1,18 @@
 package com.raddstream.app.player
 
 import com.google.gson.Gson
+import com.raddstream.app.network.models.DownloadPrepareResponse
 import com.raddstream.app.network.models.LadderTier
+import com.raddstream.app.network.models.VerifiedDownloadQuality
 import com.raddstream.app.network.models.WirePlayResponse
 import com.raddstream.app.network.models.WireQualityOption
 import com.raddstream.app.network.models.WireRecipe
 import com.raddstream.app.ui.screens.totalSizeLabel
+import com.raddstream.app.viewmodel.mergeExpandedQualityBands
+import com.raddstream.app.viewmodel.unifyProvenLadder
+import com.raddstream.app.viewmodel.verifiedDownloadOptions
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -141,5 +147,137 @@ class EstimateSizeLabelTest {
     @Test fun downloadTotalTildeOnlyWhenApprox() {
         assertTrue(totalSizeLabel(900_000_000, true).startsWith("~"))
         assertTrue(!totalSizeLabel(900_000_000, false).startsWith("~"))
+    }
+
+    @Test fun verifiedDownloadEstimateWireFlagSourceReachRowAsTilde() {
+        val response = Gson().fromJson(
+            """{"ok":true,"qualities":[
+              {"quality":"720p","stream_id":"h-720","protocol":"hls","copy_id":7,
+               "size_estimate_bytes":700000000,"size_is_estimate":true,
+               "size_estimate_source":"peak_bandwidth_x_duration",
+               "size_truth":"estimate_peak_bandwidth_x_duration"},
+              {"quality":"1080p","stream_id":"h-1080","protocol":"progressive",
+               "size_bytes":1400000000,"size_estimate_bytes":900000000,
+               "size_is_estimate":true,"size_truth":"exact"},
+              {"quality":"480p","stream_id":"h-480","protocol":"hls",
+               "copy_size_bytes":800000000,"size_truth":"copy_exact_not_per_band",
+               "size_estimate_bytes":600000000,"size_is_estimate":true,
+               "size_estimate_source":"peak_bandwidth_x_duration"},
+              {"quality":"360p","stream_id":"h-360","protocol":"hls"}
+            ]}""",
+            DownloadPrepareResponse::class.java,
+        )
+        val quality = response.qualities.first()
+        assertEquals(true, quality.sizeIsEstimate)
+        assertEquals("peak_bandwidth_x_duration", quality.sizeEstimateSource)
+        val options = verifiedDownloadOptions(response.qualities)
+        // Same words Detail/Play show: estimate ~size, exact plain
+        // (exact wins beside an estimate), copy-exact plain in its
+        // scope, unknown in simple words.
+        assertEquals(
+            listOf("~700 MB", "1.4 GB", "800 MB", "Size not known"),
+            options.map { it.sizeLine },
+        )
+        // Flag+source carried to the download quality row; the
+        // estimate stays the download denominator in sizeBytes.
+        assertEquals(700_000_000L, options[0].sizeBytes)
+        assertEquals(true, options[0].sizeIsEstimate)
+        assertEquals("peak_bandwidth_x_duration", options[0].sizeEstimateSource)
+        assertEquals(900_000_000L, options[1].sizeEstimateBytes)
+        assertEquals(800_000_000L, options[2].copySizeBytes)
+        assertNull(options[3].sizeBytes)
+        assertNull(options[3].sizeEstimateSource)
+    }
+
+    @Test fun verifiedDownloadRowPrintParityAndNoBorrow() {
+        val options = verifiedDownloadOptions(
+            listOf(
+                VerifiedDownloadQuality(
+                    quality = "720p", streamId = "h-720", protocol = "hls",
+                    sizeEstimateBytes = 700_000_000, sizeIsEstimate = true,
+                    sizeEstimateSource = "peak_bandwidth_x_duration",
+                    sizeTruth = "estimate_peak_bandwidth_x_duration",
+                ),
+                // Same-band twin estimate is another copy: never borrowed.
+                VerifiedDownloadQuality(
+                    quality = "720p", streamId = "h-twin", protocol = "hls",
+                    sizeEstimateBytes = 999_000_000, sizeIsEstimate = true,
+                    sizeEstimateSource = "twin_source",
+                ),
+                VerifiedDownloadQuality(
+                    quality = "480p", streamId = "h-480", protocol = "hls",
+                ),
+            ),
+        )
+        assertEquals(listOf("~700 MB", "Size not known"), options.map { it.sizeLine })
+        assertEquals("peak_bandwidth_x_duration", options[0].sizeEstimateSource)
+        // Player print for the same copy says the same size words and
+        // keeps flag+source; unknown stays unknown.
+        val rungs = options.map { option ->
+            LadderRung(
+                band = option.band, streamId = option.streamId,
+                sizeBytes = option.sizeBytes,
+                copySizeBytes = option.copySizeBytes,
+                sizeTruth = option.sizeTruth,
+                sizeEstimateBytes = option.sizeEstimateBytes,
+                sizeIsEstimate = option.sizeIsEstimate,
+                sizeEstimateSource = option.sizeEstimateSource,
+            )
+        }
+        val prints = PlaybackBundle.forAutoLadder("Title", rungs) {
+            "https://catalog.example/api/v1/stream?id=$it"
+        }.renditions.map { it.print }
+        assertEquals(options.map { it.sizeLine }, prints.map { it.sizeLine })
+        assertEquals(rungs.map { it.sizeLine }, prints.map { it.sizeLine })
+        assertEquals("peak_bandwidth_x_duration", prints[0].sizeEstimateSource)
+        assertEquals(true, prints[0].sizeIsEstimate)
+        assertNull(prints[1].sizeEstimateSource)
+        // Bundle ladder back to rungs keeps the same truth.
+        val back = bundleLadderRungs(
+            PlaybackBundle.forAutoLadder("Title", rungs) {
+                "https://catalog.example/api/v1/stream?id=$it"
+            },
+        )
+        assertEquals(options.map { it.sizeLine }, back.map { it.sizeLine })
+        assertEquals("peak_bandwidth_x_duration", back[0].sizeEstimateSource)
+    }
+
+    @Test fun unifyVerifiedSizeSliceWinsWholeNoSelectorBorrow() {
+        fun option(
+            streamId: String, size: Long?, estimate: Long?,
+            flag: Boolean?, source: String?,
+        ) = QualityOption(
+            band = "720p", title = "720p HD", streamId = streamId, playUrl = null,
+            sizeBytes = size, sizeEstimateBytes = estimate,
+            sizeIsEstimate = flag, sizeEstimateSource = source,
+            backupHandles = emptyList(), playsHere = true, resumable = true,
+            copies = 1, isProviderPage = false,
+            streamCategory = StreamCategory(StreamCategory.Kind.INSTANT_STREAM, "M3U8"),
+        )
+        val selector = LadderForScope(
+            listOf(option("sel", null, 900_000_000, true, "selector_source")),
+            "720p", emptyList(),
+        )
+        val verified = LadderForScope(
+            listOf(option("ver", 700_000_000, null, true, "verified_source")),
+            "720p", emptyList(),
+        )
+        val unified = unifyProvenLadder(selector, verified).options.single()
+        assertEquals("~700 MB", unified.sizeLine)
+        assertEquals("verified_source", unified.sizeEstimateSource)
+        assertNull(unified.sizeEstimateBytes)
+        // Verified named no size: selector same-band slice stands whole.
+        val verifiedUnknown = LadderForScope(
+            listOf(option("ver", null, null, null, null)), "720p", emptyList(),
+        )
+        val kept = unifyProvenLadder(selector, verifiedUnknown).options.single()
+        assertEquals("~900 MB", kept.sizeLine)
+        assertEquals("selector_source", kept.sizeEstimateSource)
+        // Expanded band never borrows the winner band size slice.
+        val expanded = mergeExpandedQualityBands(selector, listOf("480p"))
+        val added = expanded.options.first { it.band == "480p" }
+        assertEquals("Size not known", added.sizeLine)
+        assertNull(added.sizeEstimateBytes)
+        assertNull(added.sizeEstimateSource)
     }
 }

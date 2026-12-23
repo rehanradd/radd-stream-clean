@@ -166,6 +166,13 @@ data class VerifiedDownloadQuality(
     @SerializedName("size_scope") val sizeScope: String? = null,
     @SerializedName("size_estimate_bytes")
     val sizeEstimateBytes: Long? = null,
+    /** Estimate truth for this same copy: flag + source ride with the
+     * estimate bytes, or the download row reads ~size as exact plain
+     * while Detail/Play print show the estimate honestly. */
+    @SerializedName("size_is_estimate")
+    val sizeIsEstimate: Boolean? = null,
+    @SerializedName("size_estimate_source")
+    val sizeEstimateSource: String? = null,
     val band: String? = null,
     @SerializedName("copy_id")
     val copyId: Long? = null,

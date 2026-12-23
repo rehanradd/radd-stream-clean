@@ -364,10 +364,15 @@ data class LadderRung(
      * one — the sheet omits the size rather than inventing it.
      */
     val sizeBytes: Long? = null,
+    /** Copy-level exact size; used only in copy-exact scope
+     * ([sizeTruth] copy_exact_not_per_band), never per band. */
+    val copySizeBytes: Long? = null,
+    val sizeTruth: String? = null,
     /** Backend HLS estimate for this same copy; shown as ~size only
      * when no exact [sizeBytes] is known. */
     val sizeEstimateBytes: Long? = null,
     val sizeIsEstimate: Boolean? = null,
+    val sizeEstimateSource: String? = null,
     /**
      * 2-button detail (Nov 2026): whether this rung is an HLS playlist
      * stream (plays in this app only) or a direct file (plays in any
@@ -393,9 +398,20 @@ data class LadderRung(
 ) {
     val usable: Boolean get() = band.isNotBlank() && streamId.isNotBlank()
 
-    /** Same size words as Detail/Download for this copy. */
+    /** Same size words as Detail/Download for this copy: exact plain,
+     * estimate ~size, unknown in simple words. */
     val sizeLine: String
-        get() = QualityOption.sizeLabel(sizeBytes, sizeEstimateBytes, sizeIsEstimate == true)
+        get() = QualityOption.sizeLabel(
+            exactBytes = if (sizeTruth == "copy_exact_not_per_band") {
+                sizeBytes ?: copySizeBytes
+            } else {
+                sizeBytes
+            },
+            estimateBytes = sizeEstimateBytes,
+            isEstimate = sizeIsEstimate == true ||
+                sizeTruth?.startsWith("estimate") == true ||
+                sizeTruth == "unknown_or_estimate",
+        )
 }
 
 /**
