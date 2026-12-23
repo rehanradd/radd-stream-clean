@@ -2540,10 +2540,10 @@ internal fun detailSeasonMetaLabel(seasonNumbers: List<Int>): String? {
  * never drift apart. Pure so the meta rules are testable without a
  * device. Poster-first cap (23 Dec 2026): at most four painted facts
  * (see [detailMetaParts]) — no type word, no genre, no language, no
- * resolution; those live in the Details block / Video row, and the
- * poster header speaks type + genres instead of painting them (see
- * [detailPosterHeaderMetaSpokenLine]). [quality] is retained for API
- * compatibility (callers still pass it) and ignored.
+ * resolution; those live in the Details block / Video row, and
+ * every hero placement speaks type + genres instead of painting
+ * them (see [detailPosterHeaderMetaSpokenLine]). [quality] is
+ * retained for API compatibility (callers still pass it) and ignored.
  */
 /**
  * 3834 Lane C: "12 Nov 2026" from a proven ISO date, else null.
@@ -2655,14 +2655,15 @@ internal fun detailMetaParts(post: PostDetail, seasonCount: Int, matchPercent: I
     )
 
 /**
- * Poster-first cap (23 Dec 2026): what a screen reader hears for the
- * no-backdrop poster header's meta — the same rule as the error
- * header ([detailErrorMetadataSpokenLine]). Painted stays at most
- * four facts ([detailMetaParts]: Match, ★ rating, year/date, one
- * scope fact) so the poster and title win; the spoken line is
- * complete in plain words — "97 percent match, rating 8.6 out of 10,
- * 2024, Series, 2 seasons, Action, Drama" — adding the type word and
- * up to two genres the painted cap leaves out, never painting them
+ * Poster-first cap (23 Dec 2026): what a screen reader hears for
+ * the hero meta in every placement — poster header, backdrop
+ * overlay and trailer overlay — the same rule as the error header
+ * ([detailErrorMetadataSpokenLine]). Painted stays at most four
+ * facts ([detailMetaParts]: Match, ★ rating, year/date, one scope
+ * fact) so the art and title win; the spoken line is complete in
+ * plain words — "97 percent match, rating 8.6 out of 10, 2024,
+ * Series, 2 seasons, Action, Drama" — adding the type word and up
+ * to two genres the painted cap leaves out, never painting them
  * beside the Details-block genre chips below. A genre the type word
  * already names ("Anime" / "Animation") never repeats. Language is
  * not claimed here: the Details Languages row speaks the selected
@@ -2729,9 +2730,9 @@ private fun DetailTitleBlock(
     onArtwork: Boolean = false,
     /**
      * True only in the no-backdrop poster header: the meta paints as
-     * one jade line beside the poster (the error-header treatment)
-     * and speaks the complete plain-words line. The backdrop overlay
-     * keeps its on-artwork meta exactly as before.
+     * one jade line beside the poster (the error-header treatment).
+     * Every placement speaks the complete plain-words line; the
+     * backdrop overlay's on-artwork painting stays exactly as before.
      */
     posterHeader: Boolean = false,
 ) {
@@ -2746,15 +2747,14 @@ private fun DetailTitleBlock(
         // "No Hard Feelings" above a meta line that already states them.
         val titleText = detailDisplayTitle(post)
         val meta = detailMetaParts(post, seasonCount, matchPercent, quality, seasonLabel)
-        // Poster header only: the complete spoken meta (type/genres
+        // Every placement: the complete spoken meta (type/genres
         // included). It rides the meta Text below; when nothing
         // paints (a bare type/genre-only title) it rides the title
         // instead, so those facts are never lost to a screen reader.
-        val posterSpokenMeta = if (posterHeader) {
+        // The backdrop overlay used to speak its painted line raw —
+        // "97% Match · ★8.6 · 2024 · 2 h 49 m", no type, no genres.
+        val spokenMeta =
             detailPosterHeaderMetaSpokenLine(post, seasonCount, matchPercent, seasonLabel)
-        } else {
-            null
-        }
         // Audit Q11 (Dec 2026): a long hero title shrinks 1–2 steps when it
         // does not fit the 2-line cap, so it keeps its ending ("…Castle of
         // the Undersea Devil") instead of truncating to "…". The floor is two
@@ -2792,8 +2792,8 @@ private fun DetailTitleBlock(
             // (Poison -> OISON) at the column edge.
             modifier = Modifier.fillMaxWidth().padding(start = 2.dp, end = 8.dp)
                 .semantics {
-                    contentDescription = if (meta.isEmpty() && posterSpokenMeta != null) {
-                        "Title: $titleText, $posterSpokenMeta"
+                    contentDescription = if (meta.isEmpty() && spokenMeta != null) {
+                        "Title: $titleText, $spokenMeta"
                     } else {
                         "Title: $titleText"
                     }
@@ -2819,19 +2819,30 @@ private fun DetailTitleBlock(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.fillMaxWidth().padding(end = 8.dp)
                         .then(
-                            posterSpokenMeta?.let { spoken ->
+                            spokenMeta?.let { spoken ->
                                 Modifier.clearAndSetSemantics { contentDescription = spoken }
                             } ?: Modifier,
                         ),
                 )
             } else {
+                // Backdrop/trailer overlay: painting unchanged —
+                // same text, style, shadow, colour and cap. Only
+                // the spoken line changes, to the same complete
+                // plain words the poster header speaks, so the
+                // star, percent and short runtime are never read
+                // raw and the type/genres are not lost.
                 Text(
                     meta.joinToString(" \u00b7 "),
                     style = MaterialTheme.typography.labelLarge.copy(shadow = textShadow),
                     color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.92f),
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.fillMaxWidth().padding(end = 8.dp),
+                    modifier = Modifier.fillMaxWidth().padding(end = 8.dp)
+                        .then(
+                            spokenMeta?.let { spoken ->
+                                Modifier.clearAndSetSemantics { contentDescription = spoken }
+                            } ?: Modifier,
+                        ),
                 )
             }
         }
