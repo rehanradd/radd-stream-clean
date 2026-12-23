@@ -24,8 +24,20 @@ import org.junit.Test
  */
 class Lane3SharedGateTest {
 
-    @Before fun setUp() = SharedDownloadGate.resetForTest()
-    @After fun tearDown() = SharedDownloadGate.resetForTest()
+    // No test-only shim in production (DeadCodeGuard): clear through
+    // the real release/setWake/setLimit the engines themselves use.
+    private fun clearGate() {
+        for (owner in listOf("device", "keep")) {
+            for (key in listOf("a", "b", "1", "2", "missing")) {
+                SharedDownloadGate.release(owner, key)
+            }
+            SharedDownloadGate.setWake(owner) {}
+        }
+        SharedDownloadGate.setLimit(DownloadConcurrency.DEFAULT_PARALLEL)
+    }
+
+    @Before fun setUp() = clearGate()
+    @After fun tearDown() = clearGate()
 
     @Test
     fun deviceAndKeepShareOneBudgetOfTwo() {

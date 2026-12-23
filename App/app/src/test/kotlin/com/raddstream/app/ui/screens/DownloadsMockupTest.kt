@@ -378,7 +378,7 @@ class DownloadsMockupTest {
                 )
             }
         }
-        compose.onNode(hasContentDescription("Resume Solaris Drift")).assertIsDisplayed()
+        compose.onNode(hasContentDescription("Continue Solaris Drift")).assertIsDisplayed()
         compose.onNode(hasContentDescription("Cancel Solaris Drift")).assertIsDisplayed()
         compose.onNodeWithText("Paused").assertIsDisplayed()
     }
@@ -718,7 +718,7 @@ class DownloadsMockupTest {
                 )
             }
         }
-        compose.onNodeWithText("Failed — retry").assertIsDisplayed()
+        compose.onNodeWithText("Stopped — tap Retry").assertIsDisplayed()
         compose.onNodeWithText("This copy stopped. Try another copy.").assertIsDisplayed()
         compose.onNodeWithText("Retry").assertIsDisplayed()
     }
@@ -997,7 +997,7 @@ class DownloadsMockupTest {
                 )
             }
         }
-        compose.onNodeWithText("Failed — retry").assertIsDisplayed()
+        compose.onNodeWithText("Stopped — tap Retry").assertIsDisplayed()
         compose.onNodeWithText("Retry").assertIsDisplayed()
     }
 
@@ -1215,7 +1215,7 @@ class DownloadsMockupTest {
                 )
             }
         }
-        compose.onNodeWithText("Attempt 2 · 100 MB of 1.0 GB · 10%").assertIsDisplayed()
+        compose.onNodeWithText("Try 2 · 100 MB of 1.0 GB · 10%").assertIsDisplayed()
     }
 
     @Test
@@ -1237,7 +1237,7 @@ class DownloadsMockupTest {
                 )
             }
         }
-        compose.onNodeWithText("Attempt 3 of 6").assertIsDisplayed()
+        compose.onNodeWithText("Try 3 of 6").assertIsDisplayed()
     }
 
     @Test

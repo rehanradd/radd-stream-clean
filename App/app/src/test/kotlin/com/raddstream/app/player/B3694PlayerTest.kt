@@ -39,7 +39,9 @@ class B3694PlayerTest {
                 seekable = false, buffering = false,
             ),
         )
-        assertFalse(
+        // Lane10: target 0 is seek-to-start, a real seek; a long
+        // buffering hang there is recovery-due like any other target.
+        assertTrue(
             ResumeGuard.seekRecoveryDue(
                 0L, 0L, 1_000L, 99_000L, seekable = false, buffering = true,
             ),

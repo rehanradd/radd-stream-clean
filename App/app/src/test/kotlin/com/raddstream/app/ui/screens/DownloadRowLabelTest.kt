@@ -81,7 +81,7 @@ class DownloadRowLabelTest {
         // second time on the same card.
         compose.onAllNodes(hasText("Rank #1")).assertCountEquals(1)
         // The row still says what happened and offers the retry.
-        compose.onNodeWithText("Failed — retry").assertIsDisplayed()
+        compose.onNodeWithText("Stopped — tap Retry").assertIsDisplayed()
         compose.onNodeWithText("Retry").assertIsDisplayed()
     }
 

@@ -17,11 +17,11 @@ class FailoverHumanMessageTest {
     @Test
     fun `known ExoPlayer codes become human sentences`() {
         assertEquals(
-            "The connection timed out. Check your connection and try again.",
+            "Internet is slow. Check your internet and try again.",
             humanizeErrorSummary("ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT Read timed out"),
         )
         assertEquals(
-            "Could not connect. Check your connection and try again.",
+            "Could not connect. Check your internet and try again.",
             humanizeErrorSummary("ERROR_CODE_IO_NETWORK_CONNECTION_FAILED Connection refused"),
         )
         assertEquals(
@@ -40,7 +40,7 @@ class FailoverHumanMessageTest {
             humanizeErrorSummary("ERROR_CODE_IO_FILE_NOT_FOUND 404"),
         )
         assertEquals(
-            "This device could not play this video.",
+            "This phone could not play this video.",
             humanizeErrorSummary("ERROR_CODE_DECODER_INIT_FAILED something"),
         )
     }
@@ -67,7 +67,7 @@ class FailoverHumanMessageTest {
     @Test
     fun `an unknown code still never shows the code`() {
         val human = humanizeErrorSummary("ERROR_CODE_SOMETHING_NEW unexpected")
-        assertEquals("Playback failed. Please try again, or choose another quality.", human)
+        assertEquals("Video stopped. Try again, or choose another quality.", human)
         assertFalse(human.contains("ERROR_CODE_"))
     }
 
@@ -97,7 +97,7 @@ class FailoverHumanMessageTest {
         )
         // A code nobody knows still never prints the wire payload.
         val unknown = humanizeErrorSummary("{\"success\": false, \"error\": \"something_new\"}")
-        assertEquals("Playback failed. Please try again, or choose another quality.", unknown)
+        assertEquals("Video stopped. Try again, or choose another quality.", unknown)
         assertFalse(unknown.contains("{"))
     }
 
@@ -137,11 +137,11 @@ class FailoverHumanMessageTest {
         assertTrue(decision is FailoverDecision.Handoff)
         decision as FailoverDecision.Handoff
         assertEquals(
-            "The connection timed out. Check your connection and try again.",
+            "Internet is slow. Check your internet and try again.",
             decision.detail,
         )
         assertEquals(
-            "The connection timed out. Check your connection and try again.",
+            "Internet is slow. Check your internet and try again.",
             decision.record?.reason,
         )
     }

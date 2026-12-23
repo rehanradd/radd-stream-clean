@@ -139,7 +139,7 @@ class ResumeGuardTest {
                 seekable = true, hasNextPrint = true, hopsUsed = 0,
             ),
         )
-        // Landed (within 5 s), no next print, hops spent, no target:
+        // Landed (within 5 s), no next print, hops spent:
         // never hop.
         assertFalse(
             ResumeGuard.shouldHopForSeek(
@@ -160,7 +160,9 @@ class ResumeGuardTest {
                 hopsUsed = ResumeGuard.MAX_SEEK_HOPS,
             ),
         )
-        assertFalse(
+        // Lane10: target 0 is seek-to-start, a real seek; unlanded
+        // on an unseekable print it hops like any other target.
+        assertTrue(
             ResumeGuard.shouldHopForSeek(
                 0L, 14_000L, 1_000L, 99_000L,
                 seekable = false, hasNextPrint = true, hopsUsed = 0,

@@ -125,12 +125,4 @@ object SharedDownloadGate {
         val actions = synchronized(lock) { wakeActions.values.toList() }
         actions.forEach { runCatching { it() } }
     }
-
-    fun resetForTest() {
-        synchronized(lock) {
-            claims.clear()
-            wakeActions.clear()
-        }
-        limit = DownloadConcurrency.DEFAULT_PARALLEL
-    }
 }

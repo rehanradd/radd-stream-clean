@@ -35,7 +35,7 @@ class AudioOffsetTest {
 
     @Test
     fun `format reads as a signed offset with the right precision`() {
-        assertEquals("In sync", AudioOffset.format(0L))
+        assertEquals("Right time", AudioOffset.format(0L))
         assertEquals("+0.1s", AudioOffset.format(100L))
         assertEquals("-0.1s", AudioOffset.format(-100L))
         assertEquals("+0.5s", AudioOffset.format(500L))

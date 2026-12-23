@@ -31,8 +31,8 @@ class DownloadsStateLabelTest {
     @Test fun confirmDialogCopy() {
         assertEquals("Delete download?", downloadRemoveConfirmTitle("Delete"))
         assertEquals("Cancel download?", downloadRemoveConfirmTitle("Cancel"))
-        assertEquals("Ep 1 will be removed from this device.", downloadRemoveConfirmBody("Delete", " Ep 1 "))
+        assertEquals("Ep 1 will be removed from this phone.", downloadRemoveConfirmBody("Delete", " Ep 1 "))
         assertEquals("Ep 1 will stop and be removed from Downloads.", downloadRemoveConfirmBody("Cancel", "Ep 1"))
-        assertEquals("This download will be removed from this device.", downloadRemoveConfirmBody("delete", " "))
+        assertEquals("This download will be removed from this phone.", downloadRemoveConfirmBody("delete", " "))
     }
 }

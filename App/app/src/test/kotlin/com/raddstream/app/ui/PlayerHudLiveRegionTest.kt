@@ -91,14 +91,14 @@ class PlayerHudLiveRegionTest {
     }
 
     @Test
-    fun `the buffering spinner is a polite live region that says buffering`() {
+    fun `the buffering spinner is a polite live region that says loading`() {
         compose.setContent {
             RaddStreamTheme {
                 CenterSpinner(PlayerUiState(isBuffering = true))
             }
         }
 
-        val node = compose.onNodeWithContentDescription("Buffering…").fetchSemanticsNode()
+        val node = compose.onNodeWithContentDescription("Loading…").fetchSemanticsNode()
         assertTrue(node.config.contains(SemanticsProperties.LiveRegion))
         assertEquals(
             LiveRegionMode.Polite,

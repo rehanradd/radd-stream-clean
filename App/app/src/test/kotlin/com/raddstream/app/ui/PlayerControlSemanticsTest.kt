@@ -75,13 +75,13 @@ class PlayerControlSemanticsTest {
             "the live progress row is back — the mockup's seek bar must not be copied",
             source.contains("LiveProgressRow"),
         )
-        // H17: no HLS jargon anywhere on screen, and the sheet is Switch version.
+        // H17: no HLS jargon anywhere on screen, and the sheet is Try another copy.
         assertFalse("an HLS tag is still printed", source.contains("player_tag_hls"))
         assertFalse(
             "the sheet still says Versions & failover",
             stringsSource.contains("Versions &amp; failover"),
         )
-        assertTrue("the sheet must be Switch version", stringsSource.contains("Switch version"))
+        assertTrue("the sheet must be Try another copy", stringsSource.contains("Try another copy"))
         assertFalse("an HLS string still exists", stringsSource.contains(">HLS<"))
         // H12: the print sheet's rows switch the source.
         assertTrue("rendition rows must call the switch", source.contains("vm.switchRendition(r)"))
@@ -169,8 +169,8 @@ class PlayerControlSemanticsTest {
         // trimmed titles read as the mockups do.
         assertFalse("the prints note string is back", stringsSource.contains("player_prints_note"))
         assertFalse("the autoplay countdown string is back", stringsSource.contains("player_autoplay_countdown"))
-        assertTrue("the speed title must be plain", stringsSource.contains(">Playback speed<"))
-        assertTrue("the switch footer is missing", stringsSource.contains("Switching keeps your place."))
+        assertTrue("the speed title must be plain", stringsSource.contains(">Speed<"))
+        assertTrue("the switch footer is missing", stringsSource.contains("You will not lose your place."))
     }
 
     private val stringsSource: String by lazy {

@@ -1065,7 +1065,7 @@ internal fun TracksSheet(state: PlayerUiState, vm: PlayerViewModel) {
                 .verticalScroll(rememberScrollState())
                 .padding(bottom = 12.dp),
         ) {
-            SheetTitle(stringResource(R.string.player_audio_tracks), onDismiss = { vm.hideTracksSheet() })
+            SheetTitle(stringResource(R.string.player_audio_title), onDismiss = { vm.hideTracksSheet() })
             if (state.audioTracks.isEmpty()) {
                 Text(
                     when (trackInventoryUi(
@@ -1325,8 +1325,8 @@ internal fun MoreSheet(state: PlayerUiState, vm: PlayerViewModel, onEnterPip: ()
             SheetRow(
                 // 3872: name the actual playing audio track on the row.
                 label = audioStatusLabel(state)?.let {
-                    stringResource(R.string.player_audio_tracks) + ": " + it
-                } ?: stringResource(R.string.player_audio_tracks),
+                    stringResource(R.string.player_audio_title) + ": " + it
+                } ?: stringResource(R.string.player_audio_title),
             ) {
                 vm.hideMoreSheet()
                 vm.showTracksSheet()
@@ -1677,7 +1677,7 @@ internal fun EqSheet(state: PlayerUiState, vm: PlayerViewModel) {
 @Composable
 private fun eqPresetLabel(presetId: String): String = when (presetId) {
     EqPresets.FLAT.id -> stringResource(R.string.player_eq_preset_flat)
-    EqPresets.NORMAL.id -> stringResource(R.string.player_eq_preset_normal)
+    EqPresets.NORMAL.id -> stringResource(R.string.player_decoder_hw_row)
     EqPresets.BASS_BOOST.id -> stringResource(R.string.player_eq_preset_bass)
     EqPresets.TREBLE_BOOST.id -> stringResource(R.string.player_eq_preset_treble)
     EqPresets.VOCAL.id -> stringResource(R.string.player_eq_preset_vocal)

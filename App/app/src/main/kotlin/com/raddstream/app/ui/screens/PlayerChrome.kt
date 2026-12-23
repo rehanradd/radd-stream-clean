@@ -358,8 +358,8 @@ internal fun TopBar(
                 painter = painterResource(R.drawable.ic_player_music_note),
                 // 3872: the icon speaks the ACTUAL Media3 audio track.
                 description = audioStatusLabel(state)?.let {
-                    stringResource(R.string.player_audio_tracks) + ": " + it
-                } ?: stringResource(R.string.player_audio_tracks),
+                    stringResource(R.string.player_audio_title) + ": " + it
+                } ?: stringResource(R.string.player_audio_title),
                 modifier = Modifier.size(22.dp),
             )
         }

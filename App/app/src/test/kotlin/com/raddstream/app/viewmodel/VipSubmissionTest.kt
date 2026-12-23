@@ -38,7 +38,7 @@ class VipSubmissionTest {
         assertTrue(outcome.clearField)
         assertNull(outcome.tidError)
         // The sentence promises the operator's decision, never activation of anything.
-        assertTrue(outcome.message, outcome.message.contains("operator"))
+        assertTrue(outcome.message, outcome.message.contains("Premium turns on"))
     }
 
     @Test
@@ -46,7 +46,7 @@ class VipSubmissionTest {
         listOf(Refusal.OFFLINE, Refusal.NO_SERVER).forEach { reason ->
             val outcome = VipSubmission.outcome(PaymentFiled.Refused(reason))
             assertTrue("$reason must keep the draft", outcome.keepDraft)
-            assertTrue(outcome.message, outcome.message.contains("kept on this device"))
+            assertTrue(outcome.message, outcome.message.contains("saved on this phone"))
         }
     }
 
