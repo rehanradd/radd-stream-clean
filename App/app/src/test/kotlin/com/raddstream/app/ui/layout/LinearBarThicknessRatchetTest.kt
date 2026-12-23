@@ -93,13 +93,10 @@ class LinearBarThicknessRatchetTest {
                     // neighbouring Spacer/Text geometry after the call
                     // is not bar geometry and must not trip this.
                     val window = callText(lines, i)
-                    // Integrator 23 Dec: designer fb4c8c7 supersedes the
-                    // linear percent hunk on Downloads — the percent
-                    // line stays the pinned literal height(8.dp) there
-                    // (Lane9PosterStyleTest), same thick value.
-                    val fb4Percent = rel.endsWith("DownloadsScreen.kt") &&
-                        window.contains(".height(8.dp)")
-                    if (fb4Percent) continue
+                    // Designer Downloads drift slice 23 Dec: the fb4c8c7
+                    // pinned literal height(8.dp) percent line moved
+                    // onto ProgressBar.Download (8dp exact), so no
+                    // Downloads exemption remains here.
                     if (!window.contains(".height(RaddTokens.ProgressBar.")) {
                         problems += "$rel:${i + 1} bar thickness is not a " +
                             "RaddTokens.ProgressBar value (a missing height " +
@@ -117,10 +114,10 @@ class LinearBarThicknessRatchetTest {
         }
         // Poster: WatchHistory + PosterCard edge. Standard: Search tile,
         // Continue card, embed page-load. Card: wide Continue row.
-        // Download: Detail rung + Downloads skeleton (Downloads rows are
-        // the fb4c8c7 pinned height(8.dp) percent line, exempt above).
+        // Download: Detail rung + Downloads skeleton + Downloads percent
+        // line x2 (designer Downloads drift slice 23 Dec, 8dp exact).
         val floors = mapOf(
-            "Poster" to 2, "Standard" to 3, "Card" to 1, "Download" to 2,
+            "Poster" to 2, "Standard" to 3, "Card" to 1, "Download" to 4,
         )
         for ((tier, floor) in floors) {
             val refs = tierRefs[tier] ?: 0
