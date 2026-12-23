@@ -234,8 +234,12 @@ class DetailRedesignTest {
         // synopsis(3), seasons header(4), dropdown(5), episode(6).
         // Optional items above (panel ad / download progress) shift the
         // dropdown index, so walk the list until it composes.
-        for (i in 4..9) {
+        for (i in 4..8) {
             compose.onNodeWithTag(DetailContentListTag).performScrollToIndex(i)
+            // The dropdown rides DetailEntrance (300ms stagger): settle
+            // it or its content is not composed yet and the walk runs
+            // past the end of the list.
+            compose.mainClock.advanceTimeBy(1000)
             if (compose.onAllNodesWithText("Season 1 · 1 episode").fetchSemanticsNodes().isNotEmpty()) break
         }
         // The first season's episode is listed inline, under the dropdown.
@@ -251,8 +255,11 @@ class DetailRedesignTest {
         compose.onNodeWithText("Season 2 · 1 episode").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("Hindi audio").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("Hindi audio · English subtitles").assertDoesNotExist()
-        // Tapping an episode row plays it.
-        compose.onNodeWithText("Hindi audio").performScrollTo().performClick()
+        // Tapping an episode row plays it. Invoke the row's own click
+        // semantics: a touch at the sub-line's centre can land outside
+        // the short test window after the scroll.
+        compose.onNodeWithContentDescription("Episode 1", substring = true)
+            .performScrollTo().performSemanticsAction(SemanticsActions.OnClick)
         assertEquals(2 to 1, played)
     }
 

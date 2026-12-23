@@ -274,9 +274,9 @@ class MyListMockupScreenTest {
     // spacing, compact meta on both sides), so the only height difference
     // is the title slot.
     @Test
-    fun popularRowTitlesGetTwoLines() {
-        val railTitles = listOf("Alpha One", "Alpha Two", "Alpha Three")
-        val gridTitles = listOf("Beta One", "Beta Two", "Beta Three")
+    fun popularRowTitlesAreOnePosterFirstLine() {
+        val railTitles = listOf("Alpha One Two Three", "Alpha Two Three Four", "Alpha Three Four Five")
+        val gridTitles = listOf("Beta One Two Three", "Beta Two Three Four", "Beta Three Four Five")
         compose.setContent {
             RaddStreamTheme {
                 Column(Modifier.width(390.dp).height(900.dp)) {
@@ -292,6 +292,8 @@ class MyListMockupScreenTest {
                             PosterCard(
                                 post = tile,
                                 onClick = {},
+                                // Poster-first one secondary line.
+                                titleMaxLines = 1,
                                 modifier = Modifier.weight(1f),
                             )
                         }
@@ -299,12 +301,18 @@ class MyListMockupScreenTest {
                 }
             }
         }
-        fun heightFor(title: String): Float =
+        fun boundsFor(title: String) =
             compose.onNode(hasContentDescription(title, substring = true))
-                .fetchSemanticsNode().boundsInRoot.height
-        val rail = heightFor("Alpha One")
-        val grid = heightFor("Beta One")
-        assertTrue("rail card ($rail px) is not taller than the one-line card ($grid px)", rail > grid)
+                .fetchSemanticsNode().boundsInRoot
+        val railBounds = boundsFor("Alpha One Two Three")
+        val gridBounds = boundsFor("Beta One Two Three")
+        // Poster-first: rail and grid cards share one secondary
+        // title line, so their heights match exactly. The spoken
+        // label still carries the full title.
+        assertTrue(
+            "rail card $railBounds height differs from one-line card $gridBounds",
+            kotlin.math.abs(railBounds.height - gridBounds.height) <= 1f,
+        )
     }
 
     // ── My List review fixes (Nov 2026) ──────────────────────────────
