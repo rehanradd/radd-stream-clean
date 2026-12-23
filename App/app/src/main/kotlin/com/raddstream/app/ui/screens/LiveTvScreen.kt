@@ -21,6 +21,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -519,7 +523,7 @@ internal fun LiveTvChannelGrid(
     /** The star tap — never the card tap: starring must not play the channel. */
     onFavoriteClick: (LiveTvChannel) -> Unit = {},
 ) {
-    val gridState = rememberLazyListState()
+    val gridState = rememberLazyGridState()
     val scope = rememberCoroutineScope()
     // Video audit issue 10 (Nov 2026): warm the grid's logos the moment
     // the channel list is known — a logo that 429s on the wsrv proxy used
@@ -548,14 +552,18 @@ internal fun LiveTvChannelGrid(
         // Visual overhaul: compact full-width rows, not huge dark
         // grid cards — logo left, name+meta, LIVE dot, small star.
         val adDesign = com.raddstream.app.ui.theme.LocalAppDesign.current
-        LazyColumn(
+        // Owner POV 23 Dec: logo-first compact grid. 673 channels in
+        // tall rows = endless scroll; 3 logo cards per row, tiny name.
+        LazyVerticalGrid(
+            columns = GridCells.Adaptive(minSize = 104.dp),
             state = gridState,
             modifier = Modifier.fillMaxSize().testTag("liveTv_grid"),
-            contentPadding = PaddingValues(top = RaddTokens.Space.Sm, bottom = RaddTokens.Space.Xl, start = RaddTokens.Space.Lg, end = RaddTokens.Space.Lg),
+            contentPadding = PaddingValues(top = RaddTokens.Space.Sm, bottom = RaddTokens.Space.Xl, start = RaddTokens.Space.Md, end = RaddTokens.Space.Md),
             verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm),
+            horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm),
         ) {
             if (adDesign.adPlacementVisible(AdPlacements.LIVE_TV)) {
-                item(key = "liveTvAd", contentType = "panel-ad") {
+                item(key = "liveTvAd", contentType = "panel-ad", span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) {
                     PanelAdCard(AdPlacements.LIVE_TV)
                 }
             }
@@ -698,7 +706,7 @@ internal fun LiveTvCategoryRow(
                     .testTag("liveTv_chip_all"),
             )
         }
-        items(categories) { category ->
+        items(liveTvCategoryOrder(categories)) { category ->
             RaddChip(
                 colors = raddFilterChipColors(),
                 selected = selectedCategory == category,
@@ -710,6 +718,12 @@ internal fun LiveTvCategoryRow(
             )
         }
     }
+}
+
+/** User-first category order; unknown categories keep server order after. */
+internal fun liveTvCategoryOrder(categories: List<String>): List<String> {
+    val rank = listOf("news","sports","entertainment","movies","kids","music","religious","education","travel")
+    return categories.sortedBy { rank.indexOf(it.lowercase()).let { i -> if (i < 0) rank.size else i } }
 }
 
 /** The server's category id ("news") as a chip label ("News"). */
@@ -979,16 +993,15 @@ internal fun LiveTvChannelCard(
             }
             return@Card
         }
-        Row(
+        Column(
             modifier = Modifier.fillMaxWidth().padding(RaddTokens.Space.Sm),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm),
+            verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Xs),
         ) {
             Box(
                 modifier = Modifier
-                    .size(width = 72.dp, height = 56.dp) // token-exempt: compact logo plate, fixed component geometry
-                    .clip(RaddTokens.Shape.Input) // logo plate family, exact radius kept
-                    .background(androidx.compose.ui.graphics.Color.White.copy(alpha = 0.92f)), // batch4 dark-logo plate
+                    .fillMaxWidth().height(58.dp)
+                    .clip(RaddTokens.Shape.Input)
+                    .background(androidx.compose.ui.graphics.Color.White.copy(alpha = 0.92f)),
                 contentAlignment = Alignment.Center,
             ) {
                 CatalogImage(
@@ -1012,73 +1025,40 @@ internal fun LiveTvChannelCard(
                     modifier = Modifier.fillMaxSize().padding(RaddTokens.Space.Xs),
                 )
             }
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Micro),
-            ) {
-                Text(
-                    text = channel.name,
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.clearAndSetSemantics { },
+            Text(
+                text = channel.name,
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.heightIn(min = 30.dp).clearAndSetSemantics { },
+            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    Modifier.size(6.dp).background(
+                        if (isDead) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.primary,
+                        CircleShape,
+                    ),
                 )
                 Text(
-                    text = channelShortMetaLine(channel),
+                    text = if (isDead) stringResource(R.string.live_tv_channel_unavailable) else channelShortMetaLine(channel),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.testTag("liveTv_channelMeta").clearAndSetSemantics { },
+                    modifier = Modifier.weight(1f).padding(start = 4.dp).testTag("liveTv_channelMeta").clearAndSetSemantics { },
                 )
-            }
-            Column(horizontalAlignment = Alignment.End) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Xs),
-                    modifier = Modifier.clearAndSetSemantics { },
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(7.dp) // token-exempt: LIVE dot geometry
-                            .background(
-                                if (isDead) MaterialTheme.colorScheme.onSurfaceVariant
-                                else MaterialTheme.colorScheme.primary,
-                                CircleShape,
-                            ),
-                    )
-                    Text(
-                        text = if (isDead) stringResource(R.string.live_tv_channel_unavailable) else "LIVE",
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                    )
-                }
                 IconButton(
                     onClick = onFavoriteClick,
-                    modifier = Modifier
-                        .size(48.dp) // token-exempt: touch-target floor, fixed component geometry
-                        .testTag("liveTv_favorite_${channel.id}")
-                        .semantics {
-                            contentDescription = if (isFavorite) {
-                                "Unstar ${channel.name}"
-                            } else {
-                                "Star ${channel.name}"
-                            }
-                        },
+                    modifier = Modifier.size(36.dp).testTag("liveTv_favorite_${channel.id}")
+                        .semantics { contentDescription = if (isFavorite) "Unstar ${channel.name}" else "Star ${channel.name}" },
                 ) {
                     Icon(
                         painter = painterResource(if (isFavorite) R.drawable.ic_action_star_filled else R.drawable.ic_action_star),
                         contentDescription = "Star filled",
-                        tint = if (isFavorite) {
-                            MaterialTheme.colorScheme.primary
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        },
-                        modifier = Modifier.size(18.dp), // token-exempt: small star, visual overhaul
+                        tint = if (isFavorite) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(16.dp),
                     )
                 }
             }
