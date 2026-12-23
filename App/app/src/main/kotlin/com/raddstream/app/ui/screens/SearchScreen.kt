@@ -124,8 +124,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.ProgressBarRangeInfo
-import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
@@ -159,6 +158,7 @@ import com.raddstream.app.player.PastedText
 import com.raddstream.app.player.classifyPastedText
 import com.raddstream.app.ui.components.AdPlacements
 import com.raddstream.app.ui.components.CatalogImage
+import com.raddstream.app.ui.components.continueSpokenLabel
 import com.raddstream.app.ui.components.PanelAdCard
 import com.raddstream.app.ui.components.EmptyState
 import com.raddstream.app.ui.components.InlineLoadFailure
@@ -2343,12 +2343,26 @@ internal fun SearchContinueWatchingRow(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    // Plain once (23 Dec 2026), same line as Home's Continue row:
+    // title once, season/episode and time left in full words from
+    // the tile's own true data. The poster, painted title, rating,
+    // resume line and progress bar are silent below, so nothing
+    // repeats and no percent is heard; the tap says only "Resume".
+    // There is no remove here (removal lives on Home), so no
+    // second control speaks at all.
+    val spoken = continueSpokenLabel(
+        title = tile.post.displayTitle,
+        season = tile.season,
+        episode = tile.episode,
+        progressLabel = tile.progressLabel,
+    )
     Row(
         modifier = modifier
             .fillMaxWidth()
             .clip(RaddTokens.Shape.Card)
             .background(MaterialTheme.colorScheme.surfaceVariant)
-            .clickable(onClick = onClick)
+            .semantics { contentDescription = spoken }
+            .clickable(onClickLabel = "Resume", role = Role.Button, onClick = onClick)
             .padding(RaddTokens.Space.Md),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -2367,7 +2381,9 @@ internal fun SearchContinueWatchingRow(
         if (thumbUrl != null) {
             CatalogImage(
                 url = thumbUrl,
-                contentDescription = "Search", // the title beside it says which title this is
+                // Poster paints only: the row's one spoken line
+                // already said the title once.
+                contentDescription = null,
                 fallbackLabel = null,
                 slotAspect = CardGeometry.POSTER_ASPECT,
                 fitWideArt = true,
@@ -2394,6 +2410,9 @@ internal fun SearchContinueWatchingRow(
                 color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
+                // Painted words are silent: the row's one spoken
+                // line already said the title once.
+                modifier = Modifier.clearAndSetSemantics { },
             )
             // E2 Ratings (Nov 2026): the rating rides one small line under
             // the title — and only when the row actually carries one.
@@ -2404,6 +2423,9 @@ internal fun SearchContinueWatchingRow(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
+                    // Paint only: rating stays a painted fact here
+                    // (Detail speaks it), like Home's Continue row.
+                    modifier = Modifier.clearAndSetSemantics { },
                 )
             }
             tile.resumeLabel?.let { label ->
@@ -2413,6 +2435,10 @@ internal fun SearchContinueWatchingRow(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
+                    // Paint only: season/episode and time left are
+                    // already in the row's one spoken line, in
+                    // full words.
+                    modifier = Modifier.clearAndSetSemantics { },
                 )
             }
             tile.progressFraction?.let { fraction ->
@@ -2423,14 +2449,9 @@ internal fun SearchContinueWatchingRow(
                         .fillMaxWidth()
                         .height(4.dp)
                         .clip(RoundedCornerShape(50))
-                        .semantics {
-                            progressBarRangeInfo = ProgressBarRangeInfo(
-                                fraction,
-                                0f..1f,
-                            )
-                            contentDescription = tile.resumeLabel
-                                ?: "Continue watching progress"
-                        },
+                        // The bar paints only: time left is spoken
+                        // once in the row's line, no percent.
+                        .clearAndSetSemantics { },
                     color = MaterialTheme.colorScheme.primary,
                     trackColor = MaterialTheme.colorScheme.surface,
                 )
