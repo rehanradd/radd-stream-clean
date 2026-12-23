@@ -108,6 +108,20 @@ class RaddTokensTest {
         assertEquals(0.92f, RaddTokens.Alpha.HeroFadeEnd, 0.0001f)
         assertEquals(0.92f, RaddTokens.Alpha.MetaText, 0.0001f)
         assertEquals(0.94f, RaddTokens.Alpha.FadeNearSolid, 0.0001f)
+        // Small non-player screens (stacked on 2d4c769):
+        // LiveTv/Disclaimer/Search/Actor/Profile/Region/
+        // Setup/Home/MyList/Season job strengths named at
+        // the same pixels, no snap.
+        assertEquals(0.07f, RaddTokens.Alpha.HaloFaint, 0.0001f)
+        assertEquals(0.20f, RaddTokens.Alpha.LiveGlow, 0.0001f)
+        assertEquals(0.28f, RaddTokens.Alpha.DialogRim, 0.0001f)
+        assertEquals(0.4f, RaddTokens.Alpha.DragHandle, 0.0001f)
+        assertEquals(0.4f, RaddTokens.Alpha.MarkRing, 0.0001f)
+        assertEquals(0.5f, RaddTokens.Alpha.HalfDim, 0.0001f)
+        assertEquals(0.55f, RaddTokens.Alpha.PortraitRing, 0.0001f)
+        assertEquals(0.6f, RaddTokens.Alpha.DeadDim, 0.0001f)
+        assertEquals(0.92f, RaddTokens.Alpha.LogoPlate, 0.0001f)
+        assertEquals(0.96f, RaddTokens.Alpha.DialogSurface, 0.0001f)
     }
 
     @Test

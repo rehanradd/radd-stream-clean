@@ -1042,7 +1042,7 @@ private fun MyListEmptyHeartIcon() {
         modifier = Modifier
             .size(64.dp)
             .clip(RoundedCornerShape(16.dp))
-            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)),
+            .background(MaterialTheme.colorScheme.primary.copy(alpha = RaddTokens.Alpha.TintSoft)),
         contentAlignment = Alignment.Center,
     ) {
         // S8 (round 2): the last Material default icon on this screen — the

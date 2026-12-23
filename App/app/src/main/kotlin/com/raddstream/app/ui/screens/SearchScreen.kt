@@ -826,7 +826,7 @@ fun SearchScreen(
                             Modifier
                                 .size(width = 32.dp, height = 4.dp)
                                 .background(
-                                    MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f),
+                                    MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = RaddTokens.Alpha.DragHandle),
                                     RoundedCornerShape(2.dp),
                                 ),
                         )
@@ -1076,7 +1076,7 @@ internal fun SearchField(
                     },
                     enabled = hasText,
                     modifier = Modifier.focusProperties { canFocus = false }
-                        .then(if (hasText) Modifier else Modifier.alpha(0f)),
+                        .then(if (hasText) Modifier else Modifier.alpha(RaddTokens.Alpha.Transparent)),
                 ) {
                     Icon(
                         painterResource(R.drawable.ic_action_close),
@@ -1292,7 +1292,7 @@ private fun SurpriseMeButton(
         shape = RaddTokens.Shape.Pill,
         colors = ButtonDefaults.outlinedButtonColors(
             containerColor = if (pressed) {
-                MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
+                MaterialTheme.colorScheme.primary.copy(alpha = RaddTokens.Alpha.TintSoft)
             } else {
                 Color.Transparent
             },

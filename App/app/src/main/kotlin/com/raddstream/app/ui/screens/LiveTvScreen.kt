@@ -695,7 +695,7 @@ internal fun LiveTvCategoryRow(
                 // a text search is active, so the jade fill never
                 // claims a filter the query already owns.
                 modifier = Modifier
-                    .alpha(if (searchActive) 0.5f else 1f)
+                    .alpha(if (searchActive) RaddTokens.Alpha.HalfDim else RaddTokens.Alpha.Opaque)
                     .testTag("liveTv_chip_all"),
             )
         }
@@ -833,7 +833,7 @@ internal fun channelMetaLine(channel: LiveTvChannel): String =
 internal const val LiveTvLogoSafeZone: Float = 0.6f
 
 /** Owner (13 Dec): home-rail logo glow strength — 20%, decrease if too much. */
-internal const val LIVE_TV_GLOW_ALPHA: Float = 0.20f
+internal const val LIVE_TV_GLOW_ALPHA: Float = RaddTokens.Alpha.LiveGlow
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -872,7 +872,7 @@ internal fun LiveTvChannelCard(
         shape = RoundedCornerShape(if (homeRail) 12.dp else 16.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
         elevation = CardDefaults.cardElevation(defaultElevation = RaddTokens.Elevation.None),
-        modifier = modifier.alpha(if (isDead) 0.6f else 1f)
+        modifier = modifier.alpha(if (isDead) RaddTokens.Alpha.DeadDim else RaddTokens.Alpha.Opaque)
             .semantics {
                 contentDescription = a11y
                 if (homeRail) {
@@ -911,7 +911,7 @@ internal fun LiveTvChannelCard(
                             spotColor = glow.copy(alpha = LIVE_TV_GLOW_ALPHA),
                         )
                         .clip(RoundedCornerShape(12.dp))
-                        .background(androidx.compose.ui.graphics.Color.White.copy(alpha = 0.92f)) // batch4 dark-logo plate
+                        .background(androidx.compose.ui.graphics.Color.White.copy(alpha = RaddTokens.Alpha.LogoPlate)) // batch4 dark-logo plate
                         .background(
                             Brush.radialGradient(
                                 colors = listOf(
@@ -989,7 +989,7 @@ internal fun LiveTvChannelCard(
                 modifier = Modifier
                     .size(width = 72.dp, height = 56.dp) // token-exempt: compact logo plate, fixed component geometry
                     .clip(RoundedCornerShape(12.dp))
-                    .background(androidx.compose.ui.graphics.Color.White.copy(alpha = 0.92f)), // batch4 dark-logo plate
+                    .background(androidx.compose.ui.graphics.Color.White.copy(alpha = RaddTokens.Alpha.LogoPlate)), // batch4 dark-logo plate
                 contentAlignment = Alignment.Center,
             ) {
                 CatalogImage(

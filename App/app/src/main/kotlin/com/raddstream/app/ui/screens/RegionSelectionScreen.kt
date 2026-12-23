@@ -282,7 +282,7 @@ internal fun RegionChoiceCard(
             )
             .testTag("regionChoice_${choice.id}"),
         shape = RoundedCornerShape(20.dp),
-        color = if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.14f) else MaterialTheme.colorScheme.surfaceContainerHigh,
+        color = if (selected) MaterialTheme.colorScheme.primary.copy(alpha = RaddTokens.Alpha.TintMedium) else MaterialTheme.colorScheme.surfaceContainerHigh,
         border = BorderStroke(
             if (selected) RaddTokens.Border.Emphasis else RaddTokens.Border.Hairline,
             borderColor,
@@ -305,7 +305,7 @@ internal fun RegionChoiceCard(
                     .size(46.dp)
                     .clip(RoundedCornerShape(18.dp))
                     .background(
-                        if (selected) jade.copy(alpha = 0.16f)
+                        if (selected) jade.copy(alpha = RaddTokens.Alpha.TintStrong)
                         else MaterialTheme.colorScheme.surfaceContainer,
                     ),
                 contentAlignment = Alignment.Center,

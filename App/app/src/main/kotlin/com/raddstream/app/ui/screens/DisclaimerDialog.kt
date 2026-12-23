@@ -114,8 +114,8 @@ internal fun DisclaimerDialog(
             // Gemini exact: glass card rx32, jade rim, top sheen feel via
             // the raised surface tone; text inside is verbatim.
             shape = RoundedCornerShape(32.dp),
-            color = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.96f),
-            border = BorderStroke(RaddTokens.Border.Hairline, MaterialTheme.colorScheme.primary.copy(alpha = 0.28f)),
+            color = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = RaddTokens.Alpha.DialogSurface),
+            border = BorderStroke(RaddTokens.Border.Hairline, MaterialTheme.colorScheme.primary.copy(alpha = RaddTokens.Alpha.DialogRim)),
             tonalElevation = RaddTokens.Elevation.Dialog,
         ) {
             Column(
@@ -145,7 +145,7 @@ internal fun DisclaimerDialog(
                         modifier = Modifier
                             .size(48.dp)
                             .clip(androidx.compose.foundation.shape.CircleShape)
-                            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)),
+                            .background(MaterialTheme.colorScheme.primary.copy(alpha = RaddTokens.Alpha.TintMedium)),
                         contentAlignment = Alignment.Center,
                     ) {
                         Icon(
@@ -339,7 +339,7 @@ internal fun DisclaimerDialog(
                         androidx.compose.material3.OutlinedButton(
                             onClick = onDecline ?: {},
                             shape = RaddTokens.Shape.Pill,
-                            border = BorderStroke(RaddTokens.Border.Hairline, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
+                            border = BorderStroke(RaddTokens.Border.Hairline, MaterialTheme.colorScheme.primary.copy(alpha = RaddTokens.Alpha.Soft)),
                             modifier = Modifier.fillMaxWidth().height(44.dp).testTag("disclaimer_decline"),
                         ) {
                             Text(dismissLabel ?: "")

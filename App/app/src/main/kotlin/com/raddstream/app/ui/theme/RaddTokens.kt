@@ -361,13 +361,15 @@ object RaddTokens {
         const val FaintArt: Float = 0.05f
         /** White glass disc fill over artwork (Detail top bar). */
         const val GlassFill: Float = 0.06f
+        /** Setup halo outer ring, faintest tint step. */
+        const val HaloFaint: Float = 0.07f
         /** Tint ladder, faintest: rewarded-VIP gold fill. */
         const val TintFaint: Float = 0.10f
-        /** Tint ladder: contact/hero fills, glass disc border. */
+        /** Tint ladder: contact/hero fills, glass disc border, pressed/ring/heart fills. */
         const val TintSoft: Float = 0.12f
         /** Tint ladder: Settings icon-tile fill. */
         const val TintTile: Float = 0.13f
-        /** Tint ladder: group-header disc, VIP entitlement fill. */
+        /** Tint ladder: group-header/icon discs, VIP entitlement, selected region fill. */
         const val TintMedium: Float = 0.14f
         /** Aurora centre glow, faintest step. */
         const val AuroraGlowFaint: Float = 0.09f
@@ -381,20 +383,28 @@ object RaddTokens {
         const val Tint: Float = 0.18f
         /** Aurora primary glow. */
         const val AuroraGlow: Float = 0.20f
+        /** Live TV home-rail logo glow (owner: 20%). */
+        const val LiveGlow: Float = 0.20f
         /** Hero primary glow behind the artwork. */
         const val HeroGlow: Float = 0.22f
         /** Progress track under the jade fill. */
         const val Track: Float = 0.22f
         /** Skeleton shimmer band, shared default. */
         const val Shimmer: Float = 0.28f
+        /** Disclaimer glass-card jade rim. */
+        const val DialogRim: Float = 0.28f
         /** Skeleton shimmer band, hero first-load strength. */
         const val ShimmerHero: Float = 0.30f
-        /** Soft accent/muted fill: selection, rings, empty PIN dot. */
+        /** Soft accent/muted fill: selection, rings, empty PIN dot, outline border, unplayable tile dim. */
         const val Soft: Float = 0.35f
         /** Disabled/locked glyph (Material disabled strength). */
         const val Disabled: Float = 0.38f
         /** Error notice fill (VIP post-cancel badge). */
         const val NoticeSoft: Float = 0.4f
+        /** Search sheet drag handle. */
+        const val DragHandle: Float = 0.4f
+        /** Home brand-mark ring border. */
+        const val MarkRing: Float = 0.4f
         /** Glass plate / artwork dim / strong soft border. */
         const val GlassPlate: Float = 0.45f
         /** Modal veil and hero top gradient over artwork. */
@@ -405,6 +415,8 @@ object RaddTokens {
         const val SkeletonBase: Float = 0.5f
         /** Pending notice fill (VIP cancellation badge). */
         const val NoticeStrong: Float = 0.5f
+        /** Half-dimmed chip while search owns the filter (Live TV). */
+        const val HalfDim: Float = 0.5f
         /** Poster/trailer scrim under text and chips. */
         const val Scrim: Float = 0.55f
         /** Fallback poster mark, small size. */
@@ -413,6 +425,8 @@ object RaddTokens {
         const val TileSurface: Float = 0.55f
         /** Unplayable episode row dim (Detail). */
         const val Dimmed: Float = 0.55f
+        /** Actor portrait ring border. */
+        const val PortraitRing: Float = 0.55f
         /** Hero page-pill scrim (0.56 shipped; see family note). */
         const val HeroPillScrim: Float = 0.56f
         /** PIN key fill. */
@@ -423,6 +437,8 @@ object RaddTokens {
         const val DividerSoft: Float = 0.6f
         /** Poster accent border over the extracted accent. */
         const val AccentBorder: Float = 0.6f
+        /** Dead Live TV channel card dim. */
+        const val DeadDim: Float = 0.6f
         /** Detail hero title text shadow. */
         const val TextShadowHero: Float = 0.65f
         /** Disabled button content, brightened to clear 4.5:1. */
@@ -437,8 +453,12 @@ object RaddTokens {
         const val HeroFadeEnd: Float = 0.92f
         /** Detail hero meta text over the backdrop. */
         const val MetaText: Float = 0.92f
+        /** White plate under a dark channel logo (Live TV). */
+        const val LogoPlate: Float = 0.92f
         /** Detail hero fade near-solid stop (scaled by scrim). */
         const val FadeNearSolid: Float = 0.94f
+        /** Near-solid disclaimer glass-card surface. */
+        const val DialogSurface: Float = 0.96f
         /** Fully opaque arm of a conditional alpha. */
         const val Opaque: Float = 1f
     }

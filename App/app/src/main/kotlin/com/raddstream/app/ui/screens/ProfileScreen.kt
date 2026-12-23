@@ -334,7 +334,7 @@ fun ProfileContent(
                             modifier = Modifier
                                 .size(72.dp)
                                 .clip(CircleShape)
-                                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)),
+                                .background(MaterialTheme.colorScheme.primary.copy(alpha = RaddTokens.Alpha.TintMedium)),
                             contentAlignment = Alignment.Center,
                         ) {
                             Icon(
@@ -596,7 +596,7 @@ private fun ProfileHubRow(
             modifier = Modifier
                 .size(44.dp)
                 .clip(CircleShape)
-                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)),
+                .background(MaterialTheme.colorScheme.primary.copy(alpha = RaddTokens.Alpha.TintMedium)),
             contentAlignment = Alignment.Center,
         ) {
             Icon(

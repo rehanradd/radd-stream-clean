@@ -119,13 +119,13 @@ internal fun SetupScreenContent(
                 modifier = Modifier
                     .size(84.dp)
                     .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.07f)),
+                    .background(MaterialTheme.colorScheme.primary.copy(alpha = RaddTokens.Alpha.HaloFaint)),
             )
             Box(
                 modifier = Modifier
                     .size(70.dp)
                     .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)),
+                    .background(MaterialTheme.colorScheme.primary.copy(alpha = RaddTokens.Alpha.TintSoft)),
             )
             Box(
                 modifier = Modifier

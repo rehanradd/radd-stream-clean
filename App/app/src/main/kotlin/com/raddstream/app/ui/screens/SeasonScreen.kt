@@ -697,7 +697,7 @@ internal fun EpisodeTile(
         modifier = modifier
             .fillMaxWidth()
             .aspectRatio(CardGeometry.SEASON_TILE_ASPECT)
-            .alpha(if (tile.playable) 1f else 0.35f)
+            .alpha(if (tile.playable) RaddTokens.Alpha.Opaque else RaddTokens.Alpha.Soft)
             .clip(RoundedCornerShape(12.dp))
             .background(
                 if (tile.isNext) jade else MaterialTheme.colorScheme.surface,

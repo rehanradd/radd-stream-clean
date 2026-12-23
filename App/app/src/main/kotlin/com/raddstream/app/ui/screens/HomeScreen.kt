@@ -1405,7 +1405,7 @@ internal fun HomeContent(
                                     )
                                     .border(
                                         width = RaddTokens.Border.Hairline,
-                                        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.4f),
+                                        color = MaterialTheme.colorScheme.primary.copy(alpha = RaddTokens.Alpha.MarkRing),
                                         shape = CircleShape,
                                     ),
                                 contentAlignment = Alignment.Center,
