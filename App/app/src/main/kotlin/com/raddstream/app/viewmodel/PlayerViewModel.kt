@@ -103,6 +103,8 @@ import com.raddstream.app.player.recipe.shouldRaceRecipePlan
 import com.raddstream.app.player.recipe.RecipeWavePolicy
 import com.raddstream.app.player.recipe.raceRecipeWaves
 import com.raddstream.app.player.PrintInfo
+import com.raddstream.app.player.printSizeInfo
+import com.raddstream.app.player.withSizeFrom
 import com.raddstream.app.player.SessionInfo
 import com.raddstream.app.player.PlayerUiState
 import com.raddstream.app.player.QualityLadder
@@ -2099,6 +2101,7 @@ class PlayerViewModel @Inject constructor(
                 .withStagedTracks(streamId)
                 .withStagedSegments(streamId)
                 .withStagedHeaders(streamId)
+                .withStagedPrintSize(streamId)
                 // 3864 ROOT CAUSE: staged recipe plan was never attached
                 // to a handle bundle (only direct bundles carried it), so
                 // in-player host fallback had no recipes to fall to.
@@ -2182,6 +2185,26 @@ class PlayerViewModel @Inject constructor(
             renditions = renditions.map { rendition ->
                 if (rendition.playback.streamId == streamId) {
                     rendition.copy(playback = rendition.playback.copy(httpHeaders = staged))
+                } else {
+                    rendition
+                }
+            },
+        )
+    }
+
+    /**
+     * The exact/estimate size the detail screen staged for this
+     * handle (from the v2 candidate), stamped onto that rendition's
+     * print so the switch-source row shows ~estimate / exact plain
+     * instead of Size not known. No staged size keeps the ladder
+     * rung's own size exactly as before.
+     */
+    private fun PlaybackBundle.withStagedPrintSize(streamId: String): PlaybackBundle {
+        val staged = store.peekPrintSize(streamId) ?: return this
+        return copy(
+            renditions = renditions.map { rendition ->
+                if (rendition.playback.streamId == streamId) {
+                    rendition.copy(print = rendition.print.withSizeFrom(staged))
                 } else {
                     rendition
                 }
@@ -2353,7 +2376,7 @@ class PlayerViewModel @Inject constructor(
             tracks = TracksInfo(subtitles = mintedSubtitles),
             print = current.print.copy(
                 resolution = minted.recipe.band ?: plan.band ?: current.print.resolution,
-            ),
+            ).withSizeFrom(minted.recipe.printSizeInfo(plan.band ?: minted.recipe.band)),
             playback = current.playback.copy(
                 playUrl = minted.fileUrl,
                 httpHeaders = minted.headers,
@@ -2503,6 +2526,10 @@ class PlayerViewModel @Inject constructor(
                     print = PrintInfo(
                         label = "Direct link",
                         resolution = plan?.remintRecipe()?.band ?: plan?.band,
+                    ).withSizeFrom(
+                        // Recipe direct-link size: exact/estimate the
+                        // minted copy named for this band, if any.
+                        plan?.remintRecipe()?.printSizeInfo(plan.band),
                     ),
                     playback = PlaybackInfo(
                         playUrl = url,
@@ -5065,6 +5092,11 @@ class PlayerViewModel @Inject constructor(
         if (winnerHandle == activeHandle) return false
         val backups = result.bundle.renditions.drop(1).mapNotNull { it.streamId }
         store.stageFailover(winnerHandle, backups)
+        result.bundle.renditions.forEach { rendition ->
+            rendition.streamId?.takeIf { it.isNotBlank() }?.let { id ->
+                store.stagePrintSize(id, rendition.printSizeInfo())
+            }
+        }
         carryScopeTo(listOf(winnerHandle) + backups, scope)
         store.peekTitleMeta(activeHandle)?.let { meta ->
             store.stageTitleMeta(winnerHandle, meta)

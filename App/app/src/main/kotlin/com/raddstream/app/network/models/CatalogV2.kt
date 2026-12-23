@@ -306,6 +306,14 @@ data class Rendition(
     val decrypt: String? = null,
     /** 3856: host label for display, when served. */
     val host: String? = null,
+    /** Exact size for this copy, when the server measured one. */
+    val sizeBytes: Long? = null,
+    val copySizeBytes: Long? = null,
+    /** Backend HLS estimate for this copy; never exact. */
+    val sizeEstimateBytes: Long? = null,
+    val sizeIsEstimate: Boolean? = null,
+    val sizeEstimateSource: String? = null,
+    val sizeTruth: String? = null,
 )
 
 /** What the player should do with a rendition (§8.5). There is exactly one presentation. */

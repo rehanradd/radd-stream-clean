@@ -504,6 +504,11 @@ data class WirePlayCandidate(
     @SerializedName("size_truth") val sizeTruth: String? = null,
     @SerializedName("size_is_per_band") val sizeIsPerBand: Boolean? = null,
     @SerializedName("size_scope") val sizeScope: String? = null,
+    /** Backend HLS estimate for this candidate; never exact. Parsed
+     * here or the bundle print drops it and shows Size not known. */
+    @SerializedName("size_estimate_bytes") val sizeEstimateBytes: Long? = null,
+    @SerializedName("size_is_estimate") val sizeIsEstimate: Boolean? = null,
+    @SerializedName("size_estimate_source") val sizeEstimateSource: String? = null,
     @SerializedName("rank_score")
     val rankScore: Int? = null,
     @SerializedName("http_status")
@@ -570,6 +575,12 @@ data class WirePlayCandidate(
         tracks = tracks.map { it.toDomain() },
         decrypt = decrypt,
         host = host,
+        sizeBytes = sizeBytes,
+        copySizeBytes = copySizeBytes,
+        sizeEstimateBytes = sizeEstimateBytes,
+        sizeIsEstimate = sizeIsEstimate,
+        sizeEstimateSource = sizeEstimateSource,
+        sizeTruth = sizeTruth,
     )
 }
 

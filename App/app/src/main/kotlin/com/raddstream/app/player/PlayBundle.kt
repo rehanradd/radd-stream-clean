@@ -6,7 +6,9 @@ import com.raddstream.app.network.models.CoverageType
 import com.raddstream.app.network.models.LinkAssessment
 import com.raddstream.app.network.models.LinkClassification
 import com.raddstream.app.network.models.Playability
+import com.raddstream.app.network.models.Rendition
 import com.raddstream.app.network.models.SourceDetail
+import com.raddstream.app.network.models.WireRecipe
 import com.raddstream.app.player.recipe.RecipePlan
 
 /**
@@ -113,6 +115,79 @@ data class PrintInfo(
     private companion object {
         val CAM_TAGS = setOf("cam", "telesync", "telecine", "hdtc", "ppv")
     }
+}
+
+/** Stamp a size slice onto this print; null keeps the size already known. */
+internal fun PrintInfo.withSizeFrom(size: PrintInfo?): PrintInfo =
+    if (size == null) this else copy(
+        sizeBytes = size.sizeBytes,
+        sizeEstimateBytes = size.sizeEstimateBytes,
+        sizeIsEstimate = size.sizeIsEstimate,
+        sizeEstimateSource = size.sizeEstimateSource,
+        sizeTruth = size.sizeTruth,
+    )
+
+/**
+ * Size slice of a v2 candidate rendition, for the bundle print.
+ * Exact plain, estimate ~size via [PrintInfo.sizeLine]; a copy-level
+ * exact size is used only when the server says that is its scope.
+ * Null when the candidate named no size at all — unknown stays
+ * unknown, never a borrowed number.
+ */
+internal fun Rendition.printSizeInfo(): PrintInfo? {
+    val exact = if (sizeTruth == "copy_exact_not_per_band") {
+        sizeBytes ?: copySizeBytes
+    } else {
+        sizeBytes
+    }?.takeIf { it > 0L }
+    val estimate = sizeEstimateBytes?.takeIf { it > 0L }
+    if (exact == null && estimate == null) return null
+    return PrintInfo(
+        sizeBytes = exact ?: 0L,
+        sizeEstimateBytes = estimate,
+        sizeIsEstimate = sizeIsEstimate,
+        sizeEstimateSource = sizeEstimateSource,
+        sizeTruth = sizeTruth,
+    )
+}
+
+/**
+ * Size slice of a recipe copy at [band], for the direct-link bundle
+ * print. The per-band quality option wins; the recipe top-level size
+ * is its top band's truth, so it is used only when [band] is that
+ * band (or unnamed) — a 1080p size must never label a 720p print.
+ * Null when this recipe named no size for the band.
+ */
+internal fun WireRecipe.printSizeInfo(band: String?): PrintInfo? {
+    val wanted = band ?: this.band
+    val option = qualityOptions.orEmpty().firstOrNull {
+        RecipePlan.sameBandHeight(it.band, wanted)
+    }
+    if (option != null) {
+        val exact = option.sizeBytes?.takeIf { it > 0L }
+        val estimate = option.sizeEstimateBytes?.takeIf { it > 0L }
+        if (exact == null && estimate == null) return null
+        return PrintInfo(
+            sizeBytes = exact ?: 0L,
+            sizeEstimateBytes = estimate,
+            sizeIsEstimate = option.sizeIsEstimate,
+            sizeEstimateSource = option.sizeEstimateSource,
+            sizeTruth = option.sizeTruth,
+        )
+    }
+    if (wanted != null && this.band != null &&
+        !RecipePlan.sameBandHeight(this.band, wanted)
+    ) return null
+    val exact = sizeBytes?.takeIf { it > 0L }
+    val estimate = sizeEstimateBytes?.takeIf { it > 0L }
+    if (exact == null && estimate == null) return null
+    return PrintInfo(
+        sizeBytes = exact ?: 0L,
+        sizeEstimateBytes = estimate,
+        sizeIsEstimate = sizeIsEstimate,
+        sizeEstimateSource = sizeEstimateSource,
+        sizeTruth = sizeTruth,
+    )
 }
 
 /** The concrete playable endpoint and its measured properties (`playback` block of §8.1). */

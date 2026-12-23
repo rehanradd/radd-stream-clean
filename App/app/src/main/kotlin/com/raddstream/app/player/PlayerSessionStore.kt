@@ -760,6 +760,27 @@ class PlayerSessionStore(
     fun peekHeaders(streamId: String): Map<String, String> = stagedHeaders[streamId].orEmpty()
 
     /**
+     * The exact/estimate size the v2 candidate named for this handle,
+     * staged beside its headers and stamped onto the bundle print —
+     * without it the switch-source row reads Size not known for a
+     * copy whose size the server already sent. Same discipline as
+     * [stageHeaders]: in memory only, null stages nothing.
+     */
+    private val stagedPrintSizes = LinkedHashMap<String, PrintInfo>()
+
+    fun stagePrintSize(streamId: String, size: PrintInfo?) {
+        if (streamId.isBlank()) return
+        stagedPrintSizes.remove(streamId)
+        if (size != null) stagedPrintSizes[streamId] = size
+        while (stagedPrintSizes.size > MAX_STAGED_FAILOVERS) {
+            stagedPrintSizes.remove(stagedPrintSizes.keys.first())
+        }
+    }
+
+    /** Read without consuming: re-opening the same rung still gets its size. */
+    fun peekPrintSize(streamId: String): PrintInfo? = stagedPrintSizes[streamId]
+
+    /**
      * The Skip Intro / Skip Recap windows (MX #4) the server served for this
      * print, staged by the detail screen next to the coverage of the
      * launched rung and read by the player when it opens the handle.

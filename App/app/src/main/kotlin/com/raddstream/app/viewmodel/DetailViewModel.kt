@@ -67,6 +67,7 @@ import com.raddstream.app.player.LadderRung
 import com.raddstream.app.player.PlaybackInfo
 import com.raddstream.app.player.PlaybackService
 import com.raddstream.app.player.PlayerSessionStore
+import com.raddstream.app.player.printSizeInfo
 import com.raddstream.app.player.PreviewRequest
 import com.raddstream.app.player.QualityLadder
 import com.raddstream.app.player.QualityOption
@@ -6737,6 +6738,10 @@ class DetailViewModel @Inject constructor(
         result.bundle.renditions.forEach { rendition ->
             val id = rendition.streamId?.takeIf { it.isNotBlank() } ?: return@forEach
             PlayerSessionStore.Instance.stageHeaders(id, rendition.headers)
+            // Wire size truth: exact/estimate rides the handle so the
+            // bundle print (switch-source row) shows the same size
+            // words as Detail/Download for this copy.
+            PlayerSessionStore.Instance.stagePrintSize(id, rendition.printSizeInfo())
         }
         // 3864: stage the FULL recipe plan under the winner handle. The
         // current copy is the recipe whose host matches the winner (else
