@@ -492,7 +492,9 @@ class RecipeEngine(
                                     sanitizeRecipeHeaders(step.headers)),
                                 url = url, method = method, lastUrl = lastUrl,
                             )
-                            when (val captured = runStepHttp(
+                            // Lane5: honour server retries hint (clamped
+                            // 0..3) for transient step failures only.
+                            var captured = runStepHttp(
                                 url = url,
                                 method = method,
                                 fields = if (jsonBody != null || rawBody != null) null
@@ -506,7 +508,31 @@ class RecipeEngine(
                                 stepNo = stepNo,
                                 transport = transport,
                                 allowErrorBody = out !in FILE_URL_ALIASES,
-                            )) {
+                            )
+                            var retryAttempt = 0
+                            val maxRetries = (step.retries ?: 0).coerceIn(0, 3)
+                            while (captured is StepResult.Failed &&
+                                retryAttempt < maxRetries &&
+                                isTransientStepFailure(captured.failure)) {
+                                retryAttempt++
+                                delay(300L * retryAttempt)
+                                captured = runStepHttp(
+                                    url = url,
+                                    method = method,
+                                    fields = if (jsonBody != null || rawBody != null) null
+                                        else fields.takeIf { it.isNotEmpty() },
+                                    jsonBody = jsonBody,
+                                    rawBody = rawBody,
+                                    rawContentType = rawContentType,
+                                    headers = stepHeaders,
+                                    followRedirects = step.followRedirects ?: true,
+                                    expectStatus = step.expectStatus,
+                                    stepNo = stepNo,
+                                    transport = transport,
+                                    allowErrorBody = out !in FILE_URL_ALIASES,
+                                )
+                            }
+                            when (captured) {
                                 is StepResult.Failed -> failure = captured.failure
                                 is StepResult.Captured -> {
                                     bind(out, captured.response.body,
@@ -983,6 +1009,12 @@ class RecipeEngine(
      * extract step (403/404/429 with no usable body fail this copy
      * at once so fallback/seed-retry moves on).
      */
+    private fun isTransientStepFailure(f: RecipeFailure): Boolean =
+        f.errorClass == RecipeErrorClass.NETWORK ||
+            f.errorClass == RecipeErrorClass.TIMEOUT ||
+            (f.errorClass == RecipeErrorClass.HTTP_STATUS &&
+                (f.httpStatus == 429 || f.httpStatus in 500..599))
+
     private suspend fun runStepHttp(
         url: String,
         method: String,

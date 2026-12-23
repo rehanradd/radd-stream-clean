@@ -232,4 +232,24 @@ class RecipeEngineTest {
         val failure = (outcome as RecipeOutcome.Failed).failure
         assertEquals(RecipeErrorClass.EXTRACT_FAILED, failure.errorClass)
     }
+
+    @Test
+    fun `step retries hint retries transient 503 then mints`() = runBlocking {
+        var calls = 0
+        val transport = object : RecipeTransport {
+            override suspend fun fetch(request: RecipeHttpRequest): RecipeHttpResponse {
+                calls++
+                return if (calls < 3) RecipeHttpResponse(503, emptyMap(), "busy")
+                else ok("<a href=\"https://files.example.invalid/v.mp4\">go</a>")
+            }
+        }
+        val outcome = RecipeEngine().mint(
+            recipe(listOf(
+                WireRecipeStep(type = "get", url = "https://example.invalid/bridge", out = "page", retries = 2),
+                WireRecipeStep(type = "extract", from = "page.body",
+                    pattern = "https://files\\.example\\.invalid/[^\"<]+", out = "file_url"),
+            )), transport)
+        assertTrue(outcome is RecipeOutcome.Minted)
+        assertEquals(3, calls)
+    }
 }
