@@ -3,6 +3,7 @@ package com.raddstream.app.data.downloads
 import com.raddstream.app.data.cache.CacheCoordinator
 import com.raddstream.app.data.cache.ConnectivityProbe
 import com.raddstream.app.data.cache.KeepIdentity
+import com.raddstream.app.data.cache.NetworkClass
 import com.raddstream.app.data.cache.StorageGate
 import com.raddstream.app.data.local.DownloadsForYouDao
 import com.raddstream.app.data.local.DownloadsForYouEntry
