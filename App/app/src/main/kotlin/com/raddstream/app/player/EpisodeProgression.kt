@@ -80,10 +80,13 @@ object EpisodeProgression {
                         episodeId = null,
                     )
                 }
+                // Lane10: a 0/negative offset for a later episode is
+                // missing data, not "seek to start and replay ep1".
                 val learnedOffset = learned.lookup(
                     target.workKey, season, nextEpisode, rendition.print.label,
-                )
-                val serverOffset = coverage.episodes.firstOrNull { it.number == nextEpisode }?.offsetSeconds
+                )?.takeIf { it > 0 || nextEpisode <= 1 }
+                val serverOffset = coverage.episodes.firstOrNull { it.number == nextEpisode }
+                    ?.offsetSeconds?.takeIf { it > 0 || nextEpisode <= 1 }
                 when {
                     learnedOffset != null ->
                         NextEpisodeAction.InFileSeek(learnedOffset * 1000L, nextEpisode, true)
@@ -119,7 +122,9 @@ object EpisodeProgression {
         ) return null
         val season = coverage.season.takeIf { it > 0 } ?: target.season
         val learnedOffset = learned.lookup(target.workKey, season, previous, rendition.print.label)
-        val serverOffset = coverage.episodes.firstOrNull { it.number == previous }?.offsetSeconds
+            ?.takeIf { it > 0 || previous <= 1 }
+        val serverOffset = coverage.episodes.firstOrNull { it.number == previous }
+            ?.offsetSeconds?.takeIf { it > 0 || previous <= 1 }
         return when {
             learnedOffset != null -> NextEpisodeAction.InFileSeek(learnedOffset * 1000L, previous, true)
             serverOffset != null -> NextEpisodeAction.InFileSeek(serverOffset * 1000L, previous, false)

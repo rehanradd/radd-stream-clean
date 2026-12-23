@@ -21,6 +21,11 @@ object RecipeWavePolicy {
     /** Recipes per wave fetch — same batch size as wave 1. */
     const val BATCH_LIMIT: Int = 3
 
+    /** Lane10 dead knob: panel race_hosts now sizes the wave batch
+     *  (clamped to the panel's own 1..6); default stays best+2=3. */
+    fun batchLimit(panelRaceHosts: Int?): Int =
+        (panelRaceHosts ?: BATCH_LIMIT).coerceIn(1, 6)
+
     /** Safety ceiling on wave fetches in one play (30 copies): a
      *  server that always claims more / always invents fresh ids
      *  must not loop a Play tap forever. Normal stop is has_more
