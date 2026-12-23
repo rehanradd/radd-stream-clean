@@ -1,0 +1,194 @@
+package com.raddstream.app.player.recipe
+
+import com.raddstream.app.network.models.WireRecipe
+import com.raddstream.app.network.models.WireRecipeStep
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * Home top-titles mint warm + Detail winner join: the Wi-Fi/unmetered
+ * policy, the 90 s winner shelf, and the same-print / compatible-band
+ * join decision Play makes.
+ */
+class MintWarmStoreTest {
+
+    @After
+    fun tearDown() = MintWarmStore.clearForTest()
+
+    // ── Policy ────────────────────────────────────────────────────────
+
+    @Test
+    fun `home mint warm runs on wifi unmetered only`() {
+        assertTrue(homeMintWarmAllowed(onWifi = true, metered = false, playbackOrDownloadBusy = false))
+        assertFalse(homeMintWarmAllowed(onWifi = false, metered = false, playbackOrDownloadBusy = false))
+        assertFalse(homeMintWarmAllowed(onWifi = true, metered = true, playbackOrDownloadBusy = false))
+        assertFalse(homeMintWarmAllowed(onWifi = true, metered = false, playbackOrDownloadBusy = true))
+    }
+
+    @Test
+    fun `warm key caps at best plus two and names band`() {
+        assertEquals(
+            mintWarmKey(7, "720P", listOf("a", "b", "c")),
+            mintWarmKey(7, "720p", listOf("a", "b", "c", "d")),
+        )
+        assertFalse(mintWarmKey(7, "720p", listOf("a")) == mintWarmKey(7, "480p", listOf("a")))
+        assertFalse(mintWarmKey(7, "720p", listOf("a")) == mintWarmKey(8, "720p", listOf("a")))
+    }
+
+    // ── Cache expiry ──────────────────────────────────────────────────
+
+    @Test
+    fun `winner is fresh for ninety seconds only`() {
+        val mintedAt = 1_000_000L
+        assertTrue(isMintWarmFresh(mintedAt, mintedAt))
+        assertTrue(isMintWarmFresh(mintedAt, mintedAt + MINT_WARM_FRESH_MS))
+        assertFalse(isMintWarmFresh(mintedAt, mintedAt + MINT_WARM_FRESH_MS + 1))
+        assertFalse(isMintWarmFresh(mintedAt, mintedAt - 1))
+        assertFalse(isMintWarmFresh(null, mintedAt))
+    }
+
+    // ── Join decision ─────────────────────────────────────────────────
+
+    private fun reusable(
+        entryReleaseId: Int = 7,
+        entryBand: String? = "480p",
+        printReleaseId: Int = 7,
+        planBand: String? = "480p",
+        winnerRecipeId: String? = "a",
+        planRecipeIds: Collection<String?> = listOf("a", "b", "c"),
+        mintedAtMs: Long? = 1_000_000L,
+        mintTtlSeconds: Long? = 300L,
+        nowMs: Long = 1_030_000L,
+    ): Boolean = mintWarmJoinReusable(
+        entryReleaseId, entryBand, printReleaseId, planBand,
+        winnerRecipeId, planRecipeIds, mintedAtMs, mintTtlSeconds, nowMs,
+    )
+
+    @Test
+    fun `join reuses same print compatible band fresh winner in plan`() {
+        assertTrue(reusable())
+        // Band words for one category join; an unnamed side joins too.
+        assertTrue(reusable(entryBand = "SD", planBand = "480p"))
+        assertTrue(reusable(entryBand = null))
+        assertTrue(reusable(planBand = null))
+    }
+
+    @Test
+    fun `join refuses other print other band or winner outside plan`() {
+        assertFalse(reusable(printReleaseId = 8))
+        assertFalse(reusable(entryBand = "720p"))
+        assertFalse(reusable(winnerRecipeId = "zzz"))
+        assertFalse(reusable(winnerRecipeId = null))
+        assertFalse(reusable(winnerRecipeId = ""))
+    }
+
+    @Test
+    fun `join refuses stale winner past cap or recipe ttl`() {
+        assertFalse(reusable(nowMs = 1_000_000L + MINT_WARM_FRESH_MS + 1))
+        assertFalse(reusable(mintTtlSeconds = 10L, nowMs = 1_020_000L))
+        assertFalse(reusable(mintedAtMs = null))
+        // No recipe TTL named: the 90 s cap alone decides.
+        assertTrue(reusable(mintTtlSeconds = null, nowMs = 1_089_000L))
+    }
+
+    // ── Store behaviour ───────────────────────────────────────────────
+
+    private fun recipe(id: String, rank: Int): WireRecipe {
+        val bridge = "https://example.invalid/bridge-$id"
+        return WireRecipe(
+            recipeId = id,
+            recipeVersion = 1,
+            rank = rank,
+            provenAt = 1_000_000L,
+            recipeTtlSeconds = 86_400L,
+            mintTtlSeconds = 300L,
+            steps = listOf(
+                WireRecipeStep(type = "get", url = bridge, out = "page"),
+                WireRecipeStep(
+                    type = "extract", from = "page.body",
+                    pattern = "https://files\\.example\\.invalid/[^\"<]+", out = "file_url",
+                ),
+            ),
+        )
+    }
+
+    private class FakeTransport(private val bodies: Map<String, String>) : RecipeTransport {
+        override suspend fun fetch(request: RecipeHttpRequest): RecipeHttpResponse {
+            if (request.url.startsWith("https://files.example.invalid/")) {
+                return RecipeHttpResponse(206, emptyMap(), "x")
+            }
+            val body = bodies[request.url]
+                ?: return RecipeHttpResponse(403, emptyMap(), "forbidden")
+            return RecipeHttpResponse(200, emptyMap(), body)
+        }
+    }
+
+    private fun plan(band: String = "480p") = RecipePlan(
+        recipes = listOf(recipe("a", 1), recipe("b", 2), recipe("c", 3), recipe("d", 4)),
+        releaseId = 7L,
+        band = band,
+        serverTimeSeconds = 1_000_100L,
+    )
+
+    private fun runner() = RecipeRunner(
+        transport = FakeTransport(
+            mapOf(
+                "https://example.invalid/bridge-a" to
+                    """<a href="https://files.example.invalid/one.mp4">""",
+            ),
+        ),
+    )
+
+    @Test
+    fun `detail adopts the home race instead of starting a second mint`() = runBlocking {
+        val home = MintWarmStore.startOrJoin(7, plan(), MintWarmSource.HOME, runner())!!
+        // Best+2 only: the fourth recipe never enters the warm race.
+        assertEquals(listOf("a", "b", "c"), home.recipeIds)
+        val detail = MintWarmStore.startOrJoin(7, plan(), MintWarmSource.DETAIL, runner())!!
+        assertSame(home, detail)
+        assertEquals(MintWarmSource.HOME, detail.source)
+        val attempt = detail.deferred.await()
+        val minted = (attempt as RecipeRunner.MintAttempt.Minted).minted
+        assertEquals("a", minted.recipe.recipeId)
+        assertSame(home, MintWarmStore.peek(7))
+    }
+
+    @Test
+    fun `a different band replaces the warm for that print`() = runBlocking {
+        val home = MintWarmStore.startOrJoin(7, plan("480p"), MintWarmSource.HOME, runner())!!
+        home.deferred.await()
+        val other = MintWarmStore.startOrJoin(7, plan("720p"), MintWarmSource.DETAIL, runner())!!
+        assertFalse(home === other)
+        assertEquals("720p", other.band)
+        other.deferred.await()
+        Unit
+    }
+
+    @Test
+    fun `cancel in flight keeps the excepted print and drops the rest`() = runBlocking {
+        val keep = MintWarmStore.startOrJoin(7, plan(), MintWarmSource.HOME, runner())!!
+        val dropPlan = plan().copy(releaseId = 9L)
+        MintWarmStore.startOrJoin(9, dropPlan, MintWarmSource.HOME, runner())
+        MintWarmStore.cancelInFlight(exceptReleaseId = 7, reason = "playback")
+        assertNull(MintWarmStore.peek(9))
+        assertSame(keep, MintWarmStore.peek(7))
+        keep.deferred.await()
+        Unit
+    }
+
+    @Test
+    fun `an all failed warm is not joinable afterwards`() = runBlocking {
+        val dead = RecipeRunner(transport = FakeTransport(emptyMap()))
+        val entry = MintWarmStore.startOrJoin(7, plan(), MintWarmSource.HOME, dead)!!
+        val attempt = entry.deferred.await()
+        assertTrue(attempt is RecipeRunner.MintAttempt.AllFailed)
+        // Finished with no mint: peek evicts it, Play races fresh.
+        assertNull(MintWarmStore.peek(7))
+    }
+}

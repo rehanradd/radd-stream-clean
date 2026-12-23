@@ -816,18 +816,23 @@ class CatalogRepository @Inject constructor(
      * flag: its network half already fires the background `warm=1`
      * bridge call with the same audio.)
      */
-    suspend fun prefetchDetailFor(post: Post, audio: String? = null, warm: Boolean = false) {
-        try {
+    suspend fun prefetchDetailFor(post: Post, audio: String? = null, warm: Boolean = false): PostDetail? {
+        return try {
             val workId = post.workId
             if (workId != null && workId > 0) {
                 getWorkDetailV2(workId, audio)
             } else if (post.id > 0) {
                 getPostDetail(post.id, warm = warm, audio = audio)
+            } else {
+                null
             }
         } catch (ex: CancellationException) {
             throw ex
         } catch (_: Exception) {
             // Never throws (see KDoc): a failed prefetch is silence.
+            // The detail is returned for the Home mint warm, which
+            // needs the print layout; other callers ignore it.
+            null
         }
     }
 
