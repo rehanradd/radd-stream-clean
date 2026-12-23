@@ -6,6 +6,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
+import android.os.StatFs
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -3802,9 +3803,36 @@ internal fun DetailQualitySheetContent(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
+        // Honest extras (24 Dec): real free phone space strip on every
+        // download sheet — same StatFs/filesDir source Downloads uses.
+        // Unknown read says checking, never a guessed number.
+        if (sheet.mode == QualitySheetMode.DOWNLOAD) {
+            val stripContext = LocalContext.current
+            val freeBytes = remember(sheet.mode, sheet.season, sheet.episode) {
+                runCatching { StatFs(stripContext.filesDir.absolutePath).availableBytes }
+                    .getOrNull()
+            }
+            val neededBytes = sheet.wholeSeasonRow?.totalSizeBytes
+                ?: sheet.rows.firstOrNull { it.isRecommended }?.option?.sizeBytes
+            Surface(
+                shape = RaddTokens.Shape.ChoiceCard,
+                color = MaterialTheme.colorScheme.surfaceVariant,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(
+                    text = freeSpaceStripText(freeBytes, neededBytes),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(
+                        horizontal = RaddTokens.Component.DetailQualityRowPaddingHorizontal,
+                        vertical = RaddTokens.Space.Sm,
+                    ),
+                )
+            }
+        }
         // Season scope is the only question: This / Select / Whole.
         // Then download starts in-app at remembered quality.
-        var seriesStep by remember { mutableStateOf("choice") }
+        var seriesTab by remember { mutableStateOf("whole") }
         var selectedEpisodes by remember { mutableStateOf<Set<Int>>(emptySet()) }
         val seasonNumber = sheet.wholeSeasonNumber ?: sheet.season ?: 0
         val downloadableEpisodes = seasonEpisodes.filter {
@@ -3812,8 +3840,56 @@ internal fun DetailQualitySheetContent(
         }
         val skippedCount = seasonEpisodes.size - downloadableEpisodes.size
         if (sheet.nextEpisodeRow != null || sheet.wholeSeasonRow != null) {
-            when (seriesStep) {
-                "select" -> {
+            // Segmented Whole season | Choose episodes (24 Dec spec):
+            // whole is the default, choosing keeps ticked episodes.
+            if (seasonEpisodes.isNotEmpty()) {
+                Surface(
+                    shape = RaddTokens.Shape.Group,
+                    color = MaterialTheme.colorScheme.surfaceVariant,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Row(modifier = Modifier.padding(RaddTokens.Space.Xxs)) {
+                        for ((tab, label) in listOf(
+                            "whole" to "Whole season",
+                            "choose" to "Choose episodes",
+                        )) {
+                            val tabSelected = seriesTab == tab
+                            Surface(
+                                onClick = { seriesTab = tab },
+                                shape = RaddTokens.Shape.ChoiceCard,
+                                color = if (tabSelected) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    MaterialTheme.colorScheme.surfaceVariant
+                                },
+                                modifier = Modifier.weight(1f),
+                            ) {
+                                Text(
+                                    text = label,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = if (tabSelected) {
+                                        MaterialTheme.colorScheme.onPrimary
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                    },
+                                    maxLines = 1,
+                                    textAlign = TextAlign.Center,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .heightIn(min = 48.dp)
+                                        .padding(
+                                            horizontal = RaddTokens.Space.Sm,
+                                            vertical = RaddTokens.Space.Md,
+                                        ),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+            when (seriesTab) {
+                "choose" -> {
                     Text(
                         "Select episodes · Season $seasonNumber",
                         style = MaterialTheme.typography.titleMedium,
@@ -3908,6 +3984,15 @@ internal fun DetailQualitySheetContent(
                                         )
                                     }
                                 }
+                                Text(
+                                    text = seasonEpisodeSizeText(
+                                        episodeSelectSizeBytes(episode),
+                                    ),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                )
                             }
                         }
                     }
@@ -3923,36 +4008,20 @@ internal fun DetailQualitySheetContent(
                         modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
                     ) {
                         Text(
-                            if (selectedEpisodes.isEmpty()) {
-                                "Select episodes to continue"
-                            } else {
-                                "Download ${selectedEpisodes.size} episode" +
-                                    if (selectedEpisodes.size == 1) "" else "s"
-                            },
+                            seasonSelectButtonText(
+                                selectedEpisodes.size,
+                                seasonEpisodes
+                                    .filter { it.numberWithinSeason in selectedEpisodes }
+                                    .map { episodeSelectSizeBytes(it) },
+                            ),
                         )
                     }
-                    TextButton(
-                        onClick = { seriesStep = "choice" },
-                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-                    ) { Text("Back") }
                 }
                 else -> {
                     sheet.nextEpisodeRow?.let { row ->
                         DetailQualitySeriesRow(
                             row = row.copy(label = "This episode"),
                             onClick = { onSeriesRow(row.kind) },
-                        )
-                    }
-                    if (seasonEpisodes.isNotEmpty()) {
-                        DetailQualitySeriesRow(
-                            row = SeriesDownloadRow(
-                                kind = SeriesDownloadKind.WHOLE_SEASON,
-                                label = "Select episodes",
-                                detail = "${downloadableEpisodes.size} of " +
-                                    "${seasonEpisodes.size} episodes available" +
-                                    if (skippedCount > 0) " · $skippedCount skipped" else "",
-                            ),
-                            onClick = { seriesStep = "select" },
                         )
                     }
                     sheet.wholeSeasonRow?.let { row ->
@@ -3981,6 +4050,9 @@ internal fun DetailQualitySheetContent(
                         ?.let { downloadProgressByHandle[it] }
                     DownloadQualitySelectorCard(
                         row = row,
+                        measuredBytesPerSec = downloadProgressByHandle.values
+                            .filter { it.state == DeviceDownloadState.DOWNLOADING }
+                            .maxOfOrNull { it.bytesPerSec } ?: 0L,
                         onClick = {
                             if (row.isLocked) {
                                 onLockedRow()
@@ -4375,7 +4447,11 @@ private fun DetailQualitySeriesRow(
                     }
                 }
                 Text(
-                    text = row.detail,
+                    text = if (!row.sizeNamedInDetail && row.totalSizeBytes == null) {
+                        row.detail + " · Size checking…"
+                    } else {
+                        row.detail
+                    },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 2,
@@ -4445,6 +4521,47 @@ internal fun batchQualityOptions(
         )
     }
     return options
+}
+
+/** Honest free-space strip words. Pure; null free = checking, never guessed. */
+internal fun freeSpaceStripText(freeBytes: Long?, neededBytes: Long?): String {
+    val free = freeBytes?.takeIf { it >= 0 } ?: return "Phone space checking…"
+    val base = "${formatMiB(free)} free on phone"
+    val needed = neededBytes?.takeIf { it >= 1_000_000 } ?: return base
+    return if (needed > free) {
+        "$base · not enough for ≈ ${formatMiB(needed)}"
+    } else {
+        base
+    }
+}
+
+/**
+ * Per-episode size for the choose list: best single-episode copy only.
+ * A season pack/range file is never one episode's size. Pure.
+ */
+internal fun episodeSelectSizeBytes(episode: EpisodeGroup): Long? =
+    episode.prints
+        .filter {
+            !it.isPacked &&
+                !((it.episodeFrom ?: 0) > 0 && (it.episodeTo ?: 0) > (it.episodeFrom ?: 0))
+        }
+        .maxByOrNull { it.rankKey }
+        ?.sizeBytes
+        ?.takeIf { it >= 1_000_000 }
+
+internal fun seasonEpisodeSizeText(sizeBytes: Long?): String =
+    sizeBytes?.takeIf { it >= 1_000_000 }?.let { "≈ ${formatMiB(it)}" } ?: "Size checking…"
+
+/** Choose-episodes button: count + live total, unknown named. Pure. */
+internal fun seasonSelectButtonText(count: Int, sizes: List<Long?>): String {
+    if (count <= 0) return "Select episodes to continue"
+    val episodes = "Download $count episode" + if (count == 1) "" else "s"
+    val known = sizes.mapNotNull { it?.takeIf { size -> size >= 1_000_000 } }
+    return if (known.size == count) {
+        "$episodes · ≈ ${formatMiB(known.sum())}"
+    } else {
+        "$episodes · Size checking…"
+    }
 }
 
 /** 3902: batch confirm line — exact count, quality, total or unknown. Pure. */

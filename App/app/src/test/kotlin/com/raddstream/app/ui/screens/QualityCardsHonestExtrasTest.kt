@@ -1,0 +1,114 @@
+package com.raddstream.app.ui.screens
+
+import com.raddstream.app.network.models.CoverageType
+import com.raddstream.app.network.models.LinkState
+import com.raddstream.app.network.models.Playability
+import com.raddstream.app.network.models.ReleaseLabelParsing
+import com.raddstream.app.ui.components.downloadTimeText
+import com.raddstream.app.viewmodel.DownloadsUiState
+import com.raddstream.app.viewmodel.EpisodeGroup
+import com.raddstream.app.viewmodel.KeepState
+import com.raddstream.app.viewmodel.KeptItem
+import com.raddstream.app.viewmodel.RankedLink
+import com.raddstream.app.viewmodel.RankedPrint
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Test
+
+/** Lane C3 (24 Dec 2026): honest extras — size/time/free-space/totals, never invented. */
+class QualityCardsHonestExtrasTest {
+
+    @Test fun timeOnlyFromMeasuredSpeed() {
+        assertEquals("~9 min at your speed", downloadTimeText(540_000_000L, 1_000_000L))
+        assertEquals("~1 min at your speed", downloadTimeText(30_000_000L, 1_000_000L))
+        assertNull(downloadTimeText(540_000_000L, 0L))
+        assertNull(downloadTimeText(null, 1_000_000L))
+        assertNull(downloadTimeText(513L, 1_000_000L))
+    }
+
+    @Test fun freeSpaceStripRealOrChecking() {
+        assertEquals("Phone space checking…", freeSpaceStripText(null, 1_000_000_000L))
+        assertEquals("8.0 GB free on phone", freeSpaceStripText(8_000_000_000L, 1_200_000_000L))
+        assertEquals(
+            "500 MB free on phone · not enough for ≈ 1.2 GB",
+            freeSpaceStripText(500_000_000L, 1_200_000_000L),
+        )
+        assertEquals("8.0 GB free on phone", freeSpaceStripText(8_000_000_000L, null))
+    }
+
+    @Test fun seasonButtonLiveTotalOrChecking() {
+        assertEquals("Select episodes to continue", seasonSelectButtonText(0, emptyList()))
+        assertEquals(
+            "Download 2 episodes · ≈ 1.1 GB",
+            seasonSelectButtonText(2, listOf(500_000_000L, 600_000_000L)),
+        )
+        assertEquals(
+            "Download 2 episodes · Size checking…",
+            seasonSelectButtonText(2, listOf(500_000_000L, null)),
+        )
+        assertEquals("≈ 600 MB", seasonEpisodeSizeText(600_000_000L))
+        assertEquals("Size checking…", seasonEpisodeSizeText(null))
+    }
+
+    private fun print(
+        id: Int,
+        sizeBytes: Long?,
+        coverage: CoverageType = CoverageType.SINGLE_EPISODE,
+        from: Int? = null,
+        to: Int? = null,
+    ) = RankedPrint(
+        releaseId = id,
+        rawTitle = "720p copy",
+        descriptor = ReleaseLabelParsing.describe(releaseTitle = "A Show", quality = "720p"),
+        languages = emptyList(),
+        sizeBytes = sizeBytes,
+        coverage = coverage,
+        season = 1,
+        episodeFrom = from,
+        episodeTo = to,
+        links = listOf(
+            RankedLink(
+                streamId = "h-$id", linkId = null, health = LinkState.ACTIVE,
+                ephemeral = false, resumable = true, playUrl = "http://127.0.0.1/x",
+                label = "Standard", kind = "direct", playability = Playability.BOTH, score = 100,
+            ),
+        ),
+    )
+
+    @Test fun episodeSizeNeverBorrowsSeasonPack() {
+        val episode = EpisodeGroup(
+            season = 1, numberWithinSeason = 1, absoluteNumber = 1, title = "E1",
+            prints = listOf(
+                print(1, 18_000_000_000L, CoverageType.SEASON_PACK),
+                print(2, 600_000_000L),
+            ),
+        )
+        assertEquals(600_000_000L, episodeSelectSizeBytes(episode))
+        val packOnly = episode.copy(prints = listOf(print(3, 18_000_000_000L, CoverageType.SEASON_PACK)))
+        assertNull(episodeSelectSizeBytes(packOnly))
+        val rangeOnly = episode.copy(prints = listOf(print(4, 2_000_000_000L, CoverageType.EPISODE_RANGE, 1, 4)))
+        assertNull(episodeSelectSizeBytes(rangeOnly))
+    }
+
+    @Test fun playerBadgesMatchDetailCards() {
+        assertEquals("RECOMMENDED", playerQualityBadge(isAuto = true, bandLabel = "auto"))
+        assertEquals("DATA SAVER", playerQualityBadge(isAuto = false, bandLabel = "480P"))
+        assertNull(playerQualityBadge(isAuto = false, bandLabel = "720P"))
+    }
+
+    @Test fun pausableCountOnlyMovingRows() {
+        fun keep(id: String, state: KeepState) = KeptItem(
+            id = id, title = "T$id", printLabel = "720p",
+            bytesDownloaded = 0L, bytesTotal = 0L, state = state, expiresAtMillis = null,
+        )
+        val state = DownloadsUiState(
+            items = listOf(
+                keep("1", KeepState.DOWNLOADING),
+                keep("2", KeepState.QUEUED),
+                keep("3", KeepState.READY),
+                keep("4", KeepState.PAUSED),
+            ),
+        )
+        assertEquals(2, pausableDownloadCount(state))
+    }
+}

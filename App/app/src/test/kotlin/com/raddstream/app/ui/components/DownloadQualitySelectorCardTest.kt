@@ -18,7 +18,7 @@ import org.robolectric.RobolectricTestRunner
 
 /**
  * Lane A (24 Dec 2026): download quality selector card — quality,
- * honest size, this copy's language tracks, ★ Best on the
+ * honest size, this copy's language tracks, RECOMMENDED on the
  * recommended copy only, poster header, one tap on the whole card.
  */
 @RunWith(RobolectricTestRunner::class)
@@ -71,18 +71,27 @@ class DownloadQualitySelectorCardTest {
         assertEquals("720p", model.qualityTitle)
         assertEquals("≈ 1.4 GB", model.sizeText)
         assertEquals("Audio: Hindi, English · Subtitles: English", model.tracksText)
-        assertEquals("★ Best", model.badgeText)
+        assertEquals("RECOMMENDED", model.badgeText)
         assertTrue(model.spokenText.contains("recommended"))
     }
 
     @Test
-    fun `unknown size and tracks are omitted never invented`() {
+    fun `unknown size says checking and tracks are omitted never invented`() {
         val model = downloadQualityCardModel(
             row(sizeLine = null, recommended = false, audio = emptyList(), subtitles = emptyList()),
         )
-        assertNull(model.sizeText)
+        assertEquals("Size checking…", model.sizeText)
+        assertNull(model.timeText)
         assertNull(model.tracksText)
         assertNull(model.badgeText)
+    }
+
+    @Test
+    fun `data saver badge and measured time only`() {
+        val saver = downloadQualityCardModel(row(title = "480p", recommended = false))
+        assertEquals("DATA SAVER", saver.badgeText)
+        // No measured speed passed: no time is invented.
+        assertNull(downloadQualityCardModel(row()).timeText)
     }
 
     @Test
@@ -101,7 +110,7 @@ class DownloadQualitySelectorCardTest {
             }
         }
         compose.onNodeWithText("720p").assertIsDisplayed()
-        compose.onNodeWithText("★ Best").assertIsDisplayed()
+        compose.onNodeWithText("RECOMMENDED").assertIsDisplayed()
         compose.onNodeWithText("≈ 1.4 GB · Audio: Hindi, English · Subtitles: English")
             .assertIsDisplayed()
         compose.onNodeWithContentDescription(

@@ -425,6 +425,28 @@ fun DownloadsScreen(
             }
 
             if (state.hasAnything) {
+                // Storage strip first (24 Dec spec frame 4), then rows.
+                item { StorageCard(state.storage, keepsBudget = state.keepsBudget, onFreeUpSpace = viewModel::freeUpSpace) }
+                if (pausableDownloadCount(state) >= 2) {
+                    item {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = "Pause anytime · resume safe",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.weight(1f),
+                            )
+                            TextButton(
+                                onClick = viewModel::pauseAll,
+                                modifier = Modifier.heightIn(min = 48.dp),
+                            ) { Text("Pause all") }
+                        }
+                    }
+                }
                 val sectionedRows = sectionedDownloadRows(state.allDownloads)
                 itemsIndexed(
                     sectionedRows,
@@ -704,7 +726,9 @@ fun DownloadsScreen(
                     )
                 }
             }
-            item { StorageCard(state.storage, keepsBudget = state.keepsBudget, onFreeUpSpace = viewModel::freeUpSpace) }
+            if (!state.hasAnything) {
+                item { StorageCard(state.storage, keepsBudget = state.keepsBudget, onFreeUpSpace = viewModel::freeUpSpace) }
+            }
             item { LocalFilesEntry(onOpenLocalFiles) }
             if (adDesign.adPlacementVisible(AdPlacements.DOWNLOADS)) {
                 item(key = "downloadsAd") { PanelAdCard(AdPlacements.DOWNLOADS) }
@@ -875,6 +899,11 @@ private fun LocalFilesEntry(onOpenLocalFiles: () -> Unit) {
     PressHaptics(entrySource)
 }
 
+/** Rows Pause all can act on: moving/queued device rows + keeps. Pure. */
+internal fun pausableDownloadCount(state: DownloadsUiState): Int =
+    state.deviceDownloads.count { it.canPause } +
+        state.items.count { it.state == KeepState.DOWNLOADING || it.state == KeepState.QUEUED }
+
 @Composable
 internal fun StorageCard(
     storage: StorageInfo?,
@@ -942,7 +971,7 @@ internal fun StorageCard(
         DownloadProgressBar(
             progress = { storage.usedFraction },
             modifier = Modifier.fillMaxWidth(),
-            color = if (storage.lowSpace) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+            color = MaterialTheme.colorScheme.primary,
         )
         Text(
             "${formatGib(storage.usedBytes)} used of ${formatGib(storage.totalBytes)}",
@@ -953,7 +982,8 @@ internal fun StorageCard(
             Text(
                 "Low space — free up room.",
                 style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.error,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface,
             )
         }
         // C-5: keeps are permanent until the viewer deletes them, and the keeps budget
@@ -965,7 +995,7 @@ internal fun StorageCard(
                     "${formatGib(keepsBudget.budgetBytes)} used. " +
                     "Least-watched removed first when full.",
                 style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.error,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
     }

@@ -55,11 +55,13 @@ import com.raddstream.app.viewmodel.copyAudioSubtitleLine
  */
 data class DownloadQualityCardModel(
     val qualityTitle: String,
-    /** "≈ 1.4 GB" / "Full size 1.4 GB"; null when size is unknown. */
+    /** "≈ 1.4 GB" / "Full size 1.4 GB" / "Size checking…"; null only on a dead row. */
     val sizeText: String?,
+    /** "~9 min at your speed" from a measured speed only; null = unknown, never invented. */
+    val timeText: String? = null,
     /** "Audio: Hindi · Subtitles: English"; null when unknown. */
     val tracksText: String?,
-    /** "★ Best" on the recommended copy, "Premium" on a locked one. */
+    /** "RECOMMENDED" / "DATA SAVER" / "Premium" on a locked one. */
     val badgeText: String?,
     val isRecommended: Boolean,
     val isLocked: Boolean,
@@ -68,22 +70,45 @@ data class DownloadQualityCardModel(
     val spokenText: String,
 )
 
-/** Pure row → card words. Same copy, same facts as Play/Detail. */
-fun downloadQualityCardModel(row: QualitySheetRow): DownloadQualityCardModel {
-    val size = row.sizeLine?.takeIf { it.isNotBlank() }?.let {
-        if (it.startsWith("Full size")) it else "≈ $it"
+/** Pure: download time from a measured speed only. Null when size or speed is unknown. */
+fun downloadTimeText(sizeBytes: Long?, measuredBytesPerSec: Long): String? {
+    val size = sizeBytes?.takeIf { it >= 1_000_000 } ?: return null
+    if (measuredBytesPerSec <= 0L) return null
+    val seconds = (size + measuredBytesPerSec - 1) / measuredBytesPerSec
+    return when {
+        seconds < 60 -> "~1 min at your speed"
+        seconds < 3600 -> "~${(seconds + 30) / 60} min at your speed"
+        else -> "~${seconds / 3600} h ${(seconds % 3600) / 60} min at your speed"
     }
+}
+
+/** Pure row → card words. Same copy, same facts as Play/Detail. */
+fun downloadQualityCardModel(
+    row: QualitySheetRow,
+    measuredBytesPerSec: Long = 0L,
+): DownloadQualityCardModel {
+    // Honest size slot on every live row: measured size, else the
+    // plain unknown — never blank, never invented (24 Dec spec).
+    val size = when {
+        row.isDead -> null
+        else -> row.sizeLine?.takeIf { it.isNotBlank() }?.let {
+            if (it.startsWith("Full size")) it else "≈ $it"
+        } ?: "Size checking…"
+    }
+    val time = if (row.isDead) null else downloadTimeText(row.option?.sizeBytes, measuredBytesPerSec)
     val tracks = row.option?.let { copyAudioSubtitleLine(it) }
         ?: row.downloadNote?.takeIf { it.isNotBlank() }
     val badge = when {
-        row.isRecommended && !row.isDead -> "★ Best"
+        row.isRecommended && !row.isDead -> "RECOMMENDED"
         row.isLocked -> "Premium"
+        !row.isDead && (row.band.contains("480") || row.band.contains("360")) -> "DATA SAVER"
         else -> null
     }
     val spoken = listOfNotNull(
         "Download ${row.title}",
         "recommended".takeIf { row.isRecommended && !row.isDead },
         size,
+        time,
         tracks,
         "premium only".takeIf { row.isLocked },
         "no working link".takeIf { row.isDead },
@@ -91,6 +116,7 @@ fun downloadQualityCardModel(row: QualitySheetRow): DownloadQualityCardModel {
     return DownloadQualityCardModel(
         qualityTitle = row.title,
         sizeText = size,
+        timeText = time,
         tracksText = tracks,
         badgeText = badge,
         isRecommended = row.isRecommended,
@@ -157,14 +183,16 @@ fun DownloadQualitySelectorCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     progress: (@Composable () -> Unit)? = null,
+    /** Real measured download speed; 0 = unknown, so no time is shown. */
+    measuredBytesPerSec: Long = 0L,
 ) {
-    val model = downloadQualityCardModel(row)
+    val model = downloadQualityCardModel(row, measuredBytesPerSec)
     val pressSource = remember { MutableInteractionSource() }
     Surface(
         onClick = onClick,
         enabled = !model.isDead,
         interactionSource = pressSource,
-        shape = RaddTokens.Shape.Card,
+        shape = RaddTokens.Shape.Group,
         color = if (model.isRecommended) {
             MaterialTheme.colorScheme.primaryContainer
         } else {
@@ -184,7 +212,7 @@ fun DownloadQualitySelectorCard(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(min = 56.dp)
+                .heightIn(min = RaddTokens.Component.DetailQualityCardMinHeight)
                 .padding(horizontal = RaddTokens.Space.Md, vertical = RaddTokens.Space.Sm),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Md),
@@ -230,7 +258,8 @@ fun DownloadQualitySelectorCard(
                 val facts = if (model.isDead) {
                     "No working link"
                 } else {
-                    listOfNotNull(model.sizeText, model.tracksText).joinToString(" · ")
+                    listOfNotNull(model.sizeText, model.timeText, model.tracksText)
+                        .joinToString(" · ")
                 }
                 if (facts.isNotBlank()) {
                     Spacer(Modifier.height(RaddTokens.Space.Micro))

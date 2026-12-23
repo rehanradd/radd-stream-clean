@@ -188,6 +188,10 @@ data class SeriesDownloadRow(
     val kind: SeriesDownloadKind,
     val label: String,
     val detail: String,
+    /** Honest total when every copy named a size; null = unknown, sheet says Size checking… */
+    val totalSizeBytes: Long? = null,
+    /** True when [detail] already names the size, so no checking marker is added. */
+    val sizeNamedInDetail: Boolean = false,
 )
 
 /** One episode of a batch download: the band is chosen once, for all of them. */
@@ -1577,6 +1581,8 @@ data class DetailDownloadProgress(
     val pauseKind: String? = null,
     /** 3902: [bytesTotal] approximate — Detail paints ≈ before it. */
     val totalApprox: Boolean = false,
+    /** Measured live speed of this row; 0 = unknown. Feeds honest time guesses. */
+    val bytesPerSec: Long = 0L,
 )
 
 /** The ledger row as the Detail page paints it. */
@@ -1597,6 +1603,7 @@ fun detailDownloadProgressFor(row: DeviceDownload): DetailDownloadProgress =
         stalled = row.stalled,
         pauseKind = row.pauseKind,
         totalApprox = row.totalApprox,
+        bytesPerSec = row.bytesPerSec,
     )
 
 /**

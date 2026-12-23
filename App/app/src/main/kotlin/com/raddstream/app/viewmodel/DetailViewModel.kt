@@ -2881,6 +2881,9 @@ class DetailViewModel @Inject constructor(
                         // tap does, never bare "Size unknown".
                         detail = "S${next.first} E${next.second} · ${bandDisplayName(it.band)}" +
                             " · ${QualityOption.plausibleSizeLine(it.sizeBytes ?: selectorLadder().options.firstOrNull { o -> sameBand(o.band, it.band) }?.sizeBytes)?.let { line -> "≈ $line" } ?: "tap to choose quality"}",
+                        totalSizeBytes = it.sizeBytes
+                            ?: selectorLadder().options.firstOrNull { o -> sameBand(o.band, it.band) }?.sizeBytes,
+                        sizeNamedInDetail = true,
                     )
                 }
             }
@@ -2894,6 +2897,8 @@ class DetailViewModel @Inject constructor(
                         PendingSeasonKeep(season.number, plan.items, plan.lockedCount, plan.totalSizeBytes, plan.totalEpisodes, plan.packFallback),
                         wifiOnlyDownloads,
                     ),
+                    totalSizeBytes = plan.totalSizeBytes,
+                    sizeNamedInDetail = plan.totalSizeBytes != null,
                 )
             }
             if (nextRow == null && wholeRow == null) {

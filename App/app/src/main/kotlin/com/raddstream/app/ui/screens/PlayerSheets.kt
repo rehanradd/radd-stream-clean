@@ -381,8 +381,9 @@ internal fun QualitySheet(state: PlayerUiState, vm: PlayerViewModel) {
             ) {
                 QualityRow(
                     title = if (state.qualityAuto) state.qualityChoiceLabel ?: stringResource(R.string.player_quality_auto) else stringResource(R.string.player_quality_auto),
-                    sizeText = null,
+                    sizeText = "Changes with your net",
                     selected = state.qualityAuto,
+                    badgeText = playerQualityBadge(isAuto = true, bandLabel = "auto"),
                     onClick = { vm.selectQualityBand("auto") },
                 )
                 // One row per rung with an honest label (real band, else
@@ -393,9 +394,12 @@ internal fun QualitySheet(state: PlayerUiState, vm: PlayerViewModel) {
                         // 3849: rung + host, so Change quality shows which
                         // host each copy is on.
                         title = label,
-                        // Honest size only when known; omit otherwise.
+                        // Honest size, else the plain unknown — same
+                        // words as the Detail download cards.
                         sizeText = rung.sizeBytes?.takeIf { it >= 1_000_000 }
-                            ?.let { QualityOption.formatBytes(it) },
+                            ?.let { "≈ " + QualityOption.formatBytes(it) }
+                            ?: "Size checking…",
+                        badgeText = playerQualityBadge(isAuto = false, bandLabel = label),
                         // Check marks the ACTUAL playing band when known
                         // (HD picked + 360p playing + Data Saver on must
                         // not check HD); fall back to the pick pre-frame.
@@ -454,35 +458,113 @@ internal fun QualitySheet(state: PlayerUiState, vm: PlayerViewModel) {
     }
 }
 
+/** Same badges as Detail cards: Auto RECOMMENDED, 480/360 DATA SAVER. Pure. */
+internal fun playerQualityBadge(isAuto: Boolean, bandLabel: String): String? = when {
+    isAuto -> "RECOMMENDED"
+    bandLabel.contains("480") || bandLabel.contains("360") -> "DATA SAVER"
+    else -> null
+}
+
+/**
+ * Player quality row = Detail quality card (24 Dec spec): 62dp,
+ * 16dp radius, selected jade border + tint, radio dot, badge, honest
+ * size slot on the right. Jade is MxBlue (#2BC79A); no red, no host words.
+ */
 @Composable
-private fun QualityRow(title: String, sizeText: String?, selected: Boolean, onClick: () -> Unit) {
+private fun QualityRow(
+    title: String,
+    sizeText: String?,
+    selected: Boolean,
+    onClick: () -> Unit,
+    badgeText: String? = null,
+) {
     Row(
         Modifier
             .fillMaxWidth()
-            .clickableNoRipple(onClick)
-            .heightIn(min = MinControlTarget)
+            .padding(horizontal = RaddTokens.Space.Md, vertical = RaddTokens.Space.Xxs)
+            .clip(RaddTokens.Shape.Group)
             .background(
-                if (selected) Color.White.copy(alpha = 0.08f) else Color.Transparent,
-                MaterialTheme.shapes.small,
+                if (selected) MxBlue.copy(alpha = 0.16f) else Color.White.copy(alpha = 0.05f),
             )
-            .padding(horizontal = 16.dp, vertical = 8.dp),
+            .border(
+                width = if (selected) {
+                    RaddTokens.Border.Selected
+                } else {
+                    RaddTokens.Border.Hairline
+                },
+                color = if (selected) MxBlue else Color.White.copy(alpha = 0.14f),
+                shape = RaddTokens.Shape.Group,
+            )
+            .clickableNoRipple(onClick)
+            .heightIn(min = RaddTokens.Component.DetailQualityCardMinHeight)
+            .padding(
+                horizontal = RaddTokens.Component.DetailQualityRowPaddingHorizontal,
+                vertical = RaddTokens.Space.Sm,
+            ),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(
-            title,
-            color = if (selected) MxBlue else Color.White,
-            fontSize = brandSp(14),
-            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f),
-        )
-        if (sizeText != null) {
-            Text(sizeText, color = Color.White.copy(alpha = 0.55f), fontSize = brandSp(12), maxLines = 1)
+        Box(
+            modifier = Modifier
+                .size(RaddTokens.Icon.Lg)
+                .border(
+                    width = RaddTokens.Border.Emphasis,
+                    color = if (selected) MxBlue else Color.White.copy(alpha = 0.55f),
+                    shape = CircleShape,
+                ),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (selected) {
+                Box(
+                    Modifier
+                        .size(RaddTokens.Space.Sm)
+                        .background(MxBlue, CircleShape),
+                )
+            }
+        }
+        Spacer(Modifier.width(RaddTokens.Space.Md))
+        Column(modifier = Modifier.weight(1f)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    title,
+                    color = Color.White,
+                    fontSize = brandSp(15),
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                badgeText?.let { badge ->
+                    Spacer(Modifier.width(RaddTokens.Space.Sm))
+                    Surface(shape = RaddTokens.Shape.Pill, color = MxBlue) {
+                        Text(
+                            text = badge,
+                            color = Color.Black,
+                            fontSize = brandSp(10),
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            modifier = Modifier.padding(
+                                horizontal = RaddTokens.Space.Sm,
+                                vertical = RaddTokens.Component.DetailQualityBadgePaddingVertical,
+                            ),
+                        )
+                    }
+                }
+            }
+            sizeText?.let {
+                Text(
+                    it,
+                    color = Color.White.copy(alpha = 0.65f),
+                    fontSize = brandSp(12),
+                    maxLines = 1,
+                )
+            }
         }
         if (selected) {
-            Spacer(Modifier.width(8.dp))
-            Icon(painter = painterResource(R.drawable.ic_action_check), contentDescription = null, tint = MxBlue, modifier = Modifier.size(18.dp))
+            Icon(
+                painter = painterResource(R.drawable.ic_action_check),
+                contentDescription = null,
+                tint = MxBlue,
+                modifier = Modifier.size(RaddTokens.Icon.Lg),
+            )
         }
     }
 }

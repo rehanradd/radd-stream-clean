@@ -1071,6 +1071,15 @@ class DownloadsViewModel @Inject constructor(
         }
     }
 
+    /** Pause every moving/queued download; each row keeps its own pause path. */
+    fun pauseAll() {
+        val state = _uiState.value
+        state.deviceDownloads.filter { it.canPause }.forEach { deviceDownloads.requestPause(it.id) }
+        state.items
+            .filter { it.state == KeepState.DOWNLOADING || it.state == KeepState.QUEUED }
+            .forEach { pause(it) }
+    }
+
     // --- public download service actions ---
 
     fun pauseDownload(item: DeviceDownload) {
