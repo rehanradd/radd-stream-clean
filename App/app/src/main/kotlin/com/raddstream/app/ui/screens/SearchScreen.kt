@@ -292,7 +292,7 @@ internal fun FuzzyBanner(
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
+            .clip(RaddTokens.Shape.Input)
             .background(MaterialTheme.colorScheme.surfaceContainerHigh)
             .padding(horizontal = 16.dp, vertical = 12.dp)
             .testTag(FuzzyBannerTag)
@@ -1469,7 +1469,7 @@ internal fun SavedFilterRow(
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier
-                    .clip(RoundedCornerShape(24.dp))
+                    .clip(RaddTokens.Shape.Pill)
                     .background(MaterialTheme.colorScheme.surfaceContainerHigh)
                     // Spacious pass (Dec 2026): no vertical padding here —
                     // the × is a 48dp hit area now, and the chip's height
@@ -1762,7 +1762,7 @@ internal fun FilterRail(
             // P2-chip2027: the 24dp pill stays — this chip is an action
             // (it opens the sheet), not a filter selection, and action
             // chips keep the pill while filter chips go 8dp.
-            shape = RoundedCornerShape(8.dp), // sharp, like filter chips
+            shape = RaddTokens.Shape.Chip, // sharp, like filter chips
             border = FilterChipDefaults.filterChipBorder(
                 enabled = true,
                 selected = false,
@@ -2090,7 +2090,7 @@ internal fun SearchDiscoverySkeleton(modifier: Modifier = Modifier) {
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             SkeletonBox(
                 Modifier.width(96.dp).height(144.dp),
-                shape = RoundedCornerShape(8.dp),
+                shape = RaddTokens.Shape.Thumb,
             )
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Spacer(Modifier.height(8.dp))
@@ -2422,7 +2422,7 @@ internal fun SearchContinueWatchingRow(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(4.dp)
-                        .clip(RoundedCornerShape(50))
+                        .clip(RaddTokens.Shape.Pill)
                         .semantics {
                             progressBarRangeInfo = ProgressBarRangeInfo(
                                 fraction,
@@ -3640,7 +3640,7 @@ private fun LiveChannelSearchRow(channel: LiveTvChannel, onClick: () -> Unit) {
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Box(
-            Modifier.size(44.dp).clip(RoundedCornerShape(10.dp)).background(MaterialTheme.colorScheme.surfaceVariant),
+            Modifier.size(44.dp).clip(RaddTokens.Shape.Thumb).background(MaterialTheme.colorScheme.surfaceVariant),
             contentAlignment = Alignment.Center,
         ) {
             if (channel.logoUrl.isNotBlank()) {
@@ -3673,7 +3673,7 @@ internal fun LiveTvSearchEntry(onClick: () -> Unit) {
     Row(
         modifier = Modifier.fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 8.dp)
-            .clip(RoundedCornerShape(16.dp))
+            .clip(RaddTokens.Shape.Card)
             .background(MaterialTheme.colorScheme.surfaceContainer)
             .clickable(onClick = onClick)
             .padding(16.dp)

@@ -25,6 +25,11 @@ import java.io.File
  * on lines without `token-exempt:`. Baselines measured on main
  * d538c1d after the Lane2b chip/saved-filter fixes (Home drift is 0;
  * its 29 exempt exact-copy literals stay under the Home gate).
+ * Artist lane 23 Dec 2026: Search 184 -> 177 and Detail 169 -> 153 after
+ * the radius-family fix moved literal shapes onto RaddTokens.Shape
+ * (see RadiusTokenRatchetTest). Integrator mega-batch 23 Dec: measured
+ * on merged main ff7e6dc + radius b1716c8: Search 176, Detail 149,
+ * Downloads 20, Profile 31 (lane9 Poster/Group kept over Thumb/Input).
  *
  * Plain JUnit4, no Robolectric: reads sources from disk like
  * HomeSpacingTokenTest, runs anywhere a JDK + junit4 exist.
@@ -43,8 +48,8 @@ class TokenDriftRatchetTest {
     /** Screen file -> max non-exempt raw .dp literals allowed. Only goes down. */
     private val baselines = mapOf(
         "App/app/src/main/kotlin/com/raddstream/app/ui/screens/HomeScreen.kt" to 0,
-        "App/app/src/main/kotlin/com/raddstream/app/ui/screens/SearchScreen.kt" to 182,
-        "App/app/src/main/kotlin/com/raddstream/app/ui/screens/DetailScreen.kt" to 163,
+        "App/app/src/main/kotlin/com/raddstream/app/ui/screens/SearchScreen.kt" to 176,
+        "App/app/src/main/kotlin/com/raddstream/app/ui/screens/DetailScreen.kt" to 149,
         "App/app/src/main/kotlin/com/raddstream/app/ui/screens/DownloadsScreen.kt" to 20,
         "App/app/src/main/kotlin/com/raddstream/app/ui/screens/ProfileScreen.kt" to 31,
     )
