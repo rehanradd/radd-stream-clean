@@ -79,6 +79,7 @@ import com.raddstream.app.player.KeepUiState
 import com.raddstream.app.player.LadderForScope
 import com.raddstream.app.player.InManifestVariant
 import com.raddstream.app.player.LadderRung
+import com.raddstream.app.player.ManualQualityFallbackPolicy
 import com.raddstream.app.player.ladderBandForHandle
 import com.raddstream.app.player.LanguageDefaults
 import com.raddstream.app.player.NextEpisodeAction
@@ -310,6 +311,8 @@ class PlayerViewModel @Inject constructor(
     /** The seek target still staging, so a repeated +10 accumulates from it, not the old playhead. */
     private var stagedSeekTargetMs: Long? = null
     private var stagedJob: Job? = null
+    private var manualQualityStepDownJob: Job? = null
+    private var manualQualityStepDownBand: String? = null
     private var stagedGeneration: Int = 0
     private var preloadPlayer: ExoPlayer? = null
 
@@ -966,6 +969,7 @@ class PlayerViewModel @Inject constructor(
     private val playerListener = object : Player.Listener {
         override fun onRenderedFirstFrame() {
             renderedFirstFrameThisAttempt = true
+            manualQualityStepDownJob?.cancel(); manualQualityStepDownJob = null; manualQualityStepDownBand = null
             // A rendered frame is the only honest "this copy works":
             // the auto-wave round budget re-arms here, never on
             // READY — a READY-but-black copy used to reset it and
@@ -2295,6 +2299,7 @@ class PlayerViewModel @Inject constructor(
         startAttemptAtMs = null
         startClockPending = true
         renderedFirstFrameThisAttempt = false
+        armManualQualityStepDown(manualVideoBand)
         failedReportAttemptAtMs = null
         _ui.update {
             it.withAllSheetsHidden().copy(
@@ -3122,8 +3127,19 @@ class PlayerViewModel @Inject constructor(
         } else {
             band
         }
-        val rung = plan.rungs.firstOrNull { it.band.equals(targetBand, ignoreCase = true) }
+        var rung = plan.rungs.firstOrNull { it.band.equals(targetBand, ignoreCase = true) }
             ?: plan.rungs.firstOrNull { sameBand(it.band, targetBand) }
+        if (rung == null && !wantedAuto && targetBand != null) {
+            // Wish vs need: chosen quality not offered -> highest lower
+            // available plays at once with a small message, never stuck.
+            val lower = ManualQualityFallbackPolicy.nextLower(targetBand, plan.rungs.map { it.band })
+            if (lower != null) {
+                rung = plan.rungs.firstOrNull { it.band.equals(lower, ignoreCase = true) }
+                if (rung != null) viewModelScope.launch {
+                    _events.emit(PlayerEvent.Message(ManualQualityFallbackPolicy.message(targetBand, rung.band)))
+                }
+            }
+        }
         if (rung == null) {
             // Audit bug (b): the old code returned silently, so a tap on a band the
             // scope does not offer did nothing at all — no switch, no message. The
@@ -3263,6 +3279,23 @@ class PlayerViewModel @Inject constructor(
         return scope
     }
 
+    /** Manual band, no first frame in 8s -> next lower band. */
+    private fun armManualQualityStepDown(band: String?) {
+        if (band.isNullOrBlank() || _ui.value.qualityAuto) return
+        if (manualQualityStepDownJob?.isActive == true && manualQualityStepDownBand == band) return
+        manualQualityStepDownJob?.cancel()
+        manualQualityStepDownBand = band
+        manualQualityStepDownJob = viewModelScope.launch {
+            kotlinx.coroutines.delay(ManualQualityFallbackPolicy.STEP_DOWN_AFTER_MS)
+            if (renderedFirstFrameThisAttempt || manualVideoBand != band || _ui.value.qualityAuto) return@launch
+            val plan = ladderPlan ?: return@launch
+            val lower = ManualQualityFallbackPolicy.nextLower(band, plan.rungs.map { it.band }) ?: return@launch
+            _events.emit(PlayerEvent.Message(ManualQualityFallbackPolicy.message(band, lower)))
+            manualQualityStepDownBand = null
+            selectQualityBand(lower)
+        }
+    }
+
     /**
      * The commit half of a quality switch: everything the tap used to
      * do at once, now done when the staged loader has proven the new
@@ -3321,6 +3354,7 @@ class PlayerViewModel @Inject constructor(
         // guard/loss cases; keeping an older further point here
         // sent a seek-back-then-switch retry forward again.
         bankSwitchPosition(rung.streamId, positionMs)
+        if (!auto) armManualQualityStepDown(rung.band) else { manualQualityStepDownJob?.cancel(); manualQualityStepDownBand = null }
         val label = if (auto) "Auto" else PlayerAuditPolicy.qualityBandLabel(rung.band) ?: "current version"
         viewModelScope.launch { _events.emit(PlayerEvent.Message("Quality: $label")) }
         // Recipe direct key: startStreamHandle would reload the SAME
@@ -3340,6 +3374,24 @@ class PlayerViewModel @Inject constructor(
                 if (minted != null) {
                     applyMintedRecipe(bandPlan, minted, index, positionMs, manual = !auto)
                     runner.reportPlayed(bandPlan, minted.recipe)
+                } else if (!auto) {
+                    // No working recipe/host at chosen band: try each
+                    // lower band now, small message on the one that plays.
+                    var playedLower = false
+                    for (lower in ManualQualityFallbackPolicy.lowerBandsDescending(rung.band, ladderPlan?.rungs.orEmpty().map { it.band })) {
+                        val lowerPlan = bandPlan.forBand(lower)
+                        val lowerMinted = (runner.mintForPlay(lowerPlan) as? RecipeRunner.MintAttempt.Minted)?.minted ?: continue
+                        manualVideoBand = lower
+                        _ui.update { it.copy(qualityBand = lower, qualityAuto = false) }
+                        settingsRepository.saveDefaultQuality(lower)
+                        _events.emit(PlayerEvent.Message(ManualQualityFallbackPolicy.message(rung.band, lower)))
+                        armManualQualityStepDown(lower)
+                        applyMintedRecipe(lowerPlan, lowerMinted, index, positionMs, manual = true)
+                        runner.reportPlayed(lowerPlan, lowerMinted.recipe)
+                        playedLower = true
+                        break
+                    }
+                    if (!playedLower) startStreamHandle(rung.streamId, title, startOverrideMs = positionMs.takeIf { it > 0 }, isQualitySwitch = true)
                 } else {
                     startStreamHandle(rung.streamId, title, startOverrideMs = positionMs.takeIf { it > 0 }, isQualitySwitch = true)
                 }
