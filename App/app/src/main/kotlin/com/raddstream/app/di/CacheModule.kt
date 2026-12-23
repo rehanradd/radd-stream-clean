@@ -24,6 +24,7 @@ import com.raddstream.app.data.cache.SourceResolver
 import com.raddstream.app.data.cache.StorageGate
 import com.raddstream.app.data.cache.TtlHours
 import com.raddstream.app.data.cache.UptimeClock
+import com.raddstream.app.data.ServerSettingsRepository
 import com.raddstream.app.network.diagnosticsTimingInterceptor
 import dagger.Module
 import dagger.Provides
@@ -157,7 +158,7 @@ object CacheModule {
     @Provides
     @Singleton
     fun provideSchedulerPolicy(): SchedulerPolicy = SchedulerPolicy(
-        maxConcurrent = 1,
+        maxConcurrent = 2,
         allowAutoPreviewOnMobile = false,
     )
 
@@ -202,6 +203,7 @@ object CacheModule {
         policy: SchedulerPolicy,
         networkProvider: @JvmSuppressWildcards () -> NetworkClass,
         hlsKeepDownloader: HlsKeepDownloader,
+        serverSettingsRepository: ServerSettingsRepository,
     ): CacheCoordinator = CacheCoordinator(
         scope = scope,
         taskDao = taskDao,
@@ -216,5 +218,8 @@ object CacheModule {
         policy = policy,
         networkProvider = networkProvider,
         hlsKeepDownloader = hlsKeepDownloader,
+        panelParallelLimit = kotlinx.coroutines.flow.flow {
+            serverSettingsRepository.panelControl.collect { emit(it.maxParallelDownloads) }
+        },
     )
 }

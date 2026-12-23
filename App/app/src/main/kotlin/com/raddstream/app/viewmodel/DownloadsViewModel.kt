@@ -274,6 +274,8 @@ data class DownloadsUiState(
      * says "Waiting for Wi-Fi" and offers "Download now" (tap-to-override).
      */
     val deferredDownloadIds: Set<String> = emptySet(),
+    /** Lane3: Smart Downloads switch, shown on the Downloads page itself (Netflix pattern). */
+    val smartDownloadsEnabled: Boolean = false,
     /** The notice names a sweep deletion that can still be undone (re-downloaded). */
     val canUndoSweep: Boolean = false,
     /** Lane 5: the notice names a manual delete/cancel that Undo re-queues. */
@@ -300,6 +302,22 @@ data class DownloadsUiState(
     val allDownloads: List<DownloadRow>
         get() = mergeDownloadRows(deviceDownloads, items)
 }
+
+/**
+ * Lane3 Netflix-pattern sections: active rows first ("Downloading"),
+ * finished rows after ("Downloaded"), order inside each section
+ * unchanged (season FIFO stays). A merged row is downloaded only
+ * when both halves are ready. Pure.
+ */
+internal fun downloadRowIsDownloaded(row: DownloadRow): Boolean = when (row) {
+    is DownloadRow.Device -> row.download.state == DeviceDownloadState.READY
+    is DownloadRow.Keep -> row.item.state == KeepState.READY
+    is DownloadRow.Both ->
+        row.download.state == DeviceDownloadState.READY && row.item.state == KeepState.READY
+}
+
+internal fun sectionedDownloadRows(rows: List<DownloadRow>): List<DownloadRow> =
+    rows.filterNot { downloadRowIsDownloaded(it) } + rows.filter { downloadRowIsDownloaded(it) }
 
 /**
  * 3831 audit: same title saved Keep + Save rendered as two unlabelled
@@ -591,6 +609,7 @@ class DownloadsViewModel @Inject constructor(
         }
         viewModelScope.launch {
             settingsRepository.smartDownloadsEnabled.collect { enabled ->
+                _uiState.update { it.copy(smartDownloadsEnabled = enabled) }
                 if (enabled) runSmartDownloadsPass()
             }
         }
@@ -924,6 +943,15 @@ class DownloadsViewModel @Inject constructor(
      * like the warm path. A pass that never ran (the switch is off) says
      * nothing at all.
      */
+    /** Lane3: the Downloads-page Smart Downloads switch (same store Settings uses). */
+    fun setSmartDownloadsEnabled(enabled: Boolean) {
+        _uiState.update { it.copy(smartDownloadsEnabled = enabled) }
+        if (enabled) smartPassDone = false
+        viewModelScope.launch {
+            runCatching { settingsRepository.saveSmartDownloadsEnabled(enabled) }
+        }
+    }
+
     private fun runSmartDownloadsPass() {
         if (smartPassDone) return
         smartPassDone = true

@@ -97,6 +97,32 @@ internal fun smartDownloadTitle(seriesTitle: String?, candidate: SmartDownloadCa
  * VIP-locked best print is skipped, never downloaded — a free viewer
  * never gets a premium copy through the back door.
  */
+/**
+ * Lane3: the print Smart Downloads fetches — nearest band at or
+ * below [preferredBand] (panel default quality), else the lowest
+ * band above it, best rank inside the chosen band. No preference
+ * (or unknown heights) keeps the old best-print rule. Pure.
+ */
+internal fun pickPreferredPrint(
+    prints: List<com.raddstream.app.viewmodel.RankedPrint>,
+    preferredBand: String?,
+): com.raddstream.app.viewmodel.RankedPrint? {
+    if (prints.isEmpty()) return null
+    val preferredHeight = preferredBand?.filter { it.isDigit() }?.toIntOrNull()
+        ?: return prints.maxByOrNull { it.rankKey }
+    fun heightOf(print: com.raddstream.app.viewmodel.RankedPrint): Int? =
+        print.resolution.wire.filter { it.isDigit() }.toIntOrNull()
+    val known = prints.filter { heightOf(it) != null }
+    if (known.isEmpty()) return prints.maxByOrNull { it.rankKey }
+    val atOrBelow = known.filter { (heightOf(it) ?: 0) <= preferredHeight }
+    val chosenHeight = if (atOrBelow.isNotEmpty()) {
+        atOrBelow.maxOf { heightOf(it) ?: 0 }
+    } else {
+        known.minOf { heightOf(it) ?: Int.MAX_VALUE }
+    }
+    return known.filter { heightOf(it) == chosenHeight }.maxByOrNull { it.rankKey }
+}
+
 object SmartDownloadsPlanner {
 
     /**
@@ -115,6 +141,11 @@ object SmartDownloadsPlanner {
         premiumAccess: Boolean,
         freeQualityCap: String,
         after: Pair<Int, Int>? = null,
+        // Lane3: panel download_default_quality. Smart Downloads used
+        // to always take the best print (1080p) — big, slow, and a
+        // VIP-locked best print skipped the episode entirely even
+        // when a free lower print existed.
+        preferredBand: String? = null,
     ): SmartDownloadCandidate? {
         val ordered: List<Pair<Int, EpisodeGroup>> = seasons
             .sortedBy { it.number }
@@ -133,8 +164,11 @@ object SmartDownloadsPlanner {
             if (key in watched) continue
             if (episode.onlyPacked) continue
             if (episode.prints.flatMap { it.links }.any { it.streamId in keptHandles }) continue
-            val best = episode.prints.maxByOrNull { it.rankKey } ?: continue
-            if (!VipQualityGate.allowsResolution(best.resolution, premiumAccess, freeQualityCap)) continue
+            val allowed = episode.prints.filter {
+                VipQualityGate.allowsResolution(it.resolution, premiumAccess, freeQualityCap)
+            }
+            if (allowed.isEmpty()) continue
+            val best = pickPreferredPrint(allowed, preferredBand) ?: continue
             val link = best.links.firstOrNull { !it.streamId.isBlank() && !it.isPageLink } ?: continue
             return SmartDownloadCandidate(
                 handle = link.streamId,

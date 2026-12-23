@@ -117,11 +117,19 @@ fun planChunks(totalBytes: Long, chunkBytes: Long = CHUNK_BYTES): List<SegmentRa
  * parallel connections is the cure, and shrinking to 2 workers made
  * it slower still. Only a real 429 halves — that is the host saying
  * stop, and it is honoured at once. Pure. */
-fun adaptiveWorkers(current: Int, bytesPerSecond: Long, rateLimited: Boolean = false): Int = when {
-    rateLimited -> (current / 2).coerceAtLeast(1)
-    bytesPerSecond >= 2_000_000 -> (current + 2).coerceAtMost(MAX_SEGMENTS)
-    bytesPerSecond in 1 until 200_000 -> (current + 1).coerceAtMost(MAX_SEGMENTS)
-    else -> current.coerceIn(1, MAX_SEGMENTS)
+fun adaptiveWorkers(
+    current: Int,
+    bytesPerSecond: Long,
+    rateLimited: Boolean = false,
+    maxWorkers: Int = MAX_SEGMENTS,
+): Int {
+    val cap = maxWorkers.coerceIn(1, MAX_SEGMENTS)
+    return when {
+        rateLimited -> (current / 2).coerceAtLeast(1)
+        bytesPerSecond >= 2_000_000 -> (current + 2).coerceAtMost(cap)
+        bytesPerSecond in 1 until 200_000 -> (current + 1).coerceAtMost(cap)
+        else -> current.coerceIn(1, cap)
+    }
 }
 fun segmentCountFor(networkClass: NetworkClass, isMetered: Boolean, totalBytes: Long): Int {
     if (totalBytes < MIN_SEGMENTED_BYTES) return 1
@@ -453,6 +461,8 @@ internal sealed interface SegmentResult {
 class SegmentedDownloader(
     private val fetcher: SegmentFetcher,
     private val maxRetriesPerSegment: Int = MAX_SEGMENT_RETRIES,
+    /** Lane3: per-title parts budget when titles download in parallel. */
+    private val maxWorkers: Int = MAX_SEGMENTS,
     private val backoffMs: (attempt: Int, retryAfterMs: Long?) -> Long = ::defaultBackoffMs,
 ) {
 
@@ -579,7 +589,7 @@ class SegmentedDownloader(
         // back off on a slow one, halve on 429. Slots are a live
         // counter, not a fixed semaphore, so the count can move
         // mid-download as the measured rate proves itself.
-        val workerState = AdaptiveWorkerGate(workers.coerceIn(1, MAX_SEGMENTS))
+        val workerState = AdaptiveWorkerGate(workers.coerceIn(1, maxWorkers.coerceIn(1, MAX_SEGMENTS)), maxWorkers)
         val rateTracker = AdaptiveRateTracker(totalDone.get())
         val results = supervisorScope {
             resumeJournal.segments.filter { !it.done }.map { segment ->
@@ -587,11 +597,11 @@ class SegmentedDownloader(
                   workerState.withSlot {
                     runCatching {
                         downloadSegment(url, tempFile, segment, totalDone, journal.totalBytes, onRateLimited = {
-                            workerState.adjust(adaptiveWorkers(workerState.current, 0L, rateLimited = true))
+                            workerState.adjust(adaptiveWorkers(workerState.current, 0L, rateLimited = true, maxWorkers = maxWorkers))
                         }) { index, done, finished ->
                             updateState(index, done, finished)
                             rateTracker.sample(totalDone.get())?.let { rate ->
-                                workerState.adjust(adaptiveWorkers(workerState.current, rate))
+                                workerState.adjust(adaptiveWorkers(workerState.current, rate, maxWorkers = maxWorkers))
                             }
                             report()
                         }
@@ -728,11 +738,12 @@ class SegmentedDownloader(
  * once, and [adjust] moves that ceiling mid-download (adaptive
  * ramp/back-off). Waiters poll briefly; cancellation exits at once.
  */
-internal class AdaptiveWorkerGate(initial: Int) {
-    @Volatile var current: Int = initial.coerceIn(1, MAX_SEGMENTS)
+internal class AdaptiveWorkerGate(initial: Int, maxWorkers: Int = MAX_SEGMENTS) {
+    private val cap = maxWorkers.coerceIn(1, MAX_SEGMENTS)
+    @Volatile var current: Int = initial.coerceIn(1, cap)
         private set
     private val active = java.util.concurrent.atomic.AtomicInteger(0)
-    fun adjust(next: Int) { current = next.coerceIn(1, MAX_SEGMENTS) }
+    fun adjust(next: Int) { current = next.coerceIn(1, cap) }
     suspend fun <T> withSlot(block: suspend () -> T): T {
         while (true) {
             coroutineContext.ensureActive()

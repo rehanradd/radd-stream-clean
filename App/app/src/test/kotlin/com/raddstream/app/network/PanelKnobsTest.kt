@@ -18,7 +18,7 @@ class PanelKnobsTest {
         assertEquals(4f, PanelKnobs.speedMax(c))
         assertEquals(8, PanelKnobs.downloadPartsMax(c))
         assertEquals(4, PanelKnobs.downloadChunkMb(c))
-        assertEquals(1, PanelKnobs.maxParallelDownloads(c))
+        assertEquals(2, PanelKnobs.maxParallelDownloads(c))
         assertEquals("480p", PanelKnobs.downloadDefaultQuality(c))
         assertEquals(1, PanelKnobs.searchMinChars(c))
         assertEquals(20, PanelKnobs.searchResultLimit(c))

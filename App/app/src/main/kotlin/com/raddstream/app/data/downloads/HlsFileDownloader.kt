@@ -518,6 +518,8 @@ internal fun stripVttSegmentHeader(bytes: ByteArray, first: Boolean): ByteArray 
 class HlsFileDownloader(
     private val fetcher: HlsFileFetcher,
     private val headersProvider: HlsFileHeadersProvider,
+    /** Lane3: segment window shrinks when titles download in parallel. */
+    private val segmentWindow: Int = HLS_SEGMENT_WINDOW,
 ) {
 
     /**
@@ -867,7 +869,7 @@ class HlsFileDownloader(
         val window = ArrayDeque<kotlinx.coroutines.Deferred<SegmentBytes>>()
         var next = 0
         fun fill() {
-            while (window.size < HLS_SEGMENT_WINDOW && next < segments.size) {
+            while (window.size < segmentWindow.coerceIn(1, HLS_SEGMENT_WINDOW) && next < segments.size) {
                 val segment = segments[next++]
                 window.addLast(async {
                     val segmentUrl = HlsAheadBuffer.resolveUrl(baseUrl, segment.uri)
