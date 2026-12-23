@@ -132,13 +132,13 @@ object CodecPackInstaller {
  */
 object Ed25519Verify {
     private val P: BigInteger =
-        BigInteger.TWO.pow(255).subtract(BigInteger.valueOf(19))
-    private val Q: BigInteger = BigInteger.TWO.pow(252).add(
+        BigInteger.valueOf(2).pow(255).subtract(BigInteger.valueOf(19))
+    private val Q: BigInteger = BigInteger.valueOf(2).pow(252).add(
         BigInteger("27742317777372353535851937790883648493"))
     private val D: BigInteger = BigInteger.valueOf(-121665)
         .multiply(BigInteger.valueOf(121666).modInverse(P)).mod(P)
     private val I: BigInteger =
-        BigInteger.TWO.modPow(P.subtract(BigInteger.ONE)
+        BigInteger.valueOf(2).modPow(P.subtract(BigInteger.ONE)
             .divide(BigInteger.valueOf(4)), P)
     // Base point derived, never a typed constant: By = 4/5 mod p,
     // Bx = the even x on the curve for that y (RFC 8032 section 5.1).
