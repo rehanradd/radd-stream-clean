@@ -19,6 +19,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -125,6 +126,13 @@ object TrailerEmbed {
  * with a play disc (tap starts, with sound unless [muted]); autoplay
  * on = muted-by-config embed starts at once. Any failure paints
  * [fallback] (the backdrop/poster hero) instead.
+ *
+ * [onFallbackChanged] reports the moment [fallback] takes over (and
+ * when it stops), so the caller can hide anything that would repeat
+ * what the fallback already shows — the Detail hero's title overlay
+ * over its poster-header fallback painted and spoke the title and
+ * meta twice. A load failure reports at once, in the same state
+ * change that swaps in the fallback, so no frame shows both.
  */
 @Composable
 fun TrailerHeroSurface(
@@ -134,6 +142,7 @@ fun TrailerHeroSurface(
     autoplay: Boolean,
     muted: Boolean,
     modifier: Modifier = Modifier,
+    onFallbackChanged: (Boolean) -> Unit = {},
     fallback: @Composable () -> Unit,
 ) {
     val embed = remember(trailerUrl, autoplay, muted) {
@@ -141,7 +150,11 @@ fun TrailerHeroSurface(
     }
     var started by remember(trailerUrl, autoplay) { mutableStateOf(autoplay) }
     var failed by remember(trailerUrl) { mutableStateOf(false) }
-    if (embed == null || failed) {
+    val fallbackShown = embed == null || failed
+    // Covers the no-embed entry and a trailer change resetting the
+    // failure; the load-failure path below reports immediately.
+    LaunchedEffect(fallbackShown) { onFallbackChanged(fallbackShown) }
+    if (fallbackShown) {
         fallback()
         return
     }
@@ -192,7 +205,15 @@ fun TrailerHeroSurface(
             TrailerWebView(
                 embedUrl = embed,
                 autoplay = autoplay,
-                onFailed = { failed = true },
+                onFailed = {
+                    if (!failed) {
+                        failed = true
+                        // Same change as the fallback swap: the
+                        // caller's overlay hides before the next
+                        // frame, never over the fallback header.
+                        onFallbackChanged(true)
+                    }
+                },
                 modifier = Modifier.fillMaxSize(),
             )
         }

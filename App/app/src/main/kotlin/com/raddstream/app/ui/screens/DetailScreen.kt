@@ -2212,9 +2212,24 @@ private fun DetailHeroSection(
         return
     }
     if (trailerHero) {
+        // Trailer-fallback title (23 Dec 2026): the fallback below is
+        // PosterHeader — poster + title + jade meta, spoken complete
+        // once. The gradient + DetailTitleBlock overlay belongs to
+        // the playing/poster trailer only; left up over the fallback
+        // it painted and spoke the same title, meta and pill a
+        // second time. The surface reports the swap, so the overlay
+        // hides and the box drops the trailer's 272dp ink stage,
+        // leaving the poster header exactly as the other placements.
+        var trailerFallbackShown by remember(post.id, post.trailerUrl) {
+            mutableStateOf(false)
+        }
         Box(
-            modifier = Modifier.fillMaxWidth().heightIn(min = 272.dp)
-                .background(RaddTokens.Color.Ink950),
+            modifier = if (trailerFallbackShown) {
+                Modifier.fillMaxWidth()
+            } else {
+                Modifier.fillMaxWidth().heightIn(min = 272.dp)
+                    .background(RaddTokens.Color.Ink950)
+            },
         ) {
             TrailerHeroSurface(
                 trailerUrl = post.trailerUrl,
@@ -2224,6 +2239,7 @@ private fun DetailHeroSection(
                 autoplay = design.trailerAutoplay || showTrailer,
                 muted = design.trailerMuted,
                 modifier = Modifier.fillMaxSize(),
+                onFallbackChanged = { trailerFallbackShown = it },
                 fallback = {
                     Box(pageSides.statusBarsPadding().padding(top = 64.dp)) {
                         PosterHeader(
@@ -2240,32 +2256,36 @@ private fun DetailHeroSection(
                     }
                 },
             )
-            Box(
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .fillMaxWidth()
-                    .height(160.dp)
-                    .background(
-                        Brush.verticalGradient(
-                            0f to Color.Transparent,
-                            1f to MaterialTheme.colorScheme.background.copy(alpha = 0.92f),
+            // Hidden over the fallback: PosterHeader already carries
+            // the poster, title, jade meta and spoken line once.
+            if (!trailerFallbackShown) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .fillMaxWidth()
+                        .height(160.dp)
+                        .background(
+                            Brush.verticalGradient(
+                                0f to Color.Transparent,
+                                1f to MaterialTheme.colorScheme.background.copy(alpha = 0.92f),
+                            ),
                         ),
-                    ),
-            )
-            DetailTitleBlock(
-                post = post,
-                seasonCount = seasonCount,
-                seasonLabel = seasonLabel,
-                includedPill = includedPill,
-                matchPercent = matchPercent,
-                quality = quality,
-                onArtwork = true,
-                titleMaxLines = 2,
-                modifier = Modifier
-                    .align(Alignment.BottomStart)
-                    .then(pageSides)
-                    .padding(bottom = 20.dp),
-            )
+                )
+                DetailTitleBlock(
+                    post = post,
+                    seasonCount = seasonCount,
+                    seasonLabel = seasonLabel,
+                    includedPill = includedPill,
+                    matchPercent = matchPercent,
+                    quality = quality,
+                    onArtwork = true,
+                    titleMaxLines = 2,
+                    modifier = Modifier
+                        .align(Alignment.BottomStart)
+                        .then(pageSides)
+                        .padding(bottom = 20.dp),
+                )
+            }
         }
         return
     }
