@@ -62,6 +62,12 @@ data class WireRecipeStep(
     val encoding: String? = null,
     /** Step-scoped headers: sent only on this step, never final media. */
     val headers: Map<String, String> = emptyMap(),
+    /**
+     * Lane5 23 Dec: server step retry hint (streamhg sends retries=2;
+     * app ignored it, one transient 429/5xx/network fail killed the
+     * copy). Engine retries only transient failures, clamped 0..3.
+     */
+    val retries: Int? = null,
 )
 
 /** One audio/subtitle track the server proved for a copy (18 Dec file truth).
