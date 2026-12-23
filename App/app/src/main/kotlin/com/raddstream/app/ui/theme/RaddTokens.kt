@@ -53,6 +53,12 @@ object RaddTokens {
 
     /** Radii — one radius language (benchmark §14). */
     object Radius {
+        /** Drag handles and thin skeleton lines: 2 (exact Search value, 23 Dec). */
+        val Micro: Dp = 2.dp
+        /** Skeleton bars and the pinned All chip: 4 (exact Search value, 23 Dec). */
+        val Xs: Dp = 4.dp
+        /** Live-channel logo tile in Search: 10 (exact Search value, 23 Dec). */
+        val Logo: Dp = 10.dp
         /**
          * Posters: 16 (brief's 16-20dp card radius, round 2 - was 8dp.
          * The 10dp/12dp the plan called unresolved was the token (8dp)
@@ -88,6 +94,9 @@ object RaddTokens {
 
     /** Shapes built from the radius tokens, for the call sites that take one. */
     object Shape {
+        val Micro: RoundedCornerShape = RoundedCornerShape(Radius.Micro)
+        val Xs: RoundedCornerShape = RoundedCornerShape(Radius.Xs)
+        val Logo: RoundedCornerShape = RoundedCornerShape(Radius.Logo)
         val Poster: RoundedCornerShape = RoundedCornerShape(Radius.Poster)
         val Thumb: RoundedCornerShape = RoundedCornerShape(Radius.Thumb)
         val Chip: RoundedCornerShape = RoundedCornerShape(Radius.Chip)
@@ -98,6 +107,70 @@ object RaddTokens {
         val ChoiceCard: RoundedCornerShape = RoundedCornerShape(Radius.ChoiceCard)
         val FloatingBar: RoundedCornerShape = RoundedCornerShape(Radius.FloatingBar)
         val Pill: RoundedCornerShape = RoundedCornerShape(Radius.Pill)
+    }
+
+    /**
+     * Icon sizes — exact values migrated from Search (23 Dec 2026), no
+     * visual change. Xs: inline chip/check glyphs. Sm: close, sliders and
+     * chevron glyphs. Md: history and filter-sheet header glyphs. Lg: the
+     * search-field glyph. Xl/Hero: empty-state search marks.
+     */
+    object Icon {
+        val Xs: Dp = 16.dp
+        val Sm: Dp = 18.dp
+        val Md: Dp = 20.dp
+        val Lg: Dp = 24.dp
+        val Xl: Dp = 40.dp
+        val Hero: Dp = 64.dp
+    }
+
+    /** Border and indicator strokes — exact Search values (23 Dec 2026). */
+    object Stroke {
+        val Hairline: Dp = 1.dp
+        val Emphasis: Dp = 1.5.dp
+        val Spinner: Dp = 3.dp
+    }
+
+    /**
+     * Component geometry that is neither spacing, radius nor icon size —
+     * exact Search values (23 Dec 2026), named by role so a future size
+     * change is one token edit, never a literal hunt. Poster geometry is
+     * deliberately not here: [Radius.Poster]/[Shape.Poster] are unchanged.
+     */
+    object Component {
+        val SearchFieldHeight: Dp = 60.dp
+        val QuickChipMinHeight: Dp = 40.dp
+        val ChipMinHeight: Dp = 36.dp
+        val LocalResultRowMinHeight: Dp = 72.dp
+        val ContinueProgressHeight: Dp = 4.dp
+        val DragHandleWidth: Dp = 32.dp
+        val DragHandleHeight: Dp = 4.dp
+        val EmptyRingOuter: Dp = 120.dp
+        val EmptyRingInner: Dp = 118.dp
+        val EmptyStateTopGap: Dp = 28.dp
+        val FilterSheetMaxHeight: Dp = 1200.dp
+        val AppendSpinnerSize: Dp = 32.dp
+        val LiveLogoSize: Dp = 44.dp
+        val LiveDotSize: Dp = 10.dp
+        val SurprisePaddingHorizontal: Dp = 14.dp
+        val LiveRowPaddingVertical: Dp = 10.dp
+    }
+
+    /**
+     * Search discovery skeleton geometry — exact values (23 Dec 2026).
+     * The poster cell keeps its shipped 96x144 size and its 8dp thumb
+     * radius at the call site; nothing here resizes a real poster.
+     */
+    object Skeleton {
+        val HeadingWidth: Dp = 160.dp
+        val HeadingWidthShort: Dp = 120.dp
+        val HeadingWidthLong: Dp = 170.dp
+        val HeadingHeight: Dp = 24.dp
+        val PosterWidth: Dp = 96.dp
+        val PosterHeight: Dp = 144.dp
+        val TitleLineHeight: Dp = 16.dp
+        val MetaLineHeight: Dp = 12.dp
+        val ThinLineHeight: Dp = 4.dp
     }
 
     /**
