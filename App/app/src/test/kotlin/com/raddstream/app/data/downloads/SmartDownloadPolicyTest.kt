@@ -164,6 +164,24 @@ class SmartDownloadPolicyTest {
                 alreadyDownloadedBytes = 1_000L,
             ),
         )
+        // Bytes on disk never override offline or the storage floor:
+        // only the Wi-Fi wait is waived for a resume.
+        assertEquals(
+            SmartGate.WAIT_OFFLINE,
+            SmartDownloadPolicy.resumeGate(
+                wifiOnly = true, hasNetwork = false, onWifi = false,
+                freeBytes = plenty, remainingBytes = 100L, floorBytes = floor,
+                alreadyDownloadedBytes = 1_000L,
+            ),
+        )
+        assertEquals(
+            SmartGate.WAIT_STORAGE,
+            SmartDownloadPolicy.resumeGate(
+                wifiOnly = true, hasNetwork = true, onWifi = false,
+                freeBytes = floor + 50L, remainingBytes = 100L, floorBytes = floor,
+                alreadyDownloadedBytes = 1_000L,
+            ),
+        )
     }
 
     // ── Quality memory ────────────────────────────────────────────────
