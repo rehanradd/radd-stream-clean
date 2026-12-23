@@ -224,9 +224,11 @@ object HlsFilePlaylist {
 
     /**
      * The renditions a variant needs beside its own segments: the
-     * DEFAULT audio of its AUDIO group (else the first), and every
-     * subtitle rendition of its SUBTITLES group (small, and the viewer
-     * may want any language offline). Renditions without a URI are
+     * DEFAULT audio of its AUDIO group (else the first), and preferred
+     * subtitle renditions only. A master can carry 50+ subtitle
+     * playlists; saving every one made Stranger Things download fail
+     * before video bytes moved. Hindi/Urdu/English/default first.
+     * Renditions without a URI are
      * muxed into the variant already — nothing separate to fetch.
      * Pure.
      */
@@ -240,7 +242,12 @@ object HlsFilePlaylist {
             inGroup.firstOrNull { it.isDefault } ?: inGroup.firstOrNull()
         }
         val subtitles = variant.subtitlesGroup?.let { group ->
-            renditions.filter { it.isSubtitles && it.groupId == group && it.uri != null }
+            val all = renditions.filter { it.isSubtitles && it.groupId == group && it.uri != null }
+            val preferred = listOf("hi", "ur", "en").mapNotNull { lang ->
+                all.firstOrNull { it.language?.substringBefore("-") == lang }
+            }
+            (preferred + all.filter { it.isDefault }).distinctBy { it.uri }.take(3)
+                .ifEmpty { all.take(1) }
         }.orEmpty()
         return listOfNotNull(audio) + subtitles
     }
