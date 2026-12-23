@@ -39,7 +39,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -2294,7 +2293,7 @@ internal fun SettingsContent(
                             .clearAndSetSemantics { },
                     ) { }
                     Surface(
-                        shape = RoundedCornerShape(RaddTokens.Radius.Card),
+                        shape = RaddTokens.Shape.Card, // Lane9 grouped family
                         color = MaterialTheme.colorScheme.surfaceContainerHighest,
                         modifier = Modifier
                             .fillMaxWidth()
@@ -2362,7 +2361,7 @@ private fun SettingsGroupHeader(
         Box(
             modifier = Modifier
                 .size(34.dp)
-                .clip(RoundedCornerShape(10.dp))
+                .clip(RaddTokens.Shape.Thumb) // Lane9: 34dp header tile, Thumb tier
                 .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)),
             contentAlignment = Alignment.Center,
         ) {
@@ -2481,7 +2480,7 @@ private fun SettingsIconTile(@DrawableRes iconRes: Int, size: androidx.compose.u
     Box(
         modifier = Modifier
             .size(size)
-            .clip(RoundedCornerShape(12.dp))
+            .clip(RaddTokens.Shape.Input) // Lane9 grouped family, was 12dp literal
             .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.13f)),
         contentAlignment = Alignment.Center,
     ) {
@@ -3434,7 +3433,7 @@ internal fun ContactDialog(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
+                        .clip(RaddTokens.Shape.Input) // Lane9 grouped family, was 12dp literal
                         .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f))
                         .clickable(
                             role = Role.Button,

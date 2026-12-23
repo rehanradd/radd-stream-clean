@@ -83,6 +83,14 @@ class Lane9PosterStyleTest {
         assertFalse("settings 28dp group literal is back", "RoundedCornerShape(28.dp)" in settings)
         assertFalse("settings 14dp row literal is back", "RoundedCornerShape(14.dp)" in settings)
         assertTrue("profile rows are concentric Card corners", "RaddTokens.Shape.Card" in profile)
+        assertTrue("profile groups use the Group family", "RaddTokens.Shape.Group" in profile)
         assertTrue("settings groups use the Group family", "RaddTokens.Shape.Group" in settings)
+        assertTrue("settings rows are concentric Card corners", "RaddTokens.Shape.Card" in settings)
+        // One family means no numeric shape literal at all in either
+        // grouped screen (the 28dp ContactDialog literal is what broke
+        // main at 700d292; dialogs take MaterialTheme.shapes.extraLarge).
+        val numericShape = Regex("""RoundedCornerShape\(\s*\d""")
+        assertFalse("profile numeric shape literal is back", numericShape.containsMatchIn(profile))
+        assertFalse("settings numeric shape literal is back", numericShape.containsMatchIn(settings))
     }
 }
