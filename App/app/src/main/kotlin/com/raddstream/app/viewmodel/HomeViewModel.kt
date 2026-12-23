@@ -1780,10 +1780,15 @@ class HomeViewModel @Inject constructor(
                         // title the runner races best+2 and probes
                         // only, no video bytes beyond the probe.
                         if (index < HOME_MINT_WARM_TITLES && detail != null &&
+                            !_uiState.value.kidsMode &&
                             homeMintWarmAllowed(
                                 onWifi = connectivityProbe.current() == NetworkClass.WIFI,
                                 metered = connectivityProbe.isMetered(),
-                                playbackOrDownloadBusy = false,
+                                // PiP playback owns the bandwidth; a
+                                // download/play start cancels in-flight
+                                // warms from Detail (MintWarmStore).
+                                playbackOrDownloadBusy =
+                                    com.raddstream.app.player.PipModeState.inPip.value,
                             )
                         ) {
                             if (mintWarmTopTitle(post, detail)) mintWarmed++
@@ -1872,7 +1877,8 @@ class HomeViewModel @Inject constructor(
             if (!homeMintWarmAllowed(
                     onWifi = connectivityProbe.current() == NetworkClass.WIFI,
                     metered = connectivityProbe.isMetered(),
-                    playbackOrDownloadBusy = false,
+                    playbackOrDownloadBusy =
+                        com.raddstream.app.player.PipModeState.inPip.value,
                 )
             ) return false
             MintWarmStore.startOrJoin(
