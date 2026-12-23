@@ -305,15 +305,20 @@ class RecipeEngine(
         // different tier — try other safe band seeds before giving
         // up on this copy. Proven band truth is never overridden,
         // and 429 (rate limit) skips the copy at once.
+        // Lane10: a server seed option (seed_only) is NOT proven
+        // truth, so stream-only copies reach this retry; gd-family
+        // tiers are 540/720/1080, so 540p must be in the seed list
+        // (it was cut by take(3) before). Tier-absent can also be
+        // a plain 400/422, not only 403/404/410.
         val retryable = (failure.errorClass == RecipeErrorClass.HTTP_STATUS &&
-            failure.httpStatus in setOf(403, 404, 410)) ||
+            failure.httpStatus in setOf(400, 403, 404, 410, 422)) ||
             failure.errorClass == RecipeErrorClass.EXTRACT_FAILED
         if (!retryable || !referencesBandVar(recipe) || hasProvenBandTruth(recipe)) {
             return first
         }
         val primary = mintBandFor(recipe, band) ?: "720p"
-        for (alt in listOf("720p", "480p", "1080p", "360p", "540p")
-            .filter { it != primary }.take(3)) {
+        for (alt in listOf("720p", "540p", "480p", "1080p", "360p")
+            .filter { it != primary }.take(4)) {
             val outcome = mintOnce(recipe, transport, alt)
             if (outcome is RecipeOutcome.Minted) return outcome
         }
@@ -335,11 +340,33 @@ class RecipeEngine(
         }
     }
 
-    private fun hasProvenBandTruth(recipe: WireRecipe): Boolean =
-        !recipe.bandMap.isNullOrEmpty() ||
+    /**
+     * Proven band truth only. Lane10 root cause: the server now
+     * sends a seed quality_option (seed_only=true, exact_height=
+     * null, quality_truth="seed_unproven") for every no-rendition
+     * stream-only copy, and band_truth="seed_unproven" on the
+     * recipe. Counting that option as proven disabled the band-
+     * seed retry, so a filesunny/todayfiles copy carrying only a
+     * 540p tier died on the 720p seed. A seed/claimed band never
+     * blocks retry; a manifest-proven option still does.
+     */
+    private fun hasProvenBandTruth(recipe: WireRecipe): Boolean {
+        if (recipe.bandTruth == "seed_unproven" ||
+            recipe.bandTruth == "registry_claimed_unproven"
+        ) return false
+        val options = recipe.qualityOptions.orEmpty()
+        if (options.isNotEmpty()) {
+            // All-seed options: band_map/mint_band riding along are
+            // the same seed, not proof. Any proven option wins.
+            return options.any { option ->
+                option.seedOnly != true &&
+                    option.qualityTruth != "seed_unproven"
+            }
+        }
+        return !recipe.bandMap.isNullOrEmpty() ||
             !recipe.mintBand.isNullOrBlank() ||
-            !recipe.exactBand.isNullOrBlank() ||
-            recipe.qualityOptions.orEmpty().isNotEmpty()
+            !recipe.exactBand.isNullOrBlank()
+    }
 
     private suspend fun mintOnce(
         rawRecipe: WireRecipe,
