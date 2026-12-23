@@ -2327,6 +2327,10 @@ class DeviceDownloadsRepository @Inject constructor(
         copyId: Long? = null,
         recipeId: String? = null,
         exactTotalBytes: Long? = null,
+        // Lane B: band the winning mint will really save. A step-down
+        // winner (1080p pick, 480p copy) relabels the row at mint
+        // time, so Downloads never paints the pointer band.
+        mintedBand: String? = null,
     ) {
         // Row host = host that actually minted (fallback/mirror wins
         // over the recommended preview), never stale sheet host.
@@ -2342,6 +2346,8 @@ class DeviceDownloadsRepository @Inject constructor(
                 bytesTotal = exactTotalBytes?.takeIf { t -> t > 0L } ?: it.bytesTotal,
                 totalFrozen = if ((exactTotalBytes ?: 0L) > 0L) true else it.totalFrozen,
                 totalApprox = if ((exactTotalBytes ?: 0L) > 0L) false else it.totalApprox,
+                band = mintedBand?.trim()?.takeIf { b -> b.isNotEmpty() } ?: it.band,
+                printLabel = relabelPrintLabel(it.printLabel, mintedBand),
             )
         }
     }
@@ -2574,12 +2580,21 @@ class DeviceDownloadsRepository @Inject constructor(
             .map { it.toUi() }
     }
 
-    private fun DeviceDownloadEntity.toUi(): DeviceDownload = DeviceDownload(
+    private fun DeviceDownloadEntity.toUi(): DeviceDownload {
+        // Lane B: a row saved before mint-time relabel can still wear
+        // the pointer band (1080p label, 480p file). The winning
+        // recipe in the persisted plan proves the saved band; paint
+        // that. No winner/no proof = stored label, untouched.
+        val winner = RecipePlanCodec.decode(recipePlanJson)?.let { plan ->
+            plan.recipes.firstOrNull { it.recipeId != null && it.recipeId == recipeId }
+        }
+        val actualBand = winner?.let { actualMintedDownloadBand(it, band ?: printLabel) }
+        return DeviceDownload(
         id = id,
         title = title.ifBlank { "Video" },
         // Read path: an old saved row reads in today's simple words
         // (see normalizeSavedQualityLabel); the stored row is untouched.
-        printLabel = normalizeSavedQualityLabel(printLabel),
+        printLabel = normalizeSavedQualityLabel(relabelPrintLabel(printLabel, actualBand)),
         state = state,
         bytesDownloaded = bytesDownloaded,
         bytesTotal = bytesTotal,
@@ -2625,8 +2640,9 @@ class DeviceDownloadsRepository @Inject constructor(
         // for old rows, which keep the generic pause line.
         pauseKind = pauseKind,
         enqueuedAt = enqueuedAt,
-        // Defect C (8 Dec 2026): the band the row was enqueued for.
-        band = band,
+        // Defect C (8 Dec 2026): the band the row was enqueued for,
+        // corrected to the minted band when the winner proves one.
+        band = actualBand ?: band,
         // Smart downloader (8 Dec 2026): bytes reused from watched cache.
         reusedBytes = reusedBytes,
         scope = downloadScope(),
@@ -2638,7 +2654,8 @@ class DeviceDownloadsRepository @Inject constructor(
         recipeId = recipeId,
         exactTotalBytes = exactTotalBytes,
         renameWarning = renameWarning,
-    )
+        )
+    }
 
     /** Live (speed, ETA) per download, for the foreground notification. */
     internal fun liveRate(id: String): Pair<Long, Long?>? {

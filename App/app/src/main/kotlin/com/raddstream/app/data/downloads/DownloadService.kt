@@ -660,6 +660,9 @@ class DownloadService : Service() {
                         id, attempt.minted.fileUrl, attempt.minted.headers, winner.host,
                         copyId = winner.copyId, recipeId = winner.recipeId,
                         exactTotalBytes = winner.sizeBytes,
+                        mintedBand = actualMintedDownloadBand(
+                            winner, entry.band ?: recipePlan.band,
+                        ),
                     )
                     com.raddstream.app.http.UrlHeaderRegistry.shared.register(attempt.minted.fileUrl, attempt.minted.headers)
                 }
@@ -987,6 +990,9 @@ class DownloadService : Service() {
                             id, playlistUrl, playlistHeaders, winner.host,
                             copyId = winner.copyId, recipeId = winner.recipeId,
                             exactTotalBytes = winner.sizeBytes,
+                            mintedBand = actualMintedDownloadBand(
+                                winner, entry.band ?: recipePlan.band,
+                            ),
                         )
                     }
                     is RecipeRunner.MintAttempt.AllFailed -> {

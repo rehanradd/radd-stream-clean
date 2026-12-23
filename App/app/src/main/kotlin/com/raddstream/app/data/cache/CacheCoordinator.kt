@@ -11,6 +11,8 @@ import kotlinx.coroutines.withContext
 import com.raddstream.app.data.downloads.HlsFilePlaylist
 import com.raddstream.app.data.downloads.clampFrozenEstimate
 import com.raddstream.app.data.downloads.manifestTotalBytes
+import com.raddstream.app.data.downloads.actualMintedDownloadBand
+import com.raddstream.app.data.downloads.relabelPrintLabel
 import java.net.HttpURLConnection
 import java.net.URL
 import java.io.File
@@ -463,6 +465,24 @@ class CacheCoordinator(
                     manifestUrl = attempt.minted.fileUrl
                     manifestHeaders = attempt.minted.headers
                     UrlHeaderRegistry.shared.register(manifestUrl, manifestHeaders)
+                    // Lane B: label truth — a step-down winner relabels
+                    // the keep row to the band really saving, never
+                    // the pointer band it was enqueued under.
+                    if (mode == FetchMode.FULL_DOWNLOAD) {
+                        val actualBand = actualMintedDownloadBand(
+                            attempt.minted.recipe, task.band ?: recipePlan.band,
+                        )
+                        if (actualBand != null && actualBand != task.band) {
+                            runCatching {
+                                taskDao.update(
+                                    task.copy(
+                                        band = actualBand,
+                                        printLabel = relabelPrintLabel(task.printLabel, actualBand),
+                                    ),
+                                )
+                            }
+                        }
+                    }
                 }
                 is RecipeRunner.MintAttempt.AllFailed -> return FetchOutcome.RETRY_LATER
             }

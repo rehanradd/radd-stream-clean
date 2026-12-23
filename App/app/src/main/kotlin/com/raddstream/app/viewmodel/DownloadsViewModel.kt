@@ -26,6 +26,8 @@ import com.raddstream.app.data.downloads.DownloadSpeed
 import com.raddstream.app.data.downloads.SmartDownloadsRunner
 import com.raddstream.app.data.downloads.isUnknownQualityLabel
 import com.raddstream.app.data.downloads.normalizeSavedQualityLabel
+import com.raddstream.app.data.downloads.actualMintedDownloadBand
+import com.raddstream.app.data.downloads.relabelPrintLabel
 import com.raddstream.app.data.local.WatchHistoryDao
 import com.raddstream.app.data.local.WatchHistoryEntity
 import com.raddstream.app.repository.CacheRepository
@@ -1251,6 +1253,16 @@ class DownloadsViewModel @Inject constructor(
         // + band when the task row itself carries none.
         val cached = task.downloadScope().postId.takeIf { it > 0 }
             ?.let { catalogRepository.cachedPost(it) }
+        // Lane B: paint the band the pinned/minted recipe really
+        // saves, not the pointer band an old row was enqueued under.
+        val keepPlan = com.raddstream.app.player.recipe.RecipePlanCodec
+            .decode(task.recipePlanJson)
+        val keepWinner = keepPlan?.let { plan ->
+            plan.recipes.firstOrNull { it.recipeId != null && it.recipeId == plan.mintedRecipeId }
+        }
+        val actualBand = keepWinner?.let {
+            actualMintedDownloadBand(it, task.band ?: keepPlan.band ?: task.printLabel)
+        }
         return KeptItem(
             id = task.id.toString(),
             // A title is a title: the print label is a quality, not a name,
@@ -1260,7 +1272,7 @@ class DownloadsViewModel @Inject constructor(
             title = task.title.ifBlank { cached?.let { it.cleanTitle ?: it.title }?.takeIf { it.isNotBlank() } ?: normalizeSavedQualityLabel(task.printLabel).ifBlank { "Untitled download" } },
             // Read path: old saved rows read in today's simple words;
             // the stored task row is untouched.
-            printLabel = normalizeSavedQualityLabel(task.printLabel.ifBlank { task.band.orEmpty() }),
+            printLabel = normalizeSavedQualityLabel(relabelPrintLabel(task.printLabel.ifBlank { task.band.orEmpty() }, actualBand)),
             bytesDownloaded = task.downloadedBytes,
             bytesTotal = task.totalSizeBytes,
             state = state,
@@ -1281,10 +1293,9 @@ class DownloadsViewModel @Inject constructor(
             posterUrl = cached?.posterUrl?.takeIf { it.isNotBlank() }
                 ?: task.releaseId.toInt().takeIf { it > 0 }
                     ?.let { catalogRepository.cachedPost(it)?.posterUrl?.takeIf { url -> url.isNotBlank() } },
-            band = task.band,
+            band = actualBand ?: task.band,
             enqueuedAt = task.createdAtWallClock,
-            hostName = com.raddstream.app.player.recipe.RecipePlanCodec
-                .decode(task.recipePlanJson)?.hostName(),
+            hostName = keepPlan?.hostName(),
             totalApprox = state != KeepState.READY && state != KeepState.EXPIRING &&
                 task.totalSizeBytes > 0L &&
                 task.linkKind == CacheCoordinator.KIND_HLS,

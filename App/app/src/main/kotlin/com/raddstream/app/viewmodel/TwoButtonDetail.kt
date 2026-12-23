@@ -6,6 +6,7 @@ import com.raddstream.app.data.downloads.DeviceDownloadPauseKind
 import com.raddstream.app.data.downloads.DeviceDownloadState
 import com.raddstream.app.data.downloads.DownloadScope
 import com.raddstream.app.data.downloads.normalizeSavedQualityLabel
+import com.raddstream.app.data.downloads.provenRecipeCeilingBand
 import com.raddstream.app.network.models.OptionGroup
 import com.raddstream.app.network.models.VerifiedDownloadQuality
 import com.raddstream.app.player.DataSaver
@@ -562,6 +563,31 @@ sealed interface DownloadPrepareState {
     data object None : DownloadPrepareState
 }
 
+/**
+ * Lane B: the band this verified copy will really save. The quality
+ * word is a server pointer (it can name the print's top rung, 1080p,
+ * while the copy's proven tiers top out at 480p); the copy's own
+ * `band` and its recipes' proven ceiling cap it, so the Ready label,
+ * sheet row and enqueue all name the saved band, never the pointer.
+ * A missing quality word falls back to the copy's band/ceiling
+ * instead of dropping a verified copy. Null = no band truth at all.
+ */
+fun verifiedActualBand(quality: VerifiedDownloadQuality): String? {
+    val ceiling = provenRecipeCeilingBand(quality.recipes)
+    val words = listOfNotNull(
+        quality.quality?.trim()?.takeIf { it.isNotEmpty() },
+        quality.band?.trim()?.takeIf { it.isNotEmpty() },
+        ceiling,
+    )
+    if (words.isEmpty()) return null
+    // The lowest proven word wins; a word with no readable height
+    // (unknown/unspecified) never caps a readable one.
+    val readable = words.mapNotNull { word ->
+        com.raddstream.app.data.QualityCategory.heightOf(word)?.let { it to word }
+    }
+    return readable.minByOrNull { it.first }?.second ?: words.first()
+}
+
 /** Category-band filter for prepare answers: a picked band never offers another category. */
 fun filterPreparedQualitiesForBand(
     qualities: List<VerifiedDownloadQuality>,
@@ -578,14 +604,14 @@ fun filterPreparedQualitiesForBand(
     // so 480 was selectable yet Download said no copy. A bare height
     // ("1080", no p) names its category too — the pre-3956 exact
     // filter accepted it, and dropping it returned every quality.
-    val exact = downloadable.filter { preparedCategoryOf(it.quality) == wanted }
+    val exact = downloadable.filter { preparedCategoryOf(verifiedActualBand(it)) == wanted }
     if (exact.isNotEmpty()) return exact
     // Flow-never-stop download: picked 1080 verified missing,
     // highest lower verified quality is Ready instead of dead
     // Download button. Never step up (size surprise).
     val wantedHeight = com.raddstream.app.data.QualityCategory.heightOf(wanted) ?: return exact
     val lower = downloadable.mapNotNull { q ->
-        val cat = preparedCategoryOf(q.quality) ?: return@mapNotNull null
+        val cat = preparedCategoryOf(verifiedActualBand(q)) ?: return@mapNotNull null
         val h = com.raddstream.app.data.QualityCategory.heightOf(cat) ?: return@mapNotNull null
         if (h < wantedHeight) h to q else null
     }
@@ -771,7 +797,7 @@ fun verifiedDownloadOptions(
     val byBand = LinkedHashMap<String, QualityOption>()
     for (quality in qualities) {
         if (!quality.canDownload) continue
-        val band = quality.quality?.trim()?.takeIf { it.isNotEmpty() } ?: continue
+        val band = verifiedActualBand(quality) ?: continue
         val handle = quality.streamId?.trim()?.takeIf { it.isNotEmpty() } ?: continue
         // Category key: 540p and 480p are one 480 class row.
         val key = QualityCategory.labelOf(band) ?: band.lowercase()
