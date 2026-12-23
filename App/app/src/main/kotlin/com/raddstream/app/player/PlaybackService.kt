@@ -1602,7 +1602,25 @@ class PlaybackService : MediaSessionService() {
         val currentRecipeId = plan.remintRecipe()?.recipeId
         currentRecipeId?.let { triedRecipeIds += it }
         val next = plan.nextRecipeAfter(currentRecipeId, triedRecipeIds, band = fromBand)
-            ?: return false
+        if (next == null) {
+            // Every same-band host failed: re-mint the same recipes
+            // at their next lower proven tier before any error card.
+            val rescue = plan.lowerBandRescue(fromBand) ?: return false
+            val rescueId = rescue.remintRecipe()?.recipeId ?: return false
+            store.appendFailover(listOf(FailoverRecord(
+                active.rank, active.releaseId, active.displayLabel(),
+                rawSummary,
+                "refused ${fromBand ?: "copy"} — trying ${rescue.band} same copies",
+            )))
+            disarmStartWatchdog()
+            val rescuePlan = rescue.copy(
+                mintedRecipeId = rescueId, recommendedRecipeId = rescueId,
+            )
+            store.updateRecipePlan(rescuePlan)
+            store.clearGaveUp()
+            store.requestRecipeRemint(rescuePlan, index, lastKnownPositionMs)
+            return true
+        }
         val nextId = next.recipeId ?: return false
         triedRecipeIds += nextId
         store.appendFailover(listOf(FailoverRecord(

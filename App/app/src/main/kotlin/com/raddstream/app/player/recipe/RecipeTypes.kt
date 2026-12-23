@@ -463,6 +463,24 @@ data class RecipePlan(
         )
     }
 
+    /**
+     * Same recipes, next lower proven band. A progressive recipe's
+     * band is its TOP tier: when every host's 1080p file fails before
+     * first frame (Stranger Things S1E1: download at 720p played,
+     * streaming stayed black), the same recipes can mint their 720p
+     * tier. Null when no lower quality option is proven.
+     */
+    fun lowerBandRescue(fromBand: String?): RecipePlan? {
+        val fromHeight = QualityCategory.heightOf(fromBand ?: band) ?: return null
+        val lower = recipes.orEmpty().filterNotNull()
+            .filter { it.downloadOnly != true && matchesAudioLanguage(it) }
+            .flatMap { it.qualityOptions.orEmpty() }
+            .mapNotNull { option -> option.band?.let { it to QualityCategory.heightOf(it) } }
+            .filter { it.second != null && it.second!! < fromHeight }
+            .maxByOrNull { it.second!! }?.first ?: return null
+        return forBand(lower)
+    }
+
     fun hostName(): String? =
         cleanHostName(remintRecipe()?.host) ?: cleanHostName(recommendedRecipe()?.host)
 

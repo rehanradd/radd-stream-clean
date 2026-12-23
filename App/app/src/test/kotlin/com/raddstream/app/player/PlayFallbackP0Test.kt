@@ -2,6 +2,7 @@ package com.raddstream.app.player
 
 import androidx.media3.common.Player
 import com.raddstream.app.network.models.WireRecipe
+import com.raddstream.app.network.models.WireQualityOption
 import com.raddstream.app.network.models.WireRecipeStep
 import com.raddstream.app.player.recipe.RecipePlan
 import org.junit.Assert.assertEquals
@@ -112,6 +113,26 @@ class PlayFallbackP0Test {
             band = "720p", recommendedRecipeId = "a", mintedRecipeId = "a",
         )
         assertNull(upOnly.nextRecipeAfter("a", setOf("a"), band = "720p"))
+    }
+
+    @Test
+    fun `same recipes rescue at next lower proven tier`() {
+        val tiered = recipe("a", "vstream", 1, "1080p").copy(
+            qualityOptions = listOf(
+                WireQualityOption(band = "1080p"),
+                WireQualityOption(band = "720p"),
+                WireQualityOption(band = "540p"),
+            ),
+        )
+        val plan = RecipePlan(
+            recipes = listOf(tiered), band = "1080p",
+            recommendedRecipeId = "a", mintedRecipeId = "a",
+        )
+        val rescue = plan.lowerBandRescue("1080p")
+        assertEquals("720p", rescue?.band)
+        assertEquals("a", rescue?.remintRecipe()?.recipeId)
+        assertEquals("540p", rescue?.lowerBandRescue("720p")?.band)
+        assertNull(rescue?.lowerBandRescue("540p"))
     }
 
     @Test

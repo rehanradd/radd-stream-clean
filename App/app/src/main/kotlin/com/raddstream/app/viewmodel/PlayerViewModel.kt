@@ -2371,7 +2371,7 @@ class PlayerViewModel @Inject constructor(
         val fresh = current.copy(
             tracks = TracksInfo(subtitles = mintedSubtitles),
             print = current.print.copy(
-                resolution = minted.recipe.band ?: plan.band ?: current.print.resolution,
+                resolution = plan.band ?: minted.recipe.band ?: current.print.resolution,
             ),
             playback = current.playback.copy(
                 playUrl = minted.fileUrl,
@@ -3323,6 +3323,29 @@ class PlayerViewModel @Inject constructor(
         bankSwitchPosition(rung.streamId, positionMs)
         val label = if (auto) "Auto" else PlayerAuditPolicy.qualityBandLabel(rung.band) ?: "current version"
         viewModelScope.launch { _events.emit(PlayerEvent.Message("Quality: $label")) }
+        // Recipe direct key: startStreamHandle would reload the SAME
+        // minted URL (old band) under the new label — Stranger Things
+        // manual 720p kept loading the black 1080p file while the
+        // 720p download played. Re-mint the carried plan at the rung
+        // band; only a mint failure falls back to the handle path.
+        val bandPlan = store.peekRecipePlan(rung.streamId)
+            ?.takeIf { store.peekDirectUrl(rung.streamId) != null }
+            ?.forBand(rung.band)
+        if (bandPlan != null) {
+            val index = store.activeRenditionIndex.value.coerceAtLeast(0)
+            viewModelScope.launch {
+                val runner = recipeRunner()
+                val attempt = runner.mintForPlay(bandPlan)
+                val minted = (attempt as? RecipeRunner.MintAttempt.Minted)?.minted
+                if (minted != null) {
+                    applyMintedRecipe(bandPlan, minted, index, positionMs, manual = !auto)
+                    runner.reportPlayed(bandPlan, minted.recipe)
+                } else {
+                    startStreamHandle(rung.streamId, title, startOverrideMs = positionMs.takeIf { it > 0 }, isQualitySwitch = true)
+                }
+            }
+            return
+        }
         startStreamHandle(rung.streamId, title, startOverrideMs = positionMs.takeIf { it > 0 }, isQualitySwitch = true)
     }
 
