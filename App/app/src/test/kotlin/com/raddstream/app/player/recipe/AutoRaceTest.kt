@@ -286,6 +286,71 @@ class AutoRaceTest {
     }
 
     @Test
+    fun `third copy allowed band widens past two 1080 only hosts`() = runBlocking {
+        // APK4411: batch is best+2, race took only 2 hosts. Both
+        // 1080p-only crowned black; third copy's 720p never raced,
+        // manual 480p later played. Widen to the allowed copy.
+        val transport = BandTransport(mapOf("1080p" to 10L, "720p" to 300L))
+        val attempt = RecipeRunner(transport = transport).mintForPlay(
+            plan(
+                recipe("r1", 1, listOf("1080p")),
+                recipe("r2", 2, listOf("1080p")),
+                recipe("r3", 3, listOf("720p")),
+            ),
+            autoRace = true, autoMaxHeight = 720,
+        )
+        val minted = (attempt as RecipeRunner.MintAttempt.Minted).minted
+        assertEquals("720p", minted.band)
+        assertEquals("r3", minted.recipe.recipeId)
+    }
+
+    @Test
+    fun `exact height truth beats 720 label`() = runBlocking {
+        // Option labelled 720p, exact_height 1040: mint seeds the
+        // 1040 tier, file is 1080-category. It must race as truthful
+        // 1080 fallback, never instant-crown as fake 720.
+        val mislabeled = recipe("r1", 1, listOf("720p")).copy(
+            qualityOptions = listOf(
+                WireQualityOption(band = "720p", exactHeight = 1040),
+            ),
+        )
+        val candidates = AutoRacePolicy.candidates(
+            listOf(mislabeled), "480p", maxHeight = 720,
+        )
+        assertEquals(listOf(1040), AutoRacePolicy.heights(candidates))
+        assertEquals("1080p", candidates.first().band)
+        val transport = BandTransport(mapOf("1040p" to 10L, "720p" to 300L))
+        val attempt = RecipeRunner(transport = transport).mintForPlay(
+            plan(mislabeled, recipe("r2", 2, listOf("720p"))),
+            autoRace = true, autoMaxHeight = 720,
+        )
+        val minted = (attempt as RecipeRunner.MintAttempt.Minted).minted
+        assertEquals("720p", minted.band)
+    }
+
+    @Test
+    fun `seed only and unknown bands are fallback only`() {
+        val seed = recipe("r1", 1, listOf("720p")).copy(
+            bandTruth = "seed_unproven",
+            qualityOptions = listOf(
+                WireQualityOption(
+                    band = "720p", seedOnly = true,
+                    qualityTruth = "seed_unproven",
+                ),
+            ),
+        )
+        val seedCandidates = AutoRacePolicy.candidates(
+            listOf(seed), "480p", maxHeight = 720,
+        )
+        assertTrue(seedCandidates.all { it.height > 720 })
+        val unknown = recipe("r2", 2, emptyList()).copy(band = null)
+        val unknownCandidates = AutoRacePolicy.candidates(
+            listOf(unknown), "480p", maxHeight = 720,
+        )
+        assertTrue(unknownCandidates.all { it.height > 720 })
+    }
+
+    @Test
     fun shouldWaitForInstantOnlyForHigherOnlyReadySet() {
         assertTrue(AutoRacePolicy.shouldWaitForInstant(listOf(1080), true, 2_500L))
         assertTrue(!AutoRacePolicy.shouldWaitForInstant(listOf(1080, 540), true, 2_500L))

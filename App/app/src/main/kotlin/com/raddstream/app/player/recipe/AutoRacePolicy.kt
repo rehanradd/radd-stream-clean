@@ -144,7 +144,23 @@ object AutoRacePolicy {
         fallbackBand: String?,
         maxHeight: Int?,
     ): List<Candidate> {
-        val hosts = recipes.filter { it.downloadOnly != true }.take(MAX_HOSTS)
+        val playable = recipes.filter { it.downloadOnly != true }
+        var hosts = playable.take(MAX_HOSTS)
+        // APK4411 hole: the batch is best+2 (3 recipes) but only the
+        // first MAX_HOSTS raced. When both were 1080p-only / seed-only,
+        // the 1080p fallback crowned at once and the third copy's
+        // allowed band was never tried (manual 480p then played).
+        // Widen by the first later copy that proves an allowed band;
+        // normal races keep the MAX_HOSTS data guard unchanged.
+        val instantCeiling = minOf(maxHeight ?: INSTANT_CROWN_HEIGHT, INSTANT_CROWN_HEIGHT)
+        val initialHeights = hosts.flatMap { bandsFor(it, fallbackBand, maxHeight) }
+            .map { it.second }
+        if (initialHeights.none { it in 1..instantCeiling }) {
+            playable.drop(MAX_HOSTS).firstOrNull { recipe ->
+                bandsFor(recipe, fallbackBand, maxHeight)
+                    .any { it.second in 1..instantCeiling }
+            }?.let { hosts = hosts + it }
+        }
         val perHost = hosts.mapIndexed { index, recipe ->
             bandsFor(recipe, fallbackBand, maxHeight).map { (band, height) ->
                 Candidate(recipe, band, height, index)
@@ -169,12 +185,71 @@ object AutoRacePolicy {
         fallbackBand: String?,
         maxHeight: Int?,
     ): List<Pair<String, Int>> {
-        val known = (recipe.qualityOptions.orEmpty().mapNotNull { it.band } +
-            listOfNotNull(recipe.band))
-            .mapNotNull { band ->
-                val height = QualityCategory.heightOf(band) ?: return@mapNotNull null
-                band.trim() to height
-            }
+        // Truth height, not the label alone (APK4411): an option
+        // labelled 720p with exact_height 1040 / mint_band 1080p /
+        // band_map[720p]=1080p mints a 1080-category file. Racing it
+        // as a 720 candidate crowned it instantly, then the player
+        // showed AUTO-1080P black. Height is the max of every truth
+        // field mintBandFor can seed from; the candidate band moves
+        // to the truth category when they disagree, so the minted
+        // band, warm guard and locked label all stay honest.
+        // A seed-only / seed-unproven option is a mint guess, never
+        // proven quality: it races fallback-only (height above the
+        // ceiling) behind any proven allowed copy, and still plays
+        // when it is the only copy (unknown quality must play).
+        val recipeSeedOnly = recipe.bandTruth == "seed_unproven" ||
+            recipe.bandTruth == "registry_claimed_unproven"
+        fun truthBand(band: String, height: Int): String {
+            val truthLabel = QualityCategory.labelForHeight(height)
+            return if (truthLabel != null &&
+                truthLabel != QualityCategory.labelOf(band)
+            ) truthLabel else band.trim()
+        }
+        fun seedHeight(height: Int): Int =
+            maxOf(height, (maxHeight ?: INSTANT_CROWN_HEIGHT) + 1, INSTANT_CROWN_HEIGHT + 1)
+        val fromOptions = recipe.qualityOptions.orEmpty().mapNotNull { option ->
+            val band = option.band?.trim()?.takeIf { it.isNotEmpty() }
+                ?: option.qualityCategory?.trim()?.takeIf { it.isNotEmpty() }
+                ?: return@mapNotNull null
+            val mapSeed = recipe.bandMap.orEmpty().entries.firstOrNull {
+                it.key.trim().equals(band, ignoreCase = true) ||
+                    it.key.trim().removeSuffix("p").equals(
+                        band.removeSuffix("p"), ignoreCase = true,
+                    ) ||
+                    QualityCategory.labelOf(it.key) == QualityCategory.labelOf(band)
+            }?.value
+            val height = listOfNotNull(
+                option.exactHeight?.takeIf { it > 0 },
+                option.height?.takeIf { it > 0 },
+                QualityCategory.heightOf(option.mintBand),
+                QualityCategory.heightOf(option.exactBand),
+                QualityCategory.heightOf(mapSeed),
+                QualityCategory.heightOf(band),
+                QualityCategory.heightOf(option.qualityCategory),
+            ).maxOrNull() ?: return@mapNotNull null
+            val seedOnly = recipeSeedOnly || option.seedOnly == true ||
+                option.qualityTruth == "seed_unproven"
+            if (seedOnly) band to seedHeight(height)
+            else truthBand(band, height) to height
+        }
+        val fromRecipe = recipe.band?.trim()?.takeIf { it.isNotEmpty() }?.let { band ->
+            val mapSeed = recipe.bandMap.orEmpty().entries.firstOrNull {
+                it.key.trim().equals(band, ignoreCase = true) ||
+                    it.key.trim().removeSuffix("p").equals(
+                        band.removeSuffix("p"), ignoreCase = true,
+                    ) ||
+                    QualityCategory.labelOf(it.key) == QualityCategory.labelOf(band)
+            }?.value
+            val height = listOfNotNull(
+                QualityCategory.heightOf(recipe.mintBand),
+                QualityCategory.heightOf(recipe.exactBand),
+                QualityCategory.heightOf(mapSeed),
+                QualityCategory.heightOf(band),
+            ).maxOrNull() ?: return@let null
+            if (recipeSeedOnly) band to seedHeight(height)
+            else truthBand(band, height) to height
+        }
+        val known = (fromOptions + listOfNotNull(fromRecipe))
             .distinctBy { QualityCategory.labelForHeight(it.second) ?: it.first }
             .sortedByDescending { it.second }
         val allowed = known.filter { maxHeight == null || it.second <= maxHeight }
@@ -211,9 +286,14 @@ object AutoRacePolicy {
         maxHeight: Int?,
     ): List<Pair<String, Int>> {
         val band = fallbackBand?.trim()?.takeIf { it.isNotEmpty() } ?: return emptyList()
-        val height = QualityCategory.heightOf(band) ?: return listOf(band to 0)
+        // No band truth: the plan band is only a mint seed, the file
+        // may be any height (APK4411 AUTO-1080P). Race it fallback-
+        // only behind proven allowed copies; sole copy still plays.
+        val height = QualityCategory.heightOf(band) ?: INSTANT_CROWN_HEIGHT
         if (maxHeight != null && height > maxHeight) return emptyList()
-        return listOf(band to height)
+        return listOf(band to maxOf(
+            height, (maxHeight ?: INSTANT_CROWN_HEIGHT) + 1, INSTANT_CROWN_HEIGHT + 1,
+        ))
     }
 
     /** Distinct band heights in a candidate set, high to low. */

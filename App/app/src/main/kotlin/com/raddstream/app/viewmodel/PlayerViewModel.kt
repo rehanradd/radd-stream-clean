@@ -2376,7 +2376,7 @@ class PlayerViewModel @Inject constructor(
         val fresh = current.copy(
             tracks = TracksInfo(subtitles = mintedSubtitles),
             print = current.print.copy(
-                resolution = plan.band ?: minted.recipe.band ?: current.print.resolution,
+                resolution = minted.band ?: plan.band ?: minted.recipe.band ?: current.print.resolution,
             ),
             playback = current.playback.copy(
                 playUrl = minted.fileUrl,
@@ -2411,7 +2411,7 @@ class PlayerViewModel @Inject constructor(
         bundleCustomSubtitleHonouredFor = null
         beginHostAttempt()
         _ui.update { it.copy(
-            qualityBand = minted.recipe.band ?: it.qualityBand,
+            qualityBand = minted.band ?: plan.band ?: minted.recipe.band ?: it.qualityBand,
             // Manual host = manual quality: Data Saver never re-caps it.
             qualityAuto = if (manual) false else it.qualityAuto,
             dataSaverCappedStart = if (manual) false else it.dataSaverCappedStart,
@@ -2487,6 +2487,19 @@ class PlayerViewModel @Inject constructor(
      * client (`apiProvider.current()` is suspend); the runner holds no
      * state between plays, so a fresh one is the honest shape.
      */
+    /** Auto first-frame ceiling for in-player mints: 720p, Data
+     *  Saver on mobile / free gate 600p. Manual bands never read it. */
+    private fun autoRaceMaxHeight(): Int {
+        var cap = 720
+        if (dataSaver && connectivityProbe.current() != NetworkClass.WIFI) {
+            cap = minOf(cap, 600)
+        }
+        if (!premiumAccess) {
+            cap = minOf(cap, if (freeQualityCap == "720p") 720 else 600)
+        }
+        return cap
+    }
+
     private suspend fun recipeRunner(): RecipeRunner {
         val reporter = RecipeReporter(
             api = apiProvider.current(),
@@ -3394,7 +3407,10 @@ class PlayerViewModel @Inject constructor(
             val index = store.activeRenditionIndex.value.coerceAtLeast(0)
             viewModelScope.launch {
                 val runner = recipeRunner()
-                val attempt = runner.mintForPlay(bandPlan)
+                val attempt = runner.mintForPlay(
+                    bandPlan, autoRace = auto,
+                    autoMaxHeight = if (auto) autoRaceMaxHeight() else null,
+                )
                 val minted = (attempt as? RecipeRunner.MintAttempt.Minted)?.minted
                 if (minted != null && (auto || manualVideoBand == rung.band)) {
                     applyMintedRecipe(bandPlan, minted, index, positionMs, manual = !auto)
@@ -5131,6 +5147,8 @@ class PlayerViewModel @Inject constructor(
             val outcome = raceRecipeWaves(
                 initialPlan = racePlan,
                 runner = runner,
+                autoRace = manualBand == null && _ui.value.qualityAuto,
+                autoMaxHeight = autoRaceMaxHeight(),
                 fetchNextWave = { excludeIds ->
                     fetchWave(excludeIds)?.recipePlan()?.let { next ->
                         if (manualBand != null) next.copy(band = manualBand) else next
@@ -6080,11 +6098,19 @@ class PlayerViewModel @Inject constructor(
                 // the rest stay silent fallback. Fresh plans race rank.
                 // Mint all-failed -> wave 2/3 silently (next ranked
                 // batch, tried excluded) before candidate fallback.
+                val autoNext = manualBand == null && _ui.value.qualityAuto
                 val outcome = raceRecipeWaves(
                     initialPlan = racePlan,
                     runner = runner,
+                    autoRace = autoNext,
+                    autoMaxHeight = autoRaceMaxHeight(),
                     firstAttempt = {
-                        if (cachedPlan?.mintedRecipeId.isNullOrBlank()) {
+                        if (autoNext) {
+                            runner.mintForPlay(
+                                racePlan, autoRace = true,
+                                autoMaxHeight = autoRaceMaxHeight(),
+                            )
+                        } else if (cachedPlan?.mintedRecipeId.isNullOrBlank()) {
                             runner.mintForPlay(racePlan)
                         } else {
                             runner.mintFrom(racePlan, cachedPlan!!.mintedRecipeId)
