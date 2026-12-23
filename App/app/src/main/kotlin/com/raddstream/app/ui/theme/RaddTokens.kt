@@ -287,6 +287,17 @@ object RaddTokens {
      * stays mockup-locked and untouched, and cast
      * logic, text, poster-first row, avatar/card
      * sizes, shapes and jade are untouched.
+     *
+     * AdCard spacing lane (23 Dec 2026, stacked on
+     * CastRow 781ec6f): all 6 AdCard literals moved
+     * onto this scale at the same pixels, no snap,
+     * scale names only; the scale already held
+     * every value, so no Step token was added.
+     * Remainder 282 stays ceiling-pinned in
+     * SpacingPaddingRatchetTest; player chrome (242)
+     * stays mockup-locked and untouched, and ad
+     * logic, text, card sizes, shapes, jade and
+     * ads-off-by-default panel truth are untouched.
      */
     object Space {
         val Xs: Dp = RaddSpacing.xs
