@@ -74,6 +74,61 @@ class RemoteConfigWatcherLastConfigTest {
         } as RaddStreamApi
     }
 
+    /** Answers queued responses; records every If-None-Match seen. */
+    private class EtagProvider(
+        settings: ServerSettingsRepository,
+        val responses: ArrayDeque<retrofit2.Response<VipRemoteConfig>>,
+    ) : ApiProvider(settings) {
+        val seenEtags = mutableListOf<String?>()
+        override suspend fun current(): RaddStreamApi = Proxy.newProxyInstance(
+            RaddStreamApi::class.java.classLoader,
+            arrayOf(RaddStreamApi::class.java),
+        ) { _, method, args ->
+            if (method.name == "getRemoteConfig") {
+                seenEtags += args?.getOrNull(1) as String?
+                if (responses.size > 1) responses.removeFirst()
+                else responses.first()
+            } else throw UnsupportedOperationException(method.name)
+        } as RaddStreamApi
+    }
+
+    private fun okWithEtag(
+        config: VipRemoteConfig, etag: String,
+    ): retrofit2.Response<VipRemoteConfig> = retrofit2.Response.success(
+        config, okhttp3.Headers.headersOf("ETag", etag))
+
+    /** A real 304 as Retrofit's OkHttpCall builds it (error body, code 304). */
+    private fun notModified(): retrofit2.Response<VipRemoteConfig> {
+        val raw = okhttp3.Response.Builder()
+            .request(okhttp3.Request.Builder()
+                .url("https://example.invalid/api/v1/app/remote-config")
+                .build())
+            .protocol(okhttp3.Protocol.HTTP_1_1)
+            .code(304).message("Not Modified").build()
+        val ctor = retrofit2.Response::class.java.getDeclaredConstructor(
+            okhttp3.Response::class.java, Any::class.java,
+            okhttp3.ResponseBody::class.java)
+        ctor.isAccessible = true
+        @Suppress("UNCHECKED_CAST")
+        return ctor.newInstance(raw, null, null)
+            as retrofit2.Response<VipRemoteConfig>
+    }
+
+    private class EtagFixture(
+        responses: ArrayDeque<retrofit2.Response<VipRemoteConfig>>,
+    ) {
+        val settings = ServerSettingsRepository(
+            ApplicationProvider.getApplicationContext<Context>())
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val provider = EtagProvider(settings, responses)
+        val watcher = RemoteConfigWatcher(
+            CatalogRepository(provider, settings), settings,
+            AdCadenceGovernor(FakeDao(), FixedAdWallClock(),
+                FakeInventory(), FakeSwitch()),
+            DynamicServerDiscovery(settings, ApiProvider(settings)), scope)
+        fun close() = scope.cancel()
+    }
+
     /** One settings instance shared by every collaborator, as production does. */
     private class Fixture(
         config: VipRemoteConfig,
@@ -157,6 +212,70 @@ class RemoteConfigWatcherLastConfigTest {
                 }
             }
             assertEquals(second, fixture.watcher.lastConfig.value)
+        } finally {
+            fixture.close()
+        }
+    }
+
+    @Test
+    fun `etag is never sent to a different server`() = runBlocking {
+        val first = VipRemoteConfig(success = true, updatedAt = 1L)
+        val second = VipRemoteConfig(success = true, updatedAt = 2L)
+        val fixture = EtagFixture(ArrayDeque(listOf(
+            okWithEtag(first, "\"v1\""),
+            okWithEtag(second, "\"v1\""),
+        )))
+        try {
+            fixture.settings.saveServerUrl("https://a.example.invalid")
+            withTimeout(10_000) {
+                while (fixture.watcher.lastConfig.value == null) {
+                    fixture.watcher.refreshNow(); delay(50)
+                }
+            }
+            // Same server: the fingerprint rides the next poll.
+            withTimeout(10_000) {
+                while (fixture.provider.seenEtags.size < 2) {
+                    fixture.watcher.refreshNow(); delay(50)
+                }
+            }
+            assertEquals("\"v1\"", fixture.provider.seenEtags[1])
+            // Server switch: old server's etag must not be sent,
+            // even though the new server mints the same value.
+            fixture.settings.saveServerUrl("https://b.example.invalid")
+            withTimeout(10_000) {
+                while (fixture.provider.seenEtags.lastOrNull() != null ||
+                    fixture.provider.seenEtags.size < 3
+                ) {
+                    fixture.watcher.refreshNow(); delay(50)
+                }
+            }
+            assertNull(fixture.provider.seenEtags.last())
+        } finally {
+            fixture.close()
+        }
+    }
+
+    @Test
+    fun `a 304 keeps the last good body`() = runBlocking {
+        val config = VipRemoteConfig(success = true, updatedAt = 3L)
+        val fixture = EtagFixture(ArrayDeque(listOf(
+            okWithEtag(config, "\"v9\""),
+            notModified(),
+        )))
+        try {
+            fixture.settings.saveServerUrl("https://a.example.invalid")
+            withTimeout(10_000) {
+                while (fixture.watcher.lastConfig.value == null) {
+                    fixture.watcher.refreshNow(); delay(50)
+                }
+            }
+            withTimeout(10_000) {
+                while (fixture.provider.seenEtags.size < 2) {
+                    fixture.watcher.refreshNow(); delay(50)
+                }
+            }
+            assertEquals("\"v9\"", fixture.provider.seenEtags[1])
+            assertEquals(config, fixture.watcher.lastConfig.value)
         } finally {
             fixture.close()
         }

@@ -118,7 +118,21 @@ class ServerSettingsRepository @Inject constructor(
     }
 
     suspend fun saveServerUrl(url: String) {
-        dataStore.edit { preferences -> preferences[SERVER_URL_KEY] = url }
+        dataStore.edit { preferences ->
+            // Home cache carries no server fingerprint of its own,
+            // and discovery (not only the manual switch) rewrites
+            // the server here: a real change must drop the old
+            // server's last-good Home in the same edit, or it
+            // paints on the new server — offline, forever.
+            val old = preferences[SERVER_URL_KEY]
+                ?.trim()?.trimEnd('/')
+            if (!old.isNullOrBlank() &&
+                old != url.trim().trimEnd('/')
+            ) {
+                preferences.remove(HOME_CACHE_JSON_KEY)
+            }
+            preferences[SERVER_URL_KEY] = url
+        }
     }
 
     /**
@@ -815,6 +829,8 @@ class ServerSettingsRepository @Inject constructor(
             val decision = ConfigSafety.decide(
                 state.design,
                 installKey = preferences[INSTALL_KEY] ?: "",
+                quarantinedFingerprint =
+                    preferences[DESIGN_QUARANTINE_FP_KEY] ?: "",
             )
             when (decision) {
                 ConfigSafety.Decision.KILL_SWITCH_REVERT -> {
@@ -823,7 +839,15 @@ class ServerSettingsRepository @Inject constructor(
                             ?: AppDesignTokens().encode()
                     preferences.remove(PANEL_DESIGN_PENDING_KEY)
                     preferences.remove(DESIGN_BOOT_VER_KEY)
+                    preferences.remove(DESIGN_BOOT_FP_KEY)
                     preferences.remove(DESIGN_BOOT_COUNT_KEY)
+                    // Backup is the last-good truth again: mark it
+                    // stable so its boots never count toward a
+                    // rollback to itself.
+                    preferences[DESIGN_STABLE_FP_KEY] =
+                        ConfigSafety.designFingerprint(
+                            AppDesignTokens.decode(
+                                preferences[PANEL_DESIGN_KEY]))
                 }
                 else -> {
                     // Only a differing APPLY body stages. A reverted,
@@ -832,8 +856,13 @@ class ServerSettingsRepository @Inject constructor(
                     // letting it promote at next cold start.
                     if (ConfigSafety.keepPending(
                             decision,
-                            state.design.encode() ==
-                                preferences[PANEL_DESIGN_KEY],
+                            // Fingerprint, not raw encode: map order
+                            // or a version/rollout-only republish is
+                            // the same design, not a new staging.
+                            ConfigSafety.designFingerprint(state.design) ==
+                                ConfigSafety.designFingerprint(
+                                    AppDesignTokens.decode(
+                                        preferences[PANEL_DESIGN_KEY])),
                         )
                     ) {
                         preferences[PANEL_DESIGN_PENDING_KEY] =
@@ -876,41 +905,73 @@ class ServerSettingsRepository @Inject constructor(
                 if (ConfigSafety.decide(
                         tokens,
                         installKey = preferences[INSTALL_KEY] ?: "",
+                        quarantinedFingerprint =
+                            preferences[DESIGN_QUARANTINE_FP_KEY] ?: "",
                     ) == ConfigSafety.Decision.APPLY_NEXT_COLD_START
                 ) {
-                    preferences[PANEL_DESIGN_KEY]?.let {
-                        preferences[PANEL_DESIGN_BACKUP_KEY] = it
+                    // Backup = last GOOD, not merely last active:
+                    // an active design that never reached the 30s
+                    // stable mark must not evict the proven backup
+                    // a crash rollback would restore.
+                    val activeRaw = preferences[PANEL_DESIGN_KEY]
+                    val activeFp = ConfigSafety.designFingerprint(
+                        AppDesignTokens.decode(activeRaw))
+                    if (!activeRaw.isNullOrBlank() &&
+                        (preferences[PANEL_DESIGN_BACKUP_KEY]
+                            .isNullOrBlank() ||
+                            activeFp ==
+                                preferences[DESIGN_STABLE_FP_KEY])
+                    ) {
+                        preferences[PANEL_DESIGN_BACKUP_KEY] = activeRaw
                     }
                     preferences[PANEL_DESIGN_KEY] = pending
                 } // refused staged config: discarded, last-good stays
                 preferences.remove(PANEL_DESIGN_PENDING_KEY)
             }
-            // Crash-loop guard: count cold starts on a config version
-            // that never reached the 30s stable mark. 3 = rollback.
-            val activeVer = AppDesignTokens.decode(
-                preferences[PANEL_DESIGN_KEY]).configVersion
-            val stableVer = preferences[DESIGN_STABLE_VER_KEY] ?: -1
-            if (activeVer != stableVer) {
-                val bootVer = preferences[DESIGN_BOOT_VER_KEY] ?: -1
-                val count = if (bootVer == activeVer) {
+            // Crash-loop guard: count cold starts on a design
+            // fingerprint that never reached the 30s stable mark.
+            // 3 = rollback + quarantine. Fingerprint, not
+            // configVersion: a same-version republish with a
+            // changed design must not inherit the stable mark.
+            val activeTokens = AppDesignTokens.decode(
+                preferences[PANEL_DESIGN_KEY])
+            val activeFp = ConfigSafety.designFingerprint(activeTokens)
+            // Migration: installs that proved stability under the
+            // old version key keep that proof for this fingerprint
+            // instead of re-counting boots from zero.
+            if (preferences[DESIGN_STABLE_FP_KEY] == null &&
+                preferences[DESIGN_STABLE_VER_KEY] ==
+                    activeTokens.configVersion
+            ) {
+                preferences[DESIGN_STABLE_FP_KEY] = activeFp
+            }
+            if (activeFp != preferences[DESIGN_STABLE_FP_KEY]) {
+                val count = if (preferences[DESIGN_BOOT_FP_KEY] ==
+                    activeFp
+                ) {
                     (preferences[DESIGN_BOOT_COUNT_KEY] ?: 0) + 1
                 } else 1
                 if (count >= ConfigSafety.CRASH_LOOP_LIMIT) {
+                    // Quarantine first: the next cold-start poll
+                    // re-delivers this exact design in full, and
+                    // decide() must refuse to re-stage it.
+                    preferences[DESIGN_QUARANTINE_FP_KEY] = activeFp
                     preferences[PANEL_DESIGN_BACKUP_KEY]?.let {
                         preferences[PANEL_DESIGN_KEY] = it
                     }
                     preferences.remove(PANEL_DESIGN_PENDING_KEY)
                     preferences.remove(DESIGN_BOOT_VER_KEY)
+                    preferences.remove(DESIGN_BOOT_FP_KEY)
                     preferences.remove(DESIGN_BOOT_COUNT_KEY)
                     // The rolled-back backup is the new stable truth:
                     // without this its own boots counted toward a
                     // second rollback to itself every 3 cold starts.
-                    preferences[DESIGN_STABLE_VER_KEY] =
-                        AppDesignTokens.decode(
-                            preferences[PANEL_DESIGN_KEY],
-                        ).configVersion
+                    preferences[DESIGN_STABLE_FP_KEY] =
+                        ConfigSafety.designFingerprint(
+                            AppDesignTokens.decode(
+                                preferences[PANEL_DESIGN_KEY]))
                 } else {
-                    preferences[DESIGN_BOOT_VER_KEY] = activeVer
+                    preferences[DESIGN_BOOT_FP_KEY] = activeFp
                     preferences[DESIGN_BOOT_COUNT_KEY] = count
                 }
             }
@@ -920,9 +981,17 @@ class ServerSettingsRepository @Inject constructor(
     /** Active config survived 30s: mark stable, clear boot counter. */
     suspend fun markDesignStable() {
         dataStore.edit { preferences ->
+            val fp = ConfigSafety.designFingerprint(
+                AppDesignTokens.decode(preferences[PANEL_DESIGN_KEY]))
+            preferences[DESIGN_STABLE_FP_KEY] = fp
             preferences[DESIGN_STABLE_VER_KEY] = AppDesignTokens.decode(
                 preferences[PANEL_DESIGN_KEY]).configVersion
+            // Proved stable on this device: quarantine lifts.
+            if (preferences[DESIGN_QUARANTINE_FP_KEY] == fp) {
+                preferences.remove(DESIGN_QUARANTINE_FP_KEY)
+            }
             preferences.remove(DESIGN_BOOT_VER_KEY)
+            preferences.remove(DESIGN_BOOT_FP_KEY)
             preferences.remove(DESIGN_BOOT_COUNT_KEY)
         }
     }
@@ -932,9 +1001,20 @@ class ServerSettingsRepository @Inject constructor(
         dataStore.edit { preferences ->
             val backup = preferences[PANEL_DESIGN_BACKUP_KEY]
             if (!backup.isNullOrBlank()) {
+                // Quarantine the design being rolled back from,
+                // or the next poll simply re-stages it.
+                preferences[DESIGN_QUARANTINE_FP_KEY] =
+                    ConfigSafety.designFingerprint(
+                        AppDesignTokens.decode(
+                            preferences[PANEL_DESIGN_KEY]))
                 preferences[PANEL_DESIGN_KEY] = backup
+                preferences[DESIGN_STABLE_FP_KEY] =
+                    ConfigSafety.designFingerprint(
+                        AppDesignTokens.decode(backup))
             }
             preferences.remove(PANEL_DESIGN_PENDING_KEY)
+            preferences.remove(DESIGN_BOOT_FP_KEY)
+            preferences.remove(DESIGN_BOOT_COUNT_KEY)
         }
     }
 
@@ -1887,6 +1967,12 @@ class ServerSettingsRepository @Inject constructor(
         private val DESIGN_BOOT_VER_KEY = intPreferencesKey("panel_design_boot_ver")
         private val DESIGN_BOOT_COUNT_KEY = intPreferencesKey("panel_design_boot_count")
         private val DESIGN_STABLE_VER_KEY = intPreferencesKey("panel_design_stable_ver")
+        private val DESIGN_BOOT_FP_KEY =
+            stringPreferencesKey("panel_design_boot_fp")
+        private val DESIGN_STABLE_FP_KEY =
+            stringPreferencesKey("panel_design_stable_fp")
+        private val DESIGN_QUARANTINE_FP_KEY =
+            stringPreferencesKey("panel_design_quarantine_fp")
         private val VIP_ACTIVE_KEY = booleanPreferencesKey("vip_active")
         private val VIP_UNTIL_KEY = doublePreferencesKey("vip_until")
         private val VIP_PENDING_CLAIM_KEY = booleanPreferencesKey("vip_pending_claim")

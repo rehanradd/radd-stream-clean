@@ -77,8 +77,23 @@ class RemoteConfigWatcher @Inject constructor(
      *  lastConfig sections to keep, so it must fetch the full body. */
     @Volatile private var etag: String? = null
 
+    /** Server that minted [etag]. An ETag is one server's
+     *  fingerprint: after a manual/discovery server switch the old
+     *  value must never ride If-None-Match to the new server — a
+     *  coincidentally equal fingerprint (same default config)
+     *  would 304 the new server's body away and keep the old
+     *  server's config live. */
+    @Volatile private var etagServer: String? = null
+
     /** Fetched while playing/downloading: applied once idle, no re-fetch. */
     @Volatile private var pending: VipRemoteConfig? = null
+
+    /** Server [pending] was fetched from; a switch drops it. */
+    @Volatile private var pendingServer: String? = null
+
+    private suspend fun currentServer(): String =
+        runCatching { settings.serverUrl.first() }.getOrNull()
+            ?.trim()?.trimEnd('/').orEmpty()
 
     private fun busy(): Boolean =
         ProbePlaybackGate.isPlaybackActive ||
@@ -121,15 +136,25 @@ class RemoteConfigWatcher @Inject constructor(
                 // fixed one. Backoff below paces the re-delivery.
                 var stagedFailed = false
                 applyMutex.withLock {
+                    // Server switched while staged: the staged body
+                    // is the old server's config — drop it and let
+                    // this tick fetch the new server in full.
+                    if (pending != null &&
+                        pendingServer != currentServer()
+                    ) {
+                        pending = null; pendingServer = null
+                    }
                     pending?.takeIf { !busy() }?.let { staged ->
-                        pending = null
+                        val stagedServer = pendingServer
+                        pending = null; pendingServer = null
                         try {
                             applyConfig(staged)
                         } catch (cancelled: CancellationException) {
                             pending = staged
+                            pendingServer = stagedServer
                             throw cancelled
                         } catch (_: Exception) {
-                            etag = null
+                            etag = null; etagServer = null
                             stagedFailed = true
                         }
                     }
@@ -183,10 +208,15 @@ class RemoteConfigWatcher @Inject constructor(
     private suspend fun refreshOnce(): Boolean =
         applyMutex.withLock { refreshOnceLocked() }
 
-    private suspend fun refreshOnceLocked(): Boolean {
+    private suspend fun refreshOnceLocked(
+        retryWithoutEtag: Boolean = true,
+    ): Boolean {
+        val server = currentServer()
         val result = try {
             catalogRepository.getRemoteConfigConditional(
-                if (_lastConfig.value != null) etag else null,
+                if (_lastConfig.value != null &&
+                    etagServer == server
+                ) etag else null,
             )
         } catch (cancelled: CancellationException) {
             throw cancelled
@@ -202,7 +232,17 @@ class RemoteConfigWatcher @Inject constructor(
             runCatching { discovery.discoverAndPersistWorkingServer() }
             return false
         }
-        if (result.notModified) return true // 304: last good stands, 0 body bytes
+        if (result.notModified) {
+            // 304 with no last-good body in memory keeps nothing:
+            // trusting it would leave lastConfig empty until the
+            // config changes again. Drop the etag and re-ask once
+            // in full, same tick.
+            if (_lastConfig.value == null && retryWithoutEtag) {
+                etag = null; etagServer = null
+                return refreshOnceLocked(retryWithoutEtag = false)
+            }
+            return true // 304: last good stands, 0 body bytes
+        }
         val config = result.config ?: return false
         if (!config.success) return false
         // A degraded body is a shape guarantee, not the operator's decision:
@@ -222,19 +262,23 @@ class RemoteConfigWatcher @Inject constructor(
         val urgent = config.maintenanceMode ||
             config.configSafety?.killSwitch == true
         if (busy() && !urgent) {
-            pending = config; etag = result.etag; return true
+            pending = config; pendingServer = server
+            etag = result.etag; etagServer = server; return true
         }
         try {
             applyConfig(config)
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {
+            // Older staged pending must not apply over this newer
+            // (failed) body before the re-delivery lands.
+            pending = null; pendingServer = null
             return false // old etag stands: next poll re-delivers
         }
         // This body supersedes any older staged pending: the loop
         // must never apply that stale body over this newer one.
-        pending = null
-        etag = result.etag
+        pending = null; pendingServer = null
+        etag = result.etag; etagServer = server
         return true
     }
 

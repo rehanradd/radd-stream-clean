@@ -15,6 +15,7 @@ object ConfigSafety {
     enum class Decision {
         APPLY_NEXT_COLD_START, IGNORE_INVALID, IGNORE_NEWER_SCHEMA,
         IGNORE_ROLLOUT, KILL_SWITCH_REVERT, ROLLBACK_CRASH_LOOP,
+        IGNORE_QUARANTINED,
     }
 
     private val shaRe = Regex("^[0-9a-f]{64}$")
@@ -86,15 +87,49 @@ object ConfigSafety {
     fun isTestDevice(installKey: String, hashes: List<String>): Boolean =
         installKey.isNotBlank() && testDeviceHash(installKey) in hashes
 
+    /**
+     * Canonical design fingerprint: sha256 of the encoded tokens
+     * with map/set order erased (encode() walks maps in insertion
+     * order, so the same design re-polled could encode differently
+     * and look like a new design every time) and gate-only meta
+     * neutralised (version/rollout/test/kill/signature/apply-rule
+     * and codec rollout say WHO gets it, not WHAT it is). Two
+     * bodies with one fingerprint are one design: staging,
+     * stable/boot counting and crash quarantine all key on this,
+     * never on configVersion alone — a republish that kept the
+     * version but changed the design used to inherit the old
+     * design's stable mark and could never roll back.
+     */
+    fun designFingerprint(tokens: AppDesignTokens): String {
+        val canonical = tokens.copy(
+            hiddenSections = tokens.hiddenSections.toSortedSet(),
+            configVersion = 0, configRolloutPct = 100,
+            configTestDevice = false, configKillSwitch = false,
+            configSignature = "", configApplyRule = "",
+            codecPackRolloutPct = 100,
+        ).encode().split(";").sorted().joinToString(";")
+        return sha256Hex(canonical)
+    }
+
     fun decide(
         tokens: AppDesignTokens,
         installKey: String = "",
         crashesOnVersion: Int = 0,
+        quarantinedFingerprint: String = "",
     ): Decision = when {
         tokens.configKillSwitch -> Decision.KILL_SWITCH_REVERT
         tokens.configSchemaVersion > SUPPORTED_SCHEMA ->
             Decision.IGNORE_NEWER_SCHEMA
         !validate(tokens) -> Decision.IGNORE_INVALID
+        // Crash-loop rollback quarantines the exact design that
+        // looped on THIS device. Without it the next cold-start
+        // poll (etag is memory-only, so a full body) re-staged the
+        // same design, re-promoted it, and the loop repeated
+        // forever. Only a real design change lifts quarantine;
+        // version/rollout/kill toggles do not (see fingerprint).
+        quarantinedFingerprint.isNotBlank() &&
+            designFingerprint(tokens) == quarantinedFingerprint ->
+            Decision.IGNORE_QUARANTINED
         crashesOnVersion >= CRASH_LOOP_LIMIT ->
             Decision.ROLLBACK_CRASH_LOOP
         !tokens.configTestDevice &&
