@@ -1126,7 +1126,7 @@ internal fun TracksSheet(state: PlayerUiState, vm: PlayerViewModel) {
                 leftLabel = stringResource(R.string.player_stereo_only_toggle),
                 leftChecked = state.stereoOnly,
                 onLeftChange = { vm.toggleStereoOnly() },
-                rightLabel = stringResource(R.string.player_audio_only_active),
+                rightLabel = stringResource(R.string.player_audio_only_toggle),
                 rightChecked = state.audioOnly,
                 onRightChange = { vm.toggleAudioOnly() },
             )
