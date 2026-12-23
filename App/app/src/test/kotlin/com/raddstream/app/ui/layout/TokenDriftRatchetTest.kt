@@ -28,8 +28,14 @@ import java.io.File
  * Detail dropped 163 -> 122 on 23 Dec 2026: its 41 radius/icon/stroke
  * literals moved to exact-value RaddTokens Shape/Icon/Stroke tokens
  * (no visual change, no new token-exempt lines, poster width/radius
- * and meta cap unchanged). The remaining 122 are spacing/component
- * literals for later slices.
+ * and meta cap unchanged). Detail then dropped 122 -> 29: its 93
+ * spacing literals (padding/Spacer/spacedBy/PaddingValues and the
+ * detailContentPadding defaults) moved to the existing exact-value
+ * RaddTokens Space tokens (Micro 2, Xs 4, Xxs 6, Sm 8, Md 12, Lg and
+ * Gutter 16, Step20 20, Xl 24; no visual change, no new token-exempt
+ * lines, poster 140dp width/radius and meta cap unchanged). The
+ * remaining 29 are component/geometry literals (sizes, hero heights,
+ * non-grid 10/14/28/56/64dp padding) for later slices.
  *
  * Plain JUnit4, no Robolectric: reads sources from disk like
  * HomeSpacingTokenTest, runs anywhere a JDK + junit4 exist.
@@ -49,7 +55,7 @@ class TokenDriftRatchetTest {
     private val baselines = mapOf(
         "App/app/src/main/kotlin/com/raddstream/app/ui/screens/HomeScreen.kt" to 0,
         "App/app/src/main/kotlin/com/raddstream/app/ui/screens/SearchScreen.kt" to 65,
-        "App/app/src/main/kotlin/com/raddstream/app/ui/screens/DetailScreen.kt" to 122,
+        "App/app/src/main/kotlin/com/raddstream/app/ui/screens/DetailScreen.kt" to 29,
         "App/app/src/main/kotlin/com/raddstream/app/ui/screens/DownloadsScreen.kt" to 20,
         "App/app/src/main/kotlin/com/raddstream/app/ui/screens/ProfileScreen.kt" to 31,
     )

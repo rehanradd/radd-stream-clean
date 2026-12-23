@@ -481,7 +481,7 @@ fun DetailScreen(
                                     },
                                 )
                             }
-                            Spacer(Modifier.width(8.dp))
+                            Spacer(Modifier.width(RaddTokens.Space.Sm))
                             // MM top-10 #4: Follow joins the glass cluster —
                             // series only (a movie has no new episodes to
                             // follow), jade bell once followed, outline
@@ -502,7 +502,7 @@ fun DetailScreen(
                                         },
                                     )
                                 }
-                                Spacer(Modifier.width(8.dp))
+                                Spacer(Modifier.width(RaddTokens.Space.Sm))
                             }
                             // UI-2027 lane 2: Dislike joins the glass cluster —
                             // the 360 audit found the top corner had no dislike
@@ -522,7 +522,7 @@ fun DetailScreen(
                                     },
                                 )
                             }
-                            Spacer(Modifier.width(8.dp))
+                            Spacer(Modifier.width(RaddTokens.Space.Sm))
                         }
                         // Cast button removed (13 Dec 2026, build 3487 device test): tapping it
                         // exited the app 2/2 - the framework route-picker's own click handler
@@ -628,13 +628,13 @@ fun DetailScreen(
                     post = optimistic,
                     seasonCount = 0,
                     includedPill = null,
-                    pageSides = Modifier.padding(horizontal = 16.dp),
+                    pageSides = Modifier.padding(horizontal = RaddTokens.Space.Gutter),
                     matchPercent = state.matchPercent,
                     sharedElementKey = viewModel.sharedElementKey,
                     sharedTransitionScope = sharedTransitionScope,
                     animatedVisibilityScope = animatedVisibilityScope,
                 )
-                Spacer(Modifier.height(16.dp))
+                Spacer(Modifier.height(RaddTokens.Space.Lg))
                 DetailBodySkeleton()
             }
             state.isLoading && post == null -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) { DetailSkeleton(Modifier.padding(detailPadding)) }
@@ -660,21 +660,21 @@ fun DetailScreen(
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.size(48.dp),
                         )
-                        Spacer(Modifier.height(16.dp))
+                        Spacer(Modifier.height(RaddTokens.Space.Lg))
                         Text(
                             text = "Not available in Kids Mode",
                             style = MaterialTheme.typography.headlineSmall,
                             color = MaterialTheme.colorScheme.onBackground,
                             textAlign = TextAlign.Center,
                         )
-                        Spacer(Modifier.height(8.dp))
+                        Spacer(Modifier.height(RaddTokens.Space.Sm))
                         Text(
                             text = "This title isn't in the kids' collection. Ask a parent to turn Kids Mode off to watch it.",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             textAlign = TextAlign.Center,
                         )
-                        Spacer(Modifier.height(24.dp))
+                        Spacer(Modifier.height(RaddTokens.Space.Xl))
                         OutlinedButton(onClick = onBackClick) {
                             Text("Back to browse")
                         }
@@ -692,7 +692,7 @@ fun DetailScreen(
                 // viewer was just looking at.
                 state.fallbackPost?.let { fallback ->
                     DetailErrorHeader(post = fallback)
-                    Spacer(Modifier.height(16.dp))
+                    Spacer(Modifier.height(RaddTokens.Space.Lg))
                 }
                 // D6 (screenshot-fix 2026-11-16): the error block centres in
                 // the space below the header instead of hugging the top and
@@ -721,7 +721,7 @@ fun DetailScreen(
                             fillScreen = false,
                             modifier = Modifier.fillMaxWidth(),
                         )
-                        Spacer(Modifier.height(4.dp))
+                        Spacer(Modifier.height(RaddTokens.Space.Xs))
                         TextButton(
                             onClick = { showReportDialog = true },
                             modifier = Modifier
@@ -741,7 +741,7 @@ fun DetailScreen(
                             textAlign = TextAlign.Center,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(top = 12.dp, start = 24.dp, end = 24.dp),
+                                .padding(top = RaddTokens.Space.Md, start = RaddTokens.Space.Xl, end = RaddTokens.Space.Xl),
                         )
                     }
                 }
@@ -979,9 +979,9 @@ internal fun ReportBrokenStreamSheetBody(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp)
-            .padding(bottom = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+            .padding(horizontal = RaddTokens.Space.Lg)
+            .padding(bottom = RaddTokens.Space.Lg),
+        verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Md),
     ) {
         Text(
             text = "Report a problem",
@@ -1008,7 +1008,7 @@ internal fun ReportBrokenStreamSheetBody(
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(min = 48.dp)
-                        .padding(horizontal = 16.dp),
+                        .padding(horizontal = RaddTokens.Space.Lg),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
@@ -1089,8 +1089,8 @@ internal fun detailContentPadding(
     scaffoldPadding: PaddingValues,
     safeDrawingPadding: PaddingValues,
     layoutDirection: LayoutDirection,
-    baseHorizontal: Dp = 16.dp,
-    bottomBreathing: Dp = 24.dp,
+    baseHorizontal: Dp = RaddTokens.Space.Gutter,
+    bottomBreathing: Dp = RaddTokens.Space.Xl,
 ): PaddingValues {
     // This Compose version (BOM 2024.06.00 / foundation-layout 1.7) has no
     // calculateStartPadding/calculateEndPadding on PaddingValues, so
@@ -1222,7 +1222,7 @@ private fun DetailErrorHeader(post: Post, modifier: Modifier = Modifier) {
             }
             if (rating != null || genres.isNotEmpty()) {
                 Row(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Xxs),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     rating?.let { RatingBadge(rating = "$it IMDb") }
@@ -1471,7 +1471,7 @@ internal fun DetailContent(
     // 16dp, and the hero item does not. The top stays 0 (edge-to-edge
     // under the transparent bar) and the bottom keeps the page's
     // breathing room, both from the caller's [detailContentPadding].
-    val pageSides = Modifier.padding(horizontal = 16.dp)
+    val pageSides = Modifier.padding(horizontal = RaddTokens.Space.Gutter)
     val listPadding = PaddingValues(
         start = 0.dp,
         top = contentPadding.calculateTopPadding(),
@@ -1510,7 +1510,7 @@ internal fun DetailContent(
         state = detailListState,
         modifier = Modifier.fillMaxSize().testTag(DetailContentListTag),
         contentPadding = listPadding,
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Md),
     ) {
         reloadError?.let { failure ->
             // InlineLoadFailure insets itself 16dp horizontally, so it
@@ -1576,7 +1576,7 @@ internal fun DetailContent(
                 )
                 .padding(
                     top = detailStickyActionsTopPadding(actionsStuck),
-                    bottom = if (actionsStuck) 8.dp else 0.dp,
+                    bottom = if (actionsStuck) RaddTokens.Space.Sm else 0.dp,
                 ),
           ) {
             DetailEntrance(
@@ -1933,7 +1933,7 @@ internal fun DetailContent(
                 // same shape here in Android 45810913696). Only the
                 // rows ride the entrance now; the gaps are unchanged
                 // (12dp between header and rows, as inside the block).
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Md)) {
                     Box(pageSides) {
                         // Spacious pass (Dec 2026): the Details header
                         // is the collapse toggle — one tap hides the
@@ -2000,7 +2000,7 @@ internal fun DetailContent(
         // shows no rail at all, never a standing skeleton.
         if (similarLoading && similarTitles.isEmpty()) {
             item(key = "detail-similar", contentType = "similar-loading") {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Xxs)) {
                     SectionHeader(title = "More Like This", modifier = pageSides)
                     PosterRailSkeleton()
                 }
@@ -2022,7 +2022,7 @@ internal fun DetailContent(
             item(key = "detail-similar", contentType = "similar-failed") {
                 Column(
                     modifier = pageSides,
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm),
                 ) {
                     SectionHeader(title = "More Like This")
                     Text(
@@ -2064,7 +2064,7 @@ internal fun DetailContent(
                     modifier = Modifier
                         .bringIntoViewRequester(similarBringIntoView)
                         .then(pageSides),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Xxs),
                 ) {
                     SectionHeader(title = "More Like This")
                     MediaRail(
@@ -2073,7 +2073,7 @@ internal fun DetailContent(
                         // Home-rail card is designed for 136dp; the
                         // 100dp rail default clipped More Like titles.
                         itemWidthDp = 136,
-                        contentPadding = PaddingValues(end = 16.dp),
+                        contentPadding = PaddingValues(end = RaddTokens.Space.Lg),
                         edgeFade = true,
                     ) { similar ->
                         // 3685: stagger hid cards up to 400ms (blank
@@ -2222,7 +2222,7 @@ private fun DetailHeroSection(
                 modifier = Modifier
                     .align(Alignment.BottomStart)
                     .then(pageSides)
-                    .padding(bottom = 20.dp),
+                    .padding(bottom = RaddTokens.Space.Step20),
             )
         }
         return
@@ -2412,12 +2412,12 @@ private fun DetailHeroSection(
                 modifier = Modifier
                     .align(Alignment.TopEnd)
                     .statusBarsPadding()
-                    .padding(top = 56.dp, end = 16.dp)
+                    .padding(top = 56.dp, end = RaddTokens.Space.Lg)
                     .clip(CircleShape)
                     .background(Color.Black.copy(alpha = 0.55f))
                     .clickable { showTrailer = true }
                     .heightIn(min = 48.dp)
-                    .padding(horizontal = 16.dp, vertical = 12.dp)
+                    .padding(horizontal = RaddTokens.Space.Lg, vertical = RaddTokens.Space.Md)
                     .semantics {
                         role = Role.Button
                         contentDescription = "Play trailer"
@@ -2448,7 +2448,7 @@ private fun DetailHeroSection(
             modifier = Modifier
                 .align(Alignment.BottomStart)
                 .then(pageSides)
-                .padding(bottom = 20.dp),
+                .padding(bottom = RaddTokens.Space.Step20),
         )
     }
 }
@@ -2614,7 +2614,7 @@ private fun DetailTitleBlock(
     onArtwork: Boolean = false,
 ) {
     val textShadow = if (onArtwork) Shadow(Color.Black.copy(alpha = 0.65f), Offset(0f, 2f), 8f) else null
-    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm)) {
         // Robo run 3: this title text is identical to the bar title above
         // it, so the big title carries its own spoken name.
         // Detail redesign (Nov 2026): the painted title is the cleaned
@@ -2658,7 +2658,7 @@ private fun DetailTitleBlock(
             },
             // 3849: start inset — bold display glyphs clipped first letter
             // (Poison -> OISON) at the column edge.
-            modifier = Modifier.fillMaxWidth().padding(start = 2.dp, end = 8.dp)
+            modifier = Modifier.fillMaxWidth().padding(start = RaddTokens.Space.Micro, end = RaddTokens.Space.Sm)
                 .semantics { contentDescription = "Title: $titleText" },
         )
         val meta = detailMetaParts(post, seasonCount, matchPercent, quality, seasonLabel)
@@ -2669,7 +2669,7 @@ private fun DetailTitleBlock(
                 color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.92f),
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.fillMaxWidth().padding(end = 8.dp),
+                modifier = Modifier.fillMaxWidth().padding(end = RaddTokens.Space.Sm),
             )
         }
         // Spacious pass (Dec 2026): the VIP/Free pill stands alone on
@@ -2724,7 +2724,7 @@ private fun PosterHeader(
     sharedTransitionScope: SharedTransitionScope? = null,
     animatedVisibilityScope: AnimatedVisibilityScope? = null,
 ) {
-    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Md)) {
         // The poster's own colour, sampled once it loads: a 1dp border in the
         // artwork accent frames the poster in its own palette. No bitmap yet
         // (still loading, gated, or failed) means no accent sample — but the
@@ -3012,12 +3012,12 @@ private fun DetailDownloadProgressRow(
             .clip(RaddTokens.Shape.Card)
             .background(MaterialTheme.colorScheme.surface)
             .clickable(onClick = onOpenDownloads)
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+            .padding(RaddTokens.Space.Lg),
+        verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm),
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm),
         ) {
             Icon(
                 painter = painterResource(
@@ -3145,7 +3145,7 @@ private fun PrimaryActions(
 ) {
     Column(
         modifier = modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm),
     ) {
         // UI-fix P1-X1: press scale + haptic on the primary action.
         val playSource = remember { MutableInteractionSource() }
@@ -3191,7 +3191,7 @@ private fun PrimaryActions(
         val playDisplayLabel = detailPlayDisplayLabel(playLabel)
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Md),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Button(
@@ -3231,7 +3231,7 @@ private fun PrimaryActions(
                     disabledContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                     disabledContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
                 ),
-                contentPadding = PaddingValues(horizontal = 28.dp, vertical = 12.dp),
+                contentPadding = PaddingValues(horizontal = 28.dp, vertical = RaddTokens.Space.Md),
             ) {
                 // P0-8: while a Play tap resolves, the button IS the
                 // progress surface — an indeterminate spinner beside
@@ -3244,7 +3244,7 @@ private fun PrimaryActions(
                         color = MaterialTheme.colorScheme.onPrimary,
                         strokeWidth = RaddTokens.Stroke.Progress,
                     )
-                    Spacer(Modifier.width(8.dp))
+                    Spacer(Modifier.width(RaddTokens.Space.Sm))
                     Text(
                         text = "Preparing…",
                         maxLines = 2,
@@ -3252,7 +3252,7 @@ private fun PrimaryActions(
                     )
                 } else {
                     Icon(painterResource(R.drawable.ic_player_play_filled), contentDescription = null, modifier = Modifier.size(RaddTokens.Icon.Action))
-                    Spacer(Modifier.width(8.dp))
+                    Spacer(Modifier.width(RaddTokens.Space.Sm))
                     Text(
                         text = playDisplayLabel,
                         // MM top-10 #4: 15sp/800 — the reference label
@@ -3295,7 +3295,7 @@ private fun PrimaryActions(
                 // P2 (Nov 2026): the default button padding (24dp a side)
                 // leaves no room for the label in this narrow pill — the
                 // tighter padding plus the short verb is what fits.
-                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                contentPadding = PaddingValues(horizontal = RaddTokens.Space.Md, vertical = RaddTokens.Space.Sm),
             ) {
                 // Verified-only downloads (Dec 2026): the pill spells the
                 // prepare state out — a spinner + "Preparing…" while the
@@ -3325,7 +3325,7 @@ private fun PrimaryActions(
                         color = MaterialTheme.colorScheme.primary,
                         strokeWidth = RaddTokens.Stroke.ProgressThin,
                     )
-                    Spacer(Modifier.width(6.dp))
+                    Spacer(Modifier.width(RaddTokens.Space.Xxs))
                     Text(
                         text = "Preparing…",
                         maxLines = 1,
@@ -3341,7 +3341,7 @@ private fun PrimaryActions(
                                 color = MaterialTheme.colorScheme.primary,
                                 strokeWidth = RaddTokens.Stroke.Progress,
                             )
-                            Spacer(Modifier.width(6.dp))
+                            Spacer(Modifier.width(RaddTokens.Space.Xxs))
                             Text(
                                 text = downloadMorphTextFor(downloadProgress),
                                 maxLines = 1,
@@ -3355,7 +3355,7 @@ private fun PrimaryActions(
                                 color = MaterialTheme.colorScheme.primary,
                                 strokeWidth = RaddTokens.Stroke.Progress,
                             )
-                            Spacer(Modifier.width(6.dp))
+                            Spacer(Modifier.width(RaddTokens.Space.Xxs))
                             Text(
                                 text = downloadMorphTextFor(downloadProgress),
                                 maxLines = 1,
@@ -3365,7 +3365,7 @@ private fun PrimaryActions(
                         }
                         DeviceDownloadState.PAUSED -> {
                             Icon(painterResource(R.drawable.ic_player_pause), contentDescription = null, modifier = Modifier.size(RaddTokens.Icon.Sm))
-                            Spacer(Modifier.width(6.dp))
+                            Spacer(Modifier.width(RaddTokens.Space.Xxs))
                             Text(
                                 text = downloadMorphTextFor(downloadProgress),
                                 maxLines = 1,
@@ -3375,7 +3375,7 @@ private fun PrimaryActions(
                         }
                         DeviceDownloadState.FAILED, DeviceDownloadState.PARTIAL -> {
                             Icon(painterResource(R.drawable.ic_action_refresh), contentDescription = null, modifier = Modifier.size(RaddTokens.Icon.Sm))
-                            Spacer(Modifier.width(6.dp))
+                            Spacer(Modifier.width(RaddTokens.Space.Xxs))
                             Text(
                                 text = downloadMorphTextFor(downloadProgress),
                                 maxLines = 1,
@@ -3385,7 +3385,7 @@ private fun PrimaryActions(
                         }
                         DeviceDownloadState.READY -> {
                             Icon(painterResource(R.drawable.ic_action_check), contentDescription = null, modifier = Modifier.size(RaddTokens.Icon.Sm))
-                            Spacer(Modifier.width(6.dp))
+                            Spacer(Modifier.width(RaddTokens.Space.Xxs))
                             Text(
                                 text = downloadMorphTextFor(downloadProgress),
                                 maxLines = 1,
@@ -3396,7 +3396,7 @@ private fun PrimaryActions(
                     }
                 } else {
                     Icon(painterResource(R.drawable.ic_action_download_filled), contentDescription = null, modifier = Modifier.size(RaddTokens.Icon.Sm))
-                    Spacer(Modifier.width(6.dp))
+                    Spacer(Modifier.width(RaddTokens.Space.Xxs))
                     Text(
                         text = downloadDisplayLabel,
                         maxLines = 1,
@@ -3532,7 +3532,7 @@ internal fun DetailQualitySelector(
                 .heightIn(min = 48.dp)
                 .clickable(onClick = onOpenQualitySheet, role = Role.Button),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm),
         ) {
             Text(
                 text = videoText,
@@ -3569,8 +3569,8 @@ internal fun DetailQualitySelector(
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                        modifier = Modifier.fillMaxHeight().padding(horizontal = 12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Xs),
+                        modifier = Modifier.fillMaxHeight().padding(horizontal = RaddTokens.Space.Md),
                     ) {
                         Icon(
                             painterResource(R.drawable.ic_action_lock),
@@ -3733,9 +3733,9 @@ internal fun DetailQualitySheetContent(
             .heightIn(max = maxSheetHeight)
             .verticalScroll(sheetScrollState)
             .navigationBarsPadding()
-            .padding(horizontal = 16.dp)
-            .padding(bottom = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
+            .padding(horizontal = RaddTokens.Space.Lg)
+            .padding(bottom = RaddTokens.Space.Lg),
+        verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Xxs),
     ) {
         Text(
             text = when {
@@ -3779,7 +3779,7 @@ internal fun DetailQualitySheetContent(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm)) {
                         TextButton(
                             onClick = {
                                 selectedEpisodes = downloadableEpisodes
@@ -3817,7 +3817,7 @@ internal fun DetailQualitySheetContent(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .heightIn(min = 48.dp)
-                                    .padding(horizontal = 12.dp),
+                                    .padding(horizontal = RaddTokens.Space.Md),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 Checkbox(
@@ -3989,7 +3989,7 @@ private fun DetailQualityRowView(
             modifier = Modifier
                 .fillMaxWidth()
                 .heightIn(min = 48.dp)
-                .padding(horizontal = 14.dp, vertical = 6.dp),
+                .padding(horizontal = 14.dp, vertical = RaddTokens.Space.Xxs),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             // The live dot: 8dp of green on the active row only, paint-only
@@ -4001,7 +4001,7 @@ private fun DetailQualityRowView(
                         .background(RaddSuccess, CircleShape)
                         .clearAndSetSemantics { },
                 )
-                Spacer(Modifier.width(12.dp))
+                Spacer(Modifier.width(RaddTokens.Space.Md))
             }
             Column(modifier = Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -4011,7 +4011,7 @@ private fun DetailQualityRowView(
                         fontWeight = FontWeight.SemiBold,
                     )
                     if (row.isLocked) {
-                        Spacer(Modifier.width(8.dp))
+                        Spacer(Modifier.width(RaddTokens.Space.Sm))
                         Icon(
                             painterResource(R.drawable.ic_action_lock),
                             contentDescription = null,
@@ -4050,7 +4050,7 @@ private fun DetailQualityRowView(
                 // its check. Same ledger row as the inline row, so the
                 // sheet and the page can never disagree.
                 downloadProgress?.let { rung ->
-                    Spacer(Modifier.height(4.dp))
+                    Spacer(Modifier.height(RaddTokens.Space.Xs))
                     when (rung.state) {
                         DeviceDownloadState.READY -> {
                             Text(
@@ -4080,7 +4080,7 @@ private fun DetailQualityRowView(
                                 trackColor = MaterialTheme.colorScheme.surfaceVariant,
                                 strokeCap = StrokeCap.Round,
                             )
-                            Spacer(Modifier.height(4.dp))
+                            Spacer(Modifier.height(RaddTokens.Space.Xs))
                             Text(
                                 text = "${rung.percent?.let { "$it% · " }.orEmpty()}${detailDownloadStateLabel(rung)}",
                                 style = MaterialTheme.typography.bodySmall,
@@ -4113,7 +4113,7 @@ private fun DetailQualitySeriesRow(
             modifier = Modifier
                 .fillMaxWidth()
                 .heightIn(min = 48.dp)
-                .padding(horizontal = 14.dp, vertical = 6.dp),
+                .padding(horizontal = 14.dp, vertical = RaddTokens.Space.Xxs),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(modifier = Modifier.weight(1f)) {
@@ -4229,7 +4229,7 @@ private fun DetailQualityBatchRow(
             modifier = Modifier
                 .fillMaxWidth()
                 .heightIn(min = 48.dp)
-                .padding(horizontal = 14.dp, vertical = 6.dp),
+                .padding(horizontal = 14.dp, vertical = RaddTokens.Space.Xxs),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(modifier = Modifier.weight(1f)) {
@@ -4240,7 +4240,7 @@ private fun DetailQualityBatchRow(
                         fontWeight = FontWeight.SemiBold,
                     )
                     if (isRecommended) {
-                        Spacer(Modifier.width(8.dp))
+                        Spacer(Modifier.width(RaddTokens.Space.Sm))
                         Text(
                             text = "★",
                             style = MaterialTheme.typography.labelSmall,
@@ -4418,9 +4418,9 @@ internal fun SeasonDropdown(
                         Modifier
                     },
                 )
-                .padding(horizontal = 12.dp, vertical = 10.dp),
+                .padding(horizontal = RaddTokens.Space.Md, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm),
         ) {
             Text(
                 // Spacious pass (Dec 2026): the count rides inline
@@ -4585,9 +4585,9 @@ internal fun EpisodeListRow(
             .clickable(enabled = playable, onClick = onPlay, role = Role.Button, interactionSource = episodeSource)
             .pressScale(episodeSource)
             .semantics { contentDescription = description }
-            .padding(start = 8.dp, top = 6.dp, bottom = 6.dp, end = 8.dp),
+            .padding(start = RaddTokens.Space.Sm, top = RaddTokens.Space.Xxs, bottom = RaddTokens.Space.Xxs, end = RaddTokens.Space.Sm),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm),
     ) {
         Box(
             modifier = Modifier
@@ -4650,7 +4650,7 @@ internal fun EpisodeListRow(
                 Box(
                     modifier = Modifier
                         .align(Alignment.TopEnd)
-                        .padding(6.dp)
+                        .padding(RaddTokens.Space.Xxs)
                         .size(24.dp)
                         .clip(CircleShape)
                         .background(MaterialTheme.colorScheme.primary),
@@ -4668,7 +4668,7 @@ internal fun EpisodeListRow(
                 Box(
                     modifier = Modifier
                         .align(Alignment.BottomStart)
-                        .padding(6.dp)
+                        .padding(RaddTokens.Space.Xxs)
                         .clip(RaddTokens.Shape.Xs)
                         .background(MaterialTheme.colorScheme.primary),
                     contentAlignment = Alignment.Center,
@@ -4677,7 +4677,7 @@ internal fun EpisodeListRow(
                         text = "Next",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onPrimary,
-                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                        modifier = Modifier.padding(horizontal = RaddTokens.Space.Xxs, vertical = RaddTokens.Space.Micro),
                     )
                 }
             }
@@ -4726,7 +4726,7 @@ internal fun EpisodeListRow(
                             Modifier
                         },
                     )
-                    .padding(horizontal = 8.dp, vertical = 4.dp),
+                    .padding(horizontal = RaddTokens.Space.Sm, vertical = RaddTokens.Space.Xs),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
@@ -4808,7 +4808,7 @@ private fun DetailsSection(
     var showMatchInfo by remember { mutableStateOf(false) }
     Column(
         modifier = modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Md),
     ) {
         // Audit Q4 (2 Dec 2026): genres only — the capability chips
         // ("Available to watch", "Downloadable", "1080p", ...) left this
@@ -4816,8 +4816,8 @@ private fun DetailsSection(
         val genreChips = detailGenreChips(genres)
         if (genreChips.isNotEmpty()) {
             FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
+                horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Xxs),
+                verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Xxs),
             ) {
                 genreChips.forEach { genre ->
                     // 3902: a genre chip is a doorway, not a dead label.
@@ -4839,9 +4839,9 @@ private fun DetailsSection(
                     .clip(RaddTokens.Shape.Input)
                     .background(MaterialTheme.colorScheme.surface)
                     .clickable(onClick = onOpenLanguages, role = Role.Button)
-                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                    .padding(horizontal = RaddTokens.Space.Md, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm),
             ) {
                 Icon(
                     painterResource(R.drawable.ic_player_audiotrack),
@@ -4877,7 +4877,7 @@ private fun DetailsSection(
             }
         }
         matchPercent?.let { percent ->
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Xs)) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -4888,9 +4888,9 @@ private fun DetailsSection(
                             onClick = { showMatchInfo = !showMatchInfo },
                             role = Role.Button,
                         )
-                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                        .padding(horizontal = 14.dp, vertical = RaddTokens.Space.Md),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm),
                 ) {
                     Text(
                         text = "Match score",
@@ -4916,7 +4916,7 @@ private fun DetailsSection(
                         text = "Based on titles you've watched, saved or liked.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = 4.dp),
+                        modifier = Modifier.padding(horizontal = RaddTokens.Space.Xs),
                     )
                 }
             }
