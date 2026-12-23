@@ -13,8 +13,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Backspace
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -29,11 +27,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
+import com.raddstream.app.R
 import com.raddstream.app.viewmodel.KidsLock
 import kotlinx.coroutines.delay
 
@@ -180,8 +180,10 @@ fun PinPadDialog(
                                 contentAlignment = Alignment.Center,
                             ) {
                                 if (key == "⌫") {
+                                    // Lane3 Artist: house Feather delete glyph,
+                                    // stroke-2 family (was Material filled).
                                     Icon(
-                                        imageVector = Icons.AutoMirrored.Filled.Backspace,
+                                        painter = painterResource(R.drawable.ic_action_backspace),
                                         contentDescription = "Delete",
                                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )

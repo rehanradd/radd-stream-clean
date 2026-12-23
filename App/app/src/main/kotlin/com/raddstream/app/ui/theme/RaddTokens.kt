@@ -78,6 +78,10 @@ object RaddTokens {
         val Sheet: Dp = 20.dp
         /** Grouped inset cards (Settings/Profile/Search rows): 24. */
         val Group: Dp = 24.dp
+        /** Onboarding/setup choice cards + brand tile: 20 (Lane3 Artist, 23 Dec). */
+        val ChoiceCard: Dp = 20.dp
+        /** Floating bottom bar: 32 (was Space.Xxl borrowed as a radius). */
+        val FloatingBar: Dp = 32.dp
         /** Pills: fully round. */
         val Pill: Dp = 999.dp
     }
@@ -91,6 +95,8 @@ object RaddTokens {
         val Card: RoundedCornerShape = RoundedCornerShape(Radius.Card)
         val Sheet: RoundedCornerShape = RoundedCornerShape(Radius.Sheet)
         val Group: RoundedCornerShape = RoundedCornerShape(Radius.Group)
+        val ChoiceCard: RoundedCornerShape = RoundedCornerShape(Radius.ChoiceCard)
+        val FloatingBar: RoundedCornerShape = RoundedCornerShape(Radius.FloatingBar)
         val Pill: RoundedCornerShape = RoundedCornerShape(Radius.Pill)
     }
 
@@ -146,6 +152,8 @@ object RaddTokens {
         val Card: Dp = 8.dp
         val Sheet: Dp = 16.dp
         val Dialog: Dp = 24.dp
+        /** Floating bottom bar shadow: 12 (was Space.Md borrowed as elevation). */
+        val FloatingBar: Dp = 12.dp
     }
 
     /**

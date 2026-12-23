@@ -17,6 +17,12 @@ import androidx.compose.ui.graphics.drawscope.Stroke
  * and two hairline rings behind the hero badge. Colours are mapped to the
  * brand tokens (jade primary on charcoal) — Gemini's #2EE5A8/#2DD4BF are
  * the same jade family, so no new palette enters the app.
+ *
+ * Lane3 Artist (23 Dec 2026): glow centres/radii are fractions of the
+ * actual canvas size, like HeroCarousel's aurora. The old fixed pixel
+ * offsets put the bottom-right glow off-canvas on small or low-density
+ * screens, so onboarding/setup/settings lost half the family look
+ * depending on the phone.
  */
 @Composable
 fun AuroraBackground(modifier: Modifier = Modifier) {
@@ -25,30 +31,23 @@ fun AuroraBackground(modifier: Modifier = Modifier) {
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(base)
-            .background(
-                Brush.radialGradient(
-                    colors = listOf(jade.copy(alpha = 0.20f), jade.copy(alpha = 0f)),
-                    center = Offset(90f, 150f),
-                    radius = 620f,
-                ),
-            )
-            .background(
-                Brush.radialGradient(
-                    colors = listOf(jade.copy(alpha = 0.16f), jade.copy(alpha = 0f)),
-                    center = Offset(950f, 1650f),
-                    radius = 620f,
-                ),
-            )
-            .background(
-                Brush.radialGradient(
-                    colors = listOf(jade.copy(alpha = 0.09f), jade.copy(alpha = 0f)),
-                    center = Offset(540f, 900f),
-                    radius = 760f,
-                ),
-            ),
+            .background(base),
     ) {
         Canvas(Modifier.fillMaxSize()) {
+            val glows = listOf(
+                Triple(Offset(size.width * 0.08f, size.height * 0.08f), 0.20f, 0.62f),
+                Triple(Offset(size.width * 0.88f, size.height * 0.92f), 0.16f, 0.62f),
+                Triple(Offset(size.width * 0.50f, size.height * 0.50f), 0.09f, 0.76f),
+            )
+            glows.forEach { (centre, alpha, radiusFraction) ->
+                drawRect(
+                    brush = Brush.radialGradient(
+                        colors = listOf(jade.copy(alpha = alpha), jade.copy(alpha = 0f)),
+                        center = centre,
+                        radius = size.maxDimension * radiusFraction,
+                    ),
+                )
+            }
             val centre = Offset(size.width / 2f, size.height * 0.18f)
             drawCircle(
                 color = jade.copy(alpha = 0.05f),
