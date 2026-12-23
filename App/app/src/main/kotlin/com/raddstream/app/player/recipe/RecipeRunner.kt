@@ -78,11 +78,19 @@ class RecipeRunner(
         pinnedRecipeId: String? = null,
         pinnedCopyId: Long? = null,
     ): MintAttempt {
-        val wanted = protocol?.lowercase()?.takeIf { it.isNotBlank() }
-            ?: plan.protocol?.lowercase()
-        val all = plan.ordered().filter {
-            wanted == null || it.protocol.equals(wanted, true)
-        }
+        val wanted = WireRecipe.normalizeProtocol(protocol)
+            ?: WireRecipe.normalizeProtocol(plan.protocol)
+        val ordered = plan.ordered()
+        // Unknown protocol is not proven-wrong: it races after known
+        // matches; a proven other-protocol copy is the last resort
+        // rather than no download at all.
+        val all = if (wanted == null) ordered else
+            ordered.filter { WireRecipe.normalizeProtocol(it.protocol) == wanted } +
+                ordered.filter { WireRecipe.normalizeProtocol(it.protocol) == null } +
+                ordered.filter {
+                    val p = WireRecipe.normalizeProtocol(it.protocol)
+                    p != null && p != wanted
+                }
         if (all.isEmpty()) return MintAttempt.AllFailed(emptyList())
         // Phase C resume: same recipe/copy first. Race only after it.
         val pinned = all.filter {
@@ -93,6 +101,7 @@ class RecipeRunner(
         return mintInOrder(
             plan, recipes, perRecipeTimeoutMs,
             headStartMs = if (pinned.isEmpty()) 0L else MANUAL_HEAD_START_MS,
+            raceLimit = PLAY_RACE_MAX_RECIPES,
         )
     }
 
@@ -134,46 +143,60 @@ class RecipeRunner(
         headStartMs: Long = 0L,
         raceLimit: Int? = null,
     ): MintAttempt {
+        // Debug-only forced-fallback proof (release: untouched).
+        val activeRecipes = DebugForceFail.filter(recipes)
         DiagnosticsBus.record(DiagnosticsEvent(0, clockMs(), DiagnosticsType.RESOLVER, DiagnosticsSeverity.INFO,
-            summary = "Recipe race start: " + recipes.size + " copies, band=" + (plan.band ?: "auto"),
-            detail = "hosts=" + recipes.joinToString(",") { it.host ?: "?" }))
+            summary = "Recipe race start: " + activeRecipes.size + " copies, band=" + (plan.band ?: "auto"),
+            detail = "hosts=" + activeRecipes.joinToString(",") { it.host ?: "?" }))
         val serverTime = plan.serverTimeSeconds ?: (clockMs() / 1000L)
         val failures = ArrayList<AttemptFailure>()
-        val usable = ArrayList<WireRecipe>()
-        for (recipe in recipes) {
-            // Same quality/language copy only: a race never changes
-            // band — but recipe band is the TOP band; quality_options /
-            // HLS variants cover lower rungs (3884 Grey root cause).
-            if (!plan.coversBand(recipe, plan.band)) continue
-            // 3941 flaw 3: same band, wrong proven audio language is
-            // a different copy — it never races for Play or Download,
-            // and a download-only mirror obeys the same rule. Unknown
-            // language still races (see matchesAudioLanguage).
-            if (!plan.matchesAudioLanguage(recipe)) continue
-            if (recipe.isStale(serverTime)) {
-                failures += AttemptFailure(recipe.recipeId, RecipeFailure(RecipeErrorClass.INVALID_RECIPE, 0, detail = "stale recipe"))
+        // Tier 1: same band + same proven language. Tier 2 (forced
+        // fallback): no-quality / wrong-band copies — they play
+        // when every quality copy fails instead of being skipped
+        // forever; only a stream link is needed. Proven wrong
+        // language stays out (that is complete info, not missing).
+        // Stale copies ride last in their tier: an expired recipe
+        // may still mint, and re-minting refreshes it.
+        val languageOk = activeRecipes.filter { plan.matchesAudioLanguage(it) }
+        val tier1 = languageOk.filter { plan.coversBand(it, plan.band) }
+        val tier2 = languageOk.filterNot { plan.coversBand(it, plan.band) }
+        val tiers = listOf(tier1, tier2)
+            .filter { it.isNotEmpty() }
+        val waveSize = (raceLimit ?: PLAY_RACE_MAX_RECIPES).coerceAtLeast(1)
+        var firstWave = true
+        for (tier in tiers) {
+            // Same-copy waves before download mirrors, best+2 in
+            // parallel per wave, then MORE copies wave by wave
+            // until one plays or every copy has truly failed.
+            val sameCopy = tier.filter { it.downloadOnly != true }
+            val mirrors = tier.filter { it.downloadOnly == true }
+            // Fresh before stale, same-copy before mirrors; stale
+            // never races in the same wave as fresh.
+            val groups = listOf(
+                sameCopy.filter { !it.isStale(serverTime) },
+                mirrors.filter { !it.isStale(serverTime) },
+                sameCopy.filter { it.isStale(serverTime) },
+                mirrors.filter { it.isStale(serverTime) },
+            ).filter { it.isNotEmpty() }
+            for (group in groups) {
+                for (wave in group.chunked(waveSize)) {
+                    val winner = raceWave(
+                        plan, wave, perRecipeTimeoutMs,
+                        if (firstWave) headStartMs else 0L, failures,
+                    )
+                    firstWave = false
+                    if (winner != null) return MintAttempt.Minted(winner)
+                }
+            }
+        }
+        // Report stale skips only when nothing could play at all.
+        for (recipe in activeRecipes) {
+            if (recipe.isStale(serverTime) &&
+                failures.none { it.recipeId == recipe.recipeId }) {
                 reporter?.reportStale(plan, recipe)
-            } else usable += recipe
+            }
         }
-        val sameCopy = usable.filter { it.downloadOnly != true }
-        val waves = if (sameCopy.isNotEmpty() && sameCopy.size < usable.size)
-            listOf(sameCopy, usable.filter { it.downloadOnly == true })
-        else listOf(usable)
-        var raced = 0
-        for ((waveIndex, fullWave) in waves.withIndex()) {
-            // Play races best + 2 only, across both waves: a plan may
-            // carry up to 12 recipes, and mint+probe on all of them
-            // burns bandwidth the winner needs. Download passes no
-            // limit (its mirror walk is a different lane).
-            val wave = if (raceLimit == null) fullWave
-                else fullWave.take((raceLimit - raced).coerceAtLeast(0))
-            if (wave.isEmpty()) continue
-            raced += wave.size
-            val winner = raceWave(plan, wave, perRecipeTimeoutMs,
-                if (waveIndex == 0) headStartMs else 0L, failures)
-            if (winner != null) return MintAttempt.Minted(winner)
-        }
-        val order = recipes.mapIndexed { i, r -> r.recipeId to i }.toMap()
+        val order = activeRecipes.mapIndexed { i, r -> r.recipeId to i }.toMap()
         return MintAttempt.AllFailed(
             failures.sortedBy { order[it.recipeId] ?: Int.MAX_VALUE })
     }
@@ -224,28 +247,51 @@ class RecipeRunner(
         recipe: WireRecipe,
         perRecipeTimeoutMs: Long,
     ): Pair<MintedRecipe?, AttemptFailure?> {
-        val attempts = (recipe.maxAttempts ?: 1).coerceIn(1, WireRecipe.MAX_RECIPE_ATTEMPTS)
+        val maxAttempts = (recipe.maxAttempts ?: 1)
+            .coerceIn(1, WireRecipe.MAX_RECIPE_ATTEMPTS)
         var lastFailure: RecipeFailure? = null
         val minted = try {
             withTimeoutOrNull(perRecipeTimeoutMs.coerceAtLeast(1L)) {
                 var result: MintedRecipe? = null
-                for (attempt in 1..attempts) {
+                var attempt = 0
+                var refreshedExpired = false
+                while (result == null) {
+                    attempt++
                     val startedAt = clockMs()
+                    var retry = false
                     when (val outcome = engine.mint(recipe, transport, band = plan.band)) {
                         is RecipeOutcome.Minted -> {
                             // Probe first small piece/manifest only.
                             val probeFailure = probeMinted(outcome.minted)
-                            if (probeFailure == null) { result = outcome.minted; break }
-                            lastFailure = probeFailure
-                            reporter?.reportFailed(plan, recipe, probeFailure,
-                                clockMs() - startedAt)
+                            if (probeFailure == null) {
+                                result = outcome.minted
+                            } else {
+                                lastFailure = probeFailure
+                                reporter?.reportFailed(plan, recipe, probeFailure,
+                                    clockMs() - startedAt)
+                                // Expired minted URL (403/410 at probe):
+                                // re-mint ONCE for a fresh URL, then skip
+                                // this copy. 404/429 skip at once.
+                                if (!refreshedExpired &&
+                                    probeFailure.httpStatus in setOf(403, 410)) {
+                                    refreshedExpired = true
+                                    retry = true
+                                }
+                            }
                         }
                         is RecipeOutcome.Failed -> {
                             lastFailure = outcome.failure
                             reporter?.reportFailed(plan, recipe, outcome.failure,
                                 clockMs() - startedAt)
+                            // Retry only transient failures. 403/404/429,
+                            // extract and invalid are deterministic for
+                            // this copy: skip it, fallback is faster.
+                            retry = attempt < maxAttempts && isTransient(outcome.failure)
                         }
                     }
+                    if (result == null && !retry) break
+                    if (retry && attempt >= maxAttempts && !refreshedExpired) break
+                    if (attempt > maxAttempts + 1) break
                 }
                 result
             }
@@ -267,99 +313,167 @@ class RecipeRunner(
         return null to AttemptFailure(recipe.recipeId, failure)
     }
 
-    /** Null = ready. Range-probe 64KiB; HLS must look like a manifest. */
+    /** Transient = worth one more attempt on the same copy. */
+    private fun isTransient(failure: RecipeFailure): Boolean =
+        failure.errorClass == RecipeErrorClass.TIMEOUT ||
+            failure.errorClass == RecipeErrorClass.NETWORK ||
+            (failure.errorClass == RecipeErrorClass.HTTP_STATUS &&
+                failure.httpStatus in 500..599)
+
+    /**
+     * Null = ready. Range-probe 64KiB. Format is read from the
+     * body/extension, never the protocol label alone: an .mp4
+     * labelled hls still plays, an HTML error page labelled mp4
+     * does not crown a broken winner. 403/404/410/429 skip the
+     * copy; 416/405 (Range unsupported) retry without Range.
+     */
     private suspend fun probeMinted(minted: MintedRecipe): RecipeFailure? {
         var url = minted.fileUrl
-        repeat(4) {
+        var sentRange = true
+        repeat(5) {
+            val headers = if (sentRange) {
+                minted.headers + ("Range" to "bytes=0-65535")
+            } else minted.headers
             val response = try {
-                transport.fetch(RecipeHttpRequest(
-                    url = url,
-                    headers = minted.headers + ("Range" to "bytes=0-65535"),
-                ))
+                transport.fetch(RecipeHttpRequest(url = url, headers = headers))
             } catch (e: CancellationException) { throw e }
             catch (e: Exception) {
-                return RecipeFailure(RecipeErrorClass.NETWORK, 0, detail =
-                    "probe failed: ${e.javaClass.simpleName}")
+                return RecipeFailure(
+                    RecipeErrorClass.NETWORK, 0,
+                    detail = "probe failed: ${e.javaClass.simpleName}",
+                )
             }
             when {
                 response.status in 300..399 -> {
                     val location = response.header("Location")
-                        ?: return RecipeFailure(RecipeErrorClass.HTTP_STATUS, 0, detail =
-                            "probe redirect without location")
-                    // Malformed redirect fails only this copy; the
-                    // other best+2 copies keep racing silently.
+                        ?: return RecipeFailure(
+                            RecipeErrorClass.HTTP_STATUS, 0,
+                            httpStatus = response.status,
+                            detail = "probe redirect without location",
+                        )
                     url = resolveProbeUrl(url, location)
-                        ?: return RecipeFailure(RecipeErrorClass.INVALID_RECIPE, 0, detail =
-                            "probe redirect malformed")
+                        ?: return RecipeFailure(
+                            RecipeErrorClass.INVALID_RECIPE, 0,
+                            detail = "probe redirect malformed",
+                        )
                 }
                 response.status == 200 || response.status == 206 -> {
-                    val isHls = url.substringBefore('?').endsWith(".m3u8", true) ||
-                        url.substringBefore('?').endsWith(".txt", true) ||
-                        minted.recipe.protocol.equals("hls", true)
-                    if (!isHls) return null
-                    if (!response.body.contains("#EXTM3U")) {
-                        return RecipeFailure(RecipeErrorClass.INVALID_RECIPE, 0, detail =
-                            "probe manifest invalid")
-                    }
-                    // 3884: probe like the player loads — master alone
-                    // can pass while variant/segment refuses (Referer
-                    // gate). Walk first variant -> first segment, same
-                    // headers, small range only.
-                    return probeHlsDeep(minted, url, response.body)
+                    return probeBodyVerdict(minted, url, response)
                 }
-                else -> return RecipeFailure(RecipeErrorClass.HTTP_STATUS, 0, detail =
-                    "probe HTTP ${response.status}")
+                response.status in setOf(400, 405, 416, 501) && sentRange -> {
+                    // Range/method unsupported: the file may still
+                    // play with a plain GET. One retry, no Range.
+                    sentRange = false
+                }
+                else -> return RecipeFailure(
+                    RecipeErrorClass.HTTP_STATUS, 0,
+                    httpStatus = response.status,
+                    detail = "probe HTTP ${response.status}",
+                )
             }
         }
-        return RecipeFailure(RecipeErrorClass.HTTP_STATUS, 0, detail = "probe too many redirects")
+        return RecipeFailure(
+            RecipeErrorClass.HTTP_STATUS, 0, detail = "probe too many redirects",
+        )
+    }
+
+    /** Ready verdict from a 200/206 probe body. */
+    private suspend fun probeBodyVerdict(
+        minted: MintedRecipe,
+        url: String,
+        response: RecipeHttpResponse,
+    ): RecipeFailure? {
+        val body = response.body
+        val trimmed = body.trimStart('\uFEFF', ' ', '\t', '\r', '\n')
+        val path = url.substringBefore('?').substringBefore('#').lowercase()
+        val looksHtml = trimmed.startsWith("<!doctype", true) ||
+            trimmed.startsWith("<html", true)
+        if (trimmed.startsWith("#EXTM3U")) {
+            return probeHlsDeep(minted, url, body)
+        }
+        if (trimmed.contains("<MPD", ignoreCase = true)) return null // DASH
+        if (looksHtml) {
+            return RecipeFailure(
+                RecipeErrorClass.INVALID_RECIPE, 0,
+                detail = "probe returned an html page, not media",
+            )
+        }
+        val mediaExtension = listOf(
+            ".mp4", ".mkv", ".webm", ".mov", ".ts", ".avi", ".m4v",
+        ).any { path.endsWith(it) }
+        if (mediaExtension) return null
+        val manifestExtension = path.endsWith(".m3u8") ||
+            path.endsWith(".mpd") || path.endsWith(".txt")
+        val protocol = WireRecipe.normalizeProtocol(minted.recipe.protocol)
+        if (manifestExtension || protocol == "hls" || protocol == "dash") {
+            // Claimed manifest but body is not one: broken copy,
+            // unless the body is plainly binary media (unknown
+            // container) — then the player gets its chance.
+            val binary = body.any { it.code in 1..8 || it.code in 14..31 }
+            return if (binary) null else RecipeFailure(
+                RecipeErrorClass.INVALID_RECIPE, 0,
+                detail = "probe manifest invalid",
+            )
+        }
+        // Unknown format/extension with a 200: play-first, the
+        // player (HLS/MP4/MKV extractors) decides.
+        return null
     }
 
     /** First variant + first segment, same headers as playback. */
     private suspend fun probeHlsDeep(
         minted: MintedRecipe, masterUrl: String, masterBody: String,
     ): RecipeFailure? {
-        // 3892 Eetha: probe LOWEST variant (fastest segment proves
-        // host/headers); first variant was 1080p on a slow host and
-        // the deep probe timed out the sole copy.
         val variant = lowestVariantUri(masterBody)
-            ?: return null // media playlist itself; segment check below via master
-        // Malformed variant is a failed copy, never "ready": null
-        // here would crown a broken winner and stop the fallback.
+            ?: return null // media playlist itself
         val variantUrl = resolveProbeUrl(masterUrl, variant)
-            ?: return RecipeFailure(RecipeErrorClass.INVALID_RECIPE, 0, detail =
-                "probe variant malformed")
+            ?: return RecipeFailure(
+                RecipeErrorClass.INVALID_RECIPE, 0,
+                detail = "probe variant malformed",
+            )
         val vResp = try {
             transport.fetch(RecipeHttpRequest(
                 url = variantUrl, headers = minted.headers))
         } catch (e: CancellationException) { throw e }
         catch (e: Exception) {
-            return RecipeFailure(RecipeErrorClass.NETWORK, 0, detail =
-                "probe variant failed: ${e.javaClass.simpleName}")
+            return RecipeFailure(
+                RecipeErrorClass.NETWORK, 0,
+                detail = "probe variant failed: ${e.javaClass.simpleName}",
+            )
         }
         if (vResp.status !in 200..299) {
-            return RecipeFailure(RecipeErrorClass.HTTP_STATUS, 0, detail =
-                "probe variant HTTP ${vResp.status}")
+            return RecipeFailure(
+                RecipeErrorClass.HTTP_STATUS, 0, httpStatus = vResp.status,
+                detail = "probe variant HTTP ${vResp.status}",
+            )
         }
         if (!vResp.body.contains("#EXTM3U")) return null // direct media
         val segment = vResp.body.lineSequence()
             .map { it.trim() }.firstOrNull { it.isNotEmpty() && !it.startsWith("#") }
             ?: return null
         val segUrl = resolveProbeUrl(variantUrl, segment)
-            ?: return RecipeFailure(RecipeErrorClass.INVALID_RECIPE, 0, detail =
-                "probe segment malformed")
+            ?: return RecipeFailure(
+                RecipeErrorClass.INVALID_RECIPE, 0,
+                detail = "probe segment malformed",
+            )
         val sResp = try {
             transport.fetch(RecipeHttpRequest(
                 url = segUrl,
-                // First small piece only: 8KiB proves segment gate.
                 headers = minted.headers + ("Range" to "bytes=0-8191")))
         } catch (e: CancellationException) { throw e }
         catch (e: Exception) {
-            return RecipeFailure(RecipeErrorClass.NETWORK, 0, detail =
-                "probe segment failed: ${e.javaClass.simpleName}")
+            return RecipeFailure(
+                RecipeErrorClass.NETWORK, 0,
+                detail = "probe segment failed: ${e.javaClass.simpleName}",
+            )
         }
-        return if (sResp.status == 200 || sResp.status == 206) null
-        else RecipeFailure(RecipeErrorClass.HTTP_STATUS, 0, detail =
-            "probe segment HTTP ${sResp.status}")
+        // 416 = segment exists, Range past its end: ready.
+        return if (sResp.status == 200 || sResp.status == 206 ||
+            sResp.status == 416) null
+        else RecipeFailure(
+            RecipeErrorClass.HTTP_STATUS, 0, httpStatus = sResp.status,
+            detail = "probe segment HTTP ${sResp.status}",
+        )
     }
 
     /**
@@ -410,18 +524,36 @@ class RecipeRunner(
      */
     suspend fun reMint(plan: RecipePlan, recipe: WireRecipe): MintedRecipe? {
         val startedAt = clockMs()
-        return when (val outcome = engine.mint(recipe, transport)) {
-            is RecipeOutcome.Minted -> outcome.minted
-            is RecipeOutcome.Failed -> {
-                reporter?.reportFailed(
-                    plan = plan,
-                    recipe = recipe,
-                    failure = outcome.failure,
-                    elapsedMs = clockMs() - startedAt,
-                )
-                null
+        // Lane D: band MUST ride the re-mint — a no-band gd copy
+        // (todayfiles/filesunny) otherwise re-mints unbound/wrong
+        // tier on expiry. Timeout + probe like a first mint, so a
+        // slow/refusing refresh falls to the next copy instead of
+        // hanging or crowning a dead URL.
+        val minted = withTimeoutOrNull(DEFAULT_PER_RECIPE_TIMEOUT_MS) {
+            when (val outcome = engine.mint(recipe, transport, band = plan.band)) {
+                is RecipeOutcome.Minted -> {
+                    val probeFailure = probeMinted(outcome.minted)
+                    if (probeFailure == null) outcome.minted else {
+                        reporter?.reportFailed(
+                            plan = plan, recipe = recipe,
+                            failure = probeFailure,
+                            elapsedMs = clockMs() - startedAt,
+                        )
+                        null
+                    }
+                }
+                is RecipeOutcome.Failed -> {
+                    reporter?.reportFailed(
+                        plan = plan,
+                        recipe = recipe,
+                        failure = outcome.failure,
+                        elapsedMs = clockMs() - startedAt,
+                    )
+                    null
+                }
             }
         }
+        return minted
     }
 }
 
@@ -480,7 +612,8 @@ internal fun resolveProbeUrl(base: String, ref: String): String? {
         }.getOrNull()
 }
 
-/** Play race size: best copy + 2 silent fallbacks, never more. */
+/** Play race wave size: best copy + 2 silent fallbacks per wave,
+ *  then more copies in further waves until one plays. */
 const val PLAY_RACE_MAX_RECIPES: Int = 3
 
 /** Manual host head start before the other hosts join the race. */

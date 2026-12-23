@@ -46,6 +46,9 @@ data class RecipeHttpRequest(
      * exclusive with [formFields]; sent as application/json.
      */
     val jsonBody: String? = null,
+    /** Raw body for unknown/text/xml content types (play-first). */
+    val rawBody: String? = null,
+    val rawContentType: String? = null,
 )
 
 /** One response the engine saw. Bodies are capped (see [MAX_BODY_BYTES]). */
@@ -92,6 +95,9 @@ class OkHttpRecipeTransport(
             request.jsonBody != null -> request.jsonBody.toRequestBody(
                 "application/json; charset=utf-8".toMediaType(),
             )
+            request.rawBody != null -> request.rawBody.toRequestBody(
+                (request.rawContentType ?: "text/plain; charset=utf-8").toMediaType(),
+            )
             else -> request.formFields?.let { fields ->
                 FormBody.Builder().apply {
                     for ((k, v) in fields) add(k, v)
@@ -101,6 +107,10 @@ class OkHttpRecipeTransport(
         when (request.method.uppercase()) {
             "HEAD" -> builder.head()
             "POST" -> builder.post(body ?: FormBody.Builder().build())
+            "PUT" -> builder.put(body ?: FormBody.Builder().build())
+            "PATCH" -> builder.patch(body ?: FormBody.Builder().build())
+            "DELETE" -> if (body != null) builder.delete(body) else builder.delete()
+            "OPTIONS" -> builder.method("OPTIONS", body)
             else -> builder.get()
         }
         val call = client.newCall(builder.build())
@@ -184,6 +194,8 @@ class RecipeNetworkException(cause: Throwable) : IOException(cause)
 private data class StepOutput(
     val body: String,
     val headers: Map<String, List<String>>,
+    val status: Int = 0,
+    val url: String? = null,
 )
 
 /**
@@ -196,8 +208,23 @@ private data class StepOutput(
  * Pure, so a unit test pins the 480 -> 540 mapping.
  */
 internal fun mintBandFor(recipe: WireRecipe, wanted: String?): String? {
-    fun clean(raw: String?): String? =
-        raw?.trim()?.lowercase()?.takeIf { it.matches(Regex("""\d{3,4}p""")) }
+    fun clean(raw: String?): String? {
+        val text = raw?.trim()?.lowercase().orEmpty()
+        if (text.isEmpty()) return null
+        when (text) {
+            "sd" -> return "480p"
+            "hd" -> return "720p"
+            "fhd", "fullhd", "full hd", "full-hd" -> return "1080p"
+            "4k", "uhd", "ultra hd", "ultra-hd" -> return "2160p"
+            "qhd", "2k" -> return "1440p"
+        }
+        if (text.matches(Regex("""\d{3,4}"""))) return "${text}p"
+        // "720p", "720p hindi", "hd 720p" — whole-string shapes only,
+        // so "540p&x=1" / "../../etc" can never seed into a URL.
+        val m = Regex("""^(?:hd |fhd |sd )?(\d{3,4})p(?: [a-z ]+)?$""").matchEntire(text)
+            ?: return null
+        return "${m.groupValues[1]}p"
+    }
     fun categoryOf(raw: String?): String? =
         com.raddstream.app.data.QualityCategory.labelOf(raw)
     val wantedClean = clean(wanted)
@@ -243,7 +270,7 @@ internal fun mintBandFor(recipe: WireRecipe, wanted: String?): String? {
     // mint fail "unbound variable" at step 2 for rank 1+2. Seed the
     // wanted rung itself; host 404s honestly if that tier is absent
     // and silent fallback moves to the next copy.
-    return clean(recipe.band) ?: recipe.band?.takeIf { it.isNotBlank() } ?: wantedClean
+    return clean(recipe.band) ?: wantedClean
 }
 
 /**
@@ -258,220 +285,653 @@ class RecipeEngine(
 ) {
 
     /**
-     * Execute [recipe] once. Returns [RecipeOutcome.Minted] with the fresh
-     * file URL, or [RecipeOutcome.Failed] with the class/step/status for
-     * the report. Never throws for a recipe failure — only a coroutine
-     * cancellation escapes.
+     * Execute [recipe] play-first. Incomplete info never kills a
+     * copy by itself: missing id/version/ttl, unknown optional
+     * steps/fields/formats, unbound safe template vars and missing
+     * headers all get defaults/drops/skips (see [WireRecipe.fatalReason]).
+     * Secret headers/keys are never sent and unknown ops never
+     * execute. Only a copy that truly cannot bind a stream URL
+     * fails, so the runner's silent fallback moves to the next copy.
+     * Never throws for a recipe failure — only cancellation escapes.
      */
     suspend fun mint(recipe: WireRecipe, transport: RecipeTransport, band: String? = null): RecipeOutcome {
-        recipe.validate()?.let { reason ->
+        val first = mintOnce(recipe, transport, band)
+        if (first is RecipeOutcome.Minted) return first
+        val failure = (first as RecipeOutcome.Failed).failure
+        // No-rendition seed retry (todayfiles/filesunny/streamhg/
+        // earnvids/vsembed shape, any host): the recipe arrived with
+        // no band truth, we seeded the wanted rung, and that tier
+        // 403/404'd or yielded no file. The copy may only carry a
+        // different tier — try other safe band seeds before giving
+        // up on this copy. Proven band truth is never overridden,
+        // and 429 (rate limit) skips the copy at once.
+        val retryable = (failure.errorClass == RecipeErrorClass.HTTP_STATUS &&
+            failure.httpStatus in setOf(403, 404, 410)) ||
+            failure.errorClass == RecipeErrorClass.EXTRACT_FAILED
+        if (!retryable || !referencesBandVar(recipe) || hasProvenBandTruth(recipe)) {
+            return first
+        }
+        val primary = mintBandFor(recipe, band) ?: "720p"
+        for (alt in listOf("720p", "480p", "1080p", "360p", "540p")
+            .filter { it != primary }.take(3)) {
+            val outcome = mintOnce(recipe, transport, alt)
+            if (outcome is RecipeOutcome.Minted) return outcome
+        }
+        return first
+    }
+
+    private fun referencesBandVar(recipe: WireRecipe): Boolean {
+        val names = setOf("band", "quality", "height", "resolution", "tier", "quality_height")
+        return recipe.steps.orEmpty().filterNotNull().any { step ->
+            listOfNotNull(step.url, step.body).any { template ->
+                VAR_PATTERN.findAll(template).any { m ->
+                    (m.groupValues[1].ifEmpty { m.groupValues[3] }) in names
+                }
+            } || step.fields.orEmpty().values.any { template ->
+                template != null && VAR_PATTERN.findAll(template).any { m ->
+                    (m.groupValues[1].ifEmpty { m.groupValues[3] }) in names
+                }
+            }
+        }
+    }
+
+    private fun hasProvenBandTruth(recipe: WireRecipe): Boolean =
+        !recipe.bandMap.isNullOrEmpty() ||
+            !recipe.mintBand.isNullOrBlank() ||
+            !recipe.exactBand.isNullOrBlank() ||
+            recipe.qualityOptions.orEmpty().isNotEmpty()
+
+    private suspend fun mintOnce(
+        rawRecipe: WireRecipe,
+        transport: RecipeTransport,
+        band: String?,
+    ): RecipeOutcome {
+        // Gson can hand back null lists/maps despite Kotlin types;
+        // normalise once so no reader meets a null collection.
+        val recipe = rawRecipe.copy(
+            headers = rawRecipe.headers.orEmpty(),
+            outputHeaders = rawRecipe.outputHeaders.orEmpty(),
+            steps = rawRecipe.steps.orEmpty().filterNotNull()
+                .map { it.copy(headers = it.headers.orEmpty()) },
+            qualityOptions = rawRecipe.qualityOptions.orEmpty().filterNotNull(),
+            audioTracks = rawRecipe.audioTracks.orEmpty().filterNotNull(),
+            subtitleTracks = rawRecipe.subtitleTracks.orEmpty().filterNotNull(),
+            audioLanguages = rawRecipe.audioLanguages.orEmpty().filterNotNull(),
+            subtitleLanguages = rawRecipe.subtitleLanguages.orEmpty().filterNotNull(),
+        )
+        recipe.fatalReason()?.let { reason ->
             return RecipeOutcome.Failed(
-                RecipeFailure(
-                    errorClass = RecipeErrorClass.INVALID_RECIPE,
-                    failedStep = 0,
-                    detail = reason,
-                ),
+                RecipeFailure(RecipeErrorClass.INVALID_RECIPE, 0, detail = reason),
             )
         }
         if (!flags.extendedStepsEnabled && WireRecipe.usesExtendedSteps(recipe)) {
             return RecipeOutcome.Failed(
                 RecipeFailure(
-                    errorClass = RecipeErrorClass.INVALID_RECIPE,
-                    failedStep = 0,
+                    RecipeErrorClass.INVALID_RECIPE, 0,
                     detail = "extended recipe steps disabled (kill switch)",
                 ),
             )
         }
         val outputs = HashMap<String, StepOutput>()
-        // 3884: ${band} seed — a tiered recipe (cineverse t=${band})
-        // mints the rung band, not its hardcoded top band. Only a
-        // band the copy lists in quality_options is honoured.
-        // Category != tier file name: user picks 480p category, host
-        // tier file is 540p (Poison cineverse t=480p 404, t=540p 302
-        // proven 18Dec). Seed exact height label, never category.
-        val seedBand = mintBandFor(recipe, band)
-        if (!seedBand.isNullOrBlank()) {
-            outputs["band"] = StepOutput(seedBand, emptyMap())
-        }
-        // 3864: allowlist only — a secret header never leaves the
-        // phone even if validation was bypassed by a stale payload.
+        seedOutputs(recipe, band, outputs)
         val headers = HttpHeaders.sanitize(sanitizeRecipeHeaders(recipe.headers))
+        val needed = neededOutputs(recipe)
+        var lastOut: String? = null
+        var lastUrl: String? = null
+        var delayBudgetMs = 0L
+
+        fun bind(out: String, value: String, hdrs: Map<String, List<String>> = emptyMap(),
+                 status: Int = 0, url: String? = null) {
+            val output = StepOutput(value, hdrs, status, url)
+            outputs[out] = output
+            if (out in FILE_URL_ALIASES) outputs["file_url"] = output
+            lastOut = out
+        }
+        fun isNeeded(out: String): Boolean =
+            out in needed || out in FILE_URL_ALIASES
+
         for ((index, step) in recipe.steps.withIndex()) {
             val stepNo = index + 1
-            when (step.type?.trim()?.lowercase()) {
+            val type = canonicalStepType(step)
+            val out = step.out?.trim()?.takeIf { it.isNotEmpty() }
+                ?: when (type) {
+                    "extract", "decode", "set" ->
+                        if (index == recipe.steps.lastIndex) "file_url" else "step$stepNo"
+                    "get", "post" -> if (index == 0) "page" else "step$stepNo"
+                    else -> "step$stepNo"
+                }
+            var failure: RecipeFailure? = null
+            when (type) {
+                "noop" -> Unit
+                "delay" -> {
+                    val ms = (step.ms ?: 0L).coerceIn(0L, MAX_STEP_DELAY_MS)
+                    val allowed = minOf(ms, (MAX_TOTAL_DELAY_BUDGET_MS - delayBudgetMs)
+                        .coerceAtLeast(0L))
+                    if (allowed > 0) delay(allowed)
+                    delayBudgetMs += allowed
+                }
+                "set" -> {
+                    val template = step.body ?: step.url
+                        ?: step.fields.orEmpty().values.firstOrNull()
+                    val value = template?.let { substitute(it, outputs) }
+                    if (value.isNullOrBlank()) {
+                        failure = RecipeFailure(
+                            RecipeErrorClass.INVALID_RECIPE, stepNo,
+                            detail = "set step without a value",
+                        )
+                    } else bind(out, unescapeExtracted(value.trim()))
+                }
                 "get", "post" -> {
-                    val url = substitute(step.url.orEmpty(), outputs) ?: return RecipeOutcome.Failed(
-                        RecipeFailure(
-                            errorClass = RecipeErrorClass.EXTRACT_FAILED,
-                            failedStep = stepNo,
-                            detail = "unbound variable in url",
-                        ),
-                    )
-                    if (!isHttpUrl(url) || url.length > WireRecipe.MAX_URL_CHARS) {
-                        return RecipeOutcome.Failed(
-                            RecipeFailure(
-                                errorClass = RecipeErrorClass.INVALID_RECIPE,
-                                failedStep = stepNo,
-                                detail = "bound url is not http(s) or too long",
-                            ),
+                    val rawUrl = step.url.orEmpty()
+                    val substituted = substituteUrl(rawUrl, outputs)
+                    val url = substituted?.let { normalizeUrl(it, lastUrl ?: headerValue(headers, "referer")) }
+                    if (url == null || !isHttpUrl(url) || url.length > WireRecipe.MAX_URL_CHARS) {
+                        failure = RecipeFailure(
+                            RecipeErrorClass.EXTRACT_FAILED, stepNo,
+                            detail = "unbound or invalid step url",
                         )
-                    }
-                    val fields = step.fields?.mapValues { (_, v) ->
-                        substitute(v, outputs)
-                    }
-                    if (fields?.values?.any { it == null } == true) {
-                        return RecipeOutcome.Failed(
-                            RecipeFailure(
-                                errorClass = RecipeErrorClass.EXTRACT_FAILED,
-                                failedStep = stepNo,
-                                detail = "unbound variable in fields",
-                            ),
-                        )
-                    }
-                    val method = if (step.type.equals("post", ignoreCase = true)) {
-                        "POST"
+                    } else if (out in FILE_URL_ALIASES && isMediaUrl(url) &&
+                        !rawUrl.contains("\${") && !rawUrl.contains("{{")) {
+                        // Minimal stream-only recipe: a literal media
+                        // URL bound straight to file_url plays as-is;
+                        // fetching its body would only waste/probe it.
+                        bind(out, url, url = url)
+                        lastUrl = url
                     } else {
-                        (step.method ?: "GET").uppercase()
-                    }
-                    // 3864 JSON POST (Filepress): substitute, then
-                    // parse + re-serialise. A substituted value with a
-                    // quote/backslash/control char makes the template
-                    // unparseable and the step fails — it can never
-                    // inject extra JSON keys. Secret keys were already
-                    // refused at validation; re-checked on the parsed
-                    // object so a substituted key cannot smuggle one.
-                    var jsonBody: String? = null
-                    if (method == "POST" &&
-                        step.contentType?.trim()?.lowercase() == "json"
-                    ) {
-                        val substituted = substitute(step.body.orEmpty(), outputs)
-                            ?: return RecipeOutcome.Failed(
-                                RecipeFailure(
-                                    errorClass = RecipeErrorClass.EXTRACT_FAILED,
-                                    failedStep = stepNo,
-                                    detail = "unbound variable in json body",
-                                ),
-                            )
-                        jsonBody = canonicalJsonBody(substituted)
-                            ?: return RecipeOutcome.Failed(
-                                RecipeFailure(
-                                    errorClass = RecipeErrorClass.INVALID_RECIPE,
-                                    failedStep = stepNo,
+                        val method = normalizedMethod(step, type)
+                        // Drop forbidden/unbound fields, keep the rest:
+                        // one bad field never kills the copy, and a
+                        // secret field is never sent.
+                        val fields = LinkedHashMap<String, String>()
+                        for ((k, v) in step.fields.orEmpty()) {
+                            if (k.trim().lowercase() in WireRecipe.FORBIDDEN_BODY_KEYS) continue
+                            if (WireRecipe.isSecretHeaderName(k)) continue
+                            val value = v?.let { substitute(it, outputs) } ?: continue
+                            if (value.length > MAX_FIELD_VALUE_CHARS) continue
+                            fields[k] = value
+                            if (fields.size >= MAX_FIELDS) break
+                        }
+                        var jsonBody: String? = null
+                        var rawBody: String? = null
+                        var rawContentType: String? = null
+                        val contentKind = WireRecipe.normalizeContentType(step.contentType)
+                        if (method in BODY_METHODS && !step.body.isNullOrBlank()) {
+                            val bodyText = substituteOrEmpty(step.body, outputs)
+                            when (contentKind) {
+                                "json" -> jsonBody = canonicalJsonBody(bodyText)
+                                    ?: stripSecretJsonKeys(bodyText)
+                                "raw" -> {
+                                    rawBody = bodyText
+                                    rawContentType = step.contentType?.trim()
+                                        ?.takeIf { it.contains('/') }
+                                        ?: "text/plain; charset=utf-8"
+                                }
+                                "form" -> Unit // fields carry the form
+                                else -> {
+                                    // Unknown format: JSON if it parses
+                                    // as a safe object, else raw text.
+                                    jsonBody = canonicalJsonBody(bodyText)
+                                        ?: stripSecretJsonKeys(bodyText)
+                                    if (jsonBody == null) {
+                                        rawBody = bodyText
+                                        rawContentType = "text/plain; charset=utf-8"
+                                    }
+                                }
+                            }
+                            if (jsonBody == null && rawBody == null &&
+                                contentKind == "json") {
+                                failure = RecipeFailure(
+                                    RecipeErrorClass.INVALID_RECIPE, stepNo,
                                     detail = "json body is not a safe json object",
-                                ),
+                                )
+                            }
+                        }
+                        if (failure == null) {
+                            val stepHeaders = defaultStepHeaders(
+                                base = headers + HttpHeaders.sanitize(
+                                    sanitizeRecipeHeaders(step.headers)),
+                                url = url, method = method, lastUrl = lastUrl,
                             )
-                    }
-                    val followRedirects = step.followRedirects ?: true
-                    when (val captured = runStepHttp(
-                        url = url,
-                        method = method,
-                        fields = if (jsonBody != null) null else fields?.mapValues { it.value!! },
-                        jsonBody = jsonBody,
-                        headers = headers + HttpHeaders.sanitize(sanitizeRecipeHeaders(step.headers)),
-                        followRedirects = followRedirects,
-                        expectStatus = step.expectStatus,
-                        stepNo = stepNo,
-                        transport = transport,
-                    )) {
-                        is StepResult.Failed -> return RecipeOutcome.Failed(captured.failure)
-                        is StepResult.Captured -> outputs[step.out!!] =
-                            StepOutput(captured.response.body, captured.response.headers)
+                            when (val captured = runStepHttp(
+                                url = url,
+                                method = method,
+                                fields = if (jsonBody != null || rawBody != null) null
+                                    else fields.takeIf { it.isNotEmpty() },
+                                jsonBody = jsonBody,
+                                rawBody = rawBody,
+                                rawContentType = rawContentType,
+                                headers = stepHeaders,
+                                followRedirects = step.followRedirects ?: true,
+                                expectStatus = step.expectStatus,
+                                stepNo = stepNo,
+                                transport = transport,
+                                allowErrorBody = out !in FILE_URL_ALIASES,
+                            )) {
+                                is StepResult.Failed -> failure = captured.failure
+                                is StepResult.Captured -> {
+                                    bind(out, captured.response.body,
+                                        captured.response.headers,
+                                        captured.response.status, captured.finalUrl)
+                                    lastUrl = captured.finalUrl
+                                }
+                            }
+                        }
                     }
                 }
                 "extract" -> {
-                    val from = step.from!!
-                    val source = resolveSource(from, outputs) ?: return RecipeOutcome.Failed(
-                        RecipeFailure(
-                            errorClass = RecipeErrorClass.EXTRACT_FAILED,
-                            failedStep = stepNo,
+                    val source = resolveSource(step.from, outputs, lastOut)
+                    if (source == null) {
+                        failure = RecipeFailure(
+                            RecipeErrorClass.EXTRACT_FAILED, stepNo,
                             detail = "unknown extract source",
-                        ),
-                    )
-                    val regex = try {
-                        Regex(step.pattern!!)
-                    } catch (_: Exception) {
-                        return RecipeOutcome.Failed(
-                            RecipeFailure(
-                                errorClass = RecipeErrorClass.INVALID_RECIPE,
-                                failedStep = stepNo,
-                                detail = "bad regex",
-                            ),
                         )
+                    } else {
+                        val value = extractValue(step.pattern, source)
+                        if (value.isNullOrBlank()) {
+                            failure = RecipeFailure(
+                                RecipeErrorClass.EXTRACT_FAILED, stepNo,
+                                detail = "pattern found nothing",
+                            )
+                        } else {
+                            var cleaned = unescapeExtracted(value.trim())
+                            if (out in FILE_URL_ALIASES) {
+                                cleaned = normalizeUrl(cleaned, lastUrl) ?: cleaned
+                            }
+                            bind(out, cleaned, url = lastUrl)
+                        }
                     }
-                    val match = regex.find(source) ?: return RecipeOutcome.Failed(
-                        RecipeFailure(
-                            errorClass = RecipeErrorClass.EXTRACT_FAILED,
-                            failedStep = stepNo,
-                            detail = "pattern found nothing",
-                        ),
-                    )
-                    val value = if (match.groupValues.size > 1) match.groupValues[1] else match.value
-                    outputs[step.out!!] = StepOutput(unescapeExtracted(value), emptyMap())
                 }
                 "decode" -> {
-                    // 3864 (V-Cloud): the file URL rides base64'd in
-                    // a `link=` param / page value. Strict, capped,
-                    // allowlisted encodings only — never eval, never
-                    // a general transform language.
-                    val source = resolveSource(step.from!!, outputs)
-                        ?: return RecipeOutcome.Failed(
-                            RecipeFailure(
-                                errorClass = RecipeErrorClass.EXTRACT_FAILED,
-                                failedStep = stepNo,
-                                detail = "unknown decode source",
-                            ),
-                        )
-                    val encoding = step.encoding?.trim()?.lowercase().orEmpty()
-                    val decoded = if (encoding == "packer") {
-                        unpackPackedPage(source)
-                    } else {
-                        decodeStepValue(encoding, source)
-                    } ?: return RecipeOutcome.Failed(
-                        RecipeFailure(
-                            errorClass = RecipeErrorClass.EXTRACT_FAILED,
-                            failedStep = stepNo,
+                    val source = resolveSource(step.from, outputs, lastOut)
+                    val decoded = source?.let { decodeAny(step.encoding, it) }
+                    if (decoded.isNullOrBlank()) {
+                        failure = RecipeFailure(
+                            RecipeErrorClass.EXTRACT_FAILED, stepNo,
                             detail = "decode failed or over cap",
-                        ),
-                    )
-                    outputs[step.out!!] = StepOutput(decoded, emptyMap())
-                }
-                "delay" -> {
-                    delay(step.ms ?: 0L)
+                        )
+                    } else {
+                        var cleaned = unescapeExtracted(decoded.trim())
+                        if (out in FILE_URL_ALIASES) {
+                            cleaned = normalizeUrl(cleaned, lastUrl) ?: cleaned
+                        }
+                        bind(out, cleaned, url = lastUrl)
+                    }
                 }
                 else -> {
-                    return RecipeOutcome.Failed(
-                        RecipeFailure(
-                            errorClass = RecipeErrorClass.INVALID_RECIPE,
-                            failedStep = stepNo,
-                            detail = "unknown step type",
-                        ),
+                    // Unknown op: never executed. Skipped when its
+                    // output is unneeded; fails only this copy when
+                    // the stream depends on it.
+                    failure = RecipeFailure(
+                        RecipeErrorClass.INVALID_RECIPE, stepNo,
+                        detail = "unknown step type",
                     )
                 }
             }
+            if (failure != null) {
+                if (isNeeded(out)) return RecipeOutcome.Failed(failure)
+                // Optional step failed: skip it, keep minting.
+            }
         }
-        val fileUrl = outputs["file_url"]?.body?.trim()
-        if (fileUrl.isNullOrBlank() || !isHttpUrl(fileUrl)) {
+        val fileUrl = selectFileUrl(outputs, lastUrl)
+        if (fileUrl == null) {
             return RecipeOutcome.Failed(
                 RecipeFailure(
-                    errorClass = RecipeErrorClass.EXTRACT_FAILED,
-                    failedStep = recipe.steps.size,
+                    RecipeErrorClass.EXTRACT_FAILED, recipe.steps.size,
                     detail = "no file_url bound",
                 ),
             )
+        }
+        // Final media headers: output_headers only, plus a Referer
+        // default (origin of the last bridge page) when the recipe
+        // named none — hotlink gates are the commonest incomplete-
+        // info failure. Step/recipe token headers never leak here.
+        val outputHeaders = LinkedHashMap(
+            HttpHeaders.sanitize(sanitizeRecipeHeaders(recipe.outputHeaders))
+                .filterKeys { it.trim().lowercase() != "content-type" },
+        )
+        if (headerValue(outputHeaders, "referer") == null) {
+            val referer = headerValue(headers, "referer")
+                ?: lastUrl?.let { originOf(it)?.plus("/") }
+                ?: originOf(fileUrl)?.plus("/")
+            if (referer != null) outputHeaders["Referer"] = referer
         }
         return RecipeOutcome.Minted(
             MintedRecipe(
                 recipe = recipe,
                 fileUrl = fileUrl,
-                // Final media headers are output_headers ONLY. Recipe-
-                // level and step headers are mint-scoped: merging them
-                // here leaked a step/recipe token header to the player
-                // and the downloader.
-                headers = HttpHeaders.sanitize(sanitizeRecipeHeaders(recipe.outputHeaders))
-                    .filterKeys { it.trim().lowercase() != "content-type" },
+                headers = outputHeaders,
                 mintedAtMs = clock(),
             ),
         )
+    }
+
+    /** Canonical op, with shape inference for missing/unknown types. */
+    private fun canonicalStepType(step: com.raddstream.app.network.models.WireRecipeStep): String? {
+        WireRecipe.normalizeStepType(step.type)?.let { return it }
+        return when {
+            !step.url.isNullOrBlank() -> {
+                val method = step.method?.trim()?.uppercase()
+                if (method in BODY_METHODS || !step.fields.isNullOrEmpty() ||
+                    !step.body.isNullOrBlank()) "post" else "get"
+            }
+            !step.pattern.isNullOrBlank() && !step.from.isNullOrBlank() -> "extract"
+            !step.encoding.isNullOrBlank() && !step.from.isNullOrBlank() -> "decode"
+            step.ms != null -> "delay"
+            else -> null
+        }
+    }
+
+    private fun normalizedMethod(
+        step: com.raddstream.app.network.models.WireRecipeStep,
+        type: String,
+    ): String {
+        val raw = step.method?.trim()?.uppercase()
+        if (raw in KNOWN_METHODS) return raw!!
+        return if (type == "post") "POST" else "GET"
+    }
+
+    /** Outputs some later step (or the stream itself) depends on. */
+    private fun neededOutputs(recipe: WireRecipe): Set<String> {
+        val needed = HashSet<String>()
+        needed += FILE_URL_ALIASES
+        for (step in recipe.steps) {
+            for (template in listOfNotNull(step.url, step.body) +
+                step.fields.orEmpty().values.filterNotNull()) {
+                for (m in VAR_PATTERN.findAll(template)) {
+                    needed += m.groupValues[1].ifEmpty { m.groupValues[3] }
+                }
+            }
+            step.from?.trim()?.split('.')?.firstOrNull()
+                ?.takeIf { it.isNotEmpty() }?.let { needed += it }
+        }
+        return needed
+    }
+
+    /**
+     * Safe template seeds for unbound vars. Identity vars (token,
+     * id, episode, hash, signature) are NEVER guessed — a wrong
+     * guess mints the wrong content. Band/quality/language/format/
+     * referer/origin/host/ua/time are safe defaults: if the host
+     * rejects the seed, fallback/seed-retry moves on.
+     */
+    private fun seedOutputs(recipe: WireRecipe, band: String?, outputs: HashMap<String, StepOutput>) {
+        val seedBand = mintBandFor(recipe, band) ?: "720p"
+        val height = seedBand.removeSuffix("p").toIntOrNull() ?: 720
+        val width = when (height) {
+            2160 -> 3840; 1440 -> 2560; 1080 -> 1920; 720 -> 1280
+            540 -> 960; 480 -> 854; 360 -> 640; 240 -> 426; 144 -> 256
+            else -> height * 16 / 9
+        }
+        val protocol = WireRecipe.normalizeProtocol(recipe.protocol)
+        val container = recipe.qualityOptions.firstOrNull()?.container
+            ?.trim()?.lowercase()?.takeIf { it in KNOWN_CONTAINERS }
+        val ext = when (protocol) {
+            "hls" -> "m3u8"; "dash" -> "mpd"
+            else -> container ?: "mp4"
+        }
+        val firstUrl = recipe.steps.firstNotNullOfOrNull { step ->
+            step.url?.takeIf { it.startsWith("http", true) }
+        }
+        val referer = headerValue(recipe.headers, "referer")
+            ?: headerValue(recipe.outputHeaders, "referer")
+            ?: firstUrl?.let { originOf(it)?.plus("/") }
+        val origin = headerValue(recipe.headers, "origin")
+            ?: referer?.let { originOf(it) }
+            ?: firstUrl?.let { originOf(it) }
+        val host = firstUrl?.let { runCatching { java.net.URI(it).host }.getOrNull() }
+            ?: recipe.host?.trim()?.takeIf { it.contains('.') && !it.contains(' ') }
+        val audioLang = recipe.audioLanguages.firstOrNull()
+            ?: recipe.audioTracks.firstNotNullOfOrNull { it.language }
+            ?: "en"
+        val subtitleLang = recipe.subtitleLanguages.firstOrNull()
+            ?: recipe.subtitleTracks.firstNotNullOfOrNull { it.language }
+            ?: "en"
+        val nowMs = clock()
+        val seeds = LinkedHashMap<String, String>()
+        seeds["band"] = seedBand
+        seeds["quality"] = seedBand
+        seeds["resolution"] = seedBand
+        seeds["tier"] = seedBand
+        seeds["quality_label"] = seedBand
+        seeds["height"] = height.toString()
+        seeds["quality_height"] = height.toString()
+        seeds["band_num"] = height.toString()
+        seeds["width"] = width.toString()
+        seeds["protocol"] = protocol ?: "progressive"
+        seeds["format"] = ext
+        seeds["container"] = ext
+        seeds["ext"] = ext
+        seeds["type"] = protocol ?: ext
+        seeds["language"] = audioLang
+        seeds["lang"] = audioLang
+        seeds["audio_language"] = audioLang
+        seeds["subtitle_language"] = subtitleLang
+        seeds["locale"] = "en-US"
+        seeds["accept_language"] = "en-US,en;q=0.9"
+        seeds["user_agent"] = Brand.userAgent
+        seeds["ua"] = Brand.userAgent
+        seeds["timestamp"] = (nowMs / 1000L).toString()
+        seeds["ts"] = (nowMs / 1000L).toString()
+        seeds["time"] = (nowMs / 1000L).toString()
+        seeds["now"] = (nowMs / 1000L).toString()
+        seeds["timestamp_ms"] = nowMs.toString()
+        seeds["random"] = (nowMs % 1_000_000_000L).toString()
+        seeds["rand"] = seeds.getValue("random")
+        seeds["nonce"] = seeds.getValue("random")
+        seeds["attempt"] = "1"
+        referer?.let { seeds["referer"] = it; seeds["referrer"] = it }
+        origin?.let { seeds["origin"] = it }
+        host?.let { seeds["host"] = it; seeds["domain"] = it }
+        recipe.copyId?.let { seeds["copy_id"] = it.toString() }
+        recipe.linkId?.let { seeds["link_id"] = it.toString() }
+        recipe.recipeId?.takeIf { it.isNotBlank() }?.let { seeds["recipe_id"] = it }
+        recipe.recipeVersion?.let { seeds["version"] = it.toString() }
+        for ((name, value) in seeds) outputs[name] = StepOutput(value, emptyMap())
+    }
+
+    private fun headerValue(headers: Map<String, String>, name: String): String? =
+        headers.entries.firstOrNull { it.key.equals(name, true) }
+            ?.value?.trim()?.takeIf { it.isNotEmpty() }
+
+    private fun originOf(url: String): String? = runCatching {
+        val uri = java.net.URI(url.trim())
+        val scheme = uri.scheme?.lowercase() ?: return null
+        val host = uri.host ?: return null
+        if (uri.port > 0) "$scheme://$host:${uri.port}" else "$scheme://$host"
+    }.getOrNull()
+
+    /** Referer/Origin/Accept defaults; provided headers always win. */
+    private fun defaultStepHeaders(
+        base: Map<String, String>,
+        url: String,
+        method: String,
+        lastUrl: String?,
+    ): Map<String, String> {
+        val out = LinkedHashMap(base)
+        if (headerValue(out, "referer") == null) {
+            val referer = lastUrl ?: originOf(url)?.plus("/")
+            if (referer != null) out["Referer"] = referer
+        }
+        if (method in BODY_METHODS && headerValue(out, "origin") == null) {
+            originOf(url)?.let { out["Origin"] = it }
+        }
+        if (headerValue(out, "accept") == null) out["Accept"] = "*/*"
+        if (headerValue(out, "accept-language") == null) {
+            out["Accept-Language"] = "en-US,en;q=0.9"
+        }
+        return out
+    }
+
+    /** Extract with generic fallbacks: bad/missing pattern still
+     *  finds a media URL in the source instead of killing the copy. */
+    private fun extractValue(pattern: String?, source: String): String? {
+        val cleanPattern = pattern?.trim()?.takeIf { it.isNotEmpty() }
+        if (cleanPattern != null && cleanPattern.length <= MAX_PATTERN_CHARS) {
+            val regex = runCatching { Regex(cleanPattern) }.getOrNull()
+            if (regex != null) {
+                val match = runCatching { regex.find(source) }.getOrNull()
+                if (match != null) {
+                    val group = match.groupValues.drop(1)
+                        .firstOrNull { it.isNotBlank() } ?: match.value
+                    if (group.isNotBlank()) return group
+                }
+            }
+        }
+        // Pattern missing/bad/found nothing: a media URL sitting in
+        // the page is the stream in the overwhelmingly common shape.
+        return GENERIC_MEDIA_URL.find(source)?.value
+            ?: GENERIC_PROTOCOL_RELATIVE_MEDIA.find(source)?.value
+    }
+
+    /** Decode with alias + auto-detect; unknown never executes code. */
+    private fun decodeAny(encoding: String?, source: String): String? {
+        val kind = WireRecipe.normalizeEncoding(encoding)
+        if (kind != null) {
+            return when (kind) {
+                "none" -> source.trim().takeIf { it.isNotEmpty() }
+                "reverse" -> source.trim().reversed()
+                    .takeIf { it.length <= WireRecipe.MAX_DECODE_OUTPUT_CHARS }
+                "rot13" -> source.map { ch ->
+                    when (ch) {
+                        in 'a'..'z' -> 'a' + (ch - 'a' + 13) % 26
+                        in 'A'..'Z' -> 'A' + (ch - 'A' + 13) % 26
+                        else -> ch
+                    }
+                }.joinToString("")
+                "hex" -> decodeHex(source)
+                "html" -> decodeHtmlEntities(source)
+                else -> if (kind == "packer") unpackPackedPage(source)
+                    else decodeStepValue(kind, source)
+            }
+        }
+        // Unknown encoding label: try the safe generic decodings and
+        // keep the first that yields an http(s) URL.
+        val trimmed = source.trim()
+        for (candidate in listOf(
+            decodeStepValue("url", trimmed),
+            decodeStepValue("base64", trimmed),
+            decodeStepValue("base64url", trimmed),
+            decodeHex(trimmed),
+            decodeHtmlEntities(trimmed),
+        )) {
+            val value = candidate?.trim().orEmpty()
+            if (value.startsWith("http://", true) ||
+                value.startsWith("https://", true) ||
+                value.startsWith("//")) return value
+        }
+        return null
+    }
+
+    private fun decodeHex(source: String): String? {
+        val text = source.trim().removePrefix("0x").filter { !it.isWhitespace() }
+        if (text.isEmpty() || text.length % 2 != 0 ||
+            text.length > WireRecipe.MAX_DECODE_INPUT_CHARS) return null
+        if (text.any { it.digitToIntOrNull(16) == null }) return null
+        val bytes = ByteArray(text.length / 2) { i ->
+            text.substring(i * 2, i * 2 + 2).toInt(16).toByte()
+        }
+        val decoded = String(bytes, Charsets.UTF_8)
+        return decoded.takeIf { '\uFFFD' !in it }
+    }
+
+    private fun decodeHtmlEntities(source: String): String? {
+        if (source.length > WireRecipe.MAX_DECODE_OUTPUT_CHARS) return null
+        var out = source
+            .replace("&amp;", "&").replace("&quot;", "\"")
+            .replace("&#39;", "'").replace("&apos;", "'")
+            .replace("&lt;", "<").replace("&gt;", ">")
+            .replace("\\/", "/")
+        out = Regex("""&#(\d{1,5});""").replace(out) { m ->
+            m.groupValues[1].toIntOrNull()?.takeIf { it in 32..126 }
+                ?.toChar()?.toString() ?: m.value
+        }
+        return out.takeIf { it.isNotBlank() }
+    }
+
+    /** JSON body with secret keys stripped (never sent), else null. */
+    private fun stripSecretJsonKeys(substituted: String): String? {
+        if (substituted.length > WireRecipe.MAX_JSON_BODY_CHARS) return null
+        val element = runCatching {
+            com.google.gson.JsonParser.parseString(substituted)
+        }.getOrNull() ?: return null
+        if (!element.isJsonObject) return null
+        fun strip(el: com.google.gson.JsonElement, depth: Int) {
+            if (depth > 4) return
+            when {
+                el.isJsonObject -> {
+                    val obj = el.asJsonObject
+                    val bad = obj.keySet().filter {
+                        it.lowercase() in WireRecipe.FORBIDDEN_BODY_KEYS
+                    }
+                    bad.forEach { obj.remove(it) }
+                    obj.entrySet().forEach { strip(it.value, depth + 1) }
+                }
+                el.isJsonArray -> el.asJsonArray.forEach { strip(it, depth + 1) }
+                else -> Unit
+            }
+        }
+        strip(element, 0)
+        return element.toString()
+            .takeIf { it.length <= WireRecipe.MAX_JSON_BODY_CHARS }
+    }
+
+    /** Final stream URL: file_url, aliases, any media-URL output,
+     *  or a media URL inside a captured page. Unknown quality/size/
+     *  tracks never block this — only a stream link is needed. */
+    private fun selectFileUrl(outputs: Map<String, StepOutput>, lastUrl: String?): String? {
+        for (alias in FILE_URL_ALIASES) {
+            val raw = outputs[alias]?.body?.trim().orEmpty()
+            if (raw.isEmpty()) continue
+            val normalized = normalizeUrl(unescapeExtracted(raw), lastUrl)
+            if (normalized != null && isHttpUrl(normalized)) return normalized
+        }
+        // Any other output that IS a media URL (last bound wins by
+        // map order is not guaranteed, so prefer media extensions).
+        val mediaOutputs = outputs.entries
+            .filter { it.key !in SEED_NAMES }
+            .mapNotNull { (_, output) ->
+                val raw = unescapeExtracted(output.body.trim())
+                val normalized = normalizeUrl(raw, lastUrl)
+                normalized?.takeIf { isHttpUrl(it) && isMediaUrl(it) }
+            }
+        mediaOutputs.lastOrNull()?.let { return it }
+        for ((name, output) in outputs.entries.reversed()) {
+            if (name in SEED_NAMES) continue
+            val found = GENERIC_MEDIA_URL.find(output.body)?.value
+                ?: GENERIC_PROTOCOL_RELATIVE_MEDIA.find(output.body)?.value
+                ?: continue
+            val normalized = normalizeUrl(unescapeExtracted(found), lastUrl)
+            if (normalized != null && isHttpUrl(normalized)) return normalized
+        }
+        return null
+    }
+
+    private fun isMediaUrl(url: String): Boolean {
+        val path = url.substringBefore('?').substringBefore('#').lowercase()
+        return MEDIA_SUFFIXES.any { path.endsWith(it) }
+    }
+
+    /**
+     * Normalise a step/stream URL: protocol-relative, relative to
+     * the last page/referer, escaped slashes/entities, and spaces
+     * in the path (encoded). A space in the HOST stays invalid.
+     */
+    private fun normalizeUrl(raw: String, base: String?): String? {
+        var url = unescapeExtracted(raw.trim().trim('"', '\'', '<', '>', '`'))
+        if (url.isEmpty()) return null
+        if (url.startsWith("//")) url = "https:$url"
+        if (!url.startsWith("http://", true) && !url.startsWith("https://", true)) {
+            val resolved = base?.let { resolveUrl(it, url) } ?: return null
+            url = resolved
+            if (url.startsWith("//")) url = "https:$url"
+        }
+        // Encode spaces only after the authority.
+        val authorityEnd = url.indexOf('/', url.indexOf("://") + 3)
+        if (authorityEnd >= 0) {
+            url = url.substring(0, authorityEnd) +
+                url.substring(authorityEnd).replace(" ", "%20")
+        }
+        return url
     }
 
     /** Hosts embed URLs escaped (JSON slash, HTML amp, unicode escapes); a minted
@@ -485,23 +945,40 @@ class RecipeEngine(
     }
 
     /**
-     * One HTTP step, with manual redirect following. Returns the captured
-     * response for the engine to stash, or the failure to report.
+     * One HTTP step, manual redirects (loop-safe, up to
+     * [MAX_REDIRECTS]). Play-first status handling: any 2xx is
+     * captured even if expect_status named another code; an
+     * expected error code is captured; an unexpected 4xx/5xx whose
+     * body still carries a usable page/link is captured for the
+     * extract step (403/404/429 with no usable body fail this copy
+     * at once so fallback/seed-retry moves on).
      */
     private suspend fun runStepHttp(
         url: String,
         method: String,
         fields: Map<String, String>?,
         jsonBody: String? = null,
+        rawBody: String? = null,
+        rawContentType: String? = null,
         headers: Map<String, String>,
         followRedirects: Boolean,
         expectStatus: List<Int>?,
         stepNo: Int,
         transport: RecipeTransport,
+        allowErrorBody: Boolean = true,
     ): StepResult {
         var currentUrl = url
         var hops = 0
+        val visited = HashSet<String>()
         while (true) {
+            if (!visited.add(currentUrl)) {
+                return StepResult.Failed(
+                    RecipeFailure(
+                        RecipeErrorClass.HTTP_STATUS, stepNo,
+                        detail = "redirect loop",
+                    ),
+                )
+            }
             val response = try {
                 transport.fetch(
                     RecipeHttpRequest(
@@ -509,47 +986,31 @@ class RecipeEngine(
                         method = method,
                         headers = headers,
                         formFields = fields,
-                        // Redirect hops of a POST re-send the same
-                        // body (Filepress answers 200; a 307 hop
-                        // keeps semantics, a 302 hop is the host's).
                         jsonBody = jsonBody,
+                        rawBody = rawBody,
+                        rawContentType = rawContentType,
                     ),
                 )
             } catch (e: RecipeTimeoutException) {
                 return StepResult.Failed(
-                    RecipeFailure(
-                        errorClass = RecipeErrorClass.TIMEOUT,
-                        failedStep = stepNo,
-                        detail = e.message,
-                    ),
+                    RecipeFailure(RecipeErrorClass.TIMEOUT, stepNo, detail = e.message),
                 )
             } catch (e: RecipeNetworkException) {
                 return StepResult.Failed(
-                    RecipeFailure(
-                        errorClass = RecipeErrorClass.NETWORK,
-                        failedStep = stepNo,
-                        detail = e.message,
-                    ),
+                    RecipeFailure(RecipeErrorClass.NETWORK, stepNo, detail = e.message),
                 )
             } catch (e: IOException) {
                 return StepResult.Failed(
-                    RecipeFailure(
-                        errorClass = RecipeErrorClass.NETWORK,
-                        failedStep = stepNo,
-                        detail = e.message,
-                    ),
+                    RecipeFailure(RecipeErrorClass.NETWORK, stepNo, detail = e.message),
                 )
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                // Bad URL/header shape from the wire (OkHttp throws
-                // IllegalArgumentException): fail this copy only so the
-                // next ranked copy is tried, never crash the title.
-                // Class name only — a message could carry a token URL.
+                // Bad URL/header shape: fail this copy only, never
+                // crash the title. Class name only (no token URLs).
                 return StepResult.Failed(
                     RecipeFailure(
-                        errorClass = RecipeErrorClass.INVALID_RECIPE,
-                        failedStep = stepNo,
+                        RecipeErrorClass.INVALID_RECIPE, stepNo,
                         detail = e.javaClass.simpleName,
                     ),
                 )
@@ -558,14 +1019,13 @@ class RecipeEngine(
             if (followRedirects && status in REDIRECT_STATUSES && hops < MAX_REDIRECTS) {
                 val location = response.header("Location")?.trim()
                 if (!location.isNullOrBlank()) {
-                    val resolved = resolveUrl(currentUrl, location)
-                    if (!isHttpUrl(resolved) ||
+                    val resolved = normalizeUrl(location, currentUrl)
+                    if (resolved == null || !isHttpUrl(resolved) ||
                         resolved.length > WireRecipe.MAX_URL_CHARS
                     ) {
                         return StepResult.Failed(
                             RecipeFailure(
-                                errorClass = RecipeErrorClass.INVALID_RECIPE,
-                                failedStep = stepNo,
+                                RecipeErrorClass.INVALID_RECIPE, stepNo,
                                 detail = "redirect target is not http(s)",
                             ),
                         )
@@ -575,66 +1035,126 @@ class RecipeEngine(
                     continue
                 }
             }
-            val expected = expectStatus
-            if (expected != null) {
-                if (status !in expected) {
-                    return StepResult.Failed(
-                        RecipeFailure(
-                            errorClass = RecipeErrorClass.HTTP_STATUS,
-                            failedStep = stepNo,
-                            httpStatus = status,
-                        ),
-                    )
-                }
-            } else if (status !in 200..299 && !(status in REDIRECT_STATUSES && !followRedirects)) {
+            val expected = expectStatus.orEmpty()
+            val usableErrorBody = allowErrorBody && status in 400..599 &&
+                status != 429 && response.body.length > 80 &&
+                (response.body.contains("http://") ||
+                    response.body.contains("https://") ||
+                    response.body.contains("#EXTM3U"))
+            val captured = status in 200..299 ||
+                status in expected ||
+                (status in REDIRECT_STATUSES && !followRedirects) ||
+                usableErrorBody
+            if (!captured) {
                 return StepResult.Failed(
                     RecipeFailure(
-                        errorClass = RecipeErrorClass.HTTP_STATUS,
-                        failedStep = stepNo,
+                        RecipeErrorClass.HTTP_STATUS, stepNo,
                         httpStatus = status,
                     ),
                 )
             }
-            return StepResult.Captured(response)
+            return StepResult.Captured(response, currentUrl)
         }
     }
 
-    /** Replace `${name}` from step outputs; null when a variable is unbound. */
+    /**
+     * Replace `${name}`, `${name:-default}`, `${name|default}` and
+     * `{{name}}` forms from outputs/seeds; null when a var is
+     * unbound with no default. A bare `$name` substitutes only
+     * when that name is actually bound.
+     */
     private fun substitute(
         template: String,
         outputs: Map<String, StepOutput>,
     ): String? {
         var missing = false
-        val out = VAR_PATTERN.replace(template) { match ->
-            val name = match.groupValues[1]
+        var out = VAR_PATTERN.replace(template) { match ->
+            val name = match.groupValues[1].ifEmpty { match.groupValues[3] }
+            val fallback = match.groupValues[2].ifEmpty { match.groupValues[4] }
             val value = outputs[name]?.body
-            if (value == null) {
-                missing = true
-                ""
-            } else {
-                value
+            when {
+                value != null -> value
+                fallback.isNotEmpty() -> fallback
+                else -> { missing = true; "" }
             }
         }
-        return if (missing) null else out
+        if (missing) return null
+        out = BARE_VAR_PATTERN.replace(out) { match ->
+            outputs[match.groupValues[1]]?.body ?: match.value
+        }
+        return out
     }
 
-    /** Read an extract source (`<var>.body` / `<var>.headers.<Name>`). */
-    private fun resolveSource(from: String, outputs: Map<String, StepOutput>): String? {
-        val parts = from.split('.')
-        if (parts.size < 2) return null
+    /** Substitute with unbound vars as empty (JSON body templates). */
+    private fun substituteOrEmpty(
+        template: String,
+        outputs: Map<String, StepOutput>,
+    ): String {
+        var out = VAR_PATTERN.replace(template) { match ->
+            val name = match.groupValues[1].ifEmpty { match.groupValues[3] }
+            val fallback = match.groupValues[2].ifEmpty { match.groupValues[4] }
+            outputs[name]?.body ?: fallback
+        }
+        out = BARE_VAR_PATTERN.replace(out) { match ->
+            outputs[match.groupValues[1]]?.body ?: match.value
+        }
+        return out
+    }
+
+    /**
+     * URL substitution: unbound vars in the QUERY are dropped with
+     * their parameter (optional params must not kill a copy);
+     * unbound vars in the path still fail the step.
+     */
+    private fun substituteUrl(
+        template: String,
+        outputs: Map<String, StepOutput>,
+    ): String? {
+        substitute(template, outputs)?.let { return it }
+        val qIndex = template.indexOf('?')
+        if (qIndex < 0) return null
+        val head = substitute(template.substring(0, qIndex), outputs) ?: return null
+        val kept = template.substring(qIndex + 1).split('&').filter { param ->
+            substitute(param, outputs) != null
+        }.mapNotNull { substitute(it, outputs) }
+        return if (kept.isEmpty()) head else head + "?" + kept.joinToString("&")
+    }
+
+    /**
+     * Read an extract source: `<var>`, `<var>.body`,
+     * `<var>.headers.<Name>`, `<var>.header.<Name>`,
+     * `<var>.status`, `<var>.url`; missing source = last output.
+     * Secret response headers are never pickable.
+     */
+    private fun resolveSource(
+        from: String?,
+        outputs: Map<String, StepOutput>,
+        lastOut: String?,
+    ): String? {
+        val clean = from?.trim().orEmpty()
+        if (clean.isEmpty()) {
+            return lastOut?.let { outputs[it]?.body }
+                ?: outputs.entries.lastOrNull { it.key !in SEED_NAMES }?.value?.body
+        }
+        val parts = clean.split('.')
         val output = outputs[parts[0]] ?: return null
-        return when (parts[1]) {
-            "body" -> output.body
-            "headers" -> {
+        if (parts.size < 2) return output.body
+        return when (parts[1].lowercase()) {
+            "body", "text", "content", "value" -> output.body
+            "status", "code" -> output.status.takeIf { it > 0 }?.toString()
+            "url", "final_url", "location_url" -> output.url
+            "headers", "header" -> {
                 if (parts.size < 3) return null
-                val name = parts.drop(2).joinToString(".")
+                val name = parts.drop(2).joinToString("-")
                 if (WireRecipe.isSecretHeaderName(name)) return null
                 for ((key, values) in output.headers) {
-                    if (key.equals(name, ignoreCase = true)) return values.firstOrNull()
+                    if (key.equals(name, ignoreCase = true)) {
+                        return values.firstOrNull()
+                    }
                 }
                 null
             }
-            else -> null
+            else -> output.body
         }
     }
 
@@ -685,14 +1205,55 @@ class RecipeEngine(
 
     /** The outcome of one HTTP step: capture it, or report the failure. */
     private sealed interface StepResult {
-        data class Captured(val response: RecipeHttpResponse) : StepResult
+        data class Captured(
+            val response: RecipeHttpResponse,
+            val finalUrl: String,
+        ) : StepResult
         data class Failed(val failure: RecipeFailure) : StepResult
     }
 
     companion object {
-        val VAR_PATTERN: Regex = Regex("\\$\\{([A-Za-z0-9_]+)\\}")
+        val VAR_PATTERN: Regex =
+            Regex("""\$\{([A-Za-z0-9_]+)(?:(?::-|\|)([^}]*))?\}|\{\{([A-Za-z0-9_]+)(?:(?::-|\|)([^}]*))?\}\}""")
+        val BARE_VAR_PATTERN: Regex = Regex("""\$([A-Za-z][A-Za-z0-9_]*)""")
         val REDIRECT_STATUSES: Set<Int> = setOf(301, 302, 303, 307, 308)
-        const val MAX_REDIRECTS: Int = 5
+        const val MAX_REDIRECTS: Int = 10
+        const val MAX_STEP_DELAY_MS: Long = 3_000L
+        const val MAX_TOTAL_DELAY_BUDGET_MS: Long = 10_000L
+        const val MAX_FIELDS: Int = 32
+        const val MAX_FIELD_VALUE_CHARS: Int = 8_192
+        const val MAX_PATTERN_CHARS: Int = 2_048
+        val BODY_METHODS: Set<String> = setOf("POST", "PUT", "PATCH", "DELETE")
+        val KNOWN_METHODS: Set<String> =
+            setOf("GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS")
+        val KNOWN_CONTAINERS: Set<String> =
+            setOf("mp4", "mkv", "webm", "mov", "ts", "m3u8", "mpd")
+        val MEDIA_SUFFIXES: List<String> = listOf(
+            ".m3u8", ".mpd", ".mp4", ".mkv", ".webm", ".mov", ".ts", ".avi",
+        )
+        val FILE_URL_ALIASES: Set<String> = setOf(
+            "file_url", "fileUrl", "stream_url", "video_url", "final_url",
+            "play_url", "media_url", "hls_url", "url", "link", "src",
+            "stream", "video", "hls", "file",
+        )
+        val SEED_NAMES: Set<String> = setOf(
+            "band", "quality", "resolution", "tier", "quality_label",
+            "height", "quality_height", "band_num", "width", "protocol",
+            "format", "container", "ext", "type", "language", "lang",
+            "audio_language", "subtitle_language", "locale",
+            "accept_language", "user_agent", "ua", "timestamp", "ts",
+            "time", "now", "timestamp_ms", "random", "rand", "nonce",
+            "attempt", "referer", "referrer", "origin", "host", "domain",
+            "copy_id", "link_id", "recipe_id", "version",
+        )
+        val GENERIC_MEDIA_URL: Regex = Regex(
+            """https?://[^\s"'<>\\]+?\.(?:m3u8|mpd|mp4|mkv|webm|mov|ts)(?:\?[^\s"'<>\\]*)?""",
+            RegexOption.IGNORE_CASE,
+        )
+        val GENERIC_PROTOCOL_RELATIVE_MEDIA: Regex = Regex(
+            """//[^\s"'<>\\]+?\.(?:m3u8|mpd|mp4|mkv|webm|mov|ts)(?:\?[^\s"'<>\\]*)?""",
+            RegexOption.IGNORE_CASE,
+        )
 
         /**
          * 3864: canonical JSON POST body, or null when unsafe.
@@ -736,9 +1297,13 @@ class RecipeEngine(
             if (input.isEmpty() || input.length > WireRecipe.MAX_DECODE_INPUT_CHARS) {
                 return null
             }
-            val decoded = when (encoding) {
-                "base64", "base64url" -> decodeBase64Strict(input, urlSafe = encoding == "base64url")
+            val kind = WireRecipe.normalizeEncoding(encoding) ?: return null
+            val decoded = when (kind) {
+                "base64", "base64url" ->
+                    decodeBase64Strict(input, urlSafe = kind == "base64url")
                 "url" -> decodePercentStrict(input)
+                "none" -> input
+                "reverse" -> input.reversed()
                 else -> null
             } ?: return null
             if (decoded.length > WireRecipe.MAX_DECODE_OUTPUT_CHARS) return null

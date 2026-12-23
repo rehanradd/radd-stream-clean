@@ -490,7 +490,12 @@ object QualityLadder {
             "720p", "hd" -> "720p HD"
             "480p" -> "480p"
             "sd" -> "SD"
+            // No-quality copy: honest unknown, never a guessed tier
+            // and never hidden — it still plays as fallback.
+            "", "unknown", "unspecified", "none", "auto" ->
+                titleFromLabel(title) ?: "Quality unknown"
             else -> titleFromLabel(title) ?: title.trim()
+                .ifBlank { "Quality unknown" }
         }
 
     /** Resolution words in a raw server label, or null when the label names no resolution. */
@@ -511,76 +516,93 @@ object QualityLadder {
      * no copy at all and there is nothing honest to offer.
      */
     private fun LadderTier.toOptionOrNull(): QualityOption? {
-        val winner = link ?: return null
-        val id = winner.streamId?.trim().orEmpty()
-        if (id.isEmpty()) return null
+        // Minimal stream-only rung: recipes alone can play even
+        // with no winner link / stream_id / quality / size /
+        // tracks. Drop the rung only when there is truly nothing
+        // to play or keep.
+        val winner = link
+        val tierRecipes = recipes.orEmpty().filterNotNull()
+        val winnerRecipes = winner?.recipes.orEmpty().filterNotNull()
+        if (winner == null && tierRecipes.isEmpty()) return null
+        val id = winner?.streamId?.trim().orEmpty()
+        if (id.isEmpty() && tierRecipes.isEmpty() && winnerRecipes.isEmpty()) {
+            return null
+        }
+        val effectiveBand = band.trim().ifBlank { "unknown" }
         return QualityOption(
-            band = band,
+            band = effectiveBand,
             title = sanitizeRungTitle(
                 band,
                 label?.takeIf { it.isNotBlank() } ?: quality?.takeIf { it.isNotBlank() }
                     ?: band,
             ),
             streamId = id,
-            playUrl = winner.bestUrl,
+            playUrl = winner?.bestUrl,
             // Tier size truth first (measured or print-stated, incl.
             // per-episode), winner link measured size as fallback.
             // A sub-1MB "size" is a manifest or landing page, not the
             // video file — no size claim beats a false one.
-            (sizeBytes ?: sizeEstimateBytes ?: winner.fileSizeBytes)
-                ?.takeIf { it >= 1_000_000 }, winner.copySizeBytes, winner.sizeTruth,
-            backupHandles = backupHandles.filter { it.isNotBlank() },
-            playsHere = playable && winner.playable && !winner.isDead,
-            resumable = winner.isResumableLink,
+            (sizeBytes ?: sizeEstimateBytes ?: winner?.fileSizeBytes)
+                ?.takeIf { it >= 1_000_000 }, winner?.copySizeBytes, winner?.sizeTruth,
+            backupHandles = backupHandles.orEmpty().filter { it.isNotBlank() },
+            playsHere = (playable && winner?.playable == true &&
+                winner?.isDead != true) ||
+                ((tierRecipes.isNotEmpty() || winnerRecipes.isNotEmpty()) &&
+                    winner?.isDead != true),
+            resumable = winner?.isResumableLink == true,
             copies = copies,
             // Languages fall back to the full track objects when the
             // flat list is empty — same server truth, richer shape.
-            audioLanguages = audioLanguages.ifEmpty {
-                audioTracks.mapNotNull { it.language }.distinct()
+            audioLanguages = audioLanguages.orEmpty().ifEmpty {
+                audioTracks.orEmpty().mapNotNull { it.language }.distinct()
             },
-            subtitleLanguages = subtitleLanguages.ifEmpty {
-                subtitleTracks.mapNotNull { it.language }.distinct()
+            subtitleLanguages = subtitleLanguages.orEmpty().ifEmpty {
+                subtitleTracks.orEmpty().mapNotNull { it.language }.distinct()
             },
-            audioTracks = audioTracks,
-            subtitleTracks = subtitleTracks,
+            audioTracks = audioTracks.orEmpty(),
+            subtitleTracks = subtitleTracks.orEmpty(),
             audioTruth = audioTruth,
             subtitleTruth = subtitleTruth,
-            decrypt = winner.decrypt,
+            decrypt = winner?.decrypt,
             // G1: the rung's own per-URL headers, from the ladder wire —
             // empty when the server sent none, exactly as before.
-            headers = winner.httpHeaders,
-            streamCategory = streamCategoryFor(winner.mimeType, winner.bestUrl),
+            headers = winner?.httpHeaders.orEmpty(),
+            streamCategory = streamCategoryFor(winner?.mimeType, winner?.bestUrl),
             // The ladder's copy of a link carries `kind` and no `playability` (that is the
             // `ladder_link` projection, not the full one), so the rung's page verdict comes from
             // the served kind word alone — the same rule the detail rows use. WORDS only, never
             // health: a rung whose page is currently down is still not a file to keep, and its
             // deadness already shows up as `playsHere` being false.
             isProviderPage = ProviderPageLinks.isPageVerdict(
-                kind = winner.kind,
+                kind = winner?.kind,
                 playability = null,
             ),
-            hostLabel = winner.host ?: host,
-            copyId = winner.copyId ?: copyId
-                ?: recipes.firstOrNull { it.recipeId == recommendedRecipeId }?.copyId
-                ?: winner.recipes.firstOrNull()?.copyId,
-            recipeId = recommendedRecipeId ?: winner.recipes.firstOrNull()?.recipeId,
+            hostLabel = winner?.host ?: host,
+            copyId = winner?.copyId ?: copyId
+                ?: tierRecipes.firstOrNull { it.recipeId == recommendedRecipeId }?.copyId
+                ?: winnerRecipes.firstOrNull()?.copyId,
+            recipeId = recommendedRecipeId ?: winnerRecipes.firstOrNull()?.recipeId
+                ?: tierRecipes.firstOrNull()?.recipeId,
             // 3864: tier/link recipes ride the rung so Detail can name
             // and offer every host, and Play/Download can mint them.
-            recipePlan = (recipes + winner.recipes)
-                .distinctBy { it.recipeId ?: "${it.host}-${it.rank}-${it.band}" }
+            recipePlan = (tierRecipes + winnerRecipes)
+                .distinctBy {
+                    com.raddstream.app.player.recipe.RecipePlan
+                        .recipeIdentityKey(it)
+                }
                 .takeIf { it.isNotEmpty() }
                 ?.let { tierRecipes ->
                     RecipePlan(
                         recipes = tierRecipes.sortedBy { it.rank ?: Int.MAX_VALUE },
-                        band = band,
+                        band = effectiveBand.takeIf { it != "unknown" },
                         serverTimeSeconds = serverTime,
                         reportEndpoint = reportEndpoint,
                         recommendedRecipeId = recommendedRecipeId,
                         protocol = protocol,
                         // 3941 flaw 3: the rung's proven audio languages
                         // pin the mint race to this copy's language.
-                        audioLanguages = audioLanguages.ifEmpty {
-                            audioTracks.mapNotNull { it.language }.distinct()
+                        audioLanguages = audioLanguages.orEmpty().ifEmpty {
+                            audioTracks.orEmpty().mapNotNull { it.language }.distinct()
                         },
                     )
                 },

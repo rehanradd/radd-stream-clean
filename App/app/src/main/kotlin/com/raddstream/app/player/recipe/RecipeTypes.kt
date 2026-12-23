@@ -97,8 +97,14 @@ data class MintedRecipe(
 ) {
     /** True when the minted URL is older than the recipe's mint TTL. */
     fun isExpired(nowMs: Long): Boolean {
-        val ttlSeconds = recipe.mintTtlSeconds ?: return true
+        // Unknown mint TTL gets a sane default, not instant expiry
+        // (which caused a re-mint loop on incomplete-info copies).
+        val ttlSeconds = recipe.mintTtlSeconds?.takeIf { it > 0 } ?: DEFAULT_MINT_TTL_SECONDS
         return nowMs - mintedAtMs > ttlSeconds * 1000L
+    }
+
+    companion object {
+        const val DEFAULT_MINT_TTL_SECONDS: Long = 300L
     }
 }
 
@@ -155,10 +161,10 @@ data class RecipePlan(
      * (lane C) — this only orders tries inside one download.
      */
     fun ordered(): List<WireRecipe> {
-        val ranked = recipes.sortedWith(
+        val ranked = recipes.orEmpty().filterNotNull().sortedWith(
             compareBy<WireRecipe> { it.downloadOnly == true }
                 .thenBy { it.rank ?: Int.MAX_VALUE },
-        ).distinctBy { it.recipeId ?: "${it.host}-${it.rank}-${it.band}" }
+        ).distinctBy { recipeIdentityKey(it) }
             .take(MAX_PLAN_RECIPES)
         val recommended = recommendedRecipeId?.takeIf { it.isNotBlank() }
             ?.let { id -> ranked.firstOrNull { it.recipeId == id } }
@@ -178,7 +184,9 @@ data class RecipePlan(
     }
 
     fun recipeById(id: String?): WireRecipe? =
-        id?.takeIf { it.isNotBlank() }?.let { wanted -> recipes.firstOrNull { it.recipeId == wanted } }
+        id?.takeIf { it.isNotBlank() }?.let { wanted ->
+            recipes.orEmpty().filterNotNull().firstOrNull { it.recipeId == wanted }
+        }
 
     /** The recipe a mid-play expiry re-runs: the one that minted, else the recommended. */
     fun remintRecipe(): WireRecipe? = recipeById(mintedRecipeId) ?: recommendedRecipe()
@@ -202,14 +210,22 @@ data class RecipePlan(
     fun coversBand(recipe: WireRecipe, wanted: String?): Boolean {
         if (wanted == null || recipe.band == null) return true
         if (sameBandHeight(recipe.band, wanted)) return true
-        if (recipe.qualityOptions.any { it.band != null && sameBandHeight(it.band, wanted) }) return true
-        // HLS master adapts DOWN inside itself, never up: a 480p
-        // master cannot serve a 720p rung.
-        if (!recipe.protocol.equals("hls", true)) return false
-        fun height(band: String): Int =
-            QualityCategory.labelOf(band)?.removeSuffix("p")?.toIntOrNull() ?: 0
+        if (recipe.qualityOptions.orEmpty().any {
+                it.band != null && sameBandHeight(it.band, wanted)
+            }) return true
+        // Unknown protocol/band truth is NOT proven-progressive:
+        // incomplete info must never filter the only copy out.
+        // The mint seeds the wanted band; the host/probe decides.
+        val protocol = WireRecipe.normalizeProtocol(recipe.protocol)
+            ?: return true
+        if (protocol == "progressive") return false
+        // HLS/DASH master adapts DOWN inside itself, never up: a
+        // 480p master cannot serve a 720p rung. Unknown heights
+        // (band words we cannot read) still race.
+        fun height(band: String): Int = QualityCategory.heightOf(band) ?: 0
         val top = height(recipe.band); val want = height(wanted)
-        return top > 0 && want > 0 && top >= want
+        if (top <= 0 || want <= 0) return true
+        return top >= want
     }
 
     /**
@@ -286,14 +302,14 @@ data class RecipePlan(
         // discard a few MB and switch shape; past the ceiling the
         // moved bytes win and no swap is offered.
         if (bytesDownloaded > 16L * 1024 * 1024) return null
-        val current = currentProtocol?.trim()?.lowercase()
+        val current = WireRecipe.normalizeProtocol(currentProtocol)
         val target = when (current) {
             "progressive" -> "hls"
             "hls" -> "progressive"
             else -> return null
         }
         val candidates = ordered().filter { recipe ->
-            recipe.protocol.equals(target, true) &&
+            WireRecipe.normalizeProtocol(recipe.protocol) == target &&
                 coversBand(recipe, band) &&
                 matchesAudioLanguage(recipe)
         }
@@ -382,7 +398,7 @@ data class RecipePlan(
      * silently serving the old quality. Null only for an empty plan.
      */
     fun carriedAcrossQualitySwitch(band: String): RecipePlan? {
-        if (recipes.isEmpty()) return null
+        if (recipes.orEmpty().isEmpty()) return null
         return forBand(band) ?: copy(
             band = band,
             recommendedRecipeId = null,
@@ -458,12 +474,11 @@ data class RecipePlan(
      * in rank order. Dropping the second plan dropped its hosts.
      */
     fun mergedWith(other: RecipePlan?): RecipePlan {
-        if (other == null || other.recipes.isEmpty()) return this
+        if (other == null || other.recipes.orEmpty().isEmpty()) return this
         val byId = LinkedHashMap<String, WireRecipe>()
-        for (recipe in recipes + other.recipes) {
-            val key = recipe.recipeId?.takeIf { it.isNotBlank() }
-                ?: "${recipe.host}-${recipe.rank}-${recipe.band}"
-            byId.putIfAbsent(key, recipe)
+        for (recipe in recipes.orEmpty().filterNotNull() +
+            other.recipes.orEmpty().filterNotNull()) {
+            byId.putIfAbsent(recipeIdentityKey(recipe), recipe)
         }
         return copy(
             recipes = byId.values.sortedWith(
@@ -477,6 +492,23 @@ data class RecipePlan(
     }
 
     companion object {
+        /**
+         * Identity for dedupe: blank recipe_id copies are distinct
+         * when link/copy/step shape differs — the old
+         * host-rank-band key collapsed different fallback copies
+         * into one and silently dropped hosts.
+         */
+        fun recipeIdentityKey(recipe: WireRecipe): String =
+            recipe.recipeId?.takeIf { it.isNotBlank() }?.let { "id:$it" }
+                ?: listOf(
+                    recipe.host.orEmpty(), recipe.rank?.toString().orEmpty(),
+                    recipe.band.orEmpty(), recipe.linkId?.toString().orEmpty(),
+                    recipe.copyId?.toString().orEmpty(),
+                    recipe.steps.orEmpty().joinToString("|") {
+                        "${it.type}:${it.url}:${it.out}"
+                    }.hashCode().toString(),
+                ).joinToString("-")
+
         /** Trim + cap a server host label; blank/URL-shaped values are not a name. */
         fun cleanHostName(raw: String?): String? {
             val text = raw?.trim()?.takeIf { it.isNotEmpty() } ?: return null

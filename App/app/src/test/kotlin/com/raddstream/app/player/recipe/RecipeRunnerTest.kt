@@ -151,8 +151,9 @@ class RecipeRunnerTest {
     }
 
     @Test
-    fun `play race is best plus two only`() = runBlocking {
-        // r4 would win, but play races best+2: it is never fetched.
+    fun `play race is best plus two per wave then more copies`() = runBlocking {
+        // Best+2 race first; when they all fail the NEXT copies
+        // race in a further wave instead of being dropped forever.
         val transport = FakeTransport(
             mapOf(
                 "https://example.invalid/bridge-r4" to "<a href=\"https://files.example.invalid/four.mp4\">",
@@ -162,9 +163,8 @@ class RecipeRunnerTest {
             plan(recipe("r1", 1), recipe("r2", 2), recipe("r3", 3),
                 recipe("r4", 4), recipe("r5", 5)),
         )
-        val failed = attempt as RecipeRunner.MintAttempt.AllFailed
-        assertEquals(listOf("r1", "r2", "r3"), failed.failures.map { it.recipeId })
-        assertTrue(transport.asked.none { it.contains("bridge-r4") || it.contains("bridge-r5") })
+        val minted = (attempt as RecipeRunner.MintAttempt.Minted).minted
+        assertEquals("r4", minted.recipe.recipeId)
     }
 
     @Test

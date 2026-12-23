@@ -315,9 +315,34 @@ data class WireRecipe(
      * skipped, never executed, and reported as `stale`.
      */
     fun isStale(serverTimeSeconds: Long): Boolean {
-        val ttl = recipeTtlSeconds ?: return true
-        val proven = provenAt ?: return true
+        // Play-first: missing proven_at/ttl is UNKNOWN, not stale.
+        // The old rule dropped every incomplete-info copy before a
+        // single fetch. Only a proven expiry is stale, and even a
+        // stale copy is retried as a last wave by the runner.
+        val ttl = recipeTtlSeconds?.takeIf { it > 0 } ?: return false
+        val proven = provenAt?.takeIf { it > 0 } ?: return false
+        if (serverTimeSeconds <= 0) return false
         return serverTimeSeconds - proven > ttl
+    }
+
+    /**
+     * Play-first fatal check used by the engine/codec. [validate]
+     * stays the strict wire-spec diagnostic; minting must not die
+     * on incomplete info (missing id/version/ttl/proven_at, one bad
+     * header, an unknown optional step/field/format). Those are
+     * dropped/defaulted/skipped per-copy in the engine, secret
+     * headers/keys are never sent, and unknown ops never execute.
+     * Fatal is only: kill switch, no steps at all, or a step count
+     * past the hard work cap.
+     */
+    fun fatalReason(): String? {
+        if (enabled == false) return "recipe disabled (kill switch)"
+        val safeSteps = steps.orEmpty()
+        if (safeSteps.isEmpty()) return "no steps"
+        if (safeSteps.size > MAX_TOLERANT_STEPS) {
+            return "too many steps (${safeSteps.size})"
+        }
+        return null
     }
 
     companion object {
@@ -362,6 +387,76 @@ data class WireRecipe(
 
         /** POST content types the engine will ever send (3864 allowlist). */
         val ALLOWED_CONTENT_TYPES: Set<String> = setOf("form", "json")
+
+        /** Hard work cap for tolerant minting (strict spec cap stays 12). */
+        const val MAX_TOLERANT_STEPS: Int = 32
+
+        /**
+         * Generic step-type aliases -> canonical op, or null when the
+         * op is truly unknown (engine skips it if unneeded, fails
+         * only that copy if its output is needed; never executes it).
+         * Shape inference (url=>fetch, pattern=>extract, ...) lives
+         * in the engine.
+         */
+        fun normalizeStepType(raw: String?): String? =
+            when (raw?.trim()?.lowercase()?.replace('-', '_')?.replace(' ', '_')) {
+                "get", "fetch", "request", "http", "http_get", "load", "open",
+                "visit", "page", "bridge", "head" -> "get"
+                "post", "http_post", "submit", "form_post", "json_post",
+                "api", "api_call" -> "post"
+                "extract", "regex", "match", "parse", "find", "scrape",
+                "pick", "capture", "search" -> "extract"
+                "decode", "unpack", "base64_decode", "decrypt_decode" -> "decode"
+                "delay", "wait", "sleep", "pause", "countdown" -> "delay"
+                "set", "assign", "template", "value" -> "set"
+                "noop", "no_op", "log", "comment", "note" -> "noop"
+                else -> null
+            }
+
+        /** Content-type aliases -> form/json/raw, null = unknown. */
+        fun normalizeContentType(raw: String?): String? =
+            when (raw?.trim()?.lowercase()?.substringBefore(';')?.trim()) {
+                null, "", "form", "form-urlencoded",
+                "application/x-www-form-urlencoded", "multipart",
+                "multipart/form-data" -> "form"
+                "json", "application/json", "text/json",
+                "application/vnd.api+json" -> "json"
+                "text", "text/plain", "xml", "application/xml",
+                "text/xml", "raw" -> "raw"
+                else -> null
+            }
+
+        /** Decode-encoding aliases -> canonical, null = unknown. */
+        fun normalizeEncoding(raw: String?): String? =
+            when (raw?.trim()?.lowercase()?.replace('-', '_')?.replace(' ', '_')) {
+                "base64", "b64", "base_64" -> "base64"
+                "base64url", "base64_url", "b64url", "urlsafe_base64",
+                "base64_urlsafe" -> "base64url"
+                "url", "percent", "urldecode", "url_decode", "uri",
+                "uri_decode", "percent_decode" -> "url"
+                "packer", "packed", "p_a_c_k_e_r" -> "packer"
+                "hex", "base16" -> "hex"
+                "html", "html_entities", "entities" -> "html"
+                "rot13" -> "rot13"
+                "reverse", "reversed" -> "reverse"
+                "none", "plain", "identity", "text" -> "none"
+                else -> null
+            }
+
+        /**
+         * Protocol aliases -> hls/dash/progressive, null = unknown.
+         * Unknown is not proven-progressive: it must never filter a
+         * copy out of a band/protocol race by itself.
+         */
+        fun normalizeProtocol(raw: String?): String? =
+            when (raw?.trim()?.lowercase()) {
+                "hls", "m3u8", "manifest", "apple_hls", "application/vnd.apple.mpegurl",
+                "application/x-mpegurl" -> "hls"
+                "dash", "mpd", "mpeg_dash", "application/dash+xml" -> "dash"
+                "progressive", "file", "direct", "mp4", "mkv", "webm",
+                "mov", "video/mp4", "video/x-matroska" -> "progressive"
+                else -> null
+            }
 
         /**
          * Header names a recipe may carry — the public-bridge set.
@@ -436,9 +531,9 @@ data class WireRecipe(
         /** True when a step uses a 3864 extension (json/decode/>6 steps). */
         fun usesExtendedSteps(recipe: WireRecipe): Boolean =
             recipe.steps.size > LEGACY_MAX_RECIPE_STEPS ||
-                recipe.steps.any { step ->
-                    step.type?.trim()?.lowercase() == "decode" ||
-                        step.contentType?.trim()?.lowercase() == "json"
+                recipe.steps.orEmpty().any { step ->
+                    normalizeStepType(step.type) == "decode" ||
+                        normalizeContentType(step.contentType) == "json"
                 }
 
         /** A literal step URL must be http(s); a `${var}` URL is checked after binding. */

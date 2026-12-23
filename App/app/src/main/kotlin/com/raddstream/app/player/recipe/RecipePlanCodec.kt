@@ -24,7 +24,10 @@ object RecipePlanCodec {
             ?: return null
         // 3864: drop only the invalid recipes — one bad recipe used to
         // null the whole plan, so valid fallback hosts never minted.
-        val valid = plan.recipes.filter { it.validate() == null }
+        // Play-first: incomplete-info recipes survive persistence;
+        // only kill-switch / no-steps / over-cap recipes drop.
+        val valid = plan.recipes.orEmpty().filterNotNull()
+            .filter { it.fatalReason() == null }
         if (valid.isEmpty()) return null
         // 3941 flaw 3: plans persisted before audioLanguages existed
         // decode that field as null (Gson skips the constructor) —

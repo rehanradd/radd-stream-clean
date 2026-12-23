@@ -47,7 +47,12 @@ object CcSheetPolicy {
     ): Plan {
         val hasTrack = subtitleTrackCount > 0 || bundleTrackCount > 0 ||
             customLoaded || nativeExternalCount > 0
-        val provenNone = subtitleTruth == "manifest_proven_none"
+        val truth = subtitleTruth?.trim()?.lowercase()
+            ?.replace('-', '_')?.replace(' ', '_')
+        val provenNone = truth in setOf(
+            "manifest_proven_none", "proven_none", "none_proven",
+            "manifest_none", "no_subtitles_proven",
+        )
         val middle = when {
             hasTrack -> Row.TRACKS
             // Proven none is known even before Media3 reports.
@@ -56,7 +61,7 @@ object CcSheetPolicy {
             // one is reported/merged the sheet reads Checking, never
             // "none" — tracksKnown only proves some group reported
             // (video/audio), not that the text group has landed.
-            subtitleTruth == "manifest_proven" -> Row.CHECKING
+            truth in setOf("manifest_proven", "proven", "present") -> Row.CHECKING
             tracksKnown -> Row.NO_SUBTITLES
             // Unknown reads Checking — never "none".
             else -> Row.CHECKING

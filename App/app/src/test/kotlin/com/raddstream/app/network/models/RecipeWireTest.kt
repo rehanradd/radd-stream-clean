@@ -223,6 +223,9 @@ class RecipeWireTest {
         val recipe = validRecipe()
         assertFalse(recipe.isStale(serverTimeSeconds = 1_000_000L + 86_400L))
         assertTrue(recipe.isStale(serverTimeSeconds = 1_000_000L + 86_401L))
-        assertTrue(recipe.copy(recipeTtlSeconds = null).isStale(1_000_000L))
+        // Unknown ttl/proven is not stale (play-first); only a
+        // proven expiry is stale, and even then it is last resort.
+        assertFalse(recipe.copy(recipeTtlSeconds = null).isStale(1_000_000L))
+        assertFalse(recipe.copy(provenAt = null).isStale(1_000_000L))
     }
 }

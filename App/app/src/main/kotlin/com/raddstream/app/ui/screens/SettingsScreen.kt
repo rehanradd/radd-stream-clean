@@ -137,6 +137,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.raddstream.app.BuildConfig
+import com.raddstream.app.player.recipe.DebugForceFail
 import com.raddstream.app.R
 import com.raddstream.app.brand.Brand
 import com.raddstream.app.data.RegionChoices
@@ -2069,6 +2070,24 @@ internal fun SettingsContent(
                                 // tap, debug builds only; Diagnostics
                                 // also needs its bus enabled.
                                 if (showDebugHarness(BuildConfig.DEBUG, showBuildDetails)) {
+                                    // Debug-only forced-fallback proof:
+                                    // force-fail the best host copy so
+                                    // Limrun sees silent fallback play.
+                                    var forceFailBest by androidx.compose.runtime.remember {
+                                        androidx.compose.runtime.mutableStateOf(
+                                            DebugForceFail.forceFailBest)
+                                    }
+                                    SettingsNavRow(
+                                        title = "Force fail best host",
+                                        subtitle = if (forceFailBest) "On — fallback proof"
+                                            else "Off",
+                                        iconRes = R.drawable.ic_action_check,
+                                        actionLabel = "Force fail best host",
+                                        onClick = {
+                                            forceFailBest =
+                                                DebugForceFail.toggleForceFailBest()
+                                        },
+                                    )
                                     SettingsNavRow(
                                         title = "Resolve test",
                                         subtitle = null,
