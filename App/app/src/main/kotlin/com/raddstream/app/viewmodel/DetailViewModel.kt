@@ -4269,6 +4269,37 @@ class DetailViewModel @Inject constructor(
             val recipeProtocol = protocol?.trim()?.lowercase()
                 ?: recipePlan?.protocol?.trim()?.lowercase()
                 ?: recipePlan?.recommendedRecipe()?.protocol?.trim()?.lowercase()
+            if (recipePlan != null && recipeProtocol == "progressive") {
+                // Stranger Things S1E1: server protocol is truth.
+                // A progressive recipe must never resolve through
+                // the server descriptor (kind=playlist + mp4 mime
+                // routed it to HLS and first download refused).
+                startKeep(
+                    PendingKeep(
+                        handle = handle,
+                        printLabel = printLabel,
+                        title = workTitle,
+                        sizeBytes = sizeBytes ?: playingFacts?.sizeBytes,
+                        resumable = true,
+                        target = KeepTarget.DeviceFile,
+                        posterUrl = _uiState.value.post?.posterUrl,
+                        backupHandles = emptyList(),
+                        fileName = fileName,
+                        band = band,
+                        scope = scope,
+                        meta = null,
+                        httpHeaders = httpHeaders.ifEmpty {
+                            recipePlan.recommendedRecipe()?.headers.orEmpty()
+                        },
+                        preparingId = preparingId,
+                        recipePlan = recipePlan,
+                        protocol = recipeProtocol,
+                        copyId = copyId,
+                        recipeId = recipeId,
+                    ),
+                )
+                return@launch
+            }
             if (recipePlan != null && recipeProtocol == "hls") {
                 startKeep(
                     PendingKeep(

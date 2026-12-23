@@ -2935,7 +2935,13 @@ internal fun audioLevelPercent(level: Float): String =
 internal fun aboutVersionLine(): String = aboutVersionLine(Brand.versionName)
 
 /** Brand view: a normal user sees the version name only — no build number, no commit. */
-internal fun aboutVersionLine(versionName: String): String = "Version $versionName"
+internal fun aboutVersionLine(versionName: String): String {
+    // Normal user: plain version only. CI stamps run+commit into
+    // versionName (0.1.0.309+03e9e18); build stays behind tap.
+    val plain = Regex("""^\d+(?:\.\d+){0,2}""").find(versionName.trim())?.value
+        ?: versionName.trim().substringBefore('+').substringBefore('-')
+    return "Version $plain"
+}
 
 /**
  * Limrun 3472: the debug harness (Resolve/Press/Diagnostics) shows
@@ -2950,10 +2956,19 @@ internal fun showDebugHarness(debugBuild: Boolean, buildDetailsShown: Boolean): 
  * The build details behind a tap on the version line: the painted
  * line plus the theme name.
  */
-internal fun aboutBuildDetailsLine(): String {
-    val commit = Brand.buildCommit.trim().takeIf { it.isNotEmpty() && it != "unknown" }
-    val build = if (commit == null) "(${Brand.versionCode})" else "(${Brand.versionCode}) \u2022 $commit"
-    return "${aboutVersionLine()} $build \u2022 ${Brand.schemeName}"
+internal fun aboutBuildDetailsLine(): String = aboutBuildDetailsLine(
+    Brand.versionName, Brand.versionCode, Brand.buildCommit, Brand.schemeName)
+
+internal fun aboutBuildDetailsLine(
+    versionName: String, versionCode: Int, buildCommit: String, schemeName: String,
+): String {
+    val commit = buildCommit.trim().takeIf { it.isNotEmpty() && it != "unknown" }
+    return listOfNotNull(
+        "Build $versionCode",
+        "Version $versionName",
+        commit?.let { "Commit $it" },
+        schemeName.takeIf { it.isNotBlank() },
+    ).joinToString(" \u2022 ")
 }
 
 @Composable

@@ -81,28 +81,37 @@ class RecipeRunner(
         val wanted = WireRecipe.normalizeProtocol(protocol)
             ?: WireRecipe.normalizeProtocol(plan.protocol)
         val ordered = plan.ordered()
-        // Unknown protocol is not proven-wrong: it races after known
-        // matches; a proven other-protocol copy is the last resort
-        // rather than no download at all.
-        val all = if (wanted == null) ordered else
-            ordered.filter { WireRecipe.normalizeProtocol(it.protocol) == wanted } +
-                ordered.filter { WireRecipe.normalizeProtocol(it.protocol) == null } +
-                ordered.filter {
-                    val p = WireRecipe.normalizeProtocol(it.protocol)
-                    p != null && p != wanted
-                }
-        if (all.isEmpty()) return MintAttempt.AllFailed(emptyList())
-        // Phase C resume: same recipe/copy first. Race only after it.
-        val pinned = all.filter {
-            (!pinnedRecipeId.isNullOrBlank() && it.recipeId == pinnedRecipeId) ||
-                (pinnedCopyId != null && it.copyId == pinnedCopyId)
+        // Protocol waves are sequential, never one mixed race:
+        // a fast other-protocol copy must not crown a download
+        // whose downloader cannot save that shape (Stranger
+        // Things S1E1 first attempt). Wanted first, unknown
+        // second, other protocol only after both truly fail.
+        val waves = if (wanted == null) listOf(ordered) else listOf(
+            ordered.filter { WireRecipe.normalizeProtocol(it.protocol) == wanted },
+            ordered.filter { WireRecipe.normalizeProtocol(it.protocol) == null },
+            ordered.filter {
+                val p = WireRecipe.normalizeProtocol(it.protocol)
+                p != null && p != wanted
+            },
+        ).filter { it.isNotEmpty() }
+        if (waves.isEmpty()) return MintAttempt.AllFailed(emptyList())
+        val failures = ArrayList<AttemptFailure>()
+        for (wave in waves) {
+            val pinned = wave.filter {
+                (!pinnedRecipeId.isNullOrBlank() && it.recipeId == pinnedRecipeId) ||
+                    (pinnedCopyId != null && it.copyId == pinnedCopyId)
+            }
+            val recipes = if (pinned.isEmpty()) wave else pinned + wave.filterNot { it in pinned }
+            when (val attempt = mintInOrder(
+                plan, recipes, perRecipeTimeoutMs,
+                headStartMs = if (pinned.isEmpty()) 0L else MANUAL_HEAD_START_MS,
+                raceLimit = PLAY_RACE_MAX_RECIPES,
+            )) {
+                is MintAttempt.Minted -> return attempt
+                is MintAttempt.AllFailed -> failures += attempt.failures
+            }
         }
-        val recipes = if (pinned.isEmpty()) all else pinned + all.filterNot { it in pinned }
-        return mintInOrder(
-            plan, recipes, perRecipeTimeoutMs,
-            headStartMs = if (pinned.isEmpty()) 0L else MANUAL_HEAD_START_MS,
-            raceLimit = PLAY_RACE_MAX_RECIPES,
-        )
+        return MintAttempt.AllFailed(failures)
     }
 
     /**

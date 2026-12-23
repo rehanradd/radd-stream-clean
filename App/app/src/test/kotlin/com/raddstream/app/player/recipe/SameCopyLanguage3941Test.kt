@@ -201,4 +201,19 @@ class SameCopyLanguage3941Test {
         assertTrue(fallback?.sizeExact == true)
         assertFalse(fallback?.sizeApprox == true)
     }
+
+    @Test
+    fun `download progressive mint never races hls copy while progressive lives`() = runBlocking {
+        val transport = FakeTransport(mapOf(
+            "https://example.invalid/bridge-hls" to "<a href=\"https://files.example.invalid/hls.m3u8\">",
+            "https://example.invalid/bridge-prog" to "<a href=\"https://files.example.invalid/prog.mp4\">",
+        ))
+        val attempt = RecipeRunner(transport = transport).mintForDownload(
+            plan(recipe("hls", 1, protocol = "hls"), recipe("prog", 2, protocol = "progressive")),
+            "progressive",
+        )
+        val minted = (attempt as RecipeRunner.MintAttempt.Minted).minted
+        assertEquals("prog", minted.recipe.recipeId)
+        assertTrue(transport.asked.none { it.contains("bridge-hls") })
+    }
 }

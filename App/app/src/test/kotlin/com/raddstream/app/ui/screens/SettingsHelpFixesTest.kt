@@ -91,6 +91,11 @@ class SettingsHelpFixesTest {
         val line = aboutVersionLine()
         assertEquals(aboutVersionLine(Brand.versionName), line)
         assertEquals("Version 0.1.0", aboutVersionLine("0.1.0"))
+        assertEquals("Version 0.1.0", aboutVersionLine("0.1.0.309+03e9e18"))
+        assertEquals(
+            "Build 4305 \u2022 Version 0.1.0.309+03e9e18 \u2022 Commit 03e9e18 \u2022 Jade",
+            aboutBuildDetailsLine("0.1.0.309+03e9e18", 4305, "03e9e18", "Jade"),
+        )
         assertTrue(aboutBuildDetailsLine().contains(Brand.versionCode.toString()))
         assertFalse("no scheme name in the painted line, was: $line", line.endsWith(Brand.schemeName))
     }
