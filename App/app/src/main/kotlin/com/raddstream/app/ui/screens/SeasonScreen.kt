@@ -648,6 +648,8 @@ fun SeasonScreen(
                         },
                         onLockedRow = viewModel::onLockedQualityRow,
                         onDismiss = viewModel::dismissQualitySheet,
+                        posterUrl = state.post?.posterUrl,
+                        posterTitle = sheet.title ?: state.post?.title,
                     )
                 }
             }

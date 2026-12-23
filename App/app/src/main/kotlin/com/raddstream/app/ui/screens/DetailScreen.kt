@@ -150,6 +150,8 @@ import com.raddstream.app.ui.components.mergeCastAndDirectors
 import com.raddstream.app.ui.components.mergeCastPhotos
 import com.raddstream.app.ui.components.EmptyState
 import com.raddstream.app.ui.components.CatalogImage
+import com.raddstream.app.ui.components.DownloadQualitySelectorCard
+import com.raddstream.app.ui.components.DownloadQualitySelectorHeader
 import com.raddstream.app.ui.components.FallbackTone
 import com.raddstream.app.ui.components.DetailBodySkeleton
 import com.raddstream.app.ui.components.DetailSkeleton
@@ -934,6 +936,8 @@ fun DetailScreen(
                 }?.missingEpisodesNote,
             episodeDownloadable = viewModel::episodeHasDownloadCopy,
             onSelectEpisodes = viewModel::openBatchDownloadSheet,
+            posterUrl = state.post?.posterUrl,
+            posterTitle = sheet.title ?: state.post?.title,
         )
     }
 
@@ -3660,6 +3664,9 @@ internal fun DetailQualitySheet(
     seasonMissingNote: String? = null,
     episodeDownloadable: (Int, Int) -> Boolean = { _, _ -> true },
     onSelectEpisodes: (List<BatchEpisodeTarget>) -> Unit = {},
+    /** Lane A: poster + title for the DOWNLOAD selector header. */
+    posterUrl: String? = null,
+    posterTitle: String? = null,
 ) {
     // 3856: Detail's OWN sheet, fully expanded — not the player's
     // PlayerSheet (landscape side panel / partial-expansion fold clipped
@@ -3687,6 +3694,8 @@ internal fun DetailQualitySheet(
             seasonMissingNote = seasonMissingNote,
             episodeDownloadable = episodeDownloadable,
             onSelectEpisodes = onSelectEpisodes,
+            posterUrl = posterUrl,
+            posterTitle = posterTitle,
         )
         }
     }
@@ -3721,6 +3730,8 @@ internal fun DetailQualitySheetContent(
     seasonMissingNote: String? = null,
     episodeDownloadable: (Int, Int) -> Boolean = { _, _ -> true },
     onSelectEpisodes: (List<BatchEpisodeTarget>) -> Unit = {},
+    posterUrl: String? = null,
+    posterTitle: String? = null,
 ) {
     // 3856: cap at 88% of the screen and scroll inside it — every band
     // (Auto + 1080/720/480 + …) is visible or one scroll away, never
@@ -3745,17 +3756,30 @@ internal fun DetailQualitySheetContent(
             .padding(bottom = RaddTokens.Space.Lg),
         verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Xxs),
     ) {
-        Text(
-            text = when {
-                sheet.batchBands != null -> stringResource(R.string.detail_sheet_choose_save)
-                sheet.nextEpisodeRow != null || sheet.wholeSeasonRow != null -> stringResource(R.string.detail_sheet_choose_what_save)
-                sheet.mode == QualitySheetMode.PLAY -> stringResource(R.string.detail_sheet_choose_play)
-                sheet.mode == QualitySheetMode.BROWSE -> stringResource(R.string.detail_sheet_choose_quality)
-                else -> stringResource(R.string.detail_sheet_choose_save)
-            },
-            style = MaterialTheme.typography.titleLarge,
-            fontWeight = FontWeight.SemiBold,
-        )
+        // Lane A: DOWNLOAD quality mode opens on the poster header
+        // (poster + title + one-tap promise); every other mode keeps
+        // its plain heading.
+        if (sheet.mode == QualitySheetMode.DOWNLOAD &&
+            sheet.batchBands == null &&
+            sheet.nextEpisodeRow == null && sheet.wholeSeasonRow == null
+        ) {
+            DownloadQualitySelectorHeader(
+                posterUrl = posterUrl,
+                title = posterTitle ?: sheet.title,
+            )
+        } else {
+            Text(
+                text = when {
+                    sheet.batchBands != null -> stringResource(R.string.detail_sheet_choose_save)
+                    sheet.nextEpisodeRow != null || sheet.wholeSeasonRow != null -> stringResource(R.string.detail_sheet_choose_what_save)
+                    sheet.mode == QualitySheetMode.PLAY -> stringResource(R.string.detail_sheet_choose_play)
+                    sheet.mode == QualitySheetMode.BROWSE -> stringResource(R.string.detail_sheet_choose_quality)
+                    else -> stringResource(R.string.detail_sheet_choose_save)
+                },
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.SemiBold,
+            )
+        }
         // Season scope is the only question: This / Select / Whole.
         // Then download starts in-app at remembered quality.
         var seriesStep by remember { mutableStateOf("choice") }
@@ -3915,6 +3939,26 @@ internal fun DetailQualitySheetContent(
                 )
             }
             for (row in sheet.rows) {
+                if (sheet.mode == QualitySheetMode.DOWNLOAD) {
+                    // Lane A: compact selector card — quality, size,
+                    // language tracks, ★ Best, one tap downloads.
+                    val rungProgress = row.option?.streamId
+                        ?.let { downloadProgressByHandle[it] }
+                    DownloadQualitySelectorCard(
+                        row = row,
+                        onClick = {
+                            if (row.isLocked) {
+                                onLockedRow()
+                            } else {
+                                row.option?.let { onDownloadOption(it) }
+                            }
+                        },
+                        progress = rungProgress?.let { progress ->
+                            { DetailQualityProgressView(progress) }
+                        },
+                    )
+                    continue
+                }
                 DetailQualityRowView(
                     row = row,
                     // Spacious progress lane: a DOWNLOAD row shows its
@@ -4057,51 +4101,57 @@ private fun DetailQualityRowView(
                 // names its cause instead of a bar; a landed rung shows
                 // its check. Same ledger row as the inline row, so the
                 // sheet and the page can never disagree.
-                downloadProgress?.let { rung ->
-                    Spacer(Modifier.height(RaddTokens.Space.Xs))
-                    when (rung.state) {
-                        DeviceDownloadState.READY -> {
-                            Text(
-                                text = "✓",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.primary,
-                            )
-                        }
-                        DeviceDownloadState.FAILED, DeviceDownloadState.PARTIAL -> {
-                            Text(
-                                text = rung.failureReason ?: detailDownloadStateLabel(rung),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                        else -> {
-                            LinearProgressIndicator(
-                                drawStopIndicator = {},
-                                progress = { rung.progress ?: Float.NaN },
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(RaddTokens.ProgressBar.Download)
-                                    .alpha(if (rung.state == DeviceDownloadState.PAUSED) 0.45f else 1f),
-                                color = MaterialTheme.colorScheme.primary,
-                                trackColor = MaterialTheme.colorScheme.surfaceVariant,
-                                strokeCap = StrokeCap.Round,
-                            )
-                            Spacer(Modifier.height(RaddTokens.Space.Xs))
-                            Text(
-                                text = "${rung.percent?.let { "$it% · " }.orEmpty()}${detailDownloadStateLabel(rung)}",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = if (rung.state == DeviceDownloadState.PAUSED) {
-                                    MaterialTheme.colorScheme.onSurfaceVariant
-                                } else {
-                                    MaterialTheme.colorScheme.primary
-                                },
-                            )
-                        }
-                    }
-                }
+                downloadProgress?.let { DetailQualityProgressView(it) }
             }
+        }
+    }
+}
+
+/** Lane A: one rung's download progress, shared by the quality
+ * row and the download selector card — same ledger, same words. */
+@Composable
+private fun DetailQualityProgressView(progress: DetailDownloadProgress) {
+    val rung = progress
+    Spacer(Modifier.height(RaddTokens.Space.Xs))
+    when (rung.state) {
+        DeviceDownloadState.READY -> {
+            Text(
+                text = "✓",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.primary,
+            )
+        }
+        DeviceDownloadState.FAILED, DeviceDownloadState.PARTIAL -> {
+            Text(
+                text = rung.failureReason ?: detailDownloadStateLabel(rung),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        else -> {
+            LinearProgressIndicator(
+                drawStopIndicator = {},
+                progress = { rung.progress ?: Float.NaN },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(RaddTokens.ProgressBar.Download)
+                    .alpha(if (rung.state == DeviceDownloadState.PAUSED) 0.45f else 1f),
+                color = MaterialTheme.colorScheme.primary,
+                trackColor = MaterialTheme.colorScheme.surfaceVariant,
+                strokeCap = StrokeCap.Round,
+            )
+            Spacer(Modifier.height(RaddTokens.Space.Xs))
+            Text(
+                text = "${rung.percent?.let { "$it% · " }.orEmpty()}${detailDownloadStateLabel(rung)}",
+                style = MaterialTheme.typography.bodySmall,
+                color = if (rung.state == DeviceDownloadState.PAUSED) {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                } else {
+                    MaterialTheme.colorScheme.primary
+                },
+            )
         }
     }
 }

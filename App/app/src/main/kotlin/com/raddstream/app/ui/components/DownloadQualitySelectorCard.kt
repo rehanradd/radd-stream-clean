@@ -1,0 +1,274 @@
+package com.raddstream.app.ui.components
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.raddstream.app.R
+import com.raddstream.app.ui.theme.RaddTokens
+import com.raddstream.app.ui.theme.pressScale
+import com.raddstream.app.viewmodel.QualitySheetRow
+import com.raddstream.app.viewmodel.copyAudioSubtitleLine
+
+/**
+ * Lane A (24 Dec 2026): the download quality selector card.
+ *
+ * Small-mobile first: one compact card per quality copy — quality,
+ * honest size (only when the server named one, never invented), and
+ * THIS copy's language tracks (audio + subtitles, from
+ * [copyAudioSubtitleLine], never another copy's). The recommended
+ * copy wears the jade "★ Best" badge, jade border and jade download
+ * pad; every other card stays quiet. The whole card is the button:
+ * one tap starts the download, no second confirm step. Type is the
+ * app Inter scale via MaterialTheme typography; jade is
+ * colorScheme.primary (#2BC79A), never a literal.
+ *
+ * The header carries the poster once (40×60dp, 2/3) so the sheet
+ * says what is being saved without repeating art on every card.
+ */
+data class DownloadQualityCardModel(
+    val qualityTitle: String,
+    /** "≈ 1.4 GB" / "Full size 1.4 GB"; null when size is unknown. */
+    val sizeText: String?,
+    /** "Audio: Hindi · Subtitles: English"; null when unknown. */
+    val tracksText: String?,
+    /** "★ Best" on the recommended copy, "Premium" on a locked one. */
+    val badgeText: String?,
+    val isRecommended: Boolean,
+    val isLocked: Boolean,
+    val isDead: Boolean,
+    /** One spoken sentence for the whole card. */
+    val spokenText: String,
+)
+
+/** Pure row → card words. Same copy, same facts as Play/Detail. */
+fun downloadQualityCardModel(row: QualitySheetRow): DownloadQualityCardModel {
+    val size = row.sizeLine?.takeIf { it.isNotBlank() }?.let {
+        if (it.startsWith("Full size")) it else "≈ $it"
+    }
+    val tracks = row.option?.let { copyAudioSubtitleLine(it) }
+        ?: row.downloadNote?.takeIf { it.isNotBlank() }
+    val badge = when {
+        row.isRecommended && !row.isDead -> "★ Best"
+        row.isLocked -> "Premium"
+        else -> null
+    }
+    val spoken = listOfNotNull(
+        "Download ${row.title}",
+        "recommended".takeIf { row.isRecommended && !row.isDead },
+        size,
+        tracks,
+        "premium only".takeIf { row.isLocked },
+        "no working link".takeIf { row.isDead },
+    ).joinToString(", ")
+    return DownloadQualityCardModel(
+        qualityTitle = row.title,
+        sizeText = size,
+        tracksText = tracks,
+        badgeText = badge,
+        isRecommended = row.isRecommended,
+        isLocked = row.isLocked,
+        isDead = row.isDead,
+        spokenText = spoken,
+    )
+}
+
+/**
+ * Sheet header for DOWNLOAD mode: poster + title + the one-tap
+ * promise, in place of a bare "Quality" heading. Poster falls back
+ * to the branded tile with the title when art is missing.
+ */
+@Composable
+fun DownloadQualitySelectorHeader(
+    posterUrl: String?,
+    title: String?,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        CatalogImage(
+            url = posterUrl,
+            contentDescription = null,
+            modifier = Modifier
+                .size(width = 40.dp, height = 60.dp)
+                .clip(RaddTokens.Shape.Poster),
+            fallbackLabel = title,
+        )
+        Spacer(Modifier.width(RaddTokens.Space.Md))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title?.takeIf { it.isNotBlank() } ?: "Download",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = "Choose quality · one tap starts download",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+/**
+ * One quality copy as a compact card. [onClick] fires for the whole
+ * card (locked cards answer with the caller's upsell, dead cards do
+ * not answer). [progress] is the caller's own download-progress
+ * block for this rung, painted under the facts line when present.
+ */
+@Composable
+fun DownloadQualitySelectorCard(
+    row: QualitySheetRow,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    progress: (@Composable () -> Unit)? = null,
+) {
+    val model = downloadQualityCardModel(row)
+    val pressSource = remember { MutableInteractionSource() }
+    Surface(
+        onClick = onClick,
+        enabled = !model.isDead,
+        interactionSource = pressSource,
+        shape = RaddTokens.Shape.Card,
+        color = if (model.isRecommended) {
+            MaterialTheme.colorScheme.primaryContainer
+        } else {
+            MaterialTheme.colorScheme.surfaceVariant
+        },
+        border = if (model.isRecommended) {
+            BorderStroke(RaddTokens.Border.Selected, MaterialTheme.colorScheme.primary)
+        } else {
+            null
+        },
+        modifier = modifier
+            .fillMaxWidth()
+            .pressScale(pressSource, pressedScale = 0.98f)
+            .alpha(if (model.isDead) 0.55f else 1f)
+            .semantics { contentDescription = model.spokenText },
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 56.dp)
+                .padding(horizontal = RaddTokens.Space.Md, vertical = RaddTokens.Space.Sm),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Md),
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = model.qualityTitle,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    model.badgeText?.let { badge ->
+                        Spacer(Modifier.width(RaddTokens.Space.Sm))
+                        Surface(
+                            shape = RaddTokens.Shape.Pill,
+                            color = if (model.isRecommended) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme.surface
+                            },
+                        ) {
+                            Text(
+                                text = badge,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                softWrap = false,
+                                color = if (model.isRecommended) {
+                                    MaterialTheme.colorScheme.onPrimary
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                },
+                                modifier = Modifier.padding(
+                                    horizontal = RaddTokens.Space.Sm,
+                                    vertical = RaddTokens.Space.Micro,
+                                ),
+                            )
+                        }
+                    }
+                }
+                val facts = if (model.isDead) {
+                    "No working link"
+                } else {
+                    listOfNotNull(model.sizeText, model.tracksText).joinToString(" · ")
+                }
+                if (facts.isNotBlank()) {
+                    Spacer(Modifier.height(RaddTokens.Space.Micro))
+                    Text(
+                        text = facts,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                progress?.invoke()
+            }
+            // Jade download pad: filled on the Best card, quiet ring
+            // elsewhere. Paint only — the card itself is the button.
+            Surface(
+                shape = CircleShape,
+                color = if (model.isRecommended && !model.isDead) {
+                    MaterialTheme.colorScheme.primary
+                } else {
+                    MaterialTheme.colorScheme.surface
+                },
+                modifier = Modifier.size(40.dp),
+            ) {
+                Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                    Icon(
+                        painter = painterResource(
+                            if (model.isLocked) R.drawable.ic_action_lock
+                            else R.drawable.ic_action_download,
+                        ),
+                        contentDescription = null,
+                        modifier = Modifier.size(RaddTokens.Icon.Lg),
+                        tint = if (model.isRecommended && !model.isDead) {
+                            MaterialTheme.colorScheme.onPrimary
+                        } else {
+                            MaterialTheme.colorScheme.primary
+                        },
+                    )
+                }
+            }
+        }
+    }
+}
