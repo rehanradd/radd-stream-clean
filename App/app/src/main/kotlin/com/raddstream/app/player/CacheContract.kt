@@ -164,6 +164,12 @@ data class PreviewRequest(
      */
     val startPositionMs: Long = 0L,
     val durationMs: Long = 0L,
+    /**
+     * Mobile prewarm seed cap (owner 24 Dec: same race on mobile
+     * net, small seed). Null keeps the Wi-Fi first-seed window;
+     * a value caps this seed's first fill at that many bytes.
+     */
+    val seedBytesCap: Long? = null,
 )
 
 /** Keep outcomes the UI must be able to explain (hostile realities from the task brief). */

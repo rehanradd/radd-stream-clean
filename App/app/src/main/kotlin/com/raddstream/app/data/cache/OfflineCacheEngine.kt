@@ -189,6 +189,7 @@ class OfflineCacheEngine @Inject constructor(
             resumable = request.resumable,
             printLabel = request.printLabel,
             firstSeed = request.firstSeed,
+            seedBytesCap = request.seedBytesCap,
             // Resume seed point: fill ahead of where playback
             // starts, not from byte 0.
             startByte = seedStartByte(totalBytes, request.startPositionMs, request.durationMs),

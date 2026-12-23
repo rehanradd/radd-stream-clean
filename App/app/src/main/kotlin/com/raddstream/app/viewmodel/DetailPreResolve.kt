@@ -66,18 +66,18 @@ internal const val PREVIEW_SEED_LINGER_MS: Long = 1_000L
 /**
  * Pre-resolve better (2026-11-13) — the re-check after the linger: seed
  * only when this detail's own bundle is still the current one AND the
- * device is still on Wi-Fi. A detail re-load clears the cached bundle, so
- * a stale id means a newer load superseded this seed; a network change
- * during the wait means the Wi-Fi-only seed no longer applies. Pure so a
- * test can pin it without a ViewModel.
+ * device is still online. Owner 24 Dec: mobile seeds too (capped
+ * small by the caller), so the gate is online, not Wi-Fi. A detail
+ * re-load clears the cached bundle, so a stale id means a newer load
+ * superseded this seed. Pure so a test can pin it without a ViewModel.
  */
 internal fun shouldSeedAfterLinger(
     cachedReleaseId: Int?,
     cachedAtMs: Long?,
     releaseId: Int,
-    onWifi: Boolean,
+    online: Boolean,
     nowMs: Long,
-): Boolean = onWifi && isPreresolveFresh(cachedReleaseId, cachedAtMs, releaseId, nowMs)
+): Boolean = online && isPreresolveFresh(cachedReleaseId, cachedAtMs, releaseId, nowMs)
 
 internal fun bestPrintOf(layout: ReleaseLayout?): RankedPrint? {
     val all = layout?.let {

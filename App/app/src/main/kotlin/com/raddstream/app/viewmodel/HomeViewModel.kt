@@ -1818,14 +1818,13 @@ class HomeViewModel @Inject constructor(
                 homeWarmJob?.cancel()
                 if (!offline) homeWarmJob = viewModelScope.launch {
                     val startedAtMs = System.currentTimeMillis()
-                    // Never steal metered bandwidth for speculation: the
-                    // same mobile-data rule Detail's similar warm obeys.
-                    val mobileAllowed = runCatching {
-                        settingsRepository.mobileDataAllowed.first()
-                    }.getOrDefault(false)
-                    if (!com.raddstream.app.images.ImageSizingPolicy
-                            .shouldLoad(mobileAllowed, connectivityProbe.isMetered())
-                    ) return@launch
+                    // Owner 24 Dec: same predictive race on mobile
+                    // net — metered/Data Saver shrink budgets and
+                    // seed caps below, they do not stop the pass.
+                    // Busy play/download still wins every byte.
+                    val dataSaver = runCatching {
+                        settingsRepository.dataSaver.first()
+                    }.getOrDefault(true)
                     val audio = detailWarmAudio(
                         runCatching { settingsRepository.userRegion.first() }
                             .getOrDefault(UserRegion.DEFAULT),
@@ -1882,6 +1881,8 @@ class HomeViewModel @Inject constructor(
                     val detailBudget = if (mintWarmStarter == null) 20 else
                         com.raddstream.app.player.recipe.prewarmDetailBudget(
                             mintWarmStarter.onWifi(), warmLevel,
+                            dataSaver = dataSaver,
+                            metered = connectivityProbe.isMetered(),
                         )
                     val panelPrewarmCount = runCatching {
                         settingsRepository.panelControl.first().prewarmCount
@@ -1896,6 +1897,8 @@ class HomeViewModel @Inject constructor(
                         .prewarmMintBudget(
                             mintWarmStarter?.onWifi() == true, warmLevel,
                             panelPrewarmCount,
+                            dataSaver = dataSaver,
+                            metered = connectivityProbe.isMetered(),
                         )
                     val warm = com.raddstream.app.player.recipe
                         .rankPrewarmCandidates(candidates, detailBudget)
@@ -1919,9 +1922,10 @@ class HomeViewModel @Inject constructor(
                     val inFlightMint =
                         ArrayDeque<kotlinx.coroutines.Deferred<*>>()
                     for ((index, post) in warm.withIndex()) {
-                        // Network turned metered mid-pass: stop, do not
-                        // keep spending the viewer's data on warm-ups.
-                        if (!mobileAllowed && connectivityProbe.isMetered()) break
+                        // Offline mid-pass: nothing can mint/fetch.
+                        // Metered keeps racing with small caps.
+                        if (connectivityProbe.current() ==
+                            NetworkClass.NONE) break
                         // Lane4b: playback/download/PiP owns the
                         // bandwidth — warm speculation starts
                         // nothing new. (PiP-only busy missed

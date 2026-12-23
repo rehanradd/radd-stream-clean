@@ -34,7 +34,7 @@ class MintWarmStoreTest {
         assertTrue(homeMintWarmAllowed(onWifi = true, metered = false, playbackOrDownloadBusy = false))
         // Owner 04:20 PKT: mobile races ahead too, small seed.
         assertTrue(homeMintWarmAllowed(onWifi = false, metered = false, playbackOrDownloadBusy = false))
-        assertFalse(homeMintWarmAllowed(onWifi = true, metered = true, playbackOrDownloadBusy = false))
+        assertTrue(homeMintWarmAllowed(onWifi = false, metered = true, playbackOrDownloadBusy = false))
         assertFalse(homeMintWarmAllowed(onWifi = true, metered = false, playbackOrDownloadBusy = true))
     }
 

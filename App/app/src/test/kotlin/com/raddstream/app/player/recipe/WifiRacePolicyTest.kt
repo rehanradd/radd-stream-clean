@@ -37,10 +37,11 @@ class WifiRacePolicyTest {
     }
 
     @Test
-    fun `race allowed wifi always mobile only when allowed never busy`() {
+    fun `race allowed wifi and mobile by default never busy`() {
         assertTrue(raceAllowed(RaceNetwork.WIFI, mobileAllowed = false, playbackOrDownloadBusy = false))
         assertTrue(raceAllowed(RaceNetwork.MOBILE, mobileAllowed = true, playbackOrDownloadBusy = false))
-        assertFalse(raceAllowed(RaceNetwork.MOBILE, mobileAllowed = false, playbackOrDownloadBusy = false))
+        // Owner 24 Dec: mobile races without the old opt-in too.
+        assertTrue(raceAllowed(RaceNetwork.MOBILE, mobileAllowed = false, playbackOrDownloadBusy = false))
         assertFalse(raceAllowed(RaceNetwork.WIFI, mobileAllowed = true, playbackOrDownloadBusy = true))
         assertFalse(raceAllowed(RaceNetwork.OFF, mobileAllowed = true, playbackOrDownloadBusy = false))
         assertFalse(raceAllowed(RaceNetwork.WIFI, mobileAllowed = true,

@@ -5630,7 +5630,14 @@ class DetailViewModel @Inject constructor(
             releaseId = print.releaseId,
             plan = racePlan,
             source = MintWarmSource.DETAIL,
-            runner = recipeRunner(),
+            runner = recipeRunner(
+                com.raddstream.app.player.recipe
+                    .prewarmProbeSeedBytes(
+                        onWifi = onWifi,
+                        metered = connectivityProbe.isMetered(),
+                        dataSaver = dataSaver,
+                    ),
+            ),
             // Owner 04:20 PKT: all-band warm races on mobile
             // too (probe seed is head bytes only, metered seed
             // gate stays on the byte-seed path below).
@@ -6192,6 +6199,14 @@ class DetailViewModel @Inject constructor(
                     resumable = winner.resumable,
                     printLabel = winner.label ?: best.rawTitle ?: "Best quality",
                     firstSeed = true,
+                    // Mobile small seed enforced, not just budgeted:
+                    // 256 KiB Data Saver / 512 KiB off, Wi-Fi full.
+                    seedBytesCap = com.raddstream.app.player.recipe
+                        .prewarmPreviewSeedBytes(
+                            onWifi = onWifi,
+                            metered = connectivityProbe.isMetered(),
+                            dataSaver = dataSaver,
+                        ),
                     // DL-4 (7 Dec 2026): the work's title rides along — the
                     // first seed used to carry no title, so its row read
                     // "Untitled download" in the Downloads list.
@@ -6808,7 +6823,10 @@ class DetailViewModel @Inject constructor(
      * (`apiProvider.current()` is suspend) — the runner itself holds no
      * state between plays, so a fresh one is the honest shape.
      */
-    private suspend fun recipeRunner(): RecipeRunner {
+    private suspend fun recipeRunner(
+        probeSeedBytesCap: Int =
+            com.raddstream.app.player.recipe.PROBE_MAX_BODY_BYTES,
+    ): RecipeRunner {
         val reporter = RecipeReporter(
             api = apiProvider.current(),
             scope = viewModelScope,
@@ -6816,7 +6834,9 @@ class DetailViewModel @Inject constructor(
             appVersion = Brand.versionCode.toString(),
             deviceToken = { DeviceIdentity.recipeReportToken(appContext) },
         )
-        return RecipeRunner(reporter = reporter)
+        return RecipeRunner(
+            reporter = reporter,
+            probeSeedBytesCap = probeSeedBytesCap)
     }
 
     /**

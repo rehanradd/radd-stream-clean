@@ -32,7 +32,12 @@ class RecipeRunner(
     private val transport: RecipeTransport = OkHttpRecipeTransport(),
     private val reporter: RecipeReporter? = null,
     private val clockMs: () -> Long = System::currentTimeMillis,
+    /** Probe seed cap for speculative mobile races (32/64 KiB);
+     *  Play's own runner keeps the full probe. */
+    private val probeSeedBytesCap: Int = PROBE_MAX_BODY_BYTES,
 ) {
+    private val probeCap: Int =
+        probeSeedBytesCap.coerceIn(8 * 1024, PROBE_MAX_BODY_BYTES)
 
     /** What a full rank walk produced. */
     sealed class MintAttempt {
@@ -821,12 +826,13 @@ class RecipeRunner(
         var sentRange = true
         repeat(5) {
             val headers = if (sentRange) {
-                minted.headers + ("Range" to "bytes=0-65535")
+                minted.headers + ("Range" to
+                    "bytes=0-" + minOf(65_535, probeCap - 1))
             } else minted.headers
             val response = try {
                 transport.fetch(RecipeHttpRequest(
                     url = url, headers = headers,
-                    maxBodyBytes = if (deep) DEEP_PROBE_MAX_BODY_BYTES else PROBE_MAX_BODY_BYTES,
+                    maxBodyBytes = minOf(probeCap, if (deep) DEEP_PROBE_MAX_BODY_BYTES else PROBE_MAX_BODY_BYTES),
                     // Lane B: progressive verdict at head bytes;
                     // manifests still read full (legs in body).
                     earlyExitBytes = PROBE_EARLY_EXIT_BYTES,
@@ -949,12 +955,13 @@ class RecipeRunner(
         var current = url
         repeat(6) {
             val headers = if (range) {
-                minted.headers + ("Range" to "bytes=0-8191")
+                minted.headers + ("Range" to
+                    "bytes=0-" + minOf(8_191, probeCap - 1))
             } else minted.headers
             val resp = try {
                 transport.fetch(RecipeHttpRequest(
                     url = current, headers = headers,
-                    maxBodyBytes = PROBE_MAX_BODY_BYTES))
+                    maxBodyBytes = minOf(probeCap, PROBE_MAX_BODY_BYTES)))
             } catch (e: CancellationException) { throw e }
             catch (e: Exception) {
                 return null to RecipeFailure(

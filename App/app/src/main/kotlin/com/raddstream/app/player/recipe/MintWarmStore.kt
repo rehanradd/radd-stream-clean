@@ -83,7 +83,10 @@ internal fun raceAllowed(
     panelPrewarmCount: Int? = null,
 ): Boolean = !playbackOrDownloadBusy && cooldownElapsed &&
     raceBudget(network, panelPrewarmCount).titles > 0 &&
-    (network == RaceNetwork.WIFI || (network == RaceNetwork.MOBILE && mobileAllowed))
+    // Owner 24 Dec: mobile races by default (small seed budget);
+    // mobileAllowed stays in the signature for callers, panel
+    // cap 0 / busy / cooldown are the stops.
+    network != RaceNetwork.OFF
 
 /** Winner refresh: re-race before the 90 s freshness window dies, so a
  * viewer still reading Detail never taps into an expired mint. */
@@ -120,18 +123,18 @@ internal fun homeMintWarmCooldownElapsed(
     (nowMs >= lastPassAtMs &&
         nowMs - lastPassAtMs >= HOME_MINT_WARM_COOLDOWN_MS)
 
-/** Pure gate: Home speculation runs on Wi-Fi/unmetered only, never
- *  busy, and only once per [HOME_MINT_WARM_COOLDOWN_MS]. */
+/** Pure gate: Home speculation runs on Wi-Fi and mobile alike
+ *  (owner 24 Dec), never busy, once per cooldown. */
 internal fun homeMintWarmAllowed(
     onWifi: Boolean,
     metered: Boolean,
     playbackOrDownloadBusy: Boolean,
     cooldownElapsed: Boolean = true,
 ): Boolean =
-    // Owner 04:20 PKT: race ahead on mobile too, seed small
-    // (probe head bytes only); metered/data-saver still blocks.
-    // onWifi stays in the signature for callers/tests.
-    !metered && !playbackOrDownloadBusy && cooldownElapsed
+    // Owner 04:20 PKT: race ahead on mobile too, seed small.
+    // Metered shrinks the budget, it does not block; onWifi and
+    // metered stay in the signature for callers/tests.
+    !playbackOrDownloadBusy && cooldownElapsed
 
 /** Identity of one warm race: same print, band and best+2 recipe ids. */
 internal fun mintWarmKey(releaseId: Int, band: String?, recipeIds: List<String?>): String =

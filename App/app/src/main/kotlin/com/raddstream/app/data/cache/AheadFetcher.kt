@@ -20,7 +20,30 @@ fun interface PlayheadProvider {
  */
 fun interface AheadExecutor {
     suspend fun run(task: CacheTaskEntity, mode: FetchMode, playhead: PlayheadProvider): FetchOutcome
+
+    /** First-seed window cap (mobile small seed); default ignores it. */
+    suspend fun run(
+        task: CacheTaskEntity,
+        mode: FetchMode,
+        seedWindowBytes: Long?,
+        playhead: PlayheadProvider,
+    ): FetchOutcome = run(task, mode, playhead)
 }
+
+/** A capped first seed never exceeds the Wi-Fi first-seed window. */
+internal fun firstSeedWindowBytes(capBytes: Long?): Long =
+    minOf(capBytes ?: AheadFetcher.FIRST_SEED_AHEAD_BYTES,
+        AheadFetcher.FIRST_SEED_AHEAD_BYTES).coerceAtLeast(64L * 1024)
+
+/** HLS first-seed segment cap from the same byte cap: mobile small
+ *  seed takes 2-4 segments, Wi-Fi keeps the full ahead count. */
+internal fun firstSeedHlsSegments(capBytes: Long?, aheadSegments: Int): Int =
+    when {
+        capBytes == null -> aheadSegments
+        capBytes <= 512L * 1024 -> minOf(2, aheadSegments)
+        capBytes <= 1024L * 1024 -> minOf(4, aheadSegments)
+        else -> aheadSegments
+    }
 
 enum class FetchMode {
     AUTO_PREVIEW_AHEAD,
@@ -77,6 +100,13 @@ class AheadFetcher(
         task: CacheTaskEntity,
         mode: FetchMode,
         playhead: PlayheadProvider,
+    ): FetchOutcome = run(task, mode, null, playhead)
+
+    override suspend fun run(
+        task: CacheTaskEntity,
+        mode: FetchMode,
+        seedWindowBytes: Long?,
+        playhead: PlayheadProvider,
     ): FetchOutcome {
         val ledger = IntervalLedger(manifestDao.getForTask(task.id).map { it.toInterval() })
         var totalSize = task.totalSizeBytes
@@ -112,7 +142,8 @@ class AheadFetcher(
         val windowBytes: Long = when (mode) {
             FetchMode.FULL_DOWNLOAD -> aheadBytes
             FetchMode.AUTO_PREVIEW_AHEAD -> aheadBytes
-            FetchMode.AUTO_PREVIEW_FIRST_SEED -> FIRST_SEED_AHEAD_BYTES
+            FetchMode.AUTO_PREVIEW_FIRST_SEED ->
+                firstSeedWindowBytes(seedWindowBytes)
         }
         val headByte = playhead.currentByte().coerceAtLeast(0L)
         val windowEnd: Long = when (mode) {

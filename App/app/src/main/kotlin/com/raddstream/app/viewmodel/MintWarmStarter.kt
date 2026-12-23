@@ -15,6 +15,7 @@ import com.raddstream.app.player.recipe.PrewarmLevel
 import com.raddstream.app.player.recipe.RecipeRunner
 import com.raddstream.app.player.recipe.predictivePrewarmGate
 import com.raddstream.app.player.recipe.prewarmMintBudget
+import com.raddstream.app.player.recipe.prewarmProbeSeedBytes
 import com.raddstream.app.repository.CatalogRepository
 import com.raddstream.app.sync.SyncAccountRepository
 import javax.inject.Inject
@@ -90,9 +91,16 @@ class MintWarmStarter @Inject constructor(
 
     fun onWifi(): Boolean = connectivityProbe.current() == NetworkClass.WIFI
 
-    /** Mint titles allowed in one pass right now (0 when gated). */
+    /** Mint titles allowed in one pass right now (0 when gated).
+     *  Mobile/Data Saver shrink the count, never zero it. */
     suspend fun mintBudget(intent: Boolean = false): Int =
-        prewarmMintBudget(onWifi(), gate(intent))
+        prewarmMintBudget(
+            onWifi(), gate(intent),
+            dataSaver = runCatching {
+                settingsRepository.dataSaver.first()
+            }.getOrDefault(true),
+            metered = connectivityProbe.isMetered(),
+        )
 
     /**
      * Warm [post]: detail (unless [detail] already fetched) at
@@ -185,13 +193,26 @@ class MintWarmStarter @Inject constructor(
             releaseId = print.releaseId,
             plan = plan,
             source = source,
-            runner = RecipeRunner(),
+            runner = RecipeRunner(
+                probeSeedBytesCap = prewarmProbeSeedBytes(
+                    onWifi = onWifi(),
+                    metered = connectivityProbe.isMetered(),
+                    dataSaver = runCatching {
+                        settingsRepository.dataSaver.first()
+                    }.getOrDefault(true),
+                ),
+            ),
             // A standing Settings default stays exact; otherwise
             // the all-band Auto race, capped like Detail (720p
             // ceiling, free cap honoured) so a warm never crowns
             // a band Play would refuse.
             autoRace = !defaultSet,
-            autoMaxHeight = if (premium || freeCap == "720p") 720 else 600,
+            // Data Saver mobile caps Auto at 480 category (600)
+            // like Detail; Wi-Fi keeps the 720 ceiling.
+            autoMaxHeight = if (connectivityProbe.isMetered() &&
+                runCatching { settingsRepository.dataSaver.first() }
+                    .getOrDefault(true)) 600
+                else if (premium || freeCap == "720p") 720 else 600,
         )
     }
 }

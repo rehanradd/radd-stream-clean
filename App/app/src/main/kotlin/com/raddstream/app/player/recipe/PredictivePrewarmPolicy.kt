@@ -9,14 +9,14 @@ package com.raddstream.app.player.recipe
  * race started before the tap; Play/Download then join a race that
  * is already running or already won instead of starting cold.
  *
- * Owner network rule (24 Dec correction): race ahead on Wi-Fi AND
- * on mobile — the mint probe seed is tiny (8 KiB Range in
- * RecipeEngine), so a ready link costs almost no data. What still
- * stops speculation: panel prewarm off, Data Saver, metered data
- * the viewer never allowed, Battery Saver, Kids Mode (mint), and
- * any live playback/download (never steal its bandwidth). An
- * explicit press/focus intent may still warm the cheap detail
- * JSON under Data Saver/busy, but never mints there.
+ * Owner network rule (24 Dec 04:20 PKT): SAME race on mobile net
+ * as Wi-Fi — links loaded before the tap. Metered data and the
+ * viewer's Data Saver switch no longer stop the mint (both are
+ * defaults, so blocking on them made mobile race dead for the
+ * default viewer); they shrink the budget and seed caps instead
+ * ([prewarmMintBudget]). What still stops speculation: panel
+ * prewarm off, Battery Saver, Kids Mode (mint), offline, and any
+ * live playback/download (never steal its bandwidth).
  */
 
 enum class PrewarmSurface { HOME, SEARCH, DETAIL_SIMILAR, PRESS, NEXT_EPISODE }
@@ -106,23 +106,19 @@ data class PrewarmGateInput(
 )
 
 /**
- * The gate. Mint (best+2 race, 8 KiB probe seed) runs on Wi-Fi or
- * allowed mobile; detail-only is the cheap fallback; busy
- * playback/download, Data Saver, Battery Saver, panel-off and
- * unallowed metered data stop minting, and stop speculation
- * entirely unless the viewer just pressed/focused the tile.
+ * The gate. Mint (best+2 race, capped probe seed) runs on Wi-Fi
+ * AND mobile/metered alike (owner 24 Dec); Data Saver and metered
+ * shrink [prewarmMintBudget], they do not block. Busy playback/
+ * download, Battery Saver, panel-off and offline stop minting;
+ * explicit press/focus may still warm cheap detail JSON there.
  */
 internal fun predictivePrewarmGate(g: PrewarmGateInput): PrewarmLevel {
     if (g.offline || !g.panelEnabled) return PrewarmLevel.NONE
     val busy = g.playbackBusy || g.downloadBusy
-    val meteredBlocked = g.metered && !g.mobileAllowed && !g.onWifi
-    if (meteredBlocked) {
-        return if (g.intent) PrewarmLevel.DETAIL_ONLY else PrewarmLevel.NONE
-    }
-    if (busy || g.dataSaver || g.batterySaver || g.kidsMode) {
+    if (busy || g.batterySaver || g.kidsMode) {
         return if (g.intent && !g.kidsMode) {
             PrewarmLevel.DETAIL_ONLY
-        } else if (g.kidsMode && !busy && !g.dataSaver && !g.batterySaver) {
+        } else if (g.kidsMode && !busy && !g.batterySaver) {
             // Kids detail warm is the existing filtered-rail behaviour;
             // only the mint is withheld there.
             PrewarmLevel.DETAIL_ONLY
@@ -142,24 +138,59 @@ internal fun prewarmMintBudget(
     onWifi: Boolean,
     level: PrewarmLevel,
     panelPrewarmCount: Int? = null,
+    dataSaver: Boolean = false,
+    metered: Boolean = false,
 ): Int {
     if (level != PrewarmLevel.DETAIL_AND_MINT) return 0
-    // Owner 04:19 PKT: Wi-Fi races ahead as much as safely
-    // possible (12 titles), mobile same race narrower (6).
+    // Owner 04:19-04:20 PKT: Wi-Fi races ahead as much as safely
+    // possible (12 titles); mobile same race, small seed — Data
+    // Saver on races 2 titles, off races the mobile budget (6).
+    // A metered hotspot spends like mobile, not Wi-Fi.
+    val wifiShape = onWifi && !metered
     val base = raceBudget(
-        if (onWifi) RaceNetwork.WIFI else RaceNetwork.MOBILE,
+        if (wifiShape) RaceNetwork.WIFI else RaceNetwork.MOBILE,
         panelPrewarmCount,
     ).titles
-    return base
+    return if (!wifiShape && dataSaver) minOf(base, 2) else base
 }
 
 /** Detail-plan warm cap per pass (cheap JSON, no video bytes). */
-internal fun prewarmDetailBudget(onWifi: Boolean, level: PrewarmLevel): Int =
-    when (level) {
-        PrewarmLevel.NONE -> 0
-        PrewarmLevel.DETAIL_ONLY -> 4
-        PrewarmLevel.DETAIL_AND_MINT -> if (onWifi) 20 else 8
+internal fun prewarmDetailBudget(
+    onWifi: Boolean,
+    level: PrewarmLevel,
+    dataSaver: Boolean = false,
+    metered: Boolean = false,
+): Int = when (level) {
+    PrewarmLevel.NONE -> 0
+    PrewarmLevel.DETAIL_ONLY -> 4
+    PrewarmLevel.DETAIL_AND_MINT -> when {
+        onWifi && !metered -> 20
+        dataSaver -> 6
+        else -> 8
     }
+}
+
+/** Probe seed cap for a speculative race: mobile small, Wi-Fi full. */
+internal fun prewarmProbeSeedBytes(
+    onWifi: Boolean,
+    metered: Boolean,
+    dataSaver: Boolean,
+): Int = when {
+    onWifi && !metered -> 128 * 1024
+    dataSaver -> 32 * 1024
+    else -> 64 * 1024
+}
+
+/** Preview/next seed cap: null keeps the Wi-Fi first-seed window. */
+internal fun prewarmPreviewSeedBytes(
+    onWifi: Boolean,
+    metered: Boolean,
+    dataSaver: Boolean,
+): Long? = when {
+    onWifi && !metered -> null
+    dataSaver -> 256L * 1024
+    else -> 512L * 1024
+}
 
 enum class WarmFreshness { FRESH, REFRESH_SOON, EXPIRED, UNKNOWN }
 

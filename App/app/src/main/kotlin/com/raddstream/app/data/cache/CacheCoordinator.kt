@@ -14,7 +14,6 @@ import com.raddstream.app.data.downloads.manifestTotalBytes
 import com.raddstream.app.data.downloads.actualMintedDownloadBand
 import com.raddstream.app.data.downloads.relabelPrintLabel
 import java.io.File
-import java.util.Collections
 import java.util.concurrent.ConcurrentHashMap
 
 /** A freshly (re)resolved source for one resource, produced by the app's resolver layer. */
@@ -103,16 +102,18 @@ class CacheCoordinator(
      * makes a later re-seed of the same source take the small window first,
      * which is what a first seed is.
      */
-    private val firstSeedWindows =
-        Collections.newSetFromMap(ConcurrentHashMap<String, Boolean>())
+    // Source key -> first-seed byte cap (mobile small seed); the
+    // Wi-Fi window value means uncapped-by-mobile.
+    private val firstSeedWindows = ConcurrentHashMap<String, Long>()
 
     /**
      * Pre-resolve better (2026-11-13): mark [sourceKey]'s next fill as a
      * detail-open first seed. Called by the repository inside the enqueue,
      * before the drive the enqueue starts, so the first pass already sees it.
      */
-    fun setFirstSeedWindow(sourceKey: String) {
-        firstSeedWindows.add(sourceKey)
+    fun setFirstSeedWindow(sourceKey: String, capBytes: Long? = null) {
+        firstSeedWindows[sourceKey] =
+            firstSeedWindowBytes(capBytes)
     }
 
     /**
@@ -301,7 +302,9 @@ class CacheCoordinator(
                 val headByte = playheadBytes[taskId]
                     ?: primedPlayheadBytes[task.sourceKey]
                     ?: task.verifiedPrefixBytes
-                aheadFetcher.run(task, mode) { headByte }
+                aheadFetcher.run(
+                    task, mode, firstSeedWindows[task.sourceKey],
+                ) { headByte }
             }
             when (outcome) {
                 FetchOutcome.COMPLETED -> {
@@ -420,7 +423,7 @@ class CacheCoordinator(
      */
     private fun fetchModeFor(task: CacheTaskEntity): FetchMode =
         if (task.priorityEnum == CachePriority.USER_REQUESTED) FetchMode.FULL_DOWNLOAD
-        else if (firstSeedWindows.contains(task.sourceKey)) FetchMode.AUTO_PREVIEW_FIRST_SEED
+        else if (firstSeedWindows.containsKey(task.sourceKey)) FetchMode.AUTO_PREVIEW_FIRST_SEED
         else FetchMode.AUTO_PREVIEW_AHEAD
 
     /** Drop a first-seed mark once its window is filled, the file is done, or the seed is gone. */
@@ -519,7 +522,13 @@ class CacheCoordinator(
             manifestUrl = manifestUrl,
             workDir = workDir,
             startSegmentIndex = if (mode == FetchMode.FULL_DOWNLOAD) 0 else task.playOffsetSeconds.toInt(), // segment index tracked by player
-            aheadSegments = if (mode == FetchMode.FULL_DOWNLOAD) Int.MAX_VALUE else AHEAD_SEGMENTS,
+            aheadSegments = when {
+                mode == FetchMode.FULL_DOWNLOAD -> Int.MAX_VALUE
+                mode == FetchMode.AUTO_PREVIEW_FIRST_SEED ->
+                    firstSeedHlsSegments(
+                        firstSeedWindows[task.sourceKey], AHEAD_SEGMENTS)
+                else -> AHEAD_SEGMENTS
+            },
         )
         return when {
             result.gated -> FetchOutcome.GATED

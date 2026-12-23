@@ -86,6 +86,29 @@ class PredictivePrewarmPolicyTest {
         )
         assertEquals(12, prewarmMintBudget(onWifi = true, PrewarmLevel.DETAIL_AND_MINT))
         assertEquals(6, prewarmMintBudget(onWifi = false, PrewarmLevel.DETAIL_AND_MINT))
+        // Default mobile viewer (metered + Data Saver on) still
+        // races, narrower: 2 titles, 32 KiB probe, 256 KiB seed.
+        assertEquals(
+            PrewarmLevel.DETAIL_AND_MINT,
+            predictivePrewarmGate(
+                PrewarmGateInput(
+                    onWifi = false, metered = true,
+                    mobileAllowed = false, dataSaver = true,
+                ),
+            ),
+        )
+        assertEquals(2, prewarmMintBudget(
+            onWifi = false, PrewarmLevel.DETAIL_AND_MINT,
+            dataSaver = true, metered = true))
+        assertEquals(6, prewarmDetailBudget(
+            onWifi = false, PrewarmLevel.DETAIL_AND_MINT,
+            dataSaver = true, metered = true))
+        assertEquals(32 * 1024, prewarmProbeSeedBytes(
+            onWifi = false, metered = true, dataSaver = true))
+        assertEquals(256L * 1024, prewarmPreviewSeedBytes(
+            onWifi = false, metered = true, dataSaver = true))
+        assertEquals(null, prewarmPreviewSeedBytes(
+            onWifi = true, metered = false, dataSaver = true))
     }
 
     @Test
@@ -105,15 +128,10 @@ class PredictivePrewarmPolicyTest {
 
     @Test
     fun gate_dataSaverBatteryPanelMeteredKids() {
+        // Data Saver shrinks budget/seed, never blocks the race.
         assertEquals(
-            PrewarmLevel.NONE,
+            PrewarmLevel.DETAIL_AND_MINT,
             predictivePrewarmGate(PrewarmGateInput(onWifi = true, dataSaver = true)),
-        )
-        assertEquals(
-            PrewarmLevel.DETAIL_ONLY,
-            predictivePrewarmGate(
-                PrewarmGateInput(onWifi = true, dataSaver = true, intent = true),
-            ),
         )
         assertEquals(
             PrewarmLevel.NONE,
@@ -123,8 +141,9 @@ class PredictivePrewarmPolicyTest {
             PrewarmLevel.NONE,
             predictivePrewarmGate(PrewarmGateInput(onWifi = true, panelEnabled = false)),
         )
+        // Metered without the old mobile opt-in still races.
         assertEquals(
-            PrewarmLevel.NONE,
+            PrewarmLevel.DETAIL_AND_MINT,
             predictivePrewarmGate(
                 PrewarmGateInput(metered = true, mobileAllowed = false),
             ),

@@ -559,17 +559,18 @@ class PreResolveTest {
         assertTrue(
             shouldSeedAfterLinger(
                 cachedReleaseId = 22, cachedAtMs = 1_000L, releaseId = 22,
-                onWifi = true, nowMs = 4_000L,
+                online = true, nowMs = 4_000L,
             ),
         )
     }
 
     @Test
-    fun `no seed when the device left wifi during the linger`() {
+    fun `no seed when the device went offline during the linger`() {
+        // Owner 24 Dec: mobile seeds too; only offline stops it.
         assertFalse(
             shouldSeedAfterLinger(
                 cachedReleaseId = 22, cachedAtMs = 1_000L, releaseId = 22,
-                onWifi = false, nowMs = 4_000L,
+                online = false, nowMs = 4_000L,
             ),
         )
     }
@@ -579,7 +580,7 @@ class PreResolveTest {
         assertFalse(
             shouldSeedAfterLinger(
                 cachedReleaseId = 11, cachedAtMs = 1_000L, releaseId = 22,
-                onWifi = true, nowMs = 4_000L,
+                online = true, nowMs = 4_000L,
             ),
         )
     }
@@ -589,7 +590,7 @@ class PreResolveTest {
         assertFalse(
             shouldSeedAfterLinger(
                 cachedReleaseId = 22, cachedAtMs = 1_000L, releaseId = 22,
-                onWifi = true, nowMs = 1_000L + PRERESOLVE_FRESH_MS + 1L,
+                online = true, nowMs = 1_000L + PRERESOLVE_FRESH_MS + 1L,
             ),
         )
     }

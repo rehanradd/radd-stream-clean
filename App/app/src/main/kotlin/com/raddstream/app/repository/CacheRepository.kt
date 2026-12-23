@@ -193,6 +193,7 @@ class CacheRepository @Inject constructor(
         resumable: Boolean,
         printLabel: String = "",
         firstSeed: Boolean = false,
+        seedBytesCap: Long? = null,
         // Resume seed point: byte playback starts near. Primed on
         // the coordinator BEFORE the enqueue drive, so the first
         // pass fills ahead of the resume point, not byte 0.
@@ -213,6 +214,7 @@ class CacheRepository @Inject constructor(
             priority = CachePriority.AUTO_PREVIEW,
             mayEvictForAdmission = false,
             firstSeed = firstSeed,
+            seedBytesCap = seedBytesCap,
         )
     }
 
@@ -225,6 +227,7 @@ class CacheRepository @Inject constructor(
         priority: CachePriority,
         mayEvictForAdmission: Boolean,
         firstSeed: Boolean = false,
+        seedBytesCap: Long? = null,
         postId: Int = 0,
         /** Origin the write will carry — a USER_KEEP also competes for the keeps budget. */
         incomingOrigin: CacheOrigin = CacheOrigin.AUTO_PREVIEW,
@@ -289,7 +292,7 @@ class CacheRepository @Inject constructor(
                 )
             }
             // Already kept, or still downloading: re-arm the engine, never start a second copy.
-            if (firstSeed) coordinator.setFirstSeedWindow(seed.sourceKey)
+            if (firstSeed) coordinator.setFirstSeedWindow(seed.sourceKey, seedBytesCap)
             coordinator.startTask(seed.sourceKey)
             return KeepOutcome.AlreadyKept(existing.id)
         }
@@ -340,7 +343,7 @@ class CacheRepository @Inject constructor(
         val taskId = if (insertedId != -1L) insertedId
         else taskDao.getBySourceKey(seed.sourceKey)?.id ?: return KeepOutcome.Unavailable
 
-        if (firstSeed) coordinator.setFirstSeedWindow(seed.sourceKey)
+        if (firstSeed) coordinator.setFirstSeedWindow(seed.sourceKey, seedBytesCap)
         coordinator.startTask(seed.sourceKey)
         return KeepOutcome.Enqueued(taskId)
     }

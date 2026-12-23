@@ -2313,8 +2313,12 @@ class PlaybackService : MediaSessionService() {
                         url = url,
                         expectedTotalBytes = null,
                         resumable = true,
-                        // Lane 9: small seed only (8 MiB), not 40 MiB.
+                        // Lane 9: small seed only (8 MiB Wi-Fi, not
+                        // 40 MiB); mobile cap enforced at 256 KiB.
                         firstSeed = true,
+                        seedBytesCap = if (ConnectivityProbe
+                                .isMetered(applicationContext))
+                            256L * 1024 else null,
                         printLabel = "Next episode",
                         title = store.nextPreloadTitle,
                     ),
