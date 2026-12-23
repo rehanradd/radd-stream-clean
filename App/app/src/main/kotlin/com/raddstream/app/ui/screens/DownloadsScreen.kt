@@ -2260,7 +2260,8 @@ internal fun attemptAndSavedLine(attempt: String?, saved: String?): String? = wh
 }
 
 /**
- * The one Downloads progress bar: 6dp, round cap, NO M3 stop dot and
+ * The one Downloads progress bar: the percent line is one clear
+ * thick 8dp line, round cap, NO M3 stop dot and
  * NO active/track gap — every row + storage reads the same.
  */
 @Composable
@@ -2272,7 +2273,7 @@ internal fun DownloadProgressBar(
     if (progress != null) {
         LinearProgressIndicator(
             progress = progress,
-            modifier = modifier.height(6.dp),
+            modifier = modifier.height(8.dp),
             color = color,
             trackColor = MaterialTheme.colorScheme.surfaceVariant,
             strokeCap = StrokeCap.Round,
@@ -2281,7 +2282,7 @@ internal fun DownloadProgressBar(
         )
     } else {
         LinearProgressIndicator(
-            modifier = modifier.height(6.dp),
+            modifier = modifier.height(8.dp),
             color = color,
             trackColor = MaterialTheme.colorScheme.surfaceVariant,
             strokeCap = StrokeCap.Round,
