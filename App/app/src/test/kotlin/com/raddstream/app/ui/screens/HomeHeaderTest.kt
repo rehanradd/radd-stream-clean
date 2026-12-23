@@ -270,18 +270,16 @@ class HomeHeaderTest {
         // Clean hero (user direction, 21:51 PKT 27 Nov 2026): artwork +
         // dots only — no title text, no Watch Now / My List buttons. The
         // words live only in the slide's spoken sentence.
-        compose.onNodeWithText("WATCH NOW").assertExists()
+        // Painted WATCH NOW and title words are silent: the slide
+        // says the title once, Watch and the glass tap stay plain.
+        compose.onNodeWithContentDescription("Watch now").assertExists()
         compose.onNodeWithText("My list").assertDoesNotExist()
-        // Poster-first: the small hero title paints in its own case.
-        compose.onAllNodesWithText("Hero Title")[0].assertExists()
+        compose.onNodeWithContentDescription("Open").assertExists()
         // P1-5: the hero is full-bleed — the slide's art spans edge to
         // edge, so the merged slide node starts at the screen edge itself.
-        // The slide is found by its spoken sentence, which starts with the
-        // title: the merged node is the whole slide, and its bounds are the
-        // art's, not the text's. The match carries ", rating" because the
-        // bare title also names the dot indicator ("Slide 1 of 2, Hero
-        // Title") and the finder needs exactly one node.
-        val slideBounds = compose.onNodeWithContentDescription("Hero Title, rating", substring = true)
+        // The slide is found by its plain spoken line (title, year,
+        // one language word); the dots say "Banner 1 of 2" only.
+        val slideBounds = compose.onNodeWithContentDescription("Hero Title, 2026, Hindi")
             .fetchSemanticsNode().boundsInRoot
         with(compose.density) {
             assertTrue("hero art is not edge-to-edge", slideBounds.left.toDp() == 0.dp)

@@ -62,6 +62,7 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.vectorResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
@@ -103,9 +104,9 @@ import kotlinx.coroutines.launch
  *    pause control. The poster attracts, not text covering the screen —
  *    everybody already knows tapping a poster opens it, so the whole
  *    slide is the tap target (it opens the title's details page). The
- *    title, rating, year, genres and languages survive only in the
- *    slide's spoken sentence ([heroTitle] + the a11y line), so TalkBack
- *    still names the work.
+ *    title is said once in the slide's plain spoken line
+ *    ([heroSpokenLabel]: title, year, one language word), so
+ *    TalkBack still names the work without heavy meta.
  *  - page dots, which double as the manual affordance — tapping a dot jumps to that slide.
  *    They ride ON the art, top-end in a contrast pill (P1-5): they used to sit
  *    below the card, centred and bare — and before that the bottom strip, where their 48dp
@@ -541,6 +542,13 @@ fun HeroCarousel(
                             .background(Color.Black.copy(alpha = 0.45f))
                             .border(1.dp, Color.White.copy(alpha = 0.18f), RoundedCornerShape(14.dp)) // token-exempt: mockup 16 Dec geometry
                             .clickable { onPostClick(heroPost) }
+                            // Poster-first speech (23 Dec 2026): the
+                            // slide already says the title once with
+                            // its plain facts. This glass box is the
+                            // same tap again, so it says only the
+                            // plain action and the painted title
+                            // stays silent — title heard once.
+                            .semantics { contentDescription = "Open" }
                             .padding(horizontal = 14.dp, vertical = 10.dp), // token-exempt: mockup 16 Dec geometry
                         verticalArrangement = Arrangement.spacedBy(2.dp), // token-exempt: mockup 16 Dec geometry
                     ) {
@@ -552,6 +560,7 @@ fun HeroCarousel(
                                 fontWeight = FontWeight.SemiBold,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.clearAndSetSemantics { },
                             )
                         }
                         // Poster-first: no meta line on the art.
@@ -562,8 +571,9 @@ fun HeroCarousel(
                 Box(
                     modifier = Modifier
                         .semantics {
-                            contentDescription =
-                                if (heroName.isBlank()) "Watch now" else "Watch $heroName now"
+                            // Title is said once by the slide; the
+                            // button says its painted words only.
+                            contentDescription = "Watch now"
                         }
                         .testTag("heroPlayButton")
                         .height(48.dp)
@@ -598,6 +608,9 @@ fun HeroCarousel(
                                 design.buttonTextSp else 12),
                             fontWeight = FontWeight.ExtraBold,
                             maxLines = 1,
+                            // Painted words only: the button node
+                            // above already says "Watch now" once.
+                            modifier = Modifier.clearAndSetSemantics { },
                         )
                     }
                 }
@@ -616,9 +629,8 @@ fun HeroCarousel(
             HeroIndicator(
                 count = slides.size,
                 current = pagerState.currentPage.coerceIn(0, slides.size - 1),
-                // Clean names only — the raw display title can carry
-                // scrape suffixes the spoken dot must never read out.
-                titles = slides.map { heroTitle(it) },
+                // Dots say "Banner 1 of 5" only. The slide already
+                // said the title once; a dot must not say it again.
                 onSelect = { index ->
                     lastChangeMs = SystemClock.uptimeMillis()
                     // P0-7: resolve the tapped dot by slide identity at
@@ -888,6 +900,43 @@ internal fun heroTitle(post: Post): String =
         contentType = post.contentType,
         languages = WireText.listOf(post.language),
     )
+
+/**
+ * Poster-first hero speech, pure so the form is assertable without
+ * a pager. The banner paints art and one small title, no meta
+ * line, so speech is the same easy shape as the Home rail card:
+ * title once, then the year (it tells two same-name titles
+ * apart) and one language word when the row carries one. No
+ * rating, no genres, no language list, no inside words — Detail
+ * carries the full facts. Blank or repeated parts drop out; a
+ * blank title still speaks one plain word so the banner is
+ * never silent.
+ */
+internal fun heroSpokenLabel(
+    title: String,
+    yearLabel: String?,
+    languageLabel: String?,
+): String {
+    val parts = mutableListOf(title.trim().ifBlank { "Untitled" })
+    listOf(yearLabel, languageLabel).forEach { part ->
+        val clean = part?.trim().orEmpty()
+        if (clean.isNotEmpty() && parts.none { it.equals(clean, ignoreCase = true) }) {
+            parts += clean
+        }
+    }
+    return parts.joinToString(", ")
+}
+
+/**
+ * One dot, heard once: "Banner 1 of 5". No title (the banner
+ * already said it), no second tap label saying the same thing.
+ * Pure; a bad index or count still speaks a true place.
+ */
+internal fun heroBannerSpokenLabel(index: Int, count: Int): String {
+    val safeCount = count.coerceAtLeast(1)
+    val safeIndex = index.coerceIn(0, safeCount - 1)
+    return "Banner ${safeIndex + 1} of $safeCount"
+}
 
 /** Real genres only, canonical spelling — junk tokens ("Hindi Dub",
  *  "NETFLIX", "COMPLETED") are not metadata and never paint/speak. */
@@ -1170,34 +1219,31 @@ private fun HeroSlide(
             (post.posterUrl.isNullOrBlank() || posterFillBadState)
         ) onArtFailed?.invoke()
     }
-    // The spoken line still names the languages and the rating — the
-    // visible pills and meta line are gone (clean hero, user direction
-    // 21:51 PKT 27 Nov 2026), but a screen reader is not a layout: the
-    // title, rating, year, genres and languages all live in this one
-    // sentence, read straight from the wire text, filtered by the same
-    // known-language rule, no pill cap or length cut.
-    val languages = remember(post.language) {
-        WireText.listOf(post.language).map { it.trim() }.filter { isKnownLanguage(it) }
+    // Poster-first speech (23 Dec 2026): the art paints first and
+    // the glass box paints one small title, no meta line. Speech
+    // matches that easy shape — title once, year, one language
+    // word — like the Home rail card. Rating, genres and the full
+    // language list are heavy meta here; Detail carries them. The
+    // one language still passes the known-language rule, so a
+    // missing value never speaks.
+    val language = remember(post.language) {
+        WireText.listOf(post.language).map { it.trim() }
+            .firstOrNull { isKnownLanguage(it) }
     }
-    val genres = remember(post.genres) { heroGenres(post).take(2) }
-    val rating = remember(post.imdbRating) { UserWords.displayRating(post.imdbRating) }
-    // The slide's only words are this spoken sentence: there is no
-    // visible title, meta line or button left to announce, so the
-    // sentence names the work and the tap target in one line.
-    val a11y = buildString {
-        append(title.ifBlank { "Featured title" })
-        rating?.let { append(", rating ").append(it) }
-        post.yearLabel?.let { append(", ").append(it) }
-        if (genres.isNotEmpty()) append(", ").append(genres.joinToString())
-        if (languages.isNotEmpty()) append(", languages ").append(languages.joinToString())
-    }
+    val a11y = heroSpokenLabel(
+        title = title,
+        yearLabel = post.yearLabel,
+        languageLabel = language,
+    )
 
     Box(
         modifier = modifier
             .fillMaxSize()
             .pressPrefetch(post)
             .semantics { contentDescription = a11y }
-            .clickable(onClickLabel = if (title.isBlank()) "Open details" else "Open details for $title", onClick = onClick),
+            // Plain action only: the title is already said once
+            // above, so the tap label must not say it again.
+            .clickable(onClickLabel = "Open", onClick = onClick),
     ) {
         // 1 — artwork, or the branded fallback when there is nothing to paint.
         // The clean hero (user direction, 21:51 PKT 27 Nov 2026) carries no
@@ -1333,8 +1379,6 @@ internal fun HeroIndicator(
     count: Int,
     current: Int,
     onSelect: (Int) -> Unit,
-    // H5: the slide titles — a dot announces "Slide N of 6, <title>".
-    titles: List<String> = emptyList(),
     modifier: Modifier = Modifier,
     /**
      * P1-5 (Nov 2026): on the art the dots sit over bright artwork, so the
@@ -1399,11 +1443,11 @@ internal fun HeroIndicator(
             Box(
                 modifier = Modifier
                     .size(width = DOT_TOUCH_WIDTH, height = DOT_TOUCH_HEIGHT)
-                    .clickable(onClickLabel = "Show banner ${index + 1} of $count") { onSelect(index) }
+                    // No tap label: "Banner 1 of 5" below is heard
+                    // once, with no title and no second saying.
+                    .clickable { onSelect(index) }
                     .semantics {
-                        contentDescription = titles.getOrNull(index)?.let { title ->
-                            "Slide ${index + 1} of $count, $title"
-                        } ?: "Banner ${index + 1} of $count"
+                        contentDescription = heroBannerSpokenLabel(index, count)
                         selected = active
                     },
                 contentAlignment = Alignment.Center,

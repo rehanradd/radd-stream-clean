@@ -6,7 +6,6 @@ import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
-import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import com.raddstream.app.network.models.Post
@@ -52,14 +51,17 @@ class HeroDirectPlayTest {
                 )
             }
         }
-        compose.onNodeWithContentDescription("Watch Dune now")
+        // Poster-first speech: the slide says "Dune, 2024" once;
+        // Watch and the glass title tap do not repeat the title.
+        compose.onNodeWithContentDescription("Dune, 2024").assertExists()
+        compose.onNodeWithContentDescription("Watch now")
             .assertHeightIsAtLeast(44.dp)
             .performClick()
         assertEquals(1, played)
         assertEquals(0, opened)
         // Owner 15 Dec: no Info button; title tap opens Detail.
-        // Poster-first: the small title paints in its own case.
-        compose.onNodeWithText("Dune").performClick()
+        // The painted title is silent, so the tap node is "Open".
+        compose.onNodeWithContentDescription("Open").performClick()
         assertEquals(1, opened)
     }
 

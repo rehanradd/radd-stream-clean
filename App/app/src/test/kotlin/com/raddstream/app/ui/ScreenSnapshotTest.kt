@@ -471,24 +471,24 @@ class ScreenSnapshotTest {
         // state, so their absence here is the assertion, not the network.
         // Poster-first: one small title in its own case, no meta line
         // painted on the art — the year speaks in the slide sentence
-        // asserted below, it does not paint.
-        compose.onNodeWithText("Jawan").assertExists()
+        // asserted below, it does not paint. The painted title and
+        // WATCH NOW words are silent (title heard once, from the
+        // slide), so they are found by their plain spoken nodes.
+        compose.onNodeWithContentDescription("Open").assertExists()
         assertTrue(compose.onAllNodesWithText("2023", substring = true).fetchSemanticsNodes().isEmpty())
-        compose.onNodeWithText("WATCH NOW").assertExists()
+        compose.onNodeWithContentDescription("Watch now").assertExists()
         compose.onNodeWithText("My list").assertDoesNotExist()
         // The dots are the hero's only visible chrome: two slides, so the
-        // indicator renders, and the first dot names its slide.
-        compose.onNodeWithContentDescription("Slide 1 of 2, Jawan").assertExists()
+        // indicator renders, and the first dot says its place only.
+        compose.onNodeWithContentDescription("Banner 1 of 2").assertExists()
         // F2: the server's "Unknown" is a missing value, not a language — it
-        // must never reach a visible node, while the real languages do (in
-        // the slide's spoken sentence). The match names the first slide
-        // outright: both slides share the "languages Hindi, English" line,
-        // and the finder needs exactly one node.
+        // must never reach a visible node. Speech keeps one plain
+        // language word; the genre and language list stay on Detail.
         assertTrue(
             "the hero still paints an \"Unknown\" pill",
             compose.onAllNodes(hasText("Unknown")).fetchSemanticsNodes().isEmpty(),
         )
-        compose.onNode(hasContentDescription("Jawan, 2023, Action, languages Hindi, English", substring = true)).assertExists()
+        compose.onNode(hasContentDescription("Jawan, 2023, Hindi")).assertExists()
         capture("08_hero_clean")
     }
 
