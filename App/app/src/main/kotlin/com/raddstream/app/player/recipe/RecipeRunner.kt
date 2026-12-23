@@ -750,11 +750,14 @@ class RecipeRunner(
                     when (val outcome = engine.mint(recipe, transport, band = band, exactBand = exactBand)) {
                         is RecipeOutcome.Minted -> {
                             // Probe first small piece/manifest only.
-                            val (probeFailure, rangeOk) =
-                                probeMinted(outcome.minted, deep = deepProbe)
+                            val probe = probeMinted(outcome.minted, deep = deepProbe)
+                            val probeFailure = probe.failure
                             if (probeFailure == null) {
                                 result = outcome.minted.copy(
-                                    rangeSupported = rangeOk,
+                                    rangeSupported = probe.rangeSupported,
+                                    probeHeadBytes = probe.headBytes,
+                                    probeHeadCacheSafe = probe.headCacheSafe,
+                                    probeTotalBytes = probe.totalBytes,
                                 )
                             } else {
                                 lastFailure = probeFailure
@@ -818,12 +821,22 @@ class RecipeRunner(
      * does not crown a broken winner. 403/404/410/429 skip the
      * copy; 416/405 (Range unsupported) retry without Range.
      */
+    /** Probe verdict plus the exact head bytes it fetched. */
+    private data class ProbeOutcome(
+        val failure: RecipeFailure?,
+        val rangeSupported: Boolean? = null,
+        val headBytes: ByteArray = ByteArray(0),
+        val headCacheSafe: Boolean = false,
+        val totalBytes: Long? = null,
+    )
+
     private suspend fun probeMinted(
         minted: MintedRecipe, deep: Boolean = false,
-    ): Pair<RecipeFailure?, Boolean?> {
+    ): ProbeOutcome {
         var rangeSupported: Boolean? = null
         var url = minted.fileUrl
         var sentRange = true
+        var crossHostRedirect = false
         repeat(5) {
             val headers = if (sentRange) {
                 minted.headers + ("Range" to
@@ -839,25 +852,33 @@ class RecipeRunner(
                 ))
             } catch (e: CancellationException) { throw e }
             catch (e: Exception) {
-                return RecipeFailure(
-                    if (e is RecipeTimeoutException) RecipeErrorClass.TIMEOUT
-                    else RecipeErrorClass.NETWORK, 0,
-                    detail = "probe failed: ${e.javaClass.simpleName}",
-                ) to rangeSupported
+                return ProbeOutcome(
+                    RecipeFailure(
+                        if (e is RecipeTimeoutException) RecipeErrorClass.TIMEOUT
+                        else RecipeErrorClass.NETWORK, 0,
+                        detail = "probe failed: ${e.javaClass.simpleName}",
+                    ), rangeSupported,
+                )
             }
             when {
                 response.status in 300..399 -> {
                     val location = response.header("Location")
-                        ?: return RecipeFailure(
-                            RecipeErrorClass.HTTP_STATUS, 0,
-                            httpStatus = response.status,
-                            detail = "probe redirect without location",
-                        ) to rangeSupported
-                    url = resolveProbeUrl(url, location)
-                        ?: return RecipeFailure(
-                            RecipeErrorClass.INVALID_RECIPE, 0,
-                            detail = "probe redirect malformed",
-                        ) to rangeSupported
+                        ?: return ProbeOutcome(
+                            RecipeFailure(
+                                RecipeErrorClass.HTTP_STATUS, 0,
+                                httpStatus = response.status,
+                                detail = "probe redirect without location",
+                            ), rangeSupported,
+                        )
+                    val next = resolveProbeUrl(url, location)
+                        ?: return ProbeOutcome(
+                            RecipeFailure(
+                                RecipeErrorClass.INVALID_RECIPE, 0,
+                                detail = "probe redirect malformed",
+                            ), rangeSupported,
+                        )
+                    if (hostOf(next) != hostOf(url)) crossHostRedirect = true
+                    url = next
                 }
                 response.status == 200 || response.status == 206 -> {
                     val isManifest = response.body.trimStart()
@@ -867,24 +888,54 @@ class RecipeRunner(
                         rangeSupported = response.status == 206 ||
                             response.header("Content-Range") != null
                     }
-                    return probeBodyVerdict(minted, url, response, deep) to rangeSupported
+                    val failure = probeBodyVerdict(minted, url, response, deep)
+                    // Head-byte cache truth: progressive only,
+                    // from byte 0 (206 Content-Range starts 0,
+                    // or a plain 200), exact raw bytes present,
+                    // no cross-host redirect. Manifest/HTML
+                    // bodies never enter the player cache.
+                    val contentRange = response.header("Content-Range")
+                    val rangeFromZero = contentRange == null ||
+                        contentRange.trim().startsWith("bytes 0-")
+                    val total = contentRange
+                        ?.substringAfter('/', "")
+                        ?.trim()?.toLongOrNull()?.takeIf { it > 0 }
+                    val headSafe = failure == null && !isManifest &&
+                        !crossHostRedirect && rangeFromZero &&
+                        response.bodyBytes.isNotEmpty()
+                    return ProbeOutcome(
+                        failure, rangeSupported,
+                        headBytes = if (headSafe) response.bodyBytes
+                            else ByteArray(0),
+                        headCacheSafe = headSafe,
+                        totalBytes = total,
+                    )
                 }
                 response.status in setOf(400, 405, 416, 501) && sentRange -> {
                     // Range/method unsupported: the file may still
                     // play with a plain GET. One retry, no Range.
                     sentRange = false
                 }
-                else -> return RecipeFailure(
-                    RecipeErrorClass.HTTP_STATUS, 0,
-                    httpStatus = response.status,
-                    detail = "probe HTTP ${response.status}",
-                ) to rangeSupported
+                else -> return ProbeOutcome(
+                    RecipeFailure(
+                        RecipeErrorClass.HTTP_STATUS, 0,
+                        httpStatus = response.status,
+                        detail = "probe HTTP ${response.status}",
+                    ), rangeSupported,
+                )
             }
         }
-        return RecipeFailure(
-            RecipeErrorClass.HTTP_STATUS, 0, detail = "probe too many redirects",
-        ) to rangeSupported
+        return ProbeOutcome(
+            RecipeFailure(
+                RecipeErrorClass.HTTP_STATUS, 0,
+                detail = "probe too many redirects",
+            ), rangeSupported,
+        )
     }
+
+    private fun hostOf(url: String): String =
+        url.substringAfter("://", url).substringBefore('/')
+            .substringBefore('?').lowercase()
 
     /** Ready verdict from a 200/206 probe body. */
     private suspend fun probeBodyVerdict(
@@ -1185,8 +1236,14 @@ class RecipeRunner(
         val minted = withTimeoutOrNull(DEFAULT_PER_RECIPE_TIMEOUT_MS) {
             when (val outcome = engine.mint(recipe, transport, band = plan.band, exactBand = plan.band != null)) {
                 is RecipeOutcome.Minted -> {
-                    val (probeFailure, _) = probeMinted(outcome.minted)
-                    if (probeFailure == null) outcome.minted else {
+                    val probe = probeMinted(outcome.minted)
+                    val probeFailure = probe.failure
+                    if (probeFailure == null) outcome.minted.copy(
+                        rangeSupported = probe.rangeSupported,
+                        probeHeadBytes = probe.headBytes,
+                        probeHeadCacheSafe = probe.headCacheSafe,
+                        probeTotalBytes = probe.totalBytes,
+                    ) else {
                         reporter?.reportFailed(
                             plan = plan, recipe = recipe,
                             failure = probeFailure,

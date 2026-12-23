@@ -679,6 +679,9 @@ class SearchViewModel @Inject constructor(
             com.raddstream.app.player.recipe.MintWarmSource.SEARCH,
             reason = reason,
         )
+        mintWarmStarter?.cancelQueue(
+            com.raddstream.app.player.recipe.MintWarmSource.SEARCH,
+        )
     }
 
     /**
@@ -697,14 +700,14 @@ class SearchViewModel @Inject constructor(
     fun prewarmSearchResults(posts: List<Post>, queryKey: String) {
         val starter = mintWarmStarter ?: return
         if (posts.isEmpty() || _uiState.value.kidsMode || _uiState.value.isOffline) return
-        val key = queryKey + "|" + posts.take(6).joinToString(",") { prewarmKeyOf(it) }
+        val key = queryKey + "|" + posts.take(18).joinToString(",") { prewarmKeyOf(it) }
         if (key == prewarmKey) return
         prewarmKey = key
         prewarmJob?.cancel()
-        com.raddstream.app.player.recipe.MintWarmStore.cancelSource(
-            com.raddstream.app.player.recipe.MintWarmSource.SEARCH,
-            reason = "query-change",
-        )
+        // No cancelSource here: an append page must keep the
+        // visible races; the queue supersede cancels only
+        // titles that left the set. A query edit already ran
+        // cancelSearchPrewarm at the edit site.
         prewarmJob = viewModelScope.launch {
             val startedAtMs = System.currentTimeMillis()
             val level = starter.gate()
@@ -730,48 +733,32 @@ class SearchViewModel @Inject constructor(
             val ranked = com.raddstream.app.player.recipe
                 .rankPrewarmCandidates(candidates, plan.titles)
                 .mapNotNull { byKey[it.key] }
-            // Batch prewarm (24 Dec): one call shelves best+2
-            // for the ranked results; the parallel warm below
-            // races from the shelf, no per-title /play. Query
-            // edit cancels this job with the pass.
-            starter.prefetchBatch(
-                (ranked + posts).distinctBy { prewarmKeyOf(it) },
-            )
-            // Bounded parallel: detail + mint race for at most
-            // plan.concurrency titles at once; awaiting the race
-            // inside the permit is what makes the bound real.
-            // Detail/press can still join a running race live.
-            val permits = Semaphore(plan.concurrency)
-            coroutineScope {
-                ranked.map { post ->
-                    async {
-                        permits.withPermit {
-                            if (!isActive) return@withPermit
-                            val entry = starter.warmPost(
-                                post, null,
-                                com.raddstream.app.player.recipe
-                                    .MintWarmSource.SEARCH,
-                                intent = false,
-                            )
-                            try {
-                                entry?.deferred?.await()
-                            } catch (cancelled: CancellationException) {
-                                throw cancelled
-                            } catch (_: Exception) {
-                                // A failed warm race is silence; the
-                                // tap races exactly as before.
-                            }
-                        }
-                    }
-                }.awaitAll()
+            // Predictive queue (24 Dec follow-up): batch-shelf
+            // ranked+surrounding, then bounded detail+mint
+            // (Wi-Fi 12/3, mobile 6/2 small seed, saver 2/2,
+            // probe-budget admitted). Query edit / append
+            // supersedes: offscreen races cancel, visible
+            // races and 60 s warmed titles spend nothing twice.
+            starter.queueWarmPosts(
+                posts = ranked,
+                source = com.raddstream.app.player.recipe
+                    .MintWarmSource.SEARCH,
+                totalTitles = plan.titles,
+                mintTitles = plan.titles,
+                batchPosts = (ranked + posts)
+                    .distinctBy { prewarmKeyOf(it) },
+            ) { warmed, mintWarmed ->
+                Log.i(
+                    "GiantsPrewarm",
+                    "surface=search titles=" + ranked.size +
+                        " warmed=" + warmed +
+                        " mintWarmed=" + mintWarmed +
+                        " concurrency=" + plan.concurrency +
+                        " seedBudgetBytes=" + plan.seedBudgetBytes +
+                        " ms=" + (System.currentTimeMillis() -
+                            startedAtMs),
+                )
             }
-            Log.i(
-                "GiantsPrewarm",
-                "surface=search titles=" + ranked.size +
-                    " concurrency=" + plan.concurrency +
-                    " seedBudgetBytes=" + plan.seedBudgetBytes +
-                    " ms=" + (System.currentTimeMillis() - startedAtMs),
-            )
         }
     }
 

@@ -843,6 +843,12 @@ internal fun HomeContent(
             val ahead = currentDisplayRows.drop(currentRailIndex + 1).take(2)
             val urls = homeRailPrefetchUrls(ahead)
             if (urls.isNotEmpty()) prefetchPosterArt(prefetchContext, urls)
+            // Predictive queue: visible rail + neighbours get
+            // detail/recipes/mint, not posters only. Scrolling
+            // on supersedes and cancels offscreen races.
+            viewModel.prewarmHomeVisibleRows(
+                currentDisplayRows, currentRailIndex,
+            )
         }
     }
 

@@ -1903,107 +1903,64 @@ class HomeViewModel @Inject constructor(
                     val warm = com.raddstream.app.player.recipe
                         .rankPrewarmCandidates(candidates, detailBudget)
                         .mapNotNull { postByKey[it.key] }
-                    var warmed = 0
-                    var mintWarmed = 0
-                    // Lane4b: mint speculation runs once per
-                    // cooldown, never on every Home refresh.
+                    // Predictive queue (24 Dec follow-up): the
+                    // old pass fetched detail serially, title by
+                    // title, so title 12's race started seconds
+                    // after title 1's. One bounded queue now:
+                    // batch-shelf recipes for ranked
+                    // visible+surrounding 24, detail in parallel
+                    // for the detail budget, mint races for the
+                    // mint budget (Wi-Fi 12/3-parallel, mobile
+                    // 6/2 small seed, saver 2/2), probe-budget
+                    // admitted, scroll supersedes offscreen.
                     val mintCooldownElapsed =
                         homeMintWarmCooldownElapsed(
                             lastHomeMintWarmPassAtMs,
                             System.currentTimeMillis(),
                         )
-                    // Batch prewarm (24 Dec): one call shelves
-                    // best+2 recipes for the whole ranked
-                    // visible+surrounding set, so the mint races
-                    // below start from the shelf instead of one
-                    // /play per title. Same cooldown as the mint
-                    // pass; 404/old server = old path.
-                    if (mintCooldownElapsed && !homeWarmBusyNow()) {
-                        // Wider than the detail/mint warm set:
-                        // surrounding titles shelf recipe-ready
-                        // for scroll/press; starter caps the ask
-                        // by network (Wi-Fi 24, mobile 12/6).
-                        val batchWarm = com.raddstream.app.player.recipe
-                            .rankPrewarmCandidates(candidates, 24)
-                            .mapNotNull { postByKey[it.key] }
-                        mintWarmStarter?.prefetchBatch(batchWarm)
-                    }
-                    var mintPassStamped = false
-                    // Lane B: bounded parallel mint races. Serial
-                    // await made title 4's race start after titles
-                    // 1-3 finished (seconds each); cap in-flight
-                    // races at HOME_MINT_WARM_PARALLEL instead —
-                    // visible titles ready sooner, bandwidth bounded,
-                    // Detail still joins any race live.
-                    val inFlightMint =
-                        ArrayDeque<kotlinx.coroutines.Deferred<*>>()
-                    for ((index, post) in warm.withIndex()) {
-                        // Offline mid-pass: nothing can mint/fetch.
-                        // Metered keeps racing with small caps.
-                        if (connectivityProbe.current() ==
-                            NetworkClass.NONE) break
-                        // Lane4b: playback/download/PiP owns the
-                        // bandwidth — warm speculation starts
-                        // nothing new. (PiP-only busy missed
-                        // background playback and auto-resumed/
-                        // smart downloads.) No cancel here: the
-                        // busy playback may have joined a warm
-                        // race, and Play/download start already
-                        // cancels the rest except its own print.
-                        if (homeWarmBusyNow()) break
-                        val detail = catalogRepository.prefetchDetailFor(post, audio = audio, warm = true)
-                        warmed++
-                        // Owner rule (23 Dec): the top titles start
-                        // their best+2 mint race at app open, so the
-                        // winner is ready when Detail Play joins it.
-                        // Inside a title the runner races best+2
-                        // and probes only, no video bytes beyond
-                        // the probe seed.
-                        // Wi-Fi races up to 6 titles, allowed
-                        // mobile up to 3 (owner correction: mobile
-                        // races too, probe seed is 8 KiB); the
-                        // starter gate re-checks Data Saver /
-                        // Battery Saver / panel / busy per title.
-                        if (index < mintBudget && detail != null &&
-                            mintCooldownElapsed && !homeWarmBusyNow()
-                        ) {
-                            if (!mintPassStamped) {
-                                lastHomeMintWarmPassAtMs =
-                                    System.currentTimeMillis()
-                                mintPassStamped = true
-                            }
-                            val entry = mintWarmTopTitle(post, detail)
-                            if (entry != null) {
-                                mintWarmed++
-                                inFlightMint.addLast(entry.deferred)
-                                // A Play/download cancel of a race
-                                // is not Home's cancellation.
-                                if (inFlightMint.size >= budget.parallelTitles.coerceAtLeast(1)) {
-                                    try {
-                                        inFlightMint.removeFirst().await()
-                                    } catch (cancelled: CancellationException) {
-                                        if (!kotlinx.coroutines
-                                                .currentCoroutineContext()
-                                                .let {
-                                                    it[kotlinx.coroutines.Job]
-                                                        ?.isActive == true
-                                                }
-                                        ) throw cancelled
-                                        break
-                                    }
-                                }
-                            }
+                    val batchWarm = com.raddstream.app.player.recipe
+                        .rankPrewarmCandidates(candidates, 24)
+                        .mapNotNull { postByKey[it.key] }
+                    val starter = mintWarmStarter
+                    if (starter != null && !homeWarmBusyNow()) {
+                        if (mintCooldownElapsed && mintBudget > 0) {
+                            lastHomeMintWarmPassAtMs =
+                                System.currentTimeMillis()
+                        }
+                        starter.queueWarmPosts(
+                            posts = warm,
+                            source = MintWarmSource.HOME,
+                            totalTitles = detailBudget,
+                            mintTitles = if (mintCooldownElapsed) {
+                                mintBudget
+                            } else {
+                                0
+                            },
+                            batchPosts = batchWarm,
+                        ) { warmed, mintWarmed ->
+                            Log.i(
+                                "HomePrewarm",
+                                "warmed=" + warmed +
+                                    " mintWarmed=" + mintWarmed +
+                                    " net=" + raceNetwork +
+                                    " budgetTitles=" + budget.titles +
+                                    " parallel=" + budget.parallelTitles +
+                                    " seedBytes=" + budget.seedBytes +
+                                    " audio=" + (audio ?: "none") +
+                                    " ms=" + (System.currentTimeMillis() -
+                                        startedAtMs),
+                            )
+                        }
+                    } else if (starter == null) {
+                        // Hand-built tests: detail-only serial warm.
+                        for (post in warm) {
+                            if (connectivityProbe.current() ==
+                                NetworkClass.NONE) break
+                            catalogRepository.prefetchDetailFor(
+                                post, audio = audio, warm = true,
+                            )
                         }
                     }
-                    Log.i(
-                        "HomePrewarm",
-                        "warmed=" + warmed + " mintWarmed=" + mintWarmed +
-                            " net=" + raceNetwork + " budgetTitles=" + budget.titles +
-                            " parallel=" + budget.parallelTitles +
-                            " seedBytes=" + budget.seedBytes +
-                            " audio=" + (audio ?: "none") +
-                            " ms=" + (System.currentTimeMillis() - startedAtMs),
-                    )
                 }
                 val changed = _uiState.value.sections.any { it.items != beforeItems[it.key] }
                 if (changed) saveHomeCacheIfWorthwhile()
@@ -2018,6 +1975,51 @@ class HomeViewModel @Inject constructor(
                 }
             }
         }
+    }
+
+    private var lastScrollPrewarmRailKey: String = ""
+
+    /**
+     * Scroll predictive queue (24 Dec follow-up): as rails
+     * paint, the visible rail plus its neighbours queue for
+     * detail+mint — poster-only scroll-ahead left the titles
+     * the viewer actually reached recipe-cold. Same rail
+     * re-reported spends nothing; a new rail supersedes the
+     * old queue and cancels offscreen races in the starter.
+     * Busy playback/download/offline queue nothing.
+     */
+    fun prewarmHomeVisibleRows(
+        rows: List<HomeSection>,
+        firstVisibleRail: Int,
+    ) {
+        val starter = mintWarmStarter ?: return
+        if (rows.isEmpty() || homeWarmBusyNow()) return
+        if (connectivityProbe.current() == NetworkClass.NONE) return
+        val railOrder = com.raddstream.app.player.recipe
+            .visibleNeighbourOrder(
+                total = rows.size,
+                firstVisible = firstVisibleRail,
+                visibleCount = 1,
+                neighbourRadius = 2,
+                cap = 3,
+            )
+        if (railOrder.isEmpty()) return
+        val railKey = railOrder.joinToString(",") { rows[it].key }
+        if (railKey == lastScrollPrewarmRailKey) return
+        lastScrollPrewarmRailKey = railKey
+        // Visible rail titles first, then neighbour rails;
+        // first 6 per rail (painted + next posters).
+        val posts = railOrder.flatMap { rail ->
+            rows[rail].items.take(6)
+        }.distinctBy { prewarmKeyOf(it) }
+        if (posts.isEmpty()) return
+        starter.queueWarmPosts(
+            posts = posts,
+            source = MintWarmSource.HOME,
+            totalTitles = 12,
+            mintTitles = 12,
+            batchPosts = posts,
+        )
     }
 
     /**

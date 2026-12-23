@@ -72,6 +72,11 @@ data class RecipeHttpResponse(
     val status: Int,
     val headers: Map<String, List<String>>,
     val body: String,
+    /** Exact response bytes before UTF-8 decoding. Binary media
+     *  head bytes are only safe for the player cache in this
+     *  form — the decoded [body] corrupts them. Empty in fakes
+     *  that only model text. */
+    val bodyBytes: ByteArray = ByteArray(0),
 ) {
     /** Case-insensitive single header value, or null. */
     fun header(name: String): String? {
@@ -174,12 +179,14 @@ class OkHttpRecipeTransport(
                                     )
                                 }
                             }
+                            val rawBytes = readCapped(
+                                res, request.maxBodyBytes, request.earlyExitBytes,
+                            )
                             RecipeHttpResponse(
                                 status = res.code,
                                 headers = res.headers.toMultimap(),
-                                body = readCapped(
-                                    res, request.maxBodyBytes, request.earlyExitBytes,
-                                ).toString(Charsets.UTF_8),
+                                body = rawBytes.toString(Charsets.UTF_8),
+                                bodyBytes = rawBytes,
                             )
                         }
                         if (cont.isActive) cont.resume(result)

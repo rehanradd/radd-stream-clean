@@ -1,5 +1,7 @@
 package com.raddstream.app.viewmodel
 
+import android.content.Context
+
 import com.raddstream.app.data.ServerSettingsRepository
 import com.raddstream.app.data.UserRegion
 import com.raddstream.app.data.cache.ConnectivityProbe
@@ -8,6 +10,7 @@ import com.raddstream.app.data.probe.ProbeEnvironment
 import com.raddstream.app.network.models.Post
 import com.raddstream.app.network.models.PostDetail
 import com.raddstream.app.player.PipModeState
+import com.raddstream.app.player.PlaybackCache
 import com.raddstream.app.player.recipe.GiantsPreloadPolicy
 import com.raddstream.app.player.recipe.MintWarmSource
 import com.raddstream.app.player.recipe.MintWarmStore
@@ -22,12 +25,30 @@ import com.raddstream.app.player.recipe.RecipeRunner
 import com.raddstream.app.player.recipe.predictivePrewarmGate
 import com.raddstream.app.player.recipe.prewarmMintBudget
 import com.raddstream.app.player.recipe.prewarmProbeSeedBytes
+import com.raddstream.app.player.recipe.prewarmQueueAdmitCount
+import com.raddstream.app.player.recipe.prewarmDetailBudget
+import com.raddstream.app.player.recipe.prewarmQueuePlan
 import com.raddstream.app.repository.CatalogRepository
 import com.raddstream.app.sync.SyncAccountRepository
+import dagger.hilt.android.qualifiers.ApplicationContext
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicInteger
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withTimeoutOrNull
 
 /**
@@ -50,6 +71,7 @@ import kotlinx.coroutines.withTimeoutOrNull
  */
 @Singleton
 class MintWarmStarter @Inject constructor(
+    @ApplicationContext private val appContext: Context,
     private val catalogRepository: CatalogRepository,
     private val settingsRepository: ServerSettingsRepository,
     private val syncAccountRepository: SyncAccountRepository,
@@ -107,6 +129,185 @@ class MintWarmStarter @Inject constructor(
             }.getOrDefault(true),
             metered = connectivityProbe.isMetered(),
         )
+
+    // Predictive queue (24 Dec follow-up): one bounded queue
+    // per surface. A new submission (scroll / query / similar
+    // rail) supersedes the old: queued titles that left the
+    // visible+neighbour set never start, in-flight races for
+    // them are cancelled, races still visible keep running.
+    // Playback/download cancel every queue (except the print
+    // Play is joining) — speculation never steals bandwidth.
+    private val queueScope =
+        CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val queueJobs = ConcurrentHashMap<MintWarmSource, Job>()
+    private val queueEntries = ConcurrentHashMap<
+        MintWarmSource, MutableMap<String, MintWarmStore.Entry>>()
+    private val warmedAtMs = ConcurrentHashMap<String, Long>()
+
+    private fun queueKeyOf(post: Post): String =
+        post.workId?.takeIf { it > 0 }?.let { "w$it" }
+            ?: "p${post.id}"
+
+    /**
+     * Queue [posts] in caller order (visible first, neighbours
+     * next): batch-shelf recipes once, then detail for
+     * [totalTitles] and mint races for the first [mintTitles],
+     * bounded by the queue plan's concurrency + probe budget
+     * for this network (Wi-Fi 12/3, mobile 6/2 small seed,
+     * Data Saver 2/2). Titles warmed inside 60 s are skipped,
+     * so scrolling back and forth spends nothing twice.
+     */
+    fun queueWarmPosts(
+        posts: List<Post>,
+        source: MintWarmSource,
+        totalTitles: Int,
+        mintTitles: Int,
+        initialDelayMs: Long = 0L,
+        batchPosts: List<Post> = posts,
+        onDone: ((warmed: Int, mintWarmed: Int) -> Unit)? = null,
+    ): Job {
+        val deduped = posts.distinctBy { queueKeyOf(it) }
+            .take(totalTitles.coerceAtLeast(0))
+        val keepKeys = deduped.map { queueKeyOf(it) }.toSet()
+        queueJobs.remove(source)?.cancel()
+        queueEntries[source]?.let { tracked ->
+            val iter = tracked.entries.iterator()
+            while (iter.hasNext()) {
+                val (key, entry) = iter.next()
+                if (key !in keepKeys) {
+                    if (!entry.adopted &&
+                        !entry.deferred.isCompleted) {
+                        entry.deferred.cancel()
+                    }
+                    iter.remove()
+                }
+            }
+        }
+        val job = queueScope.launch {
+            if (initialDelayMs > 0) delay(initialDelayMs)
+            val level = gate()
+            if (level == PrewarmLevel.NONE || deduped.isEmpty()) {
+                onDone?.invoke(0, 0)
+                return@launch
+            }
+            val dataSaver = runCatching {
+                settingsRepository.dataSaver.first()
+            }.getOrDefault(true)
+            val panelCount = runCatching {
+                settingsRepository.panelControl.first().prewarmCount
+            }.getOrNull()
+            val plan = prewarmQueuePlan(
+                onWifi(), connectivityProbe.isMetered(), dataSaver,
+                level, panelCount,
+            )
+            val admitMint = prewarmQueueAdmitCount(plan, mintTitles)
+            // Detail JSON cap by network too: a scroll queue
+            // asking 12 on Data Saver mobile details 6, mints 2.
+            val detailCap = maxOf(
+                admitMint,
+                prewarmDetailBudget(
+                    onWifi(), level,
+                    dataSaver = dataSaver,
+                    metered = connectivityProbe.isMetered(),
+                ),
+            )
+            val queuePosts = deduped.take(detailCap)
+            // One batch recipe call for visible+surrounding,
+            // then races start from the shelf.
+            if (admitMint > 0) prefetchBatch(batchPosts)
+            val warmed = AtomicInteger(0)
+            val mintWarmed = AtomicInteger(0)
+            val permits = Semaphore(plan.concurrency.coerceAtLeast(1))
+            coroutineScope {
+                queuePosts.mapIndexed { index, post ->
+                    async {
+                        permits.withPermit {
+                            if (!isActive) return@withPermit
+                            val key = queueKeyOf(post)
+                            val nowMs = System.currentTimeMillis()
+                            val last = warmedAtMs[key]
+                            if (last != null && nowMs >= last &&
+                                nowMs - last < QUEUE_WARM_TTL_MS
+                            ) return@withPermit
+                            val mintAllowed = index < admitMint
+                            val entry = warmPost(
+                                post, null, source,
+                                intent = false,
+                                mintAllowed = mintAllowed,
+                            )
+                            warmed.incrementAndGet()
+                            if (entry != null) {
+                                mintWarmed.incrementAndGet()
+                                warmedAtMs[key] =
+                                    System.currentTimeMillis()
+                                queueEntries.getOrPut(source) {
+                                    ConcurrentHashMap()
+                                }[key] = entry
+                                try {
+                                    entry.deferred.await()
+                                } catch (cancelled: CancellationException) {
+                                    // Entry cancelled (offscreen /
+                                    // playback) is not this queue
+                                    // cancelling: only rethrow when
+                                    // our own job is cancelled, or
+                                    // one offscreen race would kill
+                                    // every sibling in the scope.
+                                    if (!isActive) throw cancelled
+                                } catch (_: Exception) {
+                                    // Failed warm is silence.
+                                }
+                            } else if (!mintAllowed) {
+                                warmedAtMs[key] =
+                                    System.currentTimeMillis()
+                            }
+                        }
+                    }
+                }.awaitAll()
+            }
+            android.util.Log.i(
+                "PrewarmQueue",
+                "source=" + source + " titles=" + queuePosts.size +
+                    " warmed=" + warmed.get() +
+                    " mintWarmed=" + mintWarmed.get() +
+                    " concurrency=" + plan.concurrency +
+                    " probeBudgetBytes=" + plan.probeBudgetBytes +
+                    " seedBudgetBytes=" + plan.seedBudgetBytes,
+            )
+            onDone?.invoke(warmed.get(), mintWarmed.get())
+        }
+        queueJobs[source] = job
+        return job
+    }
+
+    /** Cancel one surface queue and its in-flight races. */
+    fun cancelQueue(source: MintWarmSource) {
+        queueJobs.remove(source)?.cancel()
+        queueEntries.remove(source)?.values?.forEach { entry ->
+            if (!entry.adopted && !entry.deferred.isCompleted) {
+                entry.deferred.cancel()
+            }
+        }
+    }
+
+    /** Playback/download start: every queue stops; only the
+     *  print Play is joining keeps its race. */
+    fun cancelAllQueues(exceptReleaseId: Int? = null) {
+        queueJobs.values.forEach { it.cancel() }
+        queueJobs.clear()
+        for ((source, tracked) in queueEntries) {
+            val iter = tracked.entries.iterator()
+            while (iter.hasNext()) {
+                val (_, entry) = iter.next()
+                if (entry.releaseId != exceptReleaseId) {
+                    if (!entry.deferred.isCompleted) {
+                        entry.deferred.cancel()
+                    }
+                    iter.remove()
+                }
+            }
+            if (tracked.isEmpty()) queueEntries.remove(source)
+        }
+    }
 
     /**
      * Batch recipe prefetch (24 Dec 2026): ONE
@@ -246,6 +447,7 @@ class MintWarmStarter @Inject constructor(
         detail: PostDetail? = null,
         source: MintWarmSource,
         intent: Boolean = false,
+        mintAllowed: Boolean = true,
     ): MintWarmStore.Entry? {
         return try {
             val level = gate(intent)
@@ -261,7 +463,9 @@ class MintWarmStarter @Inject constructor(
                 audio = detailWarmAudio(region),
                 warm = true,
             ) ?: return null
-            if (level != PrewarmLevel.DETAIL_AND_MINT) return null
+            if (!mintAllowed ||
+                level != PrewarmLevel.DETAIL_AND_MINT
+            ) return null
             mintFromDetail(post, resolvedDetail, region, source, intent)
         } catch (cancelled: CancellationException) {
             throw cancelled
@@ -334,7 +538,7 @@ class MintWarmStarter @Inject constructor(
         // Re-check after the bundle call: playback/download may
         // have started, or Data Saver/network may have flipped.
         if (gate(intent) != PrewarmLevel.DETAIL_AND_MINT) return null
-        return MintWarmStore.startOrJoin(
+        val entry = MintWarmStore.startOrJoin(
             releaseId = print.releaseId,
             plan = plan,
             source = source,
@@ -359,6 +563,29 @@ class MintWarmStarter @Inject constructor(
                 runCatching { settingsRepository.dataSaver.first() }
                     .getOrDefault(true)) 600
                 else GiantsPreloadPolicy.startBandCapHeight(premium, freeCap),
-        )
+        ) ?: return null
+        // Probe head bytes into the player cache the moment
+        // the winner crowns, so Play/Download opens with the
+        // head span already on disk. Safe-flagged progressive
+        // bytes only; failure is silent.
+        queueScope.launch {
+            runCatching {
+                val attempt = entry.deferred.await()
+                val minted = (attempt as?
+                    RecipeRunner.MintAttempt.Minted)?.minted
+                if (minted != null && minted.probeHeadCacheSafe) {
+                    PlaybackCache.writeHeadBytes(
+                        appContext, minted.fileUrl,
+                        minted.probeHeadBytes, minted.probeTotalBytes,
+                    )
+                }
+            }
+        }
+        return entry
+    }
+
+    companion object {
+        /** Scroll re-submit inside this window spends nothing. */
+        const val QUEUE_WARM_TTL_MS: Long = 60_000L
     }
 }

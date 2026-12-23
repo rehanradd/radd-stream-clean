@@ -259,4 +259,29 @@ class RecipeRunnerTest {
         assertEquals("index-s540p-v1.txt", lowestVariantUri(master))
         assertTrue(DEFAULT_PER_RECIPE_TIMEOUT_MS in 6_001L..9_999L)
     }
+
+    @Test
+    fun `probe head raw bytes ride winner for player cache`() = runBlocking {
+        val head = byteArrayOf(0, 0, 0, 24, 102, 116, 121, 112, -1, -2, 3, 4)
+        val transport = object : RecipeTransport {
+            override suspend fun fetch(request: RecipeHttpRequest): RecipeHttpResponse =
+                if (request.url.startsWith("https://files.example.invalid/")) {
+                    RecipeHttpResponse(
+                        206,
+                        mapOf("Content-Range" to listOf("bytes 0-11/1000")),
+                        head.toString(Charsets.UTF_8),
+                        bodyBytes = head,
+                    )
+                } else {
+                    RecipeHttpResponse(200, emptyMap(),
+                        "<a href=\"https://files.example.invalid/one.mp4\">")
+                }
+        }
+        val minted = (RecipeRunner(transport = transport)
+            .mintForPlay(plan(recipe("r1", 1)))
+            as RecipeRunner.MintAttempt.Minted).minted
+        assertTrue(head.contentEquals(minted.probeHeadBytes))
+        assertTrue(minted.probeHeadCacheSafe)
+        assertEquals(1000L, minted.probeTotalBytes)
+    }
 }

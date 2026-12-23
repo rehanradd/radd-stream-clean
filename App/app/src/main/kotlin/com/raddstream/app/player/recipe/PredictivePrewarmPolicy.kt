@@ -246,3 +246,108 @@ internal fun prewarmCancelKeys(
     val keep = visibleKeys.toSet() + intentKeys.toSet()
     return activeKeys.filter { it !in keep }.toSet()
 }
+
+/**
+ * Visible + neighbours order for one rail/grid: the painted
+ * window first (in paint order), then one step below, one step
+ * above, alternating out to [neighbourRadius]. This is the
+ * predictive queue's admission order on Home scroll / Search /
+ * Detail similar — what the viewer sees warms before what they
+ * might scroll to, and the cap is hard.
+ */
+internal fun visibleNeighbourOrder(
+    total: Int,
+    firstVisible: Int,
+    visibleCount: Int,
+    neighbourRadius: Int,
+    cap: Int,
+): List<Int> {
+    if (total <= 0 || cap <= 0 || visibleCount <= 0) return emptyList()
+    val first = firstVisible.coerceIn(0, total - 1)
+    val lastVisible = minOf(total - 1, first + visibleCount - 1)
+    val out = ArrayList<Int>(minOf(cap, total))
+    for (i in first..lastVisible) {
+        if (out.size >= cap) return out
+        out += i
+    }
+    var step = 1
+    while (step <= neighbourRadius && out.size < cap) {
+        val below = lastVisible + step
+        if (below < total) out += below
+        if (out.size >= cap) break
+        val above = first - step
+        if (above >= 0) out += above
+        step++
+    }
+    return out
+}
+
+/** One predictive queue pass: titles, parallelism, byte budgets. */
+data class PrewarmQueuePlan(
+    val mintTitles: Int,
+    val concurrency: Int,
+    /** Estimated probe bytes this pass may spend (best+2 heads). */
+    val probeBudgetBytes: Long,
+    /** Detail winner seed cap this network shape may spend. */
+    val seedBudgetBytes: Long,
+)
+
+/** Estimated progressive probe cost per title: best+2 heads at
+ *  the 16 KiB early-exit verdict size. Manifest legs can read
+ *  past it inside the probe cap; the budget is admission, and
+ *  the per-recipe cap stays the hard byte bound. */
+internal const val PREWARM_PROBE_COST_PER_TITLE_BYTES: Long = 48L * 1024
+
+/**
+ * Queue shape (owner 04:19-04:20 PKT): Wi-Fi races 12 titles
+ * 3-parallel, mobile the same race 6 titles 2-parallel with a
+ * small seed, Data Saver mobile 2 titles. Detail-only spends
+ * no probe bytes at all.
+ */
+internal fun prewarmQueuePlan(
+    onWifi: Boolean,
+    metered: Boolean,
+    dataSaver: Boolean,
+    level: PrewarmLevel,
+    panelPrewarmCount: Int? = null,
+): PrewarmQueuePlan {
+    if (level != PrewarmLevel.DETAIL_AND_MINT) {
+        return PrewarmQueuePlan(0, 2, 0L, 0L)
+    }
+    val wifiShape = onWifi && !metered
+    val titles = prewarmMintBudget(
+        onWifi, level, panelPrewarmCount,
+        dataSaver = dataSaver, metered = metered,
+    )
+    return when {
+        wifiShape -> PrewarmQueuePlan(
+            mintTitles = titles, concurrency = 3,
+            probeBudgetBytes = 768L * 1024,
+            seedBudgetBytes = 2L * 1024 * 1024,
+        )
+        dataSaver -> PrewarmQueuePlan(
+            mintTitles = titles, concurrency = 2,
+            probeBudgetBytes = 128L * 1024,
+            seedBudgetBytes = 256L * 1024,
+        )
+        else -> PrewarmQueuePlan(
+            mintTitles = titles, concurrency = 2,
+            probeBudgetBytes = 384L * 1024,
+            seedBudgetBytes = 512L * 1024,
+        )
+    }
+}
+
+/** Titles admitted: requested, plan cap, and probe budget — the
+ *  smallest wins, so a queue can never spend past its budget
+ *  by asking for more titles. */
+internal fun prewarmQueueAdmitCount(
+    plan: PrewarmQueuePlan,
+    requestedMintTitles: Int,
+): Int {
+    if (requestedMintTitles <= 0 || plan.mintTitles <= 0) return 0
+    val byBudget = (plan.probeBudgetBytes /
+        PREWARM_PROBE_COST_PER_TITLE_BYTES).toInt()
+    return minOf(requestedMintTitles, plan.mintTitles, byBudget)
+        .coerceAtLeast(0)
+}

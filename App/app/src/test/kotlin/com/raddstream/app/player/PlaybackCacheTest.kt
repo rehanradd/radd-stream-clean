@@ -117,6 +117,33 @@ class PlaybackCacheTest {
         )
     }
 
+
+    @Test
+    fun `probe head bytes written ahead serve first span and upstream only remainder`() {
+        val bytes = ByteArray(4096) { (it % 251).toByte() }
+        val uri = Uri.parse("https://cdn.example.test/head-seed/movie.mp4")
+        assertTrue(PlaybackCache.writeHeadBytes(context, uri.toString(), bytes.copyOfRange(0, 1024), bytes.size.toLong()))
+        val opens = AtomicInteger(0)
+        val positions = mutableListOf<Long>()
+        val factory = PlaybackCache.cachingFactory(context, object : DataSource.Factory {
+            override fun createDataSource(): DataSource {
+                val inner = ByteArrayDataSource(bytes)
+                return object : DataSource by inner {
+                    override fun open(dataSpec: DataSpec): Long {
+                        opens.incrementAndGet()
+                        positions += dataSpec.position
+                        return inner.open(dataSpec)
+                    }
+                }
+            }
+        })
+        assertArrayEquals(bytes, readFully(factory.createDataSource(), uri))
+        assertTrue("upstream must not refetch head span, positions=$positions", positions.all { it >= 1024L })
+        // Manifest / empty heads are never written.
+        assertFalse(PlaybackCache.writeHeadBytes(context, "https://cdn.example.test/x/playlist.m3u8", bytes, null))
+        assertFalse(PlaybackCache.writeHeadBytes(context, uri.toString(), ByteArray(0), null))
+    }
+
     private fun readFully(source: DataSource, uri: Uri): ByteArray {
         val out = ByteArrayOutputStream()
         val buffer = ByteArray(1024)

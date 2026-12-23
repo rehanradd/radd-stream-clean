@@ -11,6 +11,7 @@ import androidx.media3.datasource.DataSpec
 import androidx.media3.datasource.cache.Cache
 import androidx.media3.datasource.cache.CacheDataSink
 import androidx.media3.datasource.cache.CacheDataSource
+import androidx.media3.datasource.cache.ContentMetadataMutations
 import androidx.media3.datasource.cache.LeastRecentlyUsedCacheEvictor
 import androidx.media3.datasource.cache.SimpleCache
 import java.io.File
@@ -110,6 +111,57 @@ object PlaybackCache {
         beforeFirstFrame: Boolean,
         localCopy: Boolean,
     ): Boolean = errorClass == "parse" && beforeFirstFrame && !localCopy
+
+    /**
+     * Write already-fetched head bytes (probe / Detail winner
+     * seed) into the playback cache under the exact URI the
+     * player will open, position 0. The player then serves the
+     * head span from disk and fetches only the remainder —
+     * moov/head is never refetched. Manifests, empty and
+     * oversize heads are refused; any cache failure is silent
+     * false (a cache must never break a mint or a Play tap).
+     * Caller proves the bytes are this URI's file from byte 0
+     * (see MintedRecipe.probeHeadCacheSafe).
+     */
+    fun writeHeadBytes(
+        context: Context,
+        uriString: String,
+        bytes: ByteArray,
+        totalBytes: Long?,
+    ): Boolean {
+        if (bytes.isEmpty() || bytes.size > MAX_HEAD_SEED_BYTES) return false
+        val uri = runCatching { Uri.parse(uriString) }.getOrNull()
+            ?: return false
+        if (isManifestUri(uri)) return false
+        return runCatching {
+            val cache = get(context.applicationContext)
+            val spec = DataSpec.Builder()
+                .setUri(uri)
+                .setPosition(0L)
+                .setLength(bytes.size.toLong())
+                .build()
+            val sink = CacheDataSink(cache, CacheDataSink.DEFAULT_FRAGMENT_SIZE)
+            try {
+                sink.open(spec)
+                sink.write(bytes, 0, bytes.size)
+            } finally {
+                sink.close()
+            }
+            if (totalBytes != null && totalBytes >= bytes.size) {
+                runCatching {
+                    cache.applyContentMetadataMutations(
+                        uriString,
+                        ContentMetadataMutations()
+                            .setContentLength(totalBytes),
+                    )
+                }
+            }
+            true
+        }.getOrDefault(false)
+    }
+
+    /** Head seed ceiling: Wi-Fi Detail winner seed budget. */
+    const val MAX_HEAD_SEED_BYTES: Int = 2 * 1024 * 1024
 
     /** Evict one URI's spans from the playback cache only. */
     fun evictUri(context: Context, uri: Uri) {

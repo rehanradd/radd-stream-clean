@@ -67,6 +67,7 @@ import com.raddstream.app.player.LadderRung
 import com.raddstream.app.player.PlaybackInfo
 import com.raddstream.app.player.PlaybackService
 import com.raddstream.app.player.PlayerSessionStore
+import com.raddstream.app.player.PlaybackCache
 import com.raddstream.app.player.PreviewRequest
 import com.raddstream.app.player.QualityLadder
 import com.raddstream.app.player.QualityOption
@@ -77,7 +78,12 @@ import com.raddstream.app.player.recipe.RecipePlan
 import com.raddstream.app.player.recipe.RecipeReporter
 import com.raddstream.app.player.recipe.MintWarmSource
 import com.raddstream.app.player.recipe.MintWarmStore
+import com.raddstream.app.player.recipe.OkHttpRecipeTransport
+import com.raddstream.app.player.recipe.RecipeHttpRequest
 import com.raddstream.app.player.recipe.RecipeRunner
+import com.raddstream.app.player.recipe.prewarmQueuePlan
+import com.raddstream.app.player.recipe.PrewarmLevel
+import com.raddstream.app.http.UrlHeaderRegistry
 import com.raddstream.app.player.recipe.mintWarmJoinReusable
 import com.raddstream.app.player.recipe.shouldRaceRecipePlan
 import com.raddstream.app.player.recipe.RecipeWavePolicy
@@ -4054,7 +4060,16 @@ class DetailViewModel @Inject constructor(
                 // (it is runCatching-guarded and should not) lands on the same
                 // error path as the detail call instead of escaping the
                 // coroutine and leaving the screen loading with no error.
-                withTimeoutOrNull(3_000) { catalogRepository.warmConnectionIfNeeded() }
+                // Recipe/detail parallel (24 Dec follow-up):
+                // connection warm used to sit serially before
+                // the detail fetch, up to 3 s on a cold pool.
+                // It now races the fetch; the fetch itself
+                // warms the same pool either way.
+                viewModelScope.launch {
+                    withTimeoutOrNull(3_000) {
+                        catalogRepository.warmConnectionIfNeeded()
+                    }
+                }
                 val detail = fetchDetailWithRetry()
                 if (detail != null) {
                     // MX #7 — Kids Lock: the fetch is the backstop — a title
@@ -4112,6 +4127,18 @@ class DetailViewModel @Inject constructor(
                     // below — it sat serially after them, so a
                     // fast Play tap still paid service bind.
                     prewarmPlayer()
+                    // Remembered-print read races cast/publish
+                    // below instead of sitting serially before
+                    // the recipe pre-resolve.
+                    val rememberedDeferred = viewModelScope.async {
+                        runCatching {
+                            detail.workRef?.takeIf { it.isNotBlank() }
+                                ?.let { ref ->
+                                    preferredPrintStore
+                                        ?.rememberedPrintFor(ref)
+                                }
+                        }.getOrNull()
+                    }
                     // P2 cast (Nov 2026): the cast row's photos, resolved
                     // once per detail load (see loadCastPhotos).
                     loadCastPhotos(detailPeopleNames(detail))
@@ -4133,11 +4160,7 @@ class DetailViewModel @Inject constructor(
                     // blank ref means this detail has no handle to remember
                     // by. The read sits before the pre-resolve so the warm
                     // itself prefers the remembered print.
-                    rememberedPrint = runCatching {
-                        detail.workRef?.takeIf { it.isNotBlank() }?.let { ref ->
-                            preferredPrintStore?.rememberedPrintFor(ref)
-                        }
-                    }.getOrNull()
+                    rememberedPrint = rememberedDeferred.await()
                     preresolveTopLink()
                     // S-11 (8 Dec 2026): warm the player now, while the
                     // viewer is still reading the page — the service bind
@@ -4292,39 +4315,23 @@ class DetailViewModel @Inject constructor(
             // failed prefetch must never hold the screen or the list, and
             // prefetchDetailFor never throws, so this cannot fail the load.
             if (items.isNotEmpty()) {
-                viewModelScope.launch {
-                    runCatching {
-                        // Batch prewarm (24 Dec): one call shelves
-                        // best+2 for the More-Like rail; the top
-                        // title's mint below races from the shelf.
-                        // Before the metered detail gate: mobile
-                        // races too, small caps inside the
-                        // starter. Current Detail play/download
-                        // always wins (gate inside the starter).
-                        mintWarmStarter?.prefetchBatch(items)
-                        val allowed = settingsRepository.mobileDataAllowed.first()
-                        if (!ImageSizingPolicy.shouldLoad(allowed, connectivityProbe.isMetered())) return@launch
-                        val audio = detailWarmAudio(userRegion)
-                        items.take(SIMILAR_DETAIL_PREFETCH_MAX)
-                            .forEachIndexed { index, post ->
-                                val similarDetail =
-                                    catalogRepository.prefetchDetailFor(post, audio)
-                                // Predictive prewarm: the top
-                                // More-Like title also starts its
-                                // best+2 mint race (gate inside
-                                // the starter; current Detail's
-                                // own play/download always wins).
-                                if (index == 0 && similarDetail != null) {
-                                    mintWarmStarter?.warmPost(
-                                        post, similarDetail,
-                                        com.raddstream.app.player.recipe
-                                            .MintWarmSource.SIMILAR,
-                                        intent = false,
-                                    )
-                                }
-                            }
-                    }
-                }
+                // Predictive queue (24 Dec follow-up): More-Like
+                // visible+neighbours queue detail+mint bounded
+                // (queue plan caps by network; mobile small
+                // seed, saver narrower), batch-shelf first.
+                // Old path: serial detail for 2, mint for top 1
+                // only, and a metered gate that blocked the
+                // default mobile viewer. 1.5 s delay lets this
+                // title's own winner seed start first; busy
+                // play/download gates inside the starter.
+                mintWarmStarter?.queueWarmPosts(
+                    posts = items,
+                    source = MintWarmSource.SIMILAR,
+                    totalTitles = 6,
+                    mintTitles = 3,
+                    initialDelayMs = 1_500L,
+                    batchPosts = items,
+                )
             }
         }
     }
@@ -4529,6 +4536,8 @@ class DetailViewModel @Inject constructor(
         lastDownload = handle to printLabel
         // A download owns the bandwidth: stop mint-warm speculation.
         MintWarmStore.cancelInFlight(reason = "download")
+        previewSeedGate.cancel()
+        mintWarmStarter?.cancelAllQueues()
         if (!downloadsEnabled) {
             lastDownload = null
             _uiState.update { it.copy(actionMessage = "Downloads are switched off right now.") }
@@ -5664,6 +5673,7 @@ class DetailViewModel @Inject constructor(
         // Playback owns the bandwidth now: cancel every other title's
         // in-flight mint warm, keep only the print Play may join.
         MintWarmStore.cancelInFlight(exceptReleaseId = exceptReleaseId, reason = "playback")
+        mintWarmStarter?.cancelAllQueues(exceptReleaseId = exceptReleaseId)
     }
 
     /**
@@ -5847,6 +5857,14 @@ class DetailViewModel @Inject constructor(
             return null
         }
         MintWarmStore.recordJoin(hit = true)
+        // Probe head span on disk before the player opens the
+        // winner URL — no moov/head refetch.
+        if (minted.probeHeadCacheSafe) {
+            PlaybackCache.writeHeadBytes(
+                appContext, minted.fileUrl,
+                minted.probeHeadBytes, minted.probeTotalBytes,
+            )
+        }
         Log.i("DetailMintRace", "join hit source=" + holder.source +
             " host=" + (minted.recipe.host ?: "?") + " minted=true")
         // A Home warm ran on a reporter-less runner; the played
@@ -6301,8 +6319,155 @@ class DetailViewModel @Inject constructor(
         prepareDownloadForDetail()
     }
 
-    /** Gap A2: the Wi-Fi pre-buffer for the pre-resolved winner. Silent by contract. */
+    private suspend fun seedMintWinnerHead(
+        best: RankedPrint,
+        result: V2PlayResult,
+    ): Boolean {
+        val holder = prewarmMint ?: return false
+        if (holder.releaseId != best.releaseId) return false
+        val attempt = try {
+            withTimeoutOrNull(20_000L) { holder.deferred.await() }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            return false
+        } ?: return false
+        val minted = (attempt as?
+            RecipeRunner.MintAttempt.Minted)?.minted ?: return false
+        // Same-copy / same-band truth as Play join: never seed
+        // a winner Play would refuse.
+        val plan = result.recipePlan() ?: return false
+        if (!mintWarmJoinReusable(
+                entryReleaseId = holder.releaseId,
+                entryBand = holder.band,
+                printReleaseId = best.releaseId,
+                planBand = plan.band,
+                winnerRecipeId = minted.recipe.recipeId,
+                planRecipeIds = plan.recipes.map { it.recipeId },
+                mintedAtMs = minted.mintedAtMs,
+                mintTtlSeconds = minted.recipe.mintTtlSeconds,
+                nowMs = System.currentTimeMillis(),
+                winnerBand = minted.band,
+                autoMaxHeight = if (isAutoPlay(null)) {
+                    autoRaceMaxHeight()
+                } else {
+                    null
+                },
+            )
+        ) return false
+        if (preresolvedReleaseId != best.releaseId) return false
+        if (_uiState.value.playStarting ||
+            com.raddstream.app.data.probe.ProbePlaybackGate
+                .isPlaybackActive
+        ) return false
+        // Probe head first (already fetched, zero network).
+        if (minted.probeHeadCacheSafe) {
+            PlaybackCache.writeHeadBytes(
+                appContext, minted.fileUrl,
+                minted.probeHeadBytes, minted.probeTotalBytes,
+            )
+        } else {
+            // HLS manifest / cross-host redirect / no raw head:
+            // a bigger fetch cannot be cached safely under the
+            // winner URL. Honest no-seed, Play races as before.
+            return false
+        }
+        val cap = prewarmQueuePlan(
+            onWifi = onWifi,
+            metered = connectivityProbe.isMetered(),
+            dataSaver = dataSaver,
+            level = PrewarmLevel.DETAIL_AND_MINT,
+        ).seedBudgetBytes.toInt()
+        if (cap <= minted.probeHeadBytes.size) return true
+        UrlHeaderRegistry.shared.register(minted.fileUrl, minted.headers)
+        val transport = OkHttpRecipeTransport()
+        var url = minted.fileUrl
+        repeat(5) {
+            val response = try {
+                transport.fetch(
+                    RecipeHttpRequest(
+                        url = url,
+                        headers = minted.headers +
+                            ("Range" to "bytes=0-${cap - 1}"),
+                        maxBodyBytes = cap,
+                    ),
+                )
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                return true // probe head already seeded
+            }
+            when {
+                response.status in 300..399 -> {
+                    val location = response.header("Location")
+                        ?: return true
+                    val next = com.raddstream.app.player.recipe
+                        .resolveProbeUrl(url, location) ?: return true
+                    // Cross-host hop may rotate copies: keep
+                    // only the probe head already written.
+                    val host = { u: String ->
+                        u.substringAfter("://", u)
+                            .substringBefore('/').lowercase()
+                    }
+                    if (host(next) != host(url)) return true
+                    url = next
+                }
+                response.status == 200 || response.status == 206 -> {
+                    val contentRange = response.header("Content-Range")
+                    val fromZero = contentRange == null ||
+                        contentRange.trim().startsWith("bytes 0-")
+                    val isManifest = response.body.trimStart()
+                        .startsWith("#EXTM3U") ||
+                        response.body.contains("<MPD", ignoreCase = true)
+                    if (fromZero && !isManifest &&
+                        response.bodyBytes.isNotEmpty() &&
+                        preresolvedReleaseId == best.releaseId &&
+                        !_uiState.value.playStarting
+                    ) {
+                        val total = contentRange
+                            ?.substringAfter('/', "")?.trim()
+                            ?.toLongOrNull()?.takeIf { it > 0 }
+                            ?: minted.probeTotalBytes
+                            ?: best.sizeBytes?.takeIf { it > 0L }
+                        PlaybackCache.writeHeadBytes(
+                            appContext, minted.fileUrl,
+                            response.bodyBytes, total,
+                        )
+                        Log.i(
+                            "DetailSeed",
+                            "winnerSeed host=" +
+                                (minted.recipe.host ?: "?") +
+                                " bytes=" + response.bodyBytes.size +
+                                " cap=" + cap,
+                        )
+                    }
+                    return true
+                }
+                else -> return true
+            }
+        }
+        return true
+    }
+
+    /**
+     * Detail seed (24 Dec follow-up): seed the MINT RACE
+     * WINNER, not bundle rendition[0]. Old flaw: recipe-only
+     * titles seeded nothing (no renditions; the engine also
+     * drops non-redirector URLs), and candidate titles seeded
+     * a copy Play might never open. Now: await the race,
+     * fetch the winner head once (Wi-Fi 2 MiB, mobile
+     * 512 KiB, Data Saver 256 KiB) into the player cache
+     * under the winner URL. No-recipe titles keep the old
+     * bundle seed below. Silent by contract; Play/download
+     * cancel this gate, so it never steals their bandwidth.
+     */
     private suspend fun seedPreviewTopLink(best: RankedPrint, result: V2PlayResult) {
+        if (result.recipes.isNotEmpty()) {
+            if (seedMintWinnerHead(best, result)) return
+            // Race all-failed / HLS / unsafe head: fall through
+            // to the bundle seed when a rendition exists.
+            if (result.bundle.renditions.isEmpty()) return
+        }
         val winner = result.bundle.renditions.firstOrNull() ?: return
         val playUrl = winner.playUrl?.takeIf { it.isNotBlank() } ?: return
         val handle = winner.streamId?.takeIf { it.isNotBlank() } ?: return

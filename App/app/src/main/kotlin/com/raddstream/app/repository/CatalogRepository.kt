@@ -121,6 +121,12 @@ class CatalogRepository @Inject constructor(
      */
     private val detailInFlight = ConcurrentHashMap<String, Deferred<*>>()
 
+    /** Recipe plan cache: key -> (answer, storedAtMs). See
+     *  [RecipePlanCache] policy — 45 s, 32 entries, nulls never
+     *  cached, identical in-flight questions coalesce. */
+    private val recipePlanCache =
+        ConcurrentHashMap<String, Pair<V2PlayResult, Long>>()
+
     /**
      * Instant gaps: v1 detail keys whose `warm=1` server pre-resolve
      * already ran (room key → when), inside the detail TTL. A warm
@@ -1332,13 +1338,68 @@ class CatalogRepository @Inject constructor(
         excludeRecipeIds: List<String> = emptyList(),
         batchLimit: Int? = null,
     ): V2PlayResult? {
+        // Recipe cache + coalesce (24 Dec follow-up): warm,
+        // Detail pre-resolve and Play asked the identical
+        // question seconds apart, each paying the round trip.
+        // Same key inside 45 s answers from memory; identical
+        // in-flight questions join one call (joinDetail's lazy
+        // winner). Auth hash in the key: VIP/guest never share.
+        val authorization = runCatching {
+            bearerHeader(settingsRepository.syncKey.first())
+        }.getOrNull()
+        val key = recipePlanCacheKey(
+            server = cacheServer(),
+            releaseId = releaseId,
+            prefer = prefer ?: "quality",
+            legacyReleaseId = legacyReleaseId,
+            copyId = copyId,
+            quality = quality,
+            excludeRecipeIds = excludeRecipeIds,
+            batchLimit = batchLimit,
+            authHash = authorization?.hashCode() ?: 0,
+        )
+        val nowMs = System.currentTimeMillis()
+        recipePlanCache[key]?.let { (cached, storedAtMs) ->
+            if (recipePlanCacheFresh(storedAtMs, nowMs)) return cached
+            recipePlanCache.remove(key)
+        }
+        val result = joinDetail("play:$key") {
+            fetchPlayV2Uncached(
+                releaseId, prefer, legacyReleaseId, copyId,
+                quality, excludeRecipeIds, batchLimit, authorization,
+            )
+        }
+        if (result != null) {
+            if (recipePlanCache.size >= RECIPE_PLAN_CACHE_MAX_ENTRIES) {
+                val cutoff = System.currentTimeMillis()
+                recipePlanCache.entries.removeIf {
+                    !recipePlanCacheFresh(it.value.second, cutoff)
+                }
+                while (recipePlanCache.size >= RECIPE_PLAN_CACHE_MAX_ENTRIES) {
+                    val oldest = recipePlanCache.entries
+                        .minByOrNull { it.value.second } ?: break
+                    recipePlanCache.remove(oldest.key)
+                }
+            }
+            recipePlanCache[key] = result to System.currentTimeMillis()
+        }
+        return result
+    }
+
+    private suspend fun fetchPlayV2Uncached(
+        releaseId: Int,
+        prefer: String?,
+        legacyReleaseId: Boolean,
+        copyId: Long?,
+        quality: String?,
+        excludeRecipeIds: List<String>,
+        batchLimit: Int?,
+        authorization: String?,
+    ): V2PlayResult? {
         // Session 123: the call carries the viewer's sync key when signed in,
         // so the server's quality-gate mint refusal can exempt a VIP caller.
         // A guest sends no header at all. The key is read here, not passed
         // in, because every caller would otherwise have to thread it through.
-        val authorization = runCatching {
-            bearerHeader(settingsRepository.syncKey.first())
-        }.getOrNull()
         val response = try {
             apiProvider.current().play(
                 WirePlayRequest(

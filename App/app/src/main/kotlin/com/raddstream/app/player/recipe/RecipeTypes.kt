@@ -110,6 +110,18 @@ data class MintedRecipe(
      *  start, lose races to range copies, and stage seekable=
      *  false so resume/scrub uses the Range-guaranteed proxy. */
     val rangeSupported: Boolean? = null,
+    /** Exact progressive head bytes the probe already fetched
+     *  (Range 0- / plain GET from byte 0). Fed to the player
+     *  cache so Play does not refetch moov/head. Empty for
+     *  HLS/DASH manifests and text-only fakes. */
+    val probeHeadBytes: ByteArray = ByteArray(0),
+    /** Head bytes may be cached under [fileUrl]: progressive,
+     *  from byte 0, no cross-host redirect (a cross-host hop
+     *  may rotate copies; same-host/no redirect is the same
+     *  resource the player will open). */
+    val probeHeadCacheSafe: Boolean = false,
+    /** Total size from Content-Range when the probe proved it. */
+    val probeTotalBytes: Long? = null,
 ) {
     /** True when the minted URL is older than the recipe's mint TTL. */
     fun isExpired(nowMs: Long): Boolean {

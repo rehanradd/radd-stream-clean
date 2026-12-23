@@ -229,6 +229,11 @@ object MintWarmStore {
         var mintedAtMs: Long?
             get() = mintedAtRef.get()
             set(value) { mintedAtRef.set(value) }
+
+        /** Detail/Play adopted this race: a scroll/query queue
+         *  supersede must not cancel the race a screen is
+         *  joining. Playback/download cancel still applies. */
+        @Volatile var adopted: Boolean = false
     }
 
     // Store-owned scope: a warm survives Home leaving composition and
@@ -312,7 +317,10 @@ object MintWarmStore {
                     existing.autoMaxHeight, autoMaxHeight,
                     existing.band == AUTO_RACE_BAND, autoRace,
                 )
-            if (bandOk) return existing
+            if (bandOk) {
+                existing.adopted = true
+                return existing
+            }
             existing.deferred.cancel()
             entries.remove(releaseId, existing)
         }
