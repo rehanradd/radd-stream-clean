@@ -1765,7 +1765,19 @@ internal fun DetailContent(
                             if (selectedSeason != null) {
                                 SeeAllButton(
                                     onClick = { onOpenSeason(selectedSeason.number) },
-                                    contentDescription = "See all Season ${selectedSeason.number} episodes",
+                                    // Spoken plain once (23 Dec 2026):
+                                    // the "Seasons" heading just before
+                                    // is generic and the dropdown that
+                                    // names the season is the stop
+                                    // after, so the season number is
+                                    // the distinct fact this button
+                                    // must carry — without the extra
+                                    // "episodes" word, and with the
+                                    // painted "View all" verb.
+                                    contentDescription = detailSeasonsViewAllSpokenLabel(
+                                        selectedSeason.number,
+                                        seasonNumberImmediatelyBefore = false,
+                                    ),
                                 )
                             }
                         },
@@ -4381,6 +4393,35 @@ private fun DetailEntrance(
         modifier = modifier,
     ) {
         content()
+    }
+}
+
+/**
+ * Detail Seasons View-all speech (23 Dec 2026): TalkBack order is
+ * the generic "Seasons" heading, then this button, then the season
+ * dropdown ("Choose season, Season N", or the painted
+ * "Season N · M episodes" row on a single-season title). The
+ * heading never names which season the button opens — the
+ * selected season can be a resume season, not Season 1 — and the
+ * dropdown names it only after the button, so the season number
+ * is a distinct fact the button itself must carry: "View all
+ * Season N", matching the painted words. The old form added
+ * "episodes" ("See all Season N episodes"): an extra word after
+ * a "Seasons" heading, with a verb the painting never shows.
+ * Only where the season number was the stop just before would
+ * plain "View all" be unambiguous; a missing number invents
+ * none. The painted text and chevron stay silent in
+ * [com.raddstream.app.ui.components.SeeAllButton], so the name
+ * is heard exactly once. Painting is unchanged.
+ */
+internal fun detailSeasonsViewAllSpokenLabel(
+    seasonNumber: Int?,
+    seasonNumberImmediatelyBefore: Boolean,
+): String {
+    return if (seasonNumberImmediatelyBefore || seasonNumber == null) {
+        "View all"
+    } else {
+        "View all Season $seasonNumber"
     }
 }
 

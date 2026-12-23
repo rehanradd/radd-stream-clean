@@ -266,7 +266,7 @@ class DetailRedesignTest {
     @Test
     fun seasonHeaderSeeAllOpensSeasonSubPage() {
         // DT-2 (Dec 2026): the season sub-page's entry point is back —
-        // the Seasons header carries a "See all" that opens the
+        // the Seasons header carries a "View all" that opens the
         // sub-page (tile grid + batch download) for the season on
         // screen. The NavGraph already wired the callback; this pins
         // the tap that reaches it.
@@ -292,10 +292,10 @@ class DetailRedesignTest {
             onOpenSeason = { opened = it },
         )
         for (i in 0 until 5) {
-            if (compose.onAllNodesWithContentDescription("See all Season 1 episodes").fetchSemanticsNodes().isNotEmpty()) break
+            if (compose.onAllNodesWithContentDescription("View all Season 1").fetchSemanticsNodes().isNotEmpty()) break
             compose.onRoot().performTouchInput { swipeUp() }
         }
-        compose.onNodeWithContentDescription("See all Season 1 episodes")
+        compose.onNodeWithContentDescription("View all Season 1")
             .performScrollTo().assertIsDisplayed().performSemanticsAction(SemanticsActions.OnClick)
         assertEquals(1, opened)
     }
