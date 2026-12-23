@@ -138,3 +138,35 @@ object ContinueWatchingTile {
         return if (rest == 0L) "$hours h left" else "$hours h $rest m left"
     }
 }
+
+/**
+ * Lane C: a tile worth offering as "continue" — real progress made
+ * and real room left. Mirrors [WatchHistoryEntity.resumable] for a
+ * tile that may have come from the synced merge, so a finished or
+ * barely-started row never paints as resumable. Unknown duration
+ * only needs the start: nothing is invented.
+ */
+internal fun isResumableTile(tile: ResumeTile): Boolean =
+    tile.positionMs >= WatchHistoryEntity.MIN_RESUME_MS &&
+        (tile.durationMs <= 0L ||
+            tile.positionMs < tile.durationMs - WatchHistoryEntity.END_GUARD_MS)
+
+/**
+ * Lane C offline-smart Continue Watching: with no network, episodes
+ * already saved on this device lead the rail — they are the ones
+ * that can actually play — and everything else keeps its order
+ * behind them. Online, or with nothing saved, the rail is exactly
+ * as it was. Stable in both halves; nothing is dropped or hidden.
+ * [offlineKeys] are (postId, season, episode) of saved episodes.
+ */
+internal fun continueWatchingOfflineFirst(
+    tiles: List<ResumeTile>,
+    offlineKeys: Set<Triple<Int, Int, Int>>,
+    isOffline: Boolean,
+): List<ResumeTile> {
+    if (!isOffline || offlineKeys.isEmpty()) return tiles
+    val (saved, rest) = tiles.partition {
+        Triple(it.post.id, it.season, it.episode) in offlineKeys
+    }
+    return saved + rest
+}

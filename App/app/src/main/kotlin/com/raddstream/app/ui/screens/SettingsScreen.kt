@@ -314,6 +314,11 @@ internal fun wifiOnlyDownloadsSubtitle(on: Boolean): String =
     if (on) "On: downloads wait for Wi-Fi."
     else "Off: mobile data allowed too."
 
+/** Lane C: subtitle must match the schedule switch. */
+internal fun smartScheduleSubtitle(on: Boolean): String =
+    if (on) "On: auto episodes save 11 pm-7 am."
+    else "Off: auto episodes save any time."
+
 /**
  * What the label field paints: the viewer's edit once they have typed
  * (including deleting it back to empty — the old empty-means-stored rule
@@ -350,6 +355,7 @@ internal data class SettingsActions(
     val onSetWifiOnlyDownloads: (Boolean) -> Unit = {},
     val onSetAutoDeleteWatched: (Boolean) -> Unit = {},
     val onSetSmartDownloadsEnabled: (Boolean) -> Unit = {},
+    val onSetSmartDownloadScheduleEnabled: (Boolean) -> Unit = {},
     val onSetDownloadsForYouCapGb: (Int) -> Unit = {},
     val onSetLanShareEnabled: (Boolean) -> Unit = {},
     val onSetAnalyticsConsent: (Boolean) -> Unit = {},
@@ -485,6 +491,8 @@ fun SettingsScreen(
             onSetWifiOnlyDownloads = viewModel::setWifiOnlyDownloads,
             onSetAutoDeleteWatched = viewModel::setAutoDeleteWatched,
             onSetSmartDownloadsEnabled = viewModel::setSmartDownloadsEnabled,
+            onSetSmartDownloadScheduleEnabled =
+                viewModel::setSmartDownloadScheduleEnabled,
             onSetDownloadsForYouCapGb = viewModel::setDownloadsForYouCapGb,
             onSetLanShareEnabled = viewModel::setLanShareEnabled,
             onSetAnalyticsConsent = viewModel::setAnalyticsConsent,
@@ -1698,6 +1706,17 @@ internal fun SettingsContent(
                                 label = "Auto next episode",
                                 subtitle = "Next episode saves on Wi-Fi.",
                                 iconRes = R.drawable.ic_action_star,
+                            )
+                            Spacer(Modifier.height(RaddTokens.Space.Sm))
+                            SwitchRow(
+                                checked = state.prefs.smartDownloadScheduleEnabled,
+                                onCheckedChange =
+                                    actions.onSetSmartDownloadScheduleEnabled,
+                                label = "Auto episodes at night only",
+                                subtitle = smartScheduleSubtitle(
+                                    state.prefs.smartDownloadScheduleEnabled,
+                                ),
+                                iconRes = R.drawable.ic_action_history,
                             )
                             Spacer(Modifier.height(RaddTokens.Space.Sm))
                             // REA #5 (Netflix, Nov 2026): the Downloads For You

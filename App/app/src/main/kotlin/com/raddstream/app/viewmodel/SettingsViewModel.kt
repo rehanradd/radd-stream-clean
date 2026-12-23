@@ -74,6 +74,8 @@ data class UserPreferences(
     val autoDeleteWatched: Boolean = false,
     /** Smart Downloads: the next episode downloads itself on Wi-Fi. Off by default. */
     val smartDownloadsEnabled: Boolean = false,
+    /** Lane C: auto episodes only at night (23:00-07:00). Off = any hour. */
+    val smartDownloadScheduleEnabled: Boolean = false,
     /**
      * REA #5 (Netflix, Nov 2026): how much space Downloads For You may
      * use, in whole gigabytes. 2 GB by default — the middle of the 1 / 2
@@ -645,6 +647,15 @@ class SettingsViewModel @Inject constructor(
                         }
                     }
                     launch {
+                        settingsRepository.smartDownloadSchedule.collect { schedule ->
+                            _uiState.update {
+                                it.copy(prefs = it.prefs.copy(
+                                    smartDownloadScheduleEnabled = schedule.enabled,
+                                ))
+                            }
+                        }
+                    }
+                    launch {
                         settingsRepository.downloadsForYouCapGb.collect { gb ->
                             _uiState.update { it.copy(prefs = it.prefs.copy(downloadsForYouCapGb = gb)) }
                         }
@@ -981,6 +992,12 @@ class SettingsViewModel @Inject constructor(
     fun setSmartDownloadsEnabled(value: Boolean) {
         updatePrefs { it.copy(smartDownloadsEnabled = value) }
         persistSetting { settingsRepository.saveSmartDownloadsEnabled(value) }
+    }
+
+    /** Lane C: night-only window for automatic episodes. */
+    fun setSmartDownloadScheduleEnabled(value: Boolean) {
+        updatePrefs { it.copy(smartDownloadScheduleEnabled = value) }
+        persistSetting { settingsRepository.saveSmartDownloadScheduleEnabled(value) }
     }
 
     /** REA #5: the Downloads For You budget, in whole gigabytes (1 / 2 / 5). */

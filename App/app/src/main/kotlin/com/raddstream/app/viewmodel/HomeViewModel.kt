@@ -992,6 +992,13 @@ class HomeViewModel @Inject constructor(
         com.raddstream.app.data.probe.ProbeEnvironment? = null,
 ) : ViewModel() {
 
+    /**
+     * Lane C: Continue Watching in history order, before the
+     * offline-first reorder — kept so coming back online restores
+     * the viewer's real order instead of the offline one.
+     */
+    @Volatile private var continueWatchingBase: List<ResumeTile> = emptyList()
+
     /** Lane4b: last Home mint-warm pass, for the cooldown gate. */
     @Volatile private var lastHomeMintWarmPassAtMs: Long? = null
 
@@ -1074,6 +1081,9 @@ class HomeViewModel @Inject constructor(
         viewModelScope.launch {
             connectivityProbe.observe().collect { networkClass ->
                 _uiState.update { it.copy(isOffline = networkClass == NetworkClass.NONE) }
+                // Lane C: offline flips the Continue rail to saved-first
+                // (and back online restores history order) live.
+                publishContinueWatching()
                 // Mint warm is Wi-Fi/unmetered speculation only: the
                 // network turning metered (or dropping) cancels every
                 // in-flight warm race at once.
@@ -1101,6 +1111,28 @@ class HomeViewModel @Inject constructor(
      * only reason this rail exists, and a tile that hides it is indistinguishable from any
      * other poster on the page.
      */
+    /**
+     * Lane C: paint Continue Watching from [continueWatchingBase] —
+     * offline, episodes Smart Downloads saved on this device lead;
+     * online, plain history order. Returns what was painted.
+     */
+    private suspend fun publishContinueWatching(): List<ResumeTile> {
+        val offline = _uiState.value.isOffline
+        val offlineKeys = if (!offline) {
+            emptySet()
+        } else {
+            runCatching { downloadsForYouDao.listAll() }
+                .getOrDefault(emptyList())
+                .map { Triple(it.postId, it.season, it.episode) }
+                .toSet()
+        }
+        val items = continueWatchingOfflineFirst(
+            continueWatchingBase, offlineKeys, offline,
+        )
+        _uiState.update { it.copy(continueWatching = items) }
+        return items
+    }
+
     private fun observeContinueWatching() {
         viewModelScope.launch {
             combine(
@@ -1132,8 +1164,13 @@ class HomeViewModel @Inject constructor(
                 // torn file must empty the rail, never crash the launch.
                 .catch { emit(emptyList<WatchHistoryEntity>() to false) }
                 .collect { (rows, hasHistory) ->
-                    val items = rows.mapNotNull { ResumeTile.of(it) }
-                    _uiState.update { it.copy(continueWatching = items, hasWatchHistory = hasHistory) }
+                    // Lane C: only truly resumable tiles paint, and
+                    // offline the saved episodes lead (see
+                    // [publishContinueWatching]).
+                    continueWatchingBase = rows.mapNotNull { ResumeTile.of(it) }
+                        .filter { isResumableTile(it) }
+                    val items = publishContinueWatching()
+                    _uiState.update { it.copy(hasWatchHistory = hasHistory) }
                     syncBecauseYouWatch(items.firstOrNull()?.post?.id)
                     refreshForYou()
                 }

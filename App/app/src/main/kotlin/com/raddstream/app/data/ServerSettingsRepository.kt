@@ -1420,6 +1420,30 @@ class ServerSettingsRepository @Inject constructor(
     }
 
     /**
+     * Lane C: the Smart Downloads schedule — automatic episodes only
+     * start inside a daily window (night 23:00-07:00 by default).
+     * OFF by default: any hour, exactly as before. Free for everyone;
+     * no panel or premium gate reads this.
+     */
+    val smartDownloadSchedule:
+        Flow<com.raddstream.app.data.downloads.DownloadSchedule> =
+        dataStore.data.map { preferences ->
+            com.raddstream.app.data.downloads.DownloadSchedule(
+                enabled = preferences[SMART_DOWNLOAD_SCHEDULE_KEY] ?: false,
+                startHour = preferences[SMART_DOWNLOAD_SCHEDULE_START_KEY]
+                    ?: com.raddstream.app.data.downloads.DownloadSchedule.DEFAULT_START_HOUR,
+                endHour = preferences[SMART_DOWNLOAD_SCHEDULE_END_KEY]
+                    ?: com.raddstream.app.data.downloads.DownloadSchedule.DEFAULT_END_HOUR,
+            )
+        }
+
+    suspend fun saveSmartDownloadScheduleEnabled(enabled: Boolean) {
+        dataStore.edit { preferences ->
+            preferences[SMART_DOWNLOAD_SCHEDULE_KEY] = enabled
+        }
+    }
+
+    /**
      * REA #5 (Netflix, Nov 2026): how much space Downloads For You may
      * use, in whole gigabytes — the user-chosen budget ("Choose how many
      * GB of movies and shows you want downloaded for you"). 2 GB by
@@ -2006,6 +2030,12 @@ class ServerSettingsRepository @Inject constructor(
         private val DEFERRED_DOWNLOADS_KEY = stringSetPreferencesKey("deferred_downloads")
         private val AUTO_DELETE_WATCHED_KEY = booleanPreferencesKey("auto_delete_watched")
         private val SMART_DOWNLOADS_KEY = booleanPreferencesKey("smart_downloads")
+        private val SMART_DOWNLOAD_SCHEDULE_KEY =
+            booleanPreferencesKey("smart_download_schedule")
+        private val SMART_DOWNLOAD_SCHEDULE_START_KEY =
+            intPreferencesKey("smart_download_schedule_start")
+        private val SMART_DOWNLOAD_SCHEDULE_END_KEY =
+            intPreferencesKey("smart_download_schedule_end")
         /** REA #5: the Downloads For You budget in whole gigabytes (default 2). */
         private val DOWNLOADS_FOR_YOU_CAP_GB_KEY = intPreferencesKey("downloads_for_you_cap_gb")
         /** REA #5: the default budget, and the middle of the 1 / 2 / 5 GB options. */

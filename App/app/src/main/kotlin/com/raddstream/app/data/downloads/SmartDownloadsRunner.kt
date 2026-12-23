@@ -19,6 +19,7 @@ import com.raddstream.app.viewmodel.StorageInfo
 import com.raddstream.app.viewmodel.VipQualityGate
 import com.raddstream.app.player.recipe.RecipePlan
 import kotlinx.coroutines.flow.first
+import java.util.Calendar
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -41,6 +42,8 @@ data class SmartDownloadsResult(
      * with a smaller (or unstated) size may still fit.
      */
     val skippedOverCap: Boolean = false,
+    /** Lane C: the pass stopped because the schedule window is shut. */
+    val skippedOutsideSchedule: Boolean = false,
 )
 
 /**
@@ -181,14 +184,31 @@ class SmartDownloadsRunner @Inject constructor(
      * the switch is off — a pass that never ran says nothing).
      */
     private suspend fun blockedReason(): SmartDownloadsResult? {
-        if (!settingsRepository.smartDownloadsEnabled.first()) return SmartDownloadsResult()
-        if (!smartWifiAllows(connectivityProbe.current())) {
-            return SmartDownloadsResult(skippedNoWifi = true)
+        // Lane C: one pure gate — switch, offline, Wi-Fi, schedule,
+        // storage floor — so every automatic pass decides the same way.
+        val network = connectivityProbe.current()
+        val gate = SmartDownloadPolicy.decide(
+            enabled = settingsRepository.smartDownloadsEnabled.first(),
+            hasNetwork = network != NetworkClass.NONE,
+            onWifi = smartWifiAllows(network),
+            schedule = runCatching {
+                settingsRepository.smartDownloadSchedule.first()
+            }.getOrDefault(DownloadSchedule()),
+            hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY),
+            freeBytes = runCatching { storage.osFreeBytes() }
+                .getOrDefault(Long.MAX_VALUE),
+            floorBytes = StorageInfo.LOW_SPACE_BYTES,
+        )
+        return when (gate) {
+            SmartGate.ALLOW -> null
+            SmartGate.OFF -> SmartDownloadsResult()
+            SmartGate.WAIT_OFFLINE, SmartGate.WAIT_WIFI ->
+                SmartDownloadsResult(skippedNoWifi = true)
+            SmartGate.WAIT_SCHEDULE ->
+                SmartDownloadsResult(skippedOutsideSchedule = true)
+            SmartGate.WAIT_STORAGE ->
+                SmartDownloadsResult(skippedLowSpace = true)
         }
-        if (runCatching { storage.osFreeBytes() }.getOrDefault(Long.MAX_VALUE) < StorageInfo.LOW_SPACE_BYTES) {
-            return SmartDownloadsResult(skippedLowSpace = true)
-        }
-        return null
     }
 
     private suspend fun runForSeries(
@@ -214,9 +234,20 @@ class SmartDownloadsRunner @Inject constructor(
             premiumAccess = premiumAccess(),
             freeQualityCap = settingsRepository.freeQualityCap.first(),
             after = after,
-            preferredBand = runCatching {
-                settingsRepository.panelControl.first().downloadDefaultQuality
-            }.getOrNull(),
+            // Lane C quality memory: the band the viewer remembered
+            // in Settings wins; the panel default only fills in for
+            // Auto / never-picked.
+            preferredBand = SmartDownloadPolicy.rememberedQualityBand(
+                userDefault = runCatching {
+                    settingsRepository.defaultQuality.first()
+                }.getOrNull(),
+                userDefaultSet = runCatching {
+                    settingsRepository.defaultQualitySet.first()
+                }.getOrDefault(false),
+                panelDefault = runCatching {
+                    settingsRepository.panelControl.first().downloadDefaultQuality
+                }.getOrNull(),
+            ),
         ) ?: return SeriesOutcome.Skipped
         // REA #5: the budget is checked per candidate, not per pass — a
         // candidate that does not fit is skipped, and a later series with
@@ -224,6 +255,16 @@ class SmartDownloadsRunner @Inject constructor(
         val capGb = settingsRepository.downloadsForYouCapGb.first()
         if (!downloadsForYouFits(liveUsedBytes(kept), candidate.sizeBytes, capGb)) {
             return SeriesOutcome.OverCap
+        }
+        // Lane C storage guard: the floor must still hold AFTER this
+        // episode lands, not just before the pass started.
+        val freeBytes = runCatching { storage.osFreeBytes() }
+            .getOrDefault(Long.MAX_VALUE)
+        if (!storageGuardAllows(
+                freeBytes, candidate.sizeBytes, StorageInfo.LOW_SPACE_BYTES,
+            )
+        ) {
+            return SeriesOutcome.LowSpace
         }
         // Screenshot pass 3 (30 Nov 2026): the row carries the series
         // name — [smartDownloadTitle] — never the episode title alone.
@@ -288,6 +329,14 @@ class SmartDownloadsRunner @Inject constructor(
     ): SeriesOutcome {
         // Lane9b: last Wi-Fi proof before any byte is asked for.
         if (!smartWifiAllows(connectivityProbe.current())) return SeriesOutcome.Skipped
+        // Lane C: last schedule proof too — a window that shut
+        // mid-pass stops the next episode, bytes already kept stay.
+        val schedule = runCatching {
+            settingsRepository.smartDownloadSchedule.first()
+        }.getOrDefault(DownloadSchedule())
+        if (!schedule.isOpenAt(Calendar.getInstance().get(Calendar.HOUR_OF_DAY))) {
+            return SeriesOutcome.Skipped
+        }
         // Recipe wiring: prepare same copy/band first; recipe HLS
         // keeps phone-mint, never server redirector.
         val prepared = if (candidate.releaseId > 0) runCatching {
