@@ -187,7 +187,8 @@ class PreResolveTest {
         )
 
         assertEquals("h720", scopeWarmHandle(ladder, premiumAccess = false, freeQualityCap = "720p"))
-        assertEquals("h1080", scopeWarmHandle(ladder, premiumAccess = true, freeQualityCap = "720p"))
+        // APK4411 Auto first-frame cap 720 applies to premium too.
+        assertEquals("h720", scopeWarmHandle(ladder, premiumAccess = true, freeQualityCap = "720p"))
     }
 
     @Test
@@ -521,8 +522,8 @@ class PreResolveTest {
             downloadOnlyBands = emptyList(),
         )
 
-        assertTrue(isAutoRung(ladder, rung("2160p", "h2160", true)))
-        assertFalse(isAutoRung(ladder, rung("720p", "h720", true)))
+        assertFalse(isAutoRung(ladder, rung("2160p", "h2160", true)))
+        assertTrue(isAutoRung(ladder, rung("720p", "h720", true)))
     }
 
     @Test

@@ -48,14 +48,18 @@ class PlayerCastButtonTest {
             "TopBar must render CastRouteButton",
             top.contains("CastRouteButton("),
         )
+        // APK4411: MediaRouteButton.performClick always calls
+        // showDialog after the click listener; that throws on a
+        // ComponentActivity (not FragmentActivity) after the toast.
         assertTrue(
-            "cast button must be the platform MediaRouteButton",
-            chrome.contains("androidx.mediarouter.app.MediaRouteButton"),
+            "cast button must never construct MediaRouteButton",
+            !chrome.contains("MediaRouteButton(context)"),
         )
         assertTrue(
-            "cast button must be wired by CastButtonFactory",
-            chrome.contains("CastButtonFactory") &&
-                chrome.contains("setUpMediaRouteButton"),
+            "cast button is a plain icon with merged Cast selector",
+            chrome.contains("android.widget.ImageButton") &&
+                chrome.contains("ic_player_cast") &&
+                chrome.contains("mergedSelector"),
         )
         assertTrue(
             "cast button needs the player_cast label",
@@ -91,8 +95,8 @@ class PlayerCastButtonTest {
             fn.contains("matchesSelector"),
         )
         assertTrue(
-            "button construction guarded with fallback",
-            fn.contains("android.widget.Button"),
+            "plain icon button, no platform chooser internals",
+            fn.contains("android.widget.ImageButton"),
         )
         assertTrue(
             "platform chooser dialog never used",

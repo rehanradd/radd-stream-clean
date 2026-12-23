@@ -249,7 +249,10 @@ object AutoRacePolicy {
             if (recipeSeedOnly) band to seedHeight(height)
             else truthBand(band, height) to height
         }
-        val known = (fromOptions + listOfNotNull(fromRecipe))
+        // Recipe top band is a duplicate of an option tier, never a
+        // separate candidate: option 720p/exact1040 + recipe band
+        // 720p otherwise races a fake allowed 720 beside the truth.
+        val known = (fromOptions.ifEmpty { listOfNotNull(fromRecipe) })
             .distinctBy { QualityCategory.labelForHeight(it.second) ?: it.first }
             .sortedByDescending { it.second }
         val allowed = known.filter { maxHeight == null || it.second <= maxHeight }
