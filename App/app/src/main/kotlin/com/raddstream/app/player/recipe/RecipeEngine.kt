@@ -237,7 +237,13 @@ internal fun mintBandFor(recipe: WireRecipe, wanted: String?): String? {
                     ?.let { return "${it}p" }
             }
     }
-    return clean(recipe.band) ?: recipe.band?.takeIf { it.isNotBlank() }
+    // Dhurandhar 23Dec: gd-family copy (todayfiles/filesunny) can
+    // arrive with NO band/quality_options/band_map (no rendition
+    // rows yet) while its steps need \. Returning null made
+    // mint fail "unbound variable" at step 2 for rank 1+2. Seed the
+    // wanted rung itself; host 404s honestly if that tier is absent
+    // and silent fallback moves to the next copy.
+    return clean(recipe.band) ?: recipe.band?.takeIf { it.isNotBlank() } ?: wantedClean
 }
 
 /**

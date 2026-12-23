@@ -67,6 +67,13 @@ class MintBand20261218Test {
     }
 
     @Test
+    fun noBandTruthSeedsWantedRung() {
+        // Dhurandhar todayfiles/filesunny: no band/options/map.
+        val recipe = WireRecipe(recipeId = "todayfiles")
+        assertEquals("720p", mintBandFor(recipe, "720p"))
+    }
+
+    @Test
     fun unsafeMintBandNeverSeeded() {
         val recipe = WireRecipe(
             recipeId = "gd", band = "720p",
