@@ -53,6 +53,8 @@ class PosterPrefetchViewModel @Inject constructor(
     private val catalogRepository: CatalogRepository,
     settingsRepository: ServerSettingsRepository,
     @ApplicationContext private val appContext: Context,
+    /** Predictive prewarm mint starter; null in hand-built tests. */
+    private val mintWarmStarter: MintWarmStarter? = null,
 ) : ViewModel() {
 
     // Mirrored exactly as DetailViewModel mirrors it: the default
@@ -89,7 +91,22 @@ class PosterPrefetchViewModel @Inject constructor(
         // FIT parity, else poster at DetailPoster.
         val audio = detailWarmAudio(userRegion)
         viewModelScope.launch {
-            catalogRepository.prefetchDetailFor(post, audio = audio, warm = true)
+            val detail = catalogRepository.prefetchDetailFor(
+                post, audio = audio, warm = true,
+            )
+            // Predictive prewarm (24 Dec): press/focus/hover/
+            // long-press is committed intent — start the best+2
+            // mint race now, not only the detail JSON, so Play
+            // on Detail joins a running/won race. Gate inside
+            // the starter: busy/Data Saver/Battery Saver keep
+            // this detail-only, never stealing bandwidth.
+            if (detail != null) {
+                mintWarmStarter?.warmPost(
+                    post, detail,
+                    com.raddstream.app.player.recipe.MintWarmSource.PRESS,
+                    intent = true,
+                )
+            }
         }
         val backdrop = post.backdropList.map { it.trim() }.firstOrNull {
             it.isNotEmpty() && it != post.posterUrl?.trim() &&

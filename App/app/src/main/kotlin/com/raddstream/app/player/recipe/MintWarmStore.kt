@@ -152,7 +152,7 @@ internal fun mintWarmJoinReusable(
 }
 
 /** Where a warm race started; a Home runner carries no reporter. */
-enum class MintWarmSource { HOME, DETAIL }
+enum class MintWarmSource { HOME, DETAIL, SEARCH, PRESS, SIMILAR }
 
 object MintWarmStore {
 
@@ -329,6 +329,32 @@ object MintWarmStore {
             logWarm("cancelInFlight reason=" + reason + " count=" + cancelled)
         }
     }
+
+    /**
+     * Query-change / offscreen sweep: cancel in-flight warms from
+     * one [source] only (e.g. stale Search results), keeping
+     * [exceptReleaseIds] and every other surface's race. Finished
+     * winners stay — they cost no bandwidth and die by freshness.
+     */
+    fun cancelSource(source: MintWarmSource, exceptReleaseIds: Set<Int> = emptySet(), reason: String) {
+        var cancelled = 0
+        synchronized(lock) {
+            for ((releaseId, entry) in entries) {
+                if (entry.source != source || releaseId in exceptReleaseIds) continue
+                if (!entry.deferred.isCompleted) {
+                    entry.deferred.cancel()
+                    entries.remove(releaseId, entry)
+                    cancelled++
+                }
+            }
+        }
+        if (cancelled > 0) {
+            logWarm("cancelSource source=" + source + " reason=" + reason + " count=" + cancelled)
+        }
+    }
+
+    /** Release ids with a warm on the shelf (diagnostics/tests). */
+    fun activeReleaseIds(): Set<Int> = synchronized(lock) { entries.keys.toSet() }
 
     /**
      * Diagnostics must never break a mint: on a plain JVM (unit tests)

@@ -629,6 +629,8 @@ class SearchViewModel @Inject constructor(
     private val favoritesRepository: FavoritesRepository? = null,
     /** Live connectivity; null in hand-built tests (banner stays off). */
     private val connectivityProbe: ConnectivityProbe? = null,
+    /** Predictive prewarm mint starter; null in hand-built tests. */
+    private val mintWarmStarter: MintWarmStarter? = null,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(SearchUiState())
@@ -644,6 +646,65 @@ class SearchViewModel @Inject constructor(
     val openPostEvents: SharedFlow<Post> = _openPostEvents.asSharedFlow()
 
     private var searchJob: Job? = null
+    /** Predictive prewarm pass for the current query/discovery. */
+    private var prewarmJob: Job? = null
+    private var prewarmKey: String = ""
+
+    /**
+     * Predictive prewarm (24 Dec): while the viewer types / reads
+     * results, warm detail + best+2 mint for the top-ranked
+     * visible titles so the tap opens Detail with Play ready.
+     * A new query cancels the stale pass and its in-flight Search
+     * races (offscreen sweep); one title at a time, gate inside
+     * the starter (busy/Data Saver/Battery Saver/panel/metered).
+     */
+    fun prewarmSearchResults(posts: List<Post>, queryKey: String) {
+        val starter = mintWarmStarter ?: return
+        if (posts.isEmpty() || _uiState.value.kidsMode) return
+        val key = queryKey + "|" + posts.take(6).joinToString(",") { prewarmKeyOf(it) }
+        if (key == prewarmKey) return
+        prewarmKey = key
+        prewarmJob?.cancel()
+        com.raddstream.app.player.recipe.MintWarmStore.cancelSource(
+            com.raddstream.app.player.recipe.MintWarmSource.SEARCH,
+            reason = "query-change",
+        )
+        prewarmJob = viewModelScope.launch {
+            val level = starter.gate()
+            val detailBudget = com.raddstream.app.player.recipe
+                .prewarmDetailBudget(starter.onWifi(), level)
+            val mintBudget = com.raddstream.app.player.recipe
+                .prewarmMintBudget(starter.onWifi(), level)
+            if (detailBudget <= 0) return@launch
+            val candidates = posts.mapIndexed { index, post ->
+                com.raddstream.app.player.recipe.PrewarmCandidate(
+                    key = prewarmKeyOf(post),
+                    surface = com.raddstream.app.player.recipe
+                        .PrewarmSurface.SEARCH,
+                    rowIndex = index / 3, colIndex = index % 3,
+                    posterSizeClass = if (index < 3) 2 else 1,
+                )
+            }
+            val byKey = posts.associateBy { prewarmKeyOf(it) }
+            val ranked = com.raddstream.app.player.recipe
+                .rankPrewarmCandidates(candidates, detailBudget)
+                .mapNotNull { byKey[it.key] }
+            for ((index, post) in ranked.withIndex()) {
+                if (!isActive) break
+                val entry = starter.warmPost(
+                    post, null,
+                    com.raddstream.app.player.recipe.MintWarmSource.SEARCH,
+                    intent = false,
+                )
+                // One mint race at a time beyond the top title:
+                // await before warming the next, Detail/press can
+                // still join the running race live.
+                if (index < mintBudget && entry != null) {
+                    runCatching { entry.deferred.await() }
+                }
+            }
+        }
+    }
     private var suggestJob: Job? = null
     private var localSearchJob: Job? = null
 

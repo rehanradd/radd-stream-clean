@@ -1016,6 +1016,8 @@ class DetailViewModel @Inject constructor(
      * construction, where viewModelScope stands in.
      */
     @CacheScope private val appKeepScope: CoroutineScope? = null,
+    /** Predictive prewarm mint starter; null in hand-built tests. */
+    private val mintWarmStarter: MintWarmStarter? = null,
 ) : ViewModel() {
 
     /** The scope download work runs in — see [appKeepScope]. */
@@ -4183,9 +4185,24 @@ class DetailViewModel @Inject constructor(
                         val allowed = settingsRepository.mobileDataAllowed.first()
                         if (!ImageSizingPolicy.shouldLoad(allowed, connectivityProbe.isMetered())) return@launch
                         val audio = detailWarmAudio(userRegion)
-                        items.take(SIMILAR_DETAIL_PREFETCH_MAX).forEach { post ->
-                            catalogRepository.prefetchDetailFor(post, audio)
-                        }
+                        items.take(SIMILAR_DETAIL_PREFETCH_MAX)
+                            .forEachIndexed { index, post ->
+                                val similarDetail =
+                                    catalogRepository.prefetchDetailFor(post, audio)
+                                // Predictive prewarm: the top
+                                // More-Like title also starts its
+                                // best+2 mint race (gate inside
+                                // the starter; current Detail's
+                                // own play/download always wins).
+                                if (index == 0 && similarDetail != null) {
+                                    mintWarmStarter?.warmPost(
+                                        post, similarDetail,
+                                        com.raddstream.app.player.recipe
+                                            .MintWarmSource.SIMILAR,
+                                        intent = false,
+                                    )
+                                }
+                            }
                     }
                 }
             }

@@ -28,11 +28,8 @@ import com.raddstream.app.network.models.WireText
 import com.raddstream.app.ui.components.UserWords
 import com.raddstream.app.player.AdCadenceGovernor
 import com.raddstream.app.player.recipe.HOME_MINT_WARM_PARALLEL
-import com.raddstream.app.player.recipe.HOME_MINT_WARM_TITLES
 import com.raddstream.app.player.recipe.MintWarmSource
 import com.raddstream.app.player.recipe.MintWarmStore
-import com.raddstream.app.player.recipe.RecipeRunner
-import com.raddstream.app.player.recipe.homeMintWarmAllowed
 import com.raddstream.app.player.recipe.homeMintWarmCooldownElapsed
 import com.raddstream.app.player.recipe.homeWarmBusy
 import com.raddstream.app.player.AdSurface
@@ -991,6 +988,8 @@ class HomeViewModel @Inject constructor(
      */
     private val probeEnvironment:
         com.raddstream.app.data.probe.ProbeEnvironment? = null,
+    /** Predictive prewarm shared starter; null in hand-built tests. */
+    private val mintWarmStarter: MintWarmStarter? = null,
 ) : ViewModel() {
 
     /**
@@ -1827,11 +1826,66 @@ class HomeViewModel @Inject constructor(
                         runCatching { settingsRepository.userRegion.first() }
                             .getOrDefault(UserRegion.DEFAULT),
                     )
-                    val top = _uiState.value.sections.flatMap { it.items }
-                    val ids = com.raddstream.app.player.PlayerAuditPolicy
-                        .prewarmIds(top.map { it.id })
-                    val firstById = top.distinctBy { it.id }.associateBy { it.id }
-                    val warm = ids.mapNotNull { firstById[it] }
+                    // Predictive prewarm (24 Dec): rank by tap
+                    // probability — Continue first, then visible
+                    // row/position, hero-size art, trending rail,
+                    // language match — instead of raw section
+                    // order, which warmed deep rails before the
+                    // titles actually painted first.
+                    val stateNow = _uiState.value
+                    val continueKeys = stateNow.visibleContinueWatching
+                        .map { prewarmKeyOf(it.post) }.toSet()
+                    val candidates = mutableListOf<
+                        com.raddstream.app.player.recipe.PrewarmCandidate>()
+                    val postByKey = LinkedHashMap<String, Post>()
+                    stateNow.visibleContinueWatching.forEachIndexed { col, tile ->
+                        val key = prewarmKeyOf(tile.post)
+                        postByKey.putIfAbsent(key, tile.post)
+                        candidates += com.raddstream.app.player.recipe
+                            .PrewarmCandidate(
+                                key = key,
+                                surface = com.raddstream.app.player.recipe
+                                    .PrewarmSurface.HOME,
+                                rowIndex = 0, colIndex = col,
+                                posterSizeClass = 3,
+                                isContinueWatching = true,
+                            )
+                    }
+                    stateNow.visibleSections.forEachIndexed { row, section ->
+                        section.items.forEachIndexed { col, post ->
+                            val key = prewarmKeyOf(post)
+                            postByKey.putIfAbsent(key, post)
+                            candidates += com.raddstream.app.player.recipe
+                                .PrewarmCandidate(
+                                    key = key,
+                                    surface = com.raddstream.app.player.recipe
+                                        .PrewarmSurface.HOME,
+                                    rowIndex = row + 1, colIndex = col,
+                                    posterSizeClass = if (row == 0) 3 else 1,
+                                    isContinueWatching = key in continueKeys,
+                                    isTrending = section.sort == "trending",
+                                    languageMatch = audio != null &&
+                                        post.language?.contains(
+                                            audio, ignoreCase = true,
+                                        ) == true,
+                                )
+                        }
+                    }
+                    val warmLevel = mintWarmStarter?.gate()
+                        ?: com.raddstream.app.player.recipe.PrewarmLevel.DETAIL_ONLY
+                    // No starter (hand-built tests): old detail-only
+                    // top-20 warm, no mint.
+                    val detailBudget = if (mintWarmStarter == null) 20 else
+                        com.raddstream.app.player.recipe.prewarmDetailBudget(
+                            mintWarmStarter.onWifi(), warmLevel,
+                        )
+                    val mintBudget = com.raddstream.app.player.recipe
+                        .prewarmMintBudget(
+                            mintWarmStarter?.onWifi() == true, warmLevel,
+                        )
+                    val warm = com.raddstream.app.player.recipe
+                        .rankPrewarmCandidates(candidates, detailBudget)
+                        .mapNotNull { postByKey[it.key] }
                     var warmed = 0
                     var mintWarmed = 0
                     // Lane4b: mint speculation runs once per
@@ -1868,20 +1922,16 @@ class HomeViewModel @Inject constructor(
                         // Owner rule (23 Dec): the top titles start
                         // their best+2 mint race at app open, so the
                         // winner is ready when Detail Play joins it.
-                        // Wi-Fi/unmetered only — stricter than the
-                        // plan warm above, which may use allowed
-                        // mobile data. One title at a time; inside a
-                        // title the runner races best+2 and probes
-                        // only, no video bytes beyond the probe.
-                        if (index < HOME_MINT_WARM_TITLES && detail != null &&
-                            !_uiState.value.kidsMode &&
-                            homeMintWarmAllowed(
-                                onWifi = connectivityProbe.current() == NetworkClass.WIFI,
-                                metered = connectivityProbe.isMetered(),
-                                playbackOrDownloadBusy =
-                                    homeWarmBusyNow(),
-                                cooldownElapsed = mintCooldownElapsed,
-                            )
+                        // Inside a title the runner races best+2
+                        // and probes only, no video bytes beyond
+                        // the probe seed.
+                        // Wi-Fi races up to 6 titles, allowed
+                        // mobile up to 3 (owner correction: mobile
+                        // races too, probe seed is 8 KiB); the
+                        // starter gate re-checks Data Saver /
+                        // Battery Saver / panel / busy per title.
+                        if (index < mintBudget && detail != null &&
+                            mintCooldownElapsed && !homeWarmBusyNow()
                         ) {
                             if (!mintPassStamped) {
                                 lastHomeMintWarmPassAtMs =
@@ -1946,80 +1996,10 @@ class HomeViewModel @Inject constructor(
     private suspend fun mintWarmTopTitle(
         post: Post,
         detail: com.raddstream.app.network.models.PostDetail,
-    ): MintWarmStore.Entry? {
-        // Cancellation is not a warm miss: swallowing it kept
-        // warming the next top titles after Home was left.
-        return try {
-            val region = runCatching { settingsRepository.userRegion.first() }
-                .getOrDefault(UserRegion.DEFAULT)
-            val layout = ReleaseLayoutBuilder.build(
-                detail.contentType,
-                detail.releases,
-                detail.backdropList.ifEmpty {
-                    listOfNotNull(detail.posterUrl?.takeIf(String::isNotBlank))
-                },
-                detail.seasonArtwork,
-                region = region,
-                episodeGuide = detail.episodeGuide,
-            )
-            val gateEnabled = runCatching { settingsRepository.qualityGateEnabled.first() }
-                .getOrDefault(true)
-            val freeCap = runCatching { settingsRepository.freeQualityCap.first() }
-                .getOrDefault("480p")
-            val premium = VipQualityGate.premiumAccess(
-                gateEnabled,
-                qualityVipAccess(
-                    syncAccountRepository.entitlement.value?.vip == true,
-                    syncAccountRepository.hasLiveVipPass(),
-                ),
-            )
-            val best = bestPlayablePrintOf(layout, premium, freeCap) ?: return null
-            val print = playStartPrint(layout, best, premium, freeCap) ?: return null
-            val defaultSet = runCatching { settingsRepository.defaultQualitySet.first() }
-                .getOrDefault(false)
-            val band = if (defaultSet) {
-                runCatching { settingsRepository.defaultQuality.first() }.getOrNull()
-                    ?.takeIf { it.isNotBlank() && it != com.raddstream.app.player.LadderForScope.AUTO }
-            } else {
-                null
-            } ?: com.raddstream.app.player.AutoDefaultQuality.PHONE_DEFAULT_BAND
-            val result = kotlinx.coroutines.withTimeoutOrNull(8_000L) {
-                catalogRepository.playV2(
-                    print.releaseId,
-                    legacyReleaseId = (post.workId ?: 0L) <= 0L,
-                    quality = band,
-                )
-            } ?: return null
-            val plan = result.recipePlan() ?: return null
-            // Re-check the gate after the bundle call: the network may
-            // have turned metered while it was on the wire.
-            if (!homeMintWarmAllowed(
-                    onWifi = connectivityProbe.current() == NetworkClass.WIFI,
-                    metered = connectivityProbe.isMetered(),
-                    playbackOrDownloadBusy = homeWarmBusyNow(),
-                )
-            ) return null
-            MintWarmStore.startOrJoin(
-                releaseId = print.releaseId,
-                plan = plan,
-                source = MintWarmSource.HOME,
-                runner = RecipeRunner(),
-                // Home warm is Wi-Fi/unmetered gated above, so
-                // the all-band Auto race is affordable here; a
-                // standing Settings default stays exact.
-                autoRace = !defaultSet,
-                // Auto ceiling 720p like Detail (APK4406 Stranger):
-                // a Home warm must never crown AUTO-1080P either.
-                // Free 720p cap is 720 here too — the old 800 let a
-                // Home warm crown an 800p winner Detail then joined.
-                autoMaxHeight = if (premium || freeCap == "720p") 720 else 600,
-            )
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (_: Exception) {
-            null
-        }
-    }
+    ): MintWarmStore.Entry? =
+        mintWarmStarter?.warmPost(
+            post, detail, MintWarmSource.HOME, intent = false,
+        )
 
     private suspend fun loadSection(section: HomeSection, attempt: Int = 0) {
         if (section.panelManaged) return
@@ -2233,3 +2213,6 @@ internal fun insertDownloadsForYouSection(
     return without.toMutableList().apply { add(index, row) }
 }
 
+/** Predictive prewarm dedupe key: work id when known, else post id. */
+internal fun prewarmKeyOf(post: Post): String =
+    post.workId?.takeIf { it > 0 }?.let { "w$it" } ?: "p${post.id}"

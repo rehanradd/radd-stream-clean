@@ -568,6 +568,20 @@ fun SearchScreen(
             prefetchedUrls += urls
             prefetchPosterArt(prefetchContext, urls)
         }
+        // Predictive prewarm: top visible results get detail +
+        // mint race while the viewer is still typing/reading.
+        viewModel.prewarmSearchResults(
+            groups.flatMap { it.items }, state.query,
+        )
+    }
+    // Discovery (blank query): trending/recommended top titles
+    // warm the same way, so the first tap is already ready.
+    LaunchedEffect(state.trending, state.recommended, state.query) {
+        if (state.query.isBlank()) {
+            viewModel.prewarmSearchResults(
+                state.trending + state.recommended, "",
+            )
+        }
     }
 
     Scaffold(
