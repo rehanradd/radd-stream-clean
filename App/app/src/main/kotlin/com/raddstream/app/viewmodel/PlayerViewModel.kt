@@ -53,6 +53,7 @@ import com.raddstream.app.player.SubtitleHeaderProvider
 import com.raddstream.app.player.bundleSubtitleOptions
 import com.raddstream.app.player.recipeSubtitleTracks
 import com.raddstream.app.player.bundleLadderRungs
+import com.raddstream.app.player.sameHandleRung
 import com.raddstream.app.player.isLocalPlaybackUri
 import com.raddstream.app.player.localPlaybackProtocolMime
 import com.raddstream.app.player.CacheAffordance
@@ -2108,10 +2109,19 @@ class PlayerViewModel @Inject constructor(
                 // it a bare handle classifies as progressive and an HLS playlist meets
                 // the progressive reader (Robo #4). A handle with no entry — a movie,
                 // a deep link — passes null and builds exactly as before.
+                // Same-copy truth: a single-rung ladder still names this
+                // copy's size truth; only the rung whose handle IS this
+                // handle lends it, a twin band stays unknown.
+                val sameCopy = sameHandleRung(
+                    autoPlan?.rungs.orEmpty(), streamId, initialBand,
+                )
                 PlaybackBundle.forStreamHandle(streamId = streamId, playUrl = playUrl,
                                                title = title,
                                                mimeType = manifestMime,
-                                               backupHandles = store.peekFailover(streamId))
+                                               backupHandles = store.peekFailover(streamId),
+                                               sizeBytes = sameCopy?.sizeBytes ?: 0L,
+                                               copySizeBytes = sameCopy?.copySizeBytes,
+                                               sizeTruth = sameCopy?.sizeTruth)
             }
                 .withStagedTarget(streamId)
                 .withStagedCoverage(streamId)
@@ -2513,6 +2523,15 @@ class PlayerViewModel @Inject constructor(
         val plan = store.peekRecipePlan(key)
         val declared = plan?.remintRecipe()?.protocol ?: plan?.protocol
         val protocol = directVideoProtocol(url, declared)
+        // Same-copy truth (23 Dec 2026): a recipe launch remaps its
+        // rung onto this direct key, so only a staged rung naming
+        // THIS key lends its size truth to the print. A pasted link
+        // stages no rung and stays unknown; no twin lends anything.
+        val sameCopy = sameHandleRung(
+            store.peekAutoLadder(key)?.rungs.orEmpty(),
+            key,
+            plan?.band ?: plan?.remintRecipe()?.band,
+        )
         return PlaybackBundle(
             session = SessionInfo(id = key),
             target = PlayTarget(kind = "direct", id = 0),
@@ -2522,6 +2541,9 @@ class PlayerViewModel @Inject constructor(
                     print = PrintInfo(
                         label = "Video",
                         resolution = plan?.remintRecipe()?.band ?: plan?.band,
+                        sizeBytes = sameCopy?.sizeBytes ?: 0L,
+                        copySizeBytes = sameCopy?.copySizeBytes,
+                        sizeTruth = sameCopy?.sizeTruth,
                     ),
                     playback = PlaybackInfo(
                         playUrl = url,
@@ -5535,7 +5557,15 @@ class PlayerViewModel @Inject constructor(
                 return@launch
             }
             nextEpisodeHandle = prepared.handle
-            store.stageNextPreload(prepared.handle, prepared.title)
+            // Same-copy truth for the service seed: only the prepared
+            // rung whose handle IS the seed handle lends it.
+            val nextCopy = prepared.rungs
+                .firstOrNull { it.streamId == prepared.handle }
+            store.stageNextPreload(
+                prepared.handle, prepared.title,
+                copySizeBytes = nextCopy?.copySizeBytes,
+                sizeTruth = nextCopy?.sizeTruth,
+            )
             preparedNextEpisode = prepared
             episodeCachePostId = postId
             episodeLinkCache.put(

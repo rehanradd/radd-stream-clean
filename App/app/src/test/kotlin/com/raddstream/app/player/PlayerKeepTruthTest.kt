@@ -119,6 +119,88 @@ class PlayerKeepTruthTest {
         assertEquals("copy_exact_not_per_band", adopt.sizeTruth)
     }
 
+    @Test
+    fun `single handle bundle print carries same copy truth only`() {
+        val exact = PlaybackBundle.forStreamHandle(
+            streamId = "h-720", playUrl = playUrlFor("h-720"), title = "Title",
+            sizeBytes = 294_036_824L,
+            copySizeBytes = 294_036_824L,
+            sizeTruth = "copy_exact_not_per_band",
+        ).renditions[0].print
+        assertEquals(294_036_824L, exact.sizeBytes)
+        assertEquals(294_036_824L, exact.copySizeBytes)
+        assertEquals("copy_exact_not_per_band", exact.sizeTruth)
+
+        // No truth named for this handle stays unknown.
+        val bare = PlaybackBundle.forStreamHandle(
+            streamId = "h-720", playUrl = playUrlFor("h-720"), title = "Title",
+        ).renditions[0].print
+        assertEquals(0L, bare.sizeBytes)
+        assertNull(bare.copySizeBytes)
+        assertNull(bare.sizeTruth)
+    }
+
+    @Test
+    fun `same handle rung guard lends nothing from a twin`() {
+        val rungs = listOf(
+            LadderRung(
+                band = "720p", streamId = "direct-1",
+                sizeBytes = 294_036_824L,
+                copySizeBytes = 294_036_824L,
+                sizeTruth = "copy_exact_not_per_band",
+            ),
+            LadderRung(
+                band = "480p", streamId = "h-480",
+                sizeBytes = 700_000_000L,
+                sizeTruth = "unknown_or_estimate",
+            ),
+        )
+        assertEquals(
+            294_036_824L,
+            sameHandleRung(rungs, "direct-1", "720p")?.copySizeBytes,
+        )
+        // A twin handle lends nothing; a band miss lends nothing.
+        assertNull(sameHandleRung(rungs, "direct-2", "720p"))
+        assertNull(sameHandleRung(rungs, "direct-1", "1080p"))
+        // Expanded in-manifest rungs share one handle: the playing
+        // band picks its own rung, no band picks none.
+        val expanded = listOf(
+            LadderRung(band = "720p", streamId = "h-x", sizeBytes = 300_000_000L),
+            LadderRung(band = "480p", streamId = "h-x", sizeBytes = 150_000_000L),
+        )
+        assertEquals(150_000_000L, sameHandleRung(expanded, "h-x", "480p")?.sizeBytes)
+        assertNull(sameHandleRung(expanded, "h-x", null))
+        // One exact-handle rung with no band named is still this copy.
+        val unknownBand = listOf(
+            LadderRung(band = "unknown", streamId = "h-u", sizeBytes = 200_000_000L),
+        )
+        assertEquals(200_000_000L, sameHandleRung(unknownBand, "h-u", "720p")?.sizeBytes)
+    }
+
+    @Test
+    fun `next preload truth stays tied to its handle`() {
+        val store = PlayerSessionStore()
+        store.stageNextPreload(
+            "next-1", "Title",
+            copySizeBytes = 294_036_824L,
+            sizeTruth = "copy_exact_not_per_band",
+        )
+        assertEquals("next-1", store.nextPreloadHandle)
+        assertEquals(294_036_824L, store.nextPreloadCopySizeBytes)
+        assertEquals("copy_exact_not_per_band", store.nextPreloadSizeTruth)
+
+        // Re-stage with no truth named: unknown, not the old copy's.
+        store.stageNextPreload("next-2", "Title")
+        assertEquals("next-2", store.nextPreloadHandle)
+        assertNull(store.nextPreloadCopySizeBytes)
+        assertNull(store.nextPreloadSizeTruth)
+
+        store.stageNextPreload(null)
+        assertNull(store.nextPreloadHandle)
+        assertNull(store.nextPreloadCopySizeBytes)
+        assertNull(store.nextPreloadSizeTruth)
+    }
+
     // Static pins: the wiring sites that must keep passing truth,
     // each guarded to the same copy. A dropped argument here is the
     // exact flaw coming back, and no unit test above would catch it.
@@ -141,14 +223,26 @@ class PlayerKeepTruthTest {
         // Binge preview: truth only from the rung whose handle is
         // the seed handle.
         assertTrue(playerVm.contains("?.rungs?.firstOrNull { it.streamId == handle }"))
+        // Single-handle and direct bundle prints: truth only from
+        // the staged rung naming that exact handle/key.
+        assertTrue(playerVm.contains("sameHandleRung("))
+        assertTrue(playerVm.contains("copySizeBytes = sameCopy?.copySizeBytes"))
+        assertTrue(playerVm.contains("sizeTruth = sameCopy?.sizeTruth"))
+        // Service next seed staging: truth only from the prepared
+        // rung whose handle IS the seed handle.
+        assertTrue(playerVm.contains(".firstOrNull { it.streamId == prepared.handle }"))
+        assertTrue(playerVm.contains("copySizeBytes = nextCopy?.copySizeBytes"))
 
         // Player preview seed: truth from the seeded rendition.
         val service = source("$base/player/PlaybackService.kt")
         assertTrue(service.contains("copySizeBytes = rendition.print.copySizeBytes"))
-        // Next-episode service seed knows a handle only: it must
-        // not borrow the playing copy's truth.
-        val nextSeed = service.substringAfter("printLabel = \"Next episode\"").take(400)
-        assertFalse(nextSeed.contains("copySizeBytes"))
+        // Next-episode service seed: staged same-handle truth only,
+        // guarded on the staged handle still matching the seed.
+        val nextSeed = service.substringAfter("printLabel = \"Next episode\"").take(700)
+        assertTrue(nextSeed.contains("copySizeBytes = store.nextPreloadCopySizeBytes"))
+        assertTrue(nextSeed.contains("sizeTruth = store.nextPreloadSizeTruth"))
+        assertTrue(nextSeed.contains("store.nextPreloadHandle == handle"))
+        assertFalse(nextSeed.contains("rendition.print"))
 
         // Detail staging + first seed: option truth rides its rung,
         // first-seed truth only on an exact handle match.

@@ -2143,6 +2143,14 @@ class PlaybackService : MediaSessionService() {
                         firstSeed = true,
                         printLabel = "Next episode",
                         title = store.nextPreloadTitle,
+                        // Same-copy guard: staged truth only while
+                        // the staged handle IS this seed handle. A
+                        // re-stage in between stays unknown, and
+                        // the playing copy lends nothing.
+                        copySizeBytes = store.nextPreloadCopySizeBytes
+                            .takeIf { store.nextPreloadHandle == handle },
+                        sizeTruth = store.nextPreloadSizeTruth
+                            .takeIf { store.nextPreloadHandle == handle },
                     ),
                 )
                 Log.i(

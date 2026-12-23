@@ -172,9 +172,41 @@ class PlayerSessionStore(
     var nextPreloadTitle: String = ""
         private set
 
-    fun stageNextPreload(handle: String?, title: String = "") {
-        nextPreloadHandle = handle?.trim()?.takeIf { it.isNotEmpty() }
+    /**
+     * Same-copy size truth for the staged next handle only
+     * (23 Dec 2026), from the prepared rung whose handle IS that
+     * handle. The service seed reads it only while the staged
+     * handle still matches, so a re-stage lends no twin truth.
+     * Null stays unknown.
+     */
+    @Volatile
+    var nextPreloadCopySizeBytes: Long? = null
+        private set
+
+    @Volatile
+    var nextPreloadSizeTruth: String? = null
+        private set
+
+    fun stageNextPreload(
+        handle: String?,
+        title: String = "",
+        copySizeBytes: Long? = null,
+        sizeTruth: String? = null,
+    ) {
+        val clean = handle?.trim()?.takeIf { it.isNotEmpty() }
+        if (clean == null) {
+            nextPreloadHandle = null
+            nextPreloadTitle = title
+            nextPreloadCopySizeBytes = null
+            nextPreloadSizeTruth = null
+            return
+        }
+        // Truth first, handle last: a service tick reading the new
+        // handle already sees this copy's truth, never the old one.
+        nextPreloadCopySizeBytes = copySizeBytes
+        nextPreloadSizeTruth = sizeTruth
         nextPreloadTitle = title
+        nextPreloadHandle = clean
     }
 
     /**

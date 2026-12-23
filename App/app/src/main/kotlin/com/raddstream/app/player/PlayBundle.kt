@@ -195,6 +195,30 @@ internal fun bundleLadderRungs(bundle: PlaybackBundle): List<LadderRung> =
     }.distinctBy { it.band }
 
 /**
+ * The one staged rung that is this exact copy (23 Dec 2026): its
+ * handle IS [handle], and its band is the band about to play when
+ * the caller knows that band. Expanded in-manifest rungs share one
+ * handle across bands, so a band miss stays unknown instead of
+ * borrowing a twin band's size. No match stays unknown. Pure.
+ */
+internal fun sameHandleRung(
+    rungs: List<LadderRung>,
+    handle: String,
+    band: String?,
+): LadderRung? {
+    val matches = rungs.filter { it.streamId == handle }
+    val wanted = band?.trim()?.lowercase()
+        ?.takeIf { it.isNotEmpty() && it != "unknown" && it != "unspecified" }
+        ?: return matches.singleOrNull()
+    return matches.firstOrNull {
+        com.raddstream.app.player.recipe.RecipePlan.sameBandHeight(it.band, wanted)
+    } ?: matches.singleOrNull()?.takeIf {
+        // One rung, exact handle, band never named: still this copy.
+        it.band.isBlank() || it.band == "unknown" || it.band == "unspecified"
+    }
+}
+
+/**
  * The same redirector addressed by a different handle.
  *
  * A silent failover must not widen what the app is allowed to play, so this only
@@ -528,6 +552,12 @@ data class PlaybackBundle(
             // this handle — the player sends them verbatim. Empty when the
             // caller has none, which keeps the old behaviour exactly.
             headers: Map<String, String> = emptyMap(),
+            // Same-copy size truth (23 Dec 2026): only from the staged
+            // rung whose handle IS this handle (see sameHandleRung).
+            // Null stays unknown; a twin copy lends nothing.
+            sizeBytes: Long = 0L,
+            copySizeBytes: Long? = null,
+            sizeTruth: String? = null,
         ): PlaybackBundle {
             val classified = LinkClassification.classify(
                 SourceDetail(
@@ -546,7 +576,12 @@ data class PlaybackBundle(
                 renditions = listOf(
                     PlaybackRendition(
                         rank = 1,
-                        print = PrintInfo(label = title),
+                        print = PrintInfo(
+                            label = title,
+                            sizeBytes = sizeBytes,
+                            copySizeBytes = copySizeBytes,
+                            sizeTruth = sizeTruth,
+                        ),
                         playback = PlaybackInfo(
                             playUrl = playUrl,
                             streamId = streamId,
