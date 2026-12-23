@@ -310,6 +310,17 @@ object RaddTokens {
      * stays mockup-locked and untouched, and resume/
      * remove logic, poster/thumb sizes, progress bar,
      * title/time text, shapes and jade are untouched.
+     *
+     * PinPadDialog spacing lane (23 Dec 2026, stacked
+     * on ContinueWatchingRow 2590577): all 5
+     * PinPadDialog literals moved onto this scale at
+     * the same pixels, no snap, scale names only; the
+     * scale already held every value (Step5 included),
+     * so no Step token was added. Remainder 271 stays
+     * ceiling-pinned in SpacingPaddingRatchetTest;
+     * player chrome (242) stays mockup-locked and
+     * untouched, and PIN dots, keypad targets, dialog
+     * shape, text, logic and jade are untouched.
      */
     object Space {
         val Xs: Dp = RaddSpacing.xs

@@ -87,9 +87,9 @@ fun PinPadDialog(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(24.dp),
+                    .padding(RaddTokens.Space.Xl),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(16.dp),
+                verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Lg),
             ) {
                 Text(
                     title,
@@ -106,7 +106,7 @@ fun PinPadDialog(
                 // Four dots: filled jade for entered digits, hollow for
                 // the rest. The digits themselves are never painted.
                 Row(
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Md),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     repeat(KidsLock.PIN_LENGTH) { index ->
@@ -148,7 +148,7 @@ fun PinPadDialog(
                 keys.chunked(3).forEach { row ->
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Md),
                     ) {
                         row.forEach { key ->
                             Box(
@@ -197,7 +197,7 @@ fun PinPadDialog(
                         }
                     }
                 }
-                Spacer(Modifier.height(4.dp))
+                Spacer(Modifier.height(RaddTokens.Space.Xs))
                 if (onForgotPin != null) {
                     TextButton(onClick = onForgotPin) {
                         Text("Forgot PIN?")
