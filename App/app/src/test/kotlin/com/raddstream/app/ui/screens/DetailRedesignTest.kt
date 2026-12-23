@@ -6,6 +6,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -15,6 +17,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performScrollTo
@@ -246,15 +249,43 @@ class DetailRedesignTest {
         // Spoken plain once (23 Dec 2026): the dropdown is one stop
         // carrying action, season and count; its painted text is silent.
         compose.onNodeWithContentDescription("Choose season, Season 1, 1 episode").performScrollTo().assertIsDisplayed()
+        // Menu state (23 Dec 2026): closed truth rides as state,
+        // not as words in the plain name.
+        assertEquals(
+            "Collapsed",
+            compose.onNodeWithContentDescription("Choose season, Season 1, 1 episode")
+                .fetchSemanticsNode().config[SemanticsProperties.StateDescription],
+        )
         compose.onNodeWithText("Hindi audio · English subtitles").performScrollTo().assertIsDisplayed()
         // Picking Season 2 in the dropdown swaps the list to its episode.
         compose.onNodeWithContentDescription("Choose season, Season 1, 1 episode")
             .performScrollTo().assertIsDisplayed().performSemanticsAction(SemanticsActions.OnClick)
         compose.waitUntil(timeoutMillis = 5_000) {
-            compose.onAllNodesWithText("Season 2 · 1 episode").fetchSemanticsNodes().isNotEmpty()
+            compose.onAllNodesWithContentDescription("Season 2, 1 episode").fetchSemanticsNodes().isNotEmpty()
         }
-        compose.onNodeWithText("Season 2 · 1 episode").performClick()
+        assertEquals(
+            "Expanded",
+            compose.onNodeWithContentDescription("Choose season, Season 1, 1 episode")
+                .fetchSemanticsNode().config[SemanticsProperties.StateDescription],
+        )
+        // One stop each, plain name plus selected state: true only
+        // on the current season (its tick is paint only), and the
+        // painted dot text inside each row is silent.
+        compose.onNodeWithContentDescription("Season 1, 1 episode").assertIsSelected()
+        compose.onNodeWithContentDescription("Season 2, 1 episode").assertIsNotSelected()
+        assertTrue(
+            compose.onAllNodesWithText("Season 1 · 1 episode").fetchSemanticsNodes().isEmpty(),
+        )
+        assertTrue(
+            compose.onAllNodesWithText("Season 2 · 1 episode").fetchSemanticsNodes().isEmpty(),
+        )
+        compose.onNodeWithContentDescription("Season 2, 1 episode").performClick()
         compose.onNodeWithContentDescription("Choose season, Season 2, 1 episode").performScrollTo().assertIsDisplayed()
+        assertEquals(
+            "Collapsed",
+            compose.onNodeWithContentDescription("Choose season, Season 2, 1 episode")
+                .fetchSemanticsNode().config[SemanticsProperties.StateDescription],
+        )
         compose.onNodeWithText("Hindi audio").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("Hindi audio · English subtitles").assertDoesNotExist()
         // Tapping an episode row plays it. Invoke the row's own click

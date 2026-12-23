@@ -125,7 +125,9 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -4479,6 +4481,35 @@ internal fun seasonDropdownSpokenLabel(
 }
 
 /**
+ * Season menu state speech (23 Dec 2026), pure so the forms are
+ * assertable without a layout. The dropdown row's name above says
+ * what it does and which season is current, but it carried no
+ * open/closed state, and a menu row's tick was paint only — a
+ * TalkBack user heard every season alike, with no word for the
+ * current one. State now rides as state, never as extra words in
+ * a name: the row's `stateDescription` is this truth (the same
+ * `expanded` the menu itself reads, so the two cannot disagree),
+ * and each menu row carries `selected` — true only on the current
+ * season, false on the rest. A menu row's name is the whole row
+ * plain ("Season N, M episodes", no dot, no count invented),
+ * because inside the menu no heading has just spoken it. The
+ * painted text and tick inside the row are silent, so each row
+ * is one stop. Painting is unchanged.
+ */
+internal fun seasonDropdownStateDescription(expanded: Boolean): String =
+    if (expanded) "Expanded" else "Collapsed"
+
+internal fun seasonMenuItemSpokenLabel(
+    seasonNumber: Int,
+    episodeCountLabel: String,
+): String = seasonDropdownSpokenLabel(
+    seasonNumber = seasonNumber,
+    episodeCountLabel = episodeCountLabel,
+    hasChoice = false,
+    seasonAlreadySpoken = false,
+) ?: "Season $seasonNumber"
+
+/**
  * P1-8 (Nov 2026): the one season control — a dropdown, Netflix
  * shape. One row names the season on screen ("Season 1 · 2
  * episodes"); tapping it opens the menu with every season, the
@@ -4494,6 +4525,15 @@ internal fun seasonDropdownSpokenLabel(
  * inside it are silent, so nothing is heard twice.
  * [seasonAlreadySpoken] is true only where the stop just before
  * named this season (Detail's heading + "View all Season N").
+ * State (23 Dec 2026): a multi-season row also carries its
+ * open/closed truth as `stateDescription`
+ * ([seasonDropdownStateDescription]), and each menu row carries
+ * `selected` — true only on the current season, whose tick was
+ * paint only before — under its plain name
+ * ([seasonMenuItemSpokenLabel]), with the painted text and tick
+ * silent inside the one stop. A single-season row has no menu,
+ * so it carries no expanded/collapsed state. Painting is
+ * unchanged.
  */
 @Composable
 internal fun SeasonDropdown(
@@ -4522,7 +4562,15 @@ internal fun SeasonDropdown(
                     when {
                         seasons.size > 1 ->
                             Modifier.clickable(onClick = { expanded = true }, role = Role.Button)
-                                .semantics { contentDescription = spokenLabel.orEmpty() }
+                                .semantics {
+                                    contentDescription = spokenLabel.orEmpty()
+                                    // State only (23 Dec 2026): the
+                                    // name stays plain; open/closed
+                                    // rides as state, read from the
+                                    // same flag the menu reads.
+                                    stateDescription =
+                                        seasonDropdownStateDescription(expanded)
+                                }
                         spokenLabel != null ->
                             Modifier.semantics { contentDescription = spokenLabel }
                         else -> Modifier
@@ -4565,16 +4613,41 @@ internal fun SeasonDropdown(
                 // newest-first, which listed S2 before S1.
                 seasons.sortedBy { it.number }.forEach { season ->
                     DropdownMenuItem(
-                        text = { Text("Season ${season.number} · ${season.episodeCountLabel}") },
+                        text = {
+                            Text(
+                                "Season ${season.number} · ${season.episodeCountLabel}",
+                                // Paint only (23 Dec 2026): the row's
+                                // one spoken name below says season
+                                // and count once, plain.
+                                modifier = Modifier.clearAndSetSemantics { },
+                            )
+                        },
                         onClick = {
                             expanded = false
                             onSelectSeason(season.number)
+                        },
+                        // One stop (23 Dec 2026): plain name plus
+                        // selected state — true only on the current
+                        // season, whose tick is paint only. The
+                        // semantics collapse onto the item's own
+                        // clickable node, so name, state and tap
+                        // are heard and reached together.
+                        modifier = Modifier.semantics(mergeDescendants = true) {
+                            contentDescription = seasonMenuItemSpokenLabel(
+                                seasonNumber = season.number,
+                                episodeCountLabel = season.episodeCountLabel,
+                            )
+                            this.selected = season.number == selectedSeason
                         },
                         trailingIcon = if (season.number == selectedSeason) {
                             {
                                 Icon(
                                     painterResource(R.drawable.ic_action_check),
                                     contentDescription = null,
+                                    // Paint only (23 Dec 2026):
+                                    // `selected` above is the tick,
+                                    // spoken as state.
+                                    modifier = Modifier.clearAndSetSemantics { },
                                     tint = MaterialTheme.colorScheme.primary,
                                 )
                             }

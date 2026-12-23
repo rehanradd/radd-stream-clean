@@ -22,6 +22,18 @@ import org.junit.Test
  * was not, and silent where nothing distinct is left. No count
  * is invented. Painting — text, style, colour, padding, 48dp
  * floor, chevron and the episode stills below — is unchanged.
+ *
+ * Menu state (23 Dec 2026): the row then carried no open/closed
+ * state, and a menu row's tick was paint only, so every season
+ * in the menu sounded alike. TalkBack order inside the menu is
+ * the seasons in number order, one stop each. State now rides
+ * as state, never as words in a name: the row's
+ * `stateDescription` is the same flag the menu reads
+ * ("Expanded"/"Collapsed"), and each menu row is one stop —
+ * plain name ("Season N, M episodes") plus `selected`, true
+ * only on the current season — with its painted text and tick
+ * silent inside. A single-season row has no menu and carries
+ * no expanded/collapsed state. Painting is unchanged.
  */
 class DetailSeasonDropdownSpokenTest {
 
@@ -89,6 +101,29 @@ class DetailSeasonDropdownSpokenTest {
     }
 
     @Test
+    fun `menu state truth and menu row plain name`() {
+        assertEquals("Expanded", seasonDropdownStateDescription(expanded = true))
+        assertEquals("Collapsed", seasonDropdownStateDescription(expanded = false))
+        // Inside the menu no heading has just spoken the season,
+        // so the whole row stands plain — dot spoken as a comma,
+        // pack and slice truth kept, no count invented.
+        assertEquals(
+            "Season 1, 1 episode",
+            seasonMenuItemSpokenLabel(1, "1 episode"),
+        )
+        assertEquals(
+            "Season 2, Full season",
+            seasonMenuItemSpokenLabel(2, "Full season"),
+        )
+        assertEquals(
+            "Season 21, 12 episodes, E1089–E1100",
+            seasonMenuItemSpokenLabel(21, "12 episodes · E1089–E1100"),
+        )
+        assertEquals("Season 3", seasonMenuItemSpokenLabel(3, ""))
+        assertEquals("Season 3", seasonMenuItemSpokenLabel(3, "  "))
+    }
+
+    @Test
     fun `detail site order true, painted silent, painting unchanged`() {
         val detail = File(
             "src/main/kotlin/com/raddstream/app/ui/screens/DetailScreen.kt",
@@ -116,11 +151,33 @@ class DetailSeasonDropdownSpokenTest {
         assertTrue("helper at row", "seasonDropdownSpokenLabel(" in dropdown)
         assertTrue(
             "row carries name",
-            ".semantics { contentDescription = spokenLabel.orEmpty() }" in dropdown,
+            "contentDescription = spokenLabel.orEmpty()" in dropdown,
+        )
+        // Open/closed rides as state from the same flag the menu
+        // reads — never as words added to the plain name.
+        assertTrue(
+            "row carries expanded state truth",
+            "stateDescription =\n                                        seasonDropdownStateDescription(expanded)" in dropdown,
+        )
+        assertTrue(
+            "menu reads same flag",
+            "expanded = expanded," in dropdown &&
+                "onDismissRequest = { expanded = false }" in dropdown,
+        )
+        assertFalse(
+            "no state words in row name",
+            "spokenLabel.orEmpty() + " in dropdown ||
+                "\"Choose season, Season \${selected.number}, expanded\"" in dropdown,
         )
         assertTrue(
             "single row plain name",
             "Modifier.semantics { contentDescription = spokenLabel }" in dropdown,
+        )
+        // Only the multi-season row carries the state: a
+        // single-season row has no menu to expand.
+        assertTrue(
+            "state only where menu exists",
+            dropdown.split("stateDescription =").size - 1 == 1,
         )
         assertFalse(
             "no old two-stop name",
@@ -132,10 +189,46 @@ class DetailSeasonDropdownSpokenTest {
             "modifier = Modifier.weight(1f).clearAndSetSemantics { }" in dropdown,
         )
         assertTrue("chevron silent", "contentDescription = null" in dropdown)
-        // Menu rows keep their own painted name and count.
+        // Menu order is season number order, one stop each: plain
+        // name plus selected state on the item's own node.
         assertTrue(
-            "menu rows unchanged",
-            "text = { Text(\"Season \${season.number} · \${season.episodeCountLabel}\") }" in dropdown,
+            "menu order number order",
+            "seasons.sortedBy { it.number }.forEach { season ->" in dropdown,
+        )
+        assertTrue(
+            "menu row one stop",
+            "modifier = Modifier.semantics(mergeDescendants = true) {" in dropdown,
+        )
+        assertTrue(
+            "menu row plain name helper",
+            "contentDescription = seasonMenuItemSpokenLabel(" in dropdown,
+        )
+        assertTrue(
+            "selected true only current",
+            "this.selected = season.number == selectedSeason" in dropdown,
+        )
+        assertFalse(
+            "no selected word in menu name",
+            "\"Season \${season.number}, selected\"" in dropdown,
+        )
+        // Painted menu text and tick keep their painting and stay
+        // silent inside the one stop.
+        assertTrue(
+            "menu painted words stay",
+            "\"Season \${season.number} · \${season.episodeCountLabel}\"," in dropdown,
+        )
+        assertTrue(
+            "menu painted text silent",
+            dropdown.split("modifier = Modifier.clearAndSetSemantics { }").size - 1 >= 2,
+        )
+        assertTrue(
+            "tick painting stays",
+            "painterResource(R.drawable.ic_action_check)" in dropdown &&
+                "tint = MaterialTheme.colorScheme.primary" in dropdown,
+        )
+        assertTrue(
+            "tick only current",
+            "trailingIcon = if (season.number == selectedSeason)" in dropdown,
         )
 
         // Painting unchanged: words, style, colour, shape,
