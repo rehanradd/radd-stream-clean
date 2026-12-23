@@ -609,6 +609,7 @@ fun DownloadsScreen(
                         )
                             HorizontalDivider(
                                 modifier = Modifier.padding(horizontal = RaddTokens.Space.Md),
+                                thickness = RaddTokens.Divider.Hairline,
                                 color = MaterialTheme.colorScheme.surfaceVariant,
                             )
                             KeptItemRow(

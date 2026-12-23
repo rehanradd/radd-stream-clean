@@ -2516,7 +2516,7 @@ private fun SettingsNavRow(
         if (divider) {
             HorizontalDivider(
                 color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
-                thickness = 1.dp,
+                thickness = RaddTokens.Divider.Hairline,
                 modifier = Modifier.padding(start = 52.dp),
             )
         }
@@ -2587,7 +2587,7 @@ private fun SettingsCard(
     ) {
         HorizontalDivider(
             color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
-            thickness = 1.dp,
+            thickness = RaddTokens.Divider.Hairline,
             modifier = Modifier.padding(start = if (iconRes != null) 52.dp else 0.dp),
         )
         Column(

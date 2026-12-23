@@ -50,6 +50,7 @@ import com.raddstream.app.ui.components.PosterRailSkeleton
 import com.raddstream.app.ui.components.ShimmerBox
 import com.raddstream.app.ui.components.castPhotoUrl
 import com.raddstream.app.ui.components.channelMonogram
+import com.raddstream.app.ui.theme.RaddTokens
 import com.raddstream.app.viewmodel.ActorUiState
 import com.raddstream.app.viewmodel.ActorViewModel
 import com.raddstream.app.viewmodel.PersonState
@@ -195,8 +196,8 @@ internal fun ActorContent(
                         // would be the same premature negative as the
                         // initials circle was for the photo.
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            ShimmerBox(modifier = Modifier.fillMaxWidth().height(16.dp))
-                            ShimmerBox(modifier = Modifier.fillMaxWidth(0.7f).height(16.dp))
+                            ShimmerBox(modifier = Modifier.fillMaxWidth().height(RaddTokens.Skeleton.LineSmall))
+                            ShimmerBox(modifier = Modifier.fillMaxWidth(0.7f).height(RaddTokens.Skeleton.LineSmall))
                         }
                     }
                     state.personState == PersonState.Found &&

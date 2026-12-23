@@ -3290,7 +3290,7 @@ internal fun FilterSheetBody(
                     modifier = Modifier.semantics { contentDescription = "Complete series only" },
                 )
             }
-            HorizontalDivider(Modifier.padding(top = 4.dp), color = MaterialTheme.colorScheme.outlineVariant)
+            HorizontalDivider(Modifier.padding(top = RaddTokens.Space.Xs), thickness = RaddTokens.Divider.Hairline, color = MaterialTheme.colorScheme.outlineVariant)
             FacetChips(
                 title = "Industry",
                 options = IndustryFilter.entries,
@@ -3357,7 +3357,7 @@ internal fun FilterSheetBody(
                         modifier = Modifier.heightIn(min = 36.dp),
                     )
                 }
-                HorizontalDivider(Modifier.padding(top = 4.dp), color = MaterialTheme.colorScheme.outlineVariant)
+                HorizontalDivider(Modifier.padding(top = RaddTokens.Space.Xs), thickness = RaddTokens.Divider.Hairline, color = MaterialTheme.colorScheme.outlineVariant)
             }
 
             FacetHeader(title = "Sort results", icon = R.drawable.ic_action_sort)
@@ -3368,7 +3368,7 @@ internal fun FilterSheetBody(
                     onSelect = onSelectSort,
                 )
             }
-            HorizontalDivider(Modifier.padding(top = 4.dp), color = MaterialTheme.colorScheme.outlineVariant)
+            HorizontalDivider(Modifier.padding(top = RaddTokens.Space.Xs), thickness = RaddTokens.Divider.Hairline, color = MaterialTheme.colorScheme.outlineVariant)
 
             FacetHeader(title = "Year range", icon = R.drawable.ic_action_calendar)
             Text(
@@ -3396,7 +3396,7 @@ internal fun FilterSheetBody(
             }
             Spacer(Modifier.height(8.dp))
         }
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        HorizontalDivider(thickness = RaddTokens.Divider.Hairline, color = MaterialTheme.colorScheme.outlineVariant)
         // SE-2 (round 2): "Save this filter" — keeps the current combination
         // as a one-tap row above the results. Disabled while nothing is
         // active (there is nothing to keep) and at the cap of 8 saved.
@@ -3544,7 +3544,7 @@ private fun <T> FacetChips(
     }
     // F10 (Batch B): a hairline under each group, so the sheet reads as
     // sections instead of one long run of chips.
-    HorizontalDivider(Modifier.padding(top = 4.dp), color = MaterialTheme.colorScheme.outlineVariant)
+    HorizontalDivider(Modifier.padding(top = RaddTokens.Space.Xs), thickness = RaddTokens.Divider.Hairline, color = MaterialTheme.colorScheme.outlineVariant)
 }
 
 /**

@@ -129,6 +129,23 @@ class RaddTokensTest {
     }
 
     @Test
+    fun dividerAndSkeletonFamiliesArePinned() {
+        // Artist skeleton/divider lane: one hairline rule line
+        // (Settings' explicit 1dp, the other eight dividers'
+        // implicit Material default made explicit), and skeleton
+        // text bars on the type scale's own line heights.
+        assertEquals(1.dp, RaddTokens.Divider.Hairline)
+        assertEquals(16.dp, RaddTokens.Skeleton.LineSmall)
+        assertEquals(20.dp, RaddTokens.Skeleton.LineMedium)
+        assertEquals(24.dp, RaddTokens.Skeleton.LineLarge)
+        assertEquals(36.dp, RaddTokens.Skeleton.LineHeadline)
+        assertEquals(
+            androidx.compose.foundation.shape.RoundedCornerShape(8.dp),
+            RaddTokens.Skeleton.BarShape,
+        )
+    }
+
+    @Test
     fun touchTargetIsFortyEight() {
         assertEquals(48.dp, RaddTokens.Touch.MinTarget)
         assertEquals(8.dp, RaddTokens.Touch.MinGap)

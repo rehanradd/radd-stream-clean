@@ -228,6 +228,60 @@ object RaddTokens {
     }
 
     /**
+     * Divider thickness — one hairline for every rule line
+     * (artist lane, 23 Dec 2026, stacked on the linear-bar family).
+     * Before this, the 10 HorizontalDivider sites split two ways:
+     * Settings wrote thickness = 1.dp twice, the other eight
+     * (Search filters x5, Help, Languages, Downloads) took the
+     * implicit Material default — the same 1dp by luck, not by
+     * name, so a Material default change would have thinned eight
+     * rules and not the other two. Every site now reads this one
+     * value explicitly (same pixels). Colour stays per surface
+     * (outlineVariant, Settings' softer 0.6 alpha inside grouped
+     * cards, Downloads' surfaceVariant inside its card) and the
+     * inset stays per layout (Settings' 52dp icon inset, the
+     * gutter insets elsewhere): thickness is the family, the rest
+     * is the surface. The player chrome's 1dp vertical rule is
+     * mockup-locked, not this family.
+     */
+    object Divider {
+        /** The one rule line: grouped rows, filter sections, lists. */
+        val Hairline: Dp = 1.dp
+    }
+
+    /**
+     * Skeleton text bars — one family for every loading stand-in
+     * (artist lane, 23 Dec 2026, stacked on the linear-bar
+     * family). A skeleton bar mirrors the text it stands in for,
+     * so the line heights are the type scale's own line heights:
+     * 16 = bodySmall/label, 20 = bodyMedium/titleSmall,
+     * 24 = titleMedium, 36 = headlineMedium. Before this, every
+     * skeleton wrote those heights and the 8dp bar corner as raw
+     * literals (34 bar corners in CommonUi alone), and the Live
+     * TV channel skeleton had drifted off the type scale entirely
+     * (18/14dp bars for a titleSmall/bodySmall pair, snapped to
+     * [LineMedium]/[LineSmall] — its row height is fixed, so
+     * nothing reflows). Exact-value bars moved onto these names
+     * (same pixels); the bigger skeleton shapes read the existing
+     * [Shape] family (poster, input, group). Mirror geometry
+     * stays literal at its site: rung/hero/avatar blocks, chip
+     * widths, the 4dp utility-icon and search-field corners, and
+     * the hero skeleton's exact-copy bars.
+     */
+    object Skeleton {
+        /** bodySmall / label line (meta, caption, audio line). */
+        val LineSmall: Dp = 16.dp
+        /** bodyMedium / titleSmall line (synopsis, row title). */
+        val LineMedium: Dp = 20.dp
+        /** titleMedium line (section head, cast/print title). */
+        val LineLarge: Dp = 24.dp
+        /** headlineMedium line (detail hero title). */
+        val LineHeadline: Dp = 36.dp
+        /** The text bar's corner: soft line, not a card. */
+        val BarShape: RoundedCornerShape = RoundedCornerShape(8.dp)
+    }
+
+    /**
      * Elevation — the benchmark's shadows translated to Compose elevation.
      * Dialog 24, card 8, sheet 16: depth on purpose, never nested glass, and
      * a solid fallback for low-end devices (the scheme's surface tiers carry

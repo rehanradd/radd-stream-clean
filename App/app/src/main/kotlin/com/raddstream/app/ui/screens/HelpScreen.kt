@@ -48,6 +48,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import com.raddstream.app.R
 import com.raddstream.app.brand.Brand
 import com.raddstream.app.ui.components.RaddDialogTitle
+import com.raddstream.app.ui.theme.RaddTokens
 import com.raddstream.app.viewmodel.HelpViewModel
 
 /**
@@ -357,8 +358,9 @@ private fun HelpRow(
             }
             if (expanded == true && content != null) {
                 HorizontalDivider(
+                    thickness = RaddTokens.Divider.Hairline,
                     color = MaterialTheme.colorScheme.outlineVariant,
-                    modifier = Modifier.padding(horizontal = 16.dp),
+                    modifier = Modifier.padding(horizontal = RaddTokens.Space.Lg),
                 )
                 Column(
                     modifier = Modifier.padding(16.dp),
