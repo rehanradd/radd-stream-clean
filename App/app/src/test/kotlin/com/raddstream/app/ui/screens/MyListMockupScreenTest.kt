@@ -274,8 +274,8 @@ class MyListMockupScreenTest {
     // is the title slot.
     @Test
     fun popularRowTitlesGetTwoLines() {
-        val railTitles = listOf("Alpha One", "Alpha Two", "Alpha Three")
-        val gridTitles = listOf("Beta One", "Beta Two", "Beta Three")
+        val railTitles = listOf("Alpha One Two Three", "Alpha Two Three Four", "Alpha Three Four Five")
+        val gridTitles = listOf("Beta One Two Three", "Beta Two Three Four", "Beta Three Four Five")
         compose.setContent {
             RaddStreamTheme {
                 Column(Modifier.width(390.dp)) {
@@ -291,6 +291,8 @@ class MyListMockupScreenTest {
                             PosterCard(
                                 post = tile,
                                 onClick = {},
+                                // Poster-first one secondary line.
+                                titleMaxLines = 1,
                                 modifier = Modifier.weight(1f),
                             )
                         }
@@ -301,8 +303,8 @@ class MyListMockupScreenTest {
         fun heightFor(title: String): Float =
             compose.onNode(hasContentDescription(title, substring = true))
                 .fetchSemanticsNode().boundsInRoot.height
-        val rail = heightFor("Alpha One")
-        val grid = heightFor("Beta One")
+        val rail = heightFor("Alpha One Two Three")
+        val grid = heightFor("Beta One Two Three")
         assertTrue("rail card ($rail px) is not taller than the one-line card ($grid px)", rail > grid)
     }
 
@@ -582,7 +584,10 @@ class MyListMockupScreenTest {
         // the grid to it; its spoken label still says "downloaded".
         compose.mainClock.advanceTimeBy(1000)
         compose.onNodeWithTag(MyListGridTag).performScrollToIndex(1)
-        compose.onNodeWithContentDescription("Dune, 2024 · Movie, downloaded").assertIsDisplayed()
+        // The tile's staggered entrance starts when it composes.
+        compose.mainClock.advanceTimeBy(1000)
+        compose.onNodeWithContentDescription("Dune, 2024 · Movie, downloaded")
+            .performScrollTo().assertIsDisplayed()
     }
 
     @Test
