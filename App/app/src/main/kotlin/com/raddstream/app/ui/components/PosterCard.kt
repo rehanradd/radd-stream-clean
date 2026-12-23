@@ -16,6 +16,8 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.hoverable
+import androidx.compose.foundation.interaction.HoverInteraction
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.layout.Arrangement
@@ -37,6 +39,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -418,6 +421,31 @@ fun PosterCard(
     // pill and the hero use, so focus reads as selection everywhere.
     var isFocused by remember { mutableStateOf(false) }
 
+    // Team A: detail+recipe prewarm on focus/hover/long-press, not only
+    // press-down. Debounced (focus/hover sweeping a rail must not fetch
+    // every tile it crosses) and deduped per title in
+    // PosterPrefetchViewModel; the warm call is the exact Detail call
+    // (audio + warm=true server recipe pre-resolve), so Detail joins it.
+    val prewarmNow: () -> Unit = {
+        val explicit = currentOnPress
+        if (explicit != null) explicit() else currentPressPrefetch?.invoke(currentPost)
+    }
+    LaunchedEffect(isFocused, currentPost.id, currentPost.workId) {
+        if (isFocused) {
+            kotlinx.coroutines.delay(350L)
+            prewarmNow()
+        }
+    }
+    val hoverSource = remember { MutableInteractionSource() }
+    LaunchedEffect(hoverSource, currentPost.id, currentPost.workId) {
+        hoverSource.interactions.collect { interaction ->
+            if (interaction is HoverInteraction.Enter) {
+                kotlinx.coroutines.delay(250L)
+                prewarmNow()
+            }
+        }
+    }
+
     // Review redesign (Nov 2026): frameless — no Card, no rim, no glow.
     // The poster paints edge-to-edge and the text sits below it on the
     // page background, so the tile reads as artwork, not as a boxed card.
@@ -446,6 +474,7 @@ fun PosterCard(
             .then(clickable)
             .pressScale(pressSource, pressedScale = TILE_PRESS_SCALE)
             .onFocusChanged { isFocused = it.isFocused }
+            .hoverable(hoverSource)
             .then(
                 when {
                     debouncedOnClick != null && onLongClick != null ->
@@ -458,12 +487,17 @@ fun PosterCard(
                             // feedback) is gone; scale is the secondary cue
                             // now, at 0.96, and the ripple is the primary one.
                             onClick = debouncedOnClick,
-                            onLongClick = onLongClick,
+                            onLongClick = {
+                                prewarmNow()
+                                onLongClick()
+                            },
                         )
                     debouncedOnClick != null ->
                         Modifier.combinedClickable(
                             interactionSource = pressSource,
                             onClick = debouncedOnClick,
+                            // Long-press with no menu still warms Detail.
+                            onLongClick = { prewarmNow() },
                         )
                     else -> Modifier
                 }

@@ -299,8 +299,12 @@ fun DetailScreen(
     // latch survives the return — and a genuinely new Detail entry (a
     // fresh navigation) still gets a fresh latch, as it should.
     var autoplayFired by rememberSaveable { mutableStateOf(false) }
-    LaunchedEffect(autoplay, state.layout, state.playEnabled) {
-        if (autoplay && !autoplayFired && state.layout != null && state.playEnabled) {
+    // Team A: autoplay queues through playPrimary at once (instant
+    // header or landed post); the ViewModel fires it when ready.
+    LaunchedEffect(autoplay, state.optimisticDetail, state.post, state.playEnabled) {
+        if (autoplay && !autoplayFired &&
+            (state.optimisticDetail != null || (state.post != null && state.playEnabled)) && !state.kidsBlocked
+        ) {
             autoplayFired = true
             viewModel.playPrimary()
         }
@@ -639,6 +643,27 @@ fun DetailScreen(
                     animatedVisibilityScope = animatedVisibilityScope,
                 )
                 Spacer(Modifier.height(RaddTokens.Space.Lg))
+                // Team A (APK4430 Naruto >12s skeleton, no Play): Play
+                // paints with the cached poster/title, above the fold.
+                // Tap queues in the ViewModel and fires when layout+
+                // resume land; skeleton stays below the fold only.
+                if (com.raddstream.app.viewmodel.detailInstantPlayVisible(
+                        hasOptimistic = true, hasPost = false,
+                        kidsBlocked = state.kidsBlocked,
+                    )
+                ) {
+                    PrimaryActions(
+                        modifier = Modifier.padding(horizontal = RaddTokens.Space.Gutter),
+                        playLabel = "Play",
+                        playEnabled = true,
+                        playStarting = state.playPending,
+                        onPlayPrimary = viewModel::playPrimary,
+                        downloadLabel = "Download",
+                        downloadEnabled = false,
+                        onDownloadPrimary = {},
+                    )
+                    Spacer(Modifier.height(RaddTokens.Space.Lg))
+                }
                 DetailBodySkeleton()
             }
             state.isLoading && post == null -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) { DetailSkeleton(Modifier.padding(detailPadding)) }

@@ -336,6 +336,14 @@ data class DetailUiState(
      */
     val playStarting: Boolean = false,
     /**
+     * Team A (24 Dec 2026): a Play tap on the instant (cached-row) header
+     * while the full detail is still loading. The tap is remembered, the
+     * button reads Preparing, and [DetailViewModel] fires it the moment
+     * layout + resume + playability land — Play never waits for the body
+     * (cast/similar/synopsis) and never dies as a no-op tap.
+     */
+    val playPending: Boolean = false,
+    /**
      * DT-1 (round 2): determinate resolve progress for the Play button —
      * the fraction [PlayResolveStage] published (0.20 preparing, 0.55
      * finding the best copy, 0.85 starting playback), or null when no
@@ -927,6 +935,45 @@ internal fun optimisticDetailFromPost(post: Post): PostDetail = PostDetail(
     workRef = post.workRef,
     trailerUrl = post.trailerUrl,
 )
+
+/** Team A: what a Play tap means right now. Pure, pinned by DetailInstantPlayTest. */
+internal enum class DetailPlayIntent { FIRE_NOW, QUEUE_UNTIL_READY, DEAD_END }
+
+internal fun detailPlayIntent(
+    isLoading: Boolean,
+    hasLayout: Boolean,
+    playEnabled: Boolean,
+    kidsBlocked: Boolean,
+    hasError: Boolean,
+): DetailPlayIntent = when {
+    kidsBlocked || hasError -> DetailPlayIntent.DEAD_END
+    hasLayout && playEnabled -> DetailPlayIntent.FIRE_NOW
+    !hasLayout && isLoading -> DetailPlayIntent.QUEUE_UNTIL_READY
+    else -> DetailPlayIntent.DEAD_END
+}
+
+/** Pending tap fires only once resume answered too — never S1E1 over a resume. */
+internal fun pendingPlayShouldFire(
+    playPending: Boolean,
+    hasLayout: Boolean,
+    resumeLoaded: Boolean,
+    playEnabled: Boolean,
+): Boolean = playPending && hasLayout && resumeLoaded && playEnabled
+
+internal fun pendingPlayShouldGiveUp(
+    playPending: Boolean,
+    isLoading: Boolean,
+    hasLayout: Boolean,
+    resumeLoaded: Boolean,
+    playEnabled: Boolean,
+): Boolean = playPending && !isLoading && hasLayout && resumeLoaded && !playEnabled
+
+/** Instant Play paints from the cached row (or the landed post), never kids-blocked. */
+internal fun detailInstantPlayVisible(
+    hasOptimistic: Boolean,
+    hasPost: Boolean,
+    kidsBlocked: Boolean,
+): Boolean = (hasOptimistic || hasPost) && !kidsBlocked
 
 @HiltViewModel
 class DetailViewModel @Inject constructor(
@@ -2084,6 +2131,35 @@ class DetailViewModel @Inject constructor(
         // lands — a download that already existed must appear then,
         // not only on the next ledger tick.
         publishDownloadProgress()
+        // Team A: a queued instant-Play tap fires from here — every
+        // landing that can complete it (layout, resume, entitlement)
+        // republishes through this function. Cleared BEFORE firing so
+        // the re-entrant publish cannot double-fire.
+        val now = _uiState.value
+        when {
+            pendingPlayShouldFire(
+                playPending = now.playPending,
+                hasLayout = now.layout != null,
+                resumeLoaded = now.resumeLoaded,
+                playEnabled = now.playEnabled,
+            ) -> {
+                _uiState.update { it.copy(playPending = false) }
+                playPrimary()
+            }
+            pendingPlayShouldGiveUp(
+                playPending = now.playPending,
+                isLoading = now.isLoading,
+                hasLayout = now.layout != null,
+                resumeLoaded = now.resumeLoaded,
+                playEnabled = now.playEnabled,
+            ) -> _uiState.update {
+                it.copy(
+                    playPending = false,
+                    actionMessage = now.deadEndReason
+                        ?: "This title isn't available right now. Try again later.",
+                )
+            }
+        }
     }
 
     /** True when one episode has a copy this viewer may keep. */
@@ -2136,6 +2212,34 @@ class DetailViewModel @Inject constructor(
     fun playPrimary() {
         if (_uiState.value.playStarting) return
         val state = _uiState.value
+        // Team A: instant-header Play while the detail fetch is still in
+        // flight queues instead of dying on a null layout. The body
+        // (cast/similar) is never waited on; layout+resume+playable is.
+        when (detailPlayIntent(
+            isLoading = state.isLoading,
+            hasLayout = state.layout != null,
+            playEnabled = state.playEnabled,
+            kidsBlocked = state.kidsBlocked,
+            hasError = state.error != null && state.post == null,
+        )) {
+            DetailPlayIntent.QUEUE_UNTIL_READY -> {
+                _uiState.update { it.copy(playPending = true) }
+                return
+            }
+            DetailPlayIntent.DEAD_END -> {
+                if (state.layout == null) {
+                    _uiState.update {
+                        it.copy(
+                            playPending = false,
+                            actionMessage = state.deadEndReason
+                                ?: "This title isn't available right now. Try again later.",
+                        )
+                    }
+                    return
+                }
+            }
+            DetailPlayIntent.FIRE_NOW -> Unit
+        }
         // Review RISK-g: resume outranks the band pick on purpose —
         // continue-watching resumes the copy in progress, it does not
         // start a fresh play. The pick steers fresh plays only. The
@@ -3735,6 +3839,7 @@ class DetailViewModel @Inject constructor(
                 isLoading = false,
                 error = null,
                 kidsBlocked = true,
+                playPending = false,
             )
         }
     }
@@ -3959,6 +4064,7 @@ class DetailViewModel @Inject constructor(
                             isLoading = false,
                             error = "This title isn't available right now.",
                             fallbackPost = catalogRepository.cachedPost(postId, workId),
+                            playPending = false,
                         )
                     }
                 }
@@ -3978,6 +4084,7 @@ class DetailViewModel @Inject constructor(
                             "We couldn't load this title right now. Please check your connection and try again.",
                         ),
                         fallbackPost = catalogRepository.cachedPost(postId, workId),
+                        playPending = false,
                     )
                 }
             }

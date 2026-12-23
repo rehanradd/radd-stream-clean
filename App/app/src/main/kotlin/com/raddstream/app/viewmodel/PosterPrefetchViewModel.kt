@@ -17,6 +17,12 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.launch
 
+/** Team A: focus/hover/long-press prewarm dedupe window per title. */
+internal const val PREWARM_DEDUPE_MS: Long = 20_000L
+
+internal fun shouldPrewarmDetail(lastPrewarmMs: Long?, nowMs: Long): Boolean =
+    lastPrewarmMs == null || (nowMs >= lastPrewarmMs && nowMs - lastPrewarmMs >= PREWARM_DEDUPE_MS)
+
 /**
  * Audit 2026-12-13 — poster-press detail prefetch.
  *
@@ -41,6 +47,7 @@ import kotlinx.coroutines.launch
  * different coalesce/cache entry than Detail's Hindi/English call,
  * so Detail fired a duplicate request anyway.
  */
+
 @HiltViewModel
 class PosterPrefetchViewModel @Inject constructor(
     private val catalogRepository: CatalogRepository,
@@ -60,7 +67,17 @@ class PosterPrefetchViewModel @Inject constructor(
         }
     }
 
+    // Team A: focus/hover can sweep many tiles; one detail+recipe warm
+    // per title per window is enough (repository coalescing is the
+    // second guard, art prefetch repeat was the waste).
+    private val lastPrewarmMs = java.util.concurrent.ConcurrentHashMap<String, Long>()
+
     fun prefetch(post: Post) {
+        val key = post.workId?.takeIf { it > 0 }?.let { "w$it" } ?: "p${post.id}"
+        val nowMs = System.currentTimeMillis()
+        if (!shouldPrewarmDetail(lastPrewarmMs[key], nowMs)) return
+        if (lastPrewarmMs.size > 128) lastPrewarmMs.clear()
+        lastPrewarmMs[key] = nowMs
         // b3745: seed optimistic header synchronously (CW/MyList/HomeCache
         // rows never passed a list fetch) and warm Detail ART, not just
         // JSON — backdrop at Hero FIT parity, else poster at DetailPoster.
