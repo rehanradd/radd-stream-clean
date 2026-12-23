@@ -1,5 +1,6 @@
 package com.raddstream.app.ui.screens
 
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -296,8 +297,19 @@ class SearchDiscoveryTest {
     fun seeAllButtonsPresentOnBothSections() {
         setDiscovery()
 
-        // The two "See all" buttons share their text, so the test taps
-        // the tags, not the text — the text alone is ambiguous.
+        // Plain once (23 Dec 2026): each heading speaks once and
+        // names its own button, so both buttons say only plain
+        // "See all" — no heading repeat, no spoken chevron. The
+        // two share those words, so the test taps the tags.
+        compose.onAllNodesWithText("Trending now").assertCountEquals(1)
+        compose.onAllNodesWithText("For you").assertCountEquals(1)
+        compose.onAllNodes(hasContentDescription("See all")).assertCountEquals(2)
+        compose.onAllNodes(hasContentDescription("See all Trending now"))
+            .assertCountEquals(0)
+        compose.onAllNodes(hasContentDescription("See all For you"))
+            .assertCountEquals(0)
+        compose.onAllNodes(hasContentDescription("Chevron right"))
+            .assertCountEquals(0)
         compose.onNodeWithTag(SeeAllTrendingTag).assertIsDisplayed()
         // "For you" sits below the fold in the short
         // Robolectric window — scroll first, the way the order test does.

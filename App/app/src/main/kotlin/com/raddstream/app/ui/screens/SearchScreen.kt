@@ -2228,7 +2228,19 @@ internal fun SearchDiscoveryContent(
                 title = "Trending now",
                 modifier = Modifier.padding(top = RaddTokens.Space.Xl),
                 action = onSeeAllTrending?.let { seeAll ->
-                    { SeeAllButton(onClick = seeAll, tag = SeeAllTrendingTag) }
+                    {
+                        SeeAllButton(
+                            onClick = seeAll,
+                            tag = SeeAllTrendingTag,
+                            // Plain once: the "Trending now" heading
+                            // is the stop just before this button,
+                            // so it says only "See all".
+                            contentDescription = searchSeeAllSpokenLabel(
+                                "Trending now",
+                                headingImmediatelyBefore = true,
+                            ),
+                        )
+                    }
                 },
                 titleStyle = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
             )
@@ -2248,7 +2260,19 @@ internal fun SearchDiscoveryContent(
                 title = "For you",
                 modifier = Modifier.padding(top = RaddTokens.Space.Xl),
                 action = onSeeAllRecommended?.let { seeAll ->
-                    { SeeAllButton(onClick = seeAll, tag = SeeAllRecommendedTag) }
+                    {
+                        SeeAllButton(
+                            onClick = seeAll,
+                            tag = SeeAllRecommendedTag,
+                            // Plain once: the "For you" heading is
+                            // the stop just before this button, so
+                            // it says only "See all".
+                            contentDescription = searchSeeAllSpokenLabel(
+                                "For you",
+                                headingImmediatelyBefore = true,
+                            ),
+                        )
+                    }
                 },
                 titleStyle = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
             )
@@ -2462,26 +2486,63 @@ internal fun SearchContinueWatchingRow(
 }
 
 /**
+ * Search See-all speech, pure so the form is assertable without a
+ * layout. Plain once (23 Dec 2026), the Search twin of the rail
+ * View-all line: [SectionHeader] speaks its heading once and the
+ * action is the very next stop — no eyebrow or subtitle speaks
+ * between them on Search — so the button then says only
+ * "See all", never the heading a second time ("Trending now,
+ * See all Trending now") and never the painted chevron. Sections
+ * stay apart by that order: each heading names its own See all.
+ * Only where another stop sits between heading and button does
+ * the button keep the minimal distinct form naming that
+ * heading, so it can still be told apart. A blank heading
+ * invents no name.
+ */
+internal fun searchSeeAllSpokenLabel(
+    heading: String,
+    headingImmediatelyBefore: Boolean,
+): String {
+    val cleanHeading = heading.trim()
+    return if (headingImmediatelyBefore || cleanHeading.isEmpty()) {
+        "See all"
+    } else {
+        "See all $cleanHeading"
+    }
+}
+
+/**
  * Search review (Nov 2026): "See all" on a discovery section header —
  * muted text + chevron, the Stitch redesign's treatment. A TextButton
  * with the 48dp touch floor; the tap expands the section in Browse.
+ * The button carries the one spoken name from
+ * [searchSeeAllSpokenLabel]; the painted words and the painted
+ * chevron are silent, so neither repeats nor clutters the heading
+ * just spoken. Painting is unchanged.
  */
 @Composable
-private fun SeeAllButton(onClick: () -> Unit, tag: String) {
+private fun SeeAllButton(
+    onClick: () -> Unit,
+    tag: String,
+    contentDescription: String,
+) {
     TextButton(
         onClick = onClick,
-        modifier = Modifier.testTag(tag).heightIn(min = 48.dp),
+        modifier = Modifier.testTag(tag).heightIn(min = 48.dp)
+            .semantics { this.contentDescription = contentDescription },
         contentPadding = PaddingValues(start = RaddTokens.Space.Sm, end = 0.dp, top = 0.dp, bottom = 0.dp),
     ) {
         Text(
             text = "See all",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.clearAndSetSemantics { },
         )
         Icon(
             // S8 (round 2): the house chevron glyph, not the Material default ChevronRight icon.
+            // Paint only: the chevron never speaks.
             painterResource(R.drawable.ic_action_chevron_right),
-            contentDescription = "Chevron right",
+            contentDescription = null,
             tint = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.size(18.dp),
         )
@@ -2702,7 +2763,16 @@ internal fun SearchNoResultsContent(
             SectionHeader(
                 title = "Trending now",
                 modifier = Modifier.padding(top = RaddTokens.Space.Xl),
-                action = { SeeAllButton(onClick = onSeeAllTrending, tag = SeeAllTrendingTag) },
+                action = {
+                    SeeAllButton(
+                        onClick = onSeeAllTrending,
+                        tag = SeeAllTrendingTag,
+                        contentDescription = searchSeeAllSpokenLabel(
+                            "Trending now",
+                            headingImmediatelyBefore = true,
+                        ),
+                    )
+                },
                 titleStyle = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
             )
             MediaRail(items = state.visibleTrending, key = { it.id }, contentPadding = PaddingValues(start = 0.dp, end = RaddTokens.Space.Lg), itemWidthDp = cardWidthDp, edgeFade = true) { post ->
