@@ -86,6 +86,16 @@ object RaddTokens {
         val Pill: Dp = 999.dp
     }
 
+    /**
+     * Icon sizes — glyph geometry, never borrowed spacing steps (a
+     * 16dp chip glyph is not [Space.Lg]). Exact shipped values, zero
+     * visual change; the scale grows only as call sites migrate.
+     */
+    object Icon {
+        /** Inline chip/check glyphs: 16 (LiveTv query-pill close). */
+        val Xs: Dp = 16.dp
+    }
+
     /** Shapes built from the radius tokens, for the call sites that take one. */
     object Shape {
         val Poster: RoundedCornerShape = RoundedCornerShape(Radius.Poster)

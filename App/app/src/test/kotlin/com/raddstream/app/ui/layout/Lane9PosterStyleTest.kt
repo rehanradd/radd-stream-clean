@@ -233,4 +233,52 @@ class Lane9PosterStyleTest {
             "size(width = 72.dp, height = 56.dp)" in liveTv,
         )
     }
+
+    @Test
+    fun liveTv16PairReadsTrueOwnersAndKeepsChannelArtGeometry() {
+        val liveTv = uiSource("screens/LiveTvScreen.kt")
+        // The two raw 16dp literals had different owners. Back-to-top
+        // inset is spacing: Space.Lg holds the exact shipped 16.
+        // Query-pill close glyph is icon geometry, not spacing, so it
+        // reads the new Icon.Xs (exact 16) instead of borrowing
+        // Space.Lg for a same-number different job. Nothing moves.
+        assertFalse(
+            "liveTv back-to-top raw 16dp padding is back",
+            "padding(16.dp)" in liveTv,
+        )
+        assertFalse(
+            "liveTv query-pill raw 16dp icon size is back",
+            "size(16.dp)" in liveTv,
+        )
+        assertEquals(
+            "liveTv back-to-top inset reads Space.Lg once",
+            1,
+            Regex(Regex.escape("padding(RaddTokens.Space.Lg)"))
+                .findAll(liveTv).count(),
+        )
+        assertEquals(
+            "liveTv query-pill close glyph reads Icon.Xs once",
+            1,
+            Regex(Regex.escape("size(RaddTokens.Icon.Xs)"))
+                .findAll(liveTv).count(),
+        )
+        assertTrue(
+            "Icon.Xs keeps the exact shipped 16dp glyph size",
+            "val Xs: Dp = 16.dp" in uiSource("theme/RaddTokens.kt"),
+        )
+        // Channel art geometry preserved and counted, same as the
+        // shapes guard: one 88dp home-rail plate height, one compact
+        // 72x56dp plate. Jade/poster surfaces untouched by this pair.
+        assertEquals(
+            "liveTv home-rail plate height kept once",
+            1,
+            Regex(Regex.escape("height(88.dp)")).findAll(liveTv).count(),
+        )
+        assertEquals(
+            "liveTv compact logo plate geometry kept once",
+            1,
+            Regex(Regex.escape("size(width = 72.dp, height = 56.dp)"))
+                .findAll(liveTv).count(),
+        )
+    }
 }

@@ -574,7 +574,7 @@ internal fun LiveTvChannelGrid(
                 onClick = { scope.launch { gridState.animateScrollToItem(0) } },
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
-                    .padding(16.dp)
+                    .padding(RaddTokens.Space.Lg)
                     .background(MaterialTheme.colorScheme.surfaceVariant, CircleShape)
                     .testTag("liveTv_backToTop")
                     .semantics { contentDescription = "Back to top" },
@@ -652,7 +652,7 @@ internal fun LiveTvCategoryRow(
                             Icon(
                                 painterResource(R.drawable.ic_action_close),
                                 contentDescription = "Close",
-                                modifier = Modifier.size(16.dp),
+                                modifier = Modifier.size(RaddTokens.Icon.Xs),
                             )
                         }
                     },
