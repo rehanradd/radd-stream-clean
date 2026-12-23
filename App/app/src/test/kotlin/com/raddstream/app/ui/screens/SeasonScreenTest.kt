@@ -5,8 +5,12 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
@@ -20,6 +24,7 @@ import com.raddstream.app.viewmodel.RankedPrint
 import com.raddstream.app.viewmodel.SeasonGroup
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -100,11 +105,35 @@ class SeasonScreenTest {
 
     @Test
     fun tilesRenderWithTheirNumbers() {
+        // Speech (23 Dec 2026): each tile is one plain stop —
+        // episode plus its true state — and the painted number
+        // inside it is silent, so nothing is heard twice. The
+        // numbers still paint (the Paparazzi golden pins that);
+        // they are just not separate TalkBack stops.
         tileRow()
-        compose.onNodeWithText("1").assertIsDisplayed()
-        compose.onNodeWithText("2").assertIsDisplayed()
-        compose.onNodeWithText("3").assertIsDisplayed()
-        compose.onNodeWithText("4").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Episode 1, watched").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Episode 2, next to watch").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Episode 3, not available").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Episode 4").assertIsDisplayed()
+        for (number in listOf("1", "2", "3", "4")) {
+            assertTrue(
+                "painted $number silent",
+                compose.onAllNodesWithText(number).fetchSemanticsNodes().isEmpty(),
+            )
+        }
+        // "Play" is the tap truth only where the tile can play;
+        // the dimmed tile stays enabled (its tap explains) and
+        // promises no Play.
+        assertEquals(
+            "Play",
+            compose.onNodeWithContentDescription("Episode 2, next to watch")
+                .fetchSemanticsNode().config[SemanticsActions.OnClick].label,
+        )
+        val dimmed = compose.onNodeWithContentDescription("Episode 3, not available")
+        dimmed.assertIsEnabled()
+        assertNull(
+            dimmed.fetchSemanticsNode().config[SemanticsActions.OnClick].label,
+        )
     }
 
     @Test
@@ -116,7 +145,7 @@ class SeasonScreenTest {
         // ViewModel's onUnplayableEpisodeTapped.
         var tapped: Int? = null
         tileRow(onClick = { tapped = it })
-        compose.onNodeWithText("3").performClick()
+        compose.onNodeWithContentDescription("Episode 3, not available").performClick()
         assertEquals(3, tapped)
     }
 
@@ -124,7 +153,7 @@ class SeasonScreenTest {
     fun playableTileTapPlaysThatEpisode() {
         var played: Int? = null
         tileRow(onClick = { played = it })
-        compose.onNodeWithText("2").performClick()
+        compose.onNodeWithContentDescription("Episode 2, next to watch").performClick()
         assertEquals(2, played)
     }
 

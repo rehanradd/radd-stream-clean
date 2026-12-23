@@ -4726,6 +4726,29 @@ internal fun episodeSubLine(episode: EpisodeGroup): String? {
 }
 
 /**
+ * Shared episode-state speech (23 Dec 2026), pure: the one
+ * plain state sentence both episode surfaces speak — Detail's
+ * episode row (which adds its sub-line and quality fact) and
+ * Season's numbered tile (which speaks this alone). One helper,
+ * so the two pages cannot drift: the old per-page ladders hid
+ * facts behind each other (not-available hid watched, next hid
+ * watched). Here every true fact speaks, in one order —
+ * "Episode 3, not available, watched, next to watch" — and no
+ * fact is invented.
+ */
+internal fun episodeStateSpokenLabel(
+    episodeNumber: Int,
+    playable: Boolean,
+    isWatched: Boolean,
+    isNext: Boolean,
+): String = listOfNotNull(
+    "Episode $episodeNumber",
+    if (!playable) "not available" else null,
+    if (isWatched) "watched" else null,
+    if (isNext) "next to watch" else null,
+).joinToString(", ")
+
+/**
  * Episode row speech (23 Dec 2026), pure so the forms are
  * assertable without a layout. One plain stop per row: the
  * episode, its distinct state, and the painted sub-line once —
@@ -4754,10 +4777,12 @@ internal fun episodeRowSpokenLabel(
         ?.takeIf { it.isNotEmpty() && !qualityIsAction }
         ?.takeIf { playable || !it.equals("Not available", ignoreCase = true) }
     return listOfNotNull(
-        "Episode $episodeNumber",
-        if (!playable) "not available" else null,
-        if (isWatched) "watched" else null,
-        if (isNext) "next to watch" else null,
+        episodeStateSpokenLabel(
+            episodeNumber = episodeNumber,
+            playable = playable,
+            isWatched = isWatched,
+            isNext = isNext,
+        ),
         subLine?.replace(" · ", ", ")?.trim()?.takeIf { it.isNotEmpty() },
         quality?.let {
             if (it.equals("Not available", ignoreCase = true)) {

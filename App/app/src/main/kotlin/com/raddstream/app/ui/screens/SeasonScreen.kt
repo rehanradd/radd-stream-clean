@@ -56,6 +56,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -679,6 +681,23 @@ internal fun UnplayableTilesNote(modifier: Modifier = Modifier) {
  * ("Episode 5 has no working copy") instead of doing nothing.
  * 2-button detail (Nov 2026): the tap decision lives with the caller,
  * which is why the tile never disables itself.
+ *
+ * Speech (23 Dec 2026): the tile built its spoken name but never
+ * attached it, so TalkBack heard only the painted number — the
+ * jade next fill, the watched tick and the dimmed not-available
+ * state were all silent, and the old name ladder hid watched
+ * behind next and behind not-available. Now the tile is one
+ * plain stop speaking the shared episode-state sentence
+ * ([episodeStateSpokenLabel], the same helper Detail's episode
+ * row starts from, so the two pages cannot drift), with "Play"
+ * as the tap words only where the tile can play. A dimmed tile
+ * stays tappable so its tap can explain, so it is never spoken
+ * as disabled and never promises Play. The painted number and
+ * tick are silent, so nothing is heard twice; the season header
+ * art above stays silent too. No audio, subtitle, quality or
+ * download words ride here — the tile paints none and invents
+ * none. Painting — aspect, shape, dimming, jade fill, tick —
+ * is unchanged.
  */
 @Composable
 internal fun EpisodeTile(
@@ -687,12 +706,15 @@ internal fun EpisodeTile(
     modifier: Modifier = Modifier,
 ) {
     val jade = MaterialTheme.colorScheme.primary
-    val description = when {
-        !tile.playable -> "Episode ${tile.number}, not available"
-        tile.isNext -> "Episode ${tile.number}, next to watch"
-        tile.watched -> "Episode ${tile.number}, watched"
-        else -> "Episode ${tile.number}"
-    }
+    // One plain stop (23 Dec 2026): the shared episode-state
+    // sentence, every true fact spoken, none hidden behind
+    // another — the same words Detail's episode row starts from.
+    val description = episodeStateSpokenLabel(
+        episodeNumber = tile.number,
+        playable = tile.playable,
+        isWatched = tile.watched,
+        isNext = tile.isNext,
+    )
     Box(
         modifier = modifier
             .fillMaxWidth()
@@ -702,10 +724,15 @@ internal fun EpisodeTile(
             .background(
                 if (tile.isNext) jade else MaterialTheme.colorScheme.surface,
             )
+            // "Play" is the tap truth only where the tile can
+            // play; a dimmed tile's tap explains instead, so it
+            // promises no Play and is never disabled.
             .clickable(
+                onClickLabel = if (tile.playable) "Play" else null,
                 onClick = onClick,
                 role = Role.Button,
-            ),
+            )
+            .semantics { contentDescription = description },
         contentAlignment = Alignment.Center,
     ) {
         Text(
@@ -714,6 +741,9 @@ internal fun EpisodeTile(
             fontWeight = if (tile.isNext) FontWeight.Bold else FontWeight.SemiBold,
             color = if (tile.isNext) MaterialTheme.colorScheme.onPrimary
             else MaterialTheme.colorScheme.onSurface,
+            // Paint only (23 Dec 2026): the tile's one stop
+            // already says the episode number once.
+            modifier = Modifier.clearAndSetSemantics { },
         )
         if (tile.watched && !tile.isNext) {
             Icon(
@@ -722,7 +752,10 @@ internal fun EpisodeTile(
                 modifier = Modifier
                     .align(Alignment.TopEnd)
                     .padding(4.dp)
-                    .size(14.dp),
+                    .size(14.dp)
+                    // Paint only (23 Dec 2026): "watched" is in
+                    // the tile's one stop.
+                    .clearAndSetSemantics { },
                 tint = jade,
             )
         }
