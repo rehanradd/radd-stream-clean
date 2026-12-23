@@ -85,7 +85,7 @@ class FallbackWatchdogCacheLaneTest {
     private fun option(band: String, playsHere: Boolean) = QualityOption(
         band = band, title = band, streamId = "h-$band", playUrl = null,
         sizeBytes = null, backupHandles = emptyList(), playsHere = playsHere,
-        resumable = false, copies = 1,
+        resumable = false, copies = 1, isProviderPage = false,
     )
 
     @Test fun `autoOption non playable pointer falls to capped playable rung`() {
