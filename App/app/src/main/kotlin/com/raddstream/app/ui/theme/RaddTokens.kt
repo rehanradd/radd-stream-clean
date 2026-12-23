@@ -153,6 +153,15 @@ object RaddTokens {
      * Remainder 426 stays ceiling-pinned in
      * SpacingPaddingRatchetTest; player chrome (242)
      * stays mockup-locked and untouched.
+     *
+     * Dashboard spacing lane (23 Dec 2026, stacked on
+     * Downloads 436e281): all 8 DashboardScreen literals
+     * moved onto this scale at the same pixels, no snap,
+     * scale names only; the scale already held every
+     * value, so no Step token was added. Remainder 418
+     * stays ceiling-pinned in SpacingPaddingRatchetTest;
+     * player chrome (242) stays mockup-locked and
+     * untouched.
      */
     object Space {
         val Xs: Dp = RaddSpacing.xs

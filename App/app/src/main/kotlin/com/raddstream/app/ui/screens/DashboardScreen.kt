@@ -43,6 +43,7 @@ import com.raddstream.app.ui.components.MediaRail
 import com.raddstream.app.ui.components.PosterCard
 import com.raddstream.app.ui.components.SectionHeader
 import com.raddstream.app.ui.components.SeeAllButton
+import com.raddstream.app.ui.theme.RaddTokens
 import com.raddstream.app.viewmodel.AccountOverviewUiState
 import com.raddstream.app.viewmodel.AccountViewModel
 
@@ -125,8 +126,8 @@ fun DashboardContent(
                 .fillMaxSize()
                 .padding(contentPadding)
                 .verticalScroll(rememberScrollState())
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+                .padding(RaddTokens.Space.Lg),
+            verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Lg),
         ) {
             if (state.isLoading) {
                 Text(
@@ -146,7 +147,7 @@ fun DashboardContent(
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Column(Modifier.padding(RaddTokens.Space.Lg), verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Xs)) {
                     Text("Membership", style = MaterialTheme.typography.labelLarge)
                     if (!state.paywallVisible) {
                         // Free launch: the gate is OFF, so every viewer is
@@ -173,7 +174,7 @@ fun DashboardContent(
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
-                            Spacer(Modifier.height(8.dp))
+                            Spacer(Modifier.height(RaddTokens.Space.Sm))
                             OutlinedButton(onClick = onOpenVipUpgrade, modifier = Modifier.fillMaxWidth()) {
                                 Text("See Premium")
                             }
@@ -305,7 +306,7 @@ private fun LibraryDoorRow(
             .height(56.dp)
             .clip(MaterialTheme.shapes.medium)
             .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp)
+            .padding(horizontal = RaddTokens.Space.Md)
             .testTag("library-door-" + label.lowercase().replace(" ", "-")),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -315,7 +316,7 @@ private fun LibraryDoorRow(
             tint = MaterialTheme.colorScheme.primary,
             modifier = Modifier.size(24.dp),
         )
-        Spacer(Modifier.width(16.dp))
+        Spacer(Modifier.width(RaddTokens.Space.Lg))
         Text(
             label,
             style = MaterialTheme.typography.bodyLarge,
@@ -326,7 +327,7 @@ private fun LibraryDoorRow(
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        Spacer(Modifier.width(8.dp))
+        Spacer(Modifier.width(RaddTokens.Space.Sm))
         Icon(
             painter = painterResource(R.drawable.ic_action_chevron_right),
             contentDescription = "Open $label",
