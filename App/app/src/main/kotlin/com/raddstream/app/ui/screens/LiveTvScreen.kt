@@ -631,7 +631,7 @@ internal fun LiveTvCategoryRow(
     // the glyph peeks through like Home's KPOP (+13). RowEndFade
     // itself is untouched — the 92% cap and the pinned 48dp stay.
     ScrollingChipRow(
-        modifier = modifier.padding(vertical = 4.dp),
+        modifier = modifier.padding(vertical = RaddTokens.Space.Xs),
     ) {
         if (searchActive) {
             item {
@@ -642,7 +642,7 @@ internal fun LiveTvCategoryRow(
                     label = {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Xs),
                         ) {
                             Text(
                                 text = query.trim(),
@@ -1037,7 +1037,7 @@ internal fun LiveTvChannelCard(
             Column(horizontalAlignment = Alignment.End) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Xs),
                     modifier = Modifier.clearAndSetSemantics { },
                 ) {
                     Box(

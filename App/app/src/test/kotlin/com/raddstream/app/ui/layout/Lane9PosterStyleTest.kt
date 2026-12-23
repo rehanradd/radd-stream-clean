@@ -165,4 +165,38 @@ class Lane9PosterStyleTest {
             "size(width = 72.dp, height = 56.dp)" in liveTv,
         )
     }
+
+    @Test
+    fun liveTvXsGapsReadSpaceTokenAndKeepChannelArtGeometry() {
+        val liveTv = uiSource("screens/LiveTvScreen.kt")
+        // Category row, query chip and LIVE/star column gaps were
+        // 3 raw 4dp literals. Space.Xs holds the exact shipped
+        // value (4), so nothing moves on screen.
+        assertFalse(
+            "liveTv category raw 4dp padding is back",
+            "padding(vertical = 4.dp)" in liveTv,
+        )
+        assertFalse(
+            "liveTv query/star raw 4dp gap is back",
+            "spacedBy(4.dp)" in liveTv,
+        )
+        assertTrue(
+            "liveTv category row reads Space.Xs",
+            "padding(vertical = RaddTokens.Space.Xs)" in liveTv,
+        )
+        assertEquals(
+            "liveTv query chip and LIVE/star column gaps read Space.Xs",
+            2,
+            Regex(
+                Regex.escape("spacedBy(RaddTokens.Space.Xs)"),
+            ).findAll(liveTv).count(),
+        )
+        // Channel art geometry preserved, same as the shapes guard:
+        // 88dp home-rail plate height, compact 72x56dp plate.
+        assertTrue("liveTv home-rail plate height kept", "height(88.dp)" in liveTv)
+        assertTrue(
+            "liveTv compact logo plate geometry kept",
+            "size(width = 72.dp, height = 56.dp)" in liveTv,
+        )
+    }
 }
