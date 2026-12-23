@@ -401,7 +401,7 @@ fun lockedCopyDecision(
     }
     if (hopIndex < 0) return FailoverDecision.Handoff(
         HandoffWhy.STALLED,
-        "Playback paused. Please try again, or choose another quality.",
+        "Video paused. Try again, or choose another quality.",
         when (decision) {
             is FailoverDecision.Advance -> decision.record
             is FailoverDecision.AdvanceBackup -> decision.record
@@ -421,7 +421,7 @@ fun lockedCopyDecision(
     } else {
         FailoverDecision.Handoff(
             HandoffWhy.STALLED,
-            "Playback paused. Please try again, or choose another quality.",
+            "Video paused. Try again, or choose another quality.",
             record.copy(action = "locked copy — no automatic hop"),
         )
     }
@@ -488,14 +488,14 @@ internal fun humanizeErrorSummary(raw: String): String {
         // A wire payload, not a sentence: translate it, never print it.
         jsonErrorMessage(trimmed)?.let { return it }
         jsonErrorCode(trimmed)?.let { return errorCodeSentence(it) }
-        return "Playback failed. Please try again, or choose another quality."
+        return "Video stopped. Try again, or choose another quality."
     }
     // 3718: our own watchdog sentences are engineer words — the card
     // printed "rung stalled after 6 s with no first frame" verbatim.
     // Plain words, short enough never to clip on a landscape card.
     when {
         trimmed.contains("stalled after") || trimmed.contains("start timed out") ->
-            return "This version didn't start. Try another quality."
+            return "This copy did not start. Try another quality."
         trimmed.contains("max_ranks") ->
             return "Couldn't play this. Try another quality."
         trimmed.contains("link expired before load") ->
@@ -504,9 +504,9 @@ internal fun humanizeErrorSummary(raw: String): String {
     if (!trimmed.contains("ERROR_CODE_")) return trimmed
     return when {
         trimmed.contains("ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT") ->
-            "The connection timed out. Check your connection and try again."
+            "Internet is slow. Check your internet and try again."
         trimmed.contains("ERROR_CODE_IO_NETWORK_CONNECTION_FAILED") ->
-            "Could not connect. Check your connection and try again."
+            "Could not connect. Check your internet and try again."
         trimmed.contains("ERROR_CODE_IO_INVALID_HTTP_CONTENT_TYPE") ->
             "This couldn't be played. Please try again."
         // Batch C (2026-11-14, 429-storm audit): a 429 is the server asking
@@ -526,12 +526,12 @@ internal fun humanizeErrorSummary(raw: String): String {
         // below does not match it: "DECODING_FAILED" holds no "DECODER"
         // substring, so without this branch it fell to the generic message.)
         trimmed.contains("ERROR_CODE_DECODING_FAILED") ->
-            "This device could not play this video."
+            "This phone could not play this video."
         trimmed.contains("ERROR_CODE_DECODER") ->
-            "This device could not play this video."
+            "This phone could not play this video."
         trimmed.contains("ERROR_CODE_IO_") ->
-            "The video could not be loaded. Check your connection and try again."
-        else -> "Playback failed. Please try again, or choose another quality."
+            "The video could not load. Check your internet and try again."
+        else -> "Video stopped. Try again, or choose another quality."
     }
 }
 
@@ -559,7 +559,7 @@ private fun errorCodeSentence(code: String): String = when (code) {
     "rate_limited", "rate_limit" -> "Please wait a moment, then try again."
     "not_found" -> "This is no longer available."
     "expired", "expired_link" -> "This is no longer available. Please try again."
-    else -> "Playback failed. Please try again, or choose another quality."
+    else -> "Video stopped. Try again, or choose another quality."
 }
 
 private val JSON_MESSAGE_FIELD = Regex("\"message\"\\s*:\\s*\"((?:[^\"\\\\]|\\\\.)*)\"")

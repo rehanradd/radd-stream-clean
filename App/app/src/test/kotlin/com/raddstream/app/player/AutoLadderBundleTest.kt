@@ -65,7 +65,7 @@ class AutoLadderBundleTest {
         assertEquals(1_500_000_000L, first.print.sizeBytes)
         // A staged rung names no official print, so the bitrate class is
         // the standard one — the rung still names itself, not a title.
-        assertEquals("1080p · Standard bitrate", first.print.qualityLine())
+        assertEquals("1080p · Normal quality", first.print.qualityLine())
 
         val second = bundle.renditions[1]
         assertEquals(listOf("b-2", "b-3"), second.playback.backupStreamIds)

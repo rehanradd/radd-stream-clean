@@ -61,7 +61,7 @@ object SubtitleOffset {
     /** `In sync`, `+0.5s` or `+0.05s`; the grid is 50 ms, so the readout keeps hundredths. */
     fun format(offsetMs: Long): String {
         val clamped = clamp(offsetMs)
-        if (clamped == 0L) return "In sync"
+        if (clamped == 0L) return "Right time"
         val sign = if (clamped > 0) "+" else "-"
         val absMs = abs(clamped)
         val remainder = absMs % 1000
@@ -119,7 +119,7 @@ object AudioOffset {
     /** `In sync`, `+0.5s` or `+0.05s`; the grid is 50 ms, so the readout keeps hundredths. */
     fun format(offsetMs: Long): String {
         val clamped = clamp(offsetMs)
-        if (clamped == 0L) return "In sync"
+        if (clamped == 0L) return "Right time"
         val sign = if (clamped > 0) "+" else "-"
         val absMs = abs(clamped)
         val remainder = absMs % 1000
@@ -165,21 +165,21 @@ fun SyncOffsetSheet(
                 .padding(bottom = 28.dp),
         ) {
             Text(
-                text = "Audio & subtitle sync",
+                text = "Sound and subtitle timing",
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.onSurface,
             )
             Spacer(Modifier.height(2.dp))
             Text(
-                text = "Shift the sound or the text against the picture while playback continues.",
+                text = "Move sound or text to match the picture. Video keeps playing.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
 
             Spacer(Modifier.height(18.dp))
             OffsetSection(
-                title = "Audio sync",
+                title = "Sound timing",
                 offset = audioOffsetMs,
                 rangeMs = AudioOffset.RANGE_MS,
                 fineStepMs = AudioOffset.FINE_STEP_MS,
@@ -195,7 +195,7 @@ fun SyncOffsetSheet(
             if (hasSubtitles) {
             Spacer(Modifier.height(18.dp))
             OffsetSection(
-                title = "Subtitle sync",
+                title = "Subtitle timing",
                 offset = offsetMs,
                 rangeMs = SubtitleOffset.RANGE_MS,
                 fineStepMs = SubtitleOffset.FINE_STEP_MS,
@@ -212,11 +212,11 @@ fun SyncOffsetSheet(
             Spacer(Modifier.height(14.dp))
             Text(
                 text = if (!hasSubtitles) {
-                    "No subtitles on this copy — audio sync only. Saved for this title."
+                    "No subtitles on this copy — sound timing only. Saved for this title."
                 } else if (hasCustomOverlay) {
-                    "Applied live to the sound and the external subtitle file. Saved for this title — the next episode opens with the same offsets."
+                    "Working now on sound and the added subtitle file. Saved for this title — next episode uses the same timing."
                 } else {
-                    "Applied live to the sound and the embedded track. Saved for this title — the next episode opens with the same offsets. If no text is showing yet, choose a subtitle in Subtitles first."
+                    "Working now on sound and the subtitle in this copy. Saved for this title — next episode uses the same timing. If no text is showing yet, choose a subtitle in Subtitles first."
                 },
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,

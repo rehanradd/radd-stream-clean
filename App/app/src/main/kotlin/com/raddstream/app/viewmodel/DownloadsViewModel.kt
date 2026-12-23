@@ -1016,7 +1016,7 @@ class DownloadsViewModel @Inject constructor(
                     } else if (restored > 0) {
                         "Downloading $restored of ${swept.size} titles again — the rest could not be started again."
                     } else {
-                        "Could not re-queue those downloads."
+                        "Could not start those downloads again."
                     },
                 )
             }
@@ -1026,7 +1026,7 @@ class DownloadsViewModel @Inject constructor(
     fun retry(item: KeptItem) {
         val taskId = item.id.toLongOrNull()
         if (taskId == null) {
-            _uiState.update { s -> s.copy(statusMessage = "Could not resume that download.") }
+            _uiState.update { s -> s.copy(statusMessage = "Could not continue that download.") }
             return
         }
         viewModelScope.launch {
@@ -1036,12 +1036,12 @@ class DownloadsViewModel @Inject constructor(
             // that: no visible state, no message).
             if (ConnectivityProbe.current(context) == NetworkClass.NONE) {
                 _uiState.update { s ->
-                    s.copy(statusMessage = "No connection — check Wi-Fi/mobile data and retry.")
+                    s.copy(statusMessage = "No internet — check Wi-Fi or mobile data and try again.")
                 }
                 return@launch
             }
             runCatching { cacheRepository.resume(taskId) }
-                .onFailure { _uiState.update { s -> s.copy(statusMessage = "Could not resume that download.") } }
+                .onFailure { _uiState.update { s -> s.copy(statusMessage = "Could not continue that download.") } }
         }
     }
 
@@ -1078,7 +1078,7 @@ class DownloadsViewModel @Inject constructor(
         viewModelScope.launch {
             if (ConnectivityProbe.current(context) == NetworkClass.NONE) {
                 _uiState.update { s ->
-                    s.copy(statusMessage = "No connection — check Wi-Fi/mobile data and retry.")
+                    s.copy(statusMessage = "No internet — check Wi-Fi or mobile data and try again.")
                 }
                 return@launch
             }
@@ -1113,7 +1113,7 @@ class DownloadsViewModel @Inject constructor(
     fun downloadNow(item: DeviceDownload) {
         if (ConnectivityProbe.current(context) == NetworkClass.NONE) {
             _uiState.update { s ->
-                s.copy(statusMessage = "No connection — check Wi-Fi/mobile data and retry.")
+                s.copy(statusMessage = "No internet — check Wi-Fi or mobile data and try again.")
             }
             return
         }
@@ -1180,7 +1180,7 @@ class DownloadsViewModel @Inject constructor(
                         statusMessage = if (ok is KeepOutcome.Enqueued || ok is KeepOutcome.AlreadyKept) {
                             "Downloading ${keep.title} again."
                         } else {
-                            "Could not re-queue that download."
+                            "Could not start that download again."
                         },
                     )
                 }
@@ -1193,7 +1193,7 @@ class DownloadsViewModel @Inject constructor(
                 statusMessage = if (title != null) {
                     "Downloading $title again."
                 } else {
-                    "Could not re-queue that download."
+                    "Could not start that download again."
                 },
             )
         }
@@ -1322,7 +1322,7 @@ class DownloadsViewModel @Inject constructor(
 
     /** The row said Play and nothing behind it is playable any more — say so instead of idling. */
     fun reportUnplayable() {
-        _uiState.update { it.copy(statusMessage = "That download is no longer stored on this device. Refresh, then retry it.") }
+        _uiState.update { it.copy(statusMessage = "That download is no longer on this phone. Refresh, then try again.") }
     }
 
     /** The retention window's own expiry for a finished ephemeral keep; null for a permanent one. */
@@ -1382,13 +1382,13 @@ internal fun failureReasonFor(lastError: String?): String? = when (lastError) {
  * painting `failureReason` verbatim.
  */
 internal fun deviceFailureReasonFor(errorKind: String?): String? = when (errorKind) {
-    "link_expired" -> "This version is no longer available. Try again from the title page."
-    "host_refused" -> "This download couldn't start. Try another version."
+    "link_expired" -> "This copy is no longer available. Try again from the title page."
+    "host_refused" -> "This download could not start. Try another copy."
     "rate_limited" -> "Too many requests at once. Wait a minute, then retry."
-    "transfer_failed" -> "The connection dropped. Retry to resume where it stopped."
+    "transfer_failed" -> "Internet stopped. Tap Retry to continue where it stopped."
     "incomplete_file" -> "The download stopped before it finished."
-    "save_failed" -> "Could not save the file on this device. Check storage and retry."
-    "file_missing" -> "The saved file is missing on this device. Retry to download it again."
+    "save_failed" -> "Could not save on this phone. Check phone space and try again."
+    "file_missing" -> "The saved file is missing on this phone. Tap Retry to download it again."
     // HLS-to-file (9 Dec 2026): the playlist is live, not finished — only a finished
     // video can be saved as a file. A retry re-checks the playlist; a stream that has
     // since finished saves then.

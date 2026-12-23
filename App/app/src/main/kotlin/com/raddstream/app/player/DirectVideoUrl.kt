@@ -57,13 +57,13 @@ fun directVideoTitle(url: String): String {
         URI(url).path?.substringAfterLast('/')?.takeIf { it.isNotBlank() }
     } catch (_: Exception) {
         null
-    } ?: return "Video link"
+    } ?: return "Video"
     val decoded = try {
         URLDecoder.decode(segment, StandardCharsets.UTF_8.name())
     } catch (_: Exception) {
         segment
     }
-    return decoded.takeIf { it.isNotBlank() } ?: "Video link"
+    return decoded.takeIf { it.isNotBlank() } ?: "Video"
 }
 
 /** True when the address names an HLS playlist rather than a single file.

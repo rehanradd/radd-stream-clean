@@ -143,7 +143,7 @@ class SettingsRound2Test {
         render()
         typeQuery("kids lock")
         compose.onNodeWithText("Kids Lock").assertExists()
-        compose.onNodeWithText("Playback").assertExists()
+        compose.onNodeWithText("Video").assertExists()
         compose.onNodeWithText("What you watch").assertDoesNotExist()
         compose.onNodeWithText("Saved videos").assertDoesNotExist()
         compose.onNodeWithText("Downloads").assertDoesNotExist()

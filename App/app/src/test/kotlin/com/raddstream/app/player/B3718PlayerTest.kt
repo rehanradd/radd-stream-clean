@@ -109,11 +109,11 @@ class B3718PlayerTest {
     @Test
     fun `stall watchdog words are plain and short on the card`() {
         assertEquals(
-            "This version didn't start. Try another quality.",
+            "This copy did not start. Try another quality.",
             humanizeErrorSummary("rung stalled after 6 s with no first frame"),
         )
         assertEquals(
-            "This version didn't start. Try another quality.",
+            "This copy did not start. Try another quality.",
             humanizeErrorSummary("start timed out after 50 s with no first frame"),
         )
         assertEquals(

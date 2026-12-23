@@ -27,7 +27,7 @@ class ProfileSettingsAuditDec23Test {
             "What you watch" to settingsSearchContentPreferenceKeywords,
             "Languages" to settingsSearchLanguagesKeywords,
             "Screen" to settingsSearchDisplayKeywords,
-            "Audio" to settingsSearchAudioKeywords,
+            "Sound" to settingsSearchAudioKeywords,
             "Player" to settingsSearchPlayerKeywords,
             "Kids Lock" to settingsSearchKidsLockKeywords,
             "Watch history" to settingsSearchWatchHistoryKeywords,

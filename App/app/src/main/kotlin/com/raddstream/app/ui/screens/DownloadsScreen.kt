@@ -674,7 +674,7 @@ fun DownloadsScreen(
                     // Spacious pass (7 Dec 2026): the icon shrinks 40→32dp.
                     EmptyState(
                         title = "Nothing downloaded yet",
-                        message = "Download a title to watch offline.",
+                        message = "Download a title to watch without internet.",
                         icon = {
                             Icon(
                                 painter = painterResource(R.drawable.ic_action_download),
@@ -929,7 +929,7 @@ internal fun StorageCard(
             }
         }
         if (storage == null) {
-            Text("Storage unavailable.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("Phone space not available.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             return
         }
         DownloadProgressBar(
@@ -1054,7 +1054,7 @@ internal fun DeviceDownloadRow(
             .clickable(
                 interactionSource = cardSource,
                 enabled = item.playing,
-                onClickLabel = if (item.playing) "Play $cleanTitle offline" else null,
+                onClickLabel = if (item.playing) "Play $cleanTitle without internet" else null,
                 onClick = onPlay,
             )
             .pressScale(cardSource, enabled = item.playing),
@@ -1346,7 +1346,7 @@ internal fun DeviceDownloadRow(
                         // A failed row retries; a paused or partial row resumes —
                         // the keep rows' convention, so the label says what the
                         // tap does.
-                        val resumeLabel = if (item.state == DeviceDownloadState.FAILED) "Retry" else "Resume"
+                        val resumeLabel = if (item.state == DeviceDownloadState.FAILED) "Retry" else "Continue"
                         OutlinedButton(
                             onClick = onResume,
                             interactionSource = resumeSource,
@@ -1463,7 +1463,7 @@ internal fun deviceStatusLine(item: DeviceDownload, nowMs: Long = System.current
         // icon beside this text — "Downloaded ✓" in words is a SECOND
         // checkmark. One check only: the icon draws it, the words say it.
         DeviceDownloadState.READY -> "Downloaded"
-        DeviceDownloadState.FAILED -> "Failed — resume or retry"
+        DeviceDownloadState.FAILED -> "Stopped — tap Continue or Retry"
         // P1-13: no percent here — the saved-bytes line below already
         // carries it ("450 MB of 1.0 GB saved · 45%"), and the same
         // wording without a percent is what the notification already
@@ -1559,7 +1559,7 @@ internal fun deviceProgressSpeedLine(item: DeviceDownload): String? {
     // 3849: Starting with no speed/ETA line read as not started.
     if (item.bytesDownloaded <= 0L && item.bytesTotal <= 0L) return "checking speed…"
     // D11: a download at 0 B/s for longer than the stall window says so —
-    // "calculating…" is only the first seconds, never minutes of no movement.
+    // "checking…" is only the first seconds, never minutes of no movement.
     return if (item.stalled) {
         "Stopped — check internet"
     } else if (item.bytesPerSec > 0) {
@@ -1571,7 +1571,7 @@ internal fun deviceProgressSpeedLine(item: DeviceDownload): String? {
             // notification uses it) — only the row line trims it.
             (DownloadSpeed.formatEta(item.etaSeconds)?.let { " · ${it.removePrefix("about ")}" } ?: "")
     } else {
-        "calculating…"
+        "checking…"
     }
 }
 
@@ -1944,8 +1944,8 @@ internal fun KeptItemRow(
                                 modifier = Modifier
                                     .heightIn(min = 48.dp)
                                     .pressScale(retrySource)
-                                    .semantics { contentDescription = "Resume $cleanTitle" },
-                            ) { Text("Resume") }
+                                    .semantics { contentDescription = "Continue $cleanTitle" },
+                            ) { Text("Continue") }
                         }
                         // 3926: QUEUED/Starting keep gets Pause too.
                         KeepState.QUEUED -> {
@@ -2042,8 +2042,8 @@ private fun statusLine(item: KeptItem): String {
         // icon beside this text — "Downloaded ✓" in words is a SECOND
         // checkmark. One check only: the icon draws it, the words say it.
         KeepState.READY -> "Downloaded · in app"
-        KeepState.EXPIRING -> "Expires in ${formatRemaining(item.remainingMillis(System.currentTimeMillis()))}"
-        KeepState.FAILED -> "Failed — retry"
+        KeepState.EXPIRING -> "Ends in ${formatRemaining(item.remainingMillis(System.currentTimeMillis()))}"
+        KeepState.FAILED -> "Stopped — tap Retry"
         // Frame-audit D4 (29 Nov 2026): the TTL-aged keep, still on the
         // device, pending deletion — visible, not playable, Delete only.
         KeepState.EXPIRED -> "Expired"
@@ -2059,7 +2059,7 @@ private fun statusLine(item: KeptItem): String {
  * counter. The line is just "Starting…" until the first bytes land.
  * P1-13: speed/ETA ride only while the row is actively downloading — a
  * NO_SPACE row is stalled, not moving, so it shows percent + bytes only
- * (no "calculating…" for a download that cannot move).
+ * (no "checking…" for a download that cannot move).
  * Screenshot pass 2 (30 Nov 2026): two lines, not one string — the
  * one-string form wrapped mid-unit ("174 KB/ s") in the narrow column.
  */
@@ -2078,7 +2078,7 @@ internal fun keepProgressBytesLine(item: KeptItem): String {
 /**
  * The speed half of the keep downloading line, or null while starting or
  * when the row is not actively downloading (a NO_SPACE row shows percent +
- * bytes only — no "calculating…" for a download that cannot move).
+ * bytes only — no "checking…" for a download that cannot move).
  * Screenshot pass 2 (30 Nov 2026): same split as the device row — one long
  * string broke mid-unit ("174 KB/ s") in the narrow column.
  */
@@ -2086,7 +2086,7 @@ internal fun keepProgressSpeedLine(item: KeptItem, includeSpeed: Boolean = true)
     if (!includeSpeed) return null
     if (item.bytesDownloaded <= 0L && item.bytesTotal <= 0L) return null
     // D11: same stall rule as the device row — 0 B/s past the stall window
-    // says so; "calculating…" is only the first seconds.
+    // says so; "checking…" is only the first seconds.
     return if (item.stalled) {
         "Stopped — check internet"
     } else if (item.bytesPerSec > 0) {
@@ -2095,7 +2095,7 @@ internal fun keepProgressSpeedLine(item: KeptItem, includeSpeed: Boolean = true)
             // reads "1 min left" and the meta line fits in 2 lines.
             (DownloadSpeed.formatEta(item.etaSeconds)?.let { " · ${it.removePrefix("about ")}" } ?: "")
     } else {
-        "calculating…"
+        "checking…"
     }
 }
 
@@ -2223,7 +2223,7 @@ internal fun qualityBadgeParts(printLabel: String?): Pair<String?, String?> {
  * work and reverted — the meta line stays one line.)
  */
 internal fun metaRestForFontScale(rest: String, fontScale: Float): String =
-    if (fontScale > 1.0f) rest.removeSuffix(" bitrate") else rest
+    if (fontScale > 1.0f) rest.removeSuffix(" bitrate").removeSuffix(" quality") else rest
 
 /**
  * Screenshot pass 2 (30 Nov 2026): a bare tier word + " quality" is the
@@ -2660,7 +2660,7 @@ internal fun downloadRemoveConfirmTitle(actionLabel: String): String =
 internal fun downloadRemoveConfirmBody(actionLabel: String, title: String): String {
     val name = title.trim().ifBlank { "This download" }
     return if (actionLabel.equals("Delete", ignoreCase = true)) {
-        "$name will be removed from this device."
+        "$name will be removed from this phone."
     } else {
         "$name will stop and be removed from Downloads."
     }

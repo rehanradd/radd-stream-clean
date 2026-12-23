@@ -556,7 +556,7 @@ class HlsFileDownloader(
                 }
                 if (playlist.segments.isEmpty()) {
                     return HlsFileOutcome.Refused(
-                        "This version has no video in it. Try another version.",
+                        "This copy has no video in it. Try another copy.",
                         DeviceDownloadErrorKind.INCOMPLETE_FILE,
                     )
                 }
@@ -565,10 +565,10 @@ class HlsFileDownloader(
                 val renditions = media.renditions
                 if (renditions.isNotEmpty() && sidecarProvider == null) {
                     val what = renditions.joinToString(" and ") {
-                        if (it.isAudio) "separate audio" else "separate subtitles"
+                        if (it.isAudio) "separate sound" else "separate subtitles"
                     }
                     return HlsFileOutcome.Refused(
-                        "This version has $what that can't be saved as a download here. Watch it in the app instead.",
+                        "This copy has $what that cannot be saved as a download here. Watch it in the app instead.",
                         DeviceDownloadErrorKind.INCOMPLETE_FILE,
                     )
                 }
@@ -602,20 +602,20 @@ class HlsFileDownloader(
                         throw cancelled
                     } catch (_: IOException) {
                         return HlsFileOutcome.Failed(
-                            "The connection dropped while downloading this video's ${if (rendition.isAudio) "audio" else "subtitles"}.",
+                            "Internet stopped while downloading this video's ${if (rendition.isAudio) "sound" else "subtitles"}.",
                             DeviceDownloadErrorKind.TRANSFER_FAILED,
                         )
                     }
                     if (!httpOk(fetched.code)) {
                         return HlsFileOutcome.Failed(
-                            "This video's ${if (rendition.isAudio) "audio" else "subtitles"} couldn't be downloaded right now. Try another version.",
+                            "This video's ${if (rendition.isAudio) "sound" else "subtitles"} could not be downloaded right now. Try another copy.",
                             hlsHttpErrorKind(fetched.code),
                         )
                     }
                     val renditionPlaylist = HlsFilePlaylist.parseMediaPlaylist(fetched.text)
                     if (!renditionPlaylist.isVod || renditionPlaylist.segments.isEmpty()) {
                         return HlsFileOutcome.Refused(
-                            "This video's ${if (rendition.isAudio) "audio" else "subtitles"} can't be saved as a download.",
+                            "This video's ${if (rendition.isAudio) "sound" else "subtitles"} cannot be saved as a download.",
                             DeviceDownloadErrorKind.INCOMPLETE_FILE,
                         )
                     }
@@ -722,7 +722,7 @@ class HlsFileDownloader(
                         is SegmentBytes.Bytes -> {
                             if (!segmentBytesLookLikeMedia(init.bytes, HlsSegmentFamily.MP4)) {
                                 return HlsFileOutcome.Failed(
-                                    "This version isn't a video file. Try another version.",
+                                    "This copy is not a video file. Try another copy.",
                                     DeviceDownloadErrorKind.TRANSFER_FAILED,
                                 )
                             }
@@ -781,7 +781,7 @@ class HlsFileDownloader(
                                     !segmentBytesLookLikeMedia(init.bytes, HlsSegmentFamily.MP4)
                                 ) {
                                     return HlsFileOutcome.Failed(
-                                        "This video's ${if (rendition.isAudio) "audio" else "subtitles"} couldn't be saved. Try another version.",
+                                        "This video's ${if (rendition.isAudio) "sound" else "subtitles"} could not be saved. Try another copy.",
                                         DeviceDownloadErrorKind.TRANSFER_FAILED,
                                     )
                                 }
@@ -995,18 +995,18 @@ class HlsFileDownloader(
                 throw cancelled
             } catch (limit: HlsFileLimitException) {
                 return MediaLoad.Failed(
-                    limit.message ?: "This version is too large to save.",
+                    limit.message ?: "This copy is too large to save.",
                     DeviceDownloadErrorKind.TRANSFER_FAILED,
                 )
             } catch (_: IOException) {
                 return MediaLoad.Failed(
-                    "The connection dropped while downloading this video.",
+                    "Internet stopped while downloading this video.",
                     DeviceDownloadErrorKind.TRANSFER_FAILED,
                 )
             }
             if (!httpOk(fetched.code)) {
                 return MediaLoad.Failed(
-                    "This video couldn't be downloaded right now. Try another version.",
+                    "This video could not be downloaded right now. Try another copy.",
                     hlsHttpErrorKind(fetched.code),
                 )
             }
@@ -1022,7 +1022,7 @@ class HlsFileDownloader(
             }
             if (++level >= HLS_FILE_MAX_PLAYLIST_LEVELS) {
                 return MediaLoad.Refused(
-                    "This version can't be saved as a download. Try another version.",
+                    "This copy cannot be saved as a download. Try another copy.",
                     DeviceDownloadErrorKind.TRANSFER_FAILED,
                 )
             }
@@ -1045,10 +1045,10 @@ class HlsFileDownloader(
                 // video byte may move under a silent-file plan).
                 if (renditions.isNotEmpty() && !sidecarProviderPresent) {
                     val what = renditions.joinToString(" and ") {
-                        if (it.isAudio) "separate audio" else "separate subtitles"
+                        if (it.isAudio) "separate sound" else "separate subtitles"
                     }
                     return MediaLoad.Refused(
-                        "This version has $what that can't be saved as a download here. Watch it in the app instead.",
+                        "This copy has $what that cannot be saved as a download here. Watch it in the app instead.",
                         DeviceDownloadErrorKind.INCOMPLETE_FILE,
                     )
                 }
@@ -1064,7 +1064,7 @@ class HlsFileDownloader(
                     )
                 } else {
                     MediaLoad.Refused(
-                        "This version has no ${band ?: "matching"} quality to save as a download.",
+                        "This copy has no ${band ?: "matching"} quality to save as a download.",
                         DeviceDownloadErrorKind.INCOMPLETE_FILE,
                     )
                 }
@@ -1130,13 +1130,13 @@ class HlsFileDownloader(
             )
         } catch (_: IOException) {
             return SegmentBytes.Failed(
-                "The connection dropped while saving this video.",
+                "Internet stopped while saving this video.",
                 DeviceDownloadErrorKind.TRANSFER_FAILED,
             )
         }
         if (!httpOk(code)) {
             return SegmentBytes.Failed(
-                "This video couldn't be downloaded right now. Try another version.",
+                "This video could not be downloaded right now. Try another copy.",
                 hlsHttpErrorKind(code),
             )
         }
@@ -1144,7 +1144,7 @@ class HlsFileDownloader(
             // A byte-range the server ignored returns the whole file, not the range —
             // slicing it would need the full file in memory, so refuse instead.
             return SegmentBytes.Failed(
-                "Part of this video couldn't be downloaded. Resume to retry.",
+                "Part of this video could not be downloaded. Tap Continue to try again.",
                 DeviceDownloadErrorKind.TRANSFER_FAILED,
             )
         }
@@ -1154,13 +1154,13 @@ class HlsFileDownloader(
         // append it and land a READY file with a hole in it.
         if (range != null && collected.size().toLong() != range.last - range.first + 1) {
             return SegmentBytes.Failed(
-                "Part of this download arrived incomplete. Resume to retry.",
+                "Part of this download is missing. Tap Continue to try again.",
                 DeviceDownloadErrorKind.TRANSFER_FAILED,
             )
         }
         if (collected.size() == 0) {
             return SegmentBytes.Failed(
-                "Part of this download arrived empty. Resume to retry.",
+                "Part of this download came empty. Tap Continue to try again.",
                 DeviceDownloadErrorKind.TRANSFER_FAILED,
             )
         }
@@ -1178,12 +1178,12 @@ class HlsFileDownloader(
         val key = segment.key ?: return SegmentBytes.Bytes(bytes)
         if (!key.method.equals("AES-128", ignoreCase = true)) {
             return SegmentBytes.Failed(
-                "This version can't be saved as a download. Try another version.",
+                "This copy cannot be saved as a download. Try another copy.",
                 DeviceDownloadErrorKind.TRANSFER_FAILED,
             )
         }
         val keyUri = key.uri ?: return SegmentBytes.Failed(
-            "This version can't be saved as a download. Try another version.",
+            "This copy cannot be saved as a download. Try another copy.",
             DeviceDownloadErrorKind.TRANSFER_FAILED,
         )
         val keyBytes = keyCache[keyUri] ?: run {
@@ -1193,7 +1193,7 @@ class HlsFileDownloader(
                 is SegmentBytes.Bytes -> {
                     if (fetched.bytes.size != 16) {
                         return SegmentBytes.Failed(
-                            "This version can't be saved as a download. Try another version.",
+                            "This copy cannot be saved as a download. Try another copy.",
                             DeviceDownloadErrorKind.TRANSFER_FAILED,
                         )
                     }
@@ -1207,7 +1207,7 @@ class HlsFileDownloader(
         // the media-sequence-derived IV (RFC 8216 §4.3.2.2).
         val iv = if (key.ivHex != null) {
             parseIvHex(key.ivHex) ?: return SegmentBytes.Failed(
-                "This version can't be saved as a download. Try another version.",
+                "This copy cannot be saved as a download. Try another copy.",
                 DeviceDownloadErrorKind.TRANSFER_FAILED,
             )
         } else {
@@ -1217,7 +1217,7 @@ class HlsFileDownloader(
             SegmentBytes.Bytes(decryptAes128Cbc(keyBytes, iv, bytes))
         } catch (_: Exception) {
             SegmentBytes.Failed(
-                "This version can't be saved as a download. Try another version.",
+                "This copy cannot be saved as a download. Try another copy.",
                 DeviceDownloadErrorKind.TRANSFER_FAILED,
             )
         }
@@ -1232,13 +1232,13 @@ class HlsFileDownloader(
             throw cancelled
         } catch (_: IOException) {
             return SegmentBytes.Failed(
-                "The connection dropped while downloading this video's key.",
+                "Internet stopped while downloading this video.",
                 DeviceDownloadErrorKind.TRANSFER_FAILED,
             )
         }
         if (!httpOk(fetched.code)) {
             return SegmentBytes.Failed(
-                "This video couldn't be downloaded right now. Try another version.",
+                "This video could not be downloaded right now. Try another copy.",
                 hlsHttpErrorKind(fetched.code),
             )
         }

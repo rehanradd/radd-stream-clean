@@ -275,9 +275,9 @@ internal val settingsSearchDisplayKeywords = listOf(
     "save data", "downloads kept", "dynamic colour", "wallpaper", "posters on mobile data",
     "keep short previews", "data used", "thumbnails",
 )
-internal val settingsSearchAudioKeywords = listOf("audio", "sound level", "volume boost", "boost", "sound", "loud")
+internal val settingsSearchAudioKeywords = listOf("sound", "audio", "sound level", "volume boost", "boost", "sound", "loud")
 internal val settingsSearchPlayerKeywords = listOf(
-    "player", "autoplay", "auto-play next episode", "auto-play home previews",
+    "video", "player", "autoplay", "auto-play next episode", "auto-play home previews",
     "small window", "pip", "quality", "subtitle size",
 )
 internal val settingsSearchKidsLockKeywords = listOf("kids lock", "family", "pin", "child", "mode")
@@ -308,7 +308,7 @@ internal val settingsSearchProbeKeywords = listOf(
 internal val settingsSearchAboutKeywords = listOf("about", "version", "build", "made for watching")
 internal val settingsSearchAdvancedKeywords = listOf(
     "more settings", "advanced", "catalog", "server", "address", "connected",
-    "change", "save", "connection",
+    "change", "save", "connection", "internet",
 )
 
 /**
@@ -1333,7 +1333,7 @@ internal fun SettingsContent(
 
             SettingsGroup(index = 1, visible = showPlaybackGroup) {
                 SettingsGroupHeader(
-                    text = "Playback",
+                    text = "Video",
                     iconRes = R.drawable.ic_action_sliders,
                 )
                 if (showContentPreference) {
@@ -1367,7 +1367,7 @@ internal fun SettingsContent(
                     // Mockup: the card carries its translate icon at the top-right.
                     SettingsNavRow(
                         title = "Languages",
-                        subtitle = "Audio: ${state.prefs.audioLanguage} · " +
+                        subtitle = "Sound: ${state.prefs.audioLanguage} · " +
                             "Subtitles: ${state.prefs.subtitleLang}.",
                         iconRes = R.drawable.ic_player_subtitles,
                         actionLabel = "Change languages",
@@ -1459,7 +1459,7 @@ internal fun SettingsContent(
                     // reads the stored level; this is the one place that
                     // writes it. Past 100% the gain is software boost, so the
                     // warning shows only while the level is above 100%.
-                    SettingsCard(title = "Audio", iconRes = R.drawable.ic_player_volume_up) {
+                    SettingsCard(title = "Sound", iconRes = R.drawable.ic_player_volume_up) {
                         Spacer(Modifier.height(RaddTokens.Space.Sm))
                         // Mockup: the title and its percent share one row, the slider
                         // runs full-width below them. The percent stays neutral (M8):
@@ -2123,7 +2123,7 @@ internal fun SettingsContent(
                     // casual tap can never disconnect the app from its catalog.
                     SettingsNavRow(
                         title = if (showAdvanced) "Hide more settings" else "More settings",
-                        subtitle = "Connection.",
+                        subtitle = "Internet.",
                         iconRes = R.drawable.ic_action_sliders,
                         actionLabel = if (showAdvanced) "Hide more settings" else "More settings",
                         onClick = { showAdvanced = !showAdvanced },
@@ -2146,7 +2146,7 @@ internal fun SettingsContent(
                         ),
                     ) {
                                     // ── Connection ──────────────────────────────────────
-                                    SettingsCard(title = "Connection", iconRes = R.drawable.ic_action_globe) {
+                                    SettingsCard(title = "Internet", iconRes = R.drawable.ic_action_globe) {
                                         // The address is never printed here: a saved catalog reads as
                                         // "Connected", and the field opens only when the viewer asks
                                         // to change it. The save still tests the address before it
@@ -2904,7 +2904,7 @@ internal fun AccountLabelField(
         label = { Text("Label (optional)", modifier = Modifier.clearAndSetSemantics { }) },
         // Limrun 3472: no placeholder beside a label — the two overlap
         // inside the empty field. Hint rides as supporting text.
-        supportingText = { Text("Name or number (this device only)") },
+        supportingText = { Text("Name or number (this phone only)") },
         singleLine = true,
         modifier = Modifier
             .fillMaxWidth()

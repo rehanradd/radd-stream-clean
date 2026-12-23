@@ -947,7 +947,7 @@ class SettingsViewModel @Inject constructor(
                 throw cancelled
             } catch (ex: Exception) {
                 _uiState.update {
-                    it.copy(isTesting = false, testMessage = friendlyNetworkError(ex, "Connection failed."), testIsError = true)
+                    it.copy(isTesting = false, testMessage = friendlyNetworkError(ex, "Could not connect."), testIsError = true)
                 }
             }
         }
@@ -1685,10 +1685,10 @@ internal fun syncSentence(report: SyncReport, paused: Boolean, signedIn: Boolean
     !report.completed -> if (signedIn) {
         "Signed in on this device, but the first save did not finish. Nothing was lost: it will try again when you open this screen."
     } else {
-        "Sync did not finish. Nothing was lost: your saved list is still on this device."
+        "Saving did not finish. Nothing was lost: your saved list is still on this phone."
     }
     else -> buildString {
-        append("Your saved list is up to date on this device.")
+        append("Your saved list is up to date on this phone.")
         if (report.favoritesPulled > 0) {
             append(" ${report.favoritesPulled} saved ${if (report.favoritesPulled == 1) "title" else "titles"} from your other device ${if (report.favoritesPulled == 1) "is" else "are"} now on this device too.")
         }
@@ -1724,10 +1724,10 @@ internal object MembershipCardCopy {
         planIsVip && (planVipUntilMillis ?: 0L) > 0L ->
             "VIP — confirmed through ${formatDate(planVipUntilMillis!!)}."
         planIsVip -> "VIP — active."
-        planPaymentPending -> "Payment submitted — waiting for confirmation."
+        planPaymentPending -> "Payment sent — we are checking it."
         (trialDays ?: 0) > 0 -> AccountCardCopy.trialActive(trialDays!!) +
             " 1080p and 4K play until the days end."
-        else -> "Free plan — playback stays at 720p."
+        else -> "Free plan — video stays at 720p."
     }
 
     private fun formatDate(epochMs: Long): String {

@@ -307,7 +307,7 @@ private fun EntitlementCard(
                                 shape = RoundedCornerShape(8.dp),
                             ) {
                                 Text(
-                                    "Cancellation pending",
+                                    "Cancelling…",
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = FontWeight.SemiBold,
                                     color = MaterialTheme.colorScheme.onTertiaryContainer,
@@ -315,13 +315,13 @@ private fun EntitlementCard(
                                 )
                             }
                             TextButton(onClick = onResumeClick) {
-                                Text("Resume Pass")
+                                Text("Keep Premium")
                             }
                         }
                     }
                 } else {
                     Text(
-                        "A payment was filed and no decision has been recorded yet. " +
+                        "We got your payment and are checking it. " +
                             "Premium turns on here by itself once your payment is confirmed.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -799,7 +799,7 @@ private fun PendingCard(
                 Text(
                     "This payment number is saved on this phone only and was never " +
                         "sent to us. Removing it deletes it here — " +
-                        "it does not cancel a transfer you already made.",
+                        "it does not cancel money you already sent.",
                 )
             },
             confirmButton = {

@@ -306,7 +306,7 @@ class DevCleanupSettingsCopyTest {
         // P2 (Nov 2026): the button reads "Sign up" now — "Create account"
         // wrapped to two lines in its half-width button.
         assertTrue(settingsScreen.contains("Sign up"))
-        assertTrue(settingsScreen.contains("Connection"))
+        assertTrue(settingsScreen.contains("Internet"))
         assertTrue(settingsScreen.contains("\"Address\""))
         assertTrue(settingsScreen.contains("Not connected yet."))
         assertTrue(settingsScreen.contains("Sharing on — Wi-Fi devices can play"))

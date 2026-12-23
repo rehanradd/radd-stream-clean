@@ -83,6 +83,7 @@ class SimpleWordsBatch2Test {
             "Playback speed", "Equalizer", "Presets", "Bands", "Hz",
             "kHz", "Failover log", "external player",
             "Picture-in-picture", "Switch version", "Mini player",
+            "Audio only", "Resume", "subtitle tracks", "Provider page",
         )) {
             assertTrue(
                 "strings.xml still paints '$phrase'",
@@ -94,6 +95,8 @@ class SimpleWordsBatch2Test {
         }
         assertTrue("Loading is the painted wait word", playerValues.any { it == "Loading…" })
         assertTrue("Play on TV is painted", playerValues.any { it == "Play on TV" })
+        assertTrue("Sound is the painted name", playerValues.any { it == "Sound" })
+        assertTrue("Continue is the painted name", playerValues.any { it == "Continue" })
 
         val uiState = source(
             "App/app/src/main/kotlin/com/raddstream/app/player/PlayerUiState.kt",
@@ -184,5 +187,52 @@ class SimpleWordsBatch2Test {
             "Reference filed", "expiry",
         ))
         assertPaints(viewModel, "payment number from your SMS")
+    }
+
+    @Test
+    fun `no technical words left in the four areas`() {
+        val cache = source(
+            "App/app/src/main/kotlin/com/raddstream/app/player/CacheAffordance.kt",
+        )
+        assertNoPainted(cache, listOf("Cache engine", "Keep interrupted", "Storage full"))
+        assertPaints(cache, "Saving stopped")
+
+        val ladder = source(
+            "App/app/src/main/kotlin/com/raddstream/app/player/QualityLadder.kt",
+        )
+        assertNoPainted(ladder, listOf("Instant Stream", "Direct File"))
+        assertPaints(ladder, "Starts fast")
+
+        val bundle = source(
+            "App/app/src/main/kotlin/com/raddstream/app/player/PlayBundle.kt",
+        )
+        assertNoPainted(bundle, listOf("High bitrate", "Standard bitrate"))
+        assertPaints(bundle, "High quality")
+
+        val downloads = source(
+            "App/app/src/main/kotlin/com/raddstream/app/ui/screens/DownloadsScreen.kt",
+        )
+        assertNoPainted(downloads, listOf(
+            "Resume", "Expires in", "calculating", "Storage unavailable",
+            "watch offline",
+        ))
+        assertPaints(downloads, "Continue")
+        assertPaints(downloads, "Ends in")
+
+        val settings = source(
+            "App/app/src/main/kotlin/com/raddstream/app/ui/screens/SettingsScreen.kt",
+        )
+        // Search keywords keep old words findable; painted titles do not.
+        assertTrue(
+            "Settings must not paint the old group title",
+            literals(settings).none { it == "Playback" || it == "Audio" },
+        )
+        assertPaints(settings, "Sound")
+
+        val payment = source(
+            "App/app/src/main/kotlin/com/raddstream/app/ui/screens/VipUpgradeScreen.kt",
+        )
+        assertNoPainted(payment, listOf("Resume Pass", "Cancellation pending", "transfer"))
+        assertPaints(payment, "Keep Premium")
     }
 }
