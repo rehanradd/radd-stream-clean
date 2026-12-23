@@ -232,12 +232,19 @@ class DetailRedesignTest {
         // on the dropdown deterministically. Scroll by index instead
         // (the genres test's pattern): hero(0), actions(1), quality(2),
         // synopsis(3), seasons header(4), dropdown(5), episode(6).
-        // Optional items above (panel ad / download progress) shift the
-        // dropdown index, so walk the list until it composes.
-        for (i in 4..9) {
-            compose.onNodeWithTag(DetailContentListTag).performScrollToIndex(i)
-            if (compose.onAllNodesWithText("Season 1 · 1 episode").fetchSemanticsNodes().isNotEmpty()) break
-        }
+        // This fixture has no download progress and panel ads are off
+        // by default, so no optional item shifts the dropdown index.
+        compose.onNodeWithTag(DetailContentListTag).performScrollToIndex(5)
+        // Scrolling to the item only composes its DetailEntrance(5)
+        // wrapper: AnimatedVisibility keeps the dropdown itself
+        // uncomposed until the 5 x 60ms stagger delay fires, and with
+        // no animation running the test clock never advances that
+        // delay on its own — the Season node simply does not exist
+        // (main CI 51244078965, line 237; walking further indices
+        // cannot compose it either). Settle the entrance the way the
+        // genres test settles DetailEntrance(7), then the dropdown
+        // and the episode row under it are real nodes.
+        compose.mainClock.advanceTimeBy(3000L)
         // The first season's episode is listed inline, under the dropdown.
         compose.onNodeWithText("Season 1 · 1 episode").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("Hindi audio · English subtitles").performScrollTo().assertIsDisplayed()
