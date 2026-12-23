@@ -427,18 +427,18 @@ class DownloadsRulesTest {
     @Test
     fun `attempt lines count tries, unrecorded counts say nothing`() {
         // D12: a retry is a counted try; a count that was never recorded
-        // renders nothing rather than inventing "Attempt 1".
-        assertEquals("Attempt 2 of 6", keepAttemptLine(2))
-        assertEquals("Attempt 1 of 6", keepAttemptLine(1))
+        // renders nothing rather than inventing "Try 1".
+        assertEquals("Try 2 of 6", keepAttemptLine(2))
+        assertEquals("Try 1 of 6", keepAttemptLine(1))
         assertNull(keepAttemptLine(0))
         // The engine caps retries at 6, and the display caps too: a row
         // written before the loop fix can carry 7+, but the screen never
         // prints above the max.
-        assertEquals("Attempt 6 of 6", keepAttemptLine(6))
-        assertEquals("Attempt 6 of 6", keepAttemptLine(7))
-        assertEquals("Attempt 6 of 6", keepAttemptLine(100))
-        assertEquals("Attempt 2", deviceAttemptLine(2))
-        assertEquals("Attempt 1", deviceAttemptLine(1))
+        assertEquals("Try 6 of 6", keepAttemptLine(6))
+        assertEquals("Try 6 of 6", keepAttemptLine(7))
+        assertEquals("Try 6 of 6", keepAttemptLine(100))
+        assertEquals("Try 2", deviceAttemptLine(2))
+        assertEquals("Try 1", deviceAttemptLine(1))
         assertNull(deviceAttemptLine(0))
     }
 
@@ -467,7 +467,7 @@ class DownloadsRulesTest {
             deviceFailureReasonFor("incomplete_file"),
         )
         assertEquals(
-            "Could not save the file on this device. Check storage and retry.",
+            "Could not save on this phone. Check phone space and try again.",
             deviceFailureReasonFor("save_failed"),
         )
         assertEquals(

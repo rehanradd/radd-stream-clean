@@ -68,7 +68,7 @@ class PlayerCastButtonTest {
         val strings = read("App/app/src/main/res/values/strings.xml")
         assertTrue(
             "strings.xml must define player_cast",
-            strings.contains("<string name=\"player_cast\">Cast to TV</string>"),
+            strings.contains("<string name=\"player_cast\">Play on TV</string>"),
         )
     }
 }

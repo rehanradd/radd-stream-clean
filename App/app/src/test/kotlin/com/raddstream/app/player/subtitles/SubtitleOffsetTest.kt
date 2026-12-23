@@ -35,7 +35,7 @@ class SubtitleOffsetTest {
 
     @Test
     fun `format reads as a signed offset with the right precision`() {
-        assertEquals("In sync", SubtitleOffset.format(0L))
+        assertEquals("Right time", SubtitleOffset.format(0L))
         assertEquals("+0.1s", SubtitleOffset.format(100L))
         assertEquals("-0.1s", SubtitleOffset.format(-100L))
         assertEquals("+0.5s", SubtitleOffset.format(500L))

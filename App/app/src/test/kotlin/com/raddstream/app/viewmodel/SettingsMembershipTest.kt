@@ -51,7 +51,7 @@ class SettingsMembershipTest {
     @Test
     fun `a pending payment keeps its own wording`() {
         assertEquals(
-            "Payment submitted — waiting for confirmation.",
+            "Payment sent — we are checking it.",
             MembershipCardCopy.summary(
                 planIsVip = false,
                 planVipUntilMillis = 0L,
@@ -64,7 +64,7 @@ class SettingsMembershipTest {
     @Test
     fun `no vip no trial falls back to the free plan`() {
         assertEquals(
-            "Free plan — playback stays at 720p.",
+            "Free plan — video stays at 720p.",
             MembershipCardCopy.summary(
                 planIsVip = false,
                 planVipUntilMillis = 0L,

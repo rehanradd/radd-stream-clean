@@ -217,11 +217,11 @@ class Lane3902DownloadsTest {
     @Test
     fun `sidecar label honest`() {
         assertNull(sidecarLine(emptyList()))
-        assertTrue(sidecarLine(listOf("T.audio.hi.m4a"))!!.contains("Audio saved"))
+        assertTrue(sidecarLine(listOf("T.audio.hi.m4a"))!!.contains("Sound saved"))
         assertTrue(sidecarLine(listOf("T.en.vtt"))!!.contains("Subtitles saved"))
         assertTrue(
             sidecarLine(listOf("T.audio.m4a", "T.en.vtt"))!!
-                .contains("Audio + subtitles"),
+                .contains("Sound and subtitles"),
         )
     }
 
@@ -319,6 +319,6 @@ class Lane3902DownloadsTest {
         val outcome = HlsFileDownloader(fetcher, HlsFileHeadersProvider { emptyMap() })
             .download("https://x.invalid/master.m3u8", MemorySink(), null, band = "720p") {}
         assertTrue(outcome is HlsFileOutcome.Refused)
-        assertTrue((outcome as HlsFileOutcome.Refused).reason.contains("separate audio"))
+        assertTrue((outcome as HlsFileOutcome.Refused).reason.contains("separate sound"))
     }
 }

@@ -83,7 +83,6 @@
     <string name="player_stereo_only_label">Simple sound: %1$s</string>
     <string name="player_subtitles_label">Subtitles: %1$s</string>
     <string name="player_subtitle_sync">Subtitle timing: %1$s</string>
-    <string name="player_audio_tracks">Sound</string>
     <string name="player_speed_label">Speed %1$s×</string>
     <string name="player_rewind_seconds">Rewind %1$d seconds</string>
     <string name="player_forward_seconds">Forward %1$d seconds</string>
@@ -102,7 +101,6 @@
          while zoomed; pinch alone is not discoverable. -->
     <string name="player_zoom_reset">Fit video to screen</string>
     <string name="player_orientation_label">Turn screen: %1$s</string>
-    <string name="player_audio_only_toggle">Sound only</string>
     <string name="player_stereo_only_toggle">Simple sound</string>
     <string name="player_cinema_mode">Dark screen</string>
     <string name="player_pip">Small window</string>
@@ -256,7 +254,7 @@
     <string name="player_eq_presets_title">Ready styles</string>
     <string name="player_eq_bands_title">Adjust sound</string>
     <string name="player_eq_preset_flat">Plain</string>
-    <string name="player_eq_preset_normal">Normal way</string>
+    <string name="player_eq_preset_normal">Normal</string>
     <string name="player_eq_preset_bass">Bass boost</string>
     <string name="player_eq_preset_treble">Sharp sound</string>
     <string name="player_eq_preset_vocal">Voice clear</string>

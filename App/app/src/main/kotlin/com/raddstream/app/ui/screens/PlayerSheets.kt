@@ -1065,7 +1065,7 @@ internal fun TracksSheet(state: PlayerUiState, vm: PlayerViewModel) {
                 .verticalScroll(rememberScrollState())
                 .padding(bottom = 12.dp),
         ) {
-            SheetTitle(stringResource(R.string.player_audio_tracks), onDismiss = { vm.hideTracksSheet() })
+            SheetTitle(stringResource(R.string.player_audio_title), onDismiss = { vm.hideTracksSheet() })
             if (state.audioTracks.isEmpty()) {
                 Text(
                     when (trackInventoryUi(
@@ -1126,7 +1126,7 @@ internal fun TracksSheet(state: PlayerUiState, vm: PlayerViewModel) {
                 leftLabel = stringResource(R.string.player_stereo_only_toggle),
                 leftChecked = state.stereoOnly,
                 onLeftChange = { vm.toggleStereoOnly() },
-                rightLabel = stringResource(R.string.player_audio_only_toggle),
+                rightLabel = stringResource(R.string.player_audio_only_active),
                 rightChecked = state.audioOnly,
                 onRightChange = { vm.toggleAudioOnly() },
             )
@@ -1325,8 +1325,8 @@ internal fun MoreSheet(state: PlayerUiState, vm: PlayerViewModel, onEnterPip: ()
             SheetRow(
                 // 3872: name the actual playing audio track on the row.
                 label = audioStatusLabel(state)?.let {
-                    stringResource(R.string.player_audio_tracks) + ": " + it
-                } ?: stringResource(R.string.player_audio_tracks),
+                    stringResource(R.string.player_audio_title) + ": " + it
+                } ?: stringResource(R.string.player_audio_title),
             ) {
                 vm.hideMoreSheet()
                 vm.showTracksSheet()

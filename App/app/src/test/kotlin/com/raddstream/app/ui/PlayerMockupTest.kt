@@ -462,7 +462,7 @@ class PlayerMockupTest {
                 )
             }
         }
-        compose.onNodeWithText("Skip Credits").assertIsDisplayed()
+        compose.onNodeWithText("Skip end names").assertIsDisplayed()
         compose.onNodeWithText("Skip Intro").assertDoesNotExist()
     }
 

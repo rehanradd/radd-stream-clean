@@ -49,7 +49,7 @@ class DevCleanupSettingsCopyTest {
     @Test
     fun `a finished sync says the list is up to date and names no count`() {
         val sentence = syncSentence(SyncReport(completed = true), paused = false, signedIn = true)
-        assertEquals("Your saved list is up to date on this device.", sentence)
+        assertEquals("Your saved list is up to date on this phone.", sentence)
     }
 
     @Test
@@ -67,12 +67,12 @@ class DevCleanupSettingsCopyTest {
     @Test
     fun `an unfinished first sync says nothing was lost and will try again`() {
         assertEquals(
-            "Signed in on this device, but the first sync did not finish. Nothing was lost: " +
+            "Signed in on this device, but the first save did not finish. Nothing was lost: " +
                 "it will try again when you open this screen.",
             syncSentence(SyncReport(completed = false), paused = false, signedIn = true),
         )
         assertEquals(
-            "Sync did not finish. Nothing was lost: your saved list is still on this device.",
+            "Saving did not finish. Nothing was lost: your saved list is still on this phone.",
             syncSentence(SyncReport(completed = false), paused = false, signedIn = false),
         )
     }
@@ -84,7 +84,7 @@ class DevCleanupSettingsCopyTest {
             paused = false,
             signedIn = true,
         )
-        assertTrue(sentence, sentence.startsWith("Your saved list is up to date on this device."))
+        assertTrue(sentence, sentence.startsWith("Your saved list is up to date on this phone."))
         assertTrue(sentence, sentence.contains("2 saved titles from your other device are now on this device too."))
         assertTrue(
             sentence,
