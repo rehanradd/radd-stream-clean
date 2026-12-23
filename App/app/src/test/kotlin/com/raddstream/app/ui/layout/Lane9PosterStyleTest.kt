@@ -85,4 +85,25 @@ class Lane9PosterStyleTest {
         assertTrue("profile rows are concentric Card corners", "RaddTokens.Shape.Card" in profile)
         assertTrue("settings groups use the Group family", "RaddTokens.Shape.Group" in settings)
     }
+
+    @Test
+    fun localFilesShapesShareOneFamilyAndKeepPosterGeometry() {
+        val local = uiSource("screens/LocalFilesScreen.kt")
+        // LocalFiles had 4 numeric shape literals and no guard. Exact
+        // site map, no visual change: folder/video row Surfaces Card 16,
+        // keyframe thumbnail and 2:3 poster tile Thumb 8 (Poster token
+        // is 16 and would have changed the tile radius).
+        val numericShape = Regex("""RoundedCornerShape\(\s*\d""")
+        assertFalse("local files numeric shape literal is back", numericShape.containsMatchIn(local))
+        assertFalse("local files shape import is back", "RoundedCornerShape" in local)
+        assertTrue("local rows are Card corners", "RaddTokens.Shape.Card" in local)
+        assertTrue("local thumbs are Thumb corners", "RaddTokens.Shape.Thumb" in local)
+        assertTrue("local buttons keep the Pill family", "RaddTokens.Shape.Pill" in local)
+        // Poster/geometry preserved: 56x84 is the 2:3 poster tile and
+        // the folder keyframe stays a 64dp square.
+        assertTrue("local poster tile geometry kept", "size(width = 56.dp, height = 84.dp)" in local)
+        assertTrue("local keyframe geometry kept", "size(64.dp)" in local)
+        assertEquals(2f / 3f, CardGeometry.POSTER_ASPECT, 0.001f)
+        assertEquals(CardGeometry.POSTER_ASPECT, 56f / 84f, 0.001f)
+    }
 }

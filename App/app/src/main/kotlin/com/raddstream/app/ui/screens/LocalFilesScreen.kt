@@ -27,7 +27,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -332,7 +331,7 @@ private fun LocalFolderRow(
         countText
     }
     Surface(
-        shape = RoundedCornerShape(16.dp),
+        shape = RaddTokens.Shape.Card, // folder row family
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
         modifier = Modifier.fillMaxWidth(),
     ) {
@@ -351,7 +350,7 @@ private fun LocalFolderRow(
             Box(
                 modifier = Modifier
                     .size(64.dp)
-                    .clip(RoundedCornerShape(8.dp))
+                    .clip(RaddTokens.Shape.Thumb) // keyframe thumbnail family
                     .background(MaterialTheme.colorScheme.surfaceVariant),
                 contentAlignment = Alignment.Center,
             ) {
@@ -427,7 +426,7 @@ internal fun LocalFolderVideosContent(
 @Composable
 internal fun LocalVideoRow(file: LocalVideoFile, onPlay: () -> Unit) {
     Surface(
-        shape = RoundedCornerShape(16.dp),
+        shape = RaddTokens.Shape.Card, // video row family
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
         modifier = Modifier.fillMaxWidth(),
     ) {
@@ -444,7 +443,7 @@ internal fun LocalVideoRow(file: LocalVideoFile, onPlay: () -> Unit) {
             Box(
                 modifier = Modifier
                     .size(width = 56.dp, height = 84.dp)
-                    .clip(RoundedCornerShape(8.dp))
+                    .clip(RaddTokens.Shape.Thumb) // poster tile family, exact radius kept
                     .background(MaterialTheme.colorScheme.surfaceVariant),
                 contentAlignment = Alignment.Center,
             ) {
