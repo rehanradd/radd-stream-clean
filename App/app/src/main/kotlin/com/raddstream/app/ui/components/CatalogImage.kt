@@ -479,7 +479,6 @@ fun CatalogImage(
                 // URL (a changed poster is a changed URL), so a
                 // short/no-cache header must not force a
                 // re-fetch of bytes already on disk.
-                .respectCacheHeaders(false)
                 .crossfade(crossfadeMs)
                 .build()
         } else {
