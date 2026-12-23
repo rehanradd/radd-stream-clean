@@ -9,6 +9,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -43,6 +44,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalConfiguration
@@ -75,6 +77,7 @@ import com.raddstream.app.player.SubtitleEdge
 import com.raddstream.app.player.SubtitleFont
 import com.raddstream.app.player.subtitles.SubtitleOffset
 import com.raddstream.app.ui.components.CatalogImage
+import com.raddstream.app.ui.layout.CardGeometry
 import com.raddstream.app.ui.theme.MxBlue
 import com.raddstream.app.ui.theme.RaddTokens
 import com.raddstream.app.ui.theme.brandSp
@@ -1742,7 +1745,18 @@ private fun SheetRow(label: String, selected: Boolean? = null, enabled: Boolean 
             Spacer(Modifier.width(12.dp))
         }
         if (thumbUrl != null) {
-            CatalogImage(url = thumbUrl, contentDescription = null, modifier = Modifier.width(56.dp).height(32.dp))
+            // Lane9: thumbUrl is the work's 2:3 poster — whole 36x54dp
+            // poster, never the old 56x32dp middle slice of it.
+            CatalogImage(
+                url = thumbUrl,
+                contentDescription = null,
+                slotAspect = CardGeometry.POSTER_ASPECT,
+                fitWideArt = true,
+                modifier = Modifier
+                    .width(CardGeometry.PLAYER_QUEUE_POSTER_WIDTH_DP.dp)
+                    .aspectRatio(CardGeometry.POSTER_ASPECT)
+                    .clip(RaddTokens.Shape.Thumb),
+            )
             Spacer(Modifier.width(12.dp))
         }
         Text(

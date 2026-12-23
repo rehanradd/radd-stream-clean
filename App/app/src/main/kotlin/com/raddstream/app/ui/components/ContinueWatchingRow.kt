@@ -84,7 +84,7 @@ internal fun ContinueWatchingRow(
             val thumbModifier = Modifier
                 .width(CardGeometry.CONTINUE_WATCHING_ROW_THUMB_WIDTH_DP.dp)
                 .aspectRatio(CardGeometry.POSTER_ASPECT)
-                .clip(RaddTokens.Shape.Thumb) // b3745: thumb radius, not input
+                .clip(RaddTokens.Shape.Poster) // Lane9 tier rule: 72dp poster, 16dp radius
             ContinueThumb(tile.post, thumbModifier)
             Column(
                 modifier = Modifier
@@ -206,16 +206,18 @@ internal fun ContinueWatchingCard(
     Surface(
         onClick = onClick,
         modifier = modifier.width(cardWidth).heightIn(min = 62.dp).pressPrefetch(tile.post), // 3797: 50dp read tiny, bar clipped-feeling
-        shape = RoundedCornerShape(10.dp),
+        shape = RaddTokens.Shape.Card, // Lane9: 16dp, concentric-ish with thumb 8 + 6dp inset
         // OpenCode best-pick: jade-tinted charcoal container #141A17.
         color = RaddContinueCard,
     ) {
         Box {
         Row(
-            Modifier.padding(start = 6.dp, end = 24.dp, top = 5.dp, bottom = 5.dp),
+            Modifier.padding(start = 6.dp, end = 24.dp, top = 4.dp, bottom = 4.dp), // Lane9: 4dp grid, was 5
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            val thumbModifier = Modifier.width(40.dp).height(50.dp).clip(RoundedCornerShape(6.dp))
+            // Lane9: whole 2:3 poster (36x54dp). The old 40x50dp slot
+            // (0.8 ratio) cropped the poster's top and bottom off.
+            val thumbModifier = Modifier.width(36.dp).aspectRatio(CardGeometry.POSTER_ASPECT).clip(RaddTokens.Shape.Thumb)
             ContinueThumb(tile.post, thumbModifier)
             Column(
                 Modifier.weight(1f).padding(start = 8.dp),

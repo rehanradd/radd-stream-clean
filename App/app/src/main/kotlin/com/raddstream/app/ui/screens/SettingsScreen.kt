@@ -1142,7 +1142,7 @@ internal fun SettingsContent(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .heightIn(min = 56.dp)
-                                    .clip(RoundedCornerShape(14.dp))
+                                    .clip(RaddTokens.Shape.Card) // Lane9: 16dp row family, was 14dp literal
                                     .clickable(role = Role.Button) {
                                         showAccountDetails = !showAccountDetails
                                     }
@@ -2457,15 +2457,16 @@ private fun SettingsGroup(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(28.dp))
+                // Lane9: Group 24dp — the same grouped-card family as
+                // Profile/Search. The old 28dp literal (comment said
+                // 20dp) made Settings the odd screen out.
+                .clip(RaddTokens.Shape.Group)
                 .background(MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.82f))
                 .border(
                     1.dp,
                     MaterialTheme.colorScheme.primary.copy(alpha = 0.16f),
-                    RoundedCornerShape(28.dp),
+                    RaddTokens.Shape.Group,
                 )
-                // Launch polish (13 Dec 2026): 20dp corners + 16dp
-                // inner padding — a soft app card, not a web panel.
                 .padding(horizontal = RaddTokens.Space.Lg, vertical = RaddTokens.Space.Sm),
             verticalArrangement = Arrangement.spacedBy(0.dp),
         ) {
@@ -2476,7 +2477,7 @@ private fun SettingsGroup(
 
 /** 2027 redesign: the one icon tile every settings row/card leads with. */
 @Composable
-private fun SettingsIconTile(@DrawableRes iconRes: Int, size: androidx.compose.ui.unit.Dp = 38.dp) {
+private fun SettingsIconTile(@DrawableRes iconRes: Int, size: androidx.compose.ui.unit.Dp = 40.dp) { // Lane9: 40+12 gap = divider's 52dp start, exact
     Box(
         modifier = Modifier
             .size(size)
@@ -2524,7 +2525,7 @@ private fun SettingsNavRow(
             modifier = Modifier
                 .fillMaxWidth()
                 .heightIn(min = 60.dp)
-                .clip(RoundedCornerShape(14.dp))
+                .clip(RaddTokens.Shape.Card) // Lane9: 16dp row family, was 14dp literal
                 .clickable(role = Role.Button, onClickLabel = actionLabel) { onClick() }
                 .padding(vertical = RaddTokens.Space.Sm),
             verticalAlignment = Alignment.CenterVertically,
@@ -3091,7 +3092,7 @@ internal fun AccountNavRow(
             Row(
                 modifier = modifier
                     .heightIn(min = 56.dp)
-                    .clip(RoundedCornerShape(14.dp))
+                    .clip(RaddTokens.Shape.Card) // Lane9: 16dp row family, was 14dp literal
                     .background(MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.55f))
                     .clickable(role = Role.Button) { onClick() }
                     .padding(horizontal = RaddTokens.Space.Md, vertical = RaddTokens.Space.Sm),

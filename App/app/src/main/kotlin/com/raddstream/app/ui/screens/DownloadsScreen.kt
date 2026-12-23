@@ -74,6 +74,8 @@ import com.raddstream.app.player.classifyOfflineSidecars
 import com.raddstream.app.R
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.draw.alpha
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.width
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
@@ -2151,10 +2153,13 @@ private fun DownloadThumb(posterUrl: String?) {
     // two-letter box, and never the title twice — the title already sits
     // in the text column beside the thumb, and a monogram ("IO", "IC")
     // reads as content that is not there). Same fix as SearchResultRow.
-    // Spacious pass (7 Dec 2026): the thumb shrinks 56×84→48×72dp.
+    // Lane9 (23 Dec 2026): 64dp wide, 96dp tall by poster aspect — the
+    // old 48×72dp thumb was the app's smallest poster. Radius tier:
+    // 64dp poster, 12dp (Input) corner.
     val thumbModifier = Modifier
-        .size(width = 48.dp, height = 72.dp)
-        .clip(RaddTokens.Shape.Thumb)
+        .width(CardGeometry.DOWNLOADS_ROW_THUMB_WIDTH_DP.dp)
+        .aspectRatio(CardGeometry.POSTER_ASPECT)
+        .clip(RaddTokens.Shape.Input)
     if (posterUrl.isNullOrBlank()) {
         ImageFallbackCard(
             label = null,
@@ -2174,7 +2179,7 @@ private fun DownloadThumb(posterUrl: String?) {
             CatalogImage(
                 url = posterUrl,
                 contentDescription = "Download",
-                // Speed audit S-7 (Dec 2026): a 48x72 dp row thumb, not a rail tile.
+                // Speed audit S-7 (Dec 2026): a 64dp row thumb, not a rail tile.
                 surface = ImageSurface.Thumb,
                 // Video audit issue 32: no monogram on the error slot either —
                 // a dead poster URL paints the branded placeholder, never the

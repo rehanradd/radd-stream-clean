@@ -1994,9 +1994,11 @@ internal fun LocalSearchResults(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(min = 64.dp)
+                    .heightIn(min = 72.dp)
                     .testTag("$LocalResultRowTagPrefix${result.title}")
-                    .clickable { onResultClick(result) },
+                    .clickable { onResultClick(result) }
+                    // Lane9: rows breathe — posters were stacked 0dp apart.
+                    .padding(vertical = RaddTokens.Space.Xs),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
@@ -2004,10 +2006,10 @@ internal fun LocalSearchResults(
                     url = result.posterUrl,
                     contentDescription = "Search", // the title beside it says which title this is
                     modifier = Modifier
-                        .width(44.dp)
+                        .width(CardGeometry.SEARCH_INSTANT_THUMB_WIDTH_DP.dp)
                         .aspectRatio(CardGeometry.POSTER_ASPECT)
-                        .clip(RoundedCornerShape(6.dp)),
-                    // Speed audit S-7 (Dec 2026): a 44 dp row thumb, not a rail tile.
+                        .clip(RaddTokens.Shape.Thumb),
+                    // Speed audit S-7 (Dec 2026): a 48 dp row thumb, not a rail tile.
                     surface = ImageSurface.Thumb,
                     fallbackLabel = null, // title beside thumb; shared placeholder
                     slotAspect = CardGeometry.POSTER_ASPECT,
@@ -2353,7 +2355,7 @@ internal fun SearchContinueWatchingRow(
         val thumbModifier = Modifier
             .width(CardGeometry.CONTINUE_WATCHING_ROW_THUMB_WIDTH_DP.dp)
             .aspectRatio(CardGeometry.POSTER_ASPECT)
-            .clip(RaddTokens.Shape.Input)
+            .clip(RaddTokens.Shape.Poster) // Lane9 tier rule: 72dp poster, 16dp radius
         // b3718: candidate chain (poster -> backdrop), not poster-only —
         // a dead poster stranded this thumb on the placeholder while
         // the work's backdrop was already on the row.

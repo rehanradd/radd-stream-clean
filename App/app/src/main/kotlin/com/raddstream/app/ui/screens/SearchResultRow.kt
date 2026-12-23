@@ -121,14 +121,14 @@ internal fun SearchResultRow(
             .clip(RaddTokens.Shape.Group)
             .background(MaterialTheme.colorScheme.surfaceContainer)
             .clickable(onClick = onClick)
-            .padding(12.dp),
-        horizontalArrangement = Arrangement.spacedBy(16.dp),
+            .padding(RaddTokens.Space.Md),
+        horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Lg),
     ) {
         Box(
             modifier = Modifier
                 .width(CardGeometry.SEARCH_RESULT_ROW_THUMB_WIDTH_DP.dp)
                 .aspectRatio(CardGeometry.POSTER_ASPECT)
-                .clip(RaddTokens.Shape.Card)
+                .clip(RaddTokens.Shape.Poster) // Lane9: poster name, same 16dp
                 .posterSharedElement(
                     key = "poster-${post.workId ?: post.id}",
                     sharedTransitionScope = sharedTransitionScope,
@@ -181,8 +181,8 @@ internal fun SearchResultRow(
             // Paint only: the row's spoken sentence above already says
             // the title (with its meta), so the caption must not repeat
             // it as a second node.
-            modifier = Modifier.weight(1f).padding(top = 4.dp).clearAndSetSemantics { },
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+            modifier = Modifier.weight(1f).padding(top = RaddTokens.Space.Xs).clearAndSetSemantics { },
+            verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Xxs),
         ) {
             var displayTitle by remember(title) {
                 mutableStateOf(UserWords.breakableTitle(title))

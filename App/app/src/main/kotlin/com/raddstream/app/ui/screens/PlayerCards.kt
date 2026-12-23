@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
@@ -111,12 +112,18 @@ internal fun EndedButtons(
                                 CatalogImage(
                                     url = nextEpisodePosterUrl,
                                     contentDescription = null,
-                                    // Speed audit S-7 (Dec 2026): a 56x32 dp
-                                    // 16:9 thumb, not a poster tile.
-                                    surface = ImageSurface.Still,
-                                    modifier = Modifier.size(56.dp, 32.dp),
+                                    // Lane9: the asset IS the 2:3 poster —
+                                    // whole 44x66dp poster, never the old
+                                    // 56x32dp middle slice of it.
+                                    surface = ImageSurface.Thumb,
+                                    slotAspect = CardGeometry.POSTER_ASPECT,
+                                    fitWideArt = true,
+                                    modifier = Modifier
+                                        .width(CardGeometry.PLAYER_UP_NEXT_POSTER_WIDTH_DP.dp)
+                                        .aspectRatio(CardGeometry.POSTER_ASPECT)
+                                        .clip(RaddTokens.Shape.Thumb),
                                 )
-                                Spacer(Modifier.width(10.dp))
+                                Spacer(Modifier.width(RaddTokens.Space.Md))
                             }
                             Column {
                                 Text(
@@ -194,9 +201,12 @@ private fun PostPlayPreviewRow(
                         url = preview.posterUrl,
                         contentDescription = null,
                         modifier = Modifier
+                            // Lane9: cap the preview — weight(1f) uncapped
+                            // grew huge posters in landscape.
+                            .widthIn(max = CardGeometry.POST_PLAY_PREVIEW_MAX_WIDTH_DP.dp)
                             .fillMaxWidth()
                             .aspectRatio(CardGeometry.POSTER_ASPECT)
-                            .clip(RoundedCornerShape(8.dp)),
+                            .clip(RaddTokens.Shape.Poster),
                     )
                     Spacer(Modifier.height(4.dp))
                     Text(
@@ -232,7 +242,7 @@ internal fun LockedTimeChip(positionMs: Long, durationMs: Long, lowRam: Boolean,
     // edge at borderAlpha is gone — the solid tint is the chip, no outline.
     Box(
         modifier
-            .background(Color.Black.copy(alpha = spec.tintAlpha), RoundedCornerShape(8.dp))
+            .background(Color.Black.copy(alpha = spec.tintAlpha), RaddTokens.Shape.Thumb)
             .padding(horizontal = 10.dp, vertical = 6.dp),
     ) {
         Text(

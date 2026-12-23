@@ -55,13 +55,18 @@ object CardGeometry {
     const val CAST_CARD_WIDTH_DP: Int = 112
 
     /**
-     * Home rail card width by window width (launch polish, 13 Dec 2026).
-     * Home is the shop window: its posters run one step larger than the
-     * shared rail tile — 112dp on a phone (two full cards plus a clear
-     * peek of the third at 360dp, instead of three cramped ones), 132dp
-     * on a medium window, 160dp on a tablet. The old rule jumped straight
-     * from 100dp to 180dp at 840dp, so a foldable/tablet rail changed
-     * character in one step. Grids and non-home rails keep
+     * Cast face diameter (Lane9 artist, 23 Dec 2026): 88dp inside the
+     * 112dp tile leaves a 12dp margin each side. The old 72dp face left
+     * 20dp of dead tile each side and faces read as small coins.
+     * Photo and initials circle read this one number, never two copies.
+     */
+    const val CAST_PHOTO_DIAMETER_DP: Int = 88
+
+    /**
+     * Home rail card width by window width (mockup 16 Dec 2026).
+     * Home is the shop window: 148dp on a 360dp phone (two full cards
+     * plus a clear peek of the third), 132dp on narrower phones, 160dp
+     * medium, 176dp tablet. Grids and non-home rails keep
      * [RAIL_CARD_WIDTH_DP]; only Home asks this.
      */
     fun homeRailCardWidthDp(screenWidthDp: Int): Int = when {
@@ -87,14 +92,47 @@ object CardGeometry {
     const val CONTINUE_WATCHING_ROW_THUMB_WIDTH_DP: Int = 72 // 3745 compact Continue
 
     /**
-     * Search result rows (refined direction, Nov 2026): the rich row's thumb
-     * width — bigger than a Continue Watching thumb and a home rail card on
-     * the same phone, the YouTube-style lead the row is built around. At
-     * [POSTER_ASPECT] the thumb is 168 dp tall, so the row is the poster's
-     * height plus its padding — the title, rating and more info sit beside
-     * it, top-aligned.
+     * Search result rows (poster-first, 23 Dec 2026): the rich row's thumb
+     * width — the poster IS the row, one small title beside it. At
+     * [POSTER_ASPECT] the thumb is 204dp tall, so the row is the poster's
+     * height plus its padding.
      */
     const val SEARCH_RESULT_ROW_THUMB_WIDTH_DP: Int = 136
+
+    /**
+     * Search instant rows (Lane9, 23 Dec 2026): 48dp wide (72dp tall).
+     * The old 44dp thumb in a 64dp-min row with no vertical padding
+     * stacked posters edge-to-edge, 0dp apart.
+     */
+    const val SEARCH_INSTANT_THUMB_WIDTH_DP: Int = 48
+
+    /**
+     * Downloads row thumb (Lane9, 23 Dec 2026): 64dp wide (96dp tall).
+     * The old 48x72dp thumb was the smallest poster in the app on the
+     * screen whose whole job is recognising your own files.
+     */
+    const val DOWNLOADS_ROW_THUMB_WIDTH_DP: Int = 64
+
+    /**
+     * Player up-next poster (Lane9, 23 Dec 2026): the asset is the
+     * work's 2:3 poster, so the slot is a whole 44x66dp poster. The old
+     * 56x32dp wide slot centre-cropped it to a ~38% middle slice.
+     */
+    const val PLAYER_UP_NEXT_POSTER_WIDTH_DP: Int = 44
+
+    /** Player queue now-playing poster: same whole-poster rule, 36x54dp. */
+    const val PLAYER_QUEUE_POSTER_WIDTH_DP: Int = 36
+
+    /**
+     * Episode still width (Lane9): 80dp. 96dp was measured and rejected:
+     * at 360dp it leaves ~66dp for "Episode 92" beside the quality chip
+     * and download button, and the episode number itself ellipsises.
+     */
+    const val EPISODE_STILL_WIDTH_DP: Int = 80
+
+    /** Post-play "More to watch" preview cap: weight(1f) uncapped grew
+     *  huge posters in landscape; 120dp is the rail-card family size. */
+    const val POST_PLAY_PREVIEW_MAX_WIDTH_DP: Int = 120
 
     /** The detail header's poster column: the same ratio, a fixed column instead of a rail cell. */
     const val DETAIL_POSTER_WIDTH_DP: Int = 140

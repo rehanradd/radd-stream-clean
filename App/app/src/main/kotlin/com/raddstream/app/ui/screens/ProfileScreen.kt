@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -324,7 +323,7 @@ fun ProfileContent(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(24.dp))
+                            .clip(RaddTokens.Shape.Group)
                             .background(MaterialTheme.colorScheme.surfaceContainer)
                             .padding(24.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
@@ -364,7 +363,7 @@ fun ProfileContent(
                 else -> {
                 Card(
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
-                    shape = RoundedCornerShape(24.dp),
+                    shape = RaddTokens.Shape.Group,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -455,10 +454,10 @@ fun ProfileContent(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(24.dp))
+                    .clip(RaddTokens.Shape.Group)
                     .background(MaterialTheme.colorScheme.surfaceContainer)
-                    .padding(8.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
+                    .padding(RaddTokens.Space.Sm),
+                verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Xs),
             ) {
                 // Audit Q18 (Dec 2026): the Dashboard door is always
                 // there — its stats and Continue Watching are local
@@ -578,7 +577,7 @@ private fun ProfileHubRow(
             // A floor, not a fixed height: at large font scales the
             // label needs the extra room instead of clipping.
             .heightIn(min = 56.dp)
-            .clip(MaterialTheme.shapes.medium)
+            .clip(RaddTokens.Shape.Card) // Lane9 concentric: Group 24 - 8dp inset = 16
             .semantics {
                 role = Role.Button
                 contentDescription = when { status != null -> "$label, $status"; count != null -> "$label, $count"; else -> label }

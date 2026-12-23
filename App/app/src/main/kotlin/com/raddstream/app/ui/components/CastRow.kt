@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -35,12 +34,13 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.raddstream.app.images.ImageSurface
 import com.raddstream.app.ui.layout.CardGeometry
+import com.raddstream.app.ui.theme.RaddTokens
 import com.raddstream.app.ui.theme.brandSp
 
 /**
  * The cast row: one tappable person per actor, in the order the catalog
  * lists them. A horizontal [LazyRow] of circular photos (72dp, Coil via
- * [CatalogImage]) with the name below (2 lines max, 12sp). Tap opens the
+ * [CatalogImage], 88dp face in the 112dp tile) with the name below. Tap opens the
  * Actor screen. A photo that is missing — no TMDb match, or no profile
  * photo — shows an initials circle, never a wrong photo: [photos] maps
  * a name to its TMDb photo URL, and a name absent from the map, or
@@ -70,7 +70,7 @@ fun CastRow(
     /** 3902: section word — "Cast" or "Director". */
     title: String = "Cast",
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Md)) {
         Text(
             text = title,
             style = MaterialTheme.typography.titleLarge,
@@ -78,7 +78,7 @@ fun CastRow(
             color = MaterialTheme.colorScheme.onSurface,
         )
         LazyRow(
-            horizontalArrangement = Arrangement.spacedBy(16.dp),
+            horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Lg),
             contentPadding = PaddingValues(start = 2.dp, end = 16.dp),
         ) {
             // 3834 Lane C: scraped cast lists repeat names — duplicate
@@ -131,21 +131,21 @@ internal fun castPhotoUrl(raw: String?): String? {
 private fun CastPerson(actor: String, photoUrl: String?, character: String? = null, onClick: () -> Unit) {
     // A photo that definitively fails (dead CDN file, gated host) swaps
     // to initials for this composition — the branded poster fallback
-    // inside a 72dp circle read as a broken image, not a person.
+    // inside the face circle read as a broken image, not a person.
     var photoFailed by remember(actor, photoUrl) { mutableStateOf(false) }
     Column(
         modifier = Modifier
             .width(CardGeometry.CAST_CARD_WIDTH_DP.dp) // Limrun 20 Dec: cast names clipped at 100dp
-            .clip(RoundedCornerShape(24.dp))
+            .clip(RaddTokens.Shape.Group)
             .clickable(onClick = onClick, role = Role.Button)
             // The whole item is one button named for the actor; the
             // photo and the name underneath are not separate nodes.
             .semantics(mergeDescendants = true) {
                 contentDescription = actor
             }
-            .padding(vertical = 4.dp),
+            .padding(vertical = RaddTokens.Space.Xs),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm),
     ) {
         if (photoUrl != null && !photoFailed) {
             // A real URL only — a null photo never reaches CatalogImage
@@ -168,7 +168,7 @@ private fun CastPerson(actor: String, photoUrl: String?, character: String? = nu
                 errorContent = { CastInitials(actor) },
                 loadingDeadlineMs = 8_000,
                 modifier = Modifier
-                    .size(72.dp)
+                    .size(CardGeometry.CAST_PHOTO_DIAMETER_DP.dp)
                     .clip(CircleShape)
                     .border(
                         width = 1.dp,
@@ -214,7 +214,7 @@ private fun CastPerson(actor: String, photoUrl: String?, character: String? = nu
 private fun CastInitials(actor: String) {
     Box(
         modifier = Modifier
-            .size(72.dp)
+            .size(CardGeometry.CAST_PHOTO_DIAMETER_DP.dp)
             .clip(CircleShape)
             .background(MaterialTheme.colorScheme.surfaceContainer)
             .border(

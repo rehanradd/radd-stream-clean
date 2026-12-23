@@ -1177,11 +1177,11 @@ private fun DetailErrorHeader(post: Post, modifier: Modifier = Modifier) {
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
+            .clip(RaddTokens.Shape.Group)
             .background(MaterialTheme.colorScheme.surfaceContainer)
-            .padding(12.dp),
+            .padding(RaddTokens.Space.Md),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Md),
     ) {
         CatalogImage(
             url = posterCandidates.getOrNull(posterIndex),
@@ -1189,7 +1189,7 @@ private fun DetailErrorHeader(post: Post, modifier: Modifier = Modifier) {
             modifier = Modifier
                 .width(72.dp)
                 .aspectRatio(CardGeometry.POSTER_ASPECT)
-                .clip(RoundedCornerShape(8.dp)),
+                .clip(RaddTokens.Shape.Poster), // Lane9 tier rule: 72dp poster, 16dp radius
             // Speed audit S-7 (Dec 2026): a 72 dp row thumb, not a rail tile.
             surface = ImageSurface.Thumb,
             fallbackLabel = null, // mark-only: the title beside it already says which title this is
@@ -1204,7 +1204,7 @@ private fun DetailErrorHeader(post: Post, modifier: Modifier = Modifier) {
             loadingDeadlineMs = if (posterIndex < posterCandidates.lastIndex) 4_000 else IMAGE_LOADING_DEADLINE_MS,
             onLoadFailed = { if (posterIndex < posterCandidates.lastIndex) posterIndex++ },
         )
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Xs)) {
             Text(
                 text = title,
                 style = MaterialTheme.typography.titleMedium,
@@ -4589,7 +4589,7 @@ internal fun EpisodeListRow(
     ) {
         Box(
             modifier = Modifier
-                .width(80.dp)
+                .width(CardGeometry.EPISODE_STILL_WIDTH_DP.dp)
                 .aspectRatio(CardGeometry.WIDE_ART_ASPECT),
             contentAlignment = Alignment.Center,
         ) {
@@ -4630,6 +4630,9 @@ internal fun EpisodeListRow(
                     surface = ImageSurface.Still,
                     fallbackLabel = "E${episode.numberWithinSeason}",
                     loadingDeadlineMs = 8_000L,
+                    // Lane9: poster fallback anchors top — title/faces
+                    // live at the top; centre crop cut both.
+                    alignment = Alignment.TopCenter,
                     slotAspect = CardGeometry.WIDE_ART_ASPECT,
                     fitWideArt = false, // no blurred second copy
                     imageLoader = imageLoader,
