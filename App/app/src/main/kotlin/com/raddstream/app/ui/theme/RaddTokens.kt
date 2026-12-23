@@ -145,6 +145,23 @@ object RaddTokens {
     }
 
     /**
+     * Component sizes — geometry that belongs to one named component,
+     * not to the spacing/radius/icon scales (designer Downloads drift
+     * slice, 23 Dec 2026). Each token carries its role so a same-number
+     * token from another scale is never borrowed for a different job.
+     * Values are the exact shipped dp; naming them changes no pixel.
+     * Downloads poster geometry is deliberately not here: the 64x96dp
+     * row poster stays owned by CardGeometry at its site, and the
+     * percent line stays [ProgressBar.Download] (8dp exact).
+     */
+    object Component {
+        /** Downloads pull-to-refresh disc holding the [Spinner.Pull] ring: 40dp. */
+        val DownloadsPullRefreshDiscSize: Dp = 40.dp
+        /** Downloads simple-row icon action (play/pause/delete) target: 52dp. */
+        val DownloadsSimpleIconActionSize: Dp = 52.dp
+    }
+
+    /**
      * Icon glyph sizes — one scale for the house 24dp-viewport glyphs
      * (artist lane, 23 Dec 2026). Before this, Home/Search/Detail/Downloads
      * each wrote raw `.size(N.dp)` literals and the family had drifted:

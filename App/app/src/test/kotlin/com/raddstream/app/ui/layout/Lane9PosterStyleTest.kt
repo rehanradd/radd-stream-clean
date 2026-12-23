@@ -121,9 +121,13 @@ class Lane9PosterStyleTest {
             "downloads thumb reads its geometry owner",
             "DOWNLOADS_ROW_THUMB_WIDTH_DP" in downloads,
         )
+        // Percent line stays one clear thick 8dp line, now by token
+        // name (ProgressBar.Download = 8dp exact, designer Downloads
+        // drift slice 23 Dec) instead of the pinned literal.
         assertEquals(
             2,
-            Regex("""height\(8\.dp\)""").findAll(downloads).count(),
+            Regex("""height\(RaddTokens\.ProgressBar\.Download\)""")
+                .findAll(downloads).count(),
         )
         assertFalse("downloads percent line thinned back", "height(6.dp)" in downloads)
     }

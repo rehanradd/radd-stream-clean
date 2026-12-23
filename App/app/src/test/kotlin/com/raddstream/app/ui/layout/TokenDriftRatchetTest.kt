@@ -46,6 +46,11 @@ import java.io.File
  * ElevationRatchetTest). Integrator assemble2 23 Dec recomputed on
  * merged fb4c8c7+lane9+artist+PR32: Search 144, Detail 117,
  * Downloads 4 after icon token (incl. fb4 pinned height(8.dp) percent x2), Profile 31.
+ * Designer Downloads drift slice 23 Dec (on main 0070e386, Downloads
+ * already 4, not the older 20): Downloads 4 -> 0 — percent line x2
+ * onto ProgressBar.Download (8dp exact), pull disc 40dp and simple
+ * icon action 52dp onto role-named Component tokens. Poster 64x96
+ * and title-in-semantics unchanged; Downloads is now a hard 0 gate.
  *
  * Plain JUnit4, no Robolectric: reads sources from disk like
  * HomeSpacingTokenTest, runs anywhere a JDK + junit4 exist.
@@ -69,7 +74,7 @@ class TokenDriftRatchetTest {
         // drops below both parents; Detail/Downloads keep mega counts.
         "App/app/src/main/kotlin/com/raddstream/app/ui/screens/SearchScreen.kt" to 31,
         "App/app/src/main/kotlin/com/raddstream/app/ui/screens/DetailScreen.kt" to 117,
-        "App/app/src/main/kotlin/com/raddstream/app/ui/screens/DownloadsScreen.kt" to 4,
+        "App/app/src/main/kotlin/com/raddstream/app/ui/screens/DownloadsScreen.kt" to 0,
         "App/app/src/main/kotlin/com/raddstream/app/ui/screens/ProfileScreen.kt" to 31,
     )
 

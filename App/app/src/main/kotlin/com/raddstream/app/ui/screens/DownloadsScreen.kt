@@ -325,7 +325,9 @@ fun DownloadsScreen(
                             shadowElevation = RaddTokens.Elevation.Raised,
                         ) {
                             Box(
-                                modifier = Modifier.size(40.dp),
+                                modifier = Modifier.size(
+                                    RaddTokens.Component.DownloadsPullRefreshDiscSize,
+                                ),
                                 contentAlignment = Alignment.Center,
                             ) {
                                 if (state.isRefreshing) {
@@ -1035,7 +1037,7 @@ private fun SimpleIconAction(
         onClick = onClick,
         interactionSource = source,
         modifier = Modifier
-            .size(52.dp)
+            .size(RaddTokens.Component.DownloadsSimpleIconActionSize)
             .pressScale(source)
             .semantics { contentDescription = description },
     ) {
@@ -1860,7 +1862,7 @@ internal fun DownloadProgressBar(
     if (progress != null) {
         LinearProgressIndicator(
             progress = progress,
-            modifier = modifier.height(8.dp),
+            modifier = modifier.height(RaddTokens.ProgressBar.Download),
             color = color,
             trackColor = MaterialTheme.colorScheme.surfaceVariant,
             strokeCap = StrokeCap.Round,
@@ -1869,7 +1871,7 @@ internal fun DownloadProgressBar(
         )
     } else {
         LinearProgressIndicator(
-            modifier = modifier.height(8.dp),
+            modifier = modifier.height(RaddTokens.ProgressBar.Download),
             color = color,
             trackColor = MaterialTheme.colorScheme.surfaceVariant,
             strokeCap = StrokeCap.Round,
