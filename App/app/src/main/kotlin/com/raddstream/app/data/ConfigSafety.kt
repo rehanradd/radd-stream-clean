@@ -50,10 +50,17 @@ object ConfigSafety {
             tokens.privacyText.length <= 5000 &&
             tokens.termsText.length <= 5000 &&
             (!tokens.codecPackEnabled ||
-                (tokens.codecPackUrl.startsWith("https://") &&
-                    shaRe.matches(tokens.codecPackSha256) &&
-                    (tokens.codecPackSizeBytes > 0 || tokens.codecPackSizeMb > 0) &&
-                    tokens.codecPackVersionName.isNotBlank()))
+                (tokens.codecPackVersionName.isNotBlank() &&
+                    ((tokens.codecPackUrl.startsWith("https://") &&
+                        shaRe.matches(tokens.codecPackSha256) &&
+                        (tokens.codecPackSizeBytes > 0 ||
+                            tokens.codecPackSizeMb > 0)) ||
+                        CodecPack.parsePacks(tokens.codecPacks)
+                            .isNotEmpty()))) &&
+            CodecPack.parsePacks(tokens.codecPacks).all { pack ->
+                pack.url.startsWith("https://") &&
+                    shaRe.matches(pack.sha256) && pack.sizeBytes > 0
+            }
 
     fun sha256Hex(text: String): String =
         java.security.MessageDigest.getInstance("SHA-256")
@@ -124,6 +131,61 @@ object CodecPack {
         val lastAttemptMs: Long = 0,
     )
 
+    /** One downloadable codec pack for one ABI (Lane1 per-ABI). */
+    data class Pack(
+        val abi: String,
+        val url: String,
+        val sizeBytes: Long,
+        val sha256: String,
+        val signature: String = "",
+    )
+
+    val KNOWN_ABIS = listOf("arm64-v8a", "armeabi-v7a", "x86", "x86_64")
+
+    /** Parse AppDesignTokens.codecPacks lines; bad lines dropped. */
+    fun parsePacks(raw: String): List<Pack> =
+        raw.lineSequence().mapNotNull { line ->
+            val f = line.split("|")
+            if (f.size < 4) return@mapNotNull null
+            val abi = f[0].trim()
+            val size = f[2].trim().toLongOrNull() ?: 0L
+            if (abi !in KNOWN_ABIS || size <= 0L) return@mapNotNull null
+            Pack(abi, f[1].trim(), size, f[3].trim().lowercase(),
+                f.getOrElse(4) { "" }.trim())
+        }.toList()
+
+    /**
+     * Pick this phone pack: first supported ABI with a complete
+     * per-ABI pack wins. Legacy single pack is the fallback only
+     * when no per-ABI packs exist, and never when its URL names a
+     * different known ABI (wrong .so files must not download).
+     */
+    fun selectPack(
+        tokens: AppDesignTokens,
+        supportedAbis: List<String>,
+    ): Pack? {
+        val packs = parsePacks(tokens.codecPacks)
+        for (abi in supportedAbis) {
+            packs.firstOrNull { it.abi == abi }?.let { return it }
+        }
+        if (packs.isNotEmpty()) return null
+        if (tokens.codecPackUrl.isBlank() ||
+            !tokens.codecPackSha256.matches(Regex("^[0-9a-f]{64}$"))
+        ) return null
+        val named = KNOWN_ABIS.firstOrNull {
+            tokens.codecPackUrl.contains(it) }
+        if (named != null && named !in supportedAbis) return null
+        val size = when {
+            tokens.codecPackSizeBytes > 0 -> tokens.codecPackSizeBytes
+            tokens.codecPackSizeMb > 0 ->
+                tokens.codecPackSizeMb.toLong() * 1024 * 1024
+            else -> 0L
+        }
+        return Pack(named ?: supportedAbis.firstOrNull() ?: "",
+            tokens.codecPackUrl, size, tokens.codecPackSha256,
+            tokens.codecPackSignature)
+    }
+
     /**
      * Missing -> request, present+verified -> none, old -> update,
      * corrupt (bad size/hash/signature) -> repair. Retry gap stops
@@ -135,23 +197,20 @@ object CodecPack {
         local: LocalState,
         nowMs: Long,
         bundledAvailable: Boolean = false,
+        supportedAbis: List<String> = KNOWN_ABIS,
     ): Action {
         if (bundledAvailable) return Action.NONE
-        // Never download an unverifiable pack: panel must give
-        // https URL + sha256 + version (+ exact size when known).
-        if (!tokens.codecPackEnabled || tokens.codecPackUrl.isBlank() ||
+        // Never download an unverifiable or wrong-ABI pack: panel
+        // must give https URL + sha256 + version for this phone ABI.
+        val pack = selectPack(tokens, supportedAbis)
+        if (!tokens.codecPackEnabled || pack == null ||
             tokens.codecPackVersion <= 0 ||
-            !tokens.codecPackSha256.matches(Regex("^[0-9a-f]{64}$"))
+            !pack.url.startsWith("https://")
         ) {
             return Action.NONE
         }
         val present = local.installedVersion > 0
-        val expectedBytes = when {
-            tokens.codecPackSizeBytes > 0 -> tokens.codecPackSizeBytes
-            tokens.codecPackSizeMb > 0 ->
-                tokens.codecPackSizeMb.toLong() * 1024 * 1024
-            else -> 0L
-        }
+        val expectedBytes = pack.sizeBytes
         val action = when {
             !present -> Action.REQUEST_DOWNLOAD
             !local.sha256Ok || !local.signatureOk -> Action.REPAIR

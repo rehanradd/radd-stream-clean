@@ -136,3 +136,29 @@ Until then bundled decoder ships and checker returns NONE.
   318ceefb9f8792812ab067f4d9696356e4ebad0e75448f2b096933d7dd05cb5c),
   /download + /download/radd-stream-4192.apk download-back SHA match.
   Panel apk_update still points at 4182 GitHub release (release lane).
+
+## Lane1 update 23 Dec 2026 ~06:55 PKT — unzip + System.load + per-ABI
+- Flaws fixed: worker downloaded a .bin nothing loaded; one arm64
+  URL for every ABI; FfmpegSupport lazy probe could cache NextLib
+  isAvailable=false before a pack load; java.security Ed25519 is
+  API 33+ so signed packs could never install on older phones.
+- App: codec.packs{abi:{url,size,sha,signature}} wire, selection by
+  Build.SUPPORTED_ABIS (legacy single pack fallback only when no
+  per-ABI packs and its URL does not name a different ABI), worker
+  Range-resume download, exact size + SHA-256 + Ed25519 verify
+  (platform, else pure-Kotlin RFC 8032 verify), safe unzip (only
+  the 7 known libs, pack.json abi match, traversal/extra/missing/
+  oversize refused), atomic staging swap, manifest + markers,
+  System.load in DT_NEEDED order from Application.onCreate (before
+  any NextLib probe) and again before PlaybackService renderers.
+  Settings Delete/Repair unchanged (delete + enqueue); loaded libs
+  stay loaded until restart, stated in code.
+- Panel/backend: per-ABI URL/sha/size/signature fields for all 4
+  ABIs, half pack refused per ABI, ON refused unless version + all
+  4 ABI packs complete, codec.packs served in remote-config.
+- Pack v1 proof rechecked: 4/4 zip SHA-256 match packs-v1.json,
+  4/4 Ed25519 signatures verify, public download-back SHA match.
+- Panel stays OFF honest: shipped APK still bundles FFmpeg, and
+  pack-only AC-3/E-AC-3/DTS playback has no device proof yet
+  (Limrun lane owns that). ON only after codec-base APK + device
+  proof; checker returns NONE while bundled decoder is present.

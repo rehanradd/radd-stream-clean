@@ -532,6 +532,12 @@ class PlaybackService : MediaSessionService() {
         // the anonymous `object :` form does not compile under kotlinc 2.2.21 —
         // it resolves the supertype's `this` argument to the factory's Companion
         // (CI 45090384520) — while the class-header supertype call does.
+        // Codec pack: load pack .so before NextLib factory probes
+        // FfmpegLibrary (no-op when bundled or no pack installed).
+        runCatching {
+            com.raddstream.app.work.CodecPackWorker
+                .ensureLoaded(applicationContext)
+        }
         val renderersFactory = RaddRenderersFactory(
             context = this,
             subtitleOffsetMs = { store.subtitleOffsetMs },

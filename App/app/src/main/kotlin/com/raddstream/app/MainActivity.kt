@@ -244,7 +244,8 @@ class MainActivity : ComponentActivity() {
             LaunchedEffect(panelControlState.design.codecPackVersion,
                 panelControlState.design.codecPackEnabled,
                 panelControlState.design.codecPackUrl,
-                panelControlState.design.codecPackSha256) {
+                panelControlState.design.codecPackSha256,
+                panelControlState.design.codecPacks) {
                 val design = panelControlState.design
                 com.raddstream.app.work.CodecPackWorker
                     .rememberConfig(this@MainActivity, design)
@@ -263,6 +264,8 @@ class MainActivity : ComponentActivity() {
                     bundledAvailable =
                         com.raddstream.app.player.FfmpegSupport
                             .isSoftwareAudioAvailable,
+                    supportedAbis =
+                        android.os.Build.SUPPORTED_ABIS.toList(),
                 )
                 if (action == com.raddstream.app.data.CodecPack.Action
                         .REQUEST_DOWNLOAD ||

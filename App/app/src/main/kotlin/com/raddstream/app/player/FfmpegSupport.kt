@@ -33,11 +33,22 @@ object FfmpegSupport {
      * library there). Computed once per process; the .so is either in the
      * APK or it is not.
      */
-    val isSoftwareAudioAvailable: Boolean by lazy {
+    /**
+     * True once CodecPackWorker.ensureLoaded System.load-ed every
+     * pack .so in this process (Lane1). Set only after all 7 loads
+     * succeed; never reset (a loaded .so cannot unload).
+     */
+    @Volatile
+    var packLoaded: Boolean = false
+
+    private val bundledAvailable: Boolean by lazy {
         runCatching {
             val clazz = Class.forName(FFMPEG_LIBRARY_CLASS)
             val isAvailable = clazz.getMethod("isAvailable")
             isAvailable.invoke(null) as? Boolean ?: false
         }.getOrDefault(false)
     }
+
+    val isSoftwareAudioAvailable: Boolean
+        get() = packLoaded || bundledAvailable
 }

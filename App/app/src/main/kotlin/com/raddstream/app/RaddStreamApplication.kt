@@ -187,6 +187,13 @@ class RaddStreamApplication : Application(), Configuration.Provider, SingletonIm
 
     override fun onCreate() {
         super.onCreate()
+        // Codec pack (Lane1): System.load installed pack .so files
+        // before anything can probe NextLib FfmpegLibrary, whose
+        // isAvailable answer is cached for the process. No pack
+        // installed (panel OFF / bundled build) = fast no-op.
+        runCatching {
+            com.raddstream.app.work.CodecPackWorker.ensureLoaded(this)
+        }
         // 1-23 hardening: the first breadcrumb — the trail starts here, so
         // a crash during Hilt injection still says the process launched.
         // The recorder is not installed yet at this line, so this lands in

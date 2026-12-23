@@ -718,6 +718,24 @@ object PanelKnobs {
                 codecPackWifiOnly = codec.wifiOnly ?: true,
                 codecSetupText = codec.setupText?.trim()?.take(300) ?: "",
                 codecWaitingText = codec.waitingText?.trim()?.take(300) ?: "",
+                // Per-ABI packs: keep only known ABIs with a complete
+                // https URL + sha256 + exact size; half packs dropped.
+                codecPacks = (codec.packs ?: emptyMap()).entries
+                    .filter { (abi, _) -> abi in setOf(
+                        "arm64-v8a", "armeabi-v7a", "x86", "x86_64") }
+                    .mapNotNull { (abi, p) ->
+                        val url = p.packUrl?.trim()?.takeIf {
+                            it.startsWith("https://") && it.length <= 500 }
+                        val sha = p.packSha256?.trim()?.lowercase()
+                            ?.takeIf { it.matches(Regex("^[0-9a-f]{64}$")) }
+                        val size = (p.packSizeBytes ?: 0L)
+                            .coerceIn(0L, 209_715_200L)
+                        if (url == null || sha == null || size <= 0L) null
+                        else listOf(abi, url, size.toString(), sha,
+                            p.packSignature?.trim()?.take(512) ?: "")
+                            .joinToString("|")
+                    }.sorted().joinToString("
+"),
             )
         }
         // Safe rules: whitelist only. Unknown = ignored.

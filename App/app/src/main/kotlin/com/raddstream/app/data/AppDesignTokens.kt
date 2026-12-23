@@ -159,6 +159,12 @@ data class AppDesignTokens(
     val codecPackWifiOnly: Boolean = true,
     val codecSetupText: String = "",
     val codecWaitingText: String = "",
+    /**
+     * Per-ABI codec packs (Lane1), one line per ABI:
+     * abi|url|sizeBytes|sha256|signature joined by newline.
+     * Empty = legacy single pack fields above (old server).
+     */
+    val codecPacks: String = "",
 ) {
     fun featureShown(key: String): Boolean = features[key] != false
     fun tabShown(id: String): Boolean = tabShow[id] != false
@@ -304,6 +310,7 @@ data class AppDesignTokens(
         put("codecroll", codecPackRolloutPct)
         put("codecwifi", if (codecPackWifiOnly) 1 else 0)
         put("codecsetup", codecSetupText); put("codecwait", codecWaitingText)
+        put("codecpaks", codecPacks)
         put("blogo", headerLogoUrl); put("bsettitle", settingsTitle)
         put("babtitle", aboutTitle); put("bcontitle", contactTitle)
         put("bcontext", contactText); put("bsuptitle", supportTitle)
@@ -454,6 +461,7 @@ data class AppDesignTokens(
                 codecPackWifiOnly = b("codecwifi", true),
                 codecSetupText = m["codecsetup"] ?: "",
                 codecWaitingText = m["codecwait"] ?: "",
+                codecPacks = (m["codecpaks"] ?: "").take(4096),
                 headerLogoUrl = (m["blogo"] ?: "").take(500),
                 settingsTitle = (m["bsettitle"] ?: "").take(40),
                 aboutTitle = (m["babtitle"] ?: "").take(40),

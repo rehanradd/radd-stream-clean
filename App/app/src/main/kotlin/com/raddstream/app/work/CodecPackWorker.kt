@@ -1,6 +1,7 @@
 package com.raddstream.app.work
 
 import android.content.Context
+import android.os.Build
 import androidx.work.BackoffPolicy
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
@@ -12,19 +13,23 @@ import androidx.work.WorkerParameters
 import androidx.work.workDataOf
 import com.raddstream.app.data.AppDesignTokens
 import com.raddstream.app.data.CodecPack
+import com.raddstream.app.data.CodecPackInstaller
+import com.raddstream.app.data.Ed25519Verify
+import com.raddstream.app.player.FfmpegSupport
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
-import java.security.MessageDigest
 import java.util.Base64
 
 /**
- * Codec pack setup: first install / missing / old / corrupt ->
- * background download when internet is available, app stays usable,
- * resume via Range, verify size + SHA-256 + signature (when given)
- * before install. Failure is quiet; checker retries after a gap.
- * Native loading of the pack is the remaining step (see
- * docs/codec-pack-size.md) — this worker never executes pack code.
+ * Codec pack setup (Lane1 23 Dec 2026): first install / missing /
+ * old / corrupt -> background download of this phone ABI pack when
+ * internet is available, app stays usable, resume via Range, verify
+ * exact size + SHA-256 + Ed25519 signature, safe-unzip the 7 FFmpeg
+ * .so files into the private codec-pack dir, then System.load them
+ * in dependency order. Failure is quiet; checker retries after a
+ * gap. Panel OFF (default) = this never runs and the bundled
+ * decoder ships as before.
  */
 class CodecPackWorker(
     appContext: Context,
@@ -35,66 +40,97 @@ class CodecPackWorker(
         val url = inputData.getString(KEY_URL).orEmpty()
         val version = inputData.getInt(KEY_VERSION, 0)
         val sha = inputData.getString(KEY_SHA).orEmpty()
-        val sizeMb = inputData.getInt(KEY_SIZE_MB, 0)
         val sizeBytes = inputData.getLong(KEY_SIZE_BYTES, 0L)
         val signature = inputData.getString(KEY_SIG).orEmpty()
+        val abi = inputData.getString(KEY_ABI).orEmpty()
         if (!url.startsWith("https://") || version <= 0 ||
+            abi !in CodecPack.KNOWN_ABIS ||
+            abi !in Build.SUPPORTED_ABIS.toList() ||
             !sha.matches(Regex("^[0-9a-f]{64}$"))
         ) {
-            return Result.success() // unverifiable: never download
+            return Result.success() // unverifiable/wrong ABI: never download
         }
-        val dir = File(applicationContext.filesDir, "codec-pack")
-            .apply { mkdirs() }
-        val part = File(dir, "pack-v$version.bin.part")
-        val dest = File(dir, "pack-v$version.bin")
-        val total0 = if (sizeBytes > 0) sizeBytes
-            else sizeMb.toLong() * 1024 * 1024
-        if (dest.exists() && verifyFile(dest, sha, total0, signature)) {
+        val dir = packDir(applicationContext)
+        if (installedWhole(dir, version, abi, sha)) {
+            ensureLoaded(applicationContext)
             return Result.success()
         }
-        val total = if (sizeBytes > 0) sizeBytes
-            else sizeMb.toLong() * 1024 * 1024
         File(dir, "last-attempt.txt")
             .writeText(System.currentTimeMillis().toString())
-        val offset = CodecPack.resumeOffset(
-            if (part.exists()) part.length() else 0L, total,
-        )
-        val conn = (URL(url).openConnection() as HttpURLConnection).apply {
-            connectTimeout = 15_000
-            readTimeout = 30_000
-            if (offset > 0) setRequestProperty("Range", "bytes=$offset-")
-        }
-        try {
-            val code = conn.responseCode
-            if (code !in 200..299) return Result.retry()
-            val append = offset > 0 && code == 206
-            conn.inputStream.use { input ->
-                java.io.FileOutputStream(part, append).use { out ->
-                    val buf = ByteArray(64 * 1024)
-                    var written = if (append) offset else 0L
-                    while (true) {
-                        val n = input.read(buf)
-                        if (n < 0) break
-                        written += n
-                        // Cap: a wrong/hostile body cannot fill disk.
-                        if (total > 0 && written > total) {
-                            part.delete(); return Result.retry()
-                        }
-                        out.write(buf, 0, n)
+        val part = File(dir, "pack-v$version-$abi.zip.part")
+        val zip = File(dir, "pack-v$version-$abi.zip")
+        if (!zip.exists() || !verifyFile(zip, sha, sizeBytes, signature)) {
+            zip.delete()
+            val offset = CodecPack.resumeOffset(
+                if (part.exists()) part.length() else 0L, sizeBytes,
+            )
+            val conn = (URL(url).openConnection() as HttpURLConnection)
+                .apply {
+                    connectTimeout = 15_000
+                    readTimeout = 30_000
+                    if (offset > 0) {
+                        setRequestProperty("Range", "bytes=$offset-")
                     }
                 }
+            try {
+                val code = conn.responseCode
+                if (code !in 200..299) return Result.retry()
+                val append = offset > 0 && code == 206
+                conn.inputStream.use { input ->
+                    java.io.FileOutputStream(part, append).use { out ->
+                        val buf = ByteArray(64 * 1024)
+                        var written = if (append) offset else 0L
+                        while (true) {
+                            val n = input.read(buf)
+                            if (n < 0) break
+                            written += n
+                            // Cap: a wrong/hostile body cannot fill disk.
+                            if (sizeBytes > 0 && written > sizeBytes) {
+                                part.delete(); return Result.retry()
+                            }
+                            out.write(buf, 0, n)
+                        }
+                    }
+                }
+            } finally {
+                conn.disconnect()
             }
-        } finally {
-            conn.disconnect()
+            if (!verifyFile(part, sha, sizeBytes, signature)) {
+                part.delete() // corrupt: repair by fresh download
+                return Result.retry()
+            }
+            if (!part.renameTo(zip)) return Result.retry()
         }
-        if (!verifyFile(part, sha, total, signature)) {
-            part.delete() // corrupt: repair by fresh download next check
+        // Verified zip -> safe unzip to staging, atomic swap in.
+        val staging = File(dir, "lib-staging")
+        staging.deleteRecursively()
+        val sizes = CodecPackInstaller.extract(zip, abi, staging)
+        if (sizes == null) {
+            staging.deleteRecursively()
+            zip.delete() // verified bytes but unusable pack: refetch
             return Result.retry()
         }
-        if (dest.exists()) dest.delete()
-        if (!part.renameTo(dest)) return Result.retry()
+        val libDir = File(dir, "lib")
+        val oldDir = File(dir, "lib-old")
+        oldDir.deleteRecursively()
+        if (libDir.exists() && !libDir.renameTo(oldDir)) {
+            staging.deleteRecursively()
+            return Result.retry()
+        }
+        if (!staging.renameTo(libDir)) {
+            if (oldDir.exists()) oldDir.renameTo(libDir)
+            staging.deleteRecursively()
+            return Result.retry()
+        }
+        oldDir.deleteRecursively()
         File(dir, "installed-version.txt").writeText(version.toString())
         File(dir, "installed-sha.txt").writeText(sha.lowercase())
+        File(dir, "installed-abi.txt").writeText(abi)
+        File(dir, "installed-size.txt").writeText(sizeBytes.toString())
+        File(dir, "installed-manifest.txt")
+            .writeText(CodecPackInstaller.manifestText(sizes))
+        zip.delete() // libs installed; zip bytes no longer needed
+        ensureLoaded(applicationContext)
         Result.success()
     }.getOrDefault(Result.retry())
 
@@ -102,20 +138,10 @@ class CodecPackWorker(
         file: File, sha: String, expectedBytes: Long, signature: String,
     ): Boolean {
         if (!file.exists() || file.length() == 0L) return false
-        val digest = MessageDigest.getInstance("SHA-256")
-        file.inputStream().use { input ->
-            val buf = ByteArray(64 * 1024)
-            while (true) {
-                val n = input.read(buf)
-                if (n < 0) break
-                digest.update(buf, 0, n)
-            }
-        }
-        val actual = digest.digest().joinToString("") { "%02x".format(it) }
-        // Signature format: base64 Ed25519 over the SHA-256 hex text,
-        // verified against the pinned key when both are supplied.
-        // No key pinned yet = signature check stays a design gate:
-        // a supplied signature without a verifier fails closed.
+        val actual = CodecPackInstaller.sha256Hex(file)
+        // Signature: base64 Ed25519 over the SHA-256 hex text,
+        // verified against the pinned key. A supplied signature
+        // that does not verify fails closed.
         val sigOk = signature.isBlank() ||
             verifyEd25519(signature, actual)
         return CodecPack.verify(
@@ -124,31 +150,14 @@ class CodecPackWorker(
         )
     }
 
-    private fun verifyEd25519(signatureB64: String, message: String): Boolean =
-        runCatching {
-            val keyB64 = PINNED_PUBLIC_KEY_B64
-            if (keyB64.isBlank()) return false
-            val key = java.security.KeyFactory.getInstance("Ed25519")
-                .generatePublic(
-                    java.security.spec.X509EncodedKeySpec(
-                        Base64.getDecoder().decode(keyB64),
-                    ),
-                )
-            java.security.Signature.getInstance("Ed25519").run {
-                initVerify(key)
-                update(message.toByteArray(Charsets.UTF_8))
-                verify(Base64.getDecoder().decode(signatureB64))
-            }
-        }.getOrDefault(false)
-
     companion object {
         const val UNIQUE_NAME = "codec-pack-setup"
         private const val KEY_URL = "url"
         private const val KEY_VERSION = "version"
         private const val KEY_SHA = "sha"
-        private const val KEY_SIZE_MB = "size_mb"
         private const val KEY_SIZE_BYTES = "size_bytes"
         private const val KEY_SIG = "sig"
+        private const val KEY_ABI = "abi"
         /**
          * Ed25519 pack signing key (X.509 DER, base64), pinned
          * 23 Dec 2026 with codec pack v1. Private key stays on the
@@ -158,12 +167,91 @@ class CodecPackWorker(
         const val PINNED_PUBLIC_KEY_B64 =
             "MCowBQYDK2VwAyEA3MAtfBf+NcsLqduvYs+uQXCXHymYYzRv9m2UWN8objE="
 
+        fun packDir(context: Context): File =
+            File(context.filesDir, "codec-pack").apply { mkdirs() }
+
+        fun verifyEd25519(signatureB64: String, message: String):
+            Boolean {
+            val der = runCatching {
+                Base64.getDecoder().decode(PINNED_PUBLIC_KEY_B64)
+            }.getOrNull() ?: return false
+            val sig = runCatching {
+                Base64.getDecoder().decode(signatureB64)
+            }.getOrNull() ?: return false
+            // Platform Ed25519 first (API 33+); pure-Kotlin verify
+            // for older phones (minSdk 24) so a signed pack can
+            // still install there instead of retrying forever.
+            val platform = runCatching {
+                val key = java.security.KeyFactory
+                    .getInstance("Ed25519")
+                    .generatePublic(
+                        java.security.spec.X509EncodedKeySpec(der),
+                    )
+                java.security.Signature.getInstance("Ed25519").run {
+                    initVerify(key)
+                    update(message.toByteArray(Charsets.UTF_8))
+                    verify(sig)
+                }
+            }.getOrNull()
+            if (platform != null) return platform
+            if (der.size < 32) return false
+            return Ed25519Verify.verify(
+                der.copyOfRange(der.size - 32, der.size),
+                message.toByteArray(Charsets.UTF_8), sig,
+            )
+        }
+
+        /** Markers + whole libs for exactly this version/abi/sha. */
+        fun installedWhole(
+            dir: File, version: Int, abi: String, sha: String,
+        ): Boolean = runCatching {
+            File(dir, "installed-version.txt").readText().trim()
+                .toInt() == version &&
+                File(dir, "installed-abi.txt").readText().trim() == abi &&
+                File(dir, "installed-sha.txt").readText().trim()
+                    .equals(sha, ignoreCase = true) &&
+                CodecPackInstaller.libsWhole(
+                    File(dir, "lib"),
+                    CodecPackInstaller.parseManifest(
+                        File(dir, "installed-manifest.txt").readText(),
+                    ),
+                )
+        }.getOrDefault(false)
+
+        /**
+         * System.load the installed pack .so files in dependency
+         * order. Must run before the first NextLib FfmpegLibrary
+         * probe (its isAvailable answer is cached for the process),
+         * so Application.onCreate calls this first; PlaybackService
+         * calls it again before building renderers. No pack
+         * installed = fast no-op, bundled decoder path unchanged.
+         * Returns true only when every library loaded.
+         */
+        @Synchronized
+        fun ensureLoaded(context: Context): Boolean {
+            if (FfmpegSupport.packLoaded) return true
+            return runCatching {
+                val dir = File(context.filesDir, "codec-pack")
+                val manifest = CodecPackInstaller.parseManifest(
+                    File(dir, "installed-manifest.txt").readText(),
+                )
+                val libDir = File(dir, "lib")
+                if (!CodecPackInstaller.libsWhole(libDir, manifest)) {
+                    return false
+                }
+                for (lib in CodecPackInstaller.LIBS) {
+                    System.load(File(libDir, lib).absolutePath)
+                }
+                FfmpegSupport.packLoaded = true
+                true
+            }.getOrDefault(false)
+        }
+
         /** Remember panel codec config for the player error path. */
         fun rememberConfig(context: Context, tokens: AppDesignTokens) {
             runCatching {
-                val dir = File(context.filesDir, "codec-pack")
-                    .apply { mkdirs() }
-                File(dir, "panel-config.txt").writeText(tokens.encode())
+                File(packDir(context), "panel-config.txt")
+                    .writeText(tokens.encode())
             }
         }
 
@@ -175,7 +263,7 @@ class CodecPackWorker(
         fun checkBeforeUnsupported(
             context: Context, bundledAvailable: Boolean,
         ): String? {
-            if (bundledAvailable) return null
+            if (bundledAvailable || ensureLoaded(context)) return null
             val tokens = runCatching {
                 AppDesignTokens.decode(
                     File(context.filesDir, "codec-pack/panel-config.txt")
@@ -183,7 +271,9 @@ class CodecPackWorker(
             }.getOrDefault(AppDesignTokens())
             val action = CodecPack.check(
                 tokens, localState(context, tokens),
-                System.currentTimeMillis())
+                System.currentTimeMillis(),
+                supportedAbis = Build.SUPPORTED_ABIS.toList(),
+            )
             if (action == CodecPack.Action.REQUEST_DOWNLOAD ||
                 action == CodecPack.Action.UPDATE ||
                 action == CodecPack.Action.REPAIR
@@ -195,11 +285,12 @@ class CodecPackWorker(
 
         fun enqueue(context: Context, tokens: AppDesignTokens): Boolean {
             rememberConfig(context, tokens)
+            val pack = CodecPack.selectPack(
+                tokens, Build.SUPPORTED_ABIS.toList(),
+            ) ?: return false
             if (!tokens.codecPackEnabled ||
-                tokens.codecPackUrl.isBlank() ||
                 tokens.codecPackVersion <= 0 ||
-                !tokens.codecPackSha256
-                    .matches(Regex("^[0-9a-f]{64}$"))
+                !pack.url.startsWith("https://")
             ) return false
             val request = OneTimeWorkRequestBuilder<CodecPackWorker>()
                 .setBackoffCriteria(
@@ -215,12 +306,12 @@ class CodecPackWorker(
                 )
                 .setInputData(
                     workDataOf(
-                        KEY_URL to tokens.codecPackUrl,
+                        KEY_URL to pack.url,
                         KEY_VERSION to tokens.codecPackVersion,
-                        KEY_SHA to tokens.codecPackSha256,
-                        KEY_SIZE_MB to tokens.codecPackSizeMb,
-                        KEY_SIZE_BYTES to tokens.codecPackSizeBytes,
-                        KEY_SIG to tokens.codecPackSignature,
+                        KEY_SHA to pack.sha256,
+                        KEY_SIZE_BYTES to pack.sizeBytes,
+                        KEY_SIG to pack.signature,
+                        KEY_ABI to pack.abi,
                     ),
                 )
                 .build()
@@ -231,8 +322,8 @@ class CodecPackWorker(
         }
 
         /**
-         * Light start check: version file + exact size + stored sha
-         * (written only after full hash+signature verify at install).
+         * Light start check: install markers + every lib present at
+         * its manifest size + stored sha matching this phone pack.
          * Same-size bit-rot is caught by worker verify / Repair.
          */
         fun localState(
@@ -240,29 +331,46 @@ class CodecPackWorker(
             tokens: AppDesignTokens? = null,
         ): CodecPack.LocalState {
             val dir = File(context.filesDir, "codec-pack")
-            val version = runCatching {
-                File(dir, "installed-version.txt").readText()
-                    .trim().toInt()
-            }.getOrDefault(0)
-            val file = File(dir, "pack-v$version.bin")
-            val storedSha = runCatching {
-                File(dir, "installed-sha.txt").readText().trim()
+            fun text(name: String) = runCatching {
+                File(dir, name).readText().trim()
             }.getOrDefault("")
-            val expectedSha = tokens?.codecPackSha256.orEmpty()
-            val lastAttempt = runCatching {
-                File(dir, "last-attempt.txt").readText().trim().toLong()
-            }.getOrDefault(0L)
+            val version = text("installed-version.txt").toIntOrNull() ?: 0
+            val storedSha = text("installed-sha.txt")
+            val abi = text("installed-abi.txt")
+            val zipSize = text("installed-size.txt").toLongOrNull() ?: 0L
+            val whole = version > 0 && runCatching {
+                CodecPackInstaller.libsWhole(
+                    File(dir, "lib"),
+                    CodecPackInstaller.parseManifest(
+                        text("installed-manifest.txt"),
+                    ),
+                )
+            }.getOrDefault(false)
+            val expectedSha = tokens?.let {
+                CodecPack.selectPack(it, Build.SUPPORTED_ABIS.toList())
+                    ?.sha256
+            }.orEmpty()
+            val lastAttempt = text("last-attempt.txt").toLongOrNull() ?: 0L
             return CodecPack.LocalState(
-                installedVersion = if (file.exists()) version else 0,
-                sizeBytes = if (file.exists()) file.length() else 0,
-                sha256Ok = file.exists() && storedSha.isNotBlank() &&
+                // Marker version stays visible when libs are corrupt
+                // so the checker says REPAIR, not a fresh REQUEST.
+                installedVersion = version,
+                sizeBytes = zipSize,
+                sha256Ok = whole && storedSha.isNotBlank() &&
+                    abi in Build.SUPPORTED_ABIS.toList() &&
                     (expectedSha.isBlank() ||
                         storedSha.equals(expectedSha, ignoreCase = true)),
-                signatureOk = file.exists() && storedSha.isNotBlank(),
+                signatureOk = whole && storedSha.isNotBlank(),
                 lastAttemptMs = lastAttempt,
             )
         }
 
+        /**
+         * Delete the pack (Settings). Libraries already loaded in
+         * this process stay loaded until the app restarts; the next
+         * cold start has no pack and the checker can set it up
+         * again (Repair = delete + enqueue).
+         */
         fun deletePack(context: Context) {
             File(context.filesDir, "codec-pack").deleteRecursively()
         }

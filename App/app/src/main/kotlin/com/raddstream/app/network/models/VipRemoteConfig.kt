@@ -924,6 +924,8 @@ data class VipCodecConfig(
     @SerializedName("pack_size_bytes") val packSizeBytes: Long? = null,
     @SerializedName("pack_sha256") val packSha256: String? = null,
     @SerializedName("pack_signature") val packSignature: String? = null,
+    /** Per-ABI packs (Lane1): abi -> pack. App picks its own ABI. */
+    val packs: Map<String, VipCodecPack>? = null,
     @SerializedName("setup_text") val setupText: String? = null,
     @SerializedName("waiting_text") val waitingText: String? = null,
     @SerializedName("auto_background") val autoBackground: Boolean? = null,
@@ -936,6 +938,14 @@ data class VipCodecConfig(
     @SerializedName("prompt_text") val promptText: String? = null,
     @SerializedName("prompt_button") val promptButton: String? = null,
     @SerializedName("prompt_later") val promptLater: String? = null,
+)
+
+/** One ABI codec pack from codec.packs{} (Lane1 per-ABI wire). */
+data class VipCodecPack(
+    @SerializedName("pack_url") val packUrl: String? = null,
+    @SerializedName("pack_size_bytes") val packSizeBytes: Long? = null,
+    @SerializedName("pack_sha256") val packSha256: String? = null,
+    @SerializedName("pack_signature") val packSignature: String? = null,
 )
 
 /**
