@@ -1,6 +1,8 @@
 package com.raddstream.app.player
 
 import com.google.gson.Gson
+import com.raddstream.app.network.models.WireQualityOption
+import com.raddstream.app.network.models.WireRecipe
 import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -722,6 +724,190 @@ class PlayerKeepTruthTest {
             assertEquals(294_036_824L, exactBundle.renditions[1].print.copySizeBytes)
         }
 
+    // WireRecipe truth (23 Dec 2026): recipe play with no staged
+    // rung painted unknown even when the server knew the exact
+    // copy size — WireRecipe had size fields but no
+    // copySizeBytes/sizeTruth word. The word now decodes
+    // (snake or camel) and stamps the same-copy print.
+    @Test
+    fun `wire recipe decodes copy size truth snake and camel`() {
+        val snake = Gson().fromJson(
+            "{\"recipe_id\":\"r1\",\"band\":\"720p\"," +
+                "\"copy_size_bytes\":294036824," +
+                "\"size_truth\":\"copy_exact_not_per_band\"}",
+            WireRecipe::class.java,
+        )
+        assertEquals(294_036_824L, snake.copySizeBytes)
+        assertEquals("copy_exact_not_per_band", snake.sizeTruth)
+
+        val camel = Gson().fromJson(
+            "{\"recipe_id\":\"r1\",\"copySizeBytes\":294036824," +
+                "\"sizeTruth\":\"copy_exact_not_per_band\"}",
+            WireRecipe::class.java,
+        )
+        assertEquals(294_036_824L, camel.copySizeBytes)
+        assertEquals("copy_exact_not_per_band", camel.sizeTruth)
+
+        // Old server answer: fields absent, decode unchanged.
+        val old = Gson().fromJson(
+            "{\"recipe_id\":\"r1\",\"size_bytes\":294036824}",
+            WireRecipe::class.java,
+        )
+        assertNull(old.copySizeBytes)
+        assertNull(old.sizeTruth)
+    }
+
+    @Test
+    fun `recipe exact truth stamps print exact plain with no staged rung`() {
+        val print = PrintInfo(label = "Video", resolution = "720p")
+            .withRecipeSizeTruth(
+                WireRecipe(
+                    recipeId = "r1", band = "720p",
+                    copySizeBytes = 294_036_824L,
+                    sizeTruth = "copy_exact_not_per_band",
+                ),
+                band = "720p",
+            )
+        // Denominator IS the copy size: exact plain, no approx.
+        assertEquals(294_036_824L, print.sizeBytes)
+        assertEquals(294_036_824L, print.copySizeBytes)
+        assertEquals("copy_exact_not_per_band", print.sizeTruth)
+    }
+
+    @Test
+    fun `recipe estimate stamps approx and never downgrades exact`() {
+        val estimate = PrintInfo(label = "Video")
+            .withRecipeSizeTruth(
+                WireRecipe(
+                    recipeId = "r1",
+                    copySizeBytes = 300_000_000L,
+                    sizeTruth = "unknown_or_estimate",
+                ),
+            )
+        assertEquals(300_000_000L, estimate.sizeBytes)
+        assertNull(estimate.copySizeBytes)
+        assertEquals("unknown_or_estimate", estimate.sizeTruth)
+
+        val exactPrint = PrintInfo(
+            sizeBytes = 294_036_824L, copySizeBytes = 294_036_824L,
+            sizeTruth = "copy_exact_not_per_band",
+        )
+        assertEquals(
+            exactPrint,
+            exactPrint.withRecipeSizeTruth(
+                WireRecipe(
+                    recipeId = "r1", copySizeBytes = 300_000_000L,
+                    sizeTruth = "unknown_or_estimate",
+                ),
+            ),
+        )
+    }
+
+    @Test
+    fun `recipe absent or bogus truth lends nothing`() {
+        val bare = PrintInfo(label = "Video", resolution = "720p")
+        // Absent (old server): unchanged honest unknown, even
+        // with legacy size fields present.
+        assertEquals(
+            bare,
+            bare.withRecipeSizeTruth(
+                WireRecipe(recipeId = "r1", sizeBytes = 294_036_824L),
+            ),
+        )
+        // Bogus: exact word with negative / tiny / missing size,
+        // or a size with no truth word, lends nothing.
+        for (recipe in listOf(
+            WireRecipe(
+                recipeId = "r1", copySizeBytes = -5L,
+                sizeTruth = "copy_exact_not_per_band",
+            ),
+            WireRecipe(
+                recipeId = "r1", copySizeBytes = 512L,
+                sizeTruth = "copy_exact_not_per_band",
+            ),
+            WireRecipe(
+                recipeId = "r1",
+                sizeTruth = "copy_exact_not_per_band",
+            ),
+            WireRecipe(recipeId = "r1", copySizeBytes = 294_036_824L),
+            WireRecipe(
+                recipeId = "r1", copySizeBytes = -1L,
+                sizeTruth = "unknown_or_estimate",
+            ),
+        )) {
+            val stamped = bare.withRecipeSizeTruth(recipe, band = "720p")
+            assertEquals(0L, stamped.sizeBytes)
+            assertNull(stamped.copySizeBytes)
+            assertNull(stamped.sizeTruth)
+        }
+        assertEquals(bare, bare.withRecipeSizeTruth(null))
+    }
+
+    @Test
+    fun `recipe twin band option lends nothing own band stamps`() {
+        val recipe = WireRecipe(
+            recipeId = "r1", band = "1080p",
+            qualityOptions = listOf(
+                WireQualityOption(
+                    band = "1080p", copySizeBytes = 900_000_000L,
+                    sizeTruth = "copy_exact_not_per_band",
+                ),
+                WireQualityOption(
+                    band = "720p", copySizeBytes = 294_036_824L,
+                    sizeTruth = "copy_exact_not_per_band",
+                ),
+            ),
+        )
+        val bare = PrintInfo(label = "Video")
+        // Playing band picks its own option only.
+        assertEquals(
+            294_036_824L,
+            bare.withRecipeSizeTruth(recipe, band = "720p").copySizeBytes,
+        )
+        // A band no option names, or no band named: twin lends
+        // nothing, stays unknown.
+        assertNull(bare.withRecipeSizeTruth(recipe, band = "480p").copySizeBytes)
+        assertNull(bare.withRecipeSizeTruth(recipe).copySizeBytes)
+    }
+
+    @Test
+    fun `minted fallback twin clears size new exact stamps`() {
+        val previousPrint = PrintInfo(
+            label = "Video", resolution = "720p",
+            sizeBytes = 294_036_824L, copySizeBytes = 294_036_824L,
+            sizeTruth = "copy_exact_not_per_band",
+        )
+        // Different copy, no valid truth: previous size cleared
+        // to honest unknown, never borrowed.
+        val cleared = previousPrint.withRecipeSizeTruth(
+            WireRecipe(recipeId = "r2", band = "720p"),
+            band = "720p", replacingCopy = true,
+        )
+        assertEquals(0L, cleared.sizeBytes)
+        assertNull(cleared.copySizeBytes)
+        assertNull(cleared.sizeTruth)
+        // Different copy with its own exact: stamps its own.
+        val stamped = previousPrint.withRecipeSizeTruth(
+            WireRecipe(
+                recipeId = "r2", band = "720p",
+                copySizeBytes = 410_000_000L,
+                sizeTruth = "copy_exact_not_per_band",
+            ),
+            band = "720p", replacingCopy = true,
+        )
+        assertEquals(410_000_000L, stamped.sizeBytes)
+        assertEquals(410_000_000L, stamped.copySizeBytes)
+        // Same copy re-mint, absent truth (old server): print
+        // unchanged.
+        assertEquals(
+            previousPrint,
+            previousPrint.withRecipeSizeTruth(
+                WireRecipe(recipeId = "r1", band = "720p"),
+                band = "720p", replacingCopy = false,
+            ),
+        )
+    }
+
     // Static pins: the wiring sites that must keep passing truth,
     // each guarded to the same copy. A dropped argument here is the
     // exact flaw coming back, and no unit test above would catch it.
@@ -749,6 +935,12 @@ class PlayerKeepTruthTest {
         assertTrue(playerVm.contains("sameHandleRung("))
         assertTrue(playerVm.contains("copySizeBytes = sameCopy?.copySizeBytes"))
         assertTrue(playerVm.contains("sizeTruth = sameCopy?.sizeTruth"))
+        // Recipe bundle: minted recipe's own truth stamps the
+        // print (exact id only); minted fallback swap stamps or
+        // clears, never borrows the previous copy's size.
+        assertTrue(playerVm.contains("val mintedRecipe = plan?.mintedRecipeId?.let { plan.recipeById(it) }"))
+        assertTrue(playerVm.contains(".withRecipeSizeTruth("))
+        assertTrue(playerVm.contains("replacingCopy = run {"))
         // Service next seed staging: truth only from the prepared
         // rung whose handle IS the seed handle.
         assertTrue(playerVm.contains(".firstOrNull { it.streamId == prepared.handle }"))

@@ -105,6 +105,17 @@ data class WireQualityOption(
     val resumable: Boolean? = null,
     @SerializedName("size_bytes") val sizeBytes: Long? = null,
     @SerializedName("size_estimate_bytes") val sizeEstimateBytes: Long? = null,
+    /**
+     * Same-copy size truth for this band's copy (23 Dec 2026):
+     * [copySizeBytes] with [sizeTruth] naming whether it is exact
+     * (`copy_exact_not_per_band`) or an estimate. Absent on old
+     * server answers — unknown, never borrowed from a twin band.
+     * Snake or camel spelling both decode (tolerant wire).
+     */
+    @SerializedName("copy_size_bytes", alternate = ["copySizeBytes"])
+    val copySizeBytes: Long? = null,
+    @SerializedName("size_truth", alternate = ["sizeTruth"])
+    val sizeTruth: String? = null,
     @SerializedName("audio_tracks") val audioTracks: List<WireTrack> = emptyList(),
     @SerializedName("subtitle_tracks") val subtitleTracks: List<WireTrack> = emptyList(),
     @SerializedName("audio_languages") val audioLanguages: List<String> = emptyList(),
@@ -201,6 +212,20 @@ data class WireRecipe(
     val sizeBytes: Long? = null,
     @SerializedName("size_estimate_bytes")
     val sizeEstimateBytes: Long? = null,
+    /**
+     * Same-copy size truth for the copy this recipe mints
+     * (23 Dec 2026): [copySizeBytes] with [sizeTruth] naming
+     * whether it is exact (`copy_exact_not_per_band`) or an
+     * estimate. Recipe play with no staged rung painted unknown
+     * even when the server knew the exact copy size, because
+     * this word had nowhere to land. Absent on old server
+     * answers — unknown, unchanged; a twin recipe lends
+     * nothing. Snake or camel spelling both decode.
+     */
+    @SerializedName("copy_size_bytes", alternate = ["copySizeBytes"])
+    val copySizeBytes: Long? = null,
+    @SerializedName("size_truth", alternate = ["sizeTruth"])
+    val sizeTruth: String? = null,
     /**
      * Server mint truth for `${band}` substitution: the exact tier
      * label this recipe must mint (user category 480p -> host tier

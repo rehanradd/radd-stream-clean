@@ -63,6 +63,7 @@ import com.raddstream.app.player.asyncKeepFallbackMatches
 import com.raddstream.app.player.asyncKeepFallbackRungs
 import com.raddstream.app.player.persistedKeepExactPatch
 import com.raddstream.app.player.withPersistedSavedExact
+import com.raddstream.app.player.withRecipeSizeTruth
 import com.raddstream.app.player.isLocalPlaybackUri
 import com.raddstream.app.player.localPlaybackProtocolMime
 import com.raddstream.app.player.CacheAffordance
@@ -2611,8 +2612,27 @@ class PlayerViewModel @Inject constructor(
         val mintedSubtitles = recipeSubtitleTracks(minted.recipe)
         val fresh = current.copy(
             tracks = TracksInfo(subtitles = mintedSubtitles),
+            // Same-copy size truth (23 Dec 2026): the minted
+            // recipe's own copySizeBytes/sizeTruth stamps the
+            // print exact plain / estimate approx. A different
+            // minted copy naming no valid truth clears the
+            // previous copy's size to unknown — a twin lends
+            // nothing; a same-recipe re-mint keeps its print.
             print = current.print.copy(
                 resolution = minted.recipe.band ?: plan.band ?: current.print.resolution,
+            ).withRecipeSizeTruth(
+                minted.recipe,
+                band = plan.band ?: minted.recipe.band,
+                replacingCopy = run {
+                    val previous = plan.recipeById(plan.mintedRecipeId)
+                    val idDiffers = minted.recipe.recipeId
+                        ?.takeIf { it.isNotBlank() }
+                        ?.let { it != plan.mintedRecipeId } ?: false
+                    val copyDiffers = previous?.copyId != null &&
+                        minted.recipe.copyId != null &&
+                        previous.copyId != minted.recipe.copyId
+                    idDiffers || copyDiffers
+                },
             ),
             playback = current.playback.copy(
                 playUrl = minted.fileUrl,
@@ -2763,6 +2783,12 @@ class PlayerViewModel @Inject constructor(
             key,
             plan?.band ?: plan?.remintRecipe()?.band,
         )
+        // The recipe that minted this direct copy, by exact id
+        // only: its copySizeBytes/sizeTruth stamps the print
+        // when no staged rung names this copy (unknown before,
+        // even when the server knew the exact size). No minted
+        // id = no provable same copy, print stays as staged.
+        val mintedRecipe = plan?.mintedRecipeId?.let { plan.recipeById(it) }
         return PlaybackBundle(
             session = SessionInfo(id = key),
             target = PlayTarget(kind = "direct", id = 0),
@@ -2775,6 +2801,9 @@ class PlayerViewModel @Inject constructor(
                         sizeBytes = sameCopy?.sizeBytes ?: 0L,
                         copySizeBytes = sameCopy?.copySizeBytes,
                         sizeTruth = sameCopy?.sizeTruth,
+                    ).withRecipeSizeTruth(
+                        mintedRecipe,
+                        band = plan?.band ?: mintedRecipe?.band,
                     ),
                     playback = PlaybackInfo(
                         playUrl = url,

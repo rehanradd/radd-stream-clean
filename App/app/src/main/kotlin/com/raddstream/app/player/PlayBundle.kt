@@ -7,6 +7,7 @@ import com.raddstream.app.network.models.LinkAssessment
 import com.raddstream.app.network.models.LinkClassification
 import com.raddstream.app.network.models.Playability
 import com.raddstream.app.network.models.SourceDetail
+import com.raddstream.app.network.models.WireRecipe
 import com.raddstream.app.player.recipe.RecipePlan
 
 /**
@@ -340,6 +341,74 @@ internal fun PrintInfo.withPersistedSavedExact(exactTotalBytes: Long?): PrintInf
         copySizeBytes = exact,
         sizeTruth = "copy_exact_not_per_band",
     )
+}
+
+/**
+ * Stamp the minted recipe's own size truth onto this print
+ * (23 Dec 2026): recipe play with no staged rung painted
+ * unknown even when the server knew the exact copy size,
+ * because [WireRecipe] had size fields but no
+ * copySizeBytes/sizeTruth word to carry the truth.
+ *
+ * The recipe-level word wins; a quality option lends only
+ * when its band IS the band about to play and exactly one
+ * such option names a truth — a twin band lends nothing.
+ * Exact (`copy_exact_not_per_band`) with a plausible copy
+ * size stamps exact plain: the denominator IS the copy
+ * size, so Keep paints it with no approx mark. A non-exact
+ * truth word with a plausible size stamps that size as the
+ * estimate denominator (approx paint, no copy-exact claim),
+ * never downgrading an already-exact print of this copy.
+ * Absent fields (old server answer), a missing truth word,
+ * or a bogus/negative/implausible size lend nothing and
+ * leave the print unchanged — honest unknown.
+ *
+ * [replacingCopy] is the minted-fallback swap: the print
+ * still carries the previous copy's size, so when the new
+ * copy names no valid truth its size is cleared to unknown
+ * instead of borrowing the twin's. Pure.
+ */
+internal fun PrintInfo.withRecipeSizeTruth(
+    recipe: WireRecipe?,
+    band: String? = null,
+    replacingCopy: Boolean = false,
+): PrintInfo {
+    val cleared = copy(sizeBytes = 0L, copySizeBytes = null, sizeTruth = null)
+    if (recipe == null) return if (replacingCopy) cleared else this
+    val wantedBand = band?.trim()?.lowercase()
+        ?.takeIf { it.isNotEmpty() && it != "unknown" && it != "unspecified" }
+    val optionTruth = wantedBand?.let { wanted ->
+        recipe.qualityOptions.orEmpty().filterNotNull()
+            .filter {
+                (it.copySizeBytes != null || it.sizeTruth != null) &&
+                    com.raddstream.app.player.recipe.RecipePlan
+                        .sameBandHeight(it.band, wanted)
+            }
+            .singleOrNull()
+            ?.let { it.copySizeBytes to it.sizeTruth }
+    }
+    val (copySize, truthWord) = when {
+        recipe.copySizeBytes != null || recipe.sizeTruth != null ->
+            recipe.copySizeBytes to recipe.sizeTruth
+        optionTruth != null -> optionTruth
+        else -> return if (replacingCopy) cleared else this
+    }
+    val truth = truthWord?.trim()?.takeIf { it.isNotEmpty() }
+        ?: return if (replacingCopy) cleared else this
+    // Plausible video size only (>= 1 MB, the Detail/Downloads
+    // gate): negative, zero or tiny is bogus and lends nothing.
+    val size = copySize?.takeIf { it >= 1_000_000L }
+        ?: return if (replacingCopy) cleared else this
+    return if (truth == "copy_exact_not_per_band") {
+        copy(sizeBytes = size, copySizeBytes = size, sizeTruth = truth)
+    } else if (!replacingCopy &&
+        sizeTruth == "copy_exact_not_per_band" && (copySizeBytes ?: 0L) > 0L
+    ) {
+        // An estimate never downgrades this copy's exact truth.
+        this
+    } else {
+        copy(sizeBytes = size, copySizeBytes = null, sizeTruth = truth)
+    }
 }
 
 /**
