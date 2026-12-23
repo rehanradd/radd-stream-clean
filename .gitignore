@@ -18,3 +18,8 @@ google-services.json
 *.db
 *.sqlite
 *.sqlite3
+
+# Lane backups: never commit
+*.bak
+*.bak-*
+*.bak[0-9]*
