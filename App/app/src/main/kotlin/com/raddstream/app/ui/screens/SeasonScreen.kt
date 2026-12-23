@@ -26,7 +26,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -317,14 +316,14 @@ fun SeasonScreen(
                 // layout — two button bars + tile rows — never a bare
                 // spinner or a "Loading season…" line. A shimmer that
                 // looks like the page is what the home rails already do.
-                item { ShimmerBox(modifier = Modifier.fillMaxWidth().height(48.dp), shape = RoundedCornerShape(24.dp)) }
-                item { ShimmerBox(modifier = Modifier.fillMaxWidth().height(48.dp), shape = RoundedCornerShape(24.dp)) }
+                item { ShimmerBox(modifier = Modifier.fillMaxWidth().height(48.dp), shape = RaddTokens.Shape.Group) } // loading bar family
+                item { ShimmerBox(modifier = Modifier.fillMaxWidth().height(48.dp), shape = RaddTokens.Shape.Group) } // loading bar family
                 items(4) {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         repeat(6) {
                             ShimmerBox(
                                 modifier = Modifier.weight(1f).aspectRatio(CardGeometry.SEASON_TILE_ASPECT),
-                                shape = RoundedCornerShape(12.dp),
+                                shape = RaddTokens.Shape.Input, // tile family, same as real tile
                             )
                         }
                     }
@@ -410,7 +409,7 @@ fun SeasonScreen(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .aspectRatio(CardGeometry.SEASON_ART_ASPECT)
-                                    .clip(RoundedCornerShape(16.dp)),
+                                    .clip(RaddTokens.Shape.Poster), // header art family
                                 surface = ImageSurface.Hero,
                                 fallbackLabel = postTitle,
                                 loadingDeadlineMs = 8_000L,
@@ -698,7 +697,7 @@ internal fun EpisodeTile(
             .fillMaxWidth()
             .aspectRatio(CardGeometry.SEASON_TILE_ASPECT)
             .alpha(if (tile.playable) 1f else 0.35f)
-            .clip(RoundedCornerShape(12.dp))
+            .clip(RaddTokens.Shape.Input) // episode tile family
             .background(
                 if (tile.isNext) jade else MaterialTheme.colorScheme.surface,
             )
@@ -774,7 +773,7 @@ internal fun EpisodeDownloadSheet(
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(min = 48.dp)
-                        .clip(RoundedCornerShape(12.dp))
+                        .clip(RaddTokens.Shape.Input) // download row family
                         .background(MaterialTheme.colorScheme.surfaceVariant)
                         .clickable(onClick = { onDownloadOne(row) }, role = Role.Button),
                     verticalAlignment = Alignment.CenterVertically,
@@ -846,7 +845,7 @@ internal fun SeasonPackRow(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
+            .clip(RaddTokens.Shape.Input) // pack row family
             .background(MaterialTheme.colorScheme.surface)
             .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),

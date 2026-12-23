@@ -85,4 +85,29 @@ class Lane9PosterStyleTest {
         assertTrue("profile rows are concentric Card corners", "RaddTokens.Shape.Card" in profile)
         assertTrue("settings groups use the Group family", "RaddTokens.Shape.Group" in settings)
     }
+
+    @Test
+    fun seasonShapesShareOneFamilyAndKeepArtGeometry() {
+        val season = uiSource("screens/SeasonScreen.kt")
+        // Season was the largest screen left after VIP: 7 numeric shape
+        // literals, no guard. One family means no numeric shape literal
+        // at all in Season, same guard VIP carries: header art Poster
+        // 16, tiles/rows Input 12, loading bars Group 24.
+        val numericShape = Regex("""RoundedCornerShape\(\s*\d""")
+        assertFalse("season numeric shape literal is back", numericShape.containsMatchIn(season))
+        assertTrue("season header art is Poster corners", "RaddTokens.Shape.Poster" in season)
+        assertTrue("season tiles/rows are Input corners", "RaddTokens.Shape.Input" in season)
+        assertTrue("season loading bars are the Group family", "RaddTokens.Shape.Group" in season)
+        // Poster/art geometry preserved: season art band and tiles read
+        // their CardGeometry owners, no aspect literal, ratios unchanged.
+        assertTrue("season art reads its geometry owner", "aspectRatio(CardGeometry.SEASON_ART_ASPECT)" in season)
+        assertTrue("season tile reads its geometry owner", "aspectRatio(CardGeometry.SEASON_TILE_ASPECT)" in season)
+        assertFalse(
+            "season aspect literal is back",
+            Regex("""aspectRatio\(\s*[0-9]""").containsMatchIn(season),
+        )
+        assertEquals(2f / 3f, CardGeometry.POSTER_ASPECT, 0.001f)
+        assertEquals(3.2f, CardGeometry.SEASON_ART_ASPECT, 0.001f)
+        assertEquals(1f, CardGeometry.SEASON_TILE_ASPECT, 0.001f)
+    }
 }
