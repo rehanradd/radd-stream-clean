@@ -69,6 +69,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 /**
@@ -264,7 +265,8 @@ class MainActivity : ComponentActivity() {
                             trialRecordedAtMs = trialRecordedAt,
                             rewardedExpiresAtMs = rewardedExpiresAt,
                         )
-                    }.catch { emit(null) }
+                    }.map<AdViewerFacts, AdViewerFacts?> { it }
+                        .catch { emit(null) }
                 }
             val adViewerFacts by adViewerFactsPreference.collectAsState(initial = null)
             var adViewerClockMs by remember { mutableStateOf(System.currentTimeMillis()) }
