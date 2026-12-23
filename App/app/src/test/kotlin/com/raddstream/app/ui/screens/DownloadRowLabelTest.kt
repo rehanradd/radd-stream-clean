@@ -20,19 +20,14 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
 /**
- * Robo run 9: a failed-download card in Downloads spoke "Rank #1" twice —
- * the ATF flagged "Multiple items have the same description". The keep's
- * engine task had a blank title and a "Rank #1" print label (displayLabel's
- * fallback when a rendition carries no quality words), so toKeptItem fell
- * back to the print label for the title AND kept it as the print label, and
- * the row painted both. The row now paints the label only when it says
- * something the title does not, and the spoken label carries the title so
- * two cards sharing one rank label never speak identically (the run-6
- * printSpokenLabel pattern). The painted text stays the short label.
- *
- * Edge noted, not covered: two keeps with the SAME title and the same label
- * would still speak identically — that needs two untitled rank-1 keeps of
- * one title, a data edge the observed crawl did not have.
+ * Robo run 9 history: a failed-download card spoke "Rank #1" twice.
+ * Lane9d simple row (23 Dec 2026) ends that class of flaw by painting
+ * rank/quality/title zero times: the poster identifies the row, the
+ * big percent/state word is the only painted text, and the title
+ * lives in semantics (poster + icon content descriptions). A title
+ * that is only its print label speaks as "Untitled download"; two
+ * rows sharing a rank label speak by their own titles and icon
+ * descriptions, never by the rank.
  *
  * Runs on the JVM under Robolectric because this project has no emulator
  * image. Requires an x86_64 runner (robolectric/robolectric#9166).
@@ -66,7 +61,7 @@ class DownloadRowLabelTest {
     )
 
     @Test
-    fun rankLabelIdenticalToTitleIsPaintedOnce() {
+    fun rankLabelIdenticalToTitleIsPaintedZero() {
         compose.setContent {
             RaddStreamTheme {
                 KeptItemRow(
@@ -77,16 +72,21 @@ class DownloadRowLabelTest {
                 )
             }
         }
-        // The title speaks "Rank #1" once; the print label is not painted a
-        // second time on the same card.
-        compose.onAllNodes(hasText("Rank #1")).assertCountEquals(1)
-        // The row still says what happened and offers the retry.
-        compose.onNodeWithText("Failed — retry").assertIsDisplayed()
-        compose.onNodeWithText("Retry").assertIsDisplayed()
+        // Rank paints zero and speaks zero: a title that is only its
+        // print label is "Untitled download" in semantics.
+        compose.onAllNodes(hasText("Rank #1")).assertCountEquals(0)
+        compose.onAllNodes(hasContentDescription("Rank #1")).assertCountEquals(0)
+        compose.onNode(hasContentDescription("Untitled download")).assertIsDisplayed()
+        // The row still says what happened and offers the retry icon.
+        compose.onNodeWithText("…").assertIsDisplayed()
+        compose.onNodeWithText("Failed").assertIsDisplayed()
+        compose.onAllNodes(hasText("Retry")).assertCountEquals(0)
+        compose.onNode(hasContentDescription("Retry Untitled download")).assertIsDisplayed()
+        compose.onNode(hasContentDescription("Cancel Untitled download")).assertIsDisplayed()
     }
 
     @Test
-    fun deviceRowRankLabelIdenticalToTitleIsPaintedOnce() {
+    fun deviceRowRankLabelIdenticalToTitleIsPaintedZero() {
         compose.setContent {
             RaddStreamTheme {
                 DeviceDownloadRow(
@@ -98,7 +98,13 @@ class DownloadRowLabelTest {
                 )
             }
         }
-        compose.onAllNodes(hasText("Rank #1")).assertCountEquals(1)
+        compose.onAllNodes(hasText("Rank #1")).assertCountEquals(0)
+        compose.onAllNodes(hasContentDescription("Rank #1")).assertCountEquals(0)
+        compose.onNode(hasContentDescription("Untitled download")).assertIsDisplayed()
+        compose.onNodeWithText("…").assertIsDisplayed()
+        compose.onNodeWithText("Failed").assertIsDisplayed()
+        compose.onNode(hasContentDescription("Retry Untitled download")).assertIsDisplayed()
+        compose.onNode(hasContentDescription("Cancel Untitled download")).assertIsDisplayed()
     }
 
     @Test
@@ -121,12 +127,18 @@ class DownloadRowLabelTest {
                 }
             }
         }
-        // Both cards still paint the short "Rank #1" label …
-        compose.onAllNodes(hasText("Rank #1")).assertCountEquals(2)
-        // … but each speaks it with its own title, so no two nodes share a
-        // speakable description, and no node speaks the bare rank label.
-        compose.onNode(hasContentDescription("Fall — Rank #1")).assertIsDisplayed()
-        compose.onNode(hasContentDescription("Dune — Rank #1")).assertIsDisplayed()
+        // Rank paints zero on both cards; each speaks by its own
+        // title (poster + icon descriptions), never by the rank.
+        compose.onAllNodes(hasText("Rank #1")).assertCountEquals(0)
+        compose.onAllNodes(hasText("Failed")).assertCountEquals(2)
+        compose.onNode(hasContentDescription("Fall")).assertIsDisplayed()
+        compose.onNode(hasContentDescription("Dune")).assertIsDisplayed()
+        compose.onNode(hasContentDescription("Retry Fall")).assertIsDisplayed()
+        compose.onNode(hasContentDescription("Retry Dune")).assertIsDisplayed()
+        compose.onNode(hasContentDescription("Cancel Fall")).assertIsDisplayed()
+        compose.onNode(hasContentDescription("Cancel Dune")).assertIsDisplayed()
+        compose.onAllNodes(hasContentDescription("Fall — Rank #1")).assertCountEquals(0)
+        compose.onAllNodes(hasContentDescription("Dune — Rank #1")).assertCountEquals(0)
         compose.onAllNodes(hasContentDescription("Rank #1")).assertCountEquals(0)
     }
 
@@ -168,7 +180,7 @@ class DownloadRowLabelTest {
     }
 
     @Test
-    fun realQualityLabelStillPaintedAndSpoken() {
+    fun realQualityLabelPaintedZeroTitleSpoken() {
         compose.setContent {
             RaddStreamTheme {
                 KeptItemRow(
@@ -179,13 +191,17 @@ class DownloadRowLabelTest {
                 )
             }
         }
-        // D21: the quality is a badge now — "1080p" never truncates — and
-        // the rest of the label rides beside it; the spoken line is
-        // unchanged, so the run-9 rule still holds.
-        compose.onNodeWithText("1080p").assertIsDisplayed()
-        compose.onNodeWithText("High").assertIsDisplayed() // old saved label, simple words
-        compose.onNodeWithText("High bitrate").assertDoesNotExist()
-        compose.onNode(hasContentDescription("Fall — 1080p · High quality")).assertIsDisplayed()
+        // Lane9d: a real quality label paints zero and is not spoken
+        // either — the title alone names the row in semantics.
+        compose.onAllNodes(hasText("1080p", substring = true)).assertCountEquals(0)
+        compose.onAllNodes(hasText("High bitrate")).assertCountEquals(0)
+        compose.onAllNodes(hasText("Fall")).assertCountEquals(0)
+        compose.onNode(hasContentDescription("Fall")).assertIsDisplayed()
+        compose.onAllNodes(
+            hasContentDescription("Fall — 1080p · High bitrate"),
+        ).assertCountEquals(0)
+        compose.onNodeWithText("Failed").assertIsDisplayed()
+        compose.onNode(hasContentDescription("Retry Fall")).assertIsDisplayed()
     }
 
     @Test
@@ -209,7 +225,12 @@ class DownloadRowLabelTest {
         }
         compose.onNodeWithText("Save as file").assertDoesNotExist()
         compose.onNodeWithText("Keep in app").assertDoesNotExist()
-        compose.onAllNodes(hasText("Poison")).assertCountEquals(1)
+        // Title paints zero on both rows. The device poster speaks
+        // it once; the compact keep row has no poster, so it does
+        // not speak it a second time.
+        compose.onAllNodes(hasText("Poison")).assertCountEquals(0)
+        compose.onAllNodes(hasContentDescription("Poison")).assertCountEquals(1)
+        compose.onAllNodes(hasText("Failed")).assertCountEquals(2)
     }
 
     @Test
@@ -227,8 +248,16 @@ class DownloadRowLabelTest {
                 )
             }
         }
-        compose.onNodeWithText("Preparing download… taking longer than usual")
-            .assertIsDisplayed()
-        compose.onNodeWithText("Cancel").assertIsDisplayed()
+        // Preparing: big "…" + the one word "Preparing…". The long
+        // sentence paints zero; Cancel/Pause are icon descriptions.
+        compose.onNodeWithText("…").assertIsDisplayed()
+        compose.onNodeWithText("Preparing…").assertIsDisplayed()
+        compose.onAllNodes(
+            hasText("Preparing download… taking longer than usual"),
+        ).assertCountEquals(0)
+        compose.onAllNodes(hasText("Cancel")).assertCountEquals(0)
+        compose.onNode(hasContentDescription("Poison")).assertIsDisplayed()
+        compose.onNode(hasContentDescription("Cancel Poison")).assertIsDisplayed()
+        compose.onNode(hasContentDescription("Pause Poison")).assertIsDisplayed()
     }
 }

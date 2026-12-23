@@ -346,6 +346,54 @@ class DownloadService : Service() {
                 }
             }
 
+            ACTION_PAUSE_ALL -> {
+                ensureForeground(id)
+                scope.launch {
+                    // Stamp every queued/moving row PAUSED first, so a
+                    // cancelled job pumping cannot start the next title.
+                    val targets = DownloadConcurrency.pauseAllIds(
+                        repo.downloads.value.map { it.id to it.state },
+                    )
+                    synchronized(pumpLock) { queue.clear() }
+                    targets.forEach { tid ->
+                        repo.entity(tid)?.let {
+                            repo.markPaused(tid, it.bytesDownloaded, DeviceDownloadPauseKind.USER)
+                        }
+                    }
+                    targets.forEach { tid ->
+                        cancelActiveCalls(tid)
+                        synchronized(pumpLock) { activeJobs[tid] }?.cancel()
+                    }
+                    // Lane9c: Pause-all used to end with the foreground
+                    // notification removed and no way back except opening
+                    // Downloads. Post the paused summary (separate id, so
+                    // finishIfIdle removing the foreground notice cannot
+                    // take it) with one Resume-all tap.
+                    notifyPausedSummary()
+                    finishIfIdle()
+                }
+            }
+
+            // Lane9c: Resume all from the paused-summary notification.
+            // Sequential requestResume per paused title: each re-queues
+            // and re-starts the service itself, and pump() still caps
+            // parallel titles, so resuming ten never starts ten at once.
+            // The summary is cancelled first; if any title stays paused
+            // (resolve failed), a fresh summary is posted for the rest
+            // so the viewer is never stranded without a Resume tap.
+            ACTION_RESUME_ALL -> {
+                ensureForeground(id)
+                scope.launch {
+                    notifications.cancel(PAUSED_NOTIFICATION_ID)
+                    val targets = DownloadConcurrency.resumeAllIds(
+                        repo.downloads.value.map { Triple(it.id, it.state, it.pauseKind) },
+                    )
+                    targets.forEach { tid -> repo.requestResume(tid) }
+                    notifyPausedSummary()
+                    finishIfIdle()
+                }
+            }
+
             ACTION_PAUSE -> if (id.isNotBlank()) {
                 // Started as a foreground service (background
                 // startService was swallowed): claim foreground at
@@ -2501,19 +2549,30 @@ class DownloadService : Service() {
             val percent = DownloadConcurrency.aggregatePercent(
                 rows.map { it.bytesDownloaded to it.bytesTotal },
             )
+            val (speed, eta) = DownloadConcurrency.aggregateSpeedEta(
+                rows.map { it.bytesDownloaded to it.bytesTotal },
+                rows.map { repo.liveRate(it.id)?.first ?: 0L },
+            )
+            val speedText = if (speed > 0L) {
+                " · " + DownloadSpeed.formatSpeed(speed) +
+                    (DownloadSpeed.formatEta(eta)?.let { " · " + it.removePrefix("about ") } ?: "")
+            } else {
+                ""
+            }
             notifications.notify(
                 NOTIFICATION_ID,
                 NotificationCompat.Builder(this, CHANNEL_ID)
                     .setSmallIcon(android.R.drawable.stat_sys_download)
                     .setContentTitle("Downloading ${active.size} titles")
                     .setContentText(
-                        if (percent != null) "$percent% · ${rows.joinToString(", ") { it.title }}"
-                        else rows.joinToString(", ") { it.title },
+                        if (percent != null) "$percent%$speedText"
+                        else rows.joinToString(", ") { it.title } + speedText,
                     )
                     .setProgress(100, percent ?: 0, percent == null)
                     .setOngoing(true)
                     .setOnlyAlertOnce(true)
                     .setContentIntent(openAppIntent())
+                    .addAction(0, "Pause all", serviceIntent(ACTION_PAUSE_ALL, ""))
                     .build(),
             )
             return
@@ -2532,16 +2591,69 @@ class DownloadService : Service() {
             ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_DETACH)
             foreground = false
         }
-        if (othersActive) return
+        if (othersActive) {
+            // Summary lives on its own id, so it can stay truthful
+            // beside the shared progress notice without overwriting it.
+            notifyPausedSummary()
+            return
+        }
+        // Lane9c: one paused title or many, the same summary with a
+        // Resume / Resume-all tap — never a lone notice that hides the
+        // other paused titles behind it.
+        if (!notifyPausedSummary()) {
+            notifications.notify(
+                NOTIFICATION_ID,
+                buildNotification(entry, DeviceDownloadState.PAUSED, entry.bytesDownloaded, entry.bytesTotal),
+            )
+        }
+    }
+
+    /**
+     * Lane9c: post (or clear) the paused-summary notification from the
+     * ledger's current paused rows. Returns true when a summary was
+     * posted. Separate notification id: finishIfIdle removes the
+     * foreground notice, and the summary must survive it. Dismissible,
+     * public on the lock screen like the progress notice, one
+     * Resume-all action.
+     */
+    private fun notifyPausedSummary(): Boolean {
+        val paused = repo.downloads.value.filter {
+            it.state == DeviceDownloadState.PAUSED &&
+                it.pauseKind != DeviceDownloadPauseKind.PREPARING
+        }
+        val title = DownloadConcurrency.pausedSummaryTitle(paused.size)
+        if (title == null) {
+            notifications.cancel(PAUSED_NOTIFICATION_ID)
+            return false
+        }
+        val saved = paused.sumOf { it.bytesDownloaded.coerceAtLeast(0L) }
         notifications.notify(
-            NOTIFICATION_ID,
-            buildNotification(entry, DeviceDownloadState.PAUSED, entry.bytesDownloaded, entry.bytesTotal),
+            PAUSED_NOTIFICATION_ID,
+            NotificationCompat.Builder(this, CHANNEL_ID)
+                .setSmallIcon(android.R.drawable.stat_sys_download)
+                .setContentTitle(title)
+                .setContentText(
+                    DownloadConcurrency.pausedSummaryText(
+                        paused.map { it.title },
+                        formatBytes(saved),
+                    ),
+                )
+                .setOnlyAlertOnce(true)
+                .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+                .setContentIntent(openAppIntent())
+                .addAction(
+                    0,
+                    DownloadConcurrency.resumeAllActionLabel(paused.size),
+                    serviceIntent(ACTION_RESUME_ALL, ""),
+                )
+                .build(),
         )
+        return true
     }
 
     private fun notifyPartial(entry: DeviceDownloadEntity, downloaded: Long, total: Long) {
         notifications.notify(
-            NOTIFICATION_ID,
+            terminalNotificationId(entry.id),
             buildNotification(entry, DeviceDownloadState.PARTIAL, downloaded, total),
         )
     }
@@ -2566,9 +2678,18 @@ class DownloadService : Service() {
             error = reason ?: entry.error,
         )
         notifications.notify(
-            NOTIFICATION_ID,
+            terminalNotificationId(entry.id),
             buildNotification(entry, DeviceDownloadState.FAILED, downloaded, total),
         )
+    }
+
+    private fun terminalNotificationId(id: String): Int {
+        val othersActive = synchronized(pumpLock) { activeIds.any { it != id } }
+        return if (DownloadConcurrency.terminalUsesSeparateNotification(othersActive)) {
+            FAILED_NOTIFICATION_ID
+        } else {
+            NOTIFICATION_ID
+        }
     }
 
     private fun notifyCompleted(title: String) {
@@ -2849,11 +2970,16 @@ class DownloadService : Service() {
 
         private const val NOTIFICATION_ID = 7101
         private const val COMPLETE_NOTIFICATION_ID = 7102
+        private const val FAILED_NOTIFICATION_ID = 7103
+        /** Lane9c: paused summary; survives foreground-notice removal. */
+        private const val PAUSED_NOTIFICATION_ID = 7104
         private const val EXTRA_ID = "download_id"
         private const val ACTION_START = "com.raddstream.app.downloads.START"
         /** Data Saver mode (Dec 2026): tap-to-override — start a deferred download now. */
         private const val ACTION_START_NOW = "com.raddstream.app.downloads.START_NOW"
         private const val ACTION_PAUSE = "com.raddstream.app.downloads.PAUSE"
+        private const val ACTION_PAUSE_ALL = "com.raddstream.app.downloads.PAUSE_ALL"
+        private const val ACTION_RESUME_ALL = "com.raddstream.app.downloads.RESUME_ALL"
         private const val ACTION_CANCEL = "com.raddstream.app.downloads.CANCEL"
         private const val ACTION_RESTART = "com.raddstream.app.downloads.RESTART"
         private const val SUBDIR = "RaddStream"
@@ -3236,6 +3362,19 @@ class DownloadService : Service() {
             val intent = Intent(context, DownloadService::class.java)
                 .setAction(ACTION_PAUSE)
                 .putExtra(EXTRA_ID, id)
+            ContextCompat.startForegroundService(context, intent)
+        }
+
+        fun pauseAll(context: Context) {
+            val intent = Intent(context, DownloadService::class.java)
+                .setAction(ACTION_PAUSE_ALL)
+            ContextCompat.startForegroundService(context, intent)
+        }
+
+        /** Lane9c: resume every paused title (summary notification). */
+        fun resumeAll(context: Context) {
+            val intent = Intent(context, DownloadService::class.java)
+                .setAction(ACTION_RESUME_ALL)
             ContextCompat.startForegroundService(context, intent)
         }
 

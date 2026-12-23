@@ -1,6 +1,7 @@
 package com.raddstream.app.ui.screens
 
 import androidx.compose.foundation.layout.Column
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasContentDescription
@@ -13,6 +14,7 @@ import androidx.compose.ui.unit.dp
 import com.raddstream.app.data.downloads.DeviceDownload
 import com.raddstream.app.data.downloads.DeviceDownloadPauseKind
 import com.raddstream.app.data.downloads.DeviceDownloadState
+import com.raddstream.app.data.downloads.DownloadScope
 import com.raddstream.app.ui.components.DownloadsSkeleton
 import com.raddstream.app.ui.theme.RaddStreamTheme
 import com.raddstream.app.viewmodel.KeepState
@@ -27,12 +29,17 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
 /**
- * The Stitch Downloads mockup, applied 2026-11-15: a storage card with a
- * jade used-share bar and a FREE UP SPACE link, rows as a thumb + clean
- * title + "quality · size" + a jade progress bar with real percent/speed,
- * icon actions on the right (play when finished, pause while downloading,
- * × to remove). No bottom nav — the screen is a sub-screen, and its
- * Scaffold carries no bottomBar.
+ * Downloads, simple-row rule (Lane9b/9d, 23 Dec 2026): a storage card,
+ * then rows identified by poster — big percent + speed (or one short
+ * state word: Paused / Failed / Partial / Preparing… / Stalled /
+ * No space / Waiting · number 2 / Downloaded / Premium) and simple icons only.
+ * Title, quality, rank, bytes, ETA and attempt are painted zero times;
+ * the title lives in semantics (poster + icon content descriptions),
+ * and an episode tag (S1 E3) stays painted because episodes of one
+ * season share a poster. "…" means starting / speed not known yet;
+ * an unknown total paints the bytes so far, never a fake percent.
+ * No bottom nav — the screen is a sub-screen, and its Scaffold
+ * carries no bottomBar.
  *
  * Runs on the JVM under Robolectric because this project has no emulator
  * image. Requires an x86_64 runner (robolectric/robolectric#9166).
@@ -57,6 +64,7 @@ class DownloadsMockupTest {
         attempts: Int = 0,
         stalled: Boolean = false,
         pauseKind: String? = null,
+        scope: DownloadScope = DownloadScope(),
     ) = DeviceDownload(
         id = id,
         title = title,
@@ -73,6 +81,7 @@ class DownloadsMockupTest {
         attempts = attempts,
         stalled = stalled,
         pauseKind = pauseKind,
+        scope = scope,
     )
 
     private fun keep(
@@ -117,6 +126,7 @@ class DownloadsMockupTest {
                         bytesTotal = 1_000_000_000L,
                         bytesPerSec = 12_000_000L,
                         etaSeconds = 60L,
+                        scope = DownloadScope(season = 1, episode = 3),
                     ),
                     onPlay = {},
                     onPause = {},
@@ -125,28 +135,27 @@ class DownloadsMockupTest {
                 )
             }
         }
-        // Real percent + real bytes + real speed + ETA, from the engine's own numbers.
-        // Phase 4 (Downloads #1): the device row carries its bytes, like the keep row.
-        // Screenshot pass 2 (30 Nov 2026): two lines, not one string — the
-        // bytes line carries percent + bytes, the speed line the speed +
-        // ETA, so the speed token never wraps mid-unit.
-        compose.onNodeWithText("45% · 450 MB / 1.0 GB").assertIsDisplayed()
-        compose.onNodeWithText("12.0 MB/s · 1 min left").assertIsDisplayed()
+        // Lane9d simple row: big percent + speed are the only numbers
+        // painted. Bytes, ETA, quality and title paint zero times;
+        // the title is spoken (poster + icon descriptions), and the
+        // episode tag stays because episodes share one poster.
+        compose.onNodeWithText("45%").assertIsDisplayed()
+        compose.onNodeWithText("12.0 MB/s").assertIsDisplayed()
+        compose.onNodeWithText("S1 E3").assertIsDisplayed()
+        compose.onAllNodes(hasText("Echoes of Silence")).assertCountEquals(0)
+        compose.onNode(hasContentDescription("Echoes of Silence")).assertIsDisplayed()
         compose.onNode(hasContentDescription("Pause Echoes of Silence")).assertIsDisplayed()
         compose.onNode(hasContentDescription("Cancel Echoes of Silence")).assertIsDisplayed()
         compose.onNode(hasContentDescription("Play Echoes of Silence")).assertDoesNotExist()
-        // D21: the quality is a badge now — "1080p" never truncates.
-        // Spacious pass (7 Dec 2026): the total is deduplicated — it
-        // lives on the bytes line ("45% · 450 MB / 1.0 GB") now, so the
-        // meta line carries no standalone size node on a downloading row.
-        compose.onNodeWithText("1080p").assertIsDisplayed()
-        compose.onNodeWithText("High").assertIsDisplayed() // old saved label, simple words
-        compose.onNodeWithText("High bitrate").assertDoesNotExist()
-        compose.onNodeWithText("1.0 GB").assertDoesNotExist()
+        compose.onAllNodes(hasText("1080p")).assertCountEquals(0)
+        compose.onAllNodes(hasText("High bitrate")).assertCountEquals(0)
+        compose.onAllNodes(hasText("450 MB", substring = true)).assertCountEquals(0)
+        compose.onAllNodes(hasText("1.0 GB", substring = true)).assertCountEquals(0)
+        compose.onAllNodes(hasText("left", substring = true)).assertCountEquals(0)
     }
 
     @Test
-    fun downloadingDeviceRowShowsBytesWhileCalculating() {
+    fun downloadingDeviceRowShowsPercentWhileSpeedUnknown() {
         compose.setContent {
             RaddStreamTheme {
                 DeviceDownloadRow(
@@ -165,11 +174,12 @@ class DownloadsMockupTest {
                 )
             }
         }
-        // No live rate yet, so "calculating", never a guessed number — but
-        // the bytes are already there (Phase 4, Downloads #1). Two lines
-        // now: the bytes line, then the speed line.
-        compose.onNodeWithText("45% · 450 MB / 1.0 GB").assertIsDisplayed()
-        compose.onNodeWithText("checking…").assertIsDisplayed()
+        // No live rate yet: percent is real, speed is "…" — never a
+        // guessed number and never the old "calculating…" words.
+        compose.onNodeWithText("45%").assertIsDisplayed()
+        compose.onNodeWithText("…").assertIsDisplayed()
+        compose.onAllNodes(hasText("calculating", substring = true)).assertCountEquals(0)
+        compose.onAllNodes(hasText("450 MB", substring = true)).assertCountEquals(0)
     }
 
     @Test
@@ -190,11 +200,19 @@ class DownloadsMockupTest {
                 )
             }
         }
-        compose.onNodeWithText("Starting…").assertIsDisplayed()
+        // Starting: percent and speed are both "…". The device row
+        // merges descendants, so one semantics node carries both
+        // texts — pin the pair, and no "Starting…" sentence paints.
+        val startingTexts = compose.onNode(hasText("…"))
+            .fetchSemanticsNode().config[SemanticsProperties.Text].map { it.text }
+        assertEquals(listOf("…", "…"), startingTexts)
+        compose.onAllNodes(hasText("Starting", substring = true)).assertCountEquals(0)
+        compose.onNode(hasContentDescription("Echoes of Silence")).assertIsDisplayed()
+        compose.onNode(hasContentDescription("Pause Echoes of Silence")).assertIsDisplayed()
     }
 
     @Test
-    fun downloadingDeviceRowWithUnknownTotalNamesTheUnknownSize() {
+    fun downloadingDeviceRowWithUnknownTotalShowsBytesSoFar() {
         compose.setContent {
             RaddStreamTheme {
                 DeviceDownloadRow(
@@ -213,15 +231,16 @@ class DownloadsMockupTest {
                 )
             }
         }
-        // No percent without a total — the bytes-so-far stand with the
-        // words "size unknown" (9 Dec 2026, G6), never "X / unknown
-        // size" as a fraction (Phase 4, Downloads #1). Two lines now.
-        compose.onNodeWithText("450 MB · size unknown").assertIsDisplayed()
-        compose.onNodeWithText("checking…").assertIsDisplayed()
+        // Unknown total: no fake percent — the big number is the
+        // bytes so far, speed is "…", "size unknown" paints zero.
+        compose.onNodeWithText("450 MB").assertIsDisplayed()
+        compose.onNodeWithText("…").assertIsDisplayed()
+        compose.onAllNodes(hasText("%", substring = true)).assertCountEquals(0)
+        compose.onAllNodes(hasText("size unknown", substring = true)).assertCountEquals(0)
     }
 
     @Test
-    fun pausedDeviceRowShowsBytesSaved() {
+    fun pausedDeviceRowShowsPercentAndPaused() {
         compose.setContent {
             RaddStreamTheme {
                 DeviceDownloadRow(
@@ -240,15 +259,17 @@ class DownloadsMockupTest {
                 )
             }
         }
-        // Phase 4 (Downloads #2): a paused row keeps its progress in words
-        // as well as in the dimmed bar. Spacious pass (7 Dec 2026): the
-        // status is just "Paused" — the Resume pill says what to do.
+        // Paused: big percent + the one word "Paused". Saved-bytes
+        // line paints zero; Resume is an icon description now.
+        compose.onNodeWithText("23%").assertIsDisplayed()
         compose.onNodeWithText("Paused").assertIsDisplayed()
-        compose.onNodeWithText("300 MB of 1.3 GB · 23%").assertIsDisplayed()
+        compose.onAllNodes(hasText("300 MB", substring = true)).assertCountEquals(0)
+        compose.onNode(hasContentDescription("Resume Solaris Drift")).assertIsDisplayed()
+        compose.onNode(hasContentDescription("Cancel Solaris Drift")).assertIsDisplayed()
     }
 
     @Test
-    fun failedDeviceRowShowsBytesSaved() {
+    fun failedDeviceRowShowsPercentAndFailed() {
         compose.setContent {
             RaddStreamTheme {
                 DeviceDownloadRow(
@@ -268,9 +289,13 @@ class DownloadsMockupTest {
                 )
             }
         }
-        compose.onNodeWithText("Stopped — tap Continue or Retry").assertIsDisplayed()
-        compose.onNodeWithText("100 MB of 1.0 GB · 10%").assertIsDisplayed()
+        compose.onNodeWithText("10%").assertIsDisplayed()
+        compose.onNodeWithText("Failed").assertIsDisplayed()
+        compose.onAllNodes(hasText("Failed — resume or retry")).assertCountEquals(0)
+        compose.onAllNodes(hasText("100 MB", substring = true)).assertCountEquals(0)
         compose.onNodeWithText("The download stopped before it finished.").assertIsDisplayed()
+        compose.onNode(hasContentDescription("Retry Fall")).assertIsDisplayed()
+        compose.onNode(hasContentDescription("Cancel Fall")).assertIsDisplayed()
     }
 
     @Test
@@ -291,10 +316,12 @@ class DownloadsMockupTest {
                 )
             }
         }
-        // Phase 4 (Downloads #7): waiting, not downloading at 0%.
+        // Waiting, not downloading at 0%: one word, no percent.
         compose.onNodeWithText("Waiting").assertIsDisplayed()
         compose.onAllNodes(hasText("0%")).assertCountEquals(0)
         compose.onAllNodes(hasText("Downloading")).assertCountEquals(0)
+        compose.onAllNodes(hasText("1080p")).assertCountEquals(0)
+        compose.onNode(hasContentDescription("Echoes of Silence")).assertIsDisplayed()
     }
 
     @Test
@@ -317,6 +344,7 @@ class DownloadsMockupTest {
             }
         }
         compose.onNodeWithText("Waiting · number 2").assertIsDisplayed()
+        compose.onNodeWithText("Waiting").assertDoesNotExist()
     }
 
     @Test
@@ -343,20 +371,14 @@ class DownloadsMockupTest {
         compose.onNode(hasContentDescription("Play Severance")).assertIsDisplayed()
         compose.onNode(hasContentDescription("Delete Severance")).assertIsDisplayed()
         compose.onNode(hasContentDescription("Pause Severance")).assertDoesNotExist()
-        // D15: a finished row says so in words, with the jade check beside it.
-        // P1-13: "saved on this device" — the old "plays here or in any
-        // video player" is the engineer-facing copy the empty state dropped.
-        // P2 (Nov 2026): the full sentence wrapped to three lines in the
-        // narrow text column — one short line now.
-        // Frame-audit D5 (29 Nov 2026): the check lives in the DoneCheck
-        // icon — "Downloaded ✓" in words was a second checkmark.
+        // Finished: check + "Downloaded" only. Title is spoken,
+        // quality and size paint zero times.
         compose.onNodeWithText("Downloaded").assertIsDisplayed()
-        // Lane3 Netflix pattern: a finished row carries no quality
-        // label — title, episode and size only. Downloading rows keep
-        // it so the copy being fetched is verifiable.
-        compose.onNodeWithText("High bitrate").assertDoesNotExist()
-        compose.onNodeWithText("1080p").assertDoesNotExist()
-        compose.onNodeWithText("1.3 GB").assertIsDisplayed()
+        compose.onAllNodes(hasText("Severance")).assertCountEquals(0)
+        compose.onNode(hasContentDescription("Severance")).assertIsDisplayed()
+        compose.onAllNodes(hasText("High bitrate")).assertCountEquals(0)
+        compose.onAllNodes(hasText("1080p")).assertCountEquals(0)
+        compose.onAllNodes(hasText("1.3 GB", substring = true)).assertCountEquals(0)
     }
 
     @Test
@@ -381,7 +403,9 @@ class DownloadsMockupTest {
         }
         compose.onNode(hasContentDescription("Resume Solaris Drift")).assertIsDisplayed()
         compose.onNode(hasContentDescription("Cancel Solaris Drift")).assertIsDisplayed()
+        compose.onNodeWithText("23%").assertIsDisplayed()
         compose.onNodeWithText("Paused").assertIsDisplayed()
+        compose.onAllNodes(hasText("Resume")).assertCountEquals(0)
     }
 
     @Test
@@ -403,18 +427,20 @@ class DownloadsMockupTest {
                 )
             }
         }
-        // Percent + bytes + speed/ETA: no live rate yet, so "calculating",
-        // never a guessed number — the same rule as the device row. Two
-        // lines now: the bytes line, then the speed line.
-        compose.onNodeWithText("45% · 450 MB / 1.0 GB").assertIsDisplayed()
-        compose.onNodeWithText("checking…").assertIsDisplayed()
+        // Same simple row as device: big percent, speed "…" until a
+        // real rate exists — bytes/ETA/calculating paint zero.
+        compose.onNodeWithText("45%").assertIsDisplayed()
+        compose.onNodeWithText("…").assertIsDisplayed()
+        compose.onAllNodes(hasText("450 MB", substring = true)).assertCountEquals(0)
+        compose.onAllNodes(hasText("calculating", substring = true)).assertCountEquals(0)
+        compose.onNode(hasContentDescription("Echoes of Silence")).assertIsDisplayed()
         compose.onNode(hasContentDescription("Pause Echoes of Silence")).assertIsDisplayed()
         compose.onNode(hasContentDescription("Cancel Echoes of Silence")).assertIsDisplayed()
         compose.onNode(hasContentDescription("Play Echoes of Silence")).assertDoesNotExist()
     }
 
     @Test
-    fun downloadingKeepRowShowsSpeedAndEtaWhenTheEngineReportsARate() {
+    fun downloadingKeepRowShowsSpeedWhenTheEngineReportsARate() {
         compose.setContent {
             RaddStreamTheme {
                 KeptItemRow(
@@ -433,8 +459,9 @@ class DownloadsMockupTest {
                 )
             }
         }
-        compose.onNodeWithText("45% · 450 MB / 1.0 GB").assertIsDisplayed()
-        compose.onNodeWithText("12.0 MB/s · 45 sec left").assertIsDisplayed()
+        compose.onNodeWithText("45%").assertIsDisplayed()
+        compose.onNodeWithText("12.0 MB/s").assertIsDisplayed()
+        compose.onAllNodes(hasText("left", substring = true)).assertCountEquals(0)
     }
 
     @Test
@@ -459,11 +486,16 @@ class DownloadsMockupTest {
                 )
             }
         }
-        compose.onNodeWithText("Premium only").assertIsDisplayed()
-        compose.onNodeWithText("Premium").assertIsDisplayed()
-        compose.onNodeWithText("Retry").assertDoesNotExist()
+        // Premium twice by design: the big state word + the upgrade
+        // button. "Premium only" and any Retry paint zero; the tap
+        // target is named by its content description.
+        compose.onAllNodes(hasText("Premium")).assertCountEquals(2)
+        compose.onAllNodes(hasText("Premium only")).assertCountEquals(0)
+        compose.onAllNodes(hasText("Retry")).assertCountEquals(0)
+        compose.onNode(hasContentDescription("Retry Salaar")).assertDoesNotExist()
         compose.onNode(hasContentDescription("Dismiss Salaar")).assertIsDisplayed()
-        compose.onNodeWithText("Premium").performClick()
+        compose.onNode(hasContentDescription("Salaar")).assertIsDisplayed()
+        compose.onNode(hasContentDescription("View Premium Salaar")).performClick()
         assertTrue(upgraded)
         compose.onNode(hasContentDescription("Dismiss Salaar")).performClick()
         assertTrue(dismissed)
@@ -491,7 +523,11 @@ class DownloadsMockupTest {
                 )
             }
         }
-        compose.onNodeWithText("Retry").assertIsDisplayed()
+        compose.onNodeWithText("…").assertIsDisplayed()
+        compose.onNodeWithText("Failed").assertIsDisplayed()
+        compose.onNodeWithText("This copy stopped. Try another copy.").assertIsDisplayed()
+        compose.onAllNodes(hasText("Retry")).assertCountEquals(0)
+        compose.onNode(hasContentDescription("Retry Fall")).assertIsDisplayed()
         compose.onNode(hasContentDescription("Cancel Fall")).assertIsDisplayed()
         compose.onNode(hasContentDescription("Cancel Fall")).performClick()
         assertTrue(cancelled)
@@ -517,15 +553,18 @@ class DownloadsMockupTest {
                 )
             }
         }
+        compose.onNodeWithText("45%").assertIsDisplayed()
+        compose.onNodeWithText("No space").assertIsDisplayed()
         compose.onNodeWithText("Not enough space — free room").assertIsDisplayed()
-        compose.onNodeWithText("Retry").assertIsDisplayed()
+        compose.onAllNodes(hasText("Retry")).assertCountEquals(0)
+        compose.onNode(hasContentDescription("Retry Echoes of Silence")).assertIsDisplayed()
         compose.onNode(hasContentDescription("Cancel Echoes of Silence")).assertIsDisplayed()
         compose.onNode(hasContentDescription("Cancel Echoes of Silence")).performClick()
         assertTrue(cancelled)
     }
 
     @Test
-    fun pausedKeepRowShowsBytesSaved() {
+    fun pausedKeepRowShowsPercentAndPaused() {
         compose.setContent {
             RaddStreamTheme {
                 KeptItemRow(
@@ -543,9 +582,10 @@ class DownloadsMockupTest {
                 )
             }
         }
-        // Phase 4 (Downloads #2): a paused keep keeps its progress too.
+        compose.onNodeWithText("45%").assertIsDisplayed()
         compose.onNodeWithText("Paused").assertIsDisplayed()
-        compose.onNodeWithText("450 MB of 1.0 GB · 45%").assertIsDisplayed()
+        compose.onAllNodes(hasText("450 MB", substring = true)).assertCountEquals(0)
+        compose.onNode(hasContentDescription("Resume Echoes of Silence")).assertIsDisplayed()
     }
 
     @Test
@@ -567,8 +607,10 @@ class DownloadsMockupTest {
                 )
             }
         }
+        compose.onNodeWithText("45%").assertIsDisplayed()
         compose.onNodeWithText("Paused").assertIsDisplayed()
-        compose.onNodeWithText("Continue").assertIsDisplayed()
+        compose.onAllNodes(hasText("Resume")).assertCountEquals(0)
+        compose.onNode(hasContentDescription("Resume Echoes of Silence")).assertIsDisplayed()
         compose.onNode(hasContentDescription("Cancel Echoes of Silence")).assertIsDisplayed()
         compose.onNode(hasContentDescription("Play Echoes of Silence")).assertDoesNotExist()
     }
@@ -592,13 +634,14 @@ class DownloadsMockupTest {
                 )
             }
         }
+        compose.onNodeWithText("45%").assertIsDisplayed()
+        compose.onNodeWithText("No space").assertIsDisplayed()
         compose.onNodeWithText("Not enough space — free room").assertIsDisplayed()
-        compose.onNodeWithText("Retry").assertIsDisplayed()
-        // P1-13: a NO_SPACE row is stalled, not moving — percent + bytes
-        // only, no speed/ETA and never "calculating…" for a download
-        // that cannot move.
-        compose.onNodeWithText("45% · 450 MB / 1.0 GB").assertIsDisplayed()
-        compose.onNodeWithText("checking…").assertDoesNotExist()
+        compose.onAllNodes(hasText("Retry")).assertCountEquals(0)
+        compose.onNode(hasContentDescription("Retry Echoes of Silence")).assertIsDisplayed()
+        // A NO_SPACE row cannot move: no speed, no "calculating…".
+        compose.onAllNodes(hasText("450 MB", substring = true)).assertCountEquals(0)
+        compose.onAllNodes(hasText("calculating", substring = true)).assertCountEquals(0)
     }
 
     @Test
@@ -619,13 +662,14 @@ class DownloadsMockupTest {
             }
         }
         compose.onNodeWithText("Waiting").assertIsDisplayed()
+        compose.onAllNodes(hasText("0%")).assertCountEquals(0)
+        compose.onNode(hasContentDescription("Echoes of Silence")).assertIsDisplayed()
     }
 
     @Test
     fun queuedKeepRowWithSavedBytesStatesPercentOnce() {
-        // P1-13: a queued row with saved bytes shows its progress in the
-        // saved-bytes line only — the state sentence carries no percent,
-        // so "23%" appears exactly once on the row.
+        // Queued with saved bytes: "Waiting" + percent once, beside
+        // it — the saved-bytes line paints zero.
         compose.setContent {
             RaddStreamTheme {
                 KeptItemRow(
@@ -644,14 +688,14 @@ class DownloadsMockupTest {
             }
         }
         compose.onNodeWithText("Waiting").assertIsDisplayed()
-        compose.onNodeWithText("300 MB of 1.3 GB · 23%").assertIsDisplayed()
+        compose.onNodeWithText("23%").assertIsDisplayed()
+        compose.onAllNodes(hasText("300 MB", substring = true)).assertCountEquals(0)
         compose.onAllNodes(hasText("23%", substring = true)).assertCountEquals(1)
     }
 
     @Test
     fun partialDeviceRowStatesPercentOnce() {
-        // P1-13: a partial row states its percent once — the saved-bytes
-        // line carries it, the status sentence does not repeat it.
+        // Partial: big percent once + the one word "Partial".
         compose.setContent {
             RaddStreamTheme {
                 DeviceDownloadRow(
@@ -670,9 +714,13 @@ class DownloadsMockupTest {
                 )
             }
         }
-        compose.onNodeWithText("Half saved — tap Retry to finish").assertIsDisplayed()
-        compose.onNodeWithText("450 MB of 1.0 GB · 45%").assertIsDisplayed()
+        compose.onNodeWithText("45%").assertIsDisplayed()
+        compose.onNodeWithText("Partial").assertIsDisplayed()
+        compose.onAllNodes(hasText("Partial — retry to finish")).assertCountEquals(0)
+        compose.onAllNodes(hasText("450 MB", substring = true)).assertCountEquals(0)
         compose.onAllNodes(hasText("45%", substring = true)).assertCountEquals(1)
+        compose.onNode(hasContentDescription("Resume Solaris Drift")).assertIsDisplayed()
+        compose.onNode(hasContentDescription("Cancel Solaris Drift")).assertIsDisplayed()
     }
 
     @Test
@@ -698,7 +746,9 @@ class DownloadsMockupTest {
                 )
             }
         }
+        compose.onNodeWithText("Downloaded").assertIsDisplayed()
         compose.onNodeWithText("Ends in 42 min").assertIsDisplayed()
+        compose.onNode(hasContentDescription("Play Severance")).assertIsDisplayed()
     }
 
     @Test
@@ -719,9 +769,12 @@ class DownloadsMockupTest {
                 )
             }
         }
-        compose.onNodeWithText("Failed — retry").assertIsDisplayed()
+        compose.onNodeWithText("…").assertIsDisplayed()
+        compose.onNodeWithText("Failed").assertIsDisplayed()
+        compose.onAllNodes(hasText("Failed — retry")).assertCountEquals(0)
         compose.onNodeWithText("This copy stopped. Try another copy.").assertIsDisplayed()
-        compose.onNodeWithText("Retry").assertIsDisplayed()
+        compose.onAllNodes(hasText("Retry")).assertCountEquals(0)
+        compose.onNode(hasContentDescription("Retry Fall")).assertIsDisplayed()
     }
 
     @Test
@@ -748,12 +801,15 @@ class DownloadsMockupTest {
                 )
             }
         }
-        compose.onNodeWithText("Stopped — tap Continue or Retry").assertIsDisplayed()
+        compose.onNodeWithText("10%").assertIsDisplayed()
+        compose.onNodeWithText("Failed").assertIsDisplayed()
+        compose.onAllNodes(hasText("Failed — resume or retry")).assertCountEquals(0)
         compose.onNodeWithText("The download stopped before it finished.").assertIsDisplayed()
+        compose.onNode(hasContentDescription("Retry Fall")).assertIsDisplayed()
     }
 
     @Test
-    fun retryButtonMeetsThe48dpFloor() {
+    fun retryActionMeetsThe48dpFloor() {
         compose.setContent {
             RaddStreamTheme {
                 KeptItemRow(
@@ -769,9 +825,11 @@ class DownloadsMockupTest {
                 )
             }
         }
-        // The My List floor pattern: measure the node, not the modifier.
+        // Retry is a simple icon now: measure its description node,
+        // not the modifier. The icon action is 52dp, above the floor.
         val height = with(compose.density) {
-            compose.onNodeWithText("Retry").fetchSemanticsNode().boundsInRoot.height.toDp()
+            compose.onNode(hasContentDescription("Retry Fall"))
+                .fetchSemanticsNode().boundsInRoot.height.toDp()
         }
         assertTrue("Retry measures $height, expected at least the 48dp floor", height >= 48.dp)
     }
@@ -982,7 +1040,7 @@ class DownloadsMockupTest {
     }
 
     @Test
-    fun failedKeepRowShowsStatusLineAndRetryText() {
+    fun failedKeepRowShowsFailedAndRetryIcon() {
         compose.setContent {
             RaddStreamTheme {
                 KeptItemRow(
@@ -998,8 +1056,12 @@ class DownloadsMockupTest {
                 )
             }
         }
-        compose.onNodeWithText("Failed — retry").assertIsDisplayed()
-        compose.onNodeWithText("Retry").assertIsDisplayed()
+        compose.onNodeWithText("…").assertIsDisplayed()
+        compose.onNodeWithText("Failed").assertIsDisplayed()
+        compose.onAllNodes(hasText("Failed — retry")).assertCountEquals(0)
+        compose.onAllNodes(hasText("Retry")).assertCountEquals(0)
+        compose.onNode(hasContentDescription("Retry Fall")).assertIsDisplayed()
+        compose.onNode(hasContentDescription("Cancel Fall")).assertIsDisplayed()
     }
 
     @Test
@@ -1022,12 +1084,15 @@ class DownloadsMockupTest {
                 )
             }
         }
+        compose.onNodeWithText("Downloaded").assertIsDisplayed()
+        compose.onAllNodes(hasText("Severance")).assertCountEquals(0)
+        compose.onNode(hasContentDescription("Severance")).assertIsDisplayed()
         compose.onNode(hasContentDescription("Play Severance")).assertIsDisplayed()
         compose.onNode(hasContentDescription("Delete Severance")).assertIsDisplayed()
     }
 
     @Test
-    fun rowTitleStripsTrailingYearButKeepsRealWords() {
+    fun rowTitleSpokenStripsTrailingYearButKeepsRealWords() {
         compose.setContent {
             RaddStreamTheme {
                 Column {
@@ -1064,10 +1129,15 @@ class DownloadsMockupTest {
                 }
             }
         }
-        compose.onNodeWithText("Salaar").assertIsDisplayed()
-        compose.onAllNodes(hasText("Salaar (2023)")).assertCountEquals(0)
-        // A trailing "Movie" the row cannot prove is a suffix stays put.
-        compose.onNodeWithText("Scary Movie").assertIsDisplayed()
+        // Title paints zero times; the spoken title strips the
+        // trailing year. A trailing "Movie" the row cannot prove
+        // is a suffix stays put in the spoken title.
+        compose.onAllNodes(hasText("Salaar")).assertCountEquals(0)
+        compose.onAllNodes(hasText("Scary Movie")).assertCountEquals(0)
+        compose.onNode(hasContentDescription("Salaar")).assertIsDisplayed()
+        compose.onAllNodes(hasContentDescription("Salaar (2023)")).assertCountEquals(0)
+        compose.onNode(hasContentDescription("Scary Movie")).assertIsDisplayed()
+        compose.onAllNodes(hasText("Downloaded")).assertCountEquals(2)
     }
 
     @Test
@@ -1113,11 +1183,9 @@ class DownloadsMockupTest {
     }
 
     @Test
-    fun qualityBadgeNeverTruncatesMidWord() {
-        // D21: the quality is a badge that never truncates; the rest of the
-        // label is one short line — no "1080p…" anywhere. Spacious pass
-        // (7 Dec 2026): the size rides the bytes line now, so the meta
-        // line is badge + rest only, with no standalone size node.
+    fun qualityPaintedZeroOnDownloadingRow() {
+        // Lane9d: quality/rank/size paint zero times on the row —
+        // no badge to truncate. Big percent + speed "…" only.
         compose.setContent {
             RaddStreamTheme {
                 DeviceDownloadRow(
@@ -1136,11 +1204,12 @@ class DownloadsMockupTest {
                 )
             }
         }
-        compose.onNodeWithText("1080p").assertIsDisplayed()
-        compose.onNodeWithText("High").assertIsDisplayed() // old saved label, simple words
-        compose.onNodeWithText("High bitrate").assertDoesNotExist()
-        compose.onNodeWithText("1.0 GB").assertDoesNotExist()
-        compose.onAllNodes(hasText("1080p…")).assertCountEquals(0)
+        compose.onNodeWithText("45%").assertIsDisplayed()
+        compose.onNodeWithText("…").assertIsDisplayed()
+        compose.onAllNodes(hasText("1080p", substring = true)).assertCountEquals(0)
+        compose.onAllNodes(hasText("High bitrate")).assertCountEquals(0)
+        compose.onAllNodes(hasText("1.0 GB", substring = true)).assertCountEquals(0)
+        compose.onNode(hasContentDescription("Echoes of Silence")).assertIsDisplayed()
     }
 
     @Test
@@ -1164,8 +1233,14 @@ class DownloadsMockupTest {
                 )
             }
         }
-        compose.onNodeWithText("45% · 450 MB / 1.0 GB").assertIsDisplayed()
-        compose.onNodeWithText("Stopped — check internet").assertIsDisplayed()
+        compose.onNodeWithText("45%").assertIsDisplayed()
+        compose.onNodeWithText("Stalled").assertIsDisplayed()
+        compose.onAllNodes(hasText("Stalled — check connection")).assertCountEquals(0)
+        compose.onAllNodes(hasText("calculating", substring = true)).assertCountEquals(0)
+        // A stalled device row offers Retry, not Pause.
+        compose.onNode(hasContentDescription("Retry Echoes of Silence")).assertIsDisplayed()
+        compose.onNode(hasContentDescription("Pause Echoes of Silence")).assertDoesNotExist()
+        compose.onNode(hasContentDescription("Cancel Echoes of Silence")).assertIsDisplayed()
     }
 
     @Test
@@ -1188,15 +1263,18 @@ class DownloadsMockupTest {
                 )
             }
         }
-        compose.onNodeWithText("45% · 450 MB / 1.0 GB").assertIsDisplayed()
-        compose.onNodeWithText("Stopped — check internet").assertIsDisplayed()
+        compose.onNodeWithText("45%").assertIsDisplayed()
+        compose.onNodeWithText("Stalled").assertIsDisplayed()
+        compose.onAllNodes(hasText("Stalled — check connection")).assertCountEquals(0)
+        compose.onAllNodes(hasText("calculating", substring = true)).assertCountEquals(0)
+        compose.onNode(hasContentDescription("Pause Echoes of Silence")).assertIsDisplayed()
+        compose.onNode(hasContentDescription("Cancel Echoes of Silence")).assertIsDisplayed()
     }
 
     @Test
-    fun failedDeviceRowNamesItsAttempt() {
-        // D12: a failed row names its attempt — a retry is a counted try,
-        // not a mystery. Spacious pass (7 Dec 2026): the attempt folds
-        // into the saved line — one line, not two stacked lines.
+    fun failedDeviceRowPaintsNoAttempt() {
+        // Lane9d: attempt paints zero times — percent + Failed +
+        // reason + Retry icon only.
         compose.setContent {
             RaddStreamTheme {
                 DeviceDownloadRow(
@@ -1217,11 +1295,15 @@ class DownloadsMockupTest {
                 )
             }
         }
-        compose.onNodeWithText("Attempt 2 · 100 MB of 1.0 GB · 10%").assertIsDisplayed()
+        compose.onNodeWithText("10%").assertIsDisplayed()
+        compose.onNodeWithText("Failed").assertIsDisplayed()
+        compose.onAllNodes(hasText("Attempt", substring = true)).assertCountEquals(0)
+        compose.onAllNodes(hasText("100 MB", substring = true)).assertCountEquals(0)
+        compose.onNode(hasContentDescription("Retry Fall")).assertIsDisplayed()
     }
 
     @Test
-    fun failedKeepRowNamesItsAttempt() {
+    fun failedKeepRowPaintsNoAttempt() {
         compose.setContent {
             RaddStreamTheme {
                 KeptItemRow(
@@ -1239,7 +1321,10 @@ class DownloadsMockupTest {
                 )
             }
         }
-        compose.onNodeWithText("Attempt 3 of 6").assertIsDisplayed()
+        compose.onNodeWithText("…").assertIsDisplayed()
+        compose.onNodeWithText("Failed").assertIsDisplayed()
+        compose.onAllNodes(hasText("Attempt", substring = true)).assertCountEquals(0)
+        compose.onNode(hasContentDescription("Retry Fall")).assertIsDisplayed()
     }
 
     @Test
@@ -1289,9 +1374,7 @@ class DownloadsMockupTest {
 
     @Test
     fun finishedKeepRowSaysDownloaded() {
-        // D15: a finished keep says so in words, with the jade check beside it.
-        // P2 (Nov 2026): the full sentence wrapped in the narrow text
-        // column, same as the device row — one short line now.
+        // Finished keep: check + "Downloaded" only, same as device.
         // Frame-audit D5 (29 Nov 2026): the check lives in the DoneCheck
         // icon — "Downloaded ✓" in words was a second checkmark.
         compose.setContent {
@@ -1312,7 +1395,12 @@ class DownloadsMockupTest {
                 )
             }
         }
-        compose.onNodeWithText("Downloaded · in app").assertIsDisplayed()
+        compose.onNodeWithText("Downloaded").assertIsDisplayed()
+        compose.onAllNodes(hasText("Downloaded · in app")).assertCountEquals(0)
+        compose.onAllNodes(hasText("Severance")).assertCountEquals(0)
+        compose.onNode(hasContentDescription("Severance")).assertIsDisplayed()
+        compose.onNode(hasContentDescription("Play Severance")).assertIsDisplayed()
+        compose.onNode(hasContentDescription("Delete Severance")).assertIsDisplayed()
     }
 
     @Test
