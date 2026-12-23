@@ -238,7 +238,59 @@ data class WireRecipe(
     val proofStale: Boolean? = null,
     @SerializedName("needs_recheck")
     val needsRecheck: Boolean? = null,
+    /**
+     * Census 24 Dec 2026: serving truth rides every recipe
+     * (25 always keys) but the reader dropped it, so conditional
+     * D copies raced proven B copies as equals (437/714
+     * conditional, rank-1 conditional 20/114 titles). Absent =
+     * unknown (old payload), never proven, never conditional.
+     */
+    @SerializedName("serving_status")
+    val servingStatus: String? = null,
+    @SerializedName("link_proven")
+    val linkProven: Boolean? = null,
+    @SerializedName("host_proven")
+    val hostProven: Boolean? = null,
+    @SerializedName("proof_level")
+    val proofLevel: String? = null,
+    /** Server mint seed band (always key; mint_band is download-only). */
+    @SerializedName("band_seed")
+    val bandSeed: String? = null,
+    @SerializedName("template_version")
+    val templateVersion: Int? = null,
+    val format: String? = null,
+    val container: String? = null,
+    @SerializedName("tracks_known")
+    val tracksKnown: Boolean? = null,
+    @SerializedName("audio_count")
+    val audioCount: Int? = null,
+    @SerializedName("subtitle_count")
+    val subtitleCount: Int? = null,
+    @SerializedName("size_truth")
+    val sizeTruth: String? = null,
+    @SerializedName("expiry_refresh_hint")
+    val expiryRefreshHint: String? = null,
+    @SerializedName("refresh_after_seconds")
+    val refreshAfterSeconds: Long? = null,
 ) {
+    /**
+     * Proven-first tier: 0 proven, 1 unknown (absent truth),
+     * 2 conditional/unproven. Conditional is fallback only —
+     * it never races ahead of a proven copy, and unknown old
+     * payloads are not punished below conditional.
+     */
+    fun proofTier(): Int {
+        val status = servingStatus?.trim()?.lowercase()
+        val level = proofLevel?.trim()?.uppercase()
+        return when {
+            status == "conditional" || status == "unproven" ||
+                linkProven == false || level == "D" -> 2
+            status == "proven" || linkProven == true ||
+                level == "A" || level == "B" || level == "C" -> 0
+            else -> 1
+        }
+    }
+
     /**
      * Gson bypasses Kotlin defaults: an absent/null collection or a
      * null element/value arrives as a real null despite the non-null
@@ -451,7 +503,8 @@ data class WireRecipe(
          */
         const val MAX_RECIPE_STEPS: Int = 12
         const val LEGACY_MAX_RECIPE_STEPS: Int = 6
-        const val MAX_HEADERS: Int = 8
+        /** Census: vidrift/vidraft browser identity is 12 headers. */
+        const val MAX_HEADERS: Int = 16
         const val MAX_HEADER_VALUE_CHARS: Int = 1024
         const val MAX_URL_CHARS: Int = 2048
         const val MAX_PATTERN_CHARS: Int = 512
@@ -559,6 +612,13 @@ data class WireRecipe(
         val ALLOWED_HEADERS: Set<String> = setOf(
             "user-agent", "referer", "origin", "accept",
             "accept-language", "x-requested-with", "content-type",
+            // Census 24 Dec: browser identity the checker proved
+            // with — dropping these changed mint identity on
+            // vidrift/vidraft (8 of 12 headers, 156 recipes) and
+            // vidbolt (Sec-Fetch-Dest recipe+step).
+            "sec-fetch-dest", "sec-fetch-mode", "sec-fetch-site",
+            "sec-fetch-user", "sec-ch-ua", "sec-ch-ua-mobile",
+            "sec-ch-ua-platform", "upgrade-insecure-requests",
         )
 
         /** Secret-bearing header name in any spelling: exact secret

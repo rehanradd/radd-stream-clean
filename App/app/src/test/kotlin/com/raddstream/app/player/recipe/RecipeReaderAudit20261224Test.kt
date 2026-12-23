@@ -407,4 +407,98 @@ class RecipeReaderAudit20261224Test {
         )
         assertEquals(listOf(2L), fresh.map { it.linkId })
     }
+
+    // ── Census 24 Dec: header identity + proof truth ──
+
+    @Test
+    fun `browser identity headers survive mint and validate`() = runBlocking {
+        val headers = linkedMapOf(
+            "Accept" to "text/html", "Accept-Language" to "en-US",
+            "Referer" to "https://bridge.example.invalid/",
+            "Sec-Fetch-Dest" to "iframe", "Sec-Fetch-Mode" to "navigate",
+            "Sec-Fetch-Site" to "cross-site", "Sec-Fetch-User" to "?1",
+            "Upgrade-Insecure-Requests" to "1", "User-Agent" to "UA",
+            "sec-ch-ua" to "\"Chromium\";v=1", "sec-ch-ua-mobile" to "?1",
+            "sec-ch-ua-platform" to "\"Android\"",
+        )
+        assertEquals(12, headers.size)
+        val recipe = WireRecipe(
+            recipeId = "vidrift-shape", recipeVersion = 1, rank = 1,
+            provenAt = 1_000_000L, recipeTtlSeconds = 86_400L,
+            mintTtlSeconds = 300L, headers = headers,
+            servingStatus = "proven", linkProven = true,
+            hostProven = true, proofLevel = "B", bandSeed = "720p",
+            steps = listOf(
+                WireRecipeStep(type = "get", url = "https://bridge.example.invalid/v", out = "page"),
+                WireRecipeStep(type = "extract", from = "page.body",
+                    pattern = "https://[^ ]+", out = "file_url"),
+            ),
+        )
+        assertNull(recipe.validate())
+        var sent: Map<String, String> = emptyMap()
+        val transport = Fake { req -> sent = req.headers; ok("https://cdn.example.invalid/v.m3u8") }
+        val minted = (RecipeEngine().mint(recipe, transport) as RecipeOutcome.Minted).minted
+        for (name in headers.keys) {
+            assertTrue("mint dropped $name", sent.keys.any { it.equals(name, true) })
+        }
+        // Client hints ride media; navigation Sec-Fetch stays on mint.
+        assertTrue(minted.headers.keys.any { it.equals("sec-ch-ua", true) })
+        assertTrue(minted.headers.keys.none { it.startsWith("Sec-Fetch", true) })
+    }
+
+    @Test
+    fun `proof fields parse and proven orders before conditional`() {
+        val json = """{"recipe_id":"c1","serving_status":"conditional",
+            "link_proven":false,"host_proven":false,"proof_level":"D",
+            "band_seed":"720p","template_version":3,"format":"mp4",
+            "container":"mp4","tracks_known":false,"subtitle_count":0,
+            "size_truth":"unknown","steps":[]}"""
+        val conditional = Gson().fromJson(json, WireRecipe::class.java)
+        assertEquals(2, conditional.proofTier())
+        assertEquals("720p", conditional.bandSeed)
+        val proven = conditional.copy(
+            recipeId = "p1", servingStatus = "proven",
+            linkProven = true, proofLevel = "B", rank = 9,
+        )
+        val unknown = conditional.copy(
+            recipeId = "u1", servingStatus = null,
+            linkProven = null, proofLevel = null, rank = 1,
+        )
+        val ordered = RecipePlan(listOf(conditional, unknown, proven)).ordered()
+        assertEquals(listOf("p1", "u1", "c1"), ordered.map { it.recipeId })
+    }
+
+    @Test
+    fun `proven seed band copy races before conditional cover copy`() = runBlocking {
+        // Census shape: proven seed-1080 (coversBand 720 false)
+        // vs conditional seed-720 (covers). Proven must win race.
+        fun shape(id: String, proven: Boolean, band: String) = WireRecipe(
+            recipeId = id, recipeVersion = 1, rank = if (proven) 2 else 1,
+            band = band, bandTruth = "seed_unproven", bandSeed = band,
+            servingStatus = if (proven) "proven" else "conditional",
+            linkProven = proven, proofLevel = if (proven) "B" else "D",
+            provenAt = 1_000_000L, recipeTtlSeconds = 86_400L,
+            mintTtlSeconds = 300L,
+            steps = listOf(
+                WireRecipeStep(type = "get",
+                    url = "https://bridge.example.invalid/$id", out = "page"),
+                WireRecipeStep(type = "extract", from = "page.body",
+                    pattern = "https://[^ ]+", out = "file_url"),
+            ),
+        )
+        val plan = RecipePlan(
+            recipes = listOf(shape("cond", false, "720p"), shape("prov", true, "1080p")),
+            band = "720p", serverTimeSeconds = 1_000_100L,
+        )
+        val transport = Fake { req ->
+            when {
+                req.url.endsWith("/cond") -> ok("https://cdn.example.invalid/cond.mp4")
+                req.url.endsWith("/prov") -> ok("https://cdn.example.invalid/prov.mp4")
+                else -> status(206, "xxxxftypisom")
+            }
+        }
+        val attempt = RecipeRunner(transport = transport).mintForPlay(plan)
+        val minted = (attempt as RecipeRunner.MintAttempt.Minted).minted
+        assertEquals("prov", minted.recipe.recipeId)
+    }
 }

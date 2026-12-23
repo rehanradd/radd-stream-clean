@@ -128,6 +128,8 @@ object AutoRacePolicy {
          *  but its band still names a possible <=720 tier, so a
          *  ready >720 copy must wait for it (APK4414). */
         val seedOnly: Boolean = false,
+        /** 0 proven, 1 unknown, 2 conditional (census 24 Dec). */
+        val proofTier: Int = 1,
     )
 
     /** Pending candidate worth waiting for before crowning >ceiling. */
@@ -173,7 +175,7 @@ object AutoRacePolicy {
         }
         val perHost = hosts.mapIndexed { index, recipe ->
             bandsFor(recipe, fallbackBand, maxHeight).map { (band, height, seed) ->
-                Candidate(recipe, band, height, index, seed)
+                Candidate(recipe, band, height, index, seed, recipe.proofTier())
             }
         }
         val all = perHost.flatten()
@@ -352,7 +354,10 @@ object AutoRacePolicy {
         maxHeight: Int = INSTANT_CROWN_HEIGHT,
     ): Pair<Candidate, T>? =
         ready.maxWithOrNull(
-            compareBy<Pair<Candidate, T>> {
+            // Proven before conditional at any band: a conditional
+            // 720 seed never crowns over a proven copy.
+            compareBy<Pair<Candidate, T>> { -it.first.proofTier }
+                .thenBy {
                 // Seed <=720 beats a proven >720 fallback (it may
                 // first-frame), loses to any proven allowed band.
                 if (it.first.seedOnly) {

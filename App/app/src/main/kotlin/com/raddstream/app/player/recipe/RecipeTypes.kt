@@ -183,7 +183,8 @@ data class RecipePlan(
         // of a correct fresh copy (server rank already encodes
         // this, but recommended/wave reordering dropped it).
         fun tier(r: WireRecipe) = listOf(
-            if (r.downloadOnly == true) 1 else 0, r.durationTier(),
+            if (r.downloadOnly == true) 1 else 0, r.proofTier(),
+            r.durationTier(),
             if (r.proofStale == true) 1 else 0,
         )
         fun tierLess(a: List<Int>, b: List<Int>): Boolean {
@@ -192,6 +193,7 @@ data class RecipePlan(
         }
         val ranked = recipes.orEmpty().filterNotNull().sortedWith(
             compareBy<WireRecipe> { it.downloadOnly == true }
+                .thenBy { it.proofTier() }
                 .thenBy { it.durationTier() }
                 .thenBy { it.proofStale == true }
                 .thenBy { it.rank ?: Int.MAX_VALUE },
@@ -604,6 +606,7 @@ data class RecipePlan(
         return copy(
             recipes = byId.values.sortedWith(
                 compareBy<WireRecipe> { it.downloadOnly == true }
+                    .thenBy { it.proofTier() }
                     .thenBy { it.rank ?: Int.MAX_VALUE }),
             // 3941 flaw 3: a merge must not drop the copy language —
             // first plan's named languages win, else the twin's.

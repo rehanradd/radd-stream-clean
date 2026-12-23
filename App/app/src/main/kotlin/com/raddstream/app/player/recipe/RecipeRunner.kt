@@ -116,11 +116,13 @@ class RecipeRunner(
         // stale/mirror copy never races a correct fresh one.
         val bestTier = languageOk.minWithOrNull(
             compareBy<WireRecipe> { it.downloadOnly == true }
+                .thenBy { it.proofTier() }
                 .thenBy { it.durationTier() }
                 .thenBy { it.proofStale == true },
         ) ?: return null
         var tier = languageOk.filter {
             (it.downloadOnly == true) == (bestTier.downloadOnly == true) &&
+                it.proofTier() == bestTier.proofTier() &&
                 it.durationTier() == bestTier.durationTier() &&
                 (it.proofStale == true) == (bestTier.proofStale == true)
         }
@@ -235,7 +237,13 @@ class RecipeRunner(
                 val (minted, failure) = result
                 if (minted != null) {
                     ready += candidate to minted
-                    if (AutoRacePolicy.shouldCrownImmediately(
+                    val betterProofPending = pending.any { job ->
+                        val other = candidates[jobs.indexOf(job)]
+                        other.proofTier < candidate.proofTier &&
+                            AutoRacePolicy.isInstantCandidate(other, waitCeiling)
+                    }
+                    if (!betterProofPending &&
+                        AutoRacePolicy.shouldCrownImmediately(
                             candidate.height, topHeight,
                             hasInstantCandidate = candidates.any {
                                 AutoRacePolicy.isInstantCandidate(it, waitCeiling)
@@ -382,8 +390,18 @@ class RecipeRunner(
         // Stale copies ride last in their tier: an expired recipe
         // may still mint, and re-minting refreshes it.
         val languageOk = activeRecipes.filter { plan.matchesAudioLanguage(it) }
-        val tier1 = languageOk.filter { plan.coversBand(it, plan.band) }
-        val tier2 = languageOk.filterNot { plan.coversBand(it, plan.band) }
+        // Census 24 Dec: proof before band-cover. A proven
+        // seed-band copy (seed 1080, coversBand(720)=false) sat in
+        // tier 2 behind conditional seed-720 copies that cover
+        // 100% — conditional raced first on gd/streamhg/vidout/
+        // vidrift shapes. Groups: proven-cover, proven-other,
+        // unknown-cover, unknown-other, conditional-cover,
+        // conditional-other. Conditional is fallback only.
+        val proofCoverGroups = languageOk
+            .groupBy { it.proofTier() to plan.coversBand(it, plan.band) }
+            .entries.sortedWith(
+                compareBy({ it.key.first }, { if (it.key.second) 0 else 1 }),
+            ).map { it.value }
         // Flow-never-stop (play only): wish language missing or
         // every wish copy failed -> other-language / proven-none
         // copy plays last instead of error card. Download stays
@@ -391,7 +409,7 @@ class RecipeRunner(
         val tier3 = if (allowLanguageFallback) {
             activeRecipes.filterNot { plan.matchesAudioLanguage(it) }
         } else emptyList()
-        val tiers = listOf(tier1, tier2, tier3)
+        val tiers = (proofCoverGroups + listOf(tier3))
             .filter { it.isNotEmpty() }
         val waveSize = (raceLimit ?: PLAY_RACE_MAX_RECIPES).coerceAtLeast(1)
         var firstWave = true
@@ -411,13 +429,14 @@ class RecipeRunner(
             val head = if (honourFirst) listOf(tier.first()) else emptyList()
             val rest = if (honourFirst) tier.drop(1) else tier
             val groups = (listOf(head) + rest.groupBy {
-                Triple(
+                listOf(
+                    it.proofTier(),
                     it.durationTier(),
-                    it.proofStale == true || it.isStale(serverTime),
-                    it.downloadOnly == true,
+                    if (it.proofStale == true || it.isStale(serverTime)) 1 else 0,
+                    if (it.downloadOnly == true) 1 else 0,
                 )
             }.entries.sortedWith(
-                compareBy({ it.key.first }, { it.key.second }, { it.key.third }),
+                compareBy({ it.key[0] }, { it.key[1] }, { it.key[2] }, { it.key[3] }),
             ).map { it.value }).filter { it.isNotEmpty() }
             for (group in groups) {
                 for (wave in group.chunked(waveSize)) {

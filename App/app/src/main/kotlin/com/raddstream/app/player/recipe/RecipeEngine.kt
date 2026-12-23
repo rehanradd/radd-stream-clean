@@ -401,7 +401,9 @@ internal fun mintBandFor(recipe: WireRecipe, wanted: String?): String? {
                 it.seedOnly == true || it.qualityTruth == "seed_unproven"
             })
     if (wantedClean != null && seedOnly) return wantedClean
-    return clean(recipe.band) ?: wantedClean
+    // band_seed is the always-present server seed (mint_band is
+    // download-only in census); it beats the top-band label.
+    return clean(recipe.bandSeed) ?: clean(recipe.band) ?: wantedClean
 }
 
 /**
@@ -932,7 +934,8 @@ class RecipeEngine(
             else -> height * 16 / 9
         }
         val protocol = WireRecipe.normalizeProtocol(recipe.protocol)
-        val container = recipe.qualityOptions.firstOrNull()?.container
+        val container = (recipe.qualityOptions.orEmpty().filterNotNull()
+            .firstOrNull()?.container ?: recipe.container ?: recipe.format)
             ?.trim()?.lowercase()?.takeIf { it in KNOWN_CONTAINERS }
         val ext = when (protocol) {
             "hls" -> "m3u8"; "dash" -> "mpd"
@@ -1515,8 +1518,12 @@ class RecipeEngine(
         const val MAX_PATTERN_CHARS: Int = 2_048
         /** Recipe identity headers that ride to the final media request
          *  when output_headers named none (Lane B, 24 Dec 2026). */
+        // Client hints ride media (same browser identity);
+        // Sec-Fetch-*/Upgrade are navigation-shaped (document/
+        // iframe) and stay on mint steps, never the media file.
         val IDENTITY_HEADER_NAMES: Set<String> = setOf(
             "user-agent", "referer", "origin", "accept", "accept-language",
+            "sec-ch-ua", "sec-ch-ua-mobile", "sec-ch-ua-platform",
         )
         val BODY_METHODS: Set<String> = setOf("POST", "PUT", "PATCH", "DELETE")
         val KNOWN_METHODS: Set<String> =
