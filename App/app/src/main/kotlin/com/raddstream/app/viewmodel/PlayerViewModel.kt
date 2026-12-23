@@ -59,6 +59,9 @@ import com.raddstream.app.player.PersistedSavedCopy
 import com.raddstream.app.player.keepSourceKeyFromLocalUri
 import com.raddstream.app.player.persistedSavedExactTotal
 import com.raddstream.app.player.persistedSavedExactTotalOrNull
+import com.raddstream.app.player.asyncKeepFallbackMatches
+import com.raddstream.app.player.asyncKeepFallbackRungs
+import com.raddstream.app.player.persistedKeepExactPatch
 import com.raddstream.app.player.withPersistedSavedExact
 import com.raddstream.app.player.isLocalPlaybackUri
 import com.raddstream.app.player.localPlaybackProtocolMime
@@ -2075,6 +2078,7 @@ class PlayerViewModel @Inject constructor(
     private fun lookupPersistedKeepExactAsync(
         key: String,
         sourceKey: String?,
+        exactHandle: String? = null,
         matches: (PlaybackRendition) -> Boolean,
     ) {
         val cleanKey = sourceKey?.trim()?.takeIf { it.isNotEmpty() } ?: return
@@ -2099,15 +2103,46 @@ class PlayerViewModel @Inject constructor(
             store.stageSavedExactTotal(key, exact)
             // Exactly one rendition may claim this identity: twin
             // bands sharing one handle lend nothing to each other,
-            // so an ambiguous match stays unknown honestly.
-            val index = store.renditions().indices
-                .filter { matches(store.renditions()[it]) }
-                .singleOrNull() ?: return@launch
-            val current = store.renditions()[index]
-            val patched = current.print.withPersistedSavedExact(exact)
-            if (patched != current.print) {
-                store.replaceRendition(index, current.copy(print = patched))
-            }
+            // so an ambiguous match stays unknown honestly. If
+            // the answer lands before the bundle installs, the
+            // staged total above is read by the bundle builder
+            // instead; either way only that one rung is stamped.
+            val (index, patched) = persistedKeepExactPatch(
+                store.renditions(), exact, exactHandle, matches,
+            ) ?: return@launch
+            store.replaceRendition(index, patched)
+        }
+    }
+
+    /**
+     * Async keep truth for fallback rungs (23 Dec 2026): the
+     * start handle's keep row already rides
+     * [lookupPersistedKeepExactAsync] beside play, but a fallback
+     * rung whose only exact source is its keep DB row was not
+     * stamped until it became the start. Each distinct fallback
+     * rung whose handle names exactly one rung in this ladder
+     * now gets the same fire-and-forget lookup beside play —
+     * never awaited, so the first frame is never delayed — and
+     * its answer stages under its own handle and stamps only
+     * that single rung. Twin/duplicate handles, an already-exact
+     * rung and a failed lookup stay unknown honestly; the count
+     * is bounded by the selector. No schema change, no paint
+     * change beyond the size truth itself.
+     */
+    private fun lookupAsyncKeepFallbackRungs(
+        startHandle: String,
+        rungs: List<LadderRung>,
+    ) {
+        // Only this play's own ladder: a staged plan that does
+        // not contain the start handle is not the bundle about
+        // to play, so its rungs earn no reads.
+        if (rungs.size <= 1 || rungs.none { it.streamId == startHandle }) return
+        asyncKeepFallbackRungs(rungs, startHandle).forEach { rung ->
+            lookupPersistedKeepExactAsync(
+                key = rung.streamId,
+                sourceKey = KeepIdentity.sourceKeyFor(rung.streamId),
+                exactHandle = rung.streamId,
+            ) { asyncKeepFallbackMatches(it, rung) }
         }
     }
 
@@ -2127,14 +2162,22 @@ class PlayerViewModel @Inject constructor(
         // Persisted saved truth: a saved copy reopened through its
         // handle with nothing staged (process death, history) reads
         // its own exact total back — ledger now, keep row async
-        // beside the seed, never delaying play. A pasted direct
-        // link and a Live TV channel are not saved copies.
+        // beside the seed, never delaying play. Each exactly-one
+        // fallback rung of the staged ladder gets the same async
+        // keep lookup for its own handle, so a fallback whose only
+        // exact source is its keep row is stamped before it ever
+        // becomes the start. A pasted direct link and a Live TV
+        // channel are not saved copies.
         if (store.peekDirectUrl(streamId) == null && store.peekManifestMime(streamId) == null) {
             stagePersistedSavedExactFromLedger(streamId, handle = streamId)
             lookupPersistedKeepExactAsync(
                 key = streamId,
                 sourceKey = KeepIdentity.sourceKeyFor(streamId),
+                exactHandle = streamId,
             ) { it.playback.streamId == streamId }
+            lookupAsyncKeepFallbackRungs(
+                streamId, store.peekAutoLadder(streamId)?.rungs.orEmpty(),
+            )
         }
         viewModelScope.launch {
             // Session 126 (audit bug d): re-seed BEFORE the early-return guard — the
@@ -2210,11 +2253,14 @@ class PlayerViewModel @Inject constructor(
                 )
                 // Saved exact per rung (23 Dec 2026): every rung
                 // handle reads its own staged/persisted exact
-                // total back (ledger now; the start handle's keep
-                // row already rides the async lookup above), and
-                // forAutoLadder stamps exact plain only on the
-                // one rung that handle names. A twin handle or a
-                // rung with no saved copy keeps per-rung truth.
+                // total back (ledger now; the start and each
+                // exactly-one fallback rung's keep row already
+                // ride the async lookups above, staging here if
+                // they landed early and patching the one rung
+                // if they land late), and forAutoLadder stamps
+                // exact plain only on the one rung that handle
+                // names. A twin handle or a rung with no saved
+                // copy keeps per-rung truth.
                 orderedRungs.map { it.streamId }.distinct().forEach { handle ->
                     stagePersistedSavedExactFromLedger(handle, handle = handle)
                 }

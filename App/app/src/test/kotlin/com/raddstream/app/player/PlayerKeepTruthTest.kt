@@ -556,6 +556,172 @@ class PlayerKeepTruthTest {
         assertEquals("copy_exact_not_per_band", exact.sizeTruth)
     }
 
+    @Test
+    fun `async keep fallback selector exactly one bounded start excluded`() {
+        val rungs = listOf(
+            LadderRung(band = "1080p", streamId = "h-start", sizeBytes = 900_000_000L),
+            LadderRung(band = "720p", streamId = "h-720", sizeBytes = 300_000_000L),
+            // Twin handle across bands and a duplicate pair: the
+            // keep row names no single band, so no lookup is earned.
+            LadderRung(band = "480p", streamId = "h-x", sizeBytes = 150_000_000L),
+            LadderRung(band = "360p", streamId = "h-x", sizeBytes = 90_000_000L),
+            LadderRung(band = "240p", streamId = "h-dup", sizeBytes = 50_000_000L),
+            LadderRung(band = "240p", streamId = "h-dup", sizeBytes = 50_000_000L),
+            // Already copy-exact needs no read, never downgraded.
+            LadderRung(
+                band = "2160p", streamId = "h-exact",
+                sizeBytes = 294_036_824L, copySizeBytes = 294_036_824L,
+                sizeTruth = "copy_exact_not_per_band",
+            ),
+            LadderRung(band = "144p", streamId = "  ", sizeBytes = 10_000_000L),
+        )
+        assertEquals(
+            listOf("h-720"),
+            asyncKeepFallbackRungs(rungs, "h-start").map { it.streamId },
+        )
+        // No start handle named: no rung earns a read.
+        assertTrue(asyncKeepFallbackRungs(rungs, "  ").isEmpty())
+        // Bounded distinct handles, start never among them.
+        val many = listOf(
+            LadderRung(band = "1080p", streamId = "h-start"),
+        ) + (1..30).map { i ->
+            LadderRung(band = "${100 + i}p", streamId = "h-$i")
+        }
+        val bounded = asyncKeepFallbackRungs(many, "h-start")
+        assertEquals(MAX_ASYNC_KEEP_FALLBACK_LOOKUPS, bounded.size)
+        assertEquals(bounded.size, bounded.map { it.streamId }.distinct().size)
+        assertTrue(bounded.none { it.streamId == "h-start" })
+    }
+
+    @Test
+    fun `async keep fallback exact stamps only fallback start unchanged`() {
+        val start = LadderRung(
+            band = "1080p", streamId = "h-start",
+            sizeBytes = 900_000_000L, sizeTruth = "unknown_or_estimate",
+        )
+        val fallback = LadderRung(
+            band = "720p", streamId = "h-720",
+            sizeBytes = 300_000_000L, sizeTruth = "unknown_or_estimate",
+        )
+        val bundle = PlaybackBundle.forAutoLadder(
+            "Title", listOf(start, fallback), ::playUrlFor,
+        )
+        // The keep answer lands after the bundle installed: it
+        // patches the one fallback rung, exact plain, and the
+        // start rendition is byte-for-byte unchanged.
+        val patch = persistedKeepExactPatch(
+            bundle.renditions, 294_036_824L, exactHandle = "h-720",
+        ) { asyncKeepFallbackMatches(it, fallback) }
+        assertEquals(1, patch?.first)
+        val patched = bundle.renditions.toMutableList()
+            .also { it[patch!!.first] = patch.second }
+        assertEquals(bundle.renditions[0], patched[0])
+        assertEquals("720p", patched[1].print.resolution)
+        assertEquals(294_036_824L, patched[1].print.sizeBytes)
+        assertEquals(294_036_824L, patched[1].print.copySizeBytes)
+        assertEquals("copy_exact_not_per_band", patched[1].print.sizeTruth)
+        // A band miss on the same handle stamps nothing.
+        assertNull(
+            persistedKeepExactPatch(
+                bundle.renditions, 294_036_824L, exactHandle = "h-720",
+            ) { asyncKeepFallbackMatches(it, fallback.copy(band = "480p")) },
+        )
+    }
+
+    @Test
+    fun `async keep twin duplicate ambiguous stays unknown`() {
+        // Twin bands share one handle: even a band-named match
+        // may not claim the keep total for either twin.
+        val twin = PlaybackBundle.forAutoLadder(
+            "Title",
+            listOf(
+                LadderRung(band = "1080p", streamId = "h-start", sizeBytes = 900_000_000L),
+                LadderRung(band = "720p", streamId = "h-x", sizeBytes = 300_000_000L),
+                LadderRung(band = "480p", streamId = "h-x", sizeBytes = 150_000_000L),
+            ),
+            ::playUrlFor,
+        )
+        assertNull(
+            persistedKeepExactPatch(
+                twin.renditions, 294_036_824L, exactHandle = "h-x",
+            ) {
+                asyncKeepFallbackMatches(
+                    it, LadderRung(band = "720p", streamId = "h-x"),
+                )
+            },
+        )
+        assertTrue(twin.renditions.all { it.print.copySizeBytes == null })
+        // Duplicate same handle and same band is ambiguous too.
+        val duplicate = PlaybackBundle.forAutoLadder(
+            "Title",
+            listOf(
+                LadderRung(band = "720p", streamId = "h-x", sizeBytes = 300_000_000L),
+                LadderRung(band = "720p", streamId = "h-x", sizeBytes = 300_000_000L),
+            ),
+            ::playUrlFor,
+        )
+        assertNull(
+            persistedKeepExactPatch(
+                duplicate.renditions, 294_036_824L, exactHandle = "h-x",
+            ) {
+                asyncKeepFallbackMatches(
+                    it, LadderRung(band = "720p", streamId = "h-x"),
+                )
+            },
+        )
+        assertTrue(duplicate.renditions.all { it.print.copySizeBytes == null })
+    }
+
+    @Test
+    fun `async keep failure unknown and already exact never downgraded`() =
+        kotlinx.coroutines.runBlocking {
+            val fallback = LadderRung(
+                band = "720p", streamId = "h-720",
+                sizeBytes = 300_000_000L, sizeTruth = "unknown_or_estimate",
+            )
+            val bundle = PlaybackBundle.forAutoLadder(
+                "Title",
+                listOf(
+                    LadderRung(band = "1080p", streamId = "h-start", sizeBytes = 900_000_000L),
+                    fallback,
+                ),
+                ::playUrlFor,
+            )
+            // A keep read that fails folds to unknown: no patch,
+            // no crash, the fallback stays an honest estimate.
+            val failed = persistedSavedExactTotalOrNull {
+                throw IllegalStateException("keep read failed")
+            }
+            assertNull(failed)
+            assertNull(
+                persistedKeepExactPatch(
+                    bundle.renditions, failed, exactHandle = "h-720",
+                ) { asyncKeepFallbackMatches(it, fallback) },
+            )
+            assertEquals(300_000_000L, bundle.renditions[1].print.sizeBytes)
+            assertNull(bundle.renditions[1].print.copySizeBytes)
+            // An already-exact fallback print never moves, even
+            // when a different keep total lands late.
+            val exactBundle = PlaybackBundle.forAutoLadder(
+                "Title",
+                listOf(
+                    LadderRung(band = "1080p", streamId = "h-start", sizeBytes = 900_000_000L),
+                    fallback.copy(
+                        sizeBytes = 294_036_824L,
+                        copySizeBytes = 294_036_824L,
+                        sizeTruth = "copy_exact_not_per_band",
+                    ),
+                ),
+                ::playUrlFor,
+            )
+            assertNull(
+                persistedKeepExactPatch(
+                    exactBundle.renditions, 111_000_000L, exactHandle = "h-720",
+                ) { asyncKeepFallbackMatches(it, fallback) },
+            )
+            assertEquals(294_036_824L, exactBundle.renditions[1].print.copySizeBytes)
+        }
+
     // Static pins: the wiring sites that must keep passing truth,
     // each guarded to the same copy. A dropped argument here is the
     // exact flaw coming back, and no unit test above would catch it.
@@ -593,6 +759,22 @@ class PlayerKeepTruthTest {
         assertTrue(playerVm.contains("stagePersistedSavedExactFromLedger(handle, handle = handle)"))
         assertTrue(playerVm.contains("savedExactTotalsByHandle = orderedRungs.associate {"))
         assertTrue(playerVm.contains("it.streamId to store.peekSavedExactTotal(it.streamId)"))
+        // Async keep fallback: each exactly-one fallback rung of
+        // the staged ladder gets its own fire-and-forget keep
+        // lookup beside the start lookup (never awaited, first
+        // frame never delayed), keyed and stamped by its own
+        // handle/band only. The start lookup is unchanged.
+        assertTrue(playerVm.contains("lookupAsyncKeepFallbackRungs("))
+        assertTrue(playerVm.contains("streamId, store.peekAutoLadder(streamId)?.rungs.orEmpty(),"))
+        assertTrue(playerVm.contains("asyncKeepFallbackRungs(rungs, startHandle).forEach { rung ->"))
+        assertTrue(playerVm.contains("sourceKey = KeepIdentity.sourceKeyFor(rung.streamId),"))
+        assertTrue(playerVm.contains("exactHandle = rung.streamId,"))
+        assertTrue(playerVm.contains("{ asyncKeepFallbackMatches(it, rung) }"))
+        assertTrue(playerVm.contains("exactHandle = streamId,"))
+        assertTrue(playerVm.contains("persistedKeepExactPatch("))
+        val playBundle = source("$base/player/PlayBundle.kt")
+        assertTrue(playBundle.contains("MAX_ASYNC_KEEP_FALLBACK_LOOKUPS"))
+        assertTrue(playBundle.contains("handleCounts[handle] == 1"))
 
         // Player preview seed: truth from the seeded rendition.
         val service = source("$base/player/PlaybackService.kt")

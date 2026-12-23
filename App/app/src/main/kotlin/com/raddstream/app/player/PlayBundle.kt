@@ -343,6 +343,93 @@ internal fun PrintInfo.withPersistedSavedExact(exactTotalBytes: Long?): PrintInf
 }
 
 /**
+ * Async keep fallback lookups per play are bounded (23 Dec 2026):
+ * one unique-indexed keep-row read per distinct fallback handle,
+ * never an unbounded walk over a staged ladder. The staged ladder
+ * order is kept, so the rungs nearest the start are read first.
+ */
+internal const val MAX_ASYNC_KEEP_FALLBACK_LOOKUPS = 24
+
+/**
+ * Which fallback rungs earn an async keep-row lookup (23 Dec
+ * 2026): a rung whose handle names exactly one rung in this
+ * ladder — one handle/band pair — so its keep row's exact total
+ * can only be that rung's copy. The start handle is excluded
+ * (its lookup already rides beside play, unchanged), twin or
+ * duplicate rungs sharing one handle across bands are ambiguous
+ * and stay unknown, a blank handle names no keep, and a rung
+ * already copy-exact needs no read and is never downgraded.
+ * Distinct handles only, bounded by
+ * [MAX_ASYNC_KEEP_FALLBACK_LOOKUPS]. Pure.
+ */
+internal fun asyncKeepFallbackRungs(
+    rungs: List<LadderRung>,
+    startHandle: String,
+): List<LadderRung> {
+    val start = startHandle.trim()
+    if (start.isEmpty()) return emptyList()
+    val handleCounts = rungs.groupingBy { it.streamId.trim() }.eachCount()
+    return rungs.filter { rung ->
+        val handle = rung.streamId.trim()
+        handle.isNotEmpty() && handle != start && handleCounts[handle] == 1 &&
+            !(rung.sizeTruth == "copy_exact_not_per_band" &&
+                (rung.copySizeBytes ?: 0L) > 0L)
+    }.distinctBy { it.streamId.trim() }
+        .take(MAX_ASYNC_KEEP_FALLBACK_LOOKUPS)
+}
+
+/**
+ * The one rendition an async keep answer for [rung] may stamp:
+ * its handle IS the rung's handle and its band is the rung's
+ * band. A rung whose band was never named matches on its exact
+ * handle alone — [persistedKeepExactPatch] still requires that
+ * handle to name exactly one rendition. Pure.
+ */
+internal fun asyncKeepFallbackMatches(
+    rendition: PlaybackRendition,
+    rung: LadderRung,
+): Boolean {
+    if (rendition.playback.streamId?.trim() != rung.streamId.trim()) return false
+    val band = rung.band.trim().lowercase()
+    if (band.isEmpty() || band == "unknown" || band == "unspecified") return true
+    return rendition.print.resolution?.trim()?.lowercase() == band
+}
+
+/**
+ * Where an async keep answer lands (23 Dec 2026): the index and
+ * patched rendition, or null when nothing may change. Exactly
+ * one rendition may claim the identity — when [exactHandle] is
+ * named it must name exactly one rendition in the bundle as it
+ * stands when the answer lands, so twin bands or duplicate
+ * rungs sharing that handle stay unknown even if the ladder
+ * changed under the lookup — and [matches] must name that same
+ * single rendition. No exact total (no row, or a failed lookup
+ * already folded to unknown) changes nothing, and an
+ * already-exact print is never downgraded
+ * ([withPersistedSavedExact] owns that guard). Pure.
+ */
+internal fun persistedKeepExactPatch(
+    renditions: List<PlaybackRendition>,
+    exactTotalBytes: Long?,
+    exactHandle: String? = null,
+    matches: (PlaybackRendition) -> Boolean,
+): Pair<Int, PlaybackRendition>? {
+    val exact = exactTotalBytes?.takeIf { it > 0L } ?: return null
+    val handle = exactHandle?.trim()?.takeIf { it.isNotEmpty() }
+    if (exactHandle != null && handle == null) return null
+    if (handle != null &&
+        renditions.count { it.playback.streamId?.trim() == handle } != 1
+    ) return null
+    val index = renditions.indices
+        .filter { matches(renditions[it]) }
+        .singleOrNull() ?: return null
+    val current = renditions[index]
+    val patched = current.print.withPersistedSavedExact(exact)
+    if (patched == current.print) return null
+    return index to current.copy(print = patched)
+}
+
+/**
  * The same redirector addressed by a different handle.
  *
  * A silent failover must not widen what the app is allowed to play, so this only
