@@ -83,6 +83,14 @@ object RaddTokens {
      * added. Remainder 509 stays ceiling-pinned in
      * SpacingPaddingRatchetTest; player chrome (242) stays
      * mockup-locked and untouched.
+     *
+     * Settings spacing lane (23 Dec 2026, stacked on Profile
+     * f0c28b0): all 23 SettingsScreen literals moved onto this
+     * scale at the same pixels, no snap, scale names only. The
+     * one value the scale lacked — 52, the grouped-row divider
+     * indent — is named [Step52]. Remainder 486 stays
+     * ceiling-pinned in SpacingPaddingRatchetTest; player
+     * chrome (242) stays mockup-locked and untouched.
      */
     object Space {
         val Xs: Dp = RaddSpacing.xs
@@ -109,6 +117,8 @@ object RaddTokens {
         val Step20: Dp = 20.dp
         /** The 48dp step the grid skipped: section breaks, sheet top gaps. */
         val Step48: Dp = 48.dp
+        /** The 52dp step: Settings grouped-row divider indent. */
+        val Step52: Dp = 52.dp
         /** The 56dp step: Detail trailer-button top clearance. */
         val Step56: Dp = 56.dp
         /** The 64dp step: Detail poster-header top clearance. */

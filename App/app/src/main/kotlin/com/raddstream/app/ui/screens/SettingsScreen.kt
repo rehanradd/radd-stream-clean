@@ -1016,7 +1016,7 @@ internal fun SettingsContent(
                             if (!showSignInForm) {
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Step10),
                                 ) {
                                     Button(
                                         shape = RaddTokens.Shape.Pill,
@@ -1087,7 +1087,7 @@ internal fun SettingsContent(
                                 )
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Step10),
                                 ) {
                                     Button(
                                         shape = RaddTokens.Shape.Pill,
@@ -1306,7 +1306,7 @@ internal fun SettingsContent(
                             )
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm),
                             ) {
                                 val clipboard = LocalClipboardManager.current
                                 // D2: copying ends the reveal (see above).
@@ -1464,7 +1464,7 @@ internal fun SettingsContent(
                         // Mockup: the title and its percent share one row, the slider
                         // runs full-width below them. The percent stays neutral (M8):
                         // a readout is not a primary action, so it does not take jade.
-                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Column(verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Xs)) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 verticalAlignment = Alignment.CenterVertically,
@@ -1516,7 +1516,7 @@ internal fun SettingsContent(
                                     ),
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .padding(horizontal = 12.dp),
+                                        .padding(horizontal = RaddTokens.Space.Md),
                                 )
                             }
                         }
@@ -1597,7 +1597,7 @@ internal fun SettingsContent(
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Step10),
                         ) {
                             Text(
                                 "${state.prefs.subtitleSizePercent}%",
@@ -1639,7 +1639,7 @@ internal fun SettingsContent(
                                     ),
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .padding(horizontal = 12.dp),
+                                        .padding(horizontal = RaddTokens.Space.Md),
                                 )
                             }
                         }
@@ -2200,7 +2200,7 @@ internal fun SettingsContent(
                                                     CircularProgressIndicator(Modifier.size(RaddTokens.Spinner.Inline), strokeWidth = RaddTokens.Spinner.StrokeInline, color = MaterialTheme.colorScheme.onPrimary)
                                                 } else {
                                                     Icon(painter = painterResource(R.drawable.ic_action_check), contentDescription = "Check", modifier = Modifier.size(18.dp))
-                                                    Spacer(Modifier.width(8.dp))
+                                                    Spacer(Modifier.width(RaddTokens.Space.Sm))
                                                     Text("Save")
                                                 }
                                             }
@@ -2298,11 +2298,11 @@ internal fun SettingsContent(
                         color = MaterialTheme.colorScheme.surfaceContainerHighest,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 24.dp),
+                            .padding(horizontal = RaddTokens.Space.Xl),
                     ) {
                         Column(
-                            modifier = Modifier.padding(20.dp),
-                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                            modifier = Modifier.padding(RaddTokens.Space.Step20),
+                            verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Md),
                         ) {
                             Icon(
                                 painter = painterResource(R.drawable.ic_action_cloud_off),
@@ -2517,7 +2517,7 @@ private fun SettingsNavRow(
             HorizontalDivider(
                 color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = RaddTokens.Alpha.DividerSoft),
                 thickness = RaddTokens.Divider.Hairline,
-                modifier = Modifier.padding(start = 52.dp),
+                modifier = Modifier.padding(start = RaddTokens.Space.Step52),
             )
         }
         Row(
@@ -2588,7 +2588,7 @@ private fun SettingsCard(
         HorizontalDivider(
             color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = RaddTokens.Alpha.DividerSoft),
             thickness = RaddTokens.Divider.Hairline,
-            modifier = Modifier.padding(start = if (iconRes != null) 52.dp else 0.dp),
+            modifier = Modifier.padding(start = if (iconRes != null) RaddTokens.Space.Step52 else 0.dp),
         )
         Column(
             modifier = Modifier.padding(top = RaddTokens.Space.Md, bottom = RaddTokens.Space.Md),
@@ -3172,8 +3172,8 @@ internal fun ChipRow(options: List<String>, selectedIndex: Int, onSelect: (Int) 
     // Internal so the review test can pin the height and the selection.
     FlowRow(
         modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm),
+        verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm),
     ) {
         options.forEachIndexed { idx, label ->
             SettingsChip(
@@ -3228,7 +3228,7 @@ private fun SettingsChip(
         ),
         selected = selected,
         onClick = onClick,
-        label = { Text(label, maxLines = 1, modifier = Modifier.padding(vertical = 12.dp)) },
+        label = { Text(label, maxLines = 1, modifier = Modifier.padding(vertical = RaddTokens.Space.Md)) },
         interactionSource = interactionSource,
         modifier = Modifier.heightIn(min = 48.dp).scale(chipScale),
     )
@@ -3266,7 +3266,7 @@ internal fun ProfileLinkDialog(account: AccountUiState, viewModel: SettingsViewM
         // semibold, 20sp.
         title = { RaddDialogTitle(AccountCardCopy.LINK_TITLE) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm)) {
                 OutlinedTextField(
                     value = account.linkName,
                     onValueChange = viewModel::onLinkNameChanged,
@@ -3395,9 +3395,9 @@ internal fun ContactDialog(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(24.dp),
+                    .padding(RaddTokens.Space.Xl),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(16.dp),
+                verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Lg),
             ) {
                 // Mail icon in a jade-tinted circle, as the mockup draws it.
                 Box(
@@ -3439,9 +3439,9 @@ internal fun ContactDialog(
                             role = Role.Button,
                         ) { clipboard.setText(AnnotatedString(shownEmail)) }
                         .semantics { contentDescription = "Copy email address" }
-                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                        .padding(horizontal = RaddTokens.Space.Lg, vertical = RaddTokens.Space.Step14),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm),
                 ) {
                     Text(
                         "$shownEmail",
@@ -3459,7 +3459,7 @@ internal fun ContactDialog(
                 }
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Md),
                 ) {
                     Button(
                         shape = RaddTokens.Shape.Pill,
