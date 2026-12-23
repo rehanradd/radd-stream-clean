@@ -97,6 +97,26 @@ class Lane9bDownloadsTest {
             "Already downloaded — find them in Downloads.",
             seasonBatchSummary(started = 0, alreadyDownloaded = 10, total = 10, deferring = false),
         )
+        // Mixed buckets are all named: the 2 already-downloaded must
+        // not look missing behind "6 of 10 started".
+        assertEquals(
+            "6 started, 2 already downloaded, 2 could not start.",
+            seasonBatchSummary(started = 6, alreadyDownloaded = 2, total = 10, deferring = false),
+        )
+        // Wi-Fi deferral must not hide the already-downloaded either.
+        assertEquals(
+            "6 queued for Wi-Fi, 4 already downloaded.",
+            seasonBatchSummary(started = 6, alreadyDownloaded = 4, total = 10, deferring = true),
+        )
+        assertEquals(
+            "6 queued for Wi-Fi, 2 already downloaded, 2 could not start.",
+            seasonBatchSummary(started = 6, alreadyDownloaded = 2, total = 10, deferring = true),
+        )
+        // Nothing new started: the rest are named, not left as a gap.
+        assertEquals(
+            "4 already downloaded, 6 could not start.",
+            seasonBatchSummary(started = 0, alreadyDownloaded = 4, total = 10, deferring = false),
+        )
         assertNull(seasonBatchSummary(started = 0, alreadyDownloaded = 0, total = 10, deferring = false))
         assertNull(seasonBatchSummary(started = 0, alreadyDownloaded = 0, total = 0, deferring = false))
     }

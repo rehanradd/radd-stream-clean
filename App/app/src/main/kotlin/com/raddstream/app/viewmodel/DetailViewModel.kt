@@ -793,6 +793,9 @@ fun keepSizeLabel(sizeBytes: Long?): String =
  * download. [total] is the whole season when known, so episodes with
  * no copy count as not started instead of vanishing from the count;
  * already-downloaded episodes are named, never folded into "started".
+ * Mixed buckets are all named: a season where some started, some were
+ * already there and some could not start must not read as only the
+ * started count, or the already-downloaded episodes look missing.
  * Null when nothing started and nothing was already there (the caller
  * then shows the space/refused reason). Pure.
  */
@@ -807,18 +810,26 @@ fun seasonBatchSummary(
     return when {
         started > 0 && deferring && notStarted == 0 && alreadyDownloaded == 0 ->
             "$total episode${if (total == 1) "" else "s"} queued — will download on Wi-Fi."
+        started > 0 && deferring && alreadyDownloaded > 0 && notStarted == 0 ->
+            "$started queued for Wi-Fi, $alreadyDownloaded already downloaded."
+        started > 0 && deferring && alreadyDownloaded > 0 ->
+            "$started queued for Wi-Fi, $alreadyDownloaded already downloaded, " +
+                "$notStarted could not start."
         started > 0 && deferring ->
             "$started of $total episodes queued — will download on Wi-Fi."
         started > 0 && notStarted == 0 && alreadyDownloaded == 0 ->
             "Download started for $total episode${if (total == 1) "" else "s"}."
         started > 0 && alreadyDownloaded > 0 && notStarted == 0 ->
             "$started started, $alreadyDownloaded already downloaded."
+        started > 0 && alreadyDownloaded > 0 ->
+            "$started started, $alreadyDownloaded already downloaded, " +
+                "$notStarted could not start."
         started > 0 ->
             "$started of $total episodes started downloading."
         alreadyDownloaded == total ->
             "Already downloaded — find them in Downloads."
         alreadyDownloaded > 0 ->
-            "$alreadyDownloaded of $total episodes already downloaded."
+            "$alreadyDownloaded already downloaded, $notStarted could not start."
         else -> null
     }
 }
