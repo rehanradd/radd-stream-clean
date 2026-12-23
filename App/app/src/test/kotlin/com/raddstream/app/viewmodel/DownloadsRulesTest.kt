@@ -7,6 +7,7 @@ import com.raddstream.app.data.downloads.DeviceDownloadState
 import com.raddstream.app.data.downloads.normalizeSavedQualityLabel
 import com.raddstream.app.data.local.WatchHistoryEntity
 import com.raddstream.app.ui.screens.deviceAttemptLine
+import com.raddstream.app.ui.screens.downloadRowTagLine
 import com.raddstream.app.ui.screens.keepActionLabel
 import com.raddstream.app.ui.screens.keepAttemptLine
 import com.raddstream.app.ui.screens.metaRestForFontScale
@@ -393,6 +394,19 @@ class DownloadsRulesTest {
         assertEquals(null to null, qualityBadgeParts(null))
         assertEquals(null to null, qualityBadgeParts(""))
         assertEquals(null to null, qualityBadgeParts("   "))
+    }
+
+    @Test
+    fun `downloads row tag names the saved quality`() {
+        // Team D3: episode tag + quality; movie quality alone;
+        // unknown quality paints nothing extra.
+        assertEquals("S1 E3 · 480p", downloadRowTagLine("S1 E3", "480p · Data saver"))
+        assertEquals("1080p", downloadRowTagLine(null, "1080p · High bitrate"))
+        assertEquals("720p", downloadRowTagLine(null, "720p"))
+        assertEquals("S1 E3", downloadRowTagLine("S1 E3", "Standard quality"))
+        assertEquals("S1 E3", downloadRowTagLine("S1 E3", null))
+        assertNull(downloadRowTagLine(null, null))
+        assertNull(downloadRowTagLine(null, "Rank #1"))
     }
 
     @Test

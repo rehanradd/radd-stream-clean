@@ -1561,6 +1561,64 @@ class TwoButtonDetailTest {
     }
 
     @Test
+    fun directBatchBandHonoursPanelQuality() {
+        // Team D3: batch/whole-season ignored the panel download
+        // quality movie/episode direct already honoured.
+        val bands = listOf("1080p", "720p", "480p")
+        assertEquals("720p", directBatchBand(bands, null, false, true, panelDefaultBand = "720p"))
+        assertEquals("720p", directBatchBand(bands, "auto", false, true, panelDefaultBand = "720p"))
+        // Panel band fits exact-or-next-lower, never steps up.
+        assertEquals("720p", directBatchBand(listOf("720p", "480p"), null, false, true, panelDefaultBand = "1080p"))
+        // Data-Saver cap still applies after the panel fit.
+        assertEquals("480p", directBatchBand(bands, null, true, false, panelDefaultBand = "1080p"))
+        // A manual pick beats the panel band, unchanged.
+        assertEquals("480p", directBatchBand(bands, "480p", false, true, panelDefaultBand = "1080p"))
+        // No panel band keeps the batch default.
+        assertEquals("480p", directBatchBand(bands, null, false, true, panelDefaultBand = null))
+    }
+
+    @Test
+    fun readyLabelNamesTheVerifiedBandNotTheLadderGuess() {
+        // Team D3: verified only 480p + panel 1080p must label 480p —
+        // the legacy ladder label could still promise 1080p.
+        val only480 = listOf(VerifiedDownloadQuality("480p", "Show 480p.mkv", "tok480", null))
+        assertEquals(
+            "Download · 480p",
+            readyDownloadLabel(only480, null, premiumAccess = true, freeQualityCap = "2160p",
+                panelDefaultBand = "1080p"),
+        )
+        // Panel 720p over verified 1080/720/480 labels the tap's band.
+        val all = listOf("1080p", "720p", "480p").map {
+            VerifiedDownloadQuality(it, "Show $it.mkv", "tok$it", null)
+        }
+        assertEquals(
+            "Download · 720p",
+            readyDownloadLabel(all, null, premiumAccess = true, freeQualityCap = "2160p",
+                panelDefaultBand = "720p"),
+        )
+        // Manual 1080p carried down to the verified 480p names 480p.
+        assertEquals(
+            "Download · 480p",
+            readyDownloadLabel(only480, "1080p", premiumAccess = true, freeQualityCap = "2160p"),
+        )
+        // The verified label overrides the legacy label in Ready state;
+        // a season-fallback bare label stays bare.
+        val ready = DownloadPrepareState.Ready(only480)
+        val (label, _, _) = downloadButtonState(
+            downloadedUri = null, kidsMode = false, prepare = ready,
+            legacyLabel = "Download · 1080p", legacyEnabled = true,
+            legacyHint = null, isSeriesLike = false, readyLabel = "Download · 480p",
+        )
+        assertEquals("Download · 480p", label)
+        val (bare, _, _) = downloadButtonState(
+            downloadedUri = null, kidsMode = false, prepare = ready,
+            legacyLabel = "Download · 1080p", legacyEnabled = true,
+            legacyHint = null, isSeriesLike = true, readyLabel = "Download",
+        )
+        assertEquals("Download", bare)
+    }
+
+    @Test
     fun selectedCopyClaimsOnlyItsOwnAudioAndSubtitles() {
         val hindi720 = option("720p").copy(
             audioLanguages = listOf("Hindi"), subtitleLanguages = listOf("English"),

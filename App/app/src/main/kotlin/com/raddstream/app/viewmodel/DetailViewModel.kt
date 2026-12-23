@@ -2006,6 +2006,28 @@ class DetailViewModel @Inject constructor(
         // no tap that can end in "could not verify". A title already on
         // this device, Kids Mode, and a title with no prepare at all keep
         // the legacy rules above, unchanged.
+        // Team D3: Ready label from the verified qualities via the
+        // same direct option the tap saves (movie: selected band;
+        // series: the next episode's band pref, as downloadSeriesRow
+        // reads). A season-fallback verdict (verified only on a
+        // later episode) keeps the bare label — naming that band
+        // would promise it for the next episode.
+        val readyLabel = (state.downloadPrepare as? DownloadPrepareState.Ready)?.let { ready ->
+            when {
+                layout?.isSeriesLike != true -> readyDownloadLabel(
+                    ready.qualities, state.selectedBand, premiumAccess,
+                    freeQualityCap, dataSaver, onWifi, panelDownloadDefaultQuality,
+                )
+                ready.verifiedEpisode == null || ready.verifiedEpisode == publishedNext ->
+                    readyDownloadLabel(
+                        ready.qualities,
+                        publishedNext?.let { state.episodeBandPrefs[it] } ?: state.selectedBand,
+                        premiumAccess, freeQualityCap, dataSaver, onWifi,
+                        panelDownloadDefaultQuality,
+                    )
+                else -> "Download"
+            }
+        }
         val (downloadLabel, downloadEnabled, downloadHint) = downloadButtonState(
             downloadedUri = downloadedUri,
             kidsMode = state.kidsMode,
@@ -2014,6 +2036,7 @@ class DetailViewModel @Inject constructor(
             legacyEnabled = legacyDownloadEnabled,
             legacyHint = legacyDownloadHint,
             isSeriesLike = layout?.isSeriesLike == true,
+            readyLabel = readyLabel,
             // Season-scope prepare: the hint names what the tap can
             // actually save — the next episode, or the whole season
             // alone when only a later episode verified.
@@ -2826,11 +2849,19 @@ class DetailViewModel @Inject constructor(
             // the season scope and keeps the old behaviour.)
             val ladder = verifiedLadder
             val plan = seasonKeepPlan(season, premiumAccess, freeQualityCap)
-            // Review RISK-a: the next-episode row saves the viewer's
-            // picked band when it is playable and unlocked here, else
-            // the ladder's own recommendation — same rule as openSheet.
-            val band = downloadRecommendedBand(ladder, _uiState.value.selectedBand, premiumAccess, freeQualityCap)
-            val option = band?.let { ladder.optionFor(it) } ?: ladder.autoOption
+            // Team D3: the row detail names the exact option the
+            // next-episode tap saves (downloadSeriesRow's direct
+            // option: episode band pref, panel default, Data-Saver
+            // cap) — downloadRecommendedBand had no panel band, so
+            // the row could say 480p while the tap saved 720p.
+            val option = directDownloadOption(
+                ladder,
+                _uiState.value.episodeBandPrefs[next.first to next.second]
+                    ?: _uiState.value.selectedBand,
+                premiumAccess, freeQualityCap, dataSaver, onWifi,
+                panelDownloadDefaultQuality,
+            )
+            val band = option?.band
             // 3710: always offer single episode; fallback-verified
             // case routes to its own check, never fallback qualities.
             val nextVerified = ready.verifiedEpisode == null || ready.verifiedEpisode == next
@@ -2979,6 +3010,7 @@ class DetailViewModel @Inject constructor(
         // quality, or confirm sheet after Select/Whole.
         val band = directBatchBand(
             bands, _uiState.value.selectedBand, dataSaver, onWifi,
+            panelDownloadDefaultQuality,
         ) ?: return
         startBatchDownload(band, targets, seasonTotal)
     }

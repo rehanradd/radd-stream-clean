@@ -1197,7 +1197,7 @@ internal fun DeviceDownloadRow(
                 verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm),
             ) {
                 DownloadRowTitle(cleanTitle)
-                EpisodeTag(item.scope.episodeLabel(cleanTitle, item.printLabel, forceShow = true))
+                EpisodeTag(downloadRowTagLine(item.scope.episodeLabel(cleanTitle, item.printLabel, forceShow = true), item.printLabel))
                 when (item.state) {
                     DeviceDownloadState.DOWNLOADING -> {
                         DownloadProgressBar(
@@ -1530,7 +1530,7 @@ internal fun KeptItemRow(
             ) {
                 if (!mergedCompact) {
                     DownloadRowTitle(cleanTitle)
-                    EpisodeTag(item.scope.episodeLabel(cleanTitle, item.printLabel, forceShow = true))
+                    EpisodeTag(downloadRowTagLine(item.scope.episodeLabel(cleanTitle, item.printLabel, forceShow = true), item.printLabel))
                 }
                 when (item.state) {
                     KeepState.DOWNLOADING, KeepState.NO_SPACE -> {
@@ -1867,6 +1867,17 @@ private fun DownloadThumb(posterUrl: String?) {
  * alone; "Rank #1" is not a quality at all, so it stays whole (the run-9
  * label rule still paints it once). Pure, so a unit test pins it.
  */
+/**
+ * Team D3: the Downloads row tag line — episode tag plus the saved
+ * quality ("S1 E3 · 480p"; a movie shows the quality alone), parsed
+ * from the print label by [qualityBadgeParts]. Unknown quality
+ * paints nothing extra, so a 480p save and a 1080p save are finally
+ * tellable apart on the Downloads screen. Pure, unit-pinned.
+ */
+internal fun downloadRowTagLine(episodeLabel: String?, printLabel: String?): String? =
+    listOfNotNull(episodeLabel, qualityBadgeParts(printLabel).first)
+        .joinToString(" · ").ifBlank { null }
+
 internal fun qualityBadgeParts(printLabel: String?): Pair<String?, String?> {
     if (printLabel.isNullOrBlank()) return null to null
     // Paint path: an old saved label paints in today's simple words

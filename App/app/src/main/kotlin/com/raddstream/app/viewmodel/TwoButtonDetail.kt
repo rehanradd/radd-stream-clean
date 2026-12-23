@@ -619,6 +619,15 @@ fun downloadButtonState(
     isSeriesLike: Boolean,
     /** The next unwatched episode, for the season-scope hint below. Null for a movie. */
     nextEpisode: Pair<Int, Int>? = null,
+    /**
+     * Team D3: the Ready label computed from the VERIFIED prepare
+     * qualities (see [readyDownloadLabel]) — the same band the tap
+     * saves. Null keeps the legacy label (callers/tests predating
+     * the verified label); a season-fallback verdict passes the
+     * bare "Download" so the button never names a band verified
+     * only on a later episode.
+     */
+    readyLabel: String? = null,
 ): Triple<String, Boolean, String?> {
     if (downloadedUri != null) return Triple(legacyLabel, legacyEnabled, legacyHint)
     if (kidsMode) return Triple(legacyLabel, false, "Downloads are off in Kids Mode.")
@@ -626,9 +635,10 @@ fun downloadButtonState(
         DownloadPrepareState.NotStarted -> Triple(legacyLabel, legacyEnabled, legacyHint)
         DownloadPrepareState.Loading -> Triple(DOWNLOAD_PREPARING_LABEL, false, null)
         is DownloadPrepareState.Ready -> Triple(
-            // Keep the actual-band label (Download · 480p) the
-            // legacy rules computed; bare Download hid it.
-            legacyLabel.takeIf { it.startsWith("Download") } ?: "Download",
+            // Team D3: the verified band wins over the legacy ladder
+            // guess — the legacy label could name 1080p while the
+            // verified tap saves 480p. Bare Download hid the band.
+            readyLabel ?: legacyLabel.takeIf { it.startsWith("Download") } ?: "Download",
             true,
             if (isSeriesLike) {
                 // Season-scope prepare: the hint names what the tap can
@@ -653,6 +663,32 @@ fun downloadButtonState(
             "No download yet — tap to check again.",
         )
     }
+}
+
+/**
+ * Team D3: the Ready-state Download label from the VERIFIED prepare
+ * qualities, through the exact [directDownloadOption] the tap uses
+ * (manual pick carry, panel default fitted exact-or-next-lower,
+ * Data-Saver cap) — so the button names the band that will save,
+ * never the unverified ladder's guess. No saveable verified copy
+ * keeps the bare label rather than over-promising a band.
+ */
+fun readyDownloadLabel(
+    qualities: List<VerifiedDownloadQuality>,
+    selectedBand: String?,
+    premiumAccess: Boolean,
+    freeQualityCap: String,
+    dataSaver: Boolean = false,
+    onWifi: Boolean = true,
+    panelDefaultBand: String? = null,
+): String {
+    val option = directDownloadOption(
+        verifiedDownloadLadder(qualities), selectedBand,
+        premiumAccess, freeQualityCap, dataSaver, onWifi, panelDefaultBand,
+    ) ?: return "Download"
+    val size = option.sizeBytes
+        ?.let { QualityOption.plausibleSizeLine(it)?.let { line -> " · $line" } }.orEmpty()
+    return "Download · ${option.band}$size"
 }
 
 /**
@@ -987,17 +1023,32 @@ fun directDownloadOption(
     return keepable.firstOrNull { sameBand(it.band, capped) } ?: keepable.first()
 }
 
-/** Batch/season direct band: remembered quality, else the batch default. */
+/**
+ * Batch/season direct band: remembered quality, else the panel
+ * download-default quality (Team D3: batch/whole-season silently
+ * ignored the panel band movie/episode direct already honoured),
+ * else the batch default. Manual pick is unchanged; the panel
+ * band fits exact-or-next-lower, then the Data-Saver cap applies,
+ * exactly as [directDownloadOption] fits it.
+ */
 fun directBatchBand(
     bands: List<String>,
     selectedBand: String?,
     dataSaver: Boolean,
     onWifi: Boolean,
+    panelDefaultBand: String? = null,
 ): String? {
     if (bands.isEmpty()) return null
     val manual = selectedBand?.takeIf { it.isNotBlank() && it != LadderForScope.AUTO }
     if (manual != null) {
         return com.raddstream.app.player.PlayerAuditPolicy.manualBandCarry(manual, bands)
+    }
+    val panelBand = panelDefaultBand?.takeIf { it.isNotBlank() }?.let { wanted ->
+        bands.firstOrNull { sameBand(it, wanted) }
+            ?: com.raddstream.app.player.ManualQualityFallbackPolicy.nextLower(wanted, bands)
+    }
+    if (panelBand != null) {
+        return com.raddstream.app.player.DataSaver.capBand(panelBand, bands, dataSaver, onWifi)
     }
     return batchRecommendedBand(bands, dataSaver, onWifi) ?: bands.first()
 }
