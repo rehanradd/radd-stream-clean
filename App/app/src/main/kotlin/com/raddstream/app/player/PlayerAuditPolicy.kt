@@ -627,6 +627,15 @@ object PlayerAuditPolicy {
         else -> TopBarChromeMode.MINIMAL
     }
 
+    /**
+     * Team C: narrow top bar keeps back/title/audio/CC/quality/
+     * three-dots reachable. PiP and cast are secondary (PiP lives
+     * in More too); showing every 48dp tool in MINIMAL pushed the
+     * three-dots off the right edge during loading (APK4430).
+     */
+    fun topBarSecondaryToolsVisible(mode: TopBarChromeMode): Boolean =
+        mode != TopBarChromeMode.MINIMAL
+
 }
 
 /** A watchdog budget spent only while playback is meant to move. */

@@ -172,14 +172,16 @@ class LaneC2NextPrevMoreTest {
         assertTrue(cleared.tracksSheetVisible)
         assertTrue(cleared.subtitleSheetVisible)
         assertTrue(cleared.subtitleOffsetSheetVisible)
-        // The rest clear, so nothing resurrects under the card.
-        assertFalse(cleared.qualitySheetVisible)
+        // Team C: quality/queue are explicit taps too (Change
+        // quality / Next from More on the all-fail row); the modal
+        // sheet renders above the failure row, so they survive.
+        assertTrue(cleared.qualitySheetVisible)
+        assertTrue(cleared.queueSheetVisible)
         assertFalse(cleared.speedSheetVisible)
         assertFalse(cleared.sleepSheetVisible)
         assertFalse(cleared.printSheetVisible)
         assertFalse(cleared.eqSheetVisible)
         assertFalse(cleared.decoderSheetVisible)
-        assertFalse(cleared.queueSheetVisible)
         // PiP / full clear still clears every sheet, More included.
         assertFalse(state.withAllSheetsHidden().anySheetVisible)
     }

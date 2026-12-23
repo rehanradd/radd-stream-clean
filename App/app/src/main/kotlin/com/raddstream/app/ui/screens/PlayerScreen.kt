@@ -1156,9 +1156,15 @@ private fun PlayerScreenContent(
         if (state.showGiveUpActions) {
             PlayerFailureActions(
                 onRetry = { vm.retryCurrentCandidates() },
-                // Team B: Change quality always — sheet shows Auto +
-                // manual 480/720/1080 honest rows even with no rung.
+                // Team B+C: Change quality always — sheet shows Auto +
+                // manual 480/720/1080 honest rows even with no rung;
+                // series Next stays reachable on all-fail rows.
                 onChangeQuality = { vm.changeQualityFromError() },
+                onNextEpisode = if (com.raddstream.app.player.PlayerAuditPolicy.canShowNext(state.isLive, state.isSeriesScope, state.hasNextEpisode, state.currentSeason, state.currentEpisode)) {
+                    { vm.requestNextEpisode() }
+                } else {
+                    null
+                },
             )
         }
 
@@ -1167,17 +1173,29 @@ private fun PlayerScreenContent(
         if (state.showConnectionActions) {
             PlayerFailureActions(
                 onRetry = { vm.retryCurrentCandidates() },
-                // Team B: Change quality always — sheet shows Auto +
-                // manual 480/720/1080 honest rows even with no rung.
+                // Team B+C: Change quality always — sheet shows Auto +
+                // manual 480/720/1080 honest rows even with no rung;
+                // series Next stays reachable on all-fail rows.
                 onChangeQuality = { vm.changeQualityFromError() },
+                onNextEpisode = if (com.raddstream.app.player.PlayerAuditPolicy.canShowNext(state.isLive, state.isSeriesScope, state.hasNextEpisode, state.currentSeason, state.currentEpisode)) {
+                    { vm.requestNextEpisode() }
+                } else {
+                    null
+                },
             )
         }
         if (state.showOfflineActions) {
             PlayerFailureActions(
                 onRetry = { vm.retryCurrentCandidates() },
-                // Team B: Change quality always — sheet shows Auto +
-                // manual 480/720/1080 honest rows even with no rung.
+                // Team B+C: Change quality always — sheet shows Auto +
+                // manual 480/720/1080 honest rows even with no rung;
+                // series Next stays reachable on all-fail rows.
                 onChangeQuality = { vm.changeQualityFromError() },
+                onNextEpisode = if (com.raddstream.app.player.PlayerAuditPolicy.canShowNext(state.isLive, state.isSeriesScope, state.hasNextEpisode, state.currentSeason, state.currentEpisode)) {
+                    { vm.requestNextEpisode() }
+                } else {
+                    null
+                },
             )
         }
 
@@ -1283,13 +1301,13 @@ private fun PlayerScreenContent(
         }
         if (!inPipState && state.tracksSheetVisible) TracksSheet(state, vm)
         if (!inPipState && !blockingCardVisible && state.printSheetVisible) PrintLogSheet(state, vm)
-        if (!inPipState && !blockingCardVisible && state.qualitySheetVisible) QualitySheet(state, vm)
+        if (!inPipState && state.qualitySheetVisible) QualitySheet(state, vm)
         // Lane C2: More (three-dots) is an explicit tap like audio/CC
         // (3872) — a blocking card must not swallow it.
         if (PlayerAuditPolicy.canShowMoreSheet(inPipState, blockingCardVisible, state.moreSheetVisible)) MoreSheet(state, vm, onEnterPip = launchPip)
         if (!inPipState && !blockingCardVisible && state.eqSheetVisible) EqSheet(state, vm)
         if (!inPipState && !blockingCardVisible && state.decoderSheetVisible) DecoderSheet(state, vm)
-        if (!inPipState && !blockingCardVisible && state.queueSheetVisible) QueueSheet(state, vm)
+        if (!inPipState && state.queueSheetVisible) QueueSheet(state, vm)
 
         // 8 — lightweight snackbar. Lane C2: a small notice shows
         // during start too (missing episode skipped, no next

@@ -826,9 +826,8 @@ data class PlayerUiState(
     fun withBlockingCardSheetsHidden(): PlayerUiState = copy(
         speedSheetVisible = false,
         sleepSheetVisible = false,
-        printSheetVisible = false, qualitySheetVisible = false,
+        printSheetVisible = false,
         eqSheetVisible = false, decoderSheetVisible = false,
-        queueSheetVisible = false,
     )
 }
 

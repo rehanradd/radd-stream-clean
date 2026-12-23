@@ -31,6 +31,7 @@ import com.raddstream.app.ui.theme.brandSp
 internal fun PlayerFailureActions(
     onRetry: () -> Unit,
     onChangeQuality: (() -> Unit)? = null,
+    onNextEpisode: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     Box(
@@ -54,6 +55,20 @@ internal fun PlayerFailureActions(
                     fontSize = brandSp(14),
                     maxLines = 1,
                 )
+            }
+            onNextEpisode?.let { nextEpisode ->
+                TextButton(
+                    onClick = nextEpisode,
+                    modifier = Modifier.heightIn(min = 48.dp),
+                ) {
+                    Text(
+                        stringResource(R.string.player_next_episode),
+                        color = Color.White,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = brandSp(14),
+                        maxLines = 1,
+                    )
+                }
             }
             onChangeQuality?.let { changeQuality ->
                 TextButton(

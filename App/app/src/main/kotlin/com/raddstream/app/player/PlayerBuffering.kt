@@ -141,4 +141,5 @@ fun playerBottomChromeVisible(
     startPhase: StartPhase,
     blockingCardVisible: Boolean,
     resumeOfferVisible: Boolean,
-): Boolean = controlsVisible && !blockingCardVisible && !resumeOfferVisible
+): Boolean = (controlsVisible || startPhase != StartPhase.NONE) &&
+    !blockingCardVisible && !resumeOfferVisible

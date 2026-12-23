@@ -377,7 +377,7 @@ internal fun TopBar(
         // audio/CC/PiP/quality/overflow, and Queue already lives in
         // More. The extra film icon duplicated it and squeezed the
         // title/quality pill on narrow widths.
-        if (showToolIcons) IconButton(onClick = { onActivity(); onEnterPip() }, modifier = Modifier.size(targetSize)) {
+        if (showToolIcons && com.raddstream.app.player.PlayerAuditPolicy.topBarSecondaryToolsVisible(chromeMode)) IconButton(onClick = { onActivity(); onEnterPip() }, modifier = Modifier.size(targetSize)) {
             MxIcon(painterResource(R.drawable.ic_player_pip), stringResource(R.string.player_pip), Modifier.size(22.dp))
         }
         // Lane 4 (23 Dec): cast button was missing — castAvailable was
@@ -391,7 +391,7 @@ internal fun TopBar(
         // rendered button too (features.cast + btn_cast icon show),
         // not only the server chromecast flag inside castAvailable.
         val design = LocalAppDesign.current
-        if (showToolIcons && state.castAvailable) {
+        if (showToolIcons && com.raddstream.app.player.PlayerAuditPolicy.topBarSecondaryToolsVisible(chromeMode) && state.castAvailable) {
             if (design.castShown() && design.icon("btn_cast").show) {
                 CastRouteButton(targetSize, onActivity)
             }

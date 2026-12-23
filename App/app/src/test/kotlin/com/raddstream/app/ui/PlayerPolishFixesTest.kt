@@ -225,7 +225,7 @@ class PlayerPolishFixesTest {
         }
         assertTrue(
             "Player cast button must stay gated on castAvailable",
-            chrome.contains("if (showToolIcons && state.castAvailable)"),
+            chrome.contains("topBarSecondaryToolsVisible(chromeMode) && state.castAvailable"),
         )
         assertTrue(
             "fullscreen off must use the default bar behaviour, not transient",
