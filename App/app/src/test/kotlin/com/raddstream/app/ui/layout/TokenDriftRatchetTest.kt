@@ -67,6 +67,42 @@ import java.io.File
  * folded into main Icon/Border/Spinner/Skeleton, main snaps win) (no visual change, no new token-exempt lines, poster radius
  * and poster geometry unchanged), so Search is now a hard zero gate
  * like Home, not a ratchet that can creep back up.
+ * Detail dropped 163 -> 122 on 23 Dec 2026: its 41 radius/icon/stroke
+ * literals moved to exact-value RaddTokens Shape/Icon/Stroke tokens (token-union
+ * remap: branch Icon/Stroke folded into main Icon/Border/Spinner,
+ * Action22 snapped to Standard24, main snaps win)
+ * (no visual change, no new token-exempt lines, poster width/radius
+ * and meta cap unchanged). Detail then dropped 122 -> 29: its 93
+ * spacing literals (padding/Spacer/spacedBy/PaddingValues and the
+ * detailContentPadding defaults) moved to the existing exact-value
+ * RaddTokens Space tokens (Micro 2, Xs 4, Xxs 6, Sm 8, Md 12, Lg and
+ * Gutter 16, Step20 20, Xl 24; no visual change, no new token-exempt
+ * lines, poster 140dp width/radius and meta cap unchanged). The
+ * remaining 29 are component/geometry literals (sizes, hero heights,
+ * non-grid 10/14/28/56/64dp padding) for later slices. Detail then
+ * dropped 29 -> 21: 8 geometry literals whose exact value already
+ * exists in a RaddTokens scale moved over (spinner sizes 16/18/20 to
+ * Icon Xs/Sm/Md, watched-badge disc 24 to Space.Xl, live dot 8 to
+ * Space.Sm, download bar height 4 to Space.Xs, recommended-row
+ * shadow 8 to Elevation.Card; no visual change, no new tokens, no
+ * new token-exempt lines). Detail then dropped 21 -> 12: its 9
+ * component-geometry literals moved to new exact-value semantic
+ * RaddTokens Component tokens (trailer/backdrop hero min heights
+ * 272/224, hero bottom scrims 160/220, hero top scrim 120, top-bar
+ * glass disc 36, error-row poster width 72, primary-action button
+ * min-height 56 x2; no visual change, no new token-exempt lines,
+ * poster 140dp width/radius and meta cap unchanged). Detail then
+ * dropped 12 -> 0: its last 12 non-grid padding literals moved to
+ * exact-value role-named RaddTokens Component padding tokens
+ * (poster-header top clearance 64 x3 shared, sticky-actions stuck
+ * top padding 56 and trailer-button top offset 56 separate,
+ * Play horizontal content padding 28, quality-row horizontal
+ * padding 14 x3 shared and match-row horizontal padding 14
+ * separate, season-selector vertical padding 10 and
+ * audio/language-row vertical padding 10 separate; no Space
+ * half-steps, no visual change, no new token-exempt lines, poster
+ * 140dp width/radius, meta cap and jade unchanged). Detail is now
+ * a hard zero gate like Home.
  *
  * Plain JUnit4, no Robolectric: reads sources from disk like
  * HomeSpacingTokenTest, runs anywhere a JDK + junit4 exist.
@@ -92,7 +128,7 @@ class TokenDriftRatchetTest {
         // never a branch's older higher count (Profile branch carried
         // Search 65 / Detail 163 / Downloads 20 from its old base).
         "App/app/src/main/kotlin/com/raddstream/app/ui/screens/SearchScreen.kt" to 0,
-        "App/app/src/main/kotlin/com/raddstream/app/ui/screens/DetailScreen.kt" to 117,
+        "App/app/src/main/kotlin/com/raddstream/app/ui/screens/DetailScreen.kt" to 0,
         "App/app/src/main/kotlin/com/raddstream/app/ui/screens/DownloadsScreen.kt" to 0,
         // Profile reached 0 (23 Dec geometry slice): avatar/glyph/hub/
         // floor sizes read semantic Component tokens - hard gate now,

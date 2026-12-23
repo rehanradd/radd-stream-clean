@@ -57,7 +57,7 @@ object RaddTokens {
     object Radius {
         /** Fine 2dp tier (exact Search value, 23 Dec; main drag/thin sites snapped to Pill). */
         val Micro: Dp = 2.dp
-        /** Small 4dp tier (exact Search value, 23 Dec; main skeleton/All sites snapped to Thumb/Chip). */
+        /** Small 4dp tier (exact Search/Detail value, 23 Dec; Detail next-episode badge, main skeleton/All sites snapped to Thumb/Chip). */
         val Xs: Dp = 4.dp
         /** Logo 10dp tier (exact Search value, 23 Dec; main Search logo tile snapped to Thumb). */
         val Logo: Dp = 10.dp
@@ -221,6 +221,40 @@ object RaddTokens {
         val LiveDotSize: Dp = 10.dp
         val SurprisePaddingHorizontal: Dp = 14.dp
         val LiveRowPaddingVertical: Dp = 10.dp
+        // Detail component geometry (designer Detail slices, 23 Dec;
+        // token-union: same one Component object, 42 members total).
+        /** Trailer hero box minimum height. */
+        val DetailTrailerHeroMinHeight: Dp = 272.dp
+        /** Bottom fade over the trailer hero, behind the title block. */
+        val DetailTrailerHeroBottomScrimHeight: Dp = 160.dp
+        /** Backdrop hero box minimum height. */
+        val DetailBackdropHeroMinHeight: Dp = 224.dp
+        /** Anchored bottom scrim over the backdrop hero, behind the title. */
+        val DetailBackdropHeroBottomScrimHeight: Dp = 220.dp
+        /** Top scrim over the backdrop hero, behind the floating bar. */
+        val DetailHeroTopScrimHeight: Dp = 120.dp
+        /** Glass disc inside the Detail top-bar 48dp touch target. */
+        val DetailTopBarGlassDiscSize: Dp = 36.dp
+        /** Poster thumb width in the Detail error-header row. */
+        val DetailErrorRowPosterWidth: Dp = 72.dp
+        /** Play / Download primary-action button minimum height. */
+        val DetailPrimaryActionMinHeight: Dp = 56.dp
+        /** Top clearance above the poster header, below the floating top bar. */
+        val DetailPosterHeaderTopClearance: Dp = 64.dp
+        /** Stuck sticky Play/Download bar top padding, below the floating bar. */
+        val DetailStickyActionsStuckTopPadding: Dp = 56.dp
+        /** Trailer button top offset over the backdrop hero. */
+        val DetailTrailerButtonTopOffset: Dp = 56.dp
+        /** Play button horizontal content padding. */
+        val DetailPlayButtonPaddingHorizontal: Dp = 28.dp
+        /** Quality-sheet row horizontal padding (quality/series/batch rows). */
+        val DetailQualityRowPaddingHorizontal: Dp = 14.dp
+        /** Match-score row horizontal padding. */
+        val DetailMatchRowPaddingHorizontal: Dp = 14.dp
+        /** Season selector row vertical padding. */
+        val DetailSeasonSelectorPaddingVertical: Dp = 10.dp
+        /** Audio/language row vertical padding. */
+        val DetailAudioLanguageRowPaddingVertical: Dp = 10.dp
     }
 
     /**
