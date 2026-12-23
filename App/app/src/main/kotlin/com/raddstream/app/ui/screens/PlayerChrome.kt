@@ -1,6 +1,7 @@
 package com.raddstream.app.ui.screens
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -44,6 +45,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -708,6 +710,41 @@ internal fun EdgeHud(
     }
 }
 
+
+/** Resize icon changes with mode, MX-style; text lives only in toast + TalkBack. */
+internal fun aspectIconRes(mode: AspectMode): Int = when (mode) {
+    AspectMode.FIT -> R.drawable.ic_player_aspect_fit
+    AspectMode.ZOOM -> R.drawable.ic_player_aspect_crop
+    AspectMode.FILL -> R.drawable.ic_player_aspect_stretch
+    AspectMode.FIXED_WIDTH -> R.drawable.ic_player_aspect_fill_width
+    AspectMode.FIXED_HEIGHT -> R.drawable.ic_player_aspect_fill_height
+}
+
+@Composable
+private fun AspectButton(mode: AspectMode, label: String, onClick: () -> Unit) {
+    Box(
+        Modifier.size(44.dp).clickable(onClick = onClick, role = Role.Button)
+            .semantics { contentDescription = label },
+        contentAlignment = Alignment.Center,
+    ) {
+        MxIcon(painterResource(aspectIconRes(mode)), null, Modifier.size(22.dp))
+    }
+}
+
+@Composable
+private fun AspectToast(mode: AspectMode?) {
+    AnimatedVisibility(visible = mode != null, enter = fadeIn(tween(120)), exit = fadeOut(tween(180))) {
+        Box(Modifier.fillMaxSize().padding(bottom = 72.dp), contentAlignment = Alignment.BottomCenter) {
+            Surface(color = Color.Black.copy(alpha = 0.72f), shape = RoundedCornerShape(999.dp),
+                modifier = Modifier.semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }) {
+                Text(mode?.label.orEmpty(), color = Color.White, fontSize = brandSp(12),
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp))
+            }
+        }
+    }
+}
+
 /**
  * Visual overhaul (13 Dec 2026): ONE clean bottom row — position time,
  * seek bar, duration. No transport row under it (play/pause and -10/+10
@@ -734,6 +771,15 @@ internal fun BottomControls(
     // Resolved at composition time: stringResource cannot run inside
     // the semantics lambda below (same rule as CenterSpinner).
     val aspectLabel = stringResource(R.string.player_aspect_label, state.aspect.label)
+    var aspectToast by remember { mutableStateOf<AspectMode?>(null) }
+    var aspectToastTick by remember { mutableStateOf(0) }
+    LaunchedEffect(aspectToastTick) {
+        if (aspectToastTick > 0) { kotlinx.coroutines.delay(1200); aspectToast = null }
+    }
+    val cycleAspectWithToast = {
+        aspectToast = AspectMode.nextOf(state.aspect); aspectToastTick++
+        onActivity(); onCycleAspect()
+    }
     val rail = playerChromeRail()
     // 3729 narrow mockup: one row Prev/Play/Next/elapsed/seek/
     // -remaining/FIT must fit narrow widths without clipping FIT
@@ -753,6 +799,7 @@ internal fun BottomControls(
         )
     )
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
+        AspectToast(aspectToast)
         Column(
             Modifier
                 .fillMaxWidth()
@@ -819,16 +866,7 @@ internal fun BottomControls(
                         modifier = if (compactBottom) Modifier.widthIn(min = 52.dp) else Modifier,
                     )
                     Spacer(Modifier.width(if (compactBottom) 4.dp else 10.dp))
-                    Box(
-                        Modifier.heightIn(min = 44.dp).clickable(onClick = { onActivity(); onCycleAspect() }, role = Role.Button).padding(horizontal = 6.dp).semantics { contentDescription = aspectLabel },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            MxIcon(painterResource(R.drawable.ic_player_fullscreen), null, Modifier.size(20.dp))
-                            Spacer(Modifier.width(5.dp))
-                            Text(state.aspect.label, color = PlayerOnVideo.text, fontSize = brandSp(12), fontWeight = FontWeight.SemiBold, maxLines = 1)
-                        }
-                    }
+                    AspectButton(state.aspect, aspectLabel, cycleAspectWithToast)
                 }
             } else {
                 Row(
@@ -842,13 +880,7 @@ internal fun BottomControls(
                     if (state.isLive) {
                         LiveMark(paused = liveMarkPaused(state.isPlaying, state.isBuffering, state.startPhase))
                         Spacer(Modifier.weight(1f))
-                        Box(Modifier.heightIn(min = 44.dp).clickable(onClick = { onActivity(); onCycleAspect() }, role = Role.Button).padding(horizontal = 6.dp).semantics { contentDescription = aspectLabel }, contentAlignment = Alignment.Center) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                MxIcon(painterResource(R.drawable.ic_player_fullscreen), null, Modifier.size(20.dp))
-                                Spacer(Modifier.width(5.dp))
-                                Text(state.aspect.label, color = PlayerOnVideo.text, fontSize = brandSp(12), fontWeight = FontWeight.SemiBold, maxLines = 1)
-                            }
-                        }
+                        AspectButton(state.aspect, aspectLabel, cycleAspectWithToast)
                     } else Text(state.positionMs.formatTime(), color = PlayerOnVideo.text, fontSize = brandSp(14))
                 }
             }

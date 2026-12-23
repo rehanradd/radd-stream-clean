@@ -20,15 +20,15 @@ import com.raddstream.app.player.audio.EqState
 /**
  * Video sizing, mapped 1:1 to Media3's [AspectRatioFrameLayout] resize modes (constants
  * verified in 1.3.1 source: FIT=0, FIXED_WIDTH=1, FIXED_HEIGHT=2, FILL=3, ZOOM=4).
- * MX's cycle is fit → stretch → zoom; ours cycles through all five real modes.
+ * Owner cycle: 100% → Crop → Stretch → Fill width → Fill height. Icon-only button + small toast; no text steals seek space.
  */
 @androidx.annotation.OptIn(UnstableApi::class)
 enum class AspectMode(val label: String, val resizeMode: Int) {
-    FIT("Normal", AspectRatioFrameLayout.RESIZE_MODE_FIT),
+    FIT("100%", AspectRatioFrameLayout.RESIZE_MODE_FIT),
+    ZOOM("Crop", AspectRatioFrameLayout.RESIZE_MODE_ZOOM),
     FILL("Stretch", AspectRatioFrameLayout.RESIZE_MODE_FILL),
-    ZOOM("Fill screen", AspectRatioFrameLayout.RESIZE_MODE_ZOOM),
-    FIXED_WIDTH("Full width", AspectRatioFrameLayout.RESIZE_MODE_FIXED_WIDTH),
-    FIXED_HEIGHT("Full height", AspectRatioFrameLayout.RESIZE_MODE_FIXED_HEIGHT),
+    FIXED_WIDTH("Fill width", AspectRatioFrameLayout.RESIZE_MODE_FIXED_WIDTH),
+    FIXED_HEIGHT("Fill height", AspectRatioFrameLayout.RESIZE_MODE_FIXED_HEIGHT),
     ;
 
     companion object {
