@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -244,7 +243,7 @@ private fun EntitlementCard(
             } else {
                 MaterialTheme.colorScheme.surface
             },
-            shape = RoundedCornerShape(16.dp),
+            shape = RaddTokens.Shape.Card, // entitlement card family
             modifier = Modifier.fillMaxWidth(),
         ) {
             Column(
@@ -286,7 +285,7 @@ private fun EntitlementCard(
                     if (state.serverCancelled) {
                         Surface(
                             color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.4f),
-                            shape = RoundedCornerShape(8.dp),
+                            shape = RaddTokens.Shape.Chip, // cancelled badge family
                         ) {
                             Text(
                                 cancelledUntilLabel(until),
@@ -304,7 +303,7 @@ private fun EntitlementCard(
                         ) {
                             Surface(
                                 color = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.5f),
-                                shape = RoundedCornerShape(8.dp),
+                                shape = RaddTokens.Shape.Chip, // cancelling badge family
                             ) {
                                 Text(
                                     "Cancelling…",
@@ -363,7 +362,7 @@ internal fun MethodSection(state: VipUiState, onSelect: (VipMethod) -> Unit) {
                     } else {
                         MaterialTheme.colorScheme.surface
                     },
-                    shape = RoundedCornerShape(12.dp),
+                    shape = RaddTokens.Shape.Input, // method choice row family
                     border = BorderStroke(
                         width = if (selected) 2.dp else 1.dp,
                         color = if (selected) RaddSignalGold else MaterialTheme.colorScheme.outlineVariant,
@@ -389,7 +388,7 @@ internal fun MethodSection(state: VipUiState, onSelect: (VipMethod) -> Unit) {
 private fun VipHero() {
     Surface(
         color = RaddSignalGold.copy(alpha = 0.12f),
-        shape = RoundedCornerShape(20.dp),
+        shape = RaddTokens.Shape.ChoiceCard, // hero card tier
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(
@@ -449,7 +448,7 @@ private fun RewardedVipSection(expiresAt: Long, onActivatePass: () -> Unit) {
 
     Surface(
         color = RaddSignalGold.copy(alpha = 0.10f),
-        shape = RoundedCornerShape(20.dp),
+        shape = RaddTokens.Shape.ChoiceCard, // active pass card tier
         border = BorderStroke(1.dp, RaddSignalGold.copy(alpha = 0.35f)),
         modifier = Modifier.fillMaxWidth(),
     ) {
@@ -545,7 +544,7 @@ private fun PlanCard(
     }
     Surface(
         color = container,
-        shape = RoundedCornerShape(16.dp),
+        shape = RaddTokens.Shape.Card, // plan card family
         border = BorderStroke(
             width = if (selected) 2.dp else 1.dp,
             color = if (selected) RaddSignalGold else MaterialTheme.colorScheme.outlineVariant,
@@ -581,7 +580,7 @@ private fun PlanCard(
             if (badge != null) {
                 Surface(
                     color = RaddSignalGold,
-                    shape = RoundedCornerShape(50),
+                    shape = RaddTokens.Shape.Pill, // plan badge pill family
                 ) {
                     Text(
                         badge,
@@ -600,7 +599,7 @@ private fun PlanCard(
 internal fun ComingSoonCard() {
     Surface(
         color = MaterialTheme.colorScheme.surface,
-        shape = RoundedCornerShape(16.dp),
+        shape = RaddTokens.Shape.Card, // coming soon card family
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(
@@ -622,7 +621,7 @@ internal fun PaymentSection(state: VipUiState, onCopy: (label: String, value: St
     val amount = amountLabel(state.currency, state.priceFor(state.selectedPlan))
     Surface(
         color = MaterialTheme.colorScheme.surface,
-        shape = RoundedCornerShape(16.dp),
+        shape = RaddTokens.Shape.Card, // payment card family
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(
@@ -827,7 +826,7 @@ private fun PendingCard(
     val plan = VipPlan.fromStorage(pending.plan)
     Surface(
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        shape = RoundedCornerShape(16.dp),
+        shape = RaddTokens.Shape.Card, // pending card family
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(
@@ -884,7 +883,7 @@ private fun PendingCard(
 private fun LoadErrorCard(message: String, onRetry: () -> Unit) {
     Surface(
         color = MaterialTheme.colorScheme.surface,
-        shape = RoundedCornerShape(16.dp),
+        shape = RaddTokens.Shape.Card, // load error card family
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(

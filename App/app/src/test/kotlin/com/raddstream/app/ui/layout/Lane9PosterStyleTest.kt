@@ -85,4 +85,22 @@ class Lane9PosterStyleTest {
         assertTrue("profile rows are concentric Card corners", "RaddTokens.Shape.Card" in profile)
         assertTrue("settings groups use the Group family", "RaddTokens.Shape.Group" in settings)
     }
+
+    @Test
+    fun vipCardsShareOneFamily() {
+        val vip = uiSource("screens/VipUpgradeScreen.kt")
+        // Largest remaining screen after Detail/Search/Downloads:
+        // 12 numeric shape literals, no guard. One family means no
+        // numeric shape literal at all in VIP, same guard Detail
+        // carries: cards, hero/active-pass tier, method row, badges
+        // all read RaddTokens.Shape (Card/ChoiceCard/Input/Chip/Pill).
+        // VIP paints no poster, so poster geometry is untouched.
+        val numericShape = Regex("""RoundedCornerShape\(\s*\d""")
+        assertFalse("vip numeric shape literal is back", numericShape.containsMatchIn(vip))
+        assertTrue("vip cards are Card corners", "RaddTokens.Shape.Card" in vip)
+        assertTrue("vip hero is the ChoiceCard tier", "RaddTokens.Shape.ChoiceCard" in vip)
+        assertTrue("vip method row is Input corners", "RaddTokens.Shape.Input" in vip)
+        assertTrue("vip badges are the Chip family", "RaddTokens.Shape.Chip" in vip)
+        assertTrue("vip plan badge is the Pill family", "RaddTokens.Shape.Pill" in vip)
+    }
 }
