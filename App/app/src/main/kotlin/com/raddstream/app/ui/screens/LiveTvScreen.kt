@@ -24,7 +24,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -308,9 +307,9 @@ internal fun LiveTvContent(
                 // with one tap to retry — never a raw code, never a dead tab.
                 if (state.error != null) {
                     Row(
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = RaddTokens.Space.Lg, vertical = RaddTokens.Space.Xs),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm),
                     ) {
                         Text(
                             text = if (state.showingCached) {
@@ -357,7 +356,7 @@ internal fun LiveTvContent(
                     onQueryChanged = onQueryChanged,
                     onSubmit = {},
                     label = "Filter channels",
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                    modifier = Modifier.padding(horizontal = RaddTokens.Space.Lg, vertical = RaddTokens.Space.Xs),
                 )
                 LiveTvCategoryRow(
                     categories = state.categories,
@@ -487,7 +486,7 @@ internal fun LiveTvChannelCountHeading(
         style = MaterialTheme.typography.titleSmall,
         fontWeight = FontWeight.SemiBold,
         color = MaterialTheme.colorScheme.onSurface,
-        modifier = modifier.padding(horizontal = 16.dp, vertical = 4.dp)
+        modifier = modifier.padding(horizontal = RaddTokens.Space.Lg, vertical = RaddTokens.Space.Xs)
             .testTag("liveTv_channelCount")
             .semantics { heading() },
     )
@@ -552,8 +551,8 @@ internal fun LiveTvChannelGrid(
         LazyColumn(
             state = gridState,
             modifier = Modifier.fillMaxSize().testTag("liveTv_grid"),
-            contentPadding = PaddingValues(top = 8.dp, bottom = 24.dp, start = 16.dp, end = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            contentPadding = PaddingValues(top = RaddTokens.Space.Sm, bottom = RaddTokens.Space.Xl, start = RaddTokens.Space.Lg, end = RaddTokens.Space.Lg),
+            verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm),
         ) {
             if (adDesign.adPlacementVisible(AdPlacements.LIVE_TV)) {
                 item(key = "liveTvAd", contentType = "panel-ad") {
@@ -575,7 +574,7 @@ internal fun LiveTvChannelGrid(
                 onClick = { scope.launch { gridState.animateScrollToItem(0) } },
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
-                    .padding(16.dp)
+                    .padding(RaddTokens.Space.Lg)
                     .background(MaterialTheme.colorScheme.surfaceVariant, CircleShape)
                     .testTag("liveTv_backToTop")
                     .semantics { contentDescription = "Back to top" },
@@ -632,7 +631,7 @@ internal fun LiveTvCategoryRow(
     // the glyph peeks through like Home's KPOP (+13). RowEndFade
     // itself is untouched — the 92% cap and the pinned 48dp stay.
     ScrollingChipRow(
-        modifier = modifier.padding(vertical = 4.dp),
+        modifier = modifier.padding(vertical = RaddTokens.Space.Xs),
     ) {
         if (searchActive) {
             item {
@@ -643,7 +642,7 @@ internal fun LiveTvCategoryRow(
                     label = {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Xs),
                         ) {
                             Text(
                                 text = query.trim(),
@@ -653,7 +652,7 @@ internal fun LiveTvCategoryRow(
                             Icon(
                                 painterResource(R.drawable.ic_action_close),
                                 contentDescription = "Close",
-                                modifier = Modifier.size(16.dp),
+                                modifier = Modifier.size(RaddTokens.Icon.Sm),
                             )
                         }
                     },
@@ -869,7 +868,7 @@ internal fun LiveTvChannelCard(
         metaLine.takeIf { it.isNotBlank() },
     ).joinToString(" · ")
     Card(
-        shape = RoundedCornerShape(if (homeRail) 12.dp else 16.dp),
+        shape = if (homeRail) RaddTokens.Shape.Input else RaddTokens.Shape.Card, // channel card family, exact radii kept
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
         elevation = CardDefaults.cardElevation(defaultElevation = RaddTokens.Elevation.None),
         modifier = modifier.alpha(if (isDead) 0.6f else 1f)
@@ -906,11 +905,11 @@ internal fun LiveTvChannelCard(
                     modifier = Modifier.fillMaxWidth().height(88.dp)
                         .shadow(
                             elevation = RaddTokens.Elevation.Glow,
-                            shape = RoundedCornerShape(12.dp),
+                            shape = RaddTokens.Shape.Input, // home-rail logo plate family, exact radius kept
                             ambientColor = glow.copy(alpha = LIVE_TV_GLOW_ALPHA),
                             spotColor = glow.copy(alpha = LIVE_TV_GLOW_ALPHA),
                         )
-                        .clip(RoundedCornerShape(12.dp))
+                        .clip(RaddTokens.Shape.Input) // logo plate family, exact radius kept
                         .background(androidx.compose.ui.graphics.Color.White.copy(alpha = 0.92f)) // batch4 dark-logo plate
                         .background(
                             Brush.radialGradient(
@@ -945,7 +944,7 @@ internal fun LiveTvChannelCard(
                     )
                 }
                 Row(
-                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                    modifier = Modifier.fillMaxWidth().padding(top = RaddTokens.Space.Sm),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
@@ -988,7 +987,7 @@ internal fun LiveTvChannelCard(
             Box(
                 modifier = Modifier
                     .size(width = 72.dp, height = 56.dp) // token-exempt: compact logo plate, fixed component geometry
-                    .clip(RoundedCornerShape(12.dp))
+                    .clip(RaddTokens.Shape.Input) // logo plate family, exact radius kept
                     .background(androidx.compose.ui.graphics.Color.White.copy(alpha = 0.92f)), // batch4 dark-logo plate
                 contentAlignment = Alignment.Center,
             ) {
@@ -1038,7 +1037,7 @@ internal fun LiveTvChannelCard(
             Column(horizontalAlignment = Alignment.End) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Xs),
                     modifier = Modifier.clearAndSetSemantics { },
                 ) {
                     Box(
