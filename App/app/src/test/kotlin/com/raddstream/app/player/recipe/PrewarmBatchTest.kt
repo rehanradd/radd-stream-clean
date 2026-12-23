@@ -13,7 +13,7 @@ class PrewarmBatchTest {
 
     @Before
     fun clearShelf() {
-        PrewarmBatchShelf.clearForTest()
+        PrewarmBatchShelf.clear()
     }
 
     private fun entry(unitId: Long, expiresAtMs: Long) =
@@ -78,7 +78,7 @@ class PrewarmBatchTest {
         PrewarmBatchShelf.put(4136L, entry(34531L, expiresAtMs = 10_000L), nowMs = 0L)
         assertNotNull(PrewarmBatchShelf.get(4136L, nowMs = 9_999L))
         assertNull(PrewarmBatchShelf.get(4136L, nowMs = 10_000L))
-        assertEquals(0, PrewarmBatchShelf.sizeForTest())
+        assertEquals(0, PrewarmBatchShelf.entryCount())
     }
 
     @Test

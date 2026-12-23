@@ -189,11 +189,11 @@ object PrewarmBatchShelf {
 
     fun unavailable(nowMs: Long): Boolean = nowMs < unavailableUntilMs
 
-    internal fun clearForTest() {
+    internal fun clear() {
         entries.clear()
         etags.clear()
         unavailableUntilMs = 0L
     }
 
-    internal fun sizeForTest(): Int = entries.size
+    internal fun entryCount(): Int = entries.size
 }
