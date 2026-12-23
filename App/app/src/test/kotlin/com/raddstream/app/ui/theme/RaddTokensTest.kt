@@ -26,6 +26,10 @@ class RaddTokensTest {
         // VipUpgrade spacing lane (stacked on CommonUi d85cc85):
         // the two values the scale lacked, same pixels.
         assertEquals(3.dp, RaddTokens.Space.Step3)
+        // ContinueWatchingRow spacing lane (stacked on
+        // AdCard 181598e): the Continue card vertical
+        // padding the scale lacked, same pixels.
+        assertEquals(5.dp, RaddTokens.Space.Step5)
         // Setup spacing lane (stacked on Browse 4502972):
         // the welcome-chip vertical padding the scale
         // lacked, same pixels.

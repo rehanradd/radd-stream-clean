@@ -298,6 +298,18 @@ object RaddTokens {
      * stays mockup-locked and untouched, and ad
      * logic, text, card sizes, shapes, jade and
      * ads-off-by-default panel truth are untouched.
+     *
+     * ContinueWatchingRow spacing lane (23 Dec 2026,
+     * stacked on AdCard 181598e): all 6
+     * ContinueWatchingRow literals moved onto this
+     * scale at the same pixels, no snap, scale names
+     * only. The one value the scale lacked -- 5, the
+     * Continue card vertical padding -- is named
+     * [Step5]. Remainder 276 stays ceiling-pinned in
+     * SpacingPaddingRatchetTest; player chrome (242)
+     * stays mockup-locked and untouched, and resume/
+     * remove logic, poster/thumb sizes, progress bar,
+     * title/time text, shapes and jade are untouched.
      */
     object Space {
         val Xs: Dp = RaddSpacing.xs
@@ -307,6 +319,8 @@ object RaddTokens {
         val Micro: Dp = 2.dp
         /** Half-step 3dp: VIP plan badge vertical padding. */
         val Step3: Dp = 3.dp
+        /** Half-step 5dp: Continue card vertical padding. */
+        val Step5: Dp = 5.dp
         /** Half-step 7dp: Setup welcome-chip vertical padding. */
         val Step7: Dp = 7.dp
         val Sm: Dp = RaddSpacing.sm

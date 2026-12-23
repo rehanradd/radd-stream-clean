@@ -212,14 +212,14 @@ internal fun ContinueWatchingCard(
     ) {
         Box {
         Row(
-            Modifier.padding(start = 6.dp, end = 24.dp, top = 5.dp, bottom = 5.dp),
+            Modifier.padding(start = RaddTokens.Space.Xxs, end = RaddTokens.Space.Xl, top = RaddTokens.Space.Step5, bottom = RaddTokens.Space.Step5),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             val thumbModifier = Modifier.width(40.dp).height(50.dp).clip(RoundedCornerShape(6.dp))
             ContinueThumb(tile.post, thumbModifier)
             Column(
-                Modifier.weight(1f).padding(start = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(2.dp),
+                Modifier.weight(1f).padding(start = RaddTokens.Space.Sm),
+                verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Micro),
             ) {
                 Text(
                     text = UserWords.detailTitle(
