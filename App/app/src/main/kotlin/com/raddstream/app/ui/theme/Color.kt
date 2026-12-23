@@ -167,6 +167,20 @@ val RaddHealthExpiredPill = Color(0xFF33200F)
 val RaddHealthDead       = brandColor(BuildConfig.BRAND_COLORS_DARK_LINK_DEAD)
 val RaddHealthDeadPill   = Color(0xFF3A1417)
 
+/** Lane8b light-surface semantics: the dark-ramp brights above are
+ * 1.2-2.2:1 on Daybreak paper (jade #2BC79A = 2.02:1 on the light
+ * background, emerald #1BD483 = 1.82:1, health-ok #4FE3A3 = 1.53:1)
+ * -- fine on ink, unreadable as small text/dots on light. These are
+ * the same hues deepened to AA on every light tier (measured vs
+ * surfaceVariant #DCE7E4, the darkest light chip fill): ok 4.93:1,
+ * dead 5.17:1, expired 5.38:1, tide 5.19:1, warning 4.68:1.
+ * Screens pick by background luminance; dark keeps the brights. */
+val RaddHealthOkLight      = Color(0xFF0A6E52)
+val RaddHealthDeadLight    = Color(0xFFB3261E)
+val RaddHealthExpiredLight = Color(0xFF8A4B00)
+val RaddTideLight          = Color(0xFF0B5FA5)
+val RaddWarningLight       = Color(0xFF8A5A00)
+
 // ── 7. ACTION affordances: keep-for-offline ─────────────────────────────────
 /** downloadLabel — "Keep offline" pill text on Tide container. 7.8:1. */
 val RaddDownloadPill     = Color(0xFF0D2C24)

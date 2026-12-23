@@ -20,6 +20,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -35,8 +36,11 @@ import com.raddstream.app.ui.theme.RaddArtScrim
 import com.raddstream.app.ui.theme.RaddCamPill
 import com.raddstream.app.ui.theme.RaddHdrPill
 import com.raddstream.app.ui.theme.RaddHealthDead
+import com.raddstream.app.ui.theme.RaddHealthDeadLight
 import com.raddstream.app.ui.theme.RaddHealthExpired
+import com.raddstream.app.ui.theme.RaddHealthExpiredLight
 import com.raddstream.app.ui.theme.RaddHealthOk
+import com.raddstream.app.ui.theme.RaddHealthOkLight
 import com.raddstream.app.ui.theme.RaddSignalGold
 import com.raddstream.app.viewmodel.RankedPrint
 
@@ -297,10 +301,13 @@ fun LinkHealthChip(
 ) {
     // The dot wears the link-health tokens, not the generic primary/error:
     // health is this app's superpower and the chip is where the viewer reads it.
+    // Lane8b: bright health dots are 1.2-1.6:1 on the light
+    // surfaceVariant chip fill; light takes the deepened AA tokens.
+    val light = MaterialTheme.colorScheme.background.luminance() > 0.5f
     val dotColor = when (health) {
-        LinkState.ACTIVE -> RaddHealthOk
-        LinkState.DEAD -> RaddHealthDead
-        LinkState.EXPIRED -> RaddHealthExpired
+        LinkState.ACTIVE -> if (light) RaddHealthOkLight else RaddHealthOk
+        LinkState.DEAD -> if (light) RaddHealthDeadLight else RaddHealthDead
+        LinkState.EXPIRED -> if (light) RaddHealthExpiredLight else RaddHealthExpired
         LinkState.UNCHECKED, LinkState.UNKNOWN -> MaterialTheme.colorScheme.outline
     }
     val healthText = when (health) {

@@ -93,7 +93,6 @@ import com.raddstream.app.ui.components.LocalPosterPressPrefetch
 import com.raddstream.app.ui.components.PinPadDialog
 import com.raddstream.app.ui.components.rememberReduceMotion
 import com.raddstream.app.ui.theme.brandSp
-import com.raddstream.app.ui.theme.RaddEmerald
 import com.raddstream.app.viewmodel.KidsLockViewModel
 import com.raddstream.app.viewmodel.KidsPinOutcome
 import com.raddstream.app.viewmodel.PosterPrefetchViewModel
@@ -385,7 +384,7 @@ internal fun RowScope.BottomNavTab(
     // the floating-bar lesson, in Radd's jade, never red.
     val pillColor by animateColorAsState(
         targetValue = if (selected) {
-            RaddEmerald.copy(alpha = 0.16f)
+            MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
         } else {
             Color.Transparent
         },
@@ -453,7 +452,7 @@ internal fun RowScope.BottomNavTab(
                                 Icon(
                                     if (selected) selectedIcon else icon,
                                     contentDescription = null,
-                                    tint = if (selected) RaddEmerald
+                                    tint = if (selected) MaterialTheme.colorScheme.primary
                                         else MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier.size(iconSizeDp.dp),
                                 )
@@ -464,7 +463,7 @@ internal fun RowScope.BottomNavTab(
                             if (selected) selectedIcon else icon,
                             contentDescription = null,
                             tint = if (selected) {
-                                RaddEmerald
+                                MaterialTheme.colorScheme.primary
                             } else {
                                 MaterialTheme.colorScheme.onSurfaceVariant
                             },
@@ -533,7 +532,7 @@ internal fun RowScope.BottomNavTab(
                     }
                 },
                 color = if (selected) {
-                    RaddEmerald
+                    MaterialTheme.colorScheme.primary
                 } else {
                     MaterialTheme.colorScheme.onSurfaceVariant
                 },

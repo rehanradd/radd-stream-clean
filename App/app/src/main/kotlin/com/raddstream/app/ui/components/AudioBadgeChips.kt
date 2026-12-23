@@ -2,16 +2,21 @@ package com.raddstream.app.ui.components
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.unit.dp
 import com.raddstream.app.network.models.Post
 import com.raddstream.app.network.models.WireText
 import com.raddstream.app.ui.theme.RaddCurrent500
+import com.raddstream.app.ui.theme.RaddHealthOkLight
 import com.raddstream.app.ui.theme.RaddSuccess
 import com.raddstream.app.ui.theme.RaddTideIndigo
+import com.raddstream.app.ui.theme.RaddTideLight
 import com.raddstream.app.ui.theme.RaddWarning
+import com.raddstream.app.ui.theme.RaddWarningLight
 
 /**
  * The audio fact a browser needs before tapping: is this the Hindi or Urdu dub, or the
@@ -162,12 +167,21 @@ fun AudioBadgeChipRow(
     }
 }
 
-/** Emerald, teal, royal blue, amber — each one a brand ramp role, never a literal hex. */
-private fun TileAudioBadge.accent(): Color = when (this) {
-    TileAudioBadge.HINDI_DUBBED -> RaddSuccess
-    TileAudioBadge.URDU_DUBBED -> RaddCurrent500
-    TileAudioBadge.DUAL_AUDIO -> RaddTideIndigo
-    TileAudioBadge.SUBTITLED -> RaddWarning
+/** Emerald, teal, royal blue, amber — each one a brand ramp role, never a literal hex.
+ * Lane8b: on Daybreak paper the dark-ramp brights are 1.5-2.2:1 as
+ * small badge text, so light surfaces take the deepened AA tokens
+ * (Urdu rides scheme primary, which is already theme-correct). */
+@Composable
+private fun TileAudioBadge.accent(): Color {
+    val light = MaterialTheme.colorScheme.background.luminance() > 0.5f
+    return when (this) {
+        TileAudioBadge.HINDI_DUBBED -> if (light) RaddHealthOkLight else RaddSuccess
+        TileAudioBadge.URDU_DUBBED ->
+            if (light) MaterialTheme.colorScheme.primary else RaddCurrent500
+        TileAudioBadge.DUAL_AUDIO -> if (light) RaddTideLight else RaddTideIndigo
+        TileAudioBadge.SUBTITLED -> if (light) RaddWarningLight else RaddWarning
+    }
 }
 
+@Composable
 private fun TileAudioBadge.tint(): Color = accent().copy(alpha = 0.18f)

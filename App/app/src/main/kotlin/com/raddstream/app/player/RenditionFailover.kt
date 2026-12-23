@@ -185,6 +185,21 @@ private fun hasRetryAfterHeader(
  * decode/renderer failures (the decoder path owns those; the next host
  * serves the same codec), and local copies (no host to hop from).
  */
+/** Lane8b HEVC gap: a device with no HEVC decoder (or a 4K/10-bit
+ * print past its capability) does not raise DECODING_FAILED --
+ * Media3 raises DECODER_INIT_FAILED / DECODING_FORMAT_UNSUPPORTED /
+ * DECODING_FORMAT_EXCEEDS_CAPABILITIES. The old single-code check
+ * sent those down the ordinary hop path with no software/other-mode
+ * retry, so every same-codec copy failed the same way. All decoder
+ * codes now take the bounded decoder-retry sequence first, then
+ * hop to the next copy (which may be AVC) at the same position. */
+internal fun isDecoderFailure(errorCode: Int): Boolean =
+    errorCode == PlaybackException.ERROR_CODE_DECODER_INIT_FAILED ||
+        errorCode == PlaybackException.ERROR_CODE_DECODER_QUERY_FAILED ||
+        errorCode == PlaybackException.ERROR_CODE_DECODING_FAILED ||
+        errorCode == PlaybackException.ERROR_CODE_DECODING_FORMAT_EXCEEDS_CAPABILITIES ||
+        errorCode == PlaybackException.ERROR_CODE_DECODING_FORMAT_UNSUPPORTED
+
 internal fun shouldTryNextRecipeHost(
     errorCode: Int,
     ourRateLimit: Boolean,

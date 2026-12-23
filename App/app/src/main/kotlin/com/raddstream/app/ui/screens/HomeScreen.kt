@@ -1532,7 +1532,7 @@ internal fun HomeHeader(
                 .clickable(onClick = onLiveTvClick)
                 .padding(vertical = 12.dp) // token-exempt: b3753 exact-copy geometry
                 .clip(RaddTokens.Shape.Pill)
-                .border(1.dp, RaddEmerald, RaddTokens.Shape.Pill) // token-exempt: b3753 exact-copy geometry
+                .border(1.dp, MaterialTheme.colorScheme.primary, RaddTokens.Shape.Pill) // token-exempt: b3753 exact-copy geometry
                 .padding(horizontal = 10.dp) // token-exempt: b3753 exact-copy geometry
                 .testTag("homeLiveTvPill")
                 .semantics { contentDescription = "Live TV" },
