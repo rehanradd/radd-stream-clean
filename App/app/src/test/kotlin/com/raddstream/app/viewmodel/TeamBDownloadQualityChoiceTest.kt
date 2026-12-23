@@ -1,0 +1,173 @@
+package com.raddstream.app.viewmodel
+
+import com.raddstream.app.player.LadderForScope
+import com.raddstream.app.player.PlayerUiState
+import com.raddstream.app.player.QualityOption
+import com.raddstream.app.ui.screens.downloadRowTagLine
+import java.io.File
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * Team B (APK4480, Stranger Things): Download -> "This episode"
+ * started 1080p at once with no 480p choice; the later quality
+ * sheet showed Auto up to 720p + 1080p RECOMMENDED only, no 480p;
+ * the downloaded 952 MB file then played labelled AUTO 720P.
+ *
+ * Pins: a download tap with more than one band opens the quality
+ * choice before anything starts (movie, next episode, batch),
+ * 480/720/1080 availability is honest on the sheet (selectable
+ * when proven, dead row when not), prepare verifies every band
+ * (remembered quality only pre-selects), proven in-copy tiers
+ * expand into selectable rows, and a downloaded file paints its
+ * actual band, never Auto-capped 720.
+ */
+class TeamBDownloadQualityChoiceTest {
+
+    private fun option(band: String, sizeBytes: Long? = null) = QualityOption(
+        band = band,
+        title = band,
+        streamId = "h-$band",
+        playUrl = null,
+        sizeBytes = sizeBytes,
+        backupHandles = emptyList(),
+        playsHere = true,
+        resumable = true,
+        copies = 1,
+        isProviderPage = false,
+    )
+
+    private fun only1080() = LadderForScope(
+        options = listOf(option("1080p", 952_000_000L)),
+        autoBand = "1080p",
+        downloadOnlyBands = emptyList(),
+    )
+
+    @Test
+    fun `download sheet names 480 and 720 honestly when only 1080 is proven`() {
+        val rows = sheetRowsFor(
+            only1080(), QualitySheetMode.DOWNLOAD,
+            premiumAccess = true, freeQualityCap = "2160p",
+            selectedBand = "1080p",
+        )
+        val bands = rows.map { it.band.lowercase() }
+        assertTrue("480p must be visible, rows=$bands", "480p" in bands)
+        assertTrue("720p must be visible, rows=$bands", "720p" in bands)
+        // Unproven bands are dead rows, never a tap that fails.
+        assertTrue(rows.first { it.band == "480p" }.isDead)
+        assertTrue(rows.first { it.band == "720p" }.isDead)
+        assertFalse(rows.first { it.band == "1080p" }.isDead)
+        // Auto names the band it will really save.
+        val auto = rows.first { it.isAuto }
+        assertTrue("Auto title must name 1080p: ${auto.title}", "1080p" in auto.title)
+    }
+
+    @Test
+    fun `browse sheet names 480 honestly when only 1080 is proven`() {
+        val rows = sheetRowsFor(
+            only1080(), QualitySheetMode.BROWSE,
+            premiumAccess = true, freeQualityCap = "2160p",
+        )
+        val row480 = rows.firstOrNull { it.band == "480p" }
+        assertTrue("480p row must exist in browse sheet", row480 != null)
+        assertTrue(row480!!.isDead)
+    }
+
+    @Test
+    fun `downloaded file paints actual band never auto capped 720`() {
+        val state = PlayerUiState(
+            qualityAuto = false,
+            qualityBand = "1080p",
+            playingVideoHeight = 1080,
+        )
+        assertEquals("1080P", state.qualityLabel)
+        assertEquals("1080P", state.qualityChoiceLabel)
+        // The local armer must not mark a fixed file as Auto:
+        // Auto paint caps at 720, which mislabelled the 1080 file.
+        val vm = File(VM_PATH).readText()
+        val local = vm.substringAfter("private fun armLocalQualityChoices()")
+            .substringBefore("private fun switchPositionMs()")
+        assertTrue(
+            "local file must arm qualityAuto = false",
+            "qualityAuto = false" in local,
+        )
+        assertFalse(
+            "local file must never arm qualityAuto = true",
+            "qualityAuto = true" in local,
+        )
+    }
+
+    @Test
+    fun `downloads row tag uses actual band when label names no quality`() {
+        assertEquals(
+            "S1 E1 · 1080p",
+            downloadRowTagLine("S1 E1", "1080p"),
+        )
+        assertEquals(
+            "1080p",
+            downloadRowTagLine(null, "1080p · Full HD"),
+        )
+    }
+
+    @Test
+    fun `every download tap opens quality choice before start when bands exist`() {
+        val vm = File(DETAIL_VM_PATH).readText()
+        // One shared decision, used by movie + next-episode + batch.
+        assertTrue(
+            "shared downloadNeedsQualityChoice decision must exist",
+            "downloadNeedsQualityChoice" in vm,
+        )
+        val seriesRow = vm.substringAfter("fun downloadSeriesRow(")
+            .substringBefore("fun openBatchDownloadSheet(")
+        assertTrue(
+            "Next episode must open the quality sheet, not keepRung at once",
+            "openSheet(QualitySheetMode.DOWNLOAD" in seriesRow,
+        )
+        val batch = vm.substringAfter("fun openBatchDownloadSheet(")
+            .substringBefore("fun startBatchDownload(")
+        assertTrue(
+            "batch/whole-season must offer band rows before starting",
+            "batchEpisodes" in batch && "qualitySheet" in batch,
+        )
+    }
+
+    @Test
+    fun `prepare verifies every band remembered quality only preselects`() {
+        val vm = File(DETAIL_VM_PATH).readText()
+        val prepare = vm.substringAfter("private fun prepareDownloadForDetail()")
+            .substringBefore("private fun maybeReprepareDownload()")
+        assertFalse(
+            "prepare must not hunt only the remembered band",
+            "quality = pickedBand" in prepare,
+        )
+        assertFalse(
+            "prepare answer must not be filtered to the remembered band",
+            "filterPreparedQualitiesForBand(first, pickedBand)" in prepare,
+        )
+    }
+
+    @Test
+    fun `proven in-copy tiers expand into selectable bands`() {
+        val two = File(TWO_BUTTON_PATH).readText()
+        assertTrue(
+            "expandProvenTierBands must exist in the pure layer",
+            "fun expandProvenTierBands" in two,
+        )
+        val vm = File(DETAIL_VM_PATH).readText()
+        assertTrue(
+            "detail ladders must expand proven tiers (480 inside a 1080 copy)",
+            "expandProvenTierBands" in vm,
+        )
+    }
+
+    private companion object {
+        const val VM_PATH =
+            "src/main/kotlin/com/raddstream/app/viewmodel/PlayerViewModel.kt"
+        const val DETAIL_VM_PATH =
+            "src/main/kotlin/com/raddstream/app/viewmodel/DetailViewModel.kt"
+        const val TWO_BUTTON_PATH =
+            "src/main/kotlin/com/raddstream/app/viewmodel/TwoButtonDetail.kt"
+    }
+}
