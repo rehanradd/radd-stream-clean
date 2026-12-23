@@ -128,6 +128,8 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -3718,6 +3720,23 @@ internal fun DetailQualitySheet(
  * ModalBottomSheet never reaches its row (the node is found and
  * displayed, the click silently does nothing). The sheet itself is
  * still only ever shown through [DetailQualitySheet].
+ *
+ * Select-episodes speech (23 Dec 2026): each episode row was a
+ * crowd of stops — the unnamed row tap, the painted episode and
+ * not-available texts, and an unnamed checkbox with no tap of
+ * its own. Now the row is one plain checkbox stop
+ * ([detailSelectEpisodeRowSpokenLabel]: episode, painted title,
+ * not-available truth; checked state from toggleableState),
+ * the painted texts and checkbox are silent inside it, Select
+ * all names its scope where some or no episodes can be
+ * selected, and the disabled continue button says no episodes
+ * are available where none can be selected. Saved, size and
+ * quality are not carried into this step, so none is spoken
+ * or invented; the painted selected count speaks as painted.
+ * There is no painted Close button — Back returns to the
+ * choice step, dismiss stays the sheet gesture. Painting —
+ * heading, notes, row shape/surface, texts, checkbox, buttons
+ * — is unchanged.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -3804,13 +3823,42 @@ internal fun DetailQualitySheetContent(
                         )
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        // Select-all truth (23 Dec 2026): null
+                        // where the painted words are the whole
+                        // truth; where some episodes cannot be
+                        // selected, or none can, this stop says
+                        // so instead of promising every episode.
+                        val selectAllSpoken = detailSelectAllSpokenLabel(
+                            availableCount = downloadableEpisodes.size,
+                            skippedCount = skippedCount,
+                        )
                         TextButton(
                             onClick = {
                                 selectedEpisodes = downloadableEpisodes
                                     .map { it.numberWithinSeason }.toSet()
                             },
-                            modifier = Modifier.heightIn(min = 48.dp),
-                        ) { Text("Select all") }
+                            modifier = Modifier.heightIn(min = 48.dp).then(
+                                if (selectAllSpoken != null) {
+                                    Modifier.semantics {
+                                        contentDescription = selectAllSpoken
+                                    }
+                                } else {
+                                    Modifier
+                                },
+                            ),
+                        ) {
+                            Text(
+                                "Select all",
+                                // Paint only where the spoken
+                                // name above already says it,
+                                // with the scope paint cannot.
+                                modifier = if (selectAllSpoken != null) {
+                                    Modifier.clearAndSetSemantics { }
+                                } else {
+                                    Modifier
+                                },
+                            )
+                        }
                         TextButton(
                             onClick = { selectedEpisodes = emptySet() },
                             modifier = Modifier.heightIn(min = 48.dp),
@@ -3836,6 +3884,28 @@ internal fun DetailQualitySheetContent(
                             enabled = downloadable,
                             shape = RoundedCornerShape(12.dp),
                             color = MaterialTheme.colorScheme.surfaceVariant,
+                            // One plain stop (23 Dec 2026): the
+                            // checkbox has no tap of its own
+                            // (onCheckedChange = null), so the
+                            // row is the checkbox — episode,
+                            // painted title and not-available
+                            // truth once, checked state from
+                            // toggleableState, never baked
+                            // words. Painted texts and the
+                            // checkbox are silent inside it.
+                            modifier = Modifier.semantics(mergeDescendants = true) {
+                                contentDescription = detailSelectEpisodeRowSpokenLabel(
+                                    episodeNumber = episode.numberWithinSeason,
+                                    title = episode.title,
+                                    downloadable = downloadable,
+                                )
+                                role = Role.Checkbox
+                                toggleableState = if (checked) {
+                                    ToggleableState.On
+                                } else {
+                                    ToggleableState.Off
+                                }
+                            },
                         ) {
                             Row(
                                 modifier = Modifier
@@ -3848,6 +3918,12 @@ internal fun DetailQualitySheetContent(
                                     checked = checked,
                                     onCheckedChange = null,
                                     enabled = downloadable,
+                                    // Paint only (23 Dec 2026):
+                                    // no separate tap, so no
+                                    // separate unnamed stop;
+                                    // the row stop above owns
+                                    // name and checked state.
+                                    modifier = Modifier.clearAndSetSemantics { },
                                 )
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
@@ -3857,18 +3933,38 @@ internal fun DetailQualitySheetContent(
                                         style = MaterialTheme.typography.bodyMedium,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
+                                        // Paint only (23 Dec
+                                        // 2026): the row's one
+                                        // stop says it once.
+                                        modifier = Modifier.clearAndSetSemantics { },
                                     )
                                     if (!downloadable) {
                                         Text(
                                             "Not available — skipped",
                                             style = MaterialTheme.typography.bodySmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            // Paint only (23 Dec
+                                            // 2026): not-available
+                                            // is in the row stop.
+                                            modifier = Modifier.clearAndSetSemantics { },
                                         )
                                     }
                                 }
                             }
                         }
                     }
+                    // Continue truth (23 Dec 2026): null where
+                    // the painted words are the whole truth —
+                    // the selected count is carried, saved,
+                    // size and quality are not carried into
+                    // this step and are never invented. Where
+                    // no episode can be selected at all, the
+                    // disabled button says so instead of
+                    // "Select episodes to continue".
+                    val continueSpoken = detailSelectEpisodesContinueSpokenLabel(
+                        selectedCount = selectedEpisodes.size,
+                        availableCount = downloadableEpisodes.size,
+                    )
                     Button(
                         onClick = {
                             onSelectEpisodes(
@@ -3878,7 +3974,15 @@ internal fun DetailQualitySheetContent(
                             )
                         },
                         enabled = selectedEpisodes.isNotEmpty(),
-                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).then(
+                            if (continueSpoken != null) {
+                                Modifier.semantics {
+                                    contentDescription = continueSpoken
+                                }
+                            } else {
+                                Modifier
+                            },
+                        ),
                     ) {
                         Text(
                             if (selectedEpisodes.isEmpty()) {
@@ -3886,6 +3990,14 @@ internal fun DetailQualitySheetContent(
                             } else {
                                 "Download ${selectedEpisodes.size} episode" +
                                     if (selectedEpisodes.size == 1) "" else "s"
+                            },
+                            // Paint only where the spoken name
+                            // above replaces a promise that
+                            // cannot be kept.
+                            modifier = if (continueSpoken != null) {
+                                Modifier.clearAndSetSemantics { }
+                            } else {
+                                Modifier
                             },
                         )
                     }
@@ -3965,6 +4077,69 @@ internal fun DetailQualitySheetContent(
         }
     }
 }
+
+/**
+ * Detail select-episodes row speech (23 Dec 2026), pure: one
+ * plain stop per row — "Episode 3", "Episode 3 · Title",
+ * "Episode 3 · Title, not available, skipped". The painted
+ * title is mirrored once, exactly as painted (blank titles
+ * paint nothing and speak nothing); no title is invented.
+ * Checked state is not in the words: the row's
+ * toggleableState speaks it, exact, so it is never heard
+ * twice or gone stale. No saved, size or quality words ride
+ * here — this step carries none of those facts and invents
+ * none, so no exact/about size upgrade can be made.
+ */
+internal fun detailSelectEpisodeRowSpokenLabel(
+    episodeNumber: Int,
+    title: String?,
+    downloadable: Boolean,
+): String = listOfNotNull(
+    "Episode $episodeNumber" +
+        (title?.takeIf { it.isNotBlank() }?.let { " · $it" } ?: ""),
+    if (downloadable) null else "not available, skipped",
+).joinToString(", ")
+
+/**
+ * Detail select-episodes Select-all speech (23 Dec 2026),
+ * pure: null where every episode can be selected and the
+ * painted "Select all" is the whole truth. Where some
+ * episodes are not available, the button names its real
+ * scope — "Select all available episodes, 2 not available
+ * will be skipped" — and where none can be selected it
+ * says so instead of promising a selection.
+ */
+internal fun detailSelectAllSpokenLabel(
+    availableCount: Int,
+    skippedCount: Int,
+): String? = when {
+    availableCount <= 0 -> "Select all, no episodes are available to select"
+    skippedCount > 0 ->
+        "Select all available episodes, $skippedCount not available will be skipped"
+    else -> null
+}
+
+/**
+ * Detail select-episodes continue-button speech (23 Dec
+ * 2026), pure: null where the painted words tell the whole
+ * carried truth ("Download 3 episodes" with its selected
+ * count, or "Select episodes to continue" where episodes
+ * can still be picked). Saved, size and quality are not
+ * carried into this step, so no saved warning or size
+ * truth is invented here. Where no episode can be
+ * selected at all — an empty season or every episode not
+ * available — the disabled button says so plainly instead
+ * of asking for a selection that cannot happen.
+ */
+internal fun detailSelectEpisodesContinueSpokenLabel(
+    selectedCount: Int,
+    availableCount: Int,
+): String? =
+    if (selectedCount <= 0 && availableCount <= 0) {
+        "No episodes are available to download"
+    } else {
+        null
+    }
 
 /** One quality row of the detail sheet: plain words, real numbers only. */
 @Composable
