@@ -42,46 +42,46 @@ fun buildRaddGson(): Gson = GsonBuilder()
     // Same contract as the scalar adapters: normalize every
     // spelling the server can produce, unknown becomes empty/null.
     .registerTypeHierarchyAdapter(String::class.java, LenientStringAdapter())
-    // Kotlin Map/List are covariant, so wire fields arrive as
-    // Map<? extends String, ? extends String> etc. — register the
-    // wildcard spellings too or Gson's default map/list adapters
-    // win and a list-shaped headers map throws again.
-    .registerTypeAdapter(
-        object : TypeToken<Map<String, String>>() {}.type,
-        LenientStringMapAdapter(),
-    )
-    .registerTypeAdapter(
-        com.google.gson.internal.`$Gson$Types`.newParameterizedTypeWithOwner(
-            null, Map::class.java,
-            com.google.gson.internal.`$Gson$Types`.subtypeOf(String::class.java),
-            com.google.gson.internal.`$Gson$Types`.subtypeOf(String::class.java),
-        ),
-        LenientStringMapAdapter(),
-    )
-    .registerTypeAdapter(
-        object : TypeToken<List<String>>() {}.type,
-        LenientStringListAdapter(),
-    )
-    .registerTypeAdapter(
-        com.google.gson.internal.`$Gson$Types`.newParameterizedTypeWithOwner(
-            null, List::class.java,
-            com.google.gson.internal.`$Gson$Types`.subtypeOf(String::class.java),
-        ),
-        LenientStringListAdapter(),
-    )
-    .registerTypeAdapter(
-        object : TypeToken<List<Int>>() {}.type,
-        LenientIntListAdapter(),
-    )
-    .registerTypeAdapter(
-        com.google.gson.internal.`$Gson$Types`.newParameterizedTypeWithOwner(
-            null, List::class.java,
-            com.google.gson.internal.`$Gson$Types`
-                .subtypeOf(java.lang.Integer::class.java),
-        ),
-        LenientIntListAdapter(),
-    )
+    // Exact-type registration does not bind Kotlin Map/List wire
+    // fields (variance/wildcard spellings), so match by raw type +
+    // type arguments in a factory instead. Only String-valued
+    // maps and String/Int lists are claimed; every other map/list
+    // keeps Gson's default adapter.
+    .registerTypeAdapterFactory(LenientShapeFactory())
     .create()
+
+/** Claims Map<String,String>, List<String>, List<Int> in any
+ *  wildcard spelling; everything else falls through to Gson. */
+class LenientShapeFactory : com.google.gson.TypeAdapterFactory {
+    override fun <T> create(
+        gson: Gson,
+        type: TypeToken<T>,
+    ): TypeAdapter<T>? {
+        val raw = type.rawType
+        val args = (type.type as? java.lang.reflect.ParameterizedType)
+            ?.actualTypeArguments ?: return null
+        fun argClass(a: java.lang.reflect.Type): Class<*>? = when (a) {
+            is Class<*> -> a
+            is java.lang.reflect.WildcardType ->
+                a.upperBounds.firstOrNull() as? Class<*>
+            else -> null
+        }
+        val classes = args.map { argClass(it) }
+        @Suppress("UNCHECKED_CAST")
+        return when {
+            raw == Map::class.java && classes ==
+                listOf(String::class.java, String::class.java) ->
+                LenientStringMapAdapter() as TypeAdapter<T>
+            raw == List::class.java &&
+                classes == listOf(String::class.java) ->
+                LenientStringListAdapter() as TypeAdapter<T>
+            raw == List::class.java && classes ==
+                listOf(java.lang.Integer::class.java) ->
+                LenientIntListAdapter() as TypeAdapter<T>
+            else -> null
+        }
+    }
+}
 
 /** String | number | boolean -> String; object/array -> null (skipped). */
 class LenientStringAdapter : TypeAdapter<String?>() {
