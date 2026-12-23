@@ -1589,11 +1589,12 @@ internal fun PrintLogSheet(state: PlayerUiState, vm: PlayerViewModel) {
                             R.string.player_first_frame,
                             StartDeadline.formatSeconds(firstFrameMs),
                         ) + if (stats != null && stats.count > 1) {
-                            " · median " +
-                                StartDeadline.formatSeconds(stats.medianMs) +
-                                " · p90 " +
-                                StartDeadline.formatSeconds(stats.p90Ms) +
-                                " · " + stats.count + " starts"
+                            stringResource(
+                                R.string.player_first_frame_stats,
+                                StartDeadline.formatSeconds(stats.medianMs),
+                                StartDeadline.formatSeconds(stats.p90Ms),
+                                stats.count,
+                            )
                         } else {
                             ""
                         },

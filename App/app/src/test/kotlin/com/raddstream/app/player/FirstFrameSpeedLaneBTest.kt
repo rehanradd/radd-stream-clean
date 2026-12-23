@@ -49,7 +49,9 @@ class FirstFrameSpeedLaneBTest {
         assertTrue("startup buffer", PlayerBuffering.BUFFER_FOR_PLAYBACK_MS <= 250)
         // Re-warm must be allowed before the 90s mint winner expires.
         assertTrue(HOME_MINT_WARM_COOLDOWN_MS < 90_000L)
-        assertEquals(2, HOME_MINT_WARM_PARALLEL)
+        // Wi-Fi race budget parallelTitles=3 (owner 04:19 PKT race
+        // ahead); the constant and raceBudget must agree.
+        assertEquals(3, HOME_MINT_WARM_PARALLEL)
     }
 
     @Test

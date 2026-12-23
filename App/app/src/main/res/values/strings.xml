@@ -171,6 +171,7 @@
          pick from the "For you" pool, on the Home row header and on the
          player failure row. -->
     <string name="player_first_frame">Took %1$s to start</string>
+    <string name="player_first_frame_stats"> · median %1$s · p90 %2$s · %3$d starts</string>
     <string name="player_close">Close</string>
     <!-- Removal candidate 14 (player polish): the keep action's home in More. -->
     <string name="player_keep_offline">Save to watch without internet</string>
