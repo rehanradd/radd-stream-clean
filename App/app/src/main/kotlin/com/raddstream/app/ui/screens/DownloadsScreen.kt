@@ -994,7 +994,7 @@ internal fun simplePercentText(percent: Int?): String =
     percent?.let { "$it%" } ?: "…"
 
 internal fun simpleSpeedText(bytesPerSec: Long, stalled: Boolean): String = when {
-    stalled -> "Stalled"
+    stalled -> "Stopped"
     bytesPerSec > 0L -> DownloadSpeed.formatSpeed(bytesPerSec)
     else -> "…"
 }
@@ -1165,7 +1165,7 @@ internal fun DeviceDownloadRow(
                             side = when {
                                 item.pauseKind == DeviceDownloadPauseKind.PREPARING -> "Preparing…"
                                 item.state == DeviceDownloadState.FAILED -> "Failed"
-                                item.state == DeviceDownloadState.PARTIAL -> "Partial"
+                                item.state == DeviceDownloadState.PARTIAL -> "Half saved"
                                 else -> "Paused"
                             },
                         )
@@ -1223,7 +1223,7 @@ internal fun DeviceDownloadRow(
                         )
                     item.canResume -> SimpleIconAction(
                         R.drawable.ic_player_play_filled,
-                        "${if (item.state == DeviceDownloadState.FAILED) "Retry" else "Resume"} $cleanTitle",
+                        "${if (item.state == DeviceDownloadState.FAILED) "Retry" else "Continue"} $cleanTitle",
                         resumeSource,
                         onResume,
                     )
@@ -1556,7 +1556,7 @@ internal fun KeptItemRow(
                         R.drawable.ic_player_pause, "Pause $cleanTitle", pauseSource, onPause,
                     )
                     KeepState.PAUSED -> SimpleIconAction(
-                        R.drawable.ic_player_play_filled, "Resume $cleanTitle", retrySource, onRetry,
+                        R.drawable.ic_player_play_filled, "Continue $cleanTitle", retrySource, onRetry,
                     )
                     KeepState.FAILED, KeepState.NO_SPACE -> SimpleIconAction(
                         R.drawable.ic_action_refresh, "Retry $cleanTitle", retrySource, onRetry,

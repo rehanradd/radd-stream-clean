@@ -264,7 +264,7 @@ class DownloadsMockupTest {
         compose.onNodeWithText("23%").assertIsDisplayed()
         compose.onNodeWithText("Paused").assertIsDisplayed()
         compose.onAllNodes(hasText("300 MB", substring = true)).assertCountEquals(0)
-        compose.onNode(hasContentDescription("Resume Solaris Drift")).assertIsDisplayed()
+        compose.onNode(hasContentDescription("Continue Solaris Drift")).assertIsDisplayed()
         compose.onNode(hasContentDescription("Cancel Solaris Drift")).assertIsDisplayed()
     }
 
@@ -401,11 +401,11 @@ class DownloadsMockupTest {
                 )
             }
         }
-        compose.onNode(hasContentDescription("Resume Solaris Drift")).assertIsDisplayed()
+        compose.onNode(hasContentDescription("Continue Solaris Drift")).assertIsDisplayed()
         compose.onNode(hasContentDescription("Cancel Solaris Drift")).assertIsDisplayed()
         compose.onNodeWithText("23%").assertIsDisplayed()
         compose.onNodeWithText("Paused").assertIsDisplayed()
-        compose.onAllNodes(hasText("Resume")).assertCountEquals(0)
+        compose.onAllNodes(hasText("Continue")).assertCountEquals(0)
     }
 
     @Test
@@ -585,7 +585,7 @@ class DownloadsMockupTest {
         compose.onNodeWithText("45%").assertIsDisplayed()
         compose.onNodeWithText("Paused").assertIsDisplayed()
         compose.onAllNodes(hasText("450 MB", substring = true)).assertCountEquals(0)
-        compose.onNode(hasContentDescription("Resume Echoes of Silence")).assertIsDisplayed()
+        compose.onNode(hasContentDescription("Continue Echoes of Silence")).assertIsDisplayed()
     }
 
     @Test
@@ -609,8 +609,8 @@ class DownloadsMockupTest {
         }
         compose.onNodeWithText("45%").assertIsDisplayed()
         compose.onNodeWithText("Paused").assertIsDisplayed()
-        compose.onAllNodes(hasText("Resume")).assertCountEquals(0)
-        compose.onNode(hasContentDescription("Resume Echoes of Silence")).assertIsDisplayed()
+        compose.onAllNodes(hasText("Continue")).assertCountEquals(0)
+        compose.onNode(hasContentDescription("Continue Echoes of Silence")).assertIsDisplayed()
         compose.onNode(hasContentDescription("Cancel Echoes of Silence")).assertIsDisplayed()
         compose.onNode(hasContentDescription("Play Echoes of Silence")).assertDoesNotExist()
     }
@@ -695,7 +695,7 @@ class DownloadsMockupTest {
 
     @Test
     fun partialDeviceRowStatesPercentOnce() {
-        // Partial: big percent once + the one word "Partial".
+        // Partial: big percent once + the one word "Half saved".
         compose.setContent {
             RaddStreamTheme {
                 DeviceDownloadRow(
@@ -715,11 +715,11 @@ class DownloadsMockupTest {
             }
         }
         compose.onNodeWithText("45%").assertIsDisplayed()
-        compose.onNodeWithText("Partial").assertIsDisplayed()
-        compose.onAllNodes(hasText("Partial — retry to finish")).assertCountEquals(0)
+        compose.onNodeWithText("Half saved").assertIsDisplayed()
+        compose.onAllNodes(hasText("Half saved — retry to finish")).assertCountEquals(0)
         compose.onAllNodes(hasText("450 MB", substring = true)).assertCountEquals(0)
         compose.onAllNodes(hasText("45%", substring = true)).assertCountEquals(1)
-        compose.onNode(hasContentDescription("Resume Solaris Drift")).assertIsDisplayed()
+        compose.onNode(hasContentDescription("Continue Solaris Drift")).assertIsDisplayed()
         compose.onNode(hasContentDescription("Cancel Solaris Drift")).assertIsDisplayed()
     }
 
@@ -1234,7 +1234,7 @@ class DownloadsMockupTest {
             }
         }
         compose.onNodeWithText("45%").assertIsDisplayed()
-        compose.onNodeWithText("Stalled").assertIsDisplayed()
+        compose.onNodeWithText("Stopped").assertIsDisplayed()
         compose.onAllNodes(hasText("Stalled — check connection")).assertCountEquals(0)
         compose.onAllNodes(hasText("calculating", substring = true)).assertCountEquals(0)
         // A stalled device row offers Retry, not Pause.
@@ -1264,7 +1264,7 @@ class DownloadsMockupTest {
             }
         }
         compose.onNodeWithText("45%").assertIsDisplayed()
-        compose.onNodeWithText("Stalled").assertIsDisplayed()
+        compose.onNodeWithText("Stopped").assertIsDisplayed()
         compose.onAllNodes(hasText("Stalled — check connection")).assertCountEquals(0)
         compose.onAllNodes(hasText("calculating", substring = true)).assertCountEquals(0)
         compose.onNode(hasContentDescription("Pause Echoes of Silence")).assertIsDisplayed()

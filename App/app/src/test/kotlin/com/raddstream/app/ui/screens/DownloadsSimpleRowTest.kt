@@ -21,7 +21,7 @@ class DownloadsSimpleRowTest {
     fun speedIsOneShortToken() {
         assertEquals("12.0 MB/s", simpleSpeedText(12_000_000L, stalled = false))
         assertEquals("850 KB/s", simpleSpeedText(850_000L, stalled = false))
-        assertEquals("Stalled", simpleSpeedText(0L, stalled = true))
+        assertEquals("Stopped", simpleSpeedText(0L, stalled = true))
         assertEquals("…", simpleSpeedText(0L, stalled = false))
     }
 }
