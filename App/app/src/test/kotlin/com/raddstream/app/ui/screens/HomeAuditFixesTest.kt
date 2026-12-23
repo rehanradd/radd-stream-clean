@@ -5,6 +5,7 @@ import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.test.assertHeightIsEqualTo
 import androidx.compose.ui.test.assertWidthIsEqualTo
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -357,14 +358,19 @@ class HomeAuditFixesTest {
                 }
             }
         }
-        // The button speaks its section, so the trending rail's "See all"
-        // is distinct from every other rail's. The rail sits below the
-        // fold in the test viewport — scroll it into view before clicking,
-        // the same way the other tests do.
-        compose.onNodeWithContentDescription("View all Popular").performScrollTo()
-        compose.onNodeWithContentDescription("View all Popular").assertExists()
-        compose.onNodeWithContentDescription("View all Popular").assertHasClickAction()
-        compose.onNodeWithContentDescription("View all Popular").performClick()
+        // Plain once (23 Dec 2026): the "Popular" heading is the
+        // stop just before this button, so it says only
+        // "View all" and the title is heard once. The Live TV
+        // rail below says the same plain words after its own
+        // heading, so take the first in TalkBack order. The rail
+        // sits below the fold in the test viewport — scroll it
+        // into view before clicking, the same way the other
+        // tests do.
+        compose.onNodeWithText("Popular").assertExists()
+        compose.onAllNodesWithContentDescription("View all")[0].performScrollTo()
+        compose.onAllNodesWithContentDescription("View all")[0].assertExists()
+        compose.onAllNodesWithContentDescription("View all")[0].assertHasClickAction()
+        compose.onAllNodesWithContentDescription("View all")[0].performClick()
         // The jump carries the sort, so Browse opens the same order the
         // rail showed — not a silent re-sort to freshest-first.
         assertEquals(null, browsedType)

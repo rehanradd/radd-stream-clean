@@ -1484,22 +1484,46 @@ fun <T> MediaRail(
     }
 }
 
+/**
+ * Rail View-all speech, pure so the form is assertable without a
+ * layout. Plain once (23 Dec 2026): [SectionHeader] speaks its
+ * heading once and the action is the very next stop — the painted
+ * eyebrow and subtitle between them are silent — so the button
+ * then says only "View all", never the heading title a second
+ * time ("Movies, View all Movies"). Rails stay apart by that
+ * order: each heading names its own View all. Only where another
+ * stop sits between heading and button (the "For you" shuffle)
+ * does the button keep the minimal distinct form, "View all
+ * For you", so it can still be told apart. A blank heading
+ * invents no name.
+ */
+internal fun railViewAllSpokenLabel(
+    heading: String,
+    headingImmediatelyBefore: Boolean,
+): String {
+    val cleanHeading = heading.trim()
+    return if (headingImmediatelyBefore || cleanHeading.isEmpty()) {
+        "View all"
+    } else {
+        "View all $cleanHeading"
+    }
+}
+
 /** A small text button used as a section "See all" affordance. */
 @Composable
 fun SeeAllButton(
     onClick: () -> Unit,
     label: String = "View all \u203a",
     /**
-     * The spoken name. Every Home rail renders one of these, so the bare
-     * "See all" repeats once per rail and a screen reader cannot tell the
-     * Movies link from the Series one (Robo run 6). Callers pass their
-     * section — "See all Movies" — and the button speaks that; the painted
-     * text stays the short "See all". Defaults to the label, so a lone
-     * button still speaks its own words. The button carries the name (the
-     * SwitchRow pattern) and the painted text is silent, so it is heard
-     * exactly once.
+     * The spoken name, from [railViewAllSpokenLabel] at rail sites:
+     * plain "View all" where the heading was just spoken, the
+     * minimal distinct form only where it was not. Defaults to
+     * the painted words without the chevron, so a lone button
+     * still speaks its own words plainly. The button carries the
+     * name (the SwitchRow pattern) and the painted text is
+     * silent, so it is heard exactly once.
      */
-    contentDescription: String = label,
+    contentDescription: String = label.replace("\u203a", "").trim(),
 ) {
     Button(
         shape = RaddTokens.Shape.Pill,

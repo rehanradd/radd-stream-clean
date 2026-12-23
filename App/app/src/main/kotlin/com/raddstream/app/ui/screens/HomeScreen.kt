@@ -122,6 +122,7 @@ import com.raddstream.app.ui.components.RaddSnackbarHost
 import com.raddstream.app.ui.components.ScrollingChipRow
 import com.raddstream.app.ui.components.SectionHeader
 import com.raddstream.app.ui.components.SeeAllButton
+import com.raddstream.app.ui.components.railViewAllSpokenLabel
 import com.raddstream.app.ui.components.UserWords
 import com.raddstream.app.ui.components.heroRankedSlides
 import com.raddstream.app.ui.components.heroSlidesWithUsableArt
@@ -1086,7 +1087,7 @@ internal fun HomeContent(
                                     // 4dp-padded text was a ~24dp dead-ish tap.
                                     modifier = Modifier
                                         .heightIn(min = 48.dp)
-                                        .semantics { role = Role.Button; contentDescription = "View all Continue watching" }
+                                        .semantics { role = Role.Button; contentDescription = railViewAllSpokenLabel("Continue watching", headingImmediatelyBefore = true) }
                                         .clickable { onMyListClick.invoke() }
                                         .padding(horizontal = 8.dp, vertical = 12.dp), // token-exempt: 48dp tap-target padding geometry
                                 )
@@ -1672,7 +1673,7 @@ internal fun LiveTvRail(
                 modifier = Modifier.padding(horizontal = CardGeometry.HOME_RAIL_MARGIN_DP.dp),
                 titleStyle = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                 action = {
-                    SeeAllButton(onClick = onLiveTvClick, contentDescription = "View all Live TV")
+                    SeeAllButton(onClick = onLiveTvClick, contentDescription = railViewAllSpokenLabel("Live TV", headingImmediatelyBefore = true))
                 },
             )
             Row(
@@ -1718,7 +1719,7 @@ internal fun LiveTvRail(
             action = {
                 SeeAllButton(
                     onClick = onLiveTvClick,
-                    contentDescription = "View all Live TV",
+                    contentDescription = railViewAllSpokenLabel("Live TV", headingImmediatelyBefore = true),
                 )
             },
         )
@@ -1878,7 +1879,7 @@ internal fun MyListStrip(
                     {
                         SeeAllButton(
                             onClick = seeAll,
-                            contentDescription = "View all My List",
+                            contentDescription = railViewAllSpokenLabel("My List", headingImmediatelyBefore = true),
                         )
                     }
                 },
@@ -2551,9 +2552,12 @@ private fun HomeRailSection(
                     // a taste-ranked row) lives only on this page, and
                     // the full catalog is one tab away in Search.
                     subtitle = section.subtitle ?: shortListNote(section),
-                    // Robo run 6: every rail's "See all" announced identically.
-                    // The button speaks its section, so Movies and Series are
-                    // distinct; the painted text stays the short "See all".
+                    // Plain once (23 Dec 2026): the heading above is
+                    // the stop just before this button (painted
+                    // subtitle silent), so the button says only
+                    // "View all" and the title is heard once. Each
+                    // rail's heading keeps its View all distinct in
+                    // TalkBack order; the painted text is unchanged.
                     // H10: a rail ordered by a sort Browse cannot reproduce
                     // gets no "See all" at all — the trending sort is
                     // reproducible, so that rail keeps its.
@@ -2568,14 +2572,21 @@ private fun HomeRailSection(
                                     if (showSeeAll) {
                                         SeeAllButton(
                                             onClick = onSeeAll,
-                                            contentDescription = "View all ${section.title}",
+                                            // Shuffle stop sits between
+                                            // heading and this button,
+                                            // so keep the minimal
+                                            // distinct form.
+                                            contentDescription = railViewAllSpokenLabel(
+                                                section.title,
+                                                headingImmediatelyBefore = false,
+                                            ),
                                         )
                                     }
                                 }
                             }
                         }
                         showSeeAll -> {
-                            { SeeAllButton(onClick = onSeeAll, contentDescription = "View all ${section.title}") }
+                            { SeeAllButton(onClick = onSeeAll, contentDescription = railViewAllSpokenLabel(section.title, headingImmediatelyBefore = true)) }
                         }
                         else -> null
                     },

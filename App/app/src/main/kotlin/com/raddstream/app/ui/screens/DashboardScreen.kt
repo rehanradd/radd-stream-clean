@@ -43,6 +43,7 @@ import com.raddstream.app.ui.components.MediaRail
 import com.raddstream.app.ui.components.PosterCard
 import com.raddstream.app.ui.components.SectionHeader
 import com.raddstream.app.ui.components.SeeAllButton
+import com.raddstream.app.ui.components.railViewAllSpokenLabel
 import com.raddstream.app.viewmodel.AccountOverviewUiState
 import com.raddstream.app.viewmodel.AccountViewModel
 
@@ -241,7 +242,7 @@ fun DashboardContent(
                     if (state.myList.isNotEmpty()) {
                         SeeAllButton(
                             onClick = onOpenMyList,
-                            contentDescription = "View all My List",
+                            contentDescription = railViewAllSpokenLabel("My List", headingImmediatelyBefore = true),
                         )
                     }
                 },

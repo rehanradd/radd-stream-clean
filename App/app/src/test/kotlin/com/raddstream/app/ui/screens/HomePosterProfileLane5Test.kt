@@ -65,7 +65,7 @@ class HomePosterProfileLane5Test {
         assertTrue(home.contains("displaySavedPosts"))
         assertTrue(home.contains("homeRailPrefetchUrls(displayRows)"))
         assertFalse(home.contains("homeRailPrefetchUrls(state.visibleSections)"))
-        assertTrue(home.contains("View all Continue watching"))
+        assertTrue(home.contains("railViewAllSpokenLabel(\"Continue watching\", headingImmediatelyBefore = true)"))
     }
 
     @Test

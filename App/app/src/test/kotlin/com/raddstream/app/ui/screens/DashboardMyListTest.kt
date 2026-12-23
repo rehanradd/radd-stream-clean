@@ -87,9 +87,10 @@ class DashboardMyListTest {
         compose.onNodeWithText("Your profile").performScrollTo().assertIsDisplayed()
         compose.onNodeWithContentDescription("Jawan").assertIsDisplayed()
         compose.onNodeWithContentDescription("Money Heist").assertIsDisplayed()
-        // The See all speaks its section, so a screen reader can tell it
-        // from any other See all on the way here.
-        compose.onNodeWithContentDescription("View all My List").performScrollTo().assertIsDisplayed()
+        // Plain once (23 Dec 2026): the "My List" heading just
+        // above is the previous stop, so the button says only
+        // "View all" and the title is not heard twice.
+        compose.onNodeWithContentDescription("View all").performScrollTo().assertIsDisplayed()
         // The empty state's way out must not show beside real posters.
         compose.onNodeWithText("Browse Titles").assertDoesNotExist()
     }
@@ -103,7 +104,7 @@ class DashboardMyListTest {
         compose.onAllNodesWithText("My List").assertCountEquals(2)
         compose.onNodeWithText("Tap the heart to save titles here.").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("Browse Titles").performScrollTo().assertIsDisplayed()
-        compose.onNodeWithContentDescription("View all My List").assertDoesNotExist()
+        compose.onNodeWithContentDescription("View all").assertDoesNotExist()
     }
 
     @Test

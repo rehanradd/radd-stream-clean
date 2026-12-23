@@ -50,7 +50,7 @@ class HomeMyListStripSeeAllTest {
                 }
             }
         }
-        compose.onNodeWithContentDescription("View all My List")
+        compose.onNodeWithContentDescription("View all")
             .assertIsDisplayed()
             .performClick()
         assertEquals(1, clicks)
@@ -69,6 +69,6 @@ class HomeMyListStripSeeAllTest {
                 }
             }
         }
-        compose.onNodeWithContentDescription("View all My List").assertDoesNotExist()
+        compose.onNodeWithContentDescription("View all").assertDoesNotExist()
     }
 }
