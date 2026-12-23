@@ -85,4 +85,35 @@ class Lane9PosterStyleTest {
         assertTrue("profile rows are concentric Card corners", "RaddTokens.Shape.Card" in profile)
         assertTrue("settings groups use the Group family", "RaddTokens.Shape.Group" in settings)
     }
+
+    @Test
+    fun profileSpacingUsesTokensAndAvatarGeometryStaysExact() {
+        val profile = uiSource("screens/ProfileScreen.kt")
+        // Spacing migrated to existing exact-value Space tokens (31 -> 10
+        // drift); the 10 left are avatar/icon/touch geometry, not spacing.
+        assertTrue("profile page gutter reads its token", "RaddTokens.Space.Gutter" in profile)
+        assertTrue("profile card inner padding reads Step20", "RaddTokens.Space.Step20" in profile)
+        assertTrue("profile hairline gap reads Micro", "RaddTokens.Space.Micro" in profile)
+        for (raw in listOf(
+            "padding(start = 16.dp",
+            ".padding(24.dp)",
+            ".padding(20.dp)",
+            ".padding(horizontal = 12.dp)",
+            "spacedBy(16.dp)",
+            "spacedBy(12.dp)",
+            "spacedBy(2.dp)",
+            "Spacer(Modifier.width(16.dp))",
+            "Spacer(Modifier.width(8.dp))",
+        )) {
+            assertFalse("profile raw spacing literal is back: $raw", raw in profile)
+        }
+        // Avatar/profile art geometry is exact-copy: guest + signed-in
+        // 72dp discs with 36dp glyphs, hub 44dp tile / 22dp icon /
+        // 24dp chevron. A token swap must never resize the art.
+        assertEquals(2, Regex("""\.size\(72\.dp\)""").findAll(profile).count())
+        assertEquals(2, Regex("""\.size\(36\.dp\)""").findAll(profile).count())
+        assertEquals(1, Regex("""\.size\(44\.dp\)""").findAll(profile).count())
+        assertEquals(1, Regex("""\.size\(22\.dp\)""").findAll(profile).count())
+        assertEquals(1, Regex("""\.size\(24\.dp\)""").findAll(profile).count())
+    }
 }
