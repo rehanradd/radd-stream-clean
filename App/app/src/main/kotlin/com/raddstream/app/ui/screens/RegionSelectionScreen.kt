@@ -100,7 +100,7 @@ fun RegionSelectionScreen(
                     containerColor = androidx.compose.ui.graphics.Color.Transparent,
                     scrolledContainerColor = androidx.compose.ui.graphics.Color.Transparent,
                 ),
-                title = { Text("Content preference") },
+                title = { Text("What you watch") },
                 navigationIcon = {
                     IconButton(onClick = { viewModel.onBack(onContinue) }) {
                         Icon(painterResource(R.drawable.ic_action_arrow_left), contentDescription = "Back")

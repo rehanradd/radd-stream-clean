@@ -264,27 +264,27 @@ internal fun settingsQueryMatches(query: String, title: String, vararg keywords:
  * tests can read. The first entry is the card title the matcher takes;
  * the rest are its keywords. Every painted title/label must be findable
  * by its own words — before this, searching the exact painted words
- * "Wi-Fi sharing", "Contact us", "Advanced settings", "Privacy",
+ * "Wi-Fi sharing", "Contact us", "More settings", "Privacy",
  * "Auto PiP" or "Auto-play next episode" returned No results, because
  * the keyword lists never contained those words.
  */
-internal val settingsSearchContentPreferenceKeywords = listOf("content preference", "region", "watch", "change")
+internal val settingsSearchContentPreferenceKeywords = listOf("what you watch", "region", "watch", "change")
 internal val settingsSearchLanguagesKeywords = listOf("languages", "audio", "subtitles", "subtitle", "language")
 internal val settingsSearchDisplayKeywords = listOf(
-    "playback display", "display", "image quality", "battery saver", "mobile data",
-    "data saver", "downloads kept", "dynamic colour", "wallpaper", "posters on mobile data",
-    "keep previews for", "data used", "thumbnails",
+    "screen", "playback display", "display", "poster quality", "battery saver", "mobile data",
+    "save data", "downloads kept", "dynamic colour", "wallpaper", "posters on mobile data",
+    "keep short previews", "data used", "thumbnails",
 )
-internal val settingsSearchAudioKeywords = listOf("audio", "audio level", "volume boost", "boost", "sound", "loud")
+internal val settingsSearchAudioKeywords = listOf("sound", "audio", "sound level", "volume boost", "boost", "sound", "loud")
 internal val settingsSearchPlayerKeywords = listOf(
-    "player", "autoplay", "auto-play next episode", "auto-play home previews",
-    "picture-in-picture", "pip", "mini player", "default quality", "subtitle size",
+    "video", "player", "autoplay", "auto-play next episode", "auto-play home previews",
+    "small window", "pip", "quality", "subtitle size",
 )
 internal val settingsSearchKidsLockKeywords = listOf("kids lock", "family", "pin", "child", "mode")
 internal val settingsSearchWatchHistoryKeywords = listOf("watch history", "watched", "history")
 internal val settingsSearchOfflineKeywords = listOf(
-    "offline", "downloads", "download only on wi-fi", "wifi", "delete watched downloads",
-    "smart downloads", "budget", "open downloads", "storage", "auto-download limit",
+    "saved videos", "offline", "downloads", "download only on wi-fi", "wifi", "delete watched downloads",
+    "auto next episode", "budget", "open downloads", "storage", "most auto downloads",
 )
 internal val settingsSearchShareKeywords = listOf(
     "wi-fi sharing", "share downloads on wi-fi", "share", "sharing", "network", "lan", "devices", "wifi",
@@ -300,15 +300,15 @@ internal val settingsSearchContactKeywords = listOf(
 )
 internal val settingsSearchDisclaimerKeywords = listOf("disclaimer", "read", "legal")
 internal val settingsSearchPrivacyKeywords = listOf(
-    "privacy", "anonymous", "usage totals", "analytics", "share anonymous totals", "plays", "crashes",
+    "privacy", "anonymous", "usage totals", "analytics", "share counts", "plays", "crashes",
 )
 internal val settingsSearchProbeKeywords = listOf(
-    "playback checks", "link checks", "links", "working", "broken links", "help keep playback smooth", "probe", "checks",
+    "playback checks", "help fix broken videos", "links", "working", "broken videos", "help keep playback smooth", "probe", "checks",
 )
 internal val settingsSearchAboutKeywords = listOf("about", "version", "build", "made for watching")
 internal val settingsSearchAdvancedKeywords = listOf(
-    "advanced settings", "advanced", "catalog", "server", "address", "connected",
-    "change", "save", "connection",
+    "more settings", "advanced", "catalog", "server", "address", "connected",
+    "change", "save", "connection", "internet",
 )
 
 /**
@@ -318,16 +318,16 @@ internal val settingsSearchAdvancedKeywords = listOf(
  * pick is honoured either way, so the line says so.
  */
 internal fun dataSaverSubtitle(on: Boolean): String =
-    if (on) "On: Auto starts at 480p on mobile data. Your quality pick stays."
-    else "Off: Auto may start above 480p on mobile data."
+    if (on) "On: Auto starts in low quality on mobile data. Your quality pick stays."
+    else "Off: Auto may start in higher quality on mobile data."
 
 internal fun autoplayNextSubtitle(on: Boolean): String =
     if (on) "On: next episode starts by itself."
     else "Off: ends on Next Episode button."
 
 internal fun autoplayPreviewsSubtitle(on: Boolean): String =
-    if (on) "On: Home hero preview plays by itself."
-    else "Off: hero stays until you swipe."
+    if (on) "On: Home preview plays by itself."
+    else "Off: preview stays until you swipe."
 
 /** 3960: subtitle must match the switch — static "Off:" under an ON switch contradicted it. */
 internal fun wifiOnlyDownloadsSubtitle(on: Boolean): String =
@@ -929,7 +929,7 @@ internal fun SettingsContent(
                         }
                         Text(
                             "Pay with JazzCash, EasyPaisa or Raast, " +
-                                "then submit your transaction ID.",
+                                "then send the payment number from your SMS.",
                             style = settingsHelperStyle(),
                         )
                         Button(onClick = onOpenVipUpgrade, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
@@ -968,16 +968,16 @@ internal fun SettingsContent(
                             }
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    if (account.signedIn) "Signed in" else "Guest mode",
+                                    if (account.signedIn) "Signed in" else "Without account",
                                     style = MaterialTheme.typography.titleMedium,
                                     fontWeight = FontWeight.SemiBold,
                                     color = MaterialTheme.colorScheme.onSurface,
                                 )
                                 Text(
                                     if (account.signedIn) {
-                                        "Signed in — list & history sync."
+                                        "Signed in — your list saves to your account."
                                     } else {
-                                        "Guest mode works."
+                                        "Works without account."
                                     },
                                     style = settingsHelperStyle(),
                                 )
@@ -1333,7 +1333,7 @@ internal fun SettingsContent(
 
             SettingsGroup(index = 1, visible = showPlaybackGroup) {
                 SettingsGroupHeader(
-                    text = "Playback",
+                    text = "Video",
                     iconRes = R.drawable.ic_action_sliders,
                 )
                 if (showContentPreference) {
@@ -1349,10 +1349,10 @@ internal fun SettingsContent(
                     // the change link reads as a jade link with an arrow.
                     // 2027: one compact nav row — value + chevron right.
                     SettingsNavRow(
-                        title = "Content preference",
+                        title = "What you watch",
                         subtitle = RegionChoices.byId(state.userRegion).preferenceLine(),
                         iconRes = R.drawable.ic_action_globe,
-                        actionLabel = "Change what you watch",
+                        actionLabel = "Change",
                         onClick = onOpenRegionChoice,
                         value = RegionChoices.byId(state.userRegion).title,
                     )
@@ -1367,7 +1367,7 @@ internal fun SettingsContent(
                     // Mockup: the card carries its translate icon at the top-right.
                     SettingsNavRow(
                         title = "Languages",
-                        subtitle = "Audio: ${state.prefs.audioLanguage} · " +
+                        subtitle = "Sound: ${state.prefs.audioLanguage} · " +
                             "Subtitles: ${state.prefs.subtitleLang}.",
                         iconRes = R.drawable.ic_player_subtitles,
                         actionLabel = "Change languages",
@@ -1375,9 +1375,9 @@ internal fun SettingsContent(
                     )
                 }
                 if (showPlaybackDisplay) {
-                    SettingsCard(title = "Display", iconRes = R.drawable.ic_action_sun) {
+                    SettingsCard(title = "Screen", iconRes = R.drawable.ic_action_sun) {
                         Spacer(Modifier.height(RaddTokens.Space.Sm))
-                        PreferenceRowTitle("Image quality")
+                        PreferenceRowTitle("Poster quality")
                         ChipRow(ImageQuality.entries.toList().map { it.label }, ImageQuality.entries.indexOf(state.prefs.imageQuality)) { idx ->
                             actions.onSetImageQuality(ImageQuality.entries.toList()[idx])
                         }
@@ -1386,7 +1386,7 @@ internal fun SettingsContent(
                         // (UserPreferences.posterMaxWidthPx) against 640px High /
                         // 400px Medium — smaller posters, less data and battery.
                         Text(
-                            "Battery saver: smaller posters.",
+                            "Save battery: small posters.",
                             style = settingsHelperStyle(),
                         )
 
@@ -1399,7 +1399,7 @@ internal fun SettingsContent(
                             checked = state.prefs.downloadOnMobileData,
                             onCheckedChange = actions.onSetDownloadOnMobileData,
                             label = "Posters on mobile data",
-                            subtitle = "Thumbnails only.",
+                            subtitle = "Small posters only.",
                             iconRes = R.drawable.ic_action_film,
                         )
                         // A keep is gated by the Wi-Fi-only switch in the Offline card above,
@@ -1413,7 +1413,7 @@ internal fun SettingsContent(
                         SwitchRow(
                             checked = state.prefs.dataSaver,
                             onCheckedChange = actions.onSetDataSaver,
-                            label = "Data Saver",
+                            label = "Save data",
                             subtitle = dataSaverSubtitle(state.prefs.dataSaver),
                             iconRes = R.drawable.ic_action_bar_chart,
                         )
@@ -1437,7 +1437,7 @@ internal fun SettingsContent(
                         // auto-deleted (TtlPolicy) — so the title says
                         // previews, and the helper says what happens to
                         // each kind, plainly.
-                        PreferenceRowTitle("Keep previews for")
+                        PreferenceRowTitle("Keep short previews")
                         ChipRow(KeepTtl.entries.map { it.label }, KeepTtl.entries.indexOf(state.prefs.keepTtl)) { idx ->
                             actions.onSetKeepTtl(KeepTtl.entries.toList()[idx])
                         }
@@ -1446,7 +1446,7 @@ internal fun SettingsContent(
                         // and a file the viewer explicitly kept is never
                         // auto-deleted) — so the label says what it is, plainly.
                         Text(
-                            "Previews auto-delete.",
+                            "Previews delete by themselves.",
                             style = settingsHelperStyle(),
                         )
 
@@ -1459,7 +1459,7 @@ internal fun SettingsContent(
                     // reads the stored level; this is the one place that
                     // writes it. Past 100% the gain is software boost, so the
                     // warning shows only while the level is above 100%.
-                    SettingsCard(title = "Audio", iconRes = R.drawable.ic_player_volume_up) {
+                    SettingsCard(title = "Sound", iconRes = R.drawable.ic_player_volume_up) {
                         Spacer(Modifier.height(RaddTokens.Space.Sm))
                         // Mockup: the title and its percent share one row, the slider
                         // runs full-width below them. The percent stays neutral (M8):
@@ -1470,7 +1470,7 @@ internal fun SettingsContent(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.SpaceBetween,
                             ) {
-                                PreferenceRowTitle("Audio level")
+                                PreferenceRowTitle("Sound level")
                                 Text(
                                     audioLevelPercent(state.prefs.audioBoost),
                                     style = MaterialTheme.typography.labelLarge,
@@ -1481,7 +1481,7 @@ internal fun SettingsContent(
                             // Review fix: what the slider adjusts, in one line — the
                             // app's own playback volume, riding on the device volume.
                             Text(
-                                "Relative to device volume.",
+                                "With phone volume.",
                                 style = settingsHelperStyle(),
                             )
                             // Review fix: the thumb at 100% used to sit ~16dp from
@@ -1531,13 +1531,13 @@ internal fun SettingsContent(
                         )
                         if (state.prefs.audioBoost > 1f) {
                             Text(
-                                "Above 100% may distort and harm hearing.",
+                                "Too loud can hurt your ears.",
                                 style = settingsHelperStyle(),
                             )
                         }
 
                         Text(
-                            "Saved on this device.",
+                            "Saved on this phone.",
                             style = settingsHelperStyle(),
                         )
                     }
@@ -1569,13 +1569,13 @@ internal fun SettingsContent(
                         SwitchRow(
                             checked = state.prefs.autoPip,
                             onCheckedChange = actions.onSetAutoPip,
-                            label = "Auto PiP",
-                            subtitle = "Mini player when you leave.",
+                            label = "Small window",
+                            subtitle = "Video stays in a small window when you leave.",
                             iconRes = R.drawable.ic_player_pip,
                         )
 
                         Spacer(Modifier.height(RaddTokens.Space.Sm))
-                        PreferenceRowTitle("Default quality")
+                        PreferenceRowTitle("Quality")
                         val qualityBands = listOf("auto", "480p", "720p", "1080p", "2160p")
                         val qualityLabels = listOf("Auto", "480p", "720p", "1080p", "4K")
                         ChipRow(qualityLabels, qualityBands.indexOf(state.prefs.defaultQuality).coerceAtLeast(0)) { idx ->
@@ -1588,7 +1588,7 @@ internal fun SettingsContent(
                         // throughput — so Auto starts low. A fixed choice keeps its
                         // band exactly.
                         Text(
-                            "Auto fits your connection.",
+                            "Auto fits your internet.",
                             style = settingsHelperStyle(),
                         )
 
@@ -1644,7 +1644,7 @@ internal fun SettingsContent(
                             }
                         }
                         Text(
-                            "Applies from next playback.",
+                            "Starts from next video.",
                             style = settingsHelperStyle(),
                         )
                     }
@@ -1690,9 +1690,9 @@ internal fun SettingsContent(
                 if (showOffline) {
                     // ── Downloads entry ────────────────────────────────────────
                     if (features.downloads) {
-                        SettingsCard(title = "Offline", iconRes = R.drawable.ic_action_download) {
+                        SettingsCard(title = "Saved videos", iconRes = R.drawable.ic_action_download) {
                             Text(
-                                "Downloads, storage & expiry.",
+                                "Downloads and phone space.",
                                 style = settingsHelperStyle(),
                             )
                             Spacer(Modifier.height(RaddTokens.Space.Sm))
@@ -1715,8 +1715,8 @@ internal fun SettingsContent(
                             SwitchRow(
                                 checked = state.prefs.smartDownloadsEnabled,
                                 onCheckedChange = actions.onSetSmartDownloadsEnabled,
-                                label = "Smart Downloads",
-                                subtitle = "Next episode on Wi-Fi.",
+                                label = "Auto next episode",
+                                subtitle = "Next episode saves on Wi-Fi.",
                                 iconRes = R.drawable.ic_action_star,
                             )
                             Spacer(Modifier.height(RaddTokens.Space.Sm))
@@ -1728,7 +1728,7 @@ internal fun SettingsContent(
                             // UI audit (Nov 2026, Settings #4): the budget label was
                             // a grey 12sp caption while every other ChipRow title
                             // uses PreferenceRowTitle — the chips looked untitled.
-                            PreferenceRowTitle("Auto-download limit")
+                            PreferenceRowTitle("Most auto downloads")
                             ChipRow(
                                 options = DOWNLOADS_FOR_YOU_CAP_OPTIONS_GB.map { "$it GB" },
                                 selectedIndex = DOWNLOADS_FOR_YOU_CAP_OPTIONS_GB
@@ -1739,7 +1739,7 @@ internal fun SettingsContent(
                                 },
                             )
                             Text(
-                                "Full? Delete an episode or raise limit.",
+                                "Full? Delete an episode or allow more.",
                                 style = settingsHelperStyle(),
                             )
                             Spacer(Modifier.height(RaddTokens.Space.Sm))
@@ -1854,14 +1854,14 @@ internal fun SettingsContent(
                     // dialog asked, changeable here at any time.
                     SettingsCard(title = "Privacy", iconRes = R.drawable.ic_action_lock) {
                         Text(
-                            "Anonymous plays, failures & crashes. " +
-                                "Nothing identifies you or your viewing.",
+                            "We count plays and problems. " +
+                                "No name, no list of what you watch.",
                             style = settingsHelperStyle(),
                         )
                         SwitchRow(
                             checked = state.analyticsConsent == true,
                             onCheckedChange = actions.onSetAnalyticsConsent,
-                            label = "Share anonymous totals",
+                            label = "Share counts",
                             iconRes = R.drawable.ic_action_bar_chart,
                         )
                     }
@@ -1875,23 +1875,23 @@ internal fun SettingsContent(
                 // The operator can also stop the
                 // whole fleet from the panel, with no app update.
                 if (showProbe) {
-                    SettingsCard(title = "Playback checks", iconRes = R.drawable.ic_action_refresh) {
+                    SettingsCard(title = "Help fix broken videos", iconRes = R.drawable.ic_action_refresh) {
                         Text(
-                            "Helper Mode is OFF until you turn it on. " +
+                            "This is OFF until you turn it on. " +
                                 "When ON, your phone quietly checks a few " +
-                                "video links on your internet so broken " +
-                                "links get replaced. No personal data. " +
+                                "videos on your internet so broken " +
+                                "ones get fixed. No personal data. " +
                                 "Works on Wi-Fi and mobile data. A small " +
-                                "signed helper pack (under 256 KB, scripts " +
-                                "only) may download; turning Helper OFF " +
+                                "small file (under 256 KB) " +
+                                "may download; turning this OFF " +
                                 "deletes it. Turn it off anytime.",
                             style = settingsHelperStyle(),
                         )
                         if (state.helperRewardEnabled) {
                             Text(
-                                "Reward: keep Helper ON and finish " +
+                                "Reward: keep this ON and finish " +
                                     state.helperRewardTasks +
-                                    " real link checks in a day, get " +
+                                    " real checks in a day, get " +
                                     state.helperRewardHours +
                                     " hours Premium free. Only real checks count.",
                                 style = settingsHelperStyle(),
@@ -1899,7 +1899,7 @@ internal fun SettingsContent(
                         }
                         if (state.probeEnabled) {
                             Text(
-                                "Helper Mode is ON now.",
+                                "This is ON now.",
                                 style = settingsHelperStyle(),
                                 color = MaterialTheme.colorScheme.primary,
                             )
@@ -1907,20 +1907,20 @@ internal fun SettingsContent(
                         SwitchRow(
                             checked = state.probeEnabled,
                             onCheckedChange = actions.onSetProbeEnabled,
-                            label = "Helper Mode: help keep links working",
+                            label = "Help fix broken videos",
                             iconRes = R.drawable.ic_action_check,
                         )
                         if (state.helperPackVersion > 0) {
                             Text(
-                                "Helper pack v" + state.helperPackVersion +
-                                    " is on this phone (small signed " +
-                                    "scripts only).",
+                                "Small file v" + state.helperPackVersion +
+                                    " is on this phone (small file, " +
+                                    "checks only).",
                                 style = settingsHelperStyle(),
                             )
                             TextButton(
                                 modifier = Modifier.heightIn(min = 48.dp),
                                 onClick = actions.onDeleteHelperPack,
-                            ) { Text("Delete helper pack") }
+                            ) { Text("Delete small file") }
                         }
                     }
                 }
@@ -1975,14 +1975,14 @@ internal fun SettingsContent(
                         Text(
                             when {
                                 codecBundled ->
-                                    "Extra video support: ready"
+                                    "More video types: ready"
                                 design.codecPackEnabled ->
                                     design.codecSetupText.ifBlank {
                                         com.raddstream.app.data.CodecPack
                                             .SETUP_TEXT
                                     }
-                                else -> "Extra video support: " +
-                                    "standard formats ready"
+                                else -> "More video types: " +
+                                    "normal videos ready"
                             },
                             style = settingsHelperStyle(),
                         )
@@ -1994,7 +1994,7 @@ internal fun SettingsContent(
                                     .deletePack(settingsContext)
                                 android.widget.Toast.makeText(
                                     settingsContext,
-                                    "Extra video support removed",
+                                    "More video types removed",
                                     android.widget.Toast.LENGTH_SHORT,
                                 ).show()
                             }) { Text("Delete") }
@@ -2014,12 +2014,12 @@ internal fun SettingsContent(
                                                 .CodecPack.SETUP_TEXT
                                         }
                                     } else {
-                                        "Extra video support: " +
-                                            "standard formats ready"
+                                        "More video types: " +
+                                            "normal videos ready"
                                     },
                                     android.widget.Toast.LENGTH_LONG,
                                 ).show()
-                            }) { Text("Repair") }
+                            }) { Text("Fix") }
                         }
                         // Limrun 3472: the painted line carries version
                         // name AND build number — "Version 0.1.0" alone
@@ -2122,10 +2122,10 @@ internal fun SettingsContent(
                     // Audit #51: the catalog switcher lives behind Advanced, so a
                     // casual tap can never disconnect the app from its catalog.
                     SettingsNavRow(
-                        title = if (showAdvanced) "Hide advanced" else "Advanced settings",
-                        subtitle = "Connection settings.",
+                        title = if (showAdvanced) "Hide more settings" else "More settings",
+                        subtitle = "Internet.",
                         iconRes = R.drawable.ic_action_sliders,
-                        actionLabel = if (showAdvanced) "Hide advanced" else "Advanced settings",
+                        actionLabel = if (showAdvanced) "Hide more settings" else "More settings",
                         onClick = { showAdvanced = !showAdvanced },
                     )
                     // Round 6: the Advanced section expands/collapses with
@@ -2146,7 +2146,7 @@ internal fun SettingsContent(
                         ),
                     ) {
                                     // ── Connection ──────────────────────────────────────
-                                    SettingsCard(title = "Connection", iconRes = R.drawable.ic_action_globe) {
+                                    SettingsCard(title = "Internet", iconRes = R.drawable.ic_action_globe) {
                                         // The address is never printed here: a saved catalog reads as
                                         // "Connected", and the field opens only when the viewer asks
                                         // to change it. The save still tests the address before it
@@ -2157,7 +2157,7 @@ internal fun SettingsContent(
                                                 // 3892 honest: saved URL is not proof
                                                 // server answers (default catalog
                                                 // search failed while "Connected").
-                                                text = when { state.effectiveServerUrl.isBlank() -> "Not connected yet."; state.serverConnected == true -> "Connected."; state.serverConnected == false -> "Saved. Not reachable right now."; else -> "Saved. Checking…" },
+                                                text = when { state.effectiveServerUrl.isBlank() -> "Not connected yet."; state.serverConnected == true -> "Connected."; state.serverConnected == false -> "Saved. Cannot connect right now."; else -> "Saved. Checking…" },
                                                 style = MaterialTheme.typography.bodySmall,
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                             )
@@ -2905,7 +2905,7 @@ internal fun AccountLabelField(
         label = { Text("Label (optional)", modifier = Modifier.clearAndSetSemantics { }) },
         // Limrun 3472: no placeholder beside a label — the two overlap
         // inside the empty field. Hint rides as supporting text.
-        supportingText = { Text("Name or number (this device only)") },
+        supportingText = { Text("Name or number (this phone only)") },
         singleLine = true,
         modifier = Modifier
             .fillMaxWidth()

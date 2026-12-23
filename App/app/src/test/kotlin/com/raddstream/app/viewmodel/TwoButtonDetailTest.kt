@@ -1320,14 +1320,14 @@ class TwoButtonDetailTest {
     fun `the morph text and state label spell each state in plain words`() {
         assertEquals("58%", downloadMorphTextFor(progress(percent = 58)))
         assertEquals("Downloading", downloadMorphTextFor(progress(percent = null)))
-        assertEquals("Queued", downloadMorphTextFor(progress(state = DeviceDownloadState.QUEUED)))
+        assertEquals("Waiting", downloadMorphTextFor(progress(state = DeviceDownloadState.QUEUED)))
         assertEquals("Paused", downloadMorphTextFor(progress(state = DeviceDownloadState.PAUSED)))
         assertEquals("Retry", downloadMorphTextFor(progress(state = DeviceDownloadState.FAILED)))
         assertEquals("Downloaded", downloadMorphTextFor(progress(state = DeviceDownloadState.READY)))
         assertEquals("Downloading", detailDownloadStateLabel(progress()))
         assertEquals("Paused", detailDownloadStateLabel(progress(state = DeviceDownloadState.PAUSED)))
-        assertEquals("Download failed", detailDownloadStateLabel(progress(state = DeviceDownloadState.FAILED)))
-        assertEquals("Partially saved", detailDownloadStateLabel(progress(state = DeviceDownloadState.PARTIAL)))
+        assertEquals("Download stopped", detailDownloadStateLabel(progress(state = DeviceDownloadState.FAILED)))
+        assertEquals("Half saved", detailDownloadStateLabel(progress(state = DeviceDownloadState.PARTIAL)))
         assertTrue(downloadMorphDescriptionFor(progress()).contains("58 percent"))
         assertTrue(downloadMorphDescriptionFor(progress(state = DeviceDownloadState.PAUSED)).contains("Tap to resume"))
     }

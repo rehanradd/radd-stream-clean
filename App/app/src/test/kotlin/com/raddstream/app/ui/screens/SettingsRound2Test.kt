@@ -143,9 +143,9 @@ class SettingsRound2Test {
         render()
         typeQuery("kids lock")
         compose.onNodeWithText("Kids Lock").assertExists()
-        compose.onNodeWithText("Playback").assertExists()
-        compose.onNodeWithText("Content preference").assertDoesNotExist()
-        compose.onNodeWithText("Offline").assertDoesNotExist()
+        compose.onNodeWithText("Video").assertExists()
+        compose.onNodeWithText("What you watch").assertDoesNotExist()
+        compose.onNodeWithText("Saved videos").assertDoesNotExist()
         compose.onNodeWithText("Downloads").assertDoesNotExist()
     }
 
@@ -160,19 +160,19 @@ class SettingsRound2Test {
         compose.onNodeWithText("Clear search").performScrollTo().performClick()
         compose.waitForIdle()
         assertEquals("", query.value)
-        compose.onNodeWithText("Content preference").assertExists()
+        compose.onNodeWithText("What you watch").assertExists()
     }
 
     @Test
     fun searchClearButtonClearsQuery() {
         render()
         typeQuery("offline")
-        compose.onNodeWithText("Offline").assertExists()
-        compose.onNodeWithText("Content preference").assertDoesNotExist()
+        compose.onNodeWithText("Saved videos").assertExists()
+        compose.onNodeWithText("What you watch").assertDoesNotExist()
         compose.onNodeWithContentDescription("Clear search").performClick()
         compose.waitForIdle()
         assertEquals("", query.value)
-        compose.onNodeWithText("Content preference").assertExists()
+        compose.onNodeWithText("What you watch").assertExists()
     }
 
     @Test
@@ -186,8 +186,8 @@ class SettingsRound2Test {
         // Account, Playback, Downloads, About.
         val order = listOf(
             documentOrderIndex("Premium"),
-            documentOrderIndex("Content preference"),
-            documentOrderIndex("Offline"),
+            documentOrderIndex("What you watch"),
+            documentOrderIndex("Saved videos"),
             documentOrderIndex("Help"),
         )
         assertEquals(

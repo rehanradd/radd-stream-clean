@@ -1001,7 +1001,7 @@ class DeviceDownloadsRepository @Inject constructor(
         copyId: Long? = null, recipeId: String? = null, sizeBytes: Long? = null,
     ): DeviceDownloadResult = withContext(Dispatchers.IO) {
         if (handle.isBlank()) return@withContext DeviceDownloadResult.Refused(
-            "This version can't be downloaded. Try another version.",
+            "This copy cannot be downloaded. Try another copy.",
         )
         if (!hasWriteAccess()) return@withContext DeviceDownloadResult.NeedsPermission
 
@@ -1059,7 +1059,7 @@ class DeviceDownloadsRepository @Inject constructor(
         }
         val mime = videoMime(meta.mimeType, meta.kind)
             ?: return@withContext DeviceDownloadResult.Refused(
-                "This version can't be saved as a download. Try another version.",
+                "This copy cannot be saved as a download. Try another copy.",
             )
         // DL-1 (7 Dec 2026): the up-front fit check, on the resolve's own
         // size — Detail checks the prepare size first, but this is the
@@ -1095,10 +1095,10 @@ class DeviceDownloadsRepository @Inject constructor(
         } else if (meta.decrypt?.lowercase() == "aes-ctr") {
             MegaProxyHolder.start(meta) ?: return@withContext DeviceDownloadResult.Refused(
                 when (MegaProxyHolder.lastError) {
-                    MegaStartError.Quota -> "This version needs a few hours before it can download. Try another version."
-                    MegaStartError.Dead -> "This version is no longer available. Try another version."
-                    MegaStartError.Network -> "MEGA did not answer right now. Check your connection and try again."
-                    else -> "This version could not be opened. Try another version."
+                    MegaStartError.Quota -> "This copy needs a few hours before it can download. Try another copy."
+                    MegaStartError.Dead -> "This copy is no longer available. Try another copy."
+                    MegaStartError.Network -> "MEGA did not answer right now. Check your internet and try again."
+                    else -> "This copy could not be opened. Try another copy."
                 },
             )
         } else {
@@ -1247,7 +1247,7 @@ class DeviceDownloadsRepository @Inject constructor(
         sizeBytes: Long? = null,
     ): DeviceDownloadResult = withContext(Dispatchers.IO) {
         if (handle.isBlank()) return@withContext DeviceDownloadResult.Refused(
-            "This version can't be downloaded. Try another version.",
+            "This copy cannot be downloaded. Try another copy.",
         )
         if (!hasWriteAccess()) return@withContext DeviceDownloadResult.NeedsPermission
 
@@ -1313,12 +1313,12 @@ class DeviceDownloadsRepository @Inject constructor(
             }
             if (meta.decrypt?.lowercase() == "aes-ctr") {
                 return@withContext DeviceDownloadResult.Refused(
-                    "This version can't be saved as a download. Try another version.",
+                    "This copy cannot be saved as a download. Try another copy.",
                 )
             }
             if (KeepIdentity.linkKindFor(meta.mimeType, null, meta.kind, meta.fileSizeBytes) != CacheCoordinator.KIND_HLS) {
                 return@withContext DeviceDownloadResult.Refused(
-                    "This version can't be saved as a download. Try another version.",
+                    "This copy cannot be saved as a download. Try another copy.",
                 )
             }
             // Legacy path continues below; baseUrl recomputed for URL build.
@@ -1966,7 +1966,7 @@ class DeviceDownloadsRepository @Inject constructor(
                     sidecarUris = emptyList(),
                     attempts = 0,
                     bytesAtLastAttempt = 0L,
-                    error = "The saved file is missing on this device.",
+                    error = "The saved file is missing on this phone.",
                     errorKind = DeviceDownloadErrorKind.FILE_MISSING,
                     pauseKind = null,
                 )
@@ -2767,7 +2767,7 @@ internal fun recoverInterruptedEntries(
                 changed = true
                 it.copy(
                     state = DeviceDownloadState.FAILED,
-                    error = "Download preparation was interrupted.",
+                    error = "Download stopped while getting ready.",
                     errorKind = DeviceDownloadErrorKind.PREPARE_FAILED,
                     pauseKind = null,
                 )

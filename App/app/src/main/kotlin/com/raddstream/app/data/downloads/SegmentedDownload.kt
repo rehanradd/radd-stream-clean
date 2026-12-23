@@ -495,7 +495,7 @@ class SegmentedDownloader(
                     // the reason — the clean form is the precedent (the
                     // SourceDead branch below already says it this way).
                     SegmentFailureKind.HTTP_404, SegmentFailureKind.HTTP_410 ->
-                        return SegmentedOutcome.Failed(journal, "The source is no longer available.", "link_expired")
+                        return SegmentedOutcome.Failed(journal, "This copy is no longer available.", "link_expired")
                     SegmentFailureKind.HTTP_429 -> {
                         if (++probeAttempt > maxRetriesPerSegment) {
                             return SegmentedOutcome.Failed(journal, e.message ?: "The download could not start.", "rate_limited")
@@ -526,7 +526,7 @@ class SegmentedDownloader(
             // The server's file is not the one the journal describes — never
             // stitch bytes from two different files together. A retry must
             // re-resolve and restart from zero, like a dead link.
-            return SegmentedOutcome.Failed(journal, "The file changed on the server; the saved parts no longer match it.", "link_expired")
+            return SegmentedOutcome.Failed(journal, "This copy changed; the saved parts no longer match it. Tap Retry.", "link_expired")
         }
 
         // DL-1 (7 Dec 2026): pre-allocation can itself hit a full disk —
@@ -555,7 +555,7 @@ class SegmentedDownloader(
             if (DownloadService.isNoSpaceLeftOnDevice(io)) {
                 return SegmentedOutcome.Failed(
                     journal,
-                    "No space left on device while writing.",
+                    "No space left on this phone.",
                     DeviceDownloadErrorKind.SAVE_FAILED,
                 )
             }
@@ -632,9 +632,9 @@ class SegmentedDownloader(
             // the row must read "Could not save the file", not "N of M
             // parts did not finish".
             results.any { it is SegmentResult.NoSpace } ->
-                SegmentedOutcome.Failed(finalJournal, "No space left on device while writing.", DeviceDownloadErrorKind.SAVE_FAILED)
+                SegmentedOutcome.Failed(finalJournal, "No space left on this phone.", DeviceDownloadErrorKind.SAVE_FAILED)
             results.any { it is SegmentResult.SourceDead } ->
-                SegmentedOutcome.Failed(finalJournal, "The source is no longer available.", "link_expired")
+                SegmentedOutcome.Failed(finalJournal, "This copy is no longer available.", "link_expired")
             results.any { it is SegmentResult.Missing } ->
                 SegmentedOutcome.Partial(finalJournal, results.filterIsInstance<SegmentResult.Missing>().map { it.index })
             else -> SegmentedOutcome.Complete(finalJournal, probe.contentType)
@@ -892,7 +892,7 @@ class OkHttpSegmentFetcher(
                     )
                     403 -> throw SegmentFetchException(
                         SegmentFailureKind.HTTP_403,
-                        message = "The host refused the range request (HTTP 403).",
+                        message = "This copy would not open.",
                     )
                     404 -> throw SegmentFetchException(SegmentFailureKind.HTTP_404, message = "HTTP 404.")
                     410 -> throw SegmentFetchException(SegmentFailureKind.HTTP_410, message = "HTTP 410.")
@@ -995,7 +995,7 @@ class OkHttpSegmentFetcher(
                     }
                     200 -> throw SegmentFetchException(
                         SegmentFailureKind.NO_RANGE,
-                        message = "The server ignored the range request (HTTP 200).",
+                        message = "This copy would not open in parts.",
                     )
                     403 -> throw SegmentFetchException(
                         SegmentFailureKind.HTTP_403,

@@ -1613,11 +1613,11 @@ fun detailDownloadActionFor(
 /** The state word the inline row and the sheet rung paint. */
 fun detailDownloadStateLabel(progress: DetailDownloadProgress): String = when (progress.state) {
     DeviceDownloadState.DOWNLOADING -> "Downloading"
-    DeviceDownloadState.QUEUED -> "Queued"
+    DeviceDownloadState.QUEUED -> "Waiting"
     DeviceDownloadState.PAUSED ->
         if (progress.pauseKind == DeviceDownloadPauseKind.PREPARING) "Preparing…" else "Paused"
-    DeviceDownloadState.FAILED -> "Download failed"
-    DeviceDownloadState.PARTIAL -> "Partially saved"
+    DeviceDownloadState.FAILED -> "Download stopped"
+    DeviceDownloadState.PARTIAL -> "Half saved"
     DeviceDownloadState.READY -> "Downloaded"
 }
 
@@ -1630,7 +1630,7 @@ fun detailDownloadStateLabel(progress: DetailDownloadProgress): String = when (p
  */
 fun downloadMorphTextFor(progress: DetailDownloadProgress): String = when (progress.state) {
     DeviceDownloadState.DOWNLOADING -> progress.percent?.let { "$it%" } ?: "Downloading"
-    DeviceDownloadState.QUEUED -> "Queued"
+    DeviceDownloadState.QUEUED -> "Waiting"
     DeviceDownloadState.PAUSED ->
         if (progress.pauseKind == DeviceDownloadPauseKind.PREPARING) "Preparing…" else "Paused"
     DeviceDownloadState.FAILED,

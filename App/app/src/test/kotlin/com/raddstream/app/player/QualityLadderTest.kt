@@ -300,13 +300,13 @@ class QualityLadderTest {
     fun `a manifest mime names an instant stream, a file mime names its container`() {
         val hls = streamCategoryFor("application/vnd.apple.mpegurl", "http://127.0.0.1:8080/api/v1/stream?id=x")
         assertEquals(StreamCategory.Kind.INSTANT_STREAM, hls?.kind)
-        assertEquals("Instant Stream · M3U8", hls?.label)
+        assertEquals("Starts fast", hls?.label)
         val dash = streamCategoryFor("application/dash+xml", null)
         assertEquals(StreamCategory.Kind.INSTANT_STREAM, dash?.kind)
-        assertEquals("Instant Stream · DASH", dash?.label)
+        assertEquals("Starts fast", dash?.label)
         val mp4 = streamCategoryFor("video/mp4", null)
         assertEquals(StreamCategory.Kind.DIRECT_FILE, mp4?.kind)
-        assertEquals("Direct File · MP4", mp4?.label)
+        assertEquals("File copy", mp4?.label)
         assertEquals("MKV", streamCategoryFor("video/x-matroska", null)?.container)
         assertEquals("WebM", streamCategoryFor("video/webm", null)?.container)
     }
@@ -339,10 +339,10 @@ class QualityLadderTest {
         )
         val hd = scope.options.first { it.band == "1080p" }
         assertEquals(listOf("Hindi", "English"), hd.audioLanguages)
-        assertEquals("Direct File · MP4", hd.streamCategory?.label)
+        assertEquals("File copy", hd.streamCategory?.label)
         val sd = scope.options.first { it.band == "720p" }
         assertEquals(listOf("English"), sd.audioLanguages)
-        assertEquals("Instant Stream · M3U8", sd.streamCategory?.label)
+        assertEquals("Starts fast", sd.streamCategory?.label)
         // A rung with neither measurement shows neither line.
         val bare = QualityLadder.from(
             ladder.copy(tiers = listOf(tier("480p", "Good", link("h-480")))),

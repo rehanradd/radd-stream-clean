@@ -297,9 +297,9 @@ class DownloadsRulesTest {
 
     @Test
     fun `failure tokens map to viewer words, unknown tokens map to nothing`() {
-        assertEquals("The source stopped responding.", failureReasonFor("ephemeral_dead"))
+        assertEquals("This copy stopped. Try another copy.", failureReasonFor("ephemeral_dead"))
         assertEquals("This download expired. Try again from the title page.", failureReasonFor("no_fresh_url"))
-        assertEquals("A network error interrupted the download.", failureReasonFor("transient"))
+        assertEquals("Internet stopped the download.", failureReasonFor("transient"))
         assertEquals("The download could not be completed.", failureReasonFor("sequential_failed"))
         assertNull(failureReasonFor("something_new"))
         assertNull(failureReasonFor(null))
@@ -373,11 +373,11 @@ class DownloadsRulesTest {
         // Phase 4 (Downloads #5): the device side's mirror of the keep
         // mapping — no raw HTTP text ever reaches the screen.
         assertEquals(
-            "This version is no longer available. Try again from the title page.",
+            "This copy is no longer available. Try again from the title page.",
             deviceFailureReasonFor("link_expired"),
         )
         assertEquals(
-            "This download couldn't start. Try another version.",
+            "This download could not start. Try another copy.",
             deviceFailureReasonFor("host_refused"),
         )
         assertEquals(
@@ -385,7 +385,7 @@ class DownloadsRulesTest {
             deviceFailureReasonFor("rate_limited"),
         )
         assertEquals(
-            "The connection dropped. Retry to resume where it stopped.",
+            "Internet stopped. Tap Retry to continue where it stopped.",
             deviceFailureReasonFor("transfer_failed"),
         )
         assertEquals(

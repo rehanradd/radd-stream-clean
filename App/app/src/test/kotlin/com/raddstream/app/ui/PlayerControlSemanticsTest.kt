@@ -133,7 +133,7 @@ class PlayerControlSemanticsTest {
         assertTrue("the resume prompt needs Start over", resume.contains("player_start_over"))
         assertFalse("the resume chip's X is back", resume.contains("ic_action_close"))
         assertFalse("the resume chip is back at the bottom", resume.contains("Alignment.BottomCenter"))
-        assertTrue("the resume title needs its question mark", stringsSource.contains("Resume from %1\$s?"))
+        assertTrue("the resume title needs its question mark", stringsSource.contains("Continue from %1\$s?"))
         val spinner = functionBody("fun PlayerLoadingIndicator(")
         assertTrue("the spinner ring must be jade", spinner.contains("RaddCurrent500"))
         assertFalse("the spinner is grey again", spinner.contains("onSurfaceVariant"))

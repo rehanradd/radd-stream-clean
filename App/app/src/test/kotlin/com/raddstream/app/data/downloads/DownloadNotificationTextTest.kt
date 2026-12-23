@@ -25,7 +25,7 @@ class DownloadNotificationTextTest {
     @Test
     fun downloadingTextReadsBytesWhileCalculating() {
         assertEquals(
-            "Downloading 45% · 450 MB / 1.0 GB · calculating…",
+            "Downloading 45% · 450 MB / 1.0 GB · checking…",
             DownloadService.downloadNotificationText(450_000_000L, 1_000_000_000L, 0L, null),
         )
     }
@@ -41,7 +41,7 @@ class DownloadNotificationTextTest {
     @Test
     fun downloadingTextWithUnknownTotalShowsBytesAlone() {
         assertEquals(
-            "Downloading 450 MB · calculating…",
+            "Downloading 450 MB · checking…",
             DownloadService.downloadNotificationText(450_000_000L, 0L, 0L, null),
         )
     }

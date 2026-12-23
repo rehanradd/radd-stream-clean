@@ -115,7 +115,7 @@ object AudioTrackLabelPolicy {
             .mapNotNull { provenLanguageName(it) }
             .distinctBy { it.lowercase() }
         if (audioTrackCount == 1 && server.size == 1) return server.single()
-        return "Audio ${ordinal.coerceAtLeast(1)}"
+        return "Sound ${ordinal.coerceAtLeast(1)}"
     }
 
     /** Server spellings ("hi", "hin", "Hindi") → display name; junk → null. */
