@@ -85,4 +85,27 @@ class Lane9PosterStyleTest {
         assertTrue("profile rows are concentric Card corners", "RaddTokens.Shape.Card" in profile)
         assertTrue("settings groups use the Group family", "RaddTokens.Shape.Group" in settings)
     }
+
+    @Test
+    fun liveTvShapesShareOneFamilyAndKeepChannelArtGeometry() {
+        val liveTv = uiSource("screens/LiveTvScreen.kt")
+        // LiveTv had 5 numeric shape literals and no zero guard. Site
+        // map, every radius exact so nothing moves on screen: the
+        // channel card 12 (home rail) to Input and 16 to Card, and
+        // the three logo-plate 12s (home-rail shadow + clip, compact
+        // plate clip) to Input. Pills already read Shape.Pill.
+        val numericShape = Regex("""RoundedCornerShape\(\s*\d""")
+        assertFalse("liveTv numeric shape literal is back", numericShape.containsMatchIn(liveTv))
+        assertFalse("liveTv shape import is back", "RoundedCornerShape" in liveTv)
+        assertTrue("liveTv logo plates are Input corners", "RaddTokens.Shape.Input" in liveTv)
+        assertTrue("liveTv channel cards keep the Card family", "RaddTokens.Shape.Card" in liveTv)
+        assertTrue("liveTv chips keep the Pill family", "RaddTokens.Shape.Pill" in liveTv)
+        // Channel art geometry preserved: 88dp home-rail logo plate
+        // height and the compact 72x56dp logo plate, unchanged.
+        assertTrue("liveTv home-rail plate height kept", "height(88.dp)" in liveTv)
+        assertTrue(
+            "liveTv compact logo plate geometry kept",
+            "size(width = 72.dp, height = 56.dp)" in liveTv,
+        )
+    }
 }

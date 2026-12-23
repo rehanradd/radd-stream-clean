@@ -24,7 +24,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -869,7 +868,7 @@ internal fun LiveTvChannelCard(
         metaLine.takeIf { it.isNotBlank() },
     ).joinToString(" · ")
     Card(
-        shape = RoundedCornerShape(if (homeRail) 12.dp else 16.dp),
+        shape = if (homeRail) RaddTokens.Shape.Input else RaddTokens.Shape.Card, // channel card family, exact radii kept
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
         modifier = modifier.alpha(if (isDead) 0.6f else 1f)
@@ -906,11 +905,11 @@ internal fun LiveTvChannelCard(
                     modifier = Modifier.fillMaxWidth().height(88.dp)
                         .shadow(
                             elevation = 18.dp, // token-exempt: logo-glow shadow geometry
-                            shape = RoundedCornerShape(12.dp),
+                            shape = RaddTokens.Shape.Input, // home-rail logo plate family, exact radius kept
                             ambientColor = glow.copy(alpha = LIVE_TV_GLOW_ALPHA),
                             spotColor = glow.copy(alpha = LIVE_TV_GLOW_ALPHA),
                         )
-                        .clip(RoundedCornerShape(12.dp))
+                        .clip(RaddTokens.Shape.Input) // logo plate family, exact radius kept
                         .background(androidx.compose.ui.graphics.Color.White.copy(alpha = 0.92f)) // batch4 dark-logo plate
                         .background(
                             Brush.radialGradient(
@@ -988,7 +987,7 @@ internal fun LiveTvChannelCard(
             Box(
                 modifier = Modifier
                     .size(width = 72.dp, height = 56.dp) // token-exempt: compact logo plate, fixed component geometry
-                    .clip(RoundedCornerShape(12.dp))
+                    .clip(RaddTokens.Shape.Input) // logo plate family, exact radius kept
                     .background(androidx.compose.ui.graphics.Color.White.copy(alpha = 0.92f)), // batch4 dark-logo plate
                 contentAlignment = Alignment.Center,
             ) {
