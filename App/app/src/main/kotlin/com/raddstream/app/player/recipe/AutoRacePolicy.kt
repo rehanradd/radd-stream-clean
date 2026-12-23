@@ -49,6 +49,32 @@ object AutoRacePolicy {
      *  the ready higher band plays. */
     const val INSTANT_CANDIDATE_GRACE_MS: Long = 2_500L
 
+    /** Hard bound on waiting for a pending 720p candidate when the
+     *  only ready copies are >720p. APK4406 Stranger: a 1080p
+     *  probe finished first, the progressive 720p mint (embed ->
+     *  tiers -> mint -> probe, three bands of one host in parallel)
+     *  was still in flight when the 2.5 s grace expired, and the
+     *  race crowned the only ready copy: AUTO-1080P black. A fixed
+     *  grace cannot cover a multi-step mint, so >720p is fallback
+     *  only: it crowns when no 720p candidate exists, when every
+     *  720p candidate has failed, or when this bound expires with
+     *  720p still pending (a hung mint must not black the start
+     *  either). Detail/Home warm races start at screen open, so
+     *  this wait is normally absorbed before the Play tap. */
+    const val INSTANT_CANDIDATE_MAX_WAIT_MS: Long = 10_000L
+
+    /** True while a >720p-only ready set must keep waiting for a
+     *  pending 720p candidate instead of crowning at grace expiry. */
+    fun shouldWaitForInstant(
+        readyHeights: List<Int>,
+        instantCandidatePending: Boolean,
+        waitedMs: Long,
+    ): Boolean =
+        instantCandidatePending &&
+            readyHeights.isNotEmpty() &&
+            readyHeights.all { it > INSTANT_CROWN_HEIGHT } &&
+            waitedMs < INSTANT_CANDIDATE_MAX_WAIT_MS
+
     fun graceMs(firstReadyHeight: Int, instantCandidatePending: Boolean): Long =
         if (firstReadyHeight > INSTANT_CROWN_HEIGHT && instantCandidatePending) {
             INSTANT_CANDIDATE_GRACE_MS
@@ -64,11 +90,14 @@ object AutoRacePolicy {
         height == INSTANT_CROWN_HEIGHT ||
             height >= topHeight && (topHeight <= INSTANT_CROWN_HEIGHT || !hasInstantCandidate)
 
-    /** Crown score: 720p beats higher bands (first frame), higher
-     *  beats lower, lower keeps height order. */
+    /** Crown score: 720p first, then lower bands in height order,
+     *  then >720p as fallback only (below 480p, above sub-480p):
+     *  any ready <=720p copy first-frames sooner than a >720p
+     *  progressive whose moov must land first, so a ready 540p
+     *  must never lose the crown to a ready 1080p. */
     fun crownScore(height: Int): Int = when {
         height == INSTANT_CROWN_HEIGHT -> 3_000
-        height > INSTANT_CROWN_HEIGHT -> 2_000 + minOf(height / 10, 999)
+        height > INSTANT_CROWN_HEIGHT -> 400 + minOf(height / 100, 79)
         else -> height
     }
 

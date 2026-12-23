@@ -109,7 +109,13 @@ class RecipeRunner(
                 (it.proofStale == true) == (bestTier.proofStale == true)
         }
         val candidates = AutoRacePolicy.candidates(tier, plan.band, autoMaxHeight)
-        if (AutoRacePolicy.heights(candidates).size < 2) return null
+        if (candidates.isEmpty()) return null
+        // Single-height set (Auto ceiling 720p on a 720+1080 title):
+        // race that exact band anyway — returning null minted the
+        // plan's 480p band exact against a copy with no 480p tier.
+        // All-failed single-height returns null below so the plain
+        // host race still gets its tier-2 fallback, as before.
+        val singleHeight = AutoRacePolicy.heights(candidates).size < 2
         DiagnosticsBus.record(DiagnosticsEvent(0, clockMs(), DiagnosticsType.RESOLVER, DiagnosticsSeverity.INFO,
             summary = "Auto band race start: " + candidates.size + " candidates",
             detail = "bands=" + AutoRacePolicy.heights(candidates).joinToString(",") +
@@ -140,21 +146,45 @@ class RecipeRunner(
             }
             val pending = jobs.toMutableList()
             var graceDeadlineMs: Long? = null
+            var firstReadyAtMs: Long? = null
             while (pending.isNotEmpty()) {
                 val deadline = graceDeadlineMs
                 val waitMs = deadline?.let { it - clockMs() }
-                if (waitMs != null && waitMs <= 0) break
+                if (waitMs != null && waitMs <= 0) {
+                    // Grace expiry must not crown a >720p-only ready
+                    // set while a 720p mint is still in flight
+                    // (APK4406 Stranger AUTO-1080P black): extend in
+                    // grace steps up to the policy bound. A ready
+                    // <=720p copy, a failed 720p, or the bound all
+                    // crown here exactly as before.
+                    val instantPending = pending.any { job ->
+                        candidates[jobs.indexOf(job)].height ==
+                            AutoRacePolicy.INSTANT_CROWN_HEIGHT
+                    }
+                    val waitedMs = clockMs() - (firstReadyAtMs ?: clockMs())
+                    if (!AutoRacePolicy.shouldWaitForInstant(
+                            ready.map { it.first.height }, instantPending, waitedMs,
+                        )
+                    ) break
+                    graceDeadlineMs = minOf(
+                        (firstReadyAtMs ?: clockMs()) +
+                            AutoRacePolicy.INSTANT_CANDIDATE_MAX_WAIT_MS,
+                        clockMs() + AutoRacePolicy.INSTANT_CANDIDATE_GRACE_MS,
+                    )
+                    continue
+                }
                 val done = withTimeoutOrNull(waitMs ?: Long.MAX_VALUE) {
                     select<Pair<Deferred<Pair<AutoRacePolicy.Candidate, Pair<MintedRecipe?, AttemptFailure?>>>, Pair<AutoRacePolicy.Candidate, Pair<MintedRecipe?, AttemptFailure?>>>> {
                         pending.forEach { job -> job.onAwait { job to it } }
                     }
-                } ?: break
+                } ?: continue // grace expired: loop top extends or crowns
                 pending.remove(done.first)
                 val (candidate, result) = done.second
                 val (minted, failure) = result
                 if (minted != null) {
                     ready += candidate to minted
                     if (AutoRacePolicy.shouldCrownImmediately(candidate.height, topHeight, candidates.any { it.height == AutoRacePolicy.INSTANT_CROWN_HEIGHT })) break
+                    if (firstReadyAtMs == null) firstReadyAtMs = clockMs()
                     if (graceDeadlineMs == null) {
                         // Pending = a 720p job still in flight (not
                         // ready, not failed): give its mint real
@@ -182,6 +212,8 @@ class RecipeRunner(
                         " graceMs=" + AutoRacePolicy.HIGHER_BAND_GRACE_MS,
                     host = winner.first.recipe.host))
                 MintAttempt.Minted(winner.second)
+            } else if (singleHeight) {
+                null
             } else {
                 MintAttempt.AllFailed(failures)
             }

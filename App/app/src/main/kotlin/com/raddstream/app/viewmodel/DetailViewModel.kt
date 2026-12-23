@@ -5323,14 +5323,15 @@ class DetailViewModel @Inject constructor(
 
     /**
      * Auto race ceiling: Auto may race only bands it may play.
-     * Phone 1080p / tablet 2160p, slow link 720p, Data Saver on
-     * mobile 480-category (540p exact allowed), free-quality gate
-     * cap when premium is locked. Manual picks never read this.
+     * 720p on every device: Auto locks once on the first frame, and
+     * a >720p progressive first-frames slowest (APK4406 Stranger
+     * AUTO-1080P black/Retry while a 720p copy existed). Manual
+     * 1080p/2160p picks never read this and stay exact. Slow link
+     * 720p, Data Saver on mobile 480-category (540p exact allowed),
+     * free-quality gate cap when premium is locked.
      */
     private fun autoRaceMaxHeight(): Int {
-        var cap = if (AutoDefaultQuality.isTablet(
-                appContext.resources.configuration.smallestScreenWidthDp,
-            )) 2160 else 1080
+        var cap = 720
         if (AutoDefaultQuality.isSlowNetwork(connectivityProbe.downstreamBandwidthKbps())) {
             cap = minOf(cap, 720)
         }

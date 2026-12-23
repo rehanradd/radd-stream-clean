@@ -1965,7 +1965,9 @@ class HomeViewModel @Inject constructor(
                 // the all-band Auto race is affordable here; a
                 // standing Settings default stays exact.
                 autoRace = !defaultSet,
-                autoMaxHeight = if (premium) 1080
+                // Auto ceiling 720p like Detail (APK4406 Stranger):
+                // a Home warm must never crown AUTO-1080P either.
+                autoMaxHeight = if (premium) 720
                     else if (freeCap == "720p") 800 else 600,
             )
         } catch (cancelled: CancellationException) {

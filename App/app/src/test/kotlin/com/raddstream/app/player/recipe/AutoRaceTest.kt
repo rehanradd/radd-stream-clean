@@ -142,7 +142,64 @@ class AutoRaceTest {
         assertTrue(!AutoRacePolicy.shouldCrownImmediately(480, 720))
         assertTrue(AutoRacePolicy.shouldCrownImmediately(540, 540))
         assertTrue(AutoRacePolicy.crownScore(720) > AutoRacePolicy.crownScore(1080))
-        assertTrue(AutoRacePolicy.crownScore(1080) > AutoRacePolicy.crownScore(540))
+        // >720p is fallback only: any ready <=720p copy beats it.
+        assertTrue(AutoRacePolicy.crownScore(540) > AutoRacePolicy.crownScore(1080))
+        assertTrue(AutoRacePolicy.crownScore(480) > AutoRacePolicy.crownScore(2160))
+        assertTrue(AutoRacePolicy.crownScore(1080) > AutoRacePolicy.crownScore(360))
+    }
+
+    @Test
+    fun `1080 ready first 720 mint slower than grace still crowns 720`() = runBlocking {
+        // APK4406 Stranger shape: HLS/progressive 1080p probe ready
+        // at once, the 720p multi-step mint lands after the 2.5 s
+        // grace. Grace expiry alone crowned AUTO-1080P black.
+        val transport = BandTransport(mapOf("1080p" to 10L, "720p" to 3_200L, "540p" to 5_000L))
+        val attempt = RecipeRunner(transport = transport).mintForPlay(
+            plan(recipe("r1", 1, listOf("540p", "720p", "1080p"))),
+            autoRace = true, autoMaxHeight = 1080,
+        )
+        val minted = (attempt as RecipeRunner.MintAttempt.Minted).minted
+        assertEquals("720p", minted.band)
+    }
+
+    @Test
+    fun `1080 crowns as fallback when 720 and 540 fail`() = runBlocking {
+        val transport = BandTransport(
+            mapOf("1080p" to 10L, "720p" to 100L, "540p" to 100L),
+            failBands = setOf("720p", "540p"),
+        )
+        val started = System.currentTimeMillis()
+        val attempt = RecipeRunner(transport = transport).mintForPlay(
+            plan(recipe("r1", 1, listOf("540p", "720p", "1080p"))),
+            autoRace = true, autoMaxHeight = 1080,
+        )
+        val minted = (attempt as RecipeRunner.MintAttempt.Minted).minted
+        assertEquals("1080p", minted.band)
+        assertTrue("fallback waited for the bound", System.currentTimeMillis() - started < 3_000L)
+    }
+
+    @Test
+    fun `single 720 candidate under auto ceiling races exact band`() = runBlocking {
+        // 720+1080 title, Auto ceiling 720, plan band 480: the lone
+        // 720 candidate must race, not mint 480 exact and fail.
+        val transport = BandTransport(mapOf("720p" to 10L))
+        val attempt = RecipeRunner(transport = transport).mintForPlay(
+            plan(recipe("r1", 1, listOf("720p", "1080p"))),
+            autoRace = true, autoMaxHeight = 720,
+        )
+        val minted = (attempt as RecipeRunner.MintAttempt.Minted).minted
+        assertEquals("720p", minted.band)
+        assertTrue(transport.asked.none { it.contains("1080p") })
+    }
+
+    @Test
+    fun shouldWaitForInstantOnlyForHigherOnlyReadySet() {
+        assertTrue(AutoRacePolicy.shouldWaitForInstant(listOf(1080), true, 2_500L))
+        assertTrue(!AutoRacePolicy.shouldWaitForInstant(listOf(1080, 540), true, 2_500L))
+        assertTrue(!AutoRacePolicy.shouldWaitForInstant(listOf(1080), false, 2_500L))
+        assertTrue(!AutoRacePolicy.shouldWaitForInstant(
+            listOf(1080), true, AutoRacePolicy.INSTANT_CANDIDATE_MAX_WAIT_MS))
+        assertTrue(!AutoRacePolicy.shouldWaitForInstant(emptyList(), true, 0L))
     }
 
     @Test
