@@ -6,6 +6,7 @@ import com.raddstream.app.diagnostics.DiagnosticsSeverity
 import com.raddstream.app.diagnostics.DiagnosticsType
 import com.raddstream.app.network.models.WireRecipe
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
@@ -140,15 +141,13 @@ class RecipeRunner(
             var graceDeadlineMs: Long? = null
             while (pending.isNotEmpty()) {
                 val deadline = graceDeadlineMs
-                val done = if (deadline == null) {
-                    select { pending.forEach { job -> job.onAwait { job to it } } }
-                } else {
-                    val waitMs = deadline - clockMs()
-                    if (waitMs <= 0) break
-                    withTimeoutOrNull(waitMs) {
-                        select { pending.forEach { job -> job.onAwait { job to it } } }
-                    } ?: break
-                }
+                val waitMs = deadline?.let { it - clockMs() }
+                if (waitMs != null && waitMs <= 0) break
+                val done = withTimeoutOrNull(waitMs ?: Long.MAX_VALUE) {
+                    select<Pair<Deferred<Pair<AutoRacePolicy.Candidate, Pair<MintedRecipe?, AttemptFailure?>>>, Pair<AutoRacePolicy.Candidate, Pair<MintedRecipe?, AttemptFailure?>>>> {
+                        pending.forEach { job -> job.onAwait { job to it } }
+                    }
+                } ?: break
                 pending.remove(done.first)
                 val (candidate, result) = done.second
                 val (minted, failure) = result
@@ -731,7 +730,7 @@ class RecipeRunner(
         // slow/refusing refresh falls to the next copy instead of
         // hanging or crowning a dead URL.
         val minted = withTimeoutOrNull(DEFAULT_PER_RECIPE_TIMEOUT_MS) {
-            when (val outcome = engine.mint(recipe, transport, band = band, exactBand = exactBand)) {
+            when (val outcome = engine.mint(recipe, transport, band = plan.band, exactBand = plan.band != null)) {
                 is RecipeOutcome.Minted -> {
                     val probeFailure = probeMinted(outcome.minted)
                     if (probeFailure == null) outcome.minted else {
