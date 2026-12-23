@@ -126,7 +126,7 @@ class RecipeRunner(
                     val result = try {
                         mintAndProbe(
                             plan.copy(band = candidate.band), candidate.recipe,
-                            perRecipeTimeoutMs, band = candidate.band, exactBand = true,
+                            perRecipeTimeoutMs, band = candidate.band, exactBand = true, deepProbe = true,
                         )
                     } catch (e: CancellationException) { throw e }
                     catch (e: Exception) {
@@ -377,6 +377,7 @@ class RecipeRunner(
         perRecipeTimeoutMs: Long,
         band: String? = plan.band,
         exactBand: Boolean = plan.band != null,
+        deepProbe: Boolean = false,
     ): Pair<MintedRecipe?, AttemptFailure?> {
         val maxAttempts = (recipe.maxAttempts ?: 1)
             .coerceIn(1, WireRecipe.MAX_RECIPE_ATTEMPTS)
@@ -404,7 +405,7 @@ class RecipeRunner(
                     when (val outcome = engine.mint(recipe, transport, band = band, exactBand = exactBand)) {
                         is RecipeOutcome.Minted -> {
                             // Probe first small piece/manifest only.
-                            val probeFailure = probeMinted(outcome.minted)
+                            val probeFailure = probeMinted(outcome.minted, deep = deepProbe)
                             if (probeFailure == null) {
                                 result = outcome.minted
                             } else {
@@ -469,15 +470,15 @@ class RecipeRunner(
      * does not crown a broken winner. 403/404/410/429 skip the
      * copy; 416/405 (Range unsupported) retry without Range.
      */
-    private suspend fun probeMinted(minted: MintedRecipe): RecipeFailure? {
+    private suspend fun probeMinted(minted: MintedRecipe, deep: Boolean = false): RecipeFailure? {
         var url = minted.fileUrl
         var sentRange = true
         repeat(5) {
             val headers = if (sentRange) {
-                minted.headers + ("Range" to "bytes=0-65535")
+                minted.headers + ("Range" to if (deep) "bytes=0-524287" else "bytes=0-65535")
             } else minted.headers
             val response = try {
-                transport.fetch(RecipeHttpRequest(url = url, headers = headers, maxBodyBytes = PROBE_MAX_BODY_BYTES))
+                transport.fetch(RecipeHttpRequest(url = url, headers = headers, maxBodyBytes = if (deep) DEEP_PROBE_MAX_BODY_BYTES else PROBE_MAX_BODY_BYTES))
             } catch (e: CancellationException) { throw e }
             catch (e: Exception) {
                 return RecipeFailure(
@@ -500,7 +501,7 @@ class RecipeRunner(
                         )
                 }
                 response.status == 200 || response.status == 206 -> {
-                    return probeBodyVerdict(minted, url, response)
+                    return probeBodyVerdict(minted, url, response, deep)
                 }
                 response.status in setOf(400, 405, 416, 501) && sentRange -> {
                     // Range/method unsupported: the file may still
@@ -524,14 +525,15 @@ class RecipeRunner(
         minted: MintedRecipe,
         url: String,
         response: RecipeHttpResponse,
-    ): RecipeFailure? {
+        deep: Boolean = false,
+): RecipeFailure? {
         val body = response.body
         val trimmed = body.trimStart('\uFEFF', ' ', '\t', '\r', '\n')
         val path = url.substringBefore('?').substringBefore('#').lowercase()
         val looksHtml = trimmed.startsWith("<!doctype", true) ||
             trimmed.startsWith("<html", true)
         if (trimmed.startsWith("#EXTM3U")) {
-            return probeHlsDeep(minted, url, body)
+            return probeHlsDeep(minted, url, body, deep)
         }
         if (trimmed.contains("<MPD", ignoreCase = true)) return null // DASH
         if (looksHtml) {
@@ -565,7 +567,8 @@ class RecipeRunner(
     /** First variant + first segment, same headers as playback. */
     private suspend fun probeHlsDeep(
         minted: MintedRecipe, masterUrl: String, masterBody: String,
-    ): RecipeFailure? {
+        deep: Boolean = false,
+): RecipeFailure? {
         val variant = lowestVariantUri(masterBody)
             ?: return null // media playlist itself
         val variantUrl = resolveProbeUrl(masterUrl, variant)
@@ -602,7 +605,7 @@ class RecipeRunner(
         val sResp = try {
             transport.fetch(RecipeHttpRequest(
                 url = segUrl,
-                headers = minted.headers + ("Range" to "bytes=0-8191"),
+                headers = minted.headers + ("Range" to if (deep) "bytes=0-262143" else "bytes=0-8191"),
                 maxBodyBytes = PROBE_MAX_BODY_BYTES))
         } catch (e: CancellationException) { throw e }
         catch (e: Exception) {
@@ -659,7 +662,7 @@ class RecipeRunner(
         val asResp = try {
             transport.fetch(RecipeHttpRequest(
                 url = audioSegUrl,
-                headers = minted.headers + ("Range" to "bytes=0-8191"),
+                headers = minted.headers + ("Range" to if (deep) "bytes=0-262143" else "bytes=0-8191"),
                 maxBodyBytes = PROBE_MAX_BODY_BYTES))
         } catch (e: CancellationException) { throw e }
         catch (e: Exception) {
@@ -863,3 +866,6 @@ fun timeoutForRecipe(recipe: WireRecipe): Long {
     return (DEFAULT_PER_RECIPE_TIMEOUT_MS + extra * 5_000L)
         .coerceAtMost(40_000L)
 }
+
+/** Deep Auto probe: 512 KiB progressive head, playable-bytes race. */
+const val DEEP_PROBE_MAX_BODY_BYTES: Int = 512 * 1024

@@ -49,7 +49,7 @@ object StartDeadline {
     const val ACTIONS_AFTER_MS = 5_000L
 
     /** The hard give-up: sixty seconds with no frame. */
-    const val GIVE_UP_AFTER_MS = 60_000L
+    const val GIVE_UP_AFTER_MS = 90_000L
 
     /**
      * The service-side stall watchdog (2026-11-12 rework, raised 2026-11-13, raised again
@@ -119,7 +119,7 @@ object StartDeadline {
      * [MAX_WATCHDOG_EXTENSIONS]; a load with nothing buffered
      * still fails over at 9 s exactly as before.
      */
-    const val MAX_WATCHDOG_EXTENSIONS: Int = 5
+    const val MAX_WATCHDOG_EXTENSIONS: Int = 9
 
     /**
      * Byte progress is the other progressing signal, and for a
@@ -135,11 +135,11 @@ object StartDeadline {
      * prove the load is arriving; a truly hung load transfers
      * nothing and still fails over on the old schedule.
      */
-    const val MIN_PROGRESS_BYTES: Long = 64L * 1024L
+    const val MIN_PROGRESS_BYTES: Long = 1L
 
     /** Rung-stall extensions for a byte-progressing load: 6 s x
      *  (1 + 7) = 48 s ceiling, inside the 60 s give-up. */
-    const val MAX_RUNG_EXTENSIONS: Int = 7
+    const val MAX_RUNG_EXTENSIONS: Int = 14
 
     fun isProgressing(bufferedMs: Long, bytesTransferredInWindow: Long): Boolean =
         bufferedMs > 0L || bytesTransferredInWindow >= MIN_PROGRESS_BYTES

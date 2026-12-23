@@ -30,13 +30,13 @@ class StartDeadlineTest {
     @Test
     fun `five seconds earns the actions`() {
         assertEquals(StartDeadlineStage.ACTIONS, StartDeadline.stage(5_000, firstFrame = false))
-        assertEquals(StartDeadlineStage.ACTIONS, StartDeadline.stage(59_999, firstFrame = false))
+        assertEquals(StartDeadlineStage.ACTIONS, StartDeadline.stage(89_999, firstFrame = false))
     }
 
     @Test
-    fun `silent fallback runs to sixty seconds before give up`() {
+    fun `silent fallback runs to ninety seconds before give up`() {
         assertEquals(StartDeadlineStage.ACTIONS, StartDeadline.stage(10_000, firstFrame = false))
-        assertEquals(StartDeadlineStage.GIVE_UP, StartDeadline.stage(60_000, firstFrame = false))
+        assertEquals(StartDeadlineStage.GIVE_UP, StartDeadline.stage(90_000, firstFrame = false))
         assertEquals(StartDeadlineStage.GIVE_UP, StartDeadline.stage(120_000, firstFrame = false))
     }
 
