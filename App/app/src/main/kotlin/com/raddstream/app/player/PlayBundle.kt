@@ -138,7 +138,18 @@ data class PlaybackInfo(
 ) {
     fun playabilityOrUnknown(): Playability = Playability.fromWire(playabilityWire)
     fun isHls(): Boolean =
-        protocol?.lowercase() == "hls" || playUrl?.lowercase()?.contains(".m3u8") == true
+        // Protocol/mime aliases (m3u8, manifest, vnd.apple.mpegurl)
+        // are the same reader; a ".m3u8" inside a query token of a
+        // progressive file is not. Path extension only.
+        com.raddstream.app.network.models.WireRecipe
+            .normalizeProtocol(protocol) == "hls" ||
+            com.raddstream.app.network.models.WireRecipe
+                .normalizeProtocol(mimeType) == "hls" ||
+            playUrlPathEndsWith(".m3u8")
+
+    private fun playUrlPathEndsWith(suffix: String): Boolean =
+        playUrl?.substringBefore('?')?.substringBefore('#')
+            ?.lowercase()?.endsWith(suffix) == true
 
     /**
      * The same question for the other manifest protocol. Mirrors [isHls] exactly — the server's
@@ -146,7 +157,11 @@ data class PlaybackInfo(
      * and not the other, and either alone is enough to know what reader the bytes need.
      */
     fun isDash(): Boolean =
-        protocol?.lowercase() == "dash" || playUrl?.lowercase()?.contains(".mpd") == true
+        com.raddstream.app.network.models.WireRecipe
+            .normalizeProtocol(protocol) == "dash" ||
+            com.raddstream.app.network.models.WireRecipe
+                .normalizeProtocol(mimeType) == "dash" ||
+            playUrlPathEndsWith(".mpd")
 
     /** URL rot guard: expires_at is epoch **seconds** in the wire contract. */
     fun isExpired(nowEpochMillis: Long): Boolean =

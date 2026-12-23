@@ -93,8 +93,10 @@ fun bundleSubtitleOptions(tracks: TracksInfo): List<BundleSubtitleOption> {
  * is one subtitle, not four.
  */
 fun recipeSubtitleTracks(recipe: WireRecipe): List<SubtitleTrackInfo> {
-    val wire = recipe.subtitleTracks +
-        recipe.qualityOptions.flatMap { it.subtitleTracks }
+    // Gson absent/null collections arrive as real nulls.
+    val wire = recipe.subtitleTracks.orEmpty().filterNotNull() +
+        recipe.qualityOptions.orEmpty().filterNotNull()
+            .flatMap { it.subtitleTracks.orEmpty().filterNotNull() }
     return wire.mapNotNull { track ->
         val url = track.externalUrl?.trim()?.takeIf { it.isNotEmpty() }
             ?: return@mapNotNull null

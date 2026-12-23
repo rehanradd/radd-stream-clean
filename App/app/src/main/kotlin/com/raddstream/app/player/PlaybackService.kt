@@ -2757,7 +2757,7 @@ class PlaybackService : MediaSessionService() {
             // finalises as "failed" when the next load replaces it, or when
             // the service is destroyed — the failover machine may still hop,
             // and a hop is a new session, not the end of this one.
-            beaconRecorder.noteError(beaconErrorCode(error))
+            beaconRecorder.noteError(beaconErrorCode(error), httpStatusOf(error))
             // Tracking A: a network failure while buffering is a buffer
             // failure; anything else (decode, renderer) is a playback error.
             // The split is the one the server's per-class report reads, and

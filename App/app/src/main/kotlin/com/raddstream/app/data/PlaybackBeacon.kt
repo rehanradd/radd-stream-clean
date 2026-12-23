@@ -57,6 +57,9 @@ data class PlaybackBeacon(
     @SerializedName("error") val error: String?,
     /** "wifi" | "mobile" | "none" — the coarse transport, never a carrier. */
     @SerializedName("net") val net: String,
+    /** HTTP status beside the error class (403 vs 404 vs 429 rank
+     *  differently); 0 = none arrived / old stored beacon. */
+    @SerializedName("http_status") val httpStatus: Int = 0,
 ) {
     /**
      * The store's form: Gson, not the framework's `org.json` — the framework

@@ -519,19 +519,10 @@ class RecipeEngine(
         band: String?,
         forcedSeedBand: String? = null,
     ): RecipeOutcome {
-        // Gson can hand back null lists/maps despite Kotlin types;
-        // normalise once so no reader meets a null collection.
-        val recipe = rawRecipe.copy(
-            headers = rawRecipe.headers.orEmpty(),
-            outputHeaders = rawRecipe.outputHeaders.orEmpty(),
-            steps = rawRecipe.steps.orEmpty().filterNotNull()
-                .map { it.copy(headers = it.headers.orEmpty()) },
-            qualityOptions = rawRecipe.qualityOptions.orEmpty().filterNotNull(),
-            audioTracks = rawRecipe.audioTracks.orEmpty().filterNotNull(),
-            subtitleTracks = rawRecipe.subtitleTracks.orEmpty().filterNotNull(),
-            audioLanguages = rawRecipe.audioLanguages.orEmpty().filterNotNull(),
-            subtitleLanguages = rawRecipe.subtitleLanguages.orEmpty().filterNotNull(),
-        )
+        // Gson can hand back null lists/maps/elements despite
+        // Kotlin types; deep-normalise once (incl. quality-option
+        // tracks and null header values) so no reader meets null.
+        val recipe = rawRecipe.normalized()
         recipe.fatalReason()?.let { reason ->
             return RecipeOutcome.Failed(
                 RecipeFailure(RecipeErrorClass.INVALID_RECIPE, 0, detail = reason),
@@ -881,7 +872,14 @@ class RecipeEngine(
     private fun neededOutputs(recipe: WireRecipe): Set<String> {
         val needed = HashSet<String>()
         needed += FILE_URL_ALIASES
+        // Team C 24 Dec: an unknown/noop/delay step's output is
+        // never needed, and a var referenced only BY such a step
+        // does not make its producer needed — otherwise one
+        // optional future op failed the whole recipe (no-alias
+        // shape marked every step needed).
+        val knownTypes = setOf("get", "post", "extract", "decode", "set")
         for (step in recipe.steps) {
+            if (canonicalStepType(step) !in knownTypes) continue
             for (template in listOfNotNull(step.url, step.body) +
                 step.fields.orEmpty().values.filterNotNull()) {
                 for (m in VAR_PATTERN.findAll(template)) {
@@ -901,11 +899,11 @@ class RecipeEngine(
         // Lane B: when file_url is already bound, a trailing probe
         // step is optional - its failure must not kill the mint.
         if (!bindsFileUrl) {
-            recipe.steps.lastOrNull()?.out?.trim()
-                ?.takeIf { it.isNotEmpty() }?.let { needed += it }
-        }
-        if (!bindsFileUrl) {
+            // Scan sources are known fetch/extract/decode/set
+            // outputs only — unknown-op outputs are not scan
+            // sources and their failure is a skip, not a copy fail.
             for (step in recipe.steps) {
+                if (canonicalStepType(step) !in knownTypes) continue
                 step.out?.trim()?.takeIf { it.isNotEmpty() }
                     ?.let { needed += it }
             }

@@ -23,7 +23,12 @@ object PlaybackErrorClass {
 
     /** Closed class for one Media3 error code (+ HTTP status when known). */
     fun of(errorCode: Int, httpStatus: Int = 0): String = when (errorCode) {
-        PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED -> NETWORK
+        PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED,
+        PlaybackException.ERROR_CODE_IO_CLEARTEXT_NOT_PERMITTED,
+        PlaybackException.ERROR_CODE_IO_UNSPECIFIED,
+        -> NETWORK
+        // Range/seek refused by the copy: host-owned, status rides along.
+        PlaybackException.ERROR_CODE_IO_READ_POSITION_OUT_OF_RANGE -> HTTP_STATUS
         PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT -> TIMEOUT
         PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS,
         PlaybackException.ERROR_CODE_IO_FILE_NOT_FOUND,

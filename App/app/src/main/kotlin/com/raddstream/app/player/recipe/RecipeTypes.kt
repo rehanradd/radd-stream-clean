@@ -39,7 +39,8 @@ data class RecipeFeatureFlags(
  * Pure; allowlist names only ([WireRecipe.ALLOWED_HEADERS]).
  */
 fun sanitizeRecipeHeaders(headers: Map<String, String>): Map<String, String> =
-    headers.filter { (name, value) ->
+    headers.orEmpty().filter { (name, value) ->
+        name != null && value != null &&
         // Name allowlist plus value side: a `${var}` template or a
         // control-char value never rides to transport/player/download,
         // even if wire validation was bypassed by a stale payload.
@@ -258,7 +259,7 @@ data class RecipePlan(
             ).maxOrNull() ?: 0,
         )
         val wantedCategory = QualityCategory.labelOf(wanted) ?: return true
-        val options = recipe.qualityOptions.orEmpty()
+        val options = recipe.qualityOptions.orEmpty().filterNotNull()
         if (options.any { option ->
                 val mapSeed = recipe.bandMap.orEmpty().entries.firstOrNull {
                     QualityCategory.labelOf(it.key) ==
@@ -346,7 +347,7 @@ data class RecipePlan(
     private fun recipeAudioLanguages(recipe: WireRecipe): List<String> =
         recipe.audioLanguages.orEmpty() +
             recipe.audioTracks.orEmpty().mapNotNull { it.language } +
-            recipe.qualityOptions.orEmpty().flatMap { option ->
+            recipe.qualityOptions.orEmpty().filterNotNull().flatMap { option ->
                 option.audioLanguages.orEmpty() +
                     option.audioTracks.orEmpty().mapNotNull { it.language }
             }
@@ -392,13 +393,13 @@ data class RecipePlan(
         // proves one, exact before estimate.
         val exact = candidates.firstNotNullOfOrNull { recipe ->
             recipe.sizeBytes?.takeIf { it > 0L }
-                ?: recipe.qualityOptions.orEmpty()
+                ?: recipe.qualityOptions.orEmpty().filterNotNull()
                     .firstOrNull { sameBandHeight(it.band, band) }
                     ?.sizeBytes?.takeIf { it > 0L }
         }
         val estimate = candidates.firstNotNullOfOrNull { recipe ->
             recipe.sizeEstimateBytes?.takeIf { it > 0L }
-                ?: recipe.qualityOptions.orEmpty()
+                ?: recipe.qualityOptions.orEmpty().filterNotNull()
                     .firstOrNull { sameBandHeight(it.band, band) }
                     ?.sizeEstimateBytes?.takeIf { it > 0L }
         }
@@ -458,7 +459,7 @@ data class RecipePlan(
 
     /** Highest proven band height of [recipe] (top band or options). */
     fun topBandHeight(recipe: WireRecipe): Int? =
-        (listOf(recipe.band) + recipe.qualityOptions.orEmpty().map { it.band })
+        (listOf(recipe.band) + recipe.qualityOptions.orEmpty().filterNotNull().map { it.band })
             .mapNotNull { QualityCategory.heightOf(it) }
             .maxOrNull()
 
@@ -519,7 +520,7 @@ data class RecipePlan(
         val fromHeight = QualityCategory.heightOf(fromBand ?: band) ?: return null
         val lower = recipes.orEmpty().filterNotNull()
             .filter { it.downloadOnly != true && matchesAudioLanguage(it) }
-            .flatMap { it.qualityOptions.orEmpty() }
+            .flatMap { it.qualityOptions.orEmpty().filterNotNull() }
             .mapNotNull { option -> option.band?.let { it to QualityCategory.heightOf(it) } }
             .filter { it.second != null && it.second!! < fromHeight }
             .maxByOrNull { it.second!! }?.first ?: return null
@@ -635,7 +636,7 @@ data class RecipePlan(
                     recipe.host.orEmpty(), recipe.rank?.toString().orEmpty(),
                     recipe.band.orEmpty(), recipe.linkId?.toString().orEmpty(),
                     recipe.copyId?.toString().orEmpty(),
-                    recipe.steps.orEmpty().joinToString("|") {
+                    recipe.steps.orEmpty().filterNotNull().joinToString("|") {
                         "${it.type}:${it.url}:${it.out}"
                     }.hashCode().toString(),
                 ).joinToString("-")

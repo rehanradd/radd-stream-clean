@@ -135,8 +135,15 @@ object PlaybackMediaItemFactory {
             ?: return null
         val url = playback.playUrl?.trim().orEmpty()
         if (!url.startsWith("http://") && !url.startsWith("https://")) return null
-        val band = rendition.print.resolution?.trim()?.lowercase()?.takeIf { it.isNotEmpty() && it != "unknown" } ?: "unknown"
-        return "stream-handle-v2:$handle:$band:${rendition.print.sizeBytes}"
+        // Team C 24 Dec cache poisoning: unknown band / zero size
+        // made every copy of a handle share one key — a different
+        // copy's bytes served for this title. No proven identity,
+        // no stable key (URL key is always safe). Release id is
+        // part of identity: same handle, another release, other bytes.
+        val band = rendition.print.resolution?.trim()?.lowercase()
+            ?.takeIf { it.isNotEmpty() && it != "unknown" } ?: return null
+        if (rendition.print.sizeBytes <= 0L) return null
+        return "stream-handle-v3:$handle:${rendition.releaseId}:$band:${rendition.print.sizeBytes}"
     }
 
     /** Identity includes scope+handle: episodes sharing a work/handle must not share an item id. */

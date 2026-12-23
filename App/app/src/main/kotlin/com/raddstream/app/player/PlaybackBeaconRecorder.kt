@@ -52,6 +52,7 @@ class PlaybackBeaconRecorder(
         var bufferingSinceMs: Long? = null,
         var firstFrameSeen: Boolean = false,
         var errorCode: String? = null,
+        var httpStatus: Int = 0,
     )
 
     private var current: Session? = null
@@ -103,9 +104,12 @@ class PlaybackBeaconRecorder(
     }
 
     /** A player error killed or hurt this load. The first error wins. */
-    fun noteError(code: String) {
+    fun noteError(code: String, httpStatus: Int = 0) {
         val session = current ?: return
-        if (session.errorCode == null) session.errorCode = code
+        if (session.errorCode == null) {
+            session.errorCode = code
+            session.httpStatus = httpStatus
+        }
     }
 
     /** A start timeout: the load hung with no first frame. Counts as a failure. */
@@ -141,6 +145,7 @@ class PlaybackBeaconRecorder(
             outcome = outcome,
             error = session.errorCode,
             net = session.net,
+            httpStatus = session.httpStatus,
         )
     }
 }

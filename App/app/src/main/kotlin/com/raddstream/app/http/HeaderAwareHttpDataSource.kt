@@ -44,20 +44,41 @@ class UrlHeaderRegistry(private val maxEntries: Int = MAX_ENTRIES) {
 
     fun resolve(url: String): Map<String, String> {
         entries[url]?.let { return it }
-        // Segment/variant URLs share the manifest's directory (.urlset):
-        // prefix-match same scheme+host+directory so a fresh DataSource
-        // after process restart still sends Referer (404 otherwise).
+        // Segment/variant URLs share the manifest's directory
+        // (.urlset): match same scheme+host+port and the manifest
+        // directory (or a sub-directory of it) so a fresh
+        // DataSource after process restart still sends Referer.
+        // Team C 24 Dec cache poisoning: the old first-entry
+        // same-directory match handed copy A's Referer to copy B
+        // in a shared CDN directory (/videos/), and ignored the
+        // port. Now the LONGEST matching directory wins, and an
+        // ambiguous tie (two copies, different headers, same
+        // directory) resolves to nothing — no headers beats the
+        // wrong copy's identity.
         val target = runCatching { java.net.URI(url) }.getOrNull() ?: return emptyMap()
         val dir = target.path?.substringBeforeLast('/', "") ?: return emptyMap()
+        if (dir.isEmpty()) return emptyMap()
         synchronized(entries) {
+            var bestDirLen = -1
+            var best: Map<String, String>? = null
+            var ambiguous = false
             for ((key, headers) in entries) {
                 val k = runCatching { java.net.URI(key) }.getOrNull() ?: continue
-                if (k.scheme == target.scheme && k.host == target.host &&
-                    (k.path?.substringBeforeLast('/', "") ?: "") == dir && dir.isNotEmpty()
-                ) return headers
+                if (k.scheme != target.scheme || k.host != target.host ||
+                    k.port != target.port
+                ) continue
+                val kDir = k.path?.substringBeforeLast('/', "") ?: continue
+                if (kDir.isEmpty()) continue
+                if (dir != kDir && !dir.startsWith("$kDir/")) continue
+                when {
+                    kDir.length > bestDirLen -> {
+                        bestDirLen = kDir.length; best = headers; ambiguous = false
+                    }
+                    kDir.length == bestDirLen && headers != best -> ambiguous = true
+                }
             }
+            return if (ambiguous) emptyMap() else best ?: emptyMap()
         }
-        return emptyMap()
     }
 
     fun remove(url: String) {
@@ -132,12 +153,31 @@ class HeaderAwareHttpDataSource(
     /** Request-property names this wrapper set last time (cleared before the next open). */
     private var lastSetNames: Set<String> = emptySet()
 
+    private fun isItemBoundaryUri(url: String): Boolean {
+        val path = url.substringBefore('?').substringBefore('#').lowercase()
+        return listOf(
+            ".m3u8", ".mpd", ".mp4", ".mkv", ".webm", ".mov", ".m4v", ".avi",
+        ).any { path.endsWith(it) } ||
+            (path.endsWith(".txt") && (
+                path.contains("master") || path.contains("playlist") ||
+                    path.substringAfterLast('/').startsWith("index-")
+                ))
+    }
+
     override fun open(dataSpec: DataSpec): Long {
         // G1: a loopback address is this device (the decrypting proxy),
         // never a hoster — no per-link header and no session cookie rides
         // it, even when this instance previously served a registered URI.
         val isLoopback = HttpHeaders.isLoopbackUrl(dataSpec.uri.toString())
         val resolved = if (isLoopback) emptyMap() else HttpHeaders.sanitize(resolver(dataSpec.uri))
+        // Team C 24 Dec: a manifest/progressive-file open is a new
+        // item boundary. If it resolves to no headers, the previous
+        // item's sticky headers must not ride it (copy A's Referer
+        // on copy B). Segments (.ts/.m4s/...) keep sticky — that is
+        // what carries identity onto HLS legs.
+        if (resolved.isEmpty() && isItemBoundaryUri(dataSpec.uri.toString())) {
+            stickyHeaders = null
+        }
         val effective = when {
             isLoopback -> emptyMap()
             resolved.isNotEmpty() -> resolved.also { stickyHeaders = it }

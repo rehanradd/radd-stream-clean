@@ -554,7 +554,7 @@ class RecipeRunner(
         if (minted != null) {
             DiagnosticsBus.record(DiagnosticsEvent(0, clockMs(), DiagnosticsType.RESOLVER, DiagnosticsSeverity.INFO,
                 summary = "Recipe winner: " + (recipe.host ?: "?") + " " + (recipe.protocol ?: ""),
-                detail = "steps=" + recipe.steps.size + " band=" + (plan.band ?: "auto"), host = recipe.host))
+                detail = "steps=" + recipe.steps.orEmpty().size + " band=" + (plan.band ?: "auto"), host = recipe.host))
             return minted to null
         }
         val failure = lastFailure ?: RecipeFailure(RecipeErrorClass.TIMEOUT, 0, detail =
@@ -594,7 +594,8 @@ class RecipeRunner(
             } catch (e: CancellationException) { throw e }
             catch (e: Exception) {
                 return RecipeFailure(
-                    RecipeErrorClass.NETWORK, 0,
+                    if (e is RecipeTimeoutException) RecipeErrorClass.TIMEOUT
+                    else RecipeErrorClass.NETWORK, 0,
                     detail = "probe failed: ${e.javaClass.simpleName}",
                 )
             }
@@ -657,7 +658,14 @@ class RecipeRunner(
         val mediaExtension = listOf(
             ".mp4", ".mkv", ".webm", ".mov", ".ts", ".avi", ".m4v",
         ).any { path.endsWith(it) }
-        if (mediaExtension) return null
+        if (mediaExtension) {
+            // 206 with no bytes is a dead copy, not a first frame:
+            // the player meets EOF before moov/sample one.
+            return if (body.isEmpty()) RecipeFailure(
+                RecipeErrorClass.INVALID_RECIPE, 0,
+                detail = "probe media body empty",
+            ) else null
+        }
         val manifestExtension = path.endsWith(".m3u8") ||
             path.endsWith(".mpd") || path.endsWith(".txt")
         val protocol = WireRecipe.normalizeProtocol(minted.recipe.protocol)
@@ -676,119 +684,174 @@ class RecipeRunner(
         return null
     }
 
-    /** First variant + first segment, same headers as playback. */
+    /**
+     * Fetch one probe leg following redirects (variant / audio /
+     * subtitle playlist, segment, init) exactly as the player
+     * does. Team C 24 Dec: these legs answered 302 to another CDN
+     * host and the probe failed the copy with http_status 302,
+     * while the player would have followed it — playable copies
+     * never crowned. Headers ride every hop (same identity).
+     * Returns (finalUrl, response) or a failure.
+     */
+    private suspend fun probeLeg(
+        minted: MintedRecipe,
+        url: String,
+        range: Boolean,
+        what: String,
+    ): Pair<Pair<String, RecipeHttpResponse>?, RecipeFailure?> {
+        var current = url
+        repeat(6) {
+            val headers = if (range) {
+                minted.headers + ("Range" to "bytes=0-8191")
+            } else minted.headers
+            val resp = try {
+                transport.fetch(RecipeHttpRequest(
+                    url = current, headers = headers,
+                    maxBodyBytes = PROBE_MAX_BODY_BYTES))
+            } catch (e: CancellationException) { throw e }
+            catch (e: Exception) {
+                return null to RecipeFailure(
+                    if (e is RecipeTimeoutException) RecipeErrorClass.TIMEOUT
+                    else RecipeErrorClass.NETWORK, 0,
+                    detail = "probe $what failed: ${e.javaClass.simpleName}",
+                )
+            }
+            if (resp.status in 300..399) {
+                val location = resp.header("Location")
+                    ?: return null to RecipeFailure(
+                        RecipeErrorClass.HTTP_STATUS, 0,
+                        httpStatus = resp.status,
+                        detail = "probe $what redirect without location",
+                    )
+                current = resolveProbeUrl(current, location)
+                    ?: return null to RecipeFailure(
+                        RecipeErrorClass.INVALID_RECIPE, 0,
+                        detail = "probe $what redirect malformed",
+                    )
+            } else {
+                return (current to resp) to null
+            }
+        }
+        return null to RecipeFailure(
+            RecipeErrorClass.HTTP_STATUS, 0,
+            detail = "probe $what too many redirects",
+        )
+    }
+
+    /** Playlist leg + its first segment (+ EXT-X-MAP init). */
+    private suspend fun probePlaylistLeg(
+        minted: MintedRecipe,
+        playlistUrl: String,
+        what: String,
+    ): RecipeFailure? {
+        val (got, failure) = probeLeg(minted, playlistUrl, range = false, what = what)
+        if (failure != null) return failure
+        val (finalUrl, resp) = got!!
+        if (resp.status !in 200..299) {
+            return RecipeFailure(
+                RecipeErrorClass.HTTP_STATUS, 0, httpStatus = resp.status,
+                detail = "probe $what HTTP ${resp.status}",
+            )
+        }
+        if (!resp.body.contains("#EXTM3U")) return null // direct media
+        return probeMediaPlaylist(minted, finalUrl, resp.body, what)
+    }
+
+    /** First segment + init segment of a media playlist. */
+    private suspend fun probeMediaPlaylist(
+        minted: MintedRecipe,
+        playlistUrl: String,
+        body: String,
+        what: String,
+    ): RecipeFailure? {
+        // fMP4 init segment: dead init = black first frame even
+        // when the first media segment answers.
+        val initUri = Regex("""#EXT-X-MAP:[^\n]*URI="([^"]+)"""")
+            .find(body)?.groupValues?.get(1)?.trim()
+        if (!initUri.isNullOrEmpty()) {
+            val initUrl = resolveProbeUrl(playlistUrl, initUri)
+                ?: return RecipeFailure(
+                    RecipeErrorClass.INVALID_RECIPE, 0,
+                    detail = "probe $what init malformed",
+                )
+            val (got, failure) = probeLeg(minted, initUrl, range = true, what = "$what init")
+            if (failure != null) return failure
+            val status = got!!.second.status
+            if (status != 200 && status != 206 && status != 416) {
+                return RecipeFailure(
+                    RecipeErrorClass.HTTP_STATUS, 0, httpStatus = status,
+                    detail = "probe $what init HTTP $status",
+                )
+            }
+        }
+        val segment = body.lineSequence()
+            .map { it.trim() }.firstOrNull { it.isNotEmpty() && !it.startsWith("#") }
+            ?: return null
+        val segUrl = resolveProbeUrl(playlistUrl, segment)
+            ?: return RecipeFailure(
+                RecipeErrorClass.INVALID_RECIPE, 0,
+                detail = "probe $what segment malformed",
+            )
+        val (got, failure) = probeLeg(minted, segUrl, range = true, what = "$what segment")
+        if (failure != null) return failure
+        val status = got!!.second.status
+        // 416 = segment exists, Range past its end: ready.
+        return if (status == 200 || status == 206 || status == 416) null
+        else RecipeFailure(
+            RecipeErrorClass.HTTP_STATUS, 0, httpStatus = status,
+            detail = "probe $what segment HTTP $status",
+        )
+    }
+
+    /**
+     * Master/media playlist deep probe, same headers as playback:
+     * the variant the minted band selects (else lowest), its first
+     * segment + init, the DEFAULT separate-audio rendition (else
+     * first), and a DEFAULT subtitle rendition — every leg the
+     * player must fetch before the first frame. A media playlist
+     * probes its own first segment (the old code fetched the
+     * segment as a "variant" and crowned without checking it).
+     */
     private suspend fun probeHlsDeep(
         minted: MintedRecipe, masterUrl: String, masterBody: String,
         deep: Boolean = false,
-): RecipeFailure? {
-        val variant = lowestVariantUri(masterBody)
-            ?: return null // media playlist itself
+    ): RecipeFailure? {
+        val isMaster = masterBody.contains("#EXT-X-STREAM-INF")
+        if (!isMaster) {
+            return probeMediaPlaylist(minted, masterUrl, masterBody, "media")
+        }
+        val variant = variantUriForBand(masterBody, minted.band)
+            ?: lowestVariantUri(masterBody)
+            ?: return null
         val variantUrl = resolveProbeUrl(masterUrl, variant)
             ?: return RecipeFailure(
                 RecipeErrorClass.INVALID_RECIPE, 0,
                 detail = "probe variant malformed",
             )
-        val vResp = try {
-            transport.fetch(RecipeHttpRequest(
-                url = variantUrl, headers = minted.headers,
-                maxBodyBytes = PROBE_MAX_BODY_BYTES))
-        } catch (e: CancellationException) { throw e }
-        catch (e: Exception) {
-            return RecipeFailure(
-                RecipeErrorClass.NETWORK, 0,
-                detail = "probe variant failed: ${e.javaClass.simpleName}",
-            )
+        probePlaylistLeg(minted, variantUrl, "variant")?.let { return it }
+        // Separate audio rendition: the DEFAULT one is what the
+        // player selects first; probing a dead non-default first
+        // rendition rejected playable copies, and probing only a
+        // live non-default crowned dead-default black copies.
+        audioRenditionUri(masterBody)?.let { audioUri ->
+            val audioUrl = resolveProbeUrl(masterUrl, audioUri)
+                ?: return RecipeFailure(
+                    RecipeErrorClass.INVALID_RECIPE, 0,
+                    detail = "probe audio malformed",
+                )
+            probePlaylistLeg(minted, audioUrl, "audio")?.let { return it }
         }
-        if (vResp.status !in 200..299) {
-            return RecipeFailure(
-                RecipeErrorClass.HTTP_STATUS, 0, httpStatus = vResp.status,
-                detail = "probe variant HTTP ${vResp.status}",
-            )
+        // Default subtitle rendition rides the same load; a dead
+        // leg can stall/error the merged source before frame one.
+        subtitleRenditionUri(masterBody)?.let { subUri ->
+            val subUrl = resolveProbeUrl(masterUrl, subUri)
+                ?: return RecipeFailure(
+                    RecipeErrorClass.INVALID_RECIPE, 0,
+                    detail = "probe subtitle malformed",
+                )
+            probePlaylistLeg(minted, subUrl, "subtitle")?.let { return it }
         }
-        if (!vResp.body.contains("#EXTM3U")) return null // direct media
-        val segment = vResp.body.lineSequence()
-            .map { it.trim() }.firstOrNull { it.isNotEmpty() && !it.startsWith("#") }
-            ?: return null
-        val segUrl = resolveProbeUrl(variantUrl, segment)
-            ?: return RecipeFailure(
-                RecipeErrorClass.INVALID_RECIPE, 0,
-                detail = "probe segment malformed",
-            )
-        val sResp = try {
-            transport.fetch(RecipeHttpRequest(
-                url = segUrl,
-                headers = minted.headers + ("Range" to "bytes=0-8191"),
-                maxBodyBytes = PROBE_MAX_BODY_BYTES))
-        } catch (e: CancellationException) { throw e }
-        catch (e: Exception) {
-            return RecipeFailure(
-                RecipeErrorClass.NETWORK, 0,
-                detail = "probe segment failed: ${e.javaClass.simpleName}",
-            )
-        }
-        // 416 = segment exists, Range past its end: ready.
-        if (sResp.status != 200 && sResp.status != 206 && sResp.status != 416) {
-            return RecipeFailure(
-                RecipeErrorClass.HTTP_STATUS, 0, httpStatus = sResp.status,
-                detail = "probe segment HTTP ${sResp.status}",
-            )
-        }
-        // Separate audio rendition (vidara shape): the player
-        // must fetch its playlist + segments from another host
-        // before the first frame. Probing only the video variant
-        // crowned copies whose audio leg was dead on this device,
-        // and the load then stalled black. Probe it too; a copy
-        // with no separate audio rendition skips this.
-        val audioUri = audioRenditionUri(masterBody) ?: return null
-        val audioUrl = resolveProbeUrl(masterUrl, audioUri)
-            ?: return RecipeFailure(
-                RecipeErrorClass.INVALID_RECIPE, 0,
-                detail = "probe audio malformed",
-            )
-        val aResp = try {
-            transport.fetch(RecipeHttpRequest(
-                url = audioUrl, headers = minted.headers,
-                maxBodyBytes = PROBE_MAX_BODY_BYTES))
-        } catch (e: CancellationException) { throw e }
-        catch (e: Exception) {
-            return RecipeFailure(
-                RecipeErrorClass.NETWORK, 0,
-                detail = "probe audio failed: ${e.javaClass.simpleName}",
-            )
-        }
-        if (aResp.status !in 200..299) {
-            return RecipeFailure(
-                RecipeErrorClass.HTTP_STATUS, 0, httpStatus = aResp.status,
-                detail = "probe audio HTTP ${aResp.status}",
-            )
-        }
-        if (!aResp.body.contains("#EXTM3U")) return null // direct media
-        val audioSegment = aResp.body.lineSequence()
-            .map { it.trim() }.firstOrNull { it.isNotEmpty() && !it.startsWith("#") }
-            ?: return null
-        val audioSegUrl = resolveProbeUrl(audioUrl, audioSegment)
-            ?: return RecipeFailure(
-                RecipeErrorClass.INVALID_RECIPE, 0,
-                detail = "probe audio segment malformed",
-            )
-        val asResp = try {
-            transport.fetch(RecipeHttpRequest(
-                url = audioSegUrl,
-                headers = minted.headers + ("Range" to "bytes=0-8191"),
-                maxBodyBytes = PROBE_MAX_BODY_BYTES))
-        } catch (e: CancellationException) { throw e }
-        catch (e: Exception) {
-            return RecipeFailure(
-                RecipeErrorClass.NETWORK, 0,
-                detail = "probe audio segment failed: ${e.javaClass.simpleName}",
-            )
-        }
-        return if (asResp.status == 200 || asResp.status == 206 ||
-            asResp.status == 416) null
-        else RecipeFailure(
-            RecipeErrorClass.HTTP_STATUS, 0, httpStatus = asResp.status,
-            detail = "probe audio segment HTTP ${asResp.status}",
-        )
+        return null
     }
 
     /**
@@ -916,14 +979,57 @@ internal fun lowestVariantUri(masterBody: String): String? {
  * audio is muxed into the variants. The player fetches this
  * playlist before the first frame, so the probe must too.
  */
-internal fun audioRenditionUri(masterBody: String): String? {
+internal fun audioRenditionUri(masterBody: String): String? =
+    renditionUri(masterBody, "AUDIO", defaultOnly = false)
+
+/** DEFAULT subtitle rendition URI, or null (non-default subs do
+ *  not ride the first load, so they never block the crown). */
+internal fun subtitleRenditionUri(masterBody: String): String? =
+    renditionUri(masterBody, "SUBTITLES", defaultOnly = true)
+
+private fun renditionUri(
+    masterBody: String, type: String, defaultOnly: Boolean,
+): String? {
+    var first: String? = null
     for (line in masterBody.lineSequence()) {
         val trimmed = line.trim()
         if (!trimmed.startsWith("#EXT-X-MEDIA:")) continue
-        if (!trimmed.contains("TYPE=AUDIO")) continue
+        if (!trimmed.contains("TYPE=$type")) continue
         val uri = Regex("""URI="([^"]+)"""").find(trimmed)
             ?.groupValues?.get(1)?.trim()
-        if (!uri.isNullOrEmpty()) return uri
+        if (uri.isNullOrEmpty()) continue
+        if (trimmed.contains("DEFAULT=YES")) return uri
+        if (first == null) first = uri
+    }
+    return if (defaultOnly) null else first
+}
+
+/**
+ * Variant URI whose RESOLUTION height matches [band] category,
+ * else null (caller probes the lowest). Probing only the lowest
+ * variant crowned copies whose selected 720p variant was dead.
+ */
+internal fun variantUriForBand(masterBody: String, band: String?): String? {
+    val want = com.raddstream.app.data.QualityCategory.heightOf(band)
+        ?: return null
+    val wantLabel = com.raddstream.app.data.QualityCategory.labelForHeight(want)
+    val lines = masterBody.lineSequence().map { it.trim() }.toList()
+    var pendingHeight: Int? = null
+    for (line in lines) {
+        when {
+            line.startsWith("#EXT-X-STREAM-INF") -> {
+                pendingHeight = Regex("""RESOLUTION=\d+x(\d+)""").find(line)
+                    ?.groupValues?.get(1)?.toIntOrNull()
+            }
+            line.isNotEmpty() && !line.startsWith("#") -> {
+                val height = pendingHeight
+                pendingHeight = null
+                if (height != null &&
+                    com.raddstream.app.data.QualityCategory
+                        .labelForHeight(height) == wantLabel
+                ) return line
+            }
+        }
     }
     return null
 }

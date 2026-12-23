@@ -239,6 +239,51 @@ data class WireRecipe(
     @SerializedName("needs_recheck")
     val needsRecheck: Boolean? = null,
 ) {
+    /**
+     * Gson bypasses Kotlin defaults: an absent/null collection or a
+     * null element/value arrives as a real null despite the non-null
+     * type (Team C audit 24 Dec 2026 — output_headers absent was the
+     * common shape). Deep-normalise once; every reader then sees
+     * empty collections, never a null. Unknown fields/ops are kept
+     * as-is for the engine to skip/default, never dropped here.
+     */
+    fun normalized(): WireRecipe {
+        fun cleanMap(m: Map<String, String>?): Map<String, String> =
+            m.orEmpty().entries.mapNotNull { (k, v) ->
+                if (k == null || v == null) null else k to v
+            }.toMap()
+        fun cleanTracks(t: List<WireTrack>?): List<WireTrack> =
+            t.orEmpty().filterNotNull()
+        return copy(
+            headers = cleanMap(headers),
+            outputHeaders = cleanMap(outputHeaders),
+            steps = steps.orEmpty().filterNotNull().map { step ->
+                step.copy(
+                    headers = cleanMap(step.headers),
+                    fields = step.fields?.entries?.mapNotNull { (k, v) ->
+                        if (k == null || v == null) null else k to v
+                    }?.toMap(),
+                    expectStatus = step.expectStatus?.filterNotNull(),
+                )
+            },
+            qualityOptions = qualityOptions.orEmpty().filterNotNull().map { option ->
+                option.copy(
+                    audioTracks = cleanTracks(option.audioTracks),
+                    subtitleTracks = cleanTracks(option.subtitleTracks),
+                    audioLanguages = option.audioLanguages.orEmpty().filterNotNull(),
+                    subtitleLanguages = option.subtitleLanguages.orEmpty().filterNotNull(),
+                )
+            },
+            audioTracks = cleanTracks(audioTracks),
+            subtitleTracks = cleanTracks(subtitleTracks),
+            audioLanguages = audioLanguages.orEmpty().filterNotNull(),
+            subtitleLanguages = subtitleLanguages.orEmpty().filterNotNull(),
+            bandMap = bandMap?.entries?.mapNotNull { (k, v) ->
+                if (k == null || v == null) null else k to v
+            }?.toMap(),
+        )
+    }
+
     /** Fallback tier: correct 0, unknown/absent 1, wrong 2. */
     fun durationTier(): Int = when (durationVerdict?.trim()?.lowercase()) {
         "correct" -> 0
@@ -256,8 +301,8 @@ data class WireRecipe(
         if (enabled == false) return "recipe disabled (kill switch)"
         if (recipeId.isNullOrBlank()) return "missing recipe_id"
         if (recipeVersion != RECIPE_WIRE_VERSION) return "unsupported recipe_version $recipeVersion"
-        if (steps.isEmpty()) return "no steps"
-        if (steps.size > MAX_RECIPE_STEPS) return "too many steps (${steps.size})"
+        if (steps.orEmpty().isEmpty()) return "no steps"
+        if (steps.orEmpty().size > MAX_RECIPE_STEPS) return "too many steps (${steps.orEmpty().size})"
         if (provenAt == null || provenAt < 0) return "missing proven_at"
         if (recipeTtlSeconds == null || recipeTtlSeconds <= 0) return "missing recipe_ttl_seconds"
         if (mintTtlSeconds == null || mintTtlSeconds <= 0) return "missing mint_ttl_seconds"
@@ -268,13 +313,13 @@ data class WireRecipe(
         // by construction, including spellings a denylist would miss.
         // A recipe that needs a cookie or a key to mint is a server
         // bug, not a step the app can run.
-        headerMapReason(headers)?.let { return it }
-        headerMapReason(outputHeaders, allowContentType = false)?.let { return "output $it" }
+        headerMapReason(headers.orEmpty())?.let { return it }
+        headerMapReason(outputHeaders.orEmpty(), allowContentType = false)?.let { return "output $it" }
         var delayCount = 0
         var delayTotalMs = 0L
-        for ((index, s) in steps.withIndex()) {
+        for ((index, s) in steps.orEmpty().filterNotNull().withIndex()) {
             val n = index + 1
-            headerMapReason(s.headers)?.let { return "step $n: $it" }
+            headerMapReason(s.headers.orEmpty())?.let { return "step $n: $it" }
             when (s.type?.trim()?.lowercase()) {
                 "get" -> {
                     if (s.url.isNullOrBlank()) return "step $n: get without url"
@@ -548,8 +593,9 @@ data class WireRecipe(
             return Regex("x-[a-z0-9][a-z0-9-]*").matches(lower)
         }
         fun headerMapReason(map: Map<String,String>, allowContentType: Boolean = true): String? {
-            if (map.size > MAX_HEADERS) return "too many headers (${map.size})"
-            for ((name, value) in map) {
+            if (map.orEmpty().size > MAX_HEADERS) return "too many headers (${map.orEmpty().size})"
+            for ((name, value) in map.orEmpty()) {
+                if (name == null || value == null) continue
                 val lower = name.trim().lowercase()
                 if (lower in FORBIDDEN_HEADERS) return "forbidden header $name"
                 if (!allowContentType && lower == "content-type") return "header not allowed $name"
@@ -577,7 +623,7 @@ data class WireRecipe(
 
         /** True when a step uses a 3864 extension (json/decode/>6 steps). */
         fun usesExtendedSteps(recipe: WireRecipe): Boolean =
-            recipe.steps.size > LEGACY_MAX_RECIPE_STEPS ||
+            recipe.steps.orEmpty().size > LEGACY_MAX_RECIPE_STEPS ||
                 recipe.steps.orEmpty().any { step ->
                     normalizeStepType(step.type) == "decode" ||
                         normalizeContentType(step.contentType) == "json"

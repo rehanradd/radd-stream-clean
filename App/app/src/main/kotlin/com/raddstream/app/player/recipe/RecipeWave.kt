@@ -45,12 +45,26 @@ object RecipeWavePolicy {
      *  wave after wave until the fetch ceiling. Wave 1 blank ids
      *  still race (the initial plan is never filtered here); an
      *  all-tried / blank-only batch answers empty = no more. */
-    fun freshRecipes(recipes: List<WireRecipe>, triedIds: List<String>): List<WireRecipe> {
+    fun freshRecipes(
+        recipes: List<WireRecipe>,
+        triedIds: List<String>,
+        triedIdentityKeys: Set<String> = emptySet(),
+    ): List<WireRecipe> {
         val tried = triedIds.toSet()
         val seen = HashSet<String>()
-        return recipes.filter { recipe ->
+        return recipes.orEmpty().filterNotNull().filter { recipe ->
             val id = recipe.recipeId?.trim()
-            !id.isNullOrEmpty() && id !in tried && seen.add(id)
+            if (!id.isNullOrEmpty()) {
+                id !in tried && seen.add("id:$id")
+            } else {
+                // Team C 24 Dec: blank-id copies could never be
+                // wave-2 fresh, so a blank-id batch ended fallback
+                // after best+2. Identity (host/rank/link/copy/step
+                // shape) proves a blank copy is a different copy;
+                // a re-served same blank copy still stops waves.
+                val key = RecipePlan.recipeIdentityKey(recipe)
+                triedIdentityKeys.isNotEmpty() && key !in triedIdentityKeys && seen.add(key)
+            }
         }
     }
 
@@ -142,7 +156,10 @@ suspend fun raceRecipeWaves(
             ?: return RecipeWaveOutcome(attempt, exhausted, waveFetches)
         currentCoroutineContext().ensureActive()
         waveFetches++
-        val fresh = RecipeWavePolicy.freshRecipes(next.recipes, tried)
+        val fresh = RecipeWavePolicy.freshRecipes(
+            next.recipes, tried,
+            plan.ordered().map { RecipePlan.recipeIdentityKey(it) }.toSet(),
+        )
         if (fresh.isEmpty()) {
             // Server re-served only tried copies: truly no more,
             // whatever has_more claimed. Mark it so Player's

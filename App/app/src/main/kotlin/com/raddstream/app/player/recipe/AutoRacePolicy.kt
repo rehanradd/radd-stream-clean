@@ -236,7 +236,7 @@ object AutoRacePolicy {
                     ) ||
                     QualityCategory.labelOf(it.key) == QualityCategory.labelOf(band)
             }?.value
-        val fromOptions = recipe.qualityOptions.orEmpty().mapNotNull { option ->
+        val fromOptions = recipe.qualityOptions.orEmpty().filterNotNull().mapNotNull { option ->
             val band = option.band?.trim()?.takeIf { it.isNotEmpty() }
                 ?: option.qualityCategory?.trim()?.takeIf { it.isNotEmpty() }
                 ?: return@mapNotNull null
