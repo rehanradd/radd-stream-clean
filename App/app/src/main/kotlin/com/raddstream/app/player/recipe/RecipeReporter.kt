@@ -64,10 +64,14 @@ class RecipeReporter(
     }
 
     fun reportPlayed(plan: RecipePlan, recipe: WireRecipe) {
+        // Call sites fire at mint, before any frame: that is
+        // "minted", never "played". True played (first frame) is
+        // the playback beacon's job; the server ignores minted
+        // for ranking instead of inflating success.
         send(
             plan = plan,
             recipe = recipe,
-            outcome = "played",
+            outcome = "minted",
             errorClass = null,
             failedStep = 0,
             httpStatus = 0,
@@ -99,7 +103,9 @@ class RecipeReporter(
         elapsedMs: Long,
         mintedOk: Boolean,
     ) {
-        val id = deviceId ?: return
+        // No body device id any more: it was a hardware-derived
+        // hash the server ignores; identity is the token header
+        // (hash stored server-side) or the legacy anon bucket.
         val recipeId = recipe.recipeId ?: return
         val endpoint = plan.reportEndpoint?.takeIf { it.isNotBlank() }
             ?: RecipePlan.DEFAULT_REPORT_ENDPOINT
@@ -110,7 +116,7 @@ class RecipeReporter(
                     deviceToken = runCatching { deviceToken() }
                         .getOrNull()?.takeIf { it.isNotBlank() },
                     body = WireRecipeReport(
-                        deviceId = id,
+                        deviceId = null,
                         appVersion = appVersion,
                         recipeId = recipeId,
                         releaseId = plan.releaseId,
@@ -122,6 +128,9 @@ class RecipeReporter(
                         elapsedMs = elapsedMs,
                         attemptedAt = System.currentTimeMillis() / 1000L,
                         mintedOk = mintedOk,
+                        attemptId = java.util.UUID.randomUUID()
+                            .toString(),
+                        qualityCategory = plan.band ?: recipe.band,
                     ),
                 )
             }

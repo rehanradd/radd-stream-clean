@@ -78,7 +78,10 @@ class RecipeReporterTest {
         assertEquals(1, capturing.captured.size)
         val (url, body) = capturing.captured[0]
         assertEquals("/api/v2/recipe/report", url)
-        assertEquals("d_0123456789abcdef", body.deviceId)
+        // Privacy: hardware-derived body id no longer sent.
+        assertEquals(null, body.deviceId)
+        assertTrue(!body.attemptId.isNullOrBlank())
+        assertEquals("1080p", body.qualityCategory)
         assertEquals("3381", body.appVersion)
         assertEquals("r-1", body.recipeId)
         assertEquals(555L, body.releaseId)
@@ -98,7 +101,11 @@ class RecipeReporterTest {
         reporter.reportPlayed(plan(), recipe())
         reporter.reportStale(plan(), recipe())
         advanceUntilIdle()
-        assertEquals(listOf("played", "stale"), capturing.captured.map { it.second.outcome })
+        // Mint is not played: first frame truth is the beacon.
+        assertEquals(listOf("minted", "stale"), capturing.captured.map { it.second.outcome })
+        // Each attempt gets its own dedupe id.
+        assertTrue(capturing.captured[0].second.attemptId !=
+            capturing.captured[1].second.attemptId)
         assertTrue(capturing.captured[0].second.mintedOk)
         assertTrue(!capturing.captured[1].second.mintedOk)
     }
@@ -128,7 +135,7 @@ class RecipeReporterTest {
     }
 
     @Test
-    fun `no device id sends nothing`() = runTest {
+    fun `no device id still sends anonymously`() = runTest {
         val capturing = CapturingApi(ArrayList())
         val reporter = RecipeReporter(capturing.api, this, null, "3381")
         reporter.reportFailed(
@@ -137,7 +144,9 @@ class RecipeReporterTest {
             elapsedMs = 10L,
         )
         advanceUntilIdle()
-        assertTrue(capturing.captured.isEmpty())
+        // Token header / legacy bucket is the identity now.
+        assertEquals(1, capturing.captured.size)
+        assertEquals(null, capturing.captured[0].second.deviceId)
     }
 
     @Test

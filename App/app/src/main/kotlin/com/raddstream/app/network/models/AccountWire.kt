@@ -224,6 +224,12 @@ data class ProgressRequest(
     @SerializedName("playback_beacon") val playbackBeacon: List<PlaybackBeacon>? = null,
 )
 
+/** Body of POST api/v2/playback/beacon: beacons only, nothing else. */
+data class PlaybackBeaconBatch(
+    @SerializedName("playback_beacon")
+    val playbackBeacon: List<PlaybackBeacon>,
+)
+
 /**
  * Body of POST api/v2/account/payment — the whole claim a viewer can make.
  *

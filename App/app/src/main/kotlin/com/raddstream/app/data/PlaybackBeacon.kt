@@ -60,6 +60,11 @@ data class PlaybackBeacon(
     /** HTTP status beside the error class (403 vs 404 vs 429 rank
      *  differently); 0 = none arrived / old stored beacon. */
     @SerializedName("http_status") val httpStatus: Int = 0,
+    /** Tap/load-start to first rendered frame, ms. Null = no frame
+     *  landed (failed/abandoned) or an old stored beacon: the server
+     *  treats a "played" claim without it as a mint claim, never a
+     *  play, so it cannot move ranking. */
+    @SerializedName("first_frame_ms") val firstFrameMs: Long? = null,
 ) {
     /**
      * The store's form: Gson, not the framework's `org.json` — the framework
@@ -126,6 +131,8 @@ data class PlaybackBeacon(
                 )
             ) return false
             if (beacon.httpStatus != 0 && beacon.httpStatus !in 100..599) return false
+            if (beacon.firstFrameMs != null &&
+                beacon.firstFrameMs !in 0..300_000L) return false
             return beacon.brBps >= 0 && beacon.bytesTotal >= 0 &&
                 beacon.loadMsTotal >= 0 && beacon.ttfbMs >= 0 &&
                 beacon.stalls >= 0 && beacon.rebufferMs >= 0
@@ -252,8 +259,10 @@ class SharedPreferencesPlaybackBeaconStore(context: Context) : PlaybackBeaconSto
  */
 object PlaybackBeacons {
     private var queue: PlaybackBeaconQueue? = null
+    @Volatile private var appContext: Context? = null
 
     fun init(context: Context) {
+        appContext = context.applicationContext
         if (queue == null) {
             queue = PlaybackBeaconQueue(
                 SharedPreferencesPlaybackBeaconStore(context),
@@ -269,8 +278,17 @@ object PlaybackBeacons {
     /** The pending beacons to ride the next progress report, if any. */
     fun takePending(): List<PlaybackBeacon> = queue?.takePending() ?: emptyList()
 
-    /** Forget exactly the beacons a progress report carried, once it landed. */
+    /** Forget exactly the beacons a beacon report carried, once it landed. */
     fun acknowledge(sent: List<PlaybackBeacon>) {
         queue?.acknowledge(sent)
     }
+
+    /** Anonymous per-install token for the beacon header, or null.
+     *  Random UUID in app-private storage; server stores its hash
+     *  only. Never an account, never a hardware id. */
+    suspend fun deviceToken(): String? =
+        appContext?.let {
+            runCatching { DeviceIdentity.deviceToken(it) }
+                .getOrNull()?.takeIf { t -> t.isNotBlank() }
+        }
 }

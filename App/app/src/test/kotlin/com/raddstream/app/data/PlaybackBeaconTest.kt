@@ -104,6 +104,8 @@ class PlaybackBeaconTest {
                 "sid", "stream_id", "band", "br", "bytes", "load_ms",
                 "ttfb_ms", "stalls", "rebuffer_ms", "outcome", "net", "http_status",
             ),
+            // first_frame_ms is null here (no frame) so Gson omits it;
+            // a played beacon carries it (recorder test pins the value).
             keys,
         )
         val withError = com.google.gson.JsonParser.parseString(

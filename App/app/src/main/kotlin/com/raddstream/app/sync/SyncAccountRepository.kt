@@ -462,6 +462,31 @@ class SyncAccountRepository @Inject constructor(
      */
     fun progressReportDue(): Boolean = !pausedByThrottle && progressThrottle.isDue()
 
+    @Volatile private var lastBeaconFlushMs: Long = 0L
+
+    /**
+     * Send finished-session beacons to the anonymous endpoint.
+     * No sync key needed (guests count too), consent gate already
+     * applied at record time, queue forgotten only on a landed
+     * 2xx. One attempt a minute at most; failure keeps the queue.
+     */
+    suspend fun flushPlaybackBeacons() {
+        val pending = PlaybackBeacons.takePending()
+        if (pending.isEmpty()) return
+        val now = System.currentTimeMillis()
+        if (now - lastBeaconFlushMs < 60_000L) return
+        lastBeaconFlushMs = now
+        val landed = runCatching {
+            val response = apiProvider.current().reportPlaybackBeacons(
+                PlaybackBeacons.deviceToken(),
+                com.raddstream.app.network.models
+                    .PlaybackBeaconBatch(pending),
+            )
+            response.isSuccessful
+        }.getOrDefault(false)
+        if (landed) PlaybackBeacons.acknowledge(pending)
+    }
+
     /**
      * Report where viewing stopped. Throttled to one call per
      * [PROGRESS_REPORT_MIN_INTERVAL_MS] unless [forced] — a pause or a teardown, where the
@@ -480,6 +505,11 @@ class SyncAccountRepository @Inject constructor(
         durationMs: Long,
         forced: Boolean = false,
     ) {
+        // Beacons flush first, anonymous and guest-safe: they no
+        // longer ride the account progress call (server had no
+        // such route, 404 dropped every beacon; and tying a play
+        // to a sync account is tracking we do not do).
+        flushPlaybackBeacons()
         val ref = workRef?.takeIf { it.isNotBlank() } ?: return
         if (pausedByThrottle) return
         if (forced) progressThrottle.forceNow() else if (!progressThrottle.take()) return
@@ -494,11 +524,6 @@ class SyncAccountRepository @Inject constructor(
         // in between survive because the acknowledgement subtracts exactly
         // what was sent. A viewer who declined totals snapshots empty.
         val usageSnapshot = Telemetry.takeUsageSnapshot()
-        // The playback beacon rides the same call under the same rule:
-        // finished sessions wait in the store, the snapshot is taken before
-        // the call, and only a landed report forgets them. A viewer who
-        // declined analytics has nothing pending to send.
-        val beacons = PlaybackBeacons.takePending()
         val ack = attempt(hadWorkRef = true) { api, auth ->
             val response = api.putProgress(
                 auth,
@@ -510,14 +535,13 @@ class SyncAccountRepository @Inject constructor(
                     durationSeconds = durationSeconds,
                     clientUpdatedAt = stamp,
                     usage = usageSnapshot.ifEmpty { null },
-                    playbackBeacon = beacons.ifEmpty { null },
+                    playbackBeacon = null,
                 ),
             )
             response
         }
         if (ack == SyncAck.WRITTEN) {
             if (usageSnapshot.isNotEmpty()) Telemetry.acknowledgeUsage(usageSnapshot)
-            if (beacons.isNotEmpty()) PlaybackBeacons.acknowledge(beacons)
         }
         // Fold our own report into the mirror at once, so this device resumes from where
         // this device stopped without waiting for a pull to agree with it.
@@ -537,6 +561,7 @@ class SyncAccountRepository @Inject constructor(
 
     /** "Sync now": read both lists, write what the library is missing, fold in what it has. */
     suspend fun syncNow(): SyncReport {
+        flushPlaybackBeacons()
         if (currentKey() == null || pausedByThrottle) return SyncReport()
         // Membership rides the same pass as the lists: signing in on a second device should
         // show a VIP the operator already approved, and the throttle below keeps a repeated

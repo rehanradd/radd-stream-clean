@@ -39,6 +39,9 @@ class PlaybackBeaconRecorderTest {
         start(recorder)
         recorder.noteLoadSample(4_000_000L, 900L)
         recorder.noteLoadSample(4_000_000L, 3100L)
+        clock.tick(1_800L)
+        recorder.noteFirstFrame()
+        clock.tick(9_000L)
         recorder.noteFirstFrame()
         val beacon = recorder.finishCurrent()
         assertEquals("sid-1", beacon?.sid)
@@ -48,6 +51,8 @@ class PlaybackBeaconRecorderTest {
         assertEquals(8_000_000L, beacon?.bytesTotal)
         assertEquals(4000L, beacon?.loadMsTotal)
         assertEquals(900L, beacon?.ttfbMs)
+        // First frame measured once from load start; second call no-op.
+        assertEquals(1_800L, beacon?.firstFrameMs)
         assertEquals(0, beacon?.stalls)
         assertEquals(PlaybackBeaconOutcomes.PLAYED, beacon?.outcome)
         assertNull(beacon?.error)

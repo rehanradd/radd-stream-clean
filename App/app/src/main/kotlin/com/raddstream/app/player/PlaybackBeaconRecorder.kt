@@ -51,6 +51,8 @@ class PlaybackBeaconRecorder(
         var rebufferMs: Long = 0,
         var bufferingSinceMs: Long? = null,
         var firstFrameSeen: Boolean = false,
+        var startedAtMs: Long = 0L,
+        var firstFrameMs: Long? = null,
         var errorCode: String? = null,
         var httpStatus: Int = 0,
     )
@@ -69,6 +71,7 @@ class PlaybackBeaconRecorder(
             band = band,
             brBps = brBps,
             net = net,
+            startedAtMs = nowMs(),
         )
         return finished
     }
@@ -82,9 +85,14 @@ class PlaybackBeaconRecorder(
         session.loadMsTotal += loadDurationMs
     }
 
-    /** The first frame landed: the start is over, and stalls count from here. */
+    /** The first frame landed: the start is over, and stalls count from here.
+     *  First-frame time is measured once, from this load's start. */
     fun noteFirstFrame() {
-        current?.firstFrameSeen = true
+        val session = current ?: return
+        if (session.firstFrameSeen) return
+        session.firstFrameSeen = true
+        session.firstFrameMs = (nowMs() - session.startedAtMs)
+            .coerceAtLeast(0L)
     }
 
     /** Buffering began. Only counts when a frame has already landed. */
@@ -155,6 +163,7 @@ class PlaybackBeaconRecorder(
             error = session.errorCode,
             net = session.net,
             httpStatus = session.httpStatus,
+            firstFrameMs = session.firstFrameMs,
         )
     }
 }

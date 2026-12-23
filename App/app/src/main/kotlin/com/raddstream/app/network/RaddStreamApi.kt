@@ -632,6 +632,20 @@ interface RaddStreamApi {
      * server can move it without an app update; the default is the
      * documented `/api/v2/recipe/report`.
      */
+    /**
+     * POST /api/v2/playback/beacon — finished-session beacons,
+     * anonymous: device-token header only (server stores its
+     * hash), no account, no title, no position. Separate from
+     * progress so a beacon can never be tied to a sync account,
+     * and guests (no sync key) still flush.
+     */
+    @POST("api/v2/playback/beacon")
+    suspend fun reportPlaybackBeacons(
+        @Header("X-Device-Token") deviceToken: String?,
+        @Body body: com.raddstream.app.network.models
+            .PlaybackBeaconBatch,
+    ): Response<Unit>
+
     @POST
     suspend fun reportRecipe(
         @Url url: String,

@@ -920,4 +920,19 @@ data class WireRecipeReport(
     val attemptedAt: Long = 0L,
     @SerializedName("minted_ok")
     val mintedOk: Boolean = false,
+    /** Random per-attempt id: server dedupe key. Without it the
+     *  same phone + recipe + outcome deduped forever and repeat
+     *  plays/fails never counted again. */
+    @SerializedName("attempt_id")
+    val attemptId: String? = null,
+    @SerializedName("quality_category")
+    val qualityCategory: String? = null,
+    @SerializedName("network_type")
+    val networkType: String? = null,
+    @SerializedName("first_frame_ms")
+    val firstFrameMs: Long? = null,
+    @SerializedName("ttfb_ms")
+    val ttfbMs: Long? = null,
+    @SerializedName("played_seconds")
+    val playedSeconds: Double? = null,
 )
