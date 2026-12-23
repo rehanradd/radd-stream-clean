@@ -6,6 +6,8 @@ import com.raddstream.app.network.models.VerifiedDownloadQuality
 import com.raddstream.app.player.LadderForScope
 import com.raddstream.app.player.PlaybackInfo
 import com.raddstream.app.player.PlaybackMediaItemFactory
+import com.raddstream.app.player.PlaybackRendition
+import com.raddstream.app.player.PrintInfo
 import com.raddstream.app.player.QualityOption
 import com.raddstream.app.player.StreamCategory
 import org.junit.Assert.assertEquals
