@@ -258,7 +258,7 @@ internal fun SetupScreenContent(
             // Offline means saved titles only: no region question now —
             // the launch gate still asks on a later launch if unanswered.
             TextButton(onClick = { onConnected(false) }) {
-                Text("Continue offline — saved titles only")
+                Text("Continue without internet — saved videos only")
             }
         }
 

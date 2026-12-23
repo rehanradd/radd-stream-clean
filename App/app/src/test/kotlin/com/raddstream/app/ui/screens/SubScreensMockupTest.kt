@@ -162,7 +162,7 @@ class SubScreensMockupTest {
         compose.onNodeWithText("Desi").assertIsDisplayed()
         compose.onNodeWithText("East Asian").assertIsDisplayed()
         compose.onNodeWithText("International").performScrollTo().assertIsDisplayed()
-        compose.onNodeWithText("Bollywood & Hindi dubs").assertIsDisplayed()
+        compose.onNodeWithText("Bollywood, with Hindi sound").assertIsDisplayed()
         // The jade check badge is a plain Icon inside the selectable card,
         // so the card's merged semantics swallow its test tag — the stored
         // pick is pinned through the card's own selected state instead.

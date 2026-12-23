@@ -1783,7 +1783,7 @@ internal fun SettingsContent(
                     // reports its window position so the screen can scroll to it.
                     SettingsNavRow(
                         title = "Contact us",
-                        subtitle = "Help & reports.",
+                        subtitle = "Get help or report a problem.",
                         iconRes = R.drawable.ic_action_mail,
                         actionLabel = "Write to us",
                         onClick = actions.onOpenContactForm,
@@ -1941,7 +1941,7 @@ internal fun SettingsContent(
                                 design.tagline.ifBlank {
                                     Brand.copy(
                                         "settings_about_body",
-                                        "Movies, shows and live TV — all in one place, made for watching.",
+                                        "Movies, shows and live TV, all in one place.",
                                     )
                                 }
                             },
@@ -3422,7 +3422,7 @@ internal fun ContactDialog(
                     textAlign = TextAlign.Center,
                 )
                 Text(
-                    "Questions or takedown — write to us.",
+                    "Questions, or want a movie or show removed? Write to us.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center,

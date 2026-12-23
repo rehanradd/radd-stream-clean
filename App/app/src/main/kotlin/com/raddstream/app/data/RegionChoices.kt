@@ -28,19 +28,19 @@ data class RegionChoice(
     /** The sentence Settings can show about this choice, in the viewer's own words. */
     fun preferenceLine(): String = when {
         audioLanguage != null && subtitleLanguage != null ->
-            "Prefers $audioLanguage audio with $subtitleLanguage subtitles"
-        audioLanguage != null -> "Prefers $audioLanguage audio"
-        subtitleLanguage != null -> "Keeps original audio, prefers $subtitleLanguage subtitles"
-        else -> "Keeps whatever the file itself carries"
+            "$audioLanguage sound first, $subtitleLanguage subtitles"
+        audioLanguage != null -> "$audioLanguage sound first"
+        subtitleLanguage != null -> "Original sound, $subtitleLanguage subtitles first"
+        else -> "Sound and subtitles as they come"
     }
 
     /** The one-line promise on the card: "Hindi audio · English subtitles". */
     fun preferencePill(): String = when {
         audioLanguage != null && subtitleLanguage != null ->
-            "$audioLanguage audio · $subtitleLanguage subtitles"
-        audioLanguage != null -> "$audioLanguage audio"
-        subtitleLanguage != null -> "Original audio · $subtitleLanguage subtitles"
-        else -> "Original audio"
+            "$audioLanguage sound · $subtitleLanguage subtitles"
+        audioLanguage != null -> "$audioLanguage sound"
+        subtitleLanguage != null -> "Original sound · $subtitleLanguage subtitles"
+        else -> "Original sound"
     }
 }
 
@@ -50,7 +50,7 @@ object RegionChoices {
         RegionChoice(
             id = UserRegion.DESI_DUBS,
             title = "Desi",
-            tagline = "Bollywood & Hindi dubs",
+            tagline = "Bollywood, with Hindi sound",
             audioLanguage = "Hindi",
             subtitleLanguage = "English",
         ),
@@ -64,7 +64,7 @@ object RegionChoices {
         RegionChoice(
             id = UserRegion.INTERNATIONAL,
             title = "International",
-            tagline = "Hollywood & world cinema",
+            tagline = "Hollywood and world movies",
             audioLanguage = "English",
             subtitleLanguage = null,
         ),
