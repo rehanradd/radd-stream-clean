@@ -579,6 +579,11 @@ class PlayerViewModel @Inject constructor(
     private var decoderMode: DecoderMode = DecoderMode.HARDWARE
     /** Wi-Fi-only downloads — on by default; the Keep button honours it (Session 123). */
     private var wifiOnlyDownloads: Boolean = true
+    // Lane10 dead knobs, live from panelControl collect below.
+    private var panelRaceHosts: Int = RecipeWavePolicy.BATCH_LIMIT
+    private var panelSpeedMax: Float = 4f
+    private var panelPrewarmNext: Boolean = true
+    private var panelAudioBoostMaxPct: Int = 200
     /** Delete a watched download to free the space — off by default (user decision 04:42 PKT 20 Nov; Session 123: series episodes too). */
     private var autoDeleteWatched: Boolean = false
     /**
@@ -663,7 +668,17 @@ class PlayerViewModel @Inject constructor(
         }
         viewModelScope.launch {
             settingsRepository.panelControl.collect { panel ->
-                _ui.update { it.copy(seekStepMs = panel.seekMs) }
+                panelRaceHosts = panel.raceHosts
+                panelSpeedMax = panel.speedMax
+                panelPrewarmNext = panel.prewarmNextEnabled
+                panelAudioBoostMaxPct = panel.audioBoostMaxPct
+                _ui.update {
+                    it.copy(
+                        seekStepMs = panel.seekMs,
+                        audioBoostLevel = it.audioBoostLevel
+                            .coerceAtMost(panel.audioBoostMaxPct.coerceIn(100, 200) / 100f),
+                    )
+                }
             }
         }
         viewModelScope.launch {
@@ -681,7 +696,10 @@ class PlayerViewModel @Inject constructor(
         settingsJob?.cancel()
         settingsJob = viewModelScope.launch {
             settingsRepository.audioBoostLevel.collect { level ->
-                _ui.update { it.copy(audioBoostLevel = AudioBoostUi.offeredLevel(level)) }
+                _ui.update {
+                    it.copy(audioBoostLevel = AudioBoostUi.offeredLevel(level)
+                        .coerceAtMost(panelAudioBoostMaxPct.coerceIn(100, 200) / 100f))
+                }
                 applyPlayerVolume()
             }
         }
@@ -1589,7 +1607,7 @@ class PlayerViewModel @Inject constructor(
                         } else if (readyNow) {
                             guardPendingSinceMs = 0L
                         }
-                        if (readyNow && pendingSeekTargetMs > 0L &&
+                        if (readyNow && pendingSeekSinceMs > 0L &&
                             kotlin.math.abs(position - pendingSeekTargetMs) <= 5_000L
                         ) {
                             // Observed landing: an explicit seek below
@@ -1598,11 +1616,12 @@ class PlayerViewModel @Inject constructor(
                             pendingSeekTargetMs = 0L
                             pendingSeekSinceMs = 0L
                         }
-                        val guardHop = ResumeGuard.seekRecoveryDue(
+                        val guardHop = resumeGuardMs > 0L && ResumeGuard.seekRecoveryDue(
                             resumeGuardMs, position, guardPendingSinceMs, now,
                             seekableNow, buffering = !readyNow,
                         )
-                        val scrubHop = !guardHop && ResumeGuard.seekRecoveryDue(
+                        val scrubHop = !guardHop && pendingSeekSinceMs > 0L &&
+                            ResumeGuard.seekRecoveryDue(
                             pendingSeekTargetMs, position, pendingSeekSinceMs, now,
                             seekableNow, buffering = !readyNow,
                         )
@@ -4588,7 +4607,8 @@ class PlayerViewModel @Inject constructor(
 
     fun setSpeed(speed: Float) {
         val c = controller ?: return
-        val clamped = if (speed.isFinite()) speed.coerceIn(0.25f, 4f) else 1f
+        val speedCap = panelSpeedMax.takeIf { it.isFinite() }?.coerceIn(1f, 4f) ?: 4f
+        val clamped = if (speed.isFinite()) speed.coerceIn(0.25f, speedCap) else 1f
         store.setPlaybackSpeed(clamped)
         viewModelScope.launch { settingsRepository.savePlaybackSpeed(clamped) }
         _ui.update { it.copy(boosting = false, speed = clamped) }
@@ -4992,7 +5012,7 @@ class PlayerViewModel @Inject constructor(
                     // actually playing, never the server default.
                     quality = manualVideoBand ?: _ui.value.qualityBand,
                     excludeRecipeIds = excludeIds,
-                    batchLimit = RecipeWavePolicy.BATCH_LIMIT,
+                    batchLimit = RecipeWavePolicy.batchLimit(panelRaceHosts),
                 )
             }
         }.getOrNull()
@@ -5198,6 +5218,7 @@ class PlayerViewModel @Inject constructor(
     }
 
     fun requestPreviousEpisode() {
+        if (!panelPrewarmNext) return // panel prewarm_next_enabled=0
         if (_ui.value.isLive || stagedLiveChannel) return
         clearAutoplayCountdown()
         val bundle = store.bundle.value ?: return
@@ -5935,7 +5956,7 @@ class PlayerViewModel @Inject constructor(
                             // band (Auto re-evaluates to 480p default).
                             quality = nextInitialBand,
                             excludeRecipeIds = excludeIds,
-                            batchLimit = RecipeWavePolicy.BATCH_LIMIT,
+                            batchLimit = RecipeWavePolicy.batchLimit(panelRaceHosts),
                         )
                     }
                 }.getOrNull()

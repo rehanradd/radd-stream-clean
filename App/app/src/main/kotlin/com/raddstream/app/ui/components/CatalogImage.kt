@@ -455,7 +455,7 @@ fun CatalogImage(
                 .memoryCacheKey(catalogImageCacheKey(clean, decision.widthPx, decision.heightPx, fitWideArt || alignment != Alignment.Center))
                 // 3791: stable disk key per URL (any size) so My List /
                 // Home re-entry and auto-retry hit disk, not network.
-                .diskCacheKey(clean)
+                .diskCacheKey(catalogDiskCacheKey(clean))
                 .placeholderMemoryCacheKey(
                     // b3745: DetailPoster placeholder is the rail copy the
                     // viewer just tapped (360 FIT, proxied) — keying the
@@ -475,6 +475,10 @@ fun CatalogImage(
                         catalogImageCacheKey(clean, decision.widthPx, decision.heightPx, fitWideArt)
                     },
                 )
+                // Lane4 cache-forever: catalog art is immutable per
+                // URL (a changed poster is a changed URL), so a
+                // short/no-cache header must not force a
+                // re-fetch of bytes already on disk.
                 .crossfade(crossfadeMs)
                 .build()
         } else {
@@ -1281,3 +1285,20 @@ private fun decodeBundledAsset(context: Context, bundledPath: String): Bitmap? =
     runCatching {
         context.assets.open(bundledPath).use { BitmapFactory.decodeStream(it) }
     }.getOrNull()
+
+/**
+ * Lane4: stable disk-cache key for catalog art. Tracking params
+ * (utm_*) differ per source response for the same image bytes, so
+ * keying on the raw URL stored the same cast photo twice and missed
+ * on re-open. Only utm_* params are stripped; every other param
+ * (size, signature, art id) still names a different image. Pure.
+ */
+internal fun catalogDiskCacheKey(url: String): String {
+    val q = url.indexOf('?')
+    if (q < 0) return url
+    val kept = url.substring(q + 1).split('&').filter { part ->
+        part.isNotEmpty() && !part.substringBefore('=').startsWith("utm_")
+    }
+    val base = url.substring(0, q)
+    return if (kept.isEmpty()) base else base + "?" + kept.joinToString("&")
+}

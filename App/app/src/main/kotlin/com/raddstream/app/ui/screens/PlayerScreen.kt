@@ -1505,7 +1505,7 @@ private fun AudioOnlySurface(title: String, isPlaying: Boolean) {
             )
             Spacer(Modifier.height(6.dp))
             Text(
-                if (isPlaying) stringResource(R.string.player_audio_only_active)
+                if (isPlaying) stringResource(R.string.player_audio_only_toggle)
                 else stringResource(R.string.player_audio_only_paused),
                 color = Color.White.copy(alpha = 0.6f),
                 fontSize = brandSp(12),

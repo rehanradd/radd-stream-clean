@@ -318,14 +318,14 @@ internal fun RaddBottomBar(
     ) {
         Surface(
             color = MaterialTheme.colorScheme.surfaceContainer,
-            shape = RoundedCornerShape(RaddTokens.Space.Xxl),
-            shadowElevation = RaddTokens.Elevation.BottomBar,
+            shape = RaddTokens.Shape.FloatingBar,
+            shadowElevation = RaddTokens.Elevation.FloatingBar,
             modifier = Modifier
                 .fillMaxWidth()
                 .border(
                     width = RaddTokens.Border.Hairline,
                     color = Color.White.copy(alpha = 0.10f),
-                    shape = RoundedCornerShape(RaddTokens.Space.Xxl),
+                    shape = RaddTokens.Shape.FloatingBar,
                 ),
         ) {
             Row(

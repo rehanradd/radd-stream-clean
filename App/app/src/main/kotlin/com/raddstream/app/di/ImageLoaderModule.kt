@@ -71,8 +71,14 @@ object ImageLoaderModule {
     /** Memory cache: 25% of the app's available memory. */
     const val IMAGE_MEMORY_CACHE_PERCENT = 0.25
 
-    /** Disk cache: a flat 256 MB cap, independent of free storage. */
-    const val IMAGE_DISK_CACHE_MAX_BYTES = 256L * 1024 * 1024
+    /**
+     * Disk cache: a flat 512 MB cap (Lane4 cache-forever). Poster,
+     * backdrop and cast art is immutable per URL, so keeping it is
+     * pure win: a re-open paints from disk with zero network. The
+     * cap is still a cap — Coil evicts least-recently-used past it,
+     * so the cache can never grow without bound on a small phone.
+     */
+    const val IMAGE_DISK_CACHE_MAX_BYTES = 512L * 1024 * 1024
 
     /** Coil's default disk-cache directory, named so it survives this change. */
     const val IMAGE_DISK_CACHE_DIR_NAME = "image_cache"
@@ -87,8 +93,9 @@ object ImageLoaderModule {
      * without Hilt — the numbers it pins are the module's, and the test
      * should assert on them, not on the DI wiring alone.
      */
-    fun buildImageLoader(context: Context): ImageLoader =
-        ImageLoader.Builder(context)
+    fun buildImageLoader(context: Context): ImageLoader {
+        migrateLegacyImageCache(context)
+        return ImageLoader.Builder(context)
             .memoryCache {
                 MemoryCache.Builder()
                     .maxSizePercent(context, IMAGE_MEMORY_CACHE_PERCENT)
@@ -96,11 +103,41 @@ object ImageLoaderModule {
             }
             .diskCache {
                 DiskCache.Builder()
-                    .directory(context.cacheDir.resolve(IMAGE_DISK_CACHE_DIR_NAME).absolutePath.toPath())
+                    // Lane4: filesDir, not cacheDir — Android may purge
+                    // cacheDir under storage pressure, which silently
+                    // re-fetched every poster/backdrop/cast photo.
+                    // filesDir survives until the user clears app data.
+                    .directory(context.filesDir.resolve(IMAGE_DISK_CACHE_DIR_NAME).absolutePath.toPath())
                     .maxSizeBytes(IMAGE_DISK_CACHE_MAX_BYTES)
                     .build()
             }
             .diskCachePolicy(CachePolicy.ENABLED)
-            .components { add(WsrvFallbackInterceptor()) }
+            .components {
+                add(WsrvFallbackInterceptor())
+                // Lane4 cache-forever: 512MB filesDir disk cache above;
+                // Coil 3.4 fetcher has no respectCacheHeaders knob, so
+                // no header override is claimed here.
+            }
             .build()
+    }
+
+    /**
+     * One-time move of the pre-Lane4 cacheDir image cache into
+     * filesDir, so the forever cache starts warm instead of
+     * re-fetching every poster once. Best-effort: any failure just
+     * means a cold (but still forever) cache. Runs only while the
+     * new directory does not exist yet.
+     */
+    private fun migrateLegacyImageCache(context: Context) {
+        runCatching {
+            val legacy = context.cacheDir.resolve(IMAGE_DISK_CACHE_DIR_NAME)
+            val target = context.filesDir.resolve(IMAGE_DISK_CACHE_DIR_NAME)
+            if (!target.exists() && legacy.isDirectory) {
+                if (!legacy.renameTo(target)) {
+                    legacy.copyRecursively(target, overwrite = false)
+                    legacy.deleteRecursively()
+                }
+            }
+        }
+    }
 }

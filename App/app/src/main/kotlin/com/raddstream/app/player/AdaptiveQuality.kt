@@ -232,13 +232,32 @@ class AdaptiveQualitySwitcher(
 
         private const val MIN_SAMPLES_FOR_OUTLIER_GUARD = 4
 
-        fun nominalBitrateFor(band: String): Long = when (band.trim().lowercase()) {
-            "2160p" -> BAND_2160_BPS
-            "1080p" -> BAND_1080_BPS
-            "720p" -> BAND_720_BPS
-            "480p" -> BAND_480_BPS
-            "sd" -> BAND_SD_BPS
-            else -> BAND_UNSPECIFIED_BPS
+        fun nominalBitrateFor(band: String): Long {
+            val b = band.trim().lowercase()
+            // Lane10: exact-height bands (540p/360p/1440p...) used to
+            // fall into "unspecified"=720p, so a 540p rung costed like
+            // 720p and a 360p rung outranked it in Auto clamp/cap.
+            // Cost by real height; only a truly unknown word is 720p.
+            if (b == "sd") return BAND_SD_BPS
+            val height = Regex("""^(\d{3,4})p?$""").find(b)?.groupValues?.get(1)?.toIntOrNull()
+                ?: when (b) {
+                    "4k", "uhd" -> 2160
+                    "2k", "qhd" -> 1440
+                    "fhd", "fullhd", "full hd" -> 1080
+                    "hd" -> 720
+                    else -> null
+                }
+            return when {
+                height == null -> BAND_UNSPECIFIED_BPS
+                height >= 1800 -> BAND_2160_BPS
+                height >= 1200 -> 12_000_000L // 1440p
+                height >= 900 -> BAND_1080_BPS
+                height >= 600 -> BAND_720_BPS
+                height >= 500 -> 1_800_000L // 540p, between 480 and 720
+                height >= 420 -> BAND_480_BPS
+                height >= 300 -> 800_000L // 360p
+                else -> 400_000L // 240p/144p
+            }
         }
     }
 }

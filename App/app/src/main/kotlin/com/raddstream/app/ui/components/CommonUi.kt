@@ -1151,12 +1151,13 @@ fun EmptyState(
     // Limrun 20 Dec: empty states sat in a large dead black void. The state
     // now paints its own raised surface with a jade hairline, so the eye
     // lands on explanation + action, never a ghost card / blank screen.
+    // Lane3 Artist: the one empty-state family shape/padding, from tokens.
     val surfaceModifier = Modifier
-        .background(MaterialTheme.colorScheme.surfaceContainer, RoundedCornerShape(24.dp))
-        .border(RaddTokens.Border.Hairline, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f), RoundedCornerShape(24.dp))
-        .padding(horizontal = 24.dp, vertical = 24.dp)
+        .background(MaterialTheme.colorScheme.surfaceContainer, RaddTokens.Shape.Group)
+        .border(RaddTokens.Border.Hairline, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f), RaddTokens.Shape.Group)
+        .padding(horizontal = RaddTokens.Space.Xl, vertical = RaddTokens.Space.Xl)
     val containerModifier = if (fillScreen) {
-        modifier.fillMaxSize().padding(24.dp).then(surfaceModifier)
+        modifier.fillMaxSize().padding(RaddTokens.Space.Xl).then(surfaceModifier)
     } else {
         modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).then(surfaceModifier)
     }

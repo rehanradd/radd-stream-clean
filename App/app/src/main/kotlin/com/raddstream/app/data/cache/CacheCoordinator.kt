@@ -169,12 +169,19 @@ class CacheCoordinator(
     private val launchLock = Any()
 
     init {
+        // Lane3 shared gate: a device download finishing frees a
+        // title slot for queued keeps too, not only its own queue.
+        com.raddstream.app.data.downloads.SharedDownloadGate.setWake("keep") {
+            scope.launch { runCatching { tick() } }
+        }
         if (panelParallelLimit != null) {
             scope.launch {
                 panelParallelLimit.collect { value ->
                     val next = com.raddstream.app.data.downloads.DownloadConcurrency.resolve(value)
                     if (next != parallelLimit) {
                         parallelLimit = next
+                        com.raddstream.app.data.downloads.SharedDownloadGate.setLimit(next)
+                        com.raddstream.app.data.downloads.SharedDownloadGate.wakeAll()
                         // A raised limit starts queued keeps now, not on the next tick.
                         runCatching { tick() }
                     }
@@ -201,7 +208,19 @@ class CacheCoordinator(
         // auto-preview (the scheduler tick already did; direct launch
         // bypassed it, so preview+keep transferred together).
         synchronized(launchLock) {
-            if (jobs[taskId]?.isActive == true) return true
+            if (jobs[taskId]?.isActive == true) {
+                // A preview promoted to a keep must claim a shared
+                // slot like any download. Gate full: stop the preview
+                // drive (bytes stay) and queue the keep honestly.
+                if (priority == CachePriority.USER_REQUESTED &&
+                    !com.raddstream.app.data.downloads.SharedDownloadGate
+                        .tryClaim("keep", taskId.toString(), parallelLimit)
+                ) {
+                    jobs[taskId]?.cancel()
+                    return false
+                }
+                return true
+            }
             if (priority == CachePriority.USER_REQUESTED) {
                 // Lane3: up to parallelLimit user downloads at once
                 // (default 2); the rest stay QUEUED in FIFO order.
@@ -210,6 +229,13 @@ class CacheCoordinator(
                         jobs[id]?.isActive == true
                 }
                 if (activeUser >= parallelLimit) {
+                    return false
+                }
+                // Shared gate: keep + device titles together stay at
+                // the panel limit (default 2 total, not 2 each).
+                if (!com.raddstream.app.data.downloads.SharedDownloadGate
+                        .tryClaim("keep", taskId.toString(), parallelLimit)
+                ) {
                     return false
                 }
                 jobPriorities.entries
@@ -226,6 +252,9 @@ class CacheCoordinator(
             job.invokeOnCompletion {
                 jobs.remove(taskId, job)
                 val wasUser = jobPriorities.remove(taskId) == CachePriority.USER_REQUESTED
+                // Free the shared slot; this wakes the device queue too.
+                com.raddstream.app.data.downloads.SharedDownloadGate
+                    .release("keep", taskId.toString())
                 // Next FIFO user download starts at once, not on the
                 // next periodic tick. Preview completion triggers
                 // nothing (a parked preview must not restart itself
@@ -256,6 +285,14 @@ class CacheCoordinator(
             // user slot — the gate must see it as user work.
             if (task.priorityEnum == CachePriority.USER_REQUESTED) {
                 jobPriorities[taskId] = CachePriority.USER_REQUESTED
+                // Promoted mid-pass without a claim (preview route):
+                // claim now, or queue until a shared slot frees.
+                if (!com.raddstream.app.data.downloads.SharedDownloadGate
+                        .tryClaim("keep", taskId.toString(), parallelLimit)
+                ) {
+                    safeTransition(taskId, CacheTaskState.LOADING, CacheTaskState.QUEUED)
+                    return
+                }
             }
             mode = fetchModeFor(task)
             val outcome = if (task.linkKind == KIND_HLS) {

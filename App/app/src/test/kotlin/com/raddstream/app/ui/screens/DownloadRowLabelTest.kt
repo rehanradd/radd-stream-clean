@@ -80,6 +80,7 @@ class DownloadRowLabelTest {
         // The row still says what happened and offers the retry icon.
         compose.onNodeWithText("…").assertIsDisplayed()
         compose.onNodeWithText("Failed").assertIsDisplayed()
+        compose.onAllNodes(hasText("Stopped — tap Retry")).assertCountEquals(0)
         compose.onAllNodes(hasText("Retry")).assertCountEquals(0)
         compose.onNode(hasContentDescription("Retry Untitled download")).assertIsDisplayed()
         compose.onNode(hasContentDescription("Cancel Untitled download")).assertIsDisplayed()

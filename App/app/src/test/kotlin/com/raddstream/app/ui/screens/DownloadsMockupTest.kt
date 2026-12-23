@@ -772,6 +772,7 @@ class DownloadsMockupTest {
         compose.onNodeWithText("…").assertIsDisplayed()
         compose.onNodeWithText("Failed").assertIsDisplayed()
         compose.onAllNodes(hasText("Failed — retry")).assertCountEquals(0)
+        compose.onAllNodes(hasText("Stopped — tap Retry")).assertCountEquals(0)
         compose.onNodeWithText("This copy stopped. Try another copy.").assertIsDisplayed()
         compose.onAllNodes(hasText("Retry")).assertCountEquals(0)
         compose.onNode(hasContentDescription("Retry Fall")).assertIsDisplayed()
@@ -1059,6 +1060,7 @@ class DownloadsMockupTest {
         compose.onNodeWithText("…").assertIsDisplayed()
         compose.onNodeWithText("Failed").assertIsDisplayed()
         compose.onAllNodes(hasText("Failed — retry")).assertCountEquals(0)
+        compose.onAllNodes(hasText("Stopped — tap Retry")).assertCountEquals(0)
         compose.onAllNodes(hasText("Retry")).assertCountEquals(0)
         compose.onNode(hasContentDescription("Retry Fall")).assertIsDisplayed()
         compose.onNode(hasContentDescription("Cancel Fall")).assertIsDisplayed()
@@ -1298,6 +1300,7 @@ class DownloadsMockupTest {
         compose.onNodeWithText("10%").assertIsDisplayed()
         compose.onNodeWithText("Failed").assertIsDisplayed()
         compose.onAllNodes(hasText("Attempt", substring = true)).assertCountEquals(0)
+        compose.onAllNodes(hasText("Try 2", substring = true)).assertCountEquals(0)
         compose.onAllNodes(hasText("100 MB", substring = true)).assertCountEquals(0)
         compose.onNode(hasContentDescription("Retry Fall")).assertIsDisplayed()
     }
@@ -1324,6 +1327,7 @@ class DownloadsMockupTest {
         compose.onNodeWithText("…").assertIsDisplayed()
         compose.onNodeWithText("Failed").assertIsDisplayed()
         compose.onAllNodes(hasText("Attempt", substring = true)).assertCountEquals(0)
+        compose.onAllNodes(hasText("Try 3", substring = true)).assertCountEquals(0)
         compose.onNode(hasContentDescription("Retry Fall")).assertIsDisplayed()
     }
 

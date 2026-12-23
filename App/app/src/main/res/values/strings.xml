@@ -9,7 +9,6 @@
          Brand.copy stays for brand VOICE (the product's name, the share template,
          the update and offline notices); this vocabulary is functional, not brand. -->
     <string name="player_audio_title">Sound</string>
-    <string name="player_audio_only_active">Sound only</string>
     <string name="player_audio_only_paused">Sound only — paused</string>
     <string name="player_brightness">Brightness %1$d%%</string>
     <string name="player_volume">Volume %1$d%%</string>

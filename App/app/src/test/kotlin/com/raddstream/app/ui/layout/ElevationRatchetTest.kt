@@ -25,7 +25,7 @@ import java.io.File
  * aspirational scale (Card 8 / Sheet 16 / Dialog 24) no
  * screen read and no screen shipped. The fix renamed the
  * family to the shipped scale (None 0 / Selected 2 /
- * Raised 4 / Dialog 6 / Card 8 / BottomBar 12 / Glow 18,
+ * Raised 4 / Dialog 6 / Card 8 / FloatingBar 12 / Glow 18,
  * Sheet dropped unused) plus Elevation.TextShadow, and
  * moved every site onto it at the same pixels — no snap.
  * Poster tiles stay flat: no shadow on the art, the rank
@@ -84,7 +84,7 @@ class ElevationRatchetTest {
         val tokenRefs = mutableMapOf<String, Int>()
         val tokens = listOf(
             "Elevation.None", "Elevation.Selected", "Elevation.Raised",
-            "Elevation.Dialog", "Elevation.Card", "Elevation.BottomBar",
+            "Elevation.Dialog", "Elevation.Card", "Elevation.FloatingBar",
             "Elevation.Glow", "Elevation.TextShadow.PosterRank",
             "Elevation.TextShadow.HeroTitle", "Elevation.TextShadow.Subtitle",
         )
@@ -153,14 +153,14 @@ class ElevationRatchetTest {
         // None: rung/region unselected + Detail plain + Live TV
         // card. Selected: rung + region. Raised: Downloads
         // tonal + shadow. Dialog: PIN x2 + disclaimer +
-        // contact. Card/BottomBar/Glow/TextShadow x3: one each.
+        // contact. Card/FloatingBar/Glow/TextShadow x3: one each.
         val floors = mapOf(
             "Elevation.None" to 4,
             "Elevation.Selected" to 2,
             "Elevation.Raised" to 2,
             "Elevation.Dialog" to 4,
             "Elevation.Card" to 1,
-            "Elevation.BottomBar" to 1,
+            "Elevation.FloatingBar" to 1,
             "Elevation.Glow" to 1,
             "Elevation.TextShadow.PosterRank" to 1,
             "Elevation.TextShadow.HeroTitle" to 1,

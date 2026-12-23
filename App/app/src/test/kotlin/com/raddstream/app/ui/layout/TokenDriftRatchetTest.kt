@@ -64,7 +64,10 @@ class TokenDriftRatchetTest {
     /** Screen file -> max non-exempt raw .dp literals allowed. Only goes down. */
     private val baselines = mapOf(
         "App/app/src/main/kotlin/com/raddstream/app/ui/screens/HomeScreen.kt" to 0,
-        "App/app/src/main/kotlin/com/raddstream/app/ui/screens/SearchScreen.kt" to 144,
+        // Integrator merge main 8ed8be6 into mega 05ac994: Lane2c
+        // Search tokens stack on mega token families, so Search
+        // drops below both parents; Detail/Downloads keep mega counts.
+        "App/app/src/main/kotlin/com/raddstream/app/ui/screens/SearchScreen.kt" to 31,
         "App/app/src/main/kotlin/com/raddstream/app/ui/screens/DetailScreen.kt" to 117,
         "App/app/src/main/kotlin/com/raddstream/app/ui/screens/DownloadsScreen.kt" to 4,
         "App/app/src/main/kotlin/com/raddstream/app/ui/screens/ProfileScreen.kt" to 31,

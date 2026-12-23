@@ -25,7 +25,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -207,7 +206,7 @@ internal fun RegionContent(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(52.dp),
-            shape = RoundedCornerShape(26.dp),
+            shape = RaddTokens.Shape.Pill,
         ) {
             if (state.isSaving) {
                 CircularProgressIndicator(
@@ -273,7 +272,7 @@ internal fun RegionChoiceCard(
     Surface(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(20.dp))
+            .clip(RaddTokens.Shape.ChoiceCard)
             .heightIn(min = 80.dp)
             .selectable(
                 selected = selected,
@@ -281,7 +280,7 @@ internal fun RegionChoiceCard(
                 onClick = onSelect,
             )
             .testTag("regionChoice_${choice.id}"),
-        shape = RoundedCornerShape(20.dp),
+        shape = RaddTokens.Shape.ChoiceCard,
         color = if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.14f) else MaterialTheme.colorScheme.surfaceContainerHigh,
         border = BorderStroke(
             if (selected) RaddTokens.Border.Emphasis else RaddTokens.Border.Hairline,
@@ -303,7 +302,7 @@ internal fun RegionChoiceCard(
                 modifier = Modifier
                     .padding(start = 16.dp)
                     .size(46.dp)
-                    .clip(RoundedCornerShape(18.dp))
+                    .clip(RaddTokens.Shape.Card)
                     .background(
                         if (selected) jade.copy(alpha = 0.16f)
                         else MaterialTheme.colorScheme.surfaceContainer,

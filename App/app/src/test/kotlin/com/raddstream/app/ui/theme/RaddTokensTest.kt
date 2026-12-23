@@ -51,6 +51,12 @@ class RaddTokensTest {
         assertEquals(20.dp, RaddTokens.Radius.Sheet)
         assertEquals(24.dp, RaddTokens.Radius.Group)
         assertEquals(999.dp, RaddTokens.Radius.Pill)
+        // Lane3 Artist (23 Dec): onboarding choice card + floating bar
+        // radii/elevation are named tokens, not borrowed spacing values.
+        assertEquals(20.dp, RaddTokens.Radius.ChoiceCard)
+        assertEquals(32.dp, RaddTokens.Radius.FloatingBar)
+        assertEquals(12.dp, RaddTokens.Elevation.FloatingBar)
+        assertEquals(8.dp, RaddTokens.Elevation.Card)
     }
 
     @Test
@@ -65,7 +71,7 @@ class RaddTokensTest {
         assertEquals(4.dp, RaddTokens.Elevation.Raised)
         assertEquals(6.dp, RaddTokens.Elevation.Dialog)
         assertEquals(8.dp, RaddTokens.Elevation.Card)
-        assertEquals(12.dp, RaddTokens.Elevation.BottomBar)
+        assertEquals(12.dp, RaddTokens.Elevation.FloatingBar)
         assertEquals(18.dp, RaddTokens.Elevation.Glow)
         // Text shadows keep their exact px geometry.
         assertEquals(6f, RaddTokens.Elevation.TextShadow.PosterRank.blurRadius)
