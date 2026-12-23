@@ -138,6 +138,11 @@ object PlaybackCache {
             val cache = get(context.applicationContext)
             val spec = DataSpec.Builder()
                 .setUri(uri)
+                // CacheDataSource normally stamps the key
+                // before the sink opens; a direct head write
+                // must stamp the same key itself or the sink
+                // refuses the span (CI51466105748 test).
+                .setKey(uriString)
                 .setPosition(0L)
                 .setLength(bytes.size.toLong())
                 .build()
