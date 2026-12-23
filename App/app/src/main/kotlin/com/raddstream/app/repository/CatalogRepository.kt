@@ -30,6 +30,7 @@ import com.raddstream.app.network.models.StatsResponse
 import com.raddstream.app.network.models.StreamResponse
 import com.raddstream.app.network.models.SuggestItem
 import com.raddstream.app.network.models.VipRemoteConfig
+import com.raddstream.app.network.models.withResolvedSections
 import com.raddstream.app.network.models.DownloadPrepareRequest
 import com.raddstream.app.network.models.DownloadPrepareResponse
 import com.raddstream.app.network.models.EpisodeOffsetRequest
@@ -1546,8 +1547,25 @@ class CatalogRepository @Inject constructor(
         DetailProbe(httpStatus = null, bodyClaimsSuccess = null, noAnswer = true)
     }
 
-    /** Live VIP prices and payment handles; never cached here, the server sets its own max-age. */
-    suspend fun getRemoteConfig(): VipRemoteConfig = apiProvider.current().getRemoteConfig()
+    /** Live VIP prices and payment handles; slim=2 id-ref wire, resolved here. */
+    suspend fun getRemoteConfig(): VipRemoteConfig =
+        getRemoteConfigConditional(null).config
+            ?: throw java.io.IOException("remote-config empty body")
+
+    /** One conditional poll: 304 = keep last good, zero body bytes. */
+    suspend fun getRemoteConfigConditional(etag: String?): ConditionalConfig {
+        val resp = apiProvider.current().getRemoteConfig(2, etag)
+        if (resp.code() == 304) return ConditionalConfig(null, etag, true)
+        if (!resp.isSuccessful) throw retrofit2.HttpException(resp)
+        val body = resp.body()?.withResolvedSections()
+        return ConditionalConfig(body, resp.headers()["ETag"], false)
+    }
+
+    data class ConditionalConfig(
+        val config: VipRemoteConfig?,
+        val etag: String?,
+        val notModified: Boolean,
+    )
 
     companion object {
         private const val HTTP_OK = 200

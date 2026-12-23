@@ -331,7 +331,10 @@ interface RaddStreamApi {
      * answer, not an error.
      */
     @GET("api/v1/app/remote-config")
-    suspend fun getRemoteConfig(): VipRemoteConfig
+    suspend fun getRemoteConfig(
+        @Query("slim") slim: Int = 2,
+        @Header("If-None-Match") ifNoneMatch: String? = null,
+    ): retrofit2.Response<VipRemoteConfig>
 
     /**
      * POST /api/v1/contact — the public contact form, no login, no sync key.

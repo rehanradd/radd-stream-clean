@@ -553,4 +553,22 @@ class VipRemoteConfigTest {
         assertEquals("", config.forceUpdate.brandAccent)
         assertTrue(config.forceUpdate.regionOrder.isEmpty())
     }
+
+    @Test
+    fun `slim2 id refs resolve and derivable fields refill`() {
+        val config = gson.fromJson(
+            """{"success":true,
+              "sections":[{"key":"hero","title":"Hero","ids":[45]},
+                          {"key":"movie","title":"Movies","ids":[45]}],
+              "items":{"45":{"id":45,"title":"T","quality_max":"1080p",
+                             "poster_url":"/a.jpg"}}}""",
+            VipRemoteConfig::class.java,
+        ).withResolvedSections()
+        assertEquals(2, config.sections.size)
+        val post = config.sections[0].items.single()
+        assertEquals(post, config.sections[1].items.single())
+        assertEquals("sample-45", post.workRef)
+        assertEquals("1080p", post.bestQuality)
+        assertEquals("https://image.tmdb.org/t/p/w342/a.jpg", post.posterUrl)
+    }
 }

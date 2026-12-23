@@ -70,7 +70,7 @@ class RemoteConfigWatcherLastConfigTest {
             RaddStreamApi::class.java.classLoader,
             arrayOf(RaddStreamApi::class.java),
         ) { _, method, _ ->
-            if (method.name == "getRemoteConfig") config else throw UnsupportedOperationException(method.name)
+            if (method.name == "getRemoteConfig") retrofit2.Response.success(config) else throw UnsupportedOperationException(method.name)
         } as RaddStreamApi
     }
 

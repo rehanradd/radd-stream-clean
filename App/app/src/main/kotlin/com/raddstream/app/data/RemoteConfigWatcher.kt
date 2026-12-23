@@ -1,6 +1,8 @@
 package com.raddstream.app.data
 
 import com.raddstream.app.data.probe.ProbeConfig
+import com.raddstream.app.data.probe.ProbeEnvironment
+import com.raddstream.app.data.probe.ProbePlaybackGate
 import com.raddstream.app.di.CacheScope
 import com.raddstream.app.network.DynamicServerDiscovery
 import com.raddstream.app.network.PanelKnobs
@@ -60,6 +62,20 @@ class RemoteConfigWatcher @Inject constructor(
      * saves below; StateFlow only emits when the body actually changes,
      * so a quiet poll costs observers nothing.
      */
+    /** Play/download gate; field-injected so tests keep the old ctor. */
+    @Inject lateinit var environment: ProbeEnvironment
+
+    /** ETag of the last applied body; memory-only: a cold start has no
+     *  lastConfig sections to keep, so it must fetch the full body. */
+    @Volatile private var etag: String? = null
+
+    /** Fetched while playing/downloading: applied once idle, no re-fetch. */
+    @Volatile private var pending: VipRemoteConfig? = null
+
+    private fun busy(): Boolean =
+        ProbePlaybackGate.isPlaybackActive ||
+            (::environment.isInitialized && environment.isDownloadActive())
+
     private val _lastConfig = MutableStateFlow<VipRemoteConfig?>(null)
     val lastConfig: StateFlow<VipRemoteConfig?> = _lastConfig.asStateFlow()
 
@@ -88,12 +104,22 @@ class RemoteConfigWatcher @Inject constructor(
             // the deferred download-resume / playback start, so it never
             // fires mid-playback or mid-download.
             runCatching { discovery.applyGatewayCatalogOnLaunch() }
+            var failures = 0
             while (isActive) {
-                refreshOnce()
-                // Panel config_poll_s (clamped 60-3600 in policy); shipped 5 min default.
+                // Staged body from a busy poll applies as soon as idle.
+                pending?.takeIf { !busy() }?.let { pending = null; applyConfig(it) }
+                val ok = refreshOnce()
+                failures = if (ok) 0 else failures + 1
+                // Panel config_poll_s (clamped 60-3600); shipped 5 min.
+                // Failure backoff x2 cap 30 min + jitter: a dead server
+                // must not cost a radio wake every poll from every phone
+                // at the same second. Pending apply rechecks in 30 s
+                // with zero network.
                 val pollS = _lastConfig.value?.control?.configPollSeconds
                     ?.coerceIn(60, 3600) ?: (REFRESH_INTERVAL_MS / 1000).toInt()
-                delay(pollS * 1_000L)
+                val baseS = if (pending != null) 30
+                    else minOf(pollS shl minOf(failures, 3), 1800)
+                delay(baseS * 1_000L + (0..baseS * 100).random())
             }
         }
     }
@@ -119,9 +145,12 @@ class RemoteConfigWatcher @Inject constructor(
         }
     }
 
-    private suspend fun refreshOnce() {
-        val config = try {
-            catalogRepository.getRemoteConfig()
+    /** True on 200-applied/staged or 304; false on failure (backoff). */
+    private suspend fun refreshOnce(): Boolean {
+        val result = try {
+            catalogRepository.getRemoteConfigConditional(
+                if (_lastConfig.value != null) etag else null,
+            )
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {
@@ -134,15 +163,25 @@ class RemoteConfigWatcher @Inject constructor(
             // session-only), and it never throws into this loop. A failed
             // poll still leaves the last good answer in place.
             runCatching { discovery.discoverAndPersistWorkingServer() }
-            return
+            return false
         }
-        if (!config.success) return
+        if (result.notModified) return true // 304: last good stands, 0 body bytes
+        val config = result.config ?: return false
+        if (!config.success) return false
         // A degraded body is a shape guarantee, not the operator's decision:
         // the settings row could not be read, so every switch, price and cap
         // in it is a shipped default. Saving any of it would overwrite the
         // operator's real values with defaults — the fail-open the server's
         // own docstring warns about. Keep the last good config instead.
-        if (config.settingsUnavailable) return
+        if (config.settingsUnavailable) return false
+        etag = result.etag
+        // Never apply mid-play/download: stage, loop applies when idle.
+        if (busy()) { pending = config; return true }
+        applyConfig(config)
+        return true
+    }
+
+    private suspend fun applyConfig(config: VipRemoteConfig) {
         // FIX 9: publish the body for Home (and any other reader) — the
         // watcher is the one owner that fetches it, so a screen that needs
         // the panel feed or the update notice reads this instead of

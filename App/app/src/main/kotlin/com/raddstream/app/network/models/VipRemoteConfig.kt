@@ -123,6 +123,8 @@ data class VipRemoteConfig(
      * so the rail needs no second fetch to render.
      */
     val sections: List<PanelSection> = emptyList(),
+    /** slim=2 wire: each Post once, sections carry id refs into this. */
+    val items: Map<String, com.raddstream.app.network.models.Post> = emptyMap(),
     /**
      * Home fix (Nov 2026): the operator's rail order, published by the admin
      * panel and served on this same body — the section keys (built-in keys
@@ -605,7 +607,28 @@ data class PanelSection(
     val key: String = "",
     val title: String = "",
     val items: List<Post> = emptyList(),
+    /** slim=2 id refs; resolved against VipRemoteConfig.items. */
+    val ids: List<Int> = emptyList(),
 )
+
+/** Rebuild full sections from slim=2 id refs; full wire passes through. */
+fun VipRemoteConfig.withResolvedSections(): VipRemoteConfig {
+    if (items.isEmpty() || sections.none { it.ids.isNotEmpty() }) return this
+    return copy(sections = sections.map { sec ->
+        if (sec.ids.isEmpty()) sec
+        else sec.copy(items = sec.ids.mapNotNull { id ->
+            items[id.toString()]?.let { post ->
+                post.copy(
+                    workRef = post.workRef ?: "sample-$id",
+                    bestQuality = post.bestQuality ?: post.qualityMax,
+                    posterUrl = post.posterUrl?.let {
+                        if (it.startsWith("/")) "https://image.tmdb.org/t/p/w342$it" else it
+                    },
+                )
+            }
+        })
+    })
+}
 
 /**
  * One announcement the admin panel published. The server sends live,
