@@ -170,7 +170,6 @@ import com.raddstream.app.ui.components.PosterCard
 import com.raddstream.app.ui.components.TrailerEmbed
 import com.raddstream.app.ui.components.TrailerHeroSurface
 import com.raddstream.app.ui.components.UserWords
-import com.raddstream.app.ui.components.RatingBadge
 import com.raddstream.app.ui.components.SectionHeader
 import com.raddstream.app.ui.components.SeeAllButton
 import com.raddstream.app.ui.components.prefetchPosterArt
@@ -1139,32 +1138,76 @@ internal fun detailStickyActionsTopPadding(isStuck: Boolean): Dp =
  * the title actually holds now.
  */
 /**
- * Metadata summary shown when Detail fails from a cached list row, built strictly
- * from already-known catalog fields without inventing absent values.
+ * Poster-first cap (23 Dec 2026): the error header is poster + title
+ * first, so rating and genre fold into ONE meta line and the old
+ * RatingBadge + genre-chip row is gone. That row was clutter with
+ * two flaws: the badge clears its own semantics (it is decorative
+ * where a header sentence already speaks the rating) and this meta
+ * line never spoke it, so a screen reader missed the rating; and
+ * the chips were dead labels here, unlike the tappable genre chips
+ * in the loaded Details block. Painted cap, at most four facts:
+ * "★8.6 · 2024 · Hindi, English · Action" — rating, year/date, up
+ * to two languages, ONE genre. No type word (the hero cap dropped
+ * it too). Built strictly from already-known catalog fields
+ * without inventing absent values.
  */
-internal fun detailErrorMetadataLine(post: Post): String? {
-    val langs = WireText.listOf(post.language)
+private class DetailErrorFacts(post: Post) {
+    val rating: String? = UserWords.displayRating(post.imdbRating)
+    // 3834 Lane C: a proven ISO release/first-air date replaces
+    // the bare year ("12 Nov 2026"); absent/invalid keeps year.
+    val yearOrDate: String? =
+        detailYearOrDateLabel(post.title, post.year, post.releaseDate, post.yearLabel)
+    val typeLabel: String? = post.typeLabel
+    val languages: List<String> = WireText.listOf(post.language)
         .map { it.trim() }
         .filter(::isKnownLanguage)
+        .distinctBy { it.lowercase() }
         .take(2)
-        .joinToString(", ")
-        .takeIf { it.isNotBlank() }
+    // One casing / junk rules shared with the Details-block chips.
+    val genres: List<String> = detailGenreChips(post.genreList)
+    // A genre the type word already names ("Anime" / "Animation")
+    // never repeats beside it in the spoken line; the painted line
+    // has no type word, so it keeps that genre.
+    val spokenGenres: List<String> = genres.filterNot { genre ->
+        genre.equals(typeLabel, ignoreCase = true) ||
+            (typeLabel.equals("Anime", ignoreCase = true) &&
+                genre.equals("Animation", ignoreCase = true))
+    }
+}
+
+internal fun detailErrorMetadataLine(post: Post): String? {
+    val facts = DetailErrorFacts(post)
     val parts = listOfNotNull(
-        // 3834 Lane C: a proven ISO release/first-air date replaces
-        // the bare year ("12 Nov 2026"); absent/invalid keeps year.
-        detailYearOrDateLabel(post.title, post.year, post.releaseDate, post.yearLabel),
-        post.typeLabel,
-        langs,
+        facts.rating?.let { "★$it" },
+        facts.yearOrDate,
+        facts.languages.joinToString(", ").takeIf { it.isNotBlank() },
+        facts.genres.firstOrNull(),
     )
     return parts.takeIf { it.isNotEmpty() }?.joinToString(" · ")
+}
+
+/**
+ * What a screen reader hears for the same line: the rating in plain
+ * words, plus the type word and a second genre the painted cap
+ * leaves out — spoken facts stay complete while the poster and
+ * title win on screen (the SearchResultRow rule).
+ */
+internal fun detailErrorMetadataSpokenLine(post: Post): String? {
+    val facts = DetailErrorFacts(post)
+    val parts = listOfNotNull(
+        facts.rating?.let { "rating $it out of 10" },
+        facts.yearOrDate,
+        facts.typeLabel,
+        facts.languages.joinToString(", ").takeIf { it.isNotBlank() },
+    ) + facts.spokenGenres.take(2)
+    return parts.takeIf { it.isNotEmpty() }?.joinToString(", ")
 }
 
 @Composable
 private fun DetailErrorHeader(post: Post, modifier: Modifier = Modifier) {
     val title = detailDisplayTitle(post)
     val metaLine = remember(post) { detailErrorMetadataLine(post) }
-    val rating = remember(post.imdbRating) { UserWords.displayRating(post.imdbRating) }
-    val genres = remember(post.genreList) { detailGenreChips(post.genreList).take(3) }
+    val spokenLine = remember(post) { detailErrorMetadataSpokenLine(post) }
     // Poster parity (b3718 regression): candidate chain like
     // PosterCard/Search — a dead/logo poster falls through to the
     // backdrop instead of stranding this header on the placeholder.
@@ -1211,23 +1254,22 @@ private fun DetailErrorHeader(post: Post, modifier: Modifier = Modifier) {
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
-            metaLine?.let {
+            metaLine?.let { line ->
+                // One jade line under the title; rating/genre live
+                // here once, never again as a badge or chips below.
+                // The spoken line replaces the painted text for a
+                // screen reader, so "★8.6" is heard in plain words.
                 Text(
-                    text = it,
+                    text = line,
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 2,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.primary,
+                    maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
+                    modifier = spokenLine?.let { spoken ->
+                        Modifier.clearAndSetSemantics { contentDescription = spoken }
+                    } ?: Modifier,
                 )
-            }
-            if (rating != null || genres.isNotEmpty()) {
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    rating?.let { RatingBadge(rating = "$it IMDb") }
-                    genres.take(2).forEach { genre -> CapabilityChip(genre) }
-                }
             }
         }
     }

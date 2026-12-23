@@ -3,6 +3,7 @@ package com.raddstream.app.viewmodel
 import com.raddstream.app.network.models.Post
 import com.raddstream.app.network.models.PostDetail
 import com.raddstream.app.ui.screens.detailErrorMetadataLine
+import com.raddstream.app.ui.screens.detailErrorMetadataSpokenLine
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -69,7 +70,9 @@ class DetailSimilarTitlesTest {
     }
 
     @Test
-    fun `detailErrorMetadataLine formats known year, type, and drops Unknown or N_A languages`() {
+    fun `detailErrorMetadataLine caps painted facts and drops Unknown or N_A languages`() {
+        // Poster-first cap: no type word painted, languages cap at
+        // two — the type word still speaks (next test).
         val post = Post(
             id = 10,
             title = "Sample",
@@ -78,7 +81,62 @@ class DetailSimilarTitlesTest {
             language = "Hindi + Unknown + English + N/A + Tamil",
         )
 
-        assertEquals("2024 · Movie · Hindi, English", detailErrorMetadataLine(post))
+        assertEquals("2024 · Hindi, English", detailErrorMetadataLine(post))
+    }
+
+    @Test
+    fun `detailErrorMetadataLine folds rating and one genre in, no badge or chips needed`() {
+        // Max example: rating, year, two languages, ONE genre —
+        // the second genre and the type word are spoken only.
+        val post = Post(
+            id = 12,
+            title = "Sample",
+            year = 2024,
+            contentType = "movie",
+            language = "Hindi + English + Tamil",
+            imdbRating = "8.6",
+            genres = "action, Drama, Thriller",
+        )
+
+        assertEquals("★8.6 · 2024 · Hindi, English · Action", detailErrorMetadataLine(post))
+        assertEquals(
+            "rating 8.6 out of 10, 2024, Movie, Hindi, English, Action, Drama",
+            detailErrorMetadataSpokenLine(post),
+        )
+    }
+
+    @Test
+    fun `detailErrorMetadataLine drops an unrated rating and junk genres`() {
+        val post = Post(
+            id = 13,
+            title = "Sample",
+            year = 2024,
+            contentType = "series",
+            language = "Urdu",
+            imdbRating = "0.0",
+            genres = "hollywood-eng, unofficial-dubbed",
+        )
+
+        assertEquals("2024 · Urdu", detailErrorMetadataLine(post))
+        assertEquals("2024, Series, Urdu", detailErrorMetadataSpokenLine(post))
+    }
+
+    @Test
+    fun `detailErrorMetadata spoken line never repeats Anime as Animation`() {
+        // Painted line has no type word, so it keeps "Animation";
+        // the spoken line says "Anime" once and drops the repeat.
+        val post = Post(
+            id = 14,
+            title = "Sample",
+            year = 2023,
+            contentType = "series",
+            isAnimated = true,
+            language = "Japanese",
+            genres = "Animation",
+        )
+
+        assertEquals("2023 · Japanese · Animation", detailErrorMetadataLine(post))
+        assertEquals("2023, Anime, Japanese", detailErrorMetadataSpokenLine(post))
     }
 
     @Test
@@ -86,5 +144,6 @@ class DetailSimilarTitlesTest {
         val empty = Post(id = 11, title = "Bare", year = null, contentType = null, language = "Unknown")
 
         assertNull(detailErrorMetadataLine(empty))
+        assertNull(detailErrorMetadataSpokenLine(empty))
     }
 }
