@@ -92,7 +92,7 @@ class QualityCardsHonestExtrasTest {
 
     @Test fun playerBadgesMatchDetailCards() {
         assertEquals("RECOMMENDED", playerQualityBadge(isAuto = true, bandLabel = "auto"))
-        assertEquals("DATA SAVER", playerQualityBadge(isAuto = false, bandLabel = "480P"))
+        assertEquals("DATA_SAVER", playerQualityBadge(isAuto = false, bandLabel = "480P"))
         assertNull(playerQualityBadge(isAuto = false, bandLabel = "720P"))
     }
 

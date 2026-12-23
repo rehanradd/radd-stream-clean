@@ -381,9 +381,9 @@ internal fun QualitySheet(state: PlayerUiState, vm: PlayerViewModel) {
             ) {
                 QualityRow(
                     title = if (state.qualityAuto) state.qualityChoiceLabel ?: stringResource(R.string.player_quality_auto) else stringResource(R.string.player_quality_auto),
-                    sizeText = "Changes with your net",
+                    sizeText = stringResource(R.string.player_quality_auto_note),
                     selected = state.qualityAuto,
-                    badgeText = playerQualityBadge(isAuto = true, bandLabel = "auto"),
+                    badgeText = playerQualityBadge(isAuto = true, bandLabel = "auto")?.let { if (it == "DATA_SAVER") stringResource(R.string.player_quality_data_saver) else it },
                     onClick = { vm.selectQualityBand("auto") },
                 )
                 // One row per rung with an honest label (real band, else
@@ -398,8 +398,8 @@ internal fun QualitySheet(state: PlayerUiState, vm: PlayerViewModel) {
                         // words as the Detail download cards.
                         sizeText = rung.sizeBytes?.takeIf { it >= 1_000_000 }
                             ?.let { "≈ " + QualityOption.formatBytes(it) }
-                            ?: "Size checking…",
-                        badgeText = playerQualityBadge(isAuto = false, bandLabel = label),
+                            ?: stringResource(R.string.player_quality_size_checking),
+                        badgeText = playerQualityBadge(isAuto = false, bandLabel = label)?.let { if (it == "DATA_SAVER") stringResource(R.string.player_quality_data_saver) else it },
                         // Check marks the ACTUAL playing band when known
                         // (HD picked + 360p playing + Data Saver on must
                         // not check HD); fall back to the pick pre-frame.
@@ -461,7 +461,7 @@ internal fun QualitySheet(state: PlayerUiState, vm: PlayerViewModel) {
 /** Same badges as Detail cards: Auto RECOMMENDED, 480/360 DATA SAVER. Pure. */
 internal fun playerQualityBadge(isAuto: Boolean, bandLabel: String): String? = when {
     isAuto -> "RECOMMENDED"
-    bandLabel.contains("480") || bandLabel.contains("360") -> "DATA SAVER"
+    bandLabel.contains("480") || bandLabel.contains("360") -> "DATA_SAVER"
     else -> null
 }
 
@@ -527,7 +527,7 @@ private fun QualityRow(
                 Text(
                     title,
                     color = Color.White,
-                    fontSize = brandSp(15),
+                    fontSize = brandSp(14),
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
