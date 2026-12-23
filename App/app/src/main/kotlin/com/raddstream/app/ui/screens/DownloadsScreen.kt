@@ -117,6 +117,7 @@ import com.raddstream.app.viewmodel.downloadRowIsDownloaded
 import com.raddstream.app.viewmodel.sectionedDownloadRows
 import com.raddstream.app.viewmodel.queuedKeepPositions
 import com.raddstream.app.viewmodel.displayDownloadTitle
+import com.raddstream.app.viewmodel.DownloadsUiState
 import com.raddstream.app.viewmodel.DownloadsViewModel
 import com.raddstream.app.viewmodel.KeepState
 import com.raddstream.app.viewmodel.KeepRoute
