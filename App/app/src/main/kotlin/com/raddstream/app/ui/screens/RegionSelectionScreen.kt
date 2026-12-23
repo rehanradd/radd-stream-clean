@@ -155,21 +155,14 @@ internal fun RegionContent(
                 .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-        // 2027 onboarding: one clear question, one honest line about
-        // changing it later — no brochure, no flags, no stereotypes.
-        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(
-                text = "What do you love watching?",
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurface,
-            )
-            Text(
-                text = "Pick one. We will show more like this on Home. You can change it anytime in Settings.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
+        // R0014: the top bar already asks the one question, so no
+        // second heading here — one short line, then the choices.
+        // Easy, not more things: pick, tap Done, watch.
+        Text(
+            text = "Pick one. We will show more like this on Home.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
         Spacer(Modifier.height(2.dp))
         state.choices.forEachIndexed { index, choice ->
             AnimatedVisibility(
@@ -215,7 +208,7 @@ internal fun RegionContent(
                     strokeWidth = RaddTokens.Spinner.StrokeInline,
                 )
             } else {
-                Text("Done")
+                Text("Done", style = MaterialTheme.typography.labelLarge)
             }
         }
         // Session 121 (P-24): the question is a convenience, never a door — a viewer
@@ -334,22 +327,13 @@ internal fun RegionChoiceCard(
                     color = MaterialTheme.colorScheme.onSurface,
                     fontWeight = FontWeight.SemiBold,
                 )
+                // R0014: one line under the name is enough — the old
+                // extra hint line repeated the tagline on every card.
                 Text(
                     text = choice.tagline,
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                val hint = listOfNotNull(
-                    choice.audioLanguage?.let { "$it sound" },
-                    choice.subtitleLanguage?.let { "$it subtitles" },
-                ).joinToString(" · ")
-                if (hint.isNotEmpty()) {
-                    Text(
-                        text = hint,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = if (selected) jade else MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
             }
             // Selected wears the jade check; unselected keeps an empty
             // radio ring so the choice reads as one-of-three at a glance

@@ -63,8 +63,25 @@ class OnboardingFirstRunGuardTest {
         assertTrue(screen.contains("viewModel.continueOffline(onConnected)"))
         assertFalse(screen.contains("onClick = { onConnected(false) }"))
         val region = source("$base/viewmodel/RegionViewModel.kt")
-        assertTrue(region.contains("if (exitFired || backInFlight) return"))
         assertTrue(region.countOccurrences("exitFired = true") >= 2)
+        // R0014 cross-exit: Done-then-Back and Back-then-Done must
+        // still leave once — Back waits out a save in flight, a save
+        // landing after Back left fires no second exit, and a late
+        // card tap cannot change the answer Done is saving.
+        assertTrue(
+            region.contains(
+                "if (exitFired || backInFlight || _ui.value.isSaving || saved) return",
+            ),
+        )
+        assertTrue(region.contains("if (_ui.value.isSaving || saved || exitFired) return"))
+        assertTrue(region.contains("val tappedChoice"))
+        // R0014 easy finish: one question (top bar), one short line,
+        // no second heading and no repeated hint line on the cards.
+        val regionScreen = source("$base/ui/screens/RegionSelectionScreen.kt")
+        assertTrue(regionScreen.contains("Pick one. We will show more like this on Home."))
+        assertTrue(regionScreen.contains("Text(\"Done\""))
+        assertFalse(regionScreen.contains("What do you love watching?"))
+        assertFalse(regionScreen.contains("choice.audioLanguage?.let"))
     }
 
     private fun String.countOccurrences(needle: String): Int =
