@@ -664,8 +664,9 @@ data class VipRemoteFeatureFlags(
     val pureCinema: Boolean = true,
     @SerializedName("chromecast")
     val chromecast: Boolean = true,
+    // Share removed 23 Dec: absent flag means off, never on.
     @SerializedName(value = "sharing", alternate = ["sharing_enabled"])
-    val sharing: Boolean = true,
+    val sharing: Boolean = false,
     @SerializedName(value = "search", alternate = ["search_enabled"])
     val search: Boolean = true,
     /**

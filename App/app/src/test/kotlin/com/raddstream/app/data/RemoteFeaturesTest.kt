@@ -10,15 +10,16 @@ import org.junit.Test
 /**
  * The board the app obeys is a copy of the board the server publishes, and the copy is what
  * every entry point reads. So the two must default the same way: a deployment whose remote-config
- * body says nothing at all gets the app it shipped with, with nothing switched off.
+ * body says nothing at all gets the app it shipped with. Exception: sharing defaults OFF
+ * everywhere (removed 23 Dec), so an absent flag can never open a LAN socket.
  */
 class RemoteFeaturesTest {
 
     @Test
-    fun `a board nobody has filled in turns nothing off`() {
+    fun `a board nobody has filled in turns nothing off except removed sharing`() {
         val board = RemoteFeatures()
         assertTrue(board.downloads)
-        assertTrue(board.sharing)
+        assertFalse(board.sharing)
         assertTrue(board.search)
         assertTrue(board.pureCinema)
     }
@@ -38,7 +39,7 @@ class RemoteFeaturesTest {
         val board = RemoteFeatures(search = false)
         assertFalse(board.search)
         assertTrue(board.downloads)
-        assertTrue(board.sharing)
+        assertFalse(board.sharing)
         assertTrue(board.pureCinema)
     }
 }
