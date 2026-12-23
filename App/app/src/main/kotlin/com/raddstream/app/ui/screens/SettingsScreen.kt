@@ -191,16 +191,16 @@ internal const val DisabledButtonContentAlpha = 0.65f
 internal val settingsGroupTitleStyle = TextStyle(
     fontFamily = RaddTextFamily,
     fontWeight = FontWeight.Bold,
-    fontSize = brandSp(16),
-    lineHeight = brandSp(24),
+    fontSize = brandSp(15),
+    lineHeight = brandSp(20),
 )
 
 /** In-card row titles and card titles — 14sp Medium, M3 titleSmall 14/20. */
 internal val settingsRowTitleStyle = TextStyle(
     fontFamily = RaddTextFamily,
     fontWeight = FontWeight.SemiBold,
-    fontSize = brandSp(16),
-    lineHeight = brandSp(24),
+    fontSize = brandSp(15),
+    lineHeight = brandSp(20),
 )
 
 @Composable
@@ -2504,7 +2504,7 @@ private fun SettingsNavRow(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(min = 60.dp)
+                .heightIn(min = 52.dp)
                 .clip(RaddTokens.Shape.Card) // Lane9: 16dp row family, was 14dp literal
                 .clickable(role = Role.Button, onClickLabel = actionLabel) { onClick() }
                 .padding(vertical = RaddTokens.Space.Sm),
@@ -3167,7 +3167,7 @@ internal fun ChipRow(options: List<String>, selectedIndex: Int, onSelect: (Int) 
     // so raising it moves no other screen's chips.
     // Internal so the review test can pin the height and the selection.
     FlowRow(
-        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+        modifier = Modifier.fillMaxWidth().heightIn(min = 40.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
@@ -3224,9 +3224,9 @@ private fun SettingsChip(
         ),
         selected = selected,
         onClick = onClick,
-        label = { Text(label, maxLines = 1, modifier = Modifier.padding(vertical = 12.dp)) },
+        label = { Text(label, maxLines = 1, modifier = Modifier.padding(vertical = 6.dp)) },
         interactionSource = interactionSource,
-        modifier = Modifier.heightIn(min = 48.dp).scale(chipScale),
+        modifier = Modifier.heightIn(min = 40.dp).scale(chipScale),
     )
 }
 

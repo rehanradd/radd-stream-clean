@@ -65,13 +65,13 @@ import org.robolectric.RobolectricTestRunner
  * expands to fill the screen (the test measured 470dp — the test surface
  * height). It must never come back.
  *
- * Density (Nov 2026): the bar is 64dp and the pill is M3 Expressive's
- * 56×32dp — the pill is visual only, the tab is the touch target at
- * 64dp. M3 1.3.0's NavigationBar floors its Row at minHeight 80dp, so
- * the 64dp bar cannot be built on it; production now uses RaddBottomBar
- * (the same shape minus the floor) and this test builds it too. The
- * pill test now pins the 56×32 visual instead of the 48dp floor, and
- * the bar-height tests expect 64dp. A Robo re-run on a 3-button-nav
+ * Mobile scale (23 Dec 2026): the bar is 52dp and the pill is
+ * 56×28dp — the pill is visual only, the tab is the touch target at
+ * 52dp (still past the 48dp floor). M3 1.3.0's NavigationBar floors
+ * its Row at minHeight 80dp, so the 52dp bar cannot be built on it;
+ * production uses RaddBottomBar (the same shape minus the floor) and
+ * this test builds it too. The pill test pins the 56×28 visual and
+ * the bar-height tests expect 52dp. A Robo re-run on a 3-button-nav
  * device is the verification owed for this change.
  *
  * Requires an x86_64 runner. Robolectric's native runtime has no Linux/aarch64
@@ -156,8 +156,8 @@ class BottomNavTouchTargetTest {
     @Test
     fun bottomNavItemsAreTheFullBarHeight() {
         showBar()
-        // The bar is 64dp by the M3 Expressive spec, and the tab fills
-        // it — so the clickable is the whole bar, not the 32dp indicator
+        // The bar is 52dp by the mobile scale, and the tab fills
+        // it — so the clickable is the whole bar, not the 28dp indicator
         // pill inside it. This is the number Robo runs 4 and 5 measured
         // (32dp); if it ever drops back to 32dp here, the indicator is
         // the measured node again.
@@ -166,29 +166,29 @@ class BottomNavTouchTargetTest {
         for (node in clickable.fetchSemanticsNodes()) {
             val height = with(compose.density) { node.boundsInRoot.height.toDp() }
             assertTrue(
-                "bottom-nav item is $height tall, expected the full 64dp bar height",
-                height in 63.dp..65.dp,
+                "bottom-nav item is $height tall, expected the full 52dp bar height",
+                height in 51.dp..53.dp,
             )
         }
     }
 
     @Test
-    fun bottomNavItemsStay64dpTallWithSystemNavBarInset() {
+    fun bottomNavItemsStay52dpTallWithSystemNavBarInset() {
         // Robo run 6: the tabs measured 32dp on the device even though the
         // pill is 48dp and the no-inset tests above measure 80dp. M3's
         // NavigationBar applies the system navigation-bars inset inside its
         // 80dp row; a 48dp inset (3-button navigation, the Robo device) left
         // 32dp for the tabs when the bar was forced to exactly 80dp total.
         // The bar now sizes to its content plus the inset, so the tabs stay
-        // the full 64dp even with the inset applied.
+        // the full 52dp even with the inset applied.
         showBar(bottomInset = 48.dp)
         val clickable = compose.onAllNodes(hasClickAction())
         clickable.assertCountEquals(items.size)
         for (node in clickable.fetchSemanticsNodes()) {
             val height = with(compose.density) { node.boundsInRoot.height.toDp() }
             assertTrue(
-                "bottom-nav item is $height tall with a 48dp nav inset, expected the full 64dp bar height",
-                height in 63.dp..65.dp,
+                "bottom-nav item is $height tall with a 48dp nav inset, expected the full 52dp bar height",
+                height in 51.dp..53.dp,
             )
         }
     }
@@ -196,7 +196,7 @@ class BottomNavTouchTargetTest {
     @Test
     fun bottomNavIndicatorPillsAreTheExpressivePill() {
         showBar()
-        // Density (Nov 2026): the pill is M3 Expressive's 56×32dp VISUAL
+        // Mobile scale (23 Dec 2026): the pill is 56×28dp VISUAL
         // — the tab is the touch target (pinned ≥48dp by
         // bottomNavItemsAreAtLeast48dpTall), so the pill no longer needs
         // to clear the floor on its own. Robo runs 4–6 measured the 32dp
@@ -211,8 +211,8 @@ class BottomNavTouchTargetTest {
         for (node in pills.fetchSemanticsNodes()) {
             val height = with(compose.density) { node.boundsInRoot.height.toDp() }
             assertTrue(
-                "bottom-nav indicator pill is $height tall, expected the 32dp Expressive pill",
-                height in 31.dp..33.dp,
+                "bottom-nav indicator pill is $height tall, expected the 28dp mobile-scale pill",
+                height in 27.dp..29.dp,
             )
         }
     }

@@ -888,8 +888,19 @@ fun PosterCard(
                     // measure their natural height above it.
                     modifier = Modifier.heightIn(min = titleSlotHeight * titleMaxLines.coerceAtLeast(1)),
                 )
-                // Poster-first: no meta line under the title.
-                // Poster-first: no badge row under the poster.
+                // DB detail, small one line: year/language or
+                // match/year/type. Poster stays hero, text supports.
+                val tileMeta = if (homeRailStyle) homePosterMetaLine(post)
+                    else posterMetaLine(post, matchPercent, tileBadges)
+                if (tileMeta.isNotBlank()) {
+                    Text(
+                        text = tileMeta,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
+                        style = MaterialTheme.typography.labelSmall,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
                 progressLabel?.let { label ->
                     // Round 3 (Library): the painted line is the compact
                     // form at large font scale (see

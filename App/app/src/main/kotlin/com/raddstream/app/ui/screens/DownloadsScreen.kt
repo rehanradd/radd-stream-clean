@@ -1019,7 +1019,7 @@ private fun BigPercentLine(big: String, side: String? = null) {
     ) {
         Text(
             big,
-            style = MaterialTheme.typography.headlineMedium,
+            style = MaterialTheme.typography.titleLarge,
             fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.onSurface,
             maxLines = 1,
@@ -1027,7 +1027,7 @@ private fun BigPercentLine(big: String, side: String? = null) {
         side?.let {
             Text(
                 it,
-                style = MaterialTheme.typography.titleLarge,
+                style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.primary,
                 maxLines = 1,

@@ -32,7 +32,7 @@ import org.robolectric.RobolectricTestRunner
 
 /**
  * Poster-first Search (23 Dec 2026, owner rule: easy, not more things —
- * the poster identifies the movie, not the title). Results are 2 big
+ * the poster identifies the movie, not the title). Results are 3
  * posters per row with one small title under each and the language
  * pill as the only badge; no year/rating/genre lines paint. Instant
  * answers use the same plain shape. These tests pin that guard.
@@ -73,7 +73,7 @@ class SearchResultRowTest {
     }
 
     @Test
-    fun searchContentRendersTwoBigPostersPerRow() {
+    fun searchContentRendersThreePostersPerRow() {
         val idle = LoadState.NotLoading(endOfPaginationReached = false)
         val posts = listOf(
             samplePost(1, "Jawan"),
@@ -113,12 +113,13 @@ class SearchResultRowTest {
         val cards = compose.onAllNodesWithTag(SearchResultRowTag)
         cards[0].assertIsDisplayed()
         cards[1].assertIsDisplayed()
-        // 2 per row: first two cards share a top edge, each is the
-        // big 158dp card on a 360dp phone, tap target past 48dp.
+        // 3 per row: first two cards share a top edge, each is the
+        // 106dp card on a 360dp phone ((360-40)/3; ~93px at the test
+        // density), tap target past 48dp.
         val first = cards[0].fetchSemanticsNode().boundsInRoot
         val second = cards[1].fetchSemanticsNode().boundsInRoot
         assertEquals(first.top, second.top, 1f)
-        assertTrue("card width ${first.width}", first.width > 120f)
+        assertTrue("card width ${first.width}", first.width in 88f..98f)
         assertTrue("tap height ${first.height}", first.height >= 48f)
         // Small title + language pill paint; year/rating/genre do not.
         compose.onNodeWithText("Jawan", useUnmergedTree = true).assertIsDisplayed()

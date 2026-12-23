@@ -201,9 +201,9 @@ class SettingsRound2Test {
     fun typographyScaleSplitsGroupRowAndHelper() {
         // ST4: group titles 16sp SemiBold, row/card titles 14sp Medium,
         // helpers stay 12sp Regular.
-        assertEquals(16.sp, settingsGroupTitleStyle.fontSize)
+        assertEquals(15.sp, settingsGroupTitleStyle.fontSize)
         assertEquals(FontWeight.Bold, settingsGroupTitleStyle.fontWeight)
-        assertEquals(16.sp, settingsRowTitleStyle.fontSize)
+        assertEquals(15.sp, settingsRowTitleStyle.fontSize)
         assertEquals(FontWeight.SemiBold, settingsRowTitleStyle.fontWeight)
         // P2-10: the helper style is a @Composable now — its colour is the
         // scheme's onSurfaceVariant — so its scale is pinned inside a

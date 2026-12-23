@@ -554,11 +554,22 @@ private fun PosterCellTextSkeleton() {
         val lineHeight = MaterialTheme.typography.labelMedium.lineHeight
         if (lineHeight != TextUnit.Unspecified) lineHeight.value.sp.toDp() else 16.dp
     }
-    // Poster-first: one small title bar only.
-    SkeletonBox(
-        Modifier.fillMaxWidth(0.7f).height(titleSlotHeight),
-        shape = RaddTokens.Skeleton.BarShape,
-    )
+    val metaSlotHeight = with(LocalDensity.current) {
+        val lineHeight = MaterialTheme.typography.labelSmall.lineHeight
+        if (lineHeight != TextUnit.Unspecified) lineHeight.value.sp.toDp() else 14.dp
+    }
+    // Title bar + the tile meta line PosterCard paints under it
+    // (year/language), Micro apart — same column, same heights.
+    Column(verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Micro)) {
+        SkeletonBox(
+            Modifier.fillMaxWidth(0.7f).height(titleSlotHeight),
+            shape = RaddTokens.Skeleton.BarShape,
+        )
+        SkeletonBox(
+            Modifier.fillMaxWidth(0.5f).height(metaSlotHeight),
+            shape = RaddTokens.Skeleton.BarShape,
+        )
+    }
 }
 
 /**
@@ -830,7 +841,7 @@ fun DetailBodySkeleton(modifier: Modifier = Modifier) {
         // Play — 48dp, the same min the real hero button carries
         // ([SkeletonParityTest] pins the two together).
         SkeletonBox(
-            Modifier.fillMaxWidth().height(56.dp).testTag("detailPlaySkeleton"),
+            Modifier.fillMaxWidth().height(48.dp).testTag("detailPlaySkeleton"),
             shape = RaddTokens.Shape.Group,
         )
         // Synopsis: four bodyMedium lines — the story comes first on the

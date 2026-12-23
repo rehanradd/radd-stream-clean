@@ -17,11 +17,11 @@ import org.robolectric.RobolectricTestRunner
 /**
  * App-design audit (2026-11-12, issue #15): "Your library" and "Browse by
  * type" started at x=0 with their first letter cut off. Every Home section
- * heading sits 16 dp from the screen edge (M3 Expressive phone margin).
+ * heading sits 12 dp from the screen edge (mobile-scale gutter).
  *
  * UI-fix P1-H3: the two browse rows merged into one "Browse" section, so the
  * two heading cases below are now one — the single heading still carries
- * the 16 dp margin.
+ * the 12 dp margin.
  *
  * Home fix (Nov 2026): the Library strip is gone (item 8) — its
  * "Your Library" heading test went with it. The Browse heading is the
@@ -46,7 +46,7 @@ class HomeSectionMarginsTest {
                 BrowseSection(facets = facets, onFacetSelected = { _, _, _ -> })
             }
         }
-        compose.onNodeWithText("Browse").assertLeftPositionInRootIsEqualTo(16.dp)
+        compose.onNodeWithText("Browse").assertLeftPositionInRootIsEqualTo(12.dp)
     }
 
     @Test

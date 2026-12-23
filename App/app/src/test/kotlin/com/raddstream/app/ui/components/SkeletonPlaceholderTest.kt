@@ -117,10 +117,11 @@ class SkeletonPlaceholderTest {
         // B-42 (P2-11): the skeleton mounts only after the 200 ms delay
         // gate — advance past it before measuring.
         compose.mainClock.advanceTimeBy(SKELETON_DELAY_MS + 50)
-        // Poster-first cell: 150dp poster (100dp wide, 2:3) + 6dp gap
-        // + one 16dp small-title bar. No meta/badge bars any more, so
-        // the placeholder is exactly the real card's height.
-        compose.onNodeWithTag("posterRailCell").assertHeightIsEqualTo(172.dp)
+        // Mobile-scale cell: 150dp poster (100dp wide, 2:3) + 6dp gap
+        // + 15dp title bar (labelMedium line) + 2dp Micro + 14dp meta
+        // bar (labelSmall line, the tile meta PosterCard paints) =
+        // 187dp, exactly the real card's height.
+        compose.onNodeWithTag("posterRailCell").assertHeightIsEqualTo(187.dp)
     }
 
     /**
@@ -139,7 +140,7 @@ class SkeletonPlaceholderTest {
         // B-42 (P2-11): the skeleton mounts only after the 200 ms delay
         // gate — advance past it before measuring.
         compose.mainClock.advanceTimeBy(SKELETON_DELAY_MS + 50)
-        compose.onNodeWithTag("detailPlaySkeleton").assertHeightIsEqualTo(56.dp)
+        compose.onNodeWithTag("detailPlaySkeleton").assertHeightIsEqualTo(48.dp)
     }
 
     /**

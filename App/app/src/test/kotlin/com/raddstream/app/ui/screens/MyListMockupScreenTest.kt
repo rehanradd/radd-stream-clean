@@ -125,16 +125,16 @@ class MyListMockupScreenTest {
     }
 
     @Test
-    fun filterChipsAre36dpTall() {
+    fun filterChipsAre35dpTall() {
         filterRowContent(filter = MyListFilter.ALL, sort = ListSort.RECENT)
-        // FilterChip's own visual height is 32dp — the mockup's chips are
-        // 36dp, the video-audit #38 chip floor, so the chip itself carries it.
+        // Mobile scale (23 Dec 2026): the chip floor is 32dp and the
+        // labelMedium line inside FilterChip's padding measures 35dp.
         listOf(
             "myListFilterChip_ALL",
             "myListFilterChip_MOVIES",
             "myListFilterChip_SERIES",
         ).forEach { tag ->
-            assertEquals("$tag is not 36dp tall", 36.dp, chipHeightDp(tag))
+            assertEquals("$tag is not 35dp tall", 35.dp, chipHeightDp(tag))
         }
     }
 

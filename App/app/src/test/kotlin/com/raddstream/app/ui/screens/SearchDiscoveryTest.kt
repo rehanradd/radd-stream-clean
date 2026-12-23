@@ -212,10 +212,10 @@ class SearchDiscoveryTest {
     }
 
     @Test
-    fun recommendedGridIsTwoBigPosterColumns() {
-        // Poster-first (23 Dec 2026): four recommendations, two big
-        // posters per row — Alpha/Beta share the first row top,
-        // Gamma/Delta the second row below them.
+    fun recommendedGridIsThreePosterColumns() {
+        // Mobile scale (23 Dec 2026): four recommendations, three
+        // posters per row — Alpha/Beta/Gamma share the first row top,
+        // Delta starts the second row below them.
         setDiscovery(
             trending = emptyList(),
             recents = emptyList(),
@@ -239,8 +239,8 @@ class SearchDiscoveryTest {
                 .fetchSemanticsNode().positionInRoot.y
         }
         assertEquals("First grid row must share a top", tops[0], tops[1])
-        assertTrue("Third recommendation must start a second row", tops[2] > tops[0])
-        assertEquals("Second grid row must share a top", tops[2], tops[3])
+        assertEquals("Third recommendation stays on the first row", tops[0], tops[2])
+        assertTrue("Fourth recommendation must start a second row", tops[3] > tops[0])
     }
 
     @Test

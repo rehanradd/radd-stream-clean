@@ -39,10 +39,10 @@ class SkeletonParityTest {
     fun `detail skeleton Play button is the same height as the real Play button`() {
         val detail = mainSource("com/raddstream/app/ui/screens/DetailScreen.kt")
         val primaryActions = bodyOf(detail, "private fun PrimaryActions(")
-        // Token union: the 56dp min reads its Component token; the
+        // Token union: the 48dp min reads its Component token; the
         // token value in RaddTokens is the number parity checks.
         assertTrue(
-            "the real Play button must carry its 56dp min token",
+            "the real Play button must carry its 48dp min token",
             primaryActions.contains(
                 "heightIn(min = RaddTokens.Component.DetailPrimaryActionMinHeight)"),
         )
@@ -50,7 +50,7 @@ class SkeletonParityTest {
         val realHeight = Regex(
             """DetailPrimaryActionMinHeight: Dp = (\d+)\.dp""")
             .find(tokens)?.groupValues?.get(1)
-        assertEquals("the Play token must keep its 56dp min", "56", realHeight)
+        assertEquals("the Play token must keep its 48dp min", "48", realHeight)
 
         val commonUi = mainSource("com/raddstream/app/ui/components/CommonUi.kt")
         val skeleton = bodyOf(commonUi, "fun DetailSkeleton(")

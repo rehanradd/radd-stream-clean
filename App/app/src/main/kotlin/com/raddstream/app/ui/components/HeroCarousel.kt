@@ -554,7 +554,18 @@ fun HeroCarousel(
                                 overflow = TextOverflow.Ellipsis,
                             )
                         }
-                        // Poster-first: no meta line on the art.
+                        // DB detail, small: rating/year/language/genre
+                        // under the title, poster stays hero.
+                        val heroMeta = heroMetaLine(heroPost)
+                        if (heroMeta.isNotBlank()) {
+                            Text(
+                                text = heroMeta,
+                                color = Color.White.copy(alpha = 0.78f),
+                                fontSize = brandSp(11),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
                     }
                 } else {
                     Spacer(Modifier.weight(1f))

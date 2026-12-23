@@ -42,7 +42,7 @@ class Lane9PosterStyleTest {
         assertEquals(36, CardGeometry.PLAYER_QUEUE_POSTER_WIDTH_DP)
         assertEquals(80, CardGeometry.EPISODE_STILL_WIDTH_DP)
         assertEquals(64, CardGeometry.CAST_CARD_WIDTH_DP)
-        assertEquals(64, CardGeometry.CAST_PHOTO_DIAMETER_DP)
+        assertEquals(56, CardGeometry.CAST_PHOTO_DIAMETER_DP)
         assertTrue(
             "cast face keeps a margin inside its tile",
             CardGeometry.CAST_PHOTO_DIAMETER_DP < CardGeometry.CAST_CARD_WIDTH_DP,
@@ -70,7 +70,7 @@ class Lane9PosterStyleTest {
             "DOWNLOADS_ROW_THUMB_WIDTH_DP" in uiSource("screens/DownloadsScreen.kt"),
         )
         assertTrue(
-            "search instant answers are 2 big posters per row",
+            "search instant answers are 3 posters per row",
             "searchPosterCardWidthDp" in uiSource("screens/SearchScreen.kt"),
         )
     }
@@ -108,13 +108,13 @@ class Lane9PosterStyleTest {
         assertTrue("search grouped rows are Card corners", "RaddTokens.Shape.Card" in search)
         assertTrue("downloads grouped rows are Card corners", "RaddTokens.Shape.Card" in downloads)
         assertTrue("downloads poster thumb is the Input tier", "RaddTokens.Shape.Input" in downloads)
-        // Poster-first sizes preserved: Search stays two big posters
-        // per row, the Downloads poster stays 64 wide (96 tall at the
+        // Mobile-scale sizes: Search is three posters per row, the
+        // Downloads poster stays 64 wide (96 tall at the
         // poster aspect), and the percent line stays one clear thick
         // line with the speed line beside the row text.
         assertTrue(
-            "search keeps two posters per row",
-            "(screenWidthDp - 44) / 2" in search,
+            "search keeps three posters per row",
+            "(screenWidthDp - 40) / 3" in search,
         )
         assertEquals(64, CardGeometry.DOWNLOADS_ROW_THUMB_WIDTH_DP)
         assertTrue(
@@ -180,12 +180,12 @@ class Lane9PosterStyleTest {
         for (exact in listOf(
             "ProfileAvatarSize: Dp = 56.dp",
             "ProfileAvatarGlyphSize: Dp = 28.dp",
-            "ProfileHubTileSize: Dp = 44.dp",
+            "ProfileHubTileSize: Dp = 38.dp",
             "ProfileHubIconSize: Dp = 19.dp",
             "ProfileHubChevronSize: Dp = 20.dp",
-            "ProfileTopBarMinHeight: Dp = 64.dp",
-            "ProfileGuestActionMinHeight: Dp = 52.dp",
-            "ProfileHubRowMinHeight: Dp = 56.dp",
+            "ProfileTopBarMinHeight: Dp = 52.dp",
+            "ProfileGuestActionMinHeight: Dp = 44.dp",
+            "ProfileHubRowMinHeight: Dp = 48.dp",
         )) {
             assertTrue("component token lost its exact dp: $exact", exact in tokens)
         }

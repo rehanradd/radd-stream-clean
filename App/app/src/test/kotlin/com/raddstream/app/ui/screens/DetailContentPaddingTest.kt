@@ -25,7 +25,7 @@ class DetailContentPaddingTest {
     fun portraitTopIsZeroUnderTheTransparentBar() {
         // Detail review (Nov 2026, P1): the page is edge-to-edge now —
         // the transparent top bar floats over the full-bleed hero, so the
-        // content takes no top offset at all. 16 dp sides, Scaffold
+        // content takes no top offset at all. 12 dp sides (mobile-scale gutter), Scaffold
         // bottom + 24 dp breathing room, unchanged.
         // Spacious pass (Dec 2026): the breathing room is 24 dp, down
         // from 40 dp.
@@ -34,8 +34,8 @@ class DetailContentPaddingTest {
             safeDrawingPadding = PaddingValues(0.dp),
             layoutDirection = LayoutDirection.Ltr,
         )
-        assertEquals(16.dp, padding.calculateLeftPadding(LayoutDirection.Ltr))
-        assertEquals(16.dp, padding.calculateRightPadding(LayoutDirection.Ltr))
+        assertEquals(12.dp, padding.calculateLeftPadding(LayoutDirection.Ltr))
+        assertEquals(12.dp, padding.calculateRightPadding(LayoutDirection.Ltr))
         assertEquals(0.dp, padding.calculateTopPadding())
         assertEquals(48.dp, padding.calculateBottomPadding())
     }
@@ -43,14 +43,14 @@ class DetailContentPaddingTest {
     @Test
     fun landscapeCutoutWinsOverTheBaseMargin() {
         // A camera hole intruding 28 dp from the start side in landscape:
-        // the content starts at 28 dp, not 16 dp, so nothing sits under it.
+        // the content starts at 28 dp, not 12 dp, so nothing sits under it.
         val padding = detailContentPadding(
             scaffoldPadding = PaddingValues(top = 0.dp, bottom = 20.dp),
             safeDrawingPadding = PaddingValues(start = 28.dp, bottom = 20.dp),
             layoutDirection = LayoutDirection.Ltr,
         )
         assertEquals(28.dp, padding.calculateLeftPadding(LayoutDirection.Ltr))
-        assertEquals(16.dp, padding.calculateRightPadding(LayoutDirection.Ltr))
+        assertEquals(12.dp, padding.calculateRightPadding(LayoutDirection.Ltr))
         assertEquals(44.dp, padding.calculateBottomPadding())
     }
 
@@ -62,7 +62,7 @@ class DetailContentPaddingTest {
             safeDrawingPadding = PaddingValues(end = 28.dp, bottom = 20.dp),
             layoutDirection = LayoutDirection.Ltr,
         )
-        assertEquals(16.dp, padding.calculateLeftPadding(LayoutDirection.Ltr))
+        assertEquals(12.dp, padding.calculateLeftPadding(LayoutDirection.Ltr))
         assertEquals(28.dp, padding.calculateRightPadding(LayoutDirection.Ltr))
     }
 
@@ -84,13 +84,13 @@ class DetailContentPaddingTest {
     @Test
     fun rtlKeepsStartAndEndStraight() {
         // In RTL the start side is the physical right: a 28 dp cutout on
-        // the start side lands on the right, the base 16 dp on the left.
+        // the start side lands on the right, the base 12 dp on the left.
         val padding = detailContentPadding(
             scaffoldPadding = PaddingValues(0.dp),
             safeDrawingPadding = PaddingValues(start = 28.dp),
             layoutDirection = LayoutDirection.Rtl,
         )
-        assertEquals(16.dp, padding.calculateLeftPadding(LayoutDirection.Rtl))
+        assertEquals(12.dp, padding.calculateLeftPadding(LayoutDirection.Rtl))
         assertEquals(28.dp, padding.calculateRightPadding(LayoutDirection.Rtl))
     }
 
