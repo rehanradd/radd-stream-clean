@@ -51,7 +51,11 @@ fun buildRaddGson(): Gson = GsonBuilder()
         LenientStringMapAdapter(),
     )
     .registerTypeAdapter(
-        object : TypeToken<Map<out String, out String>>() {}.type,
+        com.google.gson.internal.`$Gson$Types`.newParameterizedTypeWithOwner(
+            null, Map::class.java,
+            com.google.gson.internal.`$Gson$Types`.subtypeOf(String::class.java),
+            com.google.gson.internal.`$Gson$Types`.subtypeOf(String::class.java),
+        ),
         LenientStringMapAdapter(),
     )
     .registerTypeAdapter(
@@ -59,7 +63,10 @@ fun buildRaddGson(): Gson = GsonBuilder()
         LenientStringListAdapter(),
     )
     .registerTypeAdapter(
-        object : TypeToken<List<out String>>() {}.type,
+        com.google.gson.internal.`$Gson$Types`.newParameterizedTypeWithOwner(
+            null, List::class.java,
+            com.google.gson.internal.`$Gson$Types`.subtypeOf(String::class.java),
+        ),
         LenientStringListAdapter(),
     )
     .registerTypeAdapter(
@@ -67,7 +74,11 @@ fun buildRaddGson(): Gson = GsonBuilder()
         LenientIntListAdapter(),
     )
     .registerTypeAdapter(
-        object : TypeToken<List<out Int>>() {}.type,
+        com.google.gson.internal.`$Gson$Types`.newParameterizedTypeWithOwner(
+            null, List::class.java,
+            com.google.gson.internal.`$Gson$Types`
+                .subtypeOf(java.lang.Integer::class.java),
+        ),
         LenientIntListAdapter(),
     )
     .create()

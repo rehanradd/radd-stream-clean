@@ -190,7 +190,8 @@ class RecipeWireShapes20261224Test {
         // never leaves its step.
         assertEquals("Mozilla/5.0 Chrome/120", minted.headers["User-Agent"])
         assertEquals("?1", minted.headers["sec-ch-ua-mobile"])
-        assertEquals("iframe", minted.headers["Sec-Fetch-Dest"])
+        // Mint step presented iframe; media fetch presents video.
+        assertEquals("video", minted.headers["Sec-Fetch-Dest"])
         assertFalse(minted.headers.containsKey("X-VB-Token"))
     }
 
