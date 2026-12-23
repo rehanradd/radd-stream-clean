@@ -550,6 +550,8 @@ internal fun HomeContent(
     // itself — without it the header would draw under the status bar.
     // The filter chips are UI-local state: they filter the rails already on
     // screen, so no ViewModel round-trip and no reload on a tap.
+    // Panel design tokens: banner, section hide/order, feature gates.
+    val design = com.raddstream.app.ui.theme.LocalAppDesign.current
     var filterName by rememberSaveable { mutableStateOf(HomeFilter.All.name) }
     val filter = HomeFilter.entries.firstOrNull { it.name == filterName } ?: HomeFilter.All
     // P2-12 (audit B-43): the rails' entered set — the My List pattern
@@ -625,7 +627,11 @@ internal fun HomeContent(
     val favoriteIds = state.favoriteIds
     val favoriteWorkRefs = state.favoriteWorkRefs
     val facets = state.facets
-    val shownRows = visibleHomeRows(state.visibleSections, visibleContinueWatching.isNotEmpty())
+    val panelRows = com.raddstream.app.data.applyPanelSections(
+        state.visibleSections, design.hiddenSections,
+        design.sectionOrderOverride,
+    ) { com.raddstream.app.data.panelSectionId(it.key, it.type) }
+    val shownRows = visibleHomeRows(panelRows, visibleContinueWatching.isNotEmpty())
     // The banner rides the first rail that actually has rows, so it is real
     // catalog data and not a hand-picked fake "featured" set — except a
     // stale panel hero loses the slot to "Recently added" ([selectHeroSection]):
@@ -636,7 +642,8 @@ internal fun HomeContent(
     // HO-1: the hero IS that rail's presentation, so its posters are
     // de-duplicated out of the rail below — the same six titles must
     // not appear twice on one screen.
-    val heroSection = if (heroMax > 0) selectHeroSection(state.visibleSections, currentCalendarYear()) else null
+    val heroSection = if (heroMax > 0 && "hero" !in design.hiddenSections)
+        selectHeroSection(panelRows, currentCalendarYear()) else null
     // Audit #1: the hero never repeats a Continue Watching title — the
     // exclusion happens before the take, so the rail backfills.
     // S-2 (Dec 2026): remembered on the hero rail + Continue Watching,
@@ -889,6 +896,23 @@ internal fun HomeContent(
         // rails 2+ → Browse. Nothing non-content sits above Rail 1.
         // The strip and Continue Watching stay off the fatal screen: the
         // error owns that page, with the operator's broadcast above it.
+        // Panel safe-rule banner (show_banner home): rendered on Home,
+        // dismissible for this visit; kids never see operator text.
+        if (!kidsMode && design.bannerText.isNotBlank()) {
+            item(key = "panelBanner") {
+                var bannerDismissed by rememberSaveable(design.bannerText) {
+                    mutableStateOf(false)
+                }
+                if (!bannerDismissed) {
+                    HomeStatusRow(
+                        text = design.bannerText,
+                        onDismiss = { bannerDismissed = true },
+                        dismissDescription = "Dismiss announcement",
+                    )
+                    Spacer(Modifier.height(RaddTokens.Space.Sm))
+                }
+            }
+        }
         if (!isFatal) {
             // HM-2 (sweep, 7 Dec 2026): the status messages STACK, one row
             // each, in the same priority order (broadcast > offline >
@@ -1024,7 +1048,9 @@ internal fun HomeContent(
         // Gemini Home (owner selected 15 Dec 2026): Continue watching
         // BELOW hero — compact horizontal cards, next peeking, View all.
         // Fresh install (no Continue): no section, no empty gap.
-        if (!isFatal && visibleContinueWatching.isNotEmpty()) {
+        if (!isFatal && visibleContinueWatching.isNotEmpty() &&
+            "continue_watching" !in design.hiddenSections &&
+            design.featureShown("continue_watching")) {
             item(key = "continueWatching") {
                 Column {
                     SectionHeader(
@@ -1142,7 +1168,8 @@ internal fun HomeContent(
             // has saved something; an empty My List is no strip, not an
             // empty rail. No dedupe against the rails below: the same title
             // legitimate, like Netflix.
-            if (visibleSavedPosts.isNotEmpty()) {
+            if (visibleSavedPosts.isNotEmpty() &&
+                design.featureShown("my_list")) {
                 item(key = "myListStrip") {
                     MyListStrip(
                         // Lane5: guarded posters (shared-wrong dropped).
@@ -1214,7 +1241,8 @@ internal fun HomeContent(
             // labelled header pill + search entry, and this rail/entry
             // no longer vanishes while channels load or after a failed
             // fetch — tapping it opens Live TV, which owns retry.
-            if (!kidsMode && filter == HomeFilter.All) {
+            if (!kidsMode && filter == HomeFilter.All &&
+                design.featureShown("live_tv")) {
                 item(key = "liveTvRail") {
                     LiveTvRail(
                         channels = liveTvChannels,
@@ -1438,6 +1466,7 @@ internal fun HomeHeader(
     /** Kids: Live TV channels are unfiltered — no door, no rail (below). */
     kidsMode: Boolean = false,
 ) {
+    val design = com.raddstream.app.ui.theme.LocalAppDesign.current
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -1474,7 +1503,7 @@ internal fun HomeHeader(
         // b3718: Live was an unlabelled header glyph + a rail below
         // rail 1 — tester found neither. A labelled jade pill is the
         // door; the bottom bar stays locked (no Live tab).
-        if (!kidsMode) Row(
+        if (!kidsMode && design.featureShown("live_tv")) Row(
             modifier = Modifier
                 .height(48.dp)
                 .clickable(onClick = onLiveTvClick)

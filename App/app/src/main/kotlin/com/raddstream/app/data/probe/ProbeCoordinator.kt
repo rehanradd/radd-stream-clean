@@ -1,5 +1,9 @@
 package com.raddstream.app.data.probe
 
+import com.raddstream.app.data.AppDesignTokens
+import com.raddstream.app.data.HelperConditions
+import com.raddstream.app.data.ScriptSafety
+import com.raddstream.app.data.helperPauseReason
 import com.raddstream.app.network.ApiProvider
 import com.raddstream.app.network.models.ProbeAssignResponse
 import com.raddstream.app.network.models.ProbeReportRequest
@@ -10,6 +14,7 @@ import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
 import retrofit2.HttpException
 
 /**
@@ -33,9 +38,10 @@ import retrofit2.HttpException
  *   until it passes. No immediate retry, ever.
  * - Yield: probing stops between probes the moment playback or a
  *   download starts, and never starts while either is active.
- * - No Wi-Fi / charging filter (owner order 01:45 PKT 8 Dec): the only
- *   pauses are no internet and Battery Saver. The frequency key is the
- *   coverage cadence, not a connectivity gate.
+ * - Helper is simple on/off, default OFF (owner correction 05:11 PKT
+ *   23 Dec): admin master + schedule (frequency: weekly/monthly/daily)
+ *   + user consent. Works on Wi-Fi and mobile data; no Wi-Fi, battery
+ *   or charging gates. No personal data is probed or reported.
  *
  * Every failure is a quiet no-op that the next session or worker run
  * retries: a probe batch that never arrives is still true tomorrow,
@@ -86,6 +92,9 @@ class RetrofitProbeApiGateway @Inject constructor(
 interface ProbeSettingsSource {
     val probeConfig: Flow<ProbeConfig>
     val probeUserEnabled: Flow<Boolean>
+    /** Panel helper master/caps; default OFF until panel enables. */
+    val designTokens: Flow<AppDesignTokens>
+        get() = flowOf(AppDesignTokens())
 }
 
 /** The per-install token, behind an interface so tests can fake it. */
@@ -116,7 +125,21 @@ class ProbeCoordinator @Inject constructor(
     private suspend fun runOnce(): ProbeRunResult {
         val config = settings.probeConfig.first()
         val userEnabled = settings.probeUserEnabled.first()
-        if (!config.enabled || !userEnabled || config.dailyCap == 0) return ProbeRunResult.Disabled
+        val design = runCatching { settings.designTokens.first() }
+            .getOrDefault(AppDesignTokens())
+        val effectiveCap = ScriptSafety.helperDailyCap(
+            design.helperDailyCap, config.dailyCap, design.helperDataMbDay,
+        )
+        // Simple on/off: admin master (default OFF) + user consent.
+        // Schedule is config.frequency below (weekly/monthly/daily).
+        val pause = helperPauseReason(
+            HelperConditions(
+                panelEnabled = design.helperEnabled && config.enabled,
+                userConsented = userEnabled,
+                dailyCap = effectiveCap,
+            ),
+        )
+        if (pause != null) return ProbeRunResult.Disabled
         if (!environment.hasInternet()) return ProbeRunResult.NoInternet
         if (environment.isBatterySaverOn()) return ProbeRunResult.BatterySaver
         if (environment.isPlaybackActive() || environment.isDownloadActive()) {
@@ -131,9 +154,9 @@ class ProbeCoordinator @Inject constructor(
         val windowMs = config.frequency.windowMs
         val lastAssign = state.lastAssignAtMs()
         if (windowMs > 0 && lastAssign > 0 && nowMs - lastAssign < windowMs) {
-            return flushPending(config)
+            return flushPending(config.copy(dailyCap = effectiveCap))
         }
-        if (state.sentToday(nowMs) >= config.dailyCap) return ProbeRunResult.DailyCap
+        if (state.sentToday(nowMs) >= effectiveCap) return ProbeRunResult.DailyCap
 
         val token = tokenStore.getOrCreate()
         val baseUrl = runCatching { gateway.baseUrl() }.getOrNull()
@@ -148,7 +171,7 @@ class ProbeCoordinator @Inject constructor(
         }
         if (!assign.probeEnabled) return ProbeRunResult.ServerDisabled
         state.setLastAssignAtMs(nowMs)
-        if (assign.assignments.isEmpty()) return flushPending(config)
+        if (assign.assignments.isEmpty()) return flushPending(config.copy(dailyCap = effectiveCap))
 
         val results = mutableListOf<com.raddstream.app.network.models.ProbeReportResult>()
         for (assignment in assign.assignments.take(config.batchSize)) {
@@ -163,7 +186,7 @@ class ProbeCoordinator @Inject constructor(
             results += result
         }
         if (results.isNotEmpty()) state.addPending(results, environment.nowMs())
-        return flushPending(config)
+        return flushPending(config.copy(dailyCap = effectiveCap))
     }
 
     /**

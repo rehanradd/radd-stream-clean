@@ -52,6 +52,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import android.widget.Toast
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -671,6 +673,62 @@ fun RaddStreamNavGraph(
     }
     // The exit-PIN dialog, raised by the Home banner. Null means no dialog.
     var exitPinRequested by remember { mutableStateOf(false) }
+
+    // Panel safe-rule outcomes, actually handled (23 Dec 2026):
+    // toast shows once per distinct text, open_screen opens that tab
+    // once per distinct value. Kids lock and feature gates still win.
+    val panelContext = LocalContext.current
+    var shownToast by rememberSaveable { mutableStateOf("") }
+    LaunchedEffect(design.toastText, kidsMode) {
+        val text = design.toastText.trim()
+        if (!kidsMode && text.isNotEmpty() && text != shownToast) {
+            shownToast = text
+            Toast.makeText(panelContext, text, Toast.LENGTH_LONG).show()
+        }
+    }
+    var handledOpenScreen by rememberSaveable { mutableStateOf("") }
+    LaunchedEffect(design.openScreen, kidsMode) {
+        val target = design.openScreen.trim()
+        if (kidsMode || target.isEmpty() || target == handledOpenScreen) {
+            return@LaunchedEffect
+        }
+        handledOpenScreen = target
+        if (!design.tabShown(target) || !design.featureShown(target)) {
+            return@LaunchedEffect
+        }
+        val route = when (target) {
+            "home" -> Screen.Home.route
+            "search" -> Screen.Search.PLAIN_ROUTE
+            "live_tv" -> Screen.LiveTv.route
+            "downloads" -> Screen.Downloads.route
+            "profile" -> Screen.Profile.route
+            else -> return@LaunchedEffect
+        }
+        if (navController.currentDestination?.route != route) {
+            navController.navigate(route) {
+                popUpTo(Screen.Home.route) { saveState = true }
+                launchSingleTop = true
+                restoreState = target != "home"
+            }
+        }
+    }
+    // Feature gates beyond tabs: a gated route entered by deep link,
+    // header door or restored stack returns Home instead of rendering.
+    LaunchedEffect(currentRoute, design) {
+        val gated = when (currentRoute) {
+            Screen.Search.route -> !design.featureShown("search")
+            Screen.LiveTv.route -> !design.featureShown("live_tv")
+            Screen.Downloads.route -> !design.featureShown("download")
+            Screen.MyList.route -> !design.featureShown("my_list")
+            else -> false
+        }
+        if (gated) {
+            navController.navigate(Screen.Home.route) {
+                popUpTo(Screen.Home.route) { inclusive = true }
+                launchSingleTop = true
+            }
+        }
+    }
 
     // Exactly once per request: the nonce is what makes the same file tapped twice a second
     // request, and clearing it here is what stops a later recomposition from pushing a duplicate

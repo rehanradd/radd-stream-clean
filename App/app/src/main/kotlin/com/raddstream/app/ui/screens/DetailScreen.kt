@@ -267,6 +267,7 @@ fun DetailScreen(
     animatedVisibilityScope: AnimatedVisibilityScope? = null,
 ) {
     val state by viewModel.uiState.collectAsState()
+    val design = com.raddstream.app.ui.theme.LocalAppDesign.current
     LaunchedEffect(Unit) { viewModel.onDetailVisible() }
     val snackbarHostState = remember { SnackbarHostState() }
     val context = LocalContext.current
@@ -461,7 +462,7 @@ fun DetailScreen(
                         // actions at all, and an error page has no
                         // title to save.
                         if (state.post != null && !state.kidsBlocked) {
-                            DetailTopBarTarget(onClick = viewModel::toggleFavorite) {
+                            if (design.featureShown("my_list")) DetailTopBarTarget(onClick = viewModel::toggleFavorite) {
                                 Icon(
                                     painterResource(
                                         if (state.isFavorite) R.drawable.ic_action_favorite_filled
@@ -763,7 +764,7 @@ fun DetailScreen(
                 // state the tap decision reads. The quality cards and the
                 // print cards are gone from this page.
                 playLabel = state.playLabel,
-                playEnabled = state.playEnabled,
+                playEnabled = state.playEnabled && design.featureShown("play"),
                 playStarting = state.playStarting,
                 // DT-1: the determinate arc + stage label while a Play
                 // tap resolves — published by the ViewModel, cleared on
@@ -772,7 +773,7 @@ fun DetailScreen(
                 playStage = state.playStage,
                 onPlayPrimary = viewModel::playPrimary,
                 downloadLabel = state.downloadLabel,
-                downloadEnabled = state.downloadEnabled,
+                downloadEnabled = state.downloadEnabled && design.featureShown("download"),
                 onDownloadPrimary = { downloadWithStoragePermission { viewModel.onDownloadPrimary() } },
                 // Spacious progress lane: the inline progress row rides
                 // under the actions; a tap opens Downloads, the row's

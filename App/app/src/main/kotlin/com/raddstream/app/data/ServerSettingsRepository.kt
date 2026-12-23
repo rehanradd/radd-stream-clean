@@ -993,9 +993,14 @@ class ServerSettingsRepository @Inject constructor(
         }
     }
 
-    /** The viewer's own "Help keep links working" switch; ON unless they turned it off. */
+    /** The viewer's own helper consent switch; default OFF, off anytime. */
     override val probeUserEnabled: Flow<Boolean> = dataStore.data.map { preferences ->
         preferences[PROBE_USER_ENABLED_KEY] ?: false
+    }
+
+    /** Panel helper master/caps for the prober; default OFF. */
+    override val designTokens: Flow<AppDesignTokens> = dataStore.data.map { preferences ->
+        AppDesignTokens.decode(preferences[PANEL_DESIGN_KEY])
     }
 
     suspend fun saveProbeUserEnabled(enabled: Boolean) {

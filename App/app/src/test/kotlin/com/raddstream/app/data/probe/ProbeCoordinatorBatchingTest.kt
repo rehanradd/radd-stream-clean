@@ -1,5 +1,6 @@
 package com.raddstream.app.data.probe
 
+import com.raddstream.app.data.AppDesignTokens
 import com.raddstream.app.network.models.ProbeAssignResponse
 import com.raddstream.app.network.models.ProbeAssignment
 import com.raddstream.app.network.models.ProbeReportRequest
@@ -33,6 +34,12 @@ class ProbeCoordinatorBatchingTest {
     ) : ProbeSettingsSource {
         override val probeConfig: Flow<ProbeConfig> = MutableStateFlow(config)
         override val probeUserEnabled: Flow<Boolean> = MutableStateFlow(userEnabled)
+        override val designTokens: Flow<AppDesignTokens> = MutableStateFlow(
+            AppDesignTokens(
+                helperEnabled = true, helperDailyCap = 500,
+                helperDataMbDay = 100,
+            ),
+        )
     }
 
     private class FakeToken : ProbeTokenSource {

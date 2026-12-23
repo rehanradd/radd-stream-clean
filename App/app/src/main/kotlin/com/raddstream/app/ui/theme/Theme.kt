@@ -18,6 +18,8 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import com.raddstream.app.brand.Brand
 import com.raddstream.app.data.AppDesignTokens
@@ -330,7 +332,19 @@ fun RaddStreamTheme(
         // same token values for custom animations.
         motionScheme = MotionScheme.expressive(),
         content = {
-            CompositionLocalProvider(LocalAppDesign provides design) {
+            // Panel font/spacing scale: density scales dp spacing,
+            // fontScale scales sp text. 100/100 = shipped look exactly.
+            val baseDensity = LocalDensity.current
+            val scaledDensity = Density(
+                density = baseDensity.density *
+                    design.spacingScalePct.coerceIn(80, 130) / 100f,
+                fontScale = baseDensity.fontScale *
+                    design.fontScalePct.coerceIn(85, 130) / 100f,
+            )
+            CompositionLocalProvider(
+                LocalAppDesign provides design,
+                LocalDensity provides scaledDensity,
+            ) {
                 content()
             }
         },

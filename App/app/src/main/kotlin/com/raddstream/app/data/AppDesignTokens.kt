@@ -57,8 +57,8 @@ data class AppDesignTokens(
     val adsOverride: Boolean? = null,
     val trailerOverride: Boolean? = null,
     // User Helper Mode panel limits (user consent still required).
-    val helperEnabled: Boolean = true,
-    val helperWifiOnlyDefault: Boolean = true,
+    val helperEnabled: Boolean = false,
+    val helperWifiOnlyDefault: Boolean = false,
     val helperChargingOnlyDefault: Boolean = false,
     val helperDailyCap: Int = 50,
     val helperDataMbDay: Int = 5,
@@ -74,6 +74,11 @@ data class AppDesignTokens(
     fun tabLabel(id: String, fallback: String): String =
         tabLabels[id]?.takeIf { it.isNotBlank() } ?: fallback
     fun icon(target: String): IconSpec = icons[target] ?: IconSpec()
+
+    /** Trailer offered only when panel feature + rule override allow. */
+    fun trailerShown(): Boolean =
+        featureShown("trailer") && trailerOverride != false
+    fun castShown(): Boolean = featureShown("cast")
 
     /** One-string DataStore codec; every value URL-encoded. */
     fun encode(): String {
@@ -192,8 +197,8 @@ data class AppDesignTokens(
                     ?.let { it == "1" },
                 trailerOverride = m["trailov"]?.takeIf { it.isNotBlank() }
                     ?.let { it == "1" },
-                helperEnabled = b("henabled", true),
-                helperWifiOnlyDefault = b("hwifi", true),
+                helperEnabled = b("henabled", false),
+                helperWifiOnlyDefault = b("hwifi", false),
                 helperChargingOnlyDefault = b("hcharge", false),
                 helperDailyCap = n("hcap", 50),
                 helperDataMbDay = n("hdata", 5),
@@ -206,4 +211,40 @@ data class AppDesignTokens(
             )
         }
     }
+}
+
+/**
+ * Panel section id for a Home rail key/type, or null for rails the
+ * panel cannot hide/order (they keep their place). Rule targets:
+ * hero, continue_watching, trending, movies, series, anime, hindi.
+ */
+fun panelSectionId(key: String, type: String? = null): String? {
+    val k = key.removePrefix("panel:").lowercase()
+    return when {
+        k == "hero" -> "hero"
+        k == "continue_watching" || k == "continue" -> "continue_watching"
+        k == "most_sources" || k == "trending" -> "trending"
+        k == "movie" || k == "movies" || type == "movie" -> "movies"
+        k == "series" || k == "season" || type == "series" ||
+            type == "complete_season" -> "series"
+        k == "anime" || type == "anime" -> "anime"
+        k.contains("hindi") -> "hindi"
+        else -> null
+    }
+}
+
+/**
+ * Apply panel hide/order to Home rails: hidden ids drop, ordered ids
+ * come first in panel order, the rest keep server order. Pure.
+ */
+fun <T> applyPanelSections(
+    items: List<T>,
+    hidden: Set<String>,
+    order: List<String>,
+    idOf: (T) -> String?,
+): List<T> {
+    val kept = items.filter { idOf(it) !in hidden }
+    if (order.isEmpty()) return kept
+    val rank = order.withIndex().associate { (i, id) -> id to i }
+    return kept.sortedBy { rank[idOf(it)] ?: Int.MAX_VALUE }
 }
