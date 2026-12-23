@@ -191,6 +191,11 @@ data class VipRemoteConfig(
     val helper: VipHelperConfig = VipHelperConfig(),
     /** Panel codec pack block; absent = no pack, bundled decoder only. */
     val codec: VipCodecConfig? = null,
+    /** Branding/text block; absent on old server = shipped words. */
+    val branding: VipBrandingConfig? = null,
+    /** Config-safety block: schema/version/rollout/kill/test hashes. */
+    @SerializedName("config_safety")
+    val configSafety: VipConfigSafety? = null,
     @SerializedName("region_order")
     val regionOrder: List<String> = emptyList(),
 )
@@ -899,4 +904,66 @@ data class VipCodecConfig(
     @SerializedName("pack_signature") val packSignature: String? = null,
     @SerializedName("setup_text") val setupText: String? = null,
     @SerializedName("waiting_text") val waitingText: String? = null,
+    @SerializedName("auto_background") val autoBackground: Boolean? = null,
+    @SerializedName("first_setup_only") val firstSetupOnly: Boolean? = null,
+    @SerializedName("base_app_size_mb_approx") val baseAppSizeMb: Int? = null,
+    @SerializedName("setup_title") val setupTitle: String? = null,
+    @SerializedName("ready_text") val readyText: String? = null,
+    @SerializedName("failed_text") val failedText: String? = null,
+    @SerializedName("prompt_title") val promptTitle: String? = null,
+    @SerializedName("prompt_text") val promptText: String? = null,
+    @SerializedName("prompt_button") val promptButton: String? = null,
+    @SerializedName("prompt_later") val promptLater: String? = null,
+)
+
+/**
+ * Structured branding/text wire (23 Dec 2026). Server serves slim:
+ * values equal to shipped defaults are omitted, so every field is
+ * nullable and null/blank means "keep the built-in word".
+ */
+data class VipBrandingConfig(
+    @SerializedName("app_name") val appName: String? = null,
+    @SerializedName("header_logo_text") val headerLogoText: String? = null,
+    @SerializedName("header_logo_url") val headerLogoUrl: String? = null,
+    val tagline: String? = null,
+    @SerializedName("settings_title") val settingsTitle: String? = null,
+    @SerializedName("about_title") val aboutTitle: String? = null,
+    @SerializedName("about_text") val aboutText: String? = null,
+    @SerializedName("contact_title") val contactTitle: String? = null,
+    @SerializedName("contact_text") val contactText: String? = null,
+    @SerializedName("support_title") val supportTitle: String? = null,
+    @SerializedName("support_text") val supportText: String? = null,
+    @SerializedName("support_email") val supportEmail: String? = null,
+    @SerializedName("privacy_title") val privacyTitle: String? = null,
+    @SerializedName("privacy_text") val privacyText: String? = null,
+    @SerializedName("privacy_url") val privacyUrl: String? = null,
+    @SerializedName("terms_title") val termsTitle: String? = null,
+    @SerializedName("terms_text") val termsText: String? = null,
+    @SerializedName("terms_url") val termsUrl: String? = null,
+    @SerializedName("empty_state_title") val emptyStateTitle: String? = null,
+    @SerializedName("empty_state_text") val emptyStateText: String? = null,
+    @SerializedName("empty_state_button") val emptyStateButton: String? = null,
+    @SerializedName("welcome_title") val welcomeTitle: String? = null,
+    @SerializedName("welcome_text") val welcomeText: String? = null,
+    @SerializedName("onboarding_title") val onboardingTitle: String? = null,
+    @SerializedName("onboarding_text") val onboardingText: String? = null,
+    @SerializedName("onboarding_button") val onboardingButton: String? = null,
+    @SerializedName("update_message") val updateMessage: String? = null,
+    @SerializedName("maintenance_message") val maintenanceMessage: String? = null,
+    @SerializedName("footer_text") val footerText: String? = null,
+    val buttons: Map<String, String> = emptyMap(),
+    val tabs: Map<String, String> = emptyMap(),
+)
+
+/** Config-safety wire; slim omits rollout=100/test-first/kill=off. */
+data class VipConfigSafety(
+    @SerializedName("schema_version") val schemaVersion: Int? = null,
+    @SerializedName("block_version") val blockVersion: Int? = null,
+    @SerializedName("rollout_pct") val rolloutPct: Int? = null,
+    @SerializedName("test_devices_first") val testDevicesFirst: Boolean? = null,
+    @SerializedName("test_device_hashes") val testDeviceHashes: List<String> = emptyList(),
+    @SerializedName("kill_switch") val killSwitch: Boolean? = null,
+    @SerializedName("apply_rule") val applyRule: String? = null,
+    @SerializedName("signature_sha256") val signatureSha256: String? = null,
+    val serving: String? = null,
 )

@@ -1483,10 +1483,18 @@ internal fun HomeHeader(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp), // token-exempt: b3753 exact-copy geometry
         ) {
-            RaddStreamMark(
-                diameter = 20.dp, // token-exempt: logo cap height, fixed brand geometry
-                color = MaterialTheme.colorScheme.primary,
-            )
+            if (design.headerLogoUrl.isNotBlank()) {
+                coil3.compose.AsyncImage(
+                    model = design.headerLogoUrl,
+                    contentDescription = null,
+                    modifier = Modifier.size(20.dp),
+                )
+            } else {
+                RaddStreamMark(
+                    diameter = 20.dp, // token-exempt: logo cap height, fixed brand geometry
+                    color = MaterialTheme.colorScheme.primary,
+                )
+            }
             Text(
                 // B-9 (audit, Nov 2026): sentence case everywhere — the
                 // brand name paints exactly as brand.properties defines

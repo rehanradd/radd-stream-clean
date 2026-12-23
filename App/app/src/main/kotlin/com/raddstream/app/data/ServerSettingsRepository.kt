@@ -808,15 +808,28 @@ class ServerSettingsRepository @Inject constructor(
             preferences[PANEL_DL_CAP_FREE_KEY] = state.downloadQualityCapFree
             preferences[PANEL_FUTURE_GATES_KEY] =
                 state.futureGates.filterValues { it }.keys.joinToString(",")
-            // Config safety: design/branding applies next cold start.
-            // Kill switch reverts at once; invalid/newer ignored.
-            when (ConfigSafety.decide(state.design)) {
-                ConfigSafety.Decision.KILL_SWITCH_REVERT ->
+            // Config safety: design/branding/codec stage for next
+            // cold start only -- never mid-session/play/download.
+            // Kill switch reverts to last-good backup at once;
+            // invalid/newer/rollout-out ignored, active stays.
+            when (ConfigSafety.decide(
+                state.design,
+                installKey = preferences[INSTALL_KEY] ?: "",
+            )) {
+                ConfigSafety.Decision.KILL_SWITCH_REVERT -> {
                     preferences[PANEL_DESIGN_KEY] =
-                        AppDesignTokens().encode()
+                        preferences[PANEL_DESIGN_BACKUP_KEY]
+                            ?: AppDesignTokens().encode()
+                    preferences.remove(PANEL_DESIGN_PENDING_KEY)
+                    preferences.remove(DESIGN_BOOT_VER_KEY)
+                    preferences.remove(DESIGN_BOOT_COUNT_KEY)
+                }
                 ConfigSafety.Decision.APPLY_NEXT_COLD_START ->
-                    preferences[PANEL_DESIGN_PENDING_KEY] =
-                        state.design.encode()
+                    if (state.design.encode() !=
+                        preferences[PANEL_DESIGN_KEY]) {
+                        preferences[PANEL_DESIGN_PENDING_KEY] =
+                            state.design.encode()
+                    }
                 else -> Unit // keep last-good active config
             }
         }
@@ -827,16 +840,65 @@ class ServerSettingsRepository @Inject constructor(
      * active becomes last-good backup. Called once at process start,
      * before screens compose; never mid-session/playback/download.
      */
+    /** Stable non-personal install key for rollout/test-device. */
+    suspend fun installKey(): String {
+        val existing = dataStore.data.first()[INSTALL_KEY]
+        if (!existing.isNullOrBlank()) return existing
+        val fresh = java.util.UUID.randomUUID().toString()
+        dataStore.edit { preferences ->
+            if (preferences[INSTALL_KEY].isNullOrBlank()) {
+                preferences[INSTALL_KEY] = fresh
+            }
+        }
+        return dataStore.data.first()[INSTALL_KEY] ?: fresh
+    }
+
     suspend fun promotePendingDesign() {
         dataStore.edit { preferences ->
             val pending = preferences[PANEL_DESIGN_PENDING_KEY]
             if (!pending.isNullOrBlank()) {
-                preferences[PANEL_DESIGN_KEY]?.let {
-                    preferences[PANEL_DESIGN_BACKUP_KEY] = it
-                }
-                preferences[PANEL_DESIGN_KEY] = pending
+                val tokens = AppDesignTokens.decode(pending)
+                if (ConfigSafety.validate(tokens) &&
+                    !tokens.configKillSwitch) {
+                    preferences[PANEL_DESIGN_KEY]?.let {
+                        preferences[PANEL_DESIGN_BACKUP_KEY] = it
+                    }
+                    preferences[PANEL_DESIGN_KEY] = pending
+                } // invalid staged config: discarded, last-good stays
                 preferences.remove(PANEL_DESIGN_PENDING_KEY)
             }
+            // Crash-loop guard: count cold starts on a config version
+            // that never reached the 30s stable mark. 3 = rollback.
+            val activeVer = AppDesignTokens.decode(
+                preferences[PANEL_DESIGN_KEY]).configVersion
+            val stableVer = preferences[DESIGN_STABLE_VER_KEY] ?: -1
+            if (activeVer != stableVer) {
+                val bootVer = preferences[DESIGN_BOOT_VER_KEY] ?: -1
+                val count = if (bootVer == activeVer) {
+                    (preferences[DESIGN_BOOT_COUNT_KEY] ?: 0) + 1
+                } else 1
+                if (count >= ConfigSafety.CRASH_LOOP_LIMIT) {
+                    preferences[PANEL_DESIGN_BACKUP_KEY]?.let {
+                        preferences[PANEL_DESIGN_KEY] = it
+                    }
+                    preferences.remove(PANEL_DESIGN_PENDING_KEY)
+                    preferences.remove(DESIGN_BOOT_VER_KEY)
+                    preferences.remove(DESIGN_BOOT_COUNT_KEY)
+                } else {
+                    preferences[DESIGN_BOOT_VER_KEY] = activeVer
+                    preferences[DESIGN_BOOT_COUNT_KEY] = count
+                }
+            }
+        }
+    }
+
+    /** Active config survived 30s: mark stable, clear boot counter. */
+    suspend fun markDesignStable() {
+        dataStore.edit { preferences ->
+            preferences[DESIGN_STABLE_VER_KEY] = AppDesignTokens.decode(
+                preferences[PANEL_DESIGN_KEY]).configVersion
+            preferences.remove(DESIGN_BOOT_VER_KEY)
+            preferences.remove(DESIGN_BOOT_COUNT_KEY)
         }
     }
 
@@ -1792,6 +1854,10 @@ class ServerSettingsRepository @Inject constructor(
         private val PANEL_DESIGN_KEY = stringPreferencesKey("panel_app_design_tokens")
         private val PANEL_DESIGN_PENDING_KEY = stringPreferencesKey("panel_app_design_pending")
         private val PANEL_DESIGN_BACKUP_KEY = stringPreferencesKey("panel_app_design_backup")
+        private val INSTALL_KEY = stringPreferencesKey("config_install_key")
+        private val DESIGN_BOOT_VER_KEY = intPreferencesKey("panel_design_boot_ver")
+        private val DESIGN_BOOT_COUNT_KEY = intPreferencesKey("panel_design_boot_count")
+        private val DESIGN_STABLE_VER_KEY = intPreferencesKey("panel_design_stable_ver")
         private val VIP_ACTIVE_KEY = booleanPreferencesKey("vip_active")
         private val VIP_UNTIL_KEY = doublePreferencesKey("vip_until")
         private val VIP_PENDING_CLAIM_KEY = booleanPreferencesKey("vip_pending_claim")

@@ -83,6 +83,45 @@ data class AppDesignTokens(
     val maintenanceText: String = "",
     val playLabel: String = "",
     val downloadLabel: String = "",
+    val headerLogoUrl: String = "",
+    val settingsTitle: String = "",
+    val aboutTitle: String = "",
+    val contactTitle: String = "",
+    val contactText: String = "",
+    val supportTitle: String = "",
+    val supportEmail: String = "",
+    val privacyTitle: String = "",
+    val privacyUrl: String = "",
+    val termsTitle: String = "",
+    val termsUrl: String = "",
+    val emptyTitle: String = "",
+    val emptyButton: String = "",
+    val welcomeTitle: String = "",
+    val onboardingTitle: String = "",
+    val onboardingText: String = "",
+    val onboardingButton: String = "",
+    val footerText: String = "",
+    val trailerLabel: String = "",
+    val castLabel: String = "",
+    val myListLabel: String = "",
+    val retryLabel: String = "",
+    val searchHint: String = "",
+    val configSignature: String = "",
+    val configApplyRule: String = "",
+    val codecPackVersionName: String = "",
+    val codecAutoBackground: Boolean = true,
+    val codecFirstSetupOnly: Boolean = true,
+    
+    
+    val codecSetupTitle: String = "",
+    
+    
+    val codecReadyText: String = "",
+    val codecFailedText: String = "",
+    val codecPromptTitle: String = "",
+    val codecPromptText: String = "",
+    val codecPromptButton: String = "",
+    val codecPromptLater: String = "",
     // Config safety meta.
     val configSchemaVersion: Int = 1,
     val configVersion: Int = 0,
@@ -178,6 +217,29 @@ data class AppDesignTokens(
         put("codecroll", codecPackRolloutPct)
         put("codecwifi", if (codecPackWifiOnly) 1 else 0)
         put("codecsetup", codecSetupText); put("codecwait", codecWaitingText)
+        put("blogo", headerLogoUrl); put("bsettitle", settingsTitle)
+        put("babtitle", aboutTitle); put("bcontitle", contactTitle)
+        put("bcontext", contactText); put("bsuptitle", supportTitle)
+        put("bsupemail", supportEmail); put("bprivtitle", privacyTitle)
+        put("bprivurl", privacyUrl); put("btermstitle", termsTitle)
+        put("btermsurl", termsUrl); put("temptytitle", emptyTitle)
+        put("temptybtn", emptyButton); put("twelcometitle", welcomeTitle)
+        put("tonbtitle", onboardingTitle); put("tonbtext", onboardingText)
+        put("tonbbtn", onboardingButton); put("bfooter", footerText)
+        put("ttrailer", trailerLabel); put("tcast", castLabel)
+        put("tmylist", myListLabel); put("tretry", retryLabel)
+        put("tsearchhint", searchHint); put("cfgsig", configSignature)
+        put("cfgapply", configApplyRule)
+        put("codecvername", codecPackVersionName)
+        put("codecauto", if (codecAutoBackground) 1 else 0)
+        put("codecfirst", if (codecFirstSetupOnly) 1 else 0)
+        put("codecsettitle", codecSetupTitle)
+        put("codecready", codecReadyText)
+        put("codecfailed", codecFailedText)
+        put("codecprompttitle", codecPromptTitle)
+        put("codecprompttext", codecPromptText)
+        put("codecpromptbtn", codecPromptButton)
+        put("codecpromptlater", codecPromptLater)
         return parts.joinToString(";")
     }
 
@@ -286,6 +348,41 @@ data class AppDesignTokens(
                 codecPackWifiOnly = b("codecwifi", true),
                 codecSetupText = m["codecsetup"] ?: "",
                 codecWaitingText = m["codecwait"] ?: "",
+                headerLogoUrl = (m["blogo"] ?: "").take(500),
+                settingsTitle = (m["bsettitle"] ?: "").take(40),
+                aboutTitle = (m["babtitle"] ?: "").take(40),
+                contactTitle = (m["bcontitle"] ?: "").take(40),
+                contactText = (m["bcontext"] ?: "").take(1000),
+                supportTitle = (m["bsuptitle"] ?: "").take(40),
+                supportEmail = (m["bsupemail"] ?: "").take(120),
+                privacyTitle = (m["bprivtitle"] ?: "").take(60),
+                privacyUrl = (m["bprivurl"] ?: "").take(500),
+                termsTitle = (m["btermstitle"] ?: "").take(60),
+                termsUrl = (m["btermsurl"] ?: "").take(500),
+                emptyTitle = (m["temptytitle"] ?: "").take(80),
+                emptyButton = (m["temptybtn"] ?: "").take(40),
+                welcomeTitle = (m["twelcometitle"] ?: "").take(80),
+                onboardingTitle = (m["tonbtitle"] ?: "").take(80),
+                onboardingText = (m["tonbtext"] ?: "").take(500),
+                onboardingButton = (m["tonbbtn"] ?: "").take(40),
+                footerText = (m["bfooter"] ?: "").take(200),
+                trailerLabel = (m["ttrailer"] ?: "").take(24),
+                castLabel = (m["tcast"] ?: "").take(24),
+                myListLabel = (m["tmylist"] ?: "").take(24),
+                retryLabel = (m["tretry"] ?: "").take(24),
+                searchHint = (m["tsearchhint"] ?: "").take(24),
+                configSignature = (m["cfgsig"] ?: "").take(64),
+                configApplyRule = (m["cfgapply"] ?: "").take(32),
+                codecPackVersionName = (m["codecvername"] ?: "").take(32),
+                codecAutoBackground = b("codecauto", true),
+                codecFirstSetupOnly = b("codecfirst", true),
+                codecSetupTitle = (m["codecsettitle"] ?: "").take(60),
+                codecReadyText = (m["codecready"] ?: "").take(200),
+                codecFailedText = (m["codecfailed"] ?: "").take(300),
+                codecPromptTitle = (m["codecprompttitle"] ?: "").take(60),
+                codecPromptText = (m["codecprompttext"] ?: "").take(300),
+                codecPromptButton = (m["codecpromptbtn"] ?: "").take(40),
+                codecPromptLater = (m["codecpromptlater"] ?: "").take(40),
             )
         }
     }

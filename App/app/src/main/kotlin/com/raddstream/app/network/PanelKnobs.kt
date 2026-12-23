@@ -390,6 +390,9 @@ object PanelKnobs {
         language: String = "", userType: String = "any",
         country: String = "", versionCode: Int = 0,
         codec: com.raddstream.app.network.models.VipCodecConfig? = null,
+        branding: com.raddstream.app.network.models.VipBrandingConfig? = null,
+        safety: com.raddstream.app.network.models.VipConfigSafety? = null,
+        installKey: String = "",
     ): com.raddstream.app.data.AppDesignTokens {
         val d = com.raddstream.app.data.AppDesignTokens()
         val tabIds = listOf("home", "search", "live_tv", "downloads", "profile")
@@ -449,11 +452,16 @@ object PanelKnobs {
                 "profile" to show(c.uiTabProfileShow),
             ),
             tabLabels = mapOf(
-                "home" to (c.uiTabHomeLabel ?: "Home"),
-                "search" to (c.uiTabSearchLabel ?: "Search"),
-                "live_tv" to (c.uiTabLiveTvLabel ?: "Live TV"),
-                "downloads" to (c.uiTabDownloadsLabel ?: "Downloads"),
-                "profile" to (c.uiTabProfileLabel ?: "Profile"),
+                "home" to (branding?.tabs?.get("home")
+                    ?: c.uiTabHomeLabel ?: "Home"),
+                "search" to (branding?.tabs?.get("search")
+                    ?: c.uiTabSearchLabel ?: "Search"),
+                "live_tv" to (branding?.tabs?.get("live_tv")
+                    ?: c.uiTabLiveTvLabel ?: "Live TV"),
+                "downloads" to (branding?.tabs?.get("downloads")
+                    ?: c.uiTabDownloadsLabel ?: "Downloads"),
+                "profile" to (branding?.tabs?.get("profile")
+                    ?: c.uiTabProfileLabel ?: "Profile"),
             ).mapValues { (_, v) -> v.trim().take(24) },
             icons = mapOf(
                 "tab_home" to icon("tab_home", c.uiIconTabHome, c.uiIconTabHomeUrl, c.uiIconTabHomeColor, c.uiIconTabHomeShow),
@@ -494,34 +502,121 @@ object PanelKnobs {
             helperRewardRequiredTasks = (c.helperRewardRequiredTasksDay ?: 10).coerceIn(1, 500),
             helperRewardRequiredMinutes = (c.helperRewardRequiredMinutesDay ?: 0).coerceIn(0, 1440),
             premiumForAll = show(c.premiumForAllEnabled),
-            appName = c.brandAppName?.trim()?.take(40) ?: "",
-            headerTitle = c.brandHeaderTitle?.trim()?.take(40) ?: "",
-            tagline = c.brandTagline?.trim()?.take(120) ?: "",
-            aboutText = c.brandAboutText?.trim()?.take(500) ?: "",
-            supportText = c.brandSupportText?.trim()?.take(300) ?: "",
+            // Structured branding{} wins; flat brand_*/text_* is the
+            // legacy fallback. Blank/null = shipped word (safe default).
+            appName = (branding?.appName ?: c.brandAppName)
+                ?.trim()?.take(40) ?: "",
+            headerTitle = (branding?.headerLogoText ?: c.brandHeaderTitle)
+                ?.trim()?.take(40) ?: "",
+            tagline = (branding?.tagline ?: c.brandTagline)
+                ?.trim()?.take(120) ?: "",
+            aboutText = (branding?.aboutText ?: c.brandAboutText)
+                ?.trim()?.take(2000) ?: "",
+            supportText = (branding?.supportText ?: c.brandSupportText)
+                ?.trim()?.take(1000) ?: "",
             supportUrl = c.brandSupportUrl?.trim()
                 ?.takeIf { it.startsWith("https://") && it.length <= 500 } ?: "",
-            privacyText = c.brandPrivacyText?.trim()?.take(1000) ?: "",
-            termsText = c.brandTermsText?.trim()?.take(1000) ?: "",
-            emptyText = c.textEmpty?.trim()?.take(120) ?: "",
-            welcomeText = c.textWelcome?.trim()?.take(200) ?: "",
-            updateText = c.textUpdate?.trim()?.take(200) ?: "",
-            maintenanceText = c.textMaintenance?.trim()?.take(200) ?: "",
-            playLabel = c.textPlayLabel?.trim()?.take(24) ?: "",
-            downloadLabel = c.textDownloadLabel?.trim()?.take(24) ?: "",
-            configSchemaVersion = (c.configSchemaVersion ?: 1).coerceIn(0, 999),
-            configVersion = (c.configVersion ?: 0).coerceIn(0, 1_000_000),
-            configRolloutPct = (c.configRolloutPct ?: 100).coerceIn(0, 100),
-            configTestDevice = c.configTestDevice == 1,
-            configKillSwitch = c.configKillSwitch == 1,
-            codecPackEnabled = c.codecPackEnabled == 1,
-            codecPackVersion = (c.codecPackVersion ?: 0).coerceIn(0, 1_000_000),
-            codecPackUrl = c.codecPackUrl?.trim()
-                ?.takeIf { it.startsWith("https://") && it.length <= 500 } ?: "",
-            codecPackSha256 = c.codecPackSha256?.trim()?.lowercase()
+            privacyText = (branding?.privacyText ?: c.brandPrivacyText)
+                ?.trim()?.take(5000) ?: "",
+            termsText = (branding?.termsText ?: c.brandTermsText)
+                ?.trim()?.take(5000) ?: "",
+            emptyText = (branding?.emptyStateText ?: c.textEmpty)
+                ?.trim()?.take(300) ?: "",
+            welcomeText = (branding?.welcomeText ?: c.textWelcome)
+                ?.trim()?.take(500) ?: "",
+            updateText = (branding?.updateMessage ?: c.textUpdate)
+                ?.trim()?.take(500) ?: "",
+            maintenanceText = (branding?.maintenanceMessage
+                ?: c.textMaintenance)?.trim()?.take(500) ?: "",
+            playLabel = (branding?.buttons?.get("play")
+                ?: c.textPlayLabel)?.trim()?.take(24) ?: "",
+            downloadLabel = (branding?.buttons?.get("download")
+                ?: c.textDownloadLabel)?.trim()?.take(24) ?: "",
+            headerLogoUrl = branding?.headerLogoUrl?.trim()
+                ?.takeIf { it.startsWith("https://") && it.length <= 500 }
+                ?: "",
+            settingsTitle = branding?.settingsTitle?.trim()?.take(40) ?: "",
+            aboutTitle = branding?.aboutTitle?.trim()?.take(40) ?: "",
+            contactTitle = branding?.contactTitle?.trim()?.take(40) ?: "",
+            contactText = branding?.contactText?.trim()?.take(1000) ?: "",
+            supportTitle = branding?.supportTitle?.trim()?.take(40) ?: "",
+            supportEmail = branding?.supportEmail?.trim()?.take(120) ?: "",
+            privacyTitle = branding?.privacyTitle?.trim()?.take(60) ?: "",
+            privacyUrl = branding?.privacyUrl?.trim()
+                ?.takeIf { it.startsWith("https://") && it.length <= 500 }
+                ?: "",
+            termsTitle = branding?.termsTitle?.trim()?.take(60) ?: "",
+            termsUrl = branding?.termsUrl?.trim()
+                ?.takeIf { it.startsWith("https://") && it.length <= 500 }
+                ?: "",
+            emptyTitle = branding?.emptyStateTitle?.trim()?.take(80) ?: "",
+            emptyButton = branding?.emptyStateButton?.trim()?.take(40) ?: "",
+            welcomeTitle = branding?.welcomeTitle?.trim()?.take(80) ?: "",
+            onboardingTitle = branding?.onboardingTitle?.trim()
+                ?.take(80) ?: "",
+            onboardingText = branding?.onboardingText?.trim()
+                ?.take(500) ?: "",
+            onboardingButton = branding?.onboardingButton?.trim()
+                ?.take(40) ?: "",
+            footerText = branding?.footerText?.trim()?.take(200) ?: "",
+            trailerLabel = branding?.buttons?.get("trailer")
+                ?.trim()?.take(24) ?: "",
+            castLabel = branding?.buttons?.get("cast")
+                ?.trim()?.take(24) ?: "",
+            myListLabel = branding?.buttons?.get("my_list")
+                ?.trim()?.take(24) ?: "",
+            retryLabel = branding?.buttons?.get("retry")
+                ?.trim()?.take(24) ?: "",
+            searchHint = branding?.buttons?.get("search_hint")
+                ?.trim()?.take(24) ?: "",
+            // Config safety: structured config_safety{} wins.
+            configSchemaVersion = (safety?.schemaVersion
+                ?: c.configSchemaVersion ?: 1).coerceIn(0, 999),
+            configVersion = (safety?.blockVersion
+                ?: c.configVersion ?: 0).coerceIn(0, 1_000_000),
+            configRolloutPct = (safety?.rolloutPct
+                ?: c.configRolloutPct ?: 100).coerceIn(0, 100),
+            configTestDevice = c.configTestDevice == 1 ||
+                ((safety?.testDevicesFirst ?: true) &&
+                    com.raddstream.app.data.ConfigSafety.isTestDevice(
+                        installKey, safety?.testDeviceHashes ?: emptyList())),
+            configKillSwitch = safety?.killSwitch
+                ?: (c.configKillSwitch == 1),
+            configSignature = safety?.signatureSha256?.trim()
+                ?.lowercase()?.take(64) ?: "",
+            configApplyRule = safety?.applyRule?.trim()?.take(32) ?: "",
+            // Codec pack: structured codec{} wins.
+            codecPackEnabled = codec?.enabled
+                ?: (c.codecPackEnabled == 1),
+            codecPackVersionName = (codec?.packVersion ?: "")
+                .trim().take(32),
+            codecPackVersion = (codec?.packVersion?.trim()
+                ?.takeWhile { it.isDigit() }?.toIntOrNull()
+                ?: c.codecPackVersion ?: 0).coerceIn(0, 1_000_000),
+            codecPackUrl = (codec?.packUrl ?: c.codecPackUrl)?.trim()
+                ?.takeIf { it.startsWith("https://") && it.length <= 500 }
+                ?: "",
+            codecPackSha256 = (codec?.packSha256 ?: c.codecPackSha256)
+                ?.trim()?.lowercase()
                 ?.takeIf { it.matches(Regex("^[0-9a-f]{64}$")) } ?: "",
-            codecPackSizeMb = (c.codecPackSizeMb ?: 0).coerceIn(0, 200),
-            codecPackSignature = c.codecPackSignature?.trim()?.take(512) ?: "",
+            codecPackSizeMb = codec?.packSizeBytes?.let {
+                ((it + 1_048_575) / 1_048_576).toInt()
+            } ?: (c.codecPackSizeMb ?: 0).coerceIn(0, 200),
+            codecPackSignature = c.codecPackSignature?.trim()
+                ?.take(512) ?: "",
+            codecAutoBackground = codec?.autoBackground ?: true,
+            codecFirstSetupOnly = codec?.firstSetupOnly ?: true,
+            codecPackWifiOnly = codec?.wifiOnly ?: true,
+            codecPackRolloutPct = (codec?.rolloutPct ?: 100).coerceIn(0, 100),
+            codecSetupTitle = codec?.setupTitle?.trim()?.take(60) ?: "",
+            codecSetupText = codec?.setupText?.trim()?.take(300) ?: "",
+            codecWaitingText = codec?.waitingText?.trim()?.take(300) ?: "",
+            codecReadyText = codec?.readyText?.trim()?.take(200) ?: "",
+            codecFailedText = codec?.failedText?.trim()?.take(300) ?: "",
+            codecPromptTitle = codec?.promptTitle?.trim()?.take(60) ?: "",
+            codecPromptText = codec?.promptText?.trim()?.take(300) ?: "",
+            codecPromptButton = codec?.promptButton?.trim()?.take(40) ?: "",
+            codecPromptLater = codec?.promptLater?.trim()?.take(40) ?: "",
         ).let { flat ->
             // Lane3: panel serves codec{} structured (flat codec_* keys
             // are stripped from control{} server-side), so structured

@@ -17,24 +17,67 @@ object ConfigSafety {
         IGNORE_ROLLOUT, KILL_SWITCH_REVERT, ROLLBACK_CRASH_LOOP,
     }
 
+    private val shaRe = Regex("^[0-9a-f]{64}$")
+    private val emailRe = Regex("^[^@\\s]{1,64}@[^@\\s]{1,64}\\.[^@\\s]{2,}$")
+    private fun httpsOrEmpty(u: String) =
+        u.isEmpty() || (u.startsWith("https://") && u.length <= 500)
+
+    /**
+     * Schema/version/bounds gate. Any failure = whole staged config
+     * ignored, last-good stays active. Codec pack enabled without a
+     * real https URL + sha256 + size + version is invalid, never
+     * half-applied.
+     */
     fun validate(tokens: AppDesignTokens): Boolean =
         tokens.configSchemaVersion in 0..SUPPORTED_SCHEMA &&
             tokens.configVersion >= 0 &&
             tokens.configRolloutPct in 0..100 &&
+            tokens.codecPackRolloutPct in 0..100 &&
             tokens.fontScalePct in 50..200 &&
             tokens.spacingScalePct in 50..200 &&
-            (tokens.codecPackUrl.isEmpty() ||
-                tokens.codecPackUrl.startsWith("https://")) &&
-            (tokens.supportUrl.isEmpty() ||
-                tokens.supportUrl.startsWith("https://"))
+            (tokens.configApplyRule.isEmpty() ||
+                tokens.configApplyRule == "next_cold_start") &&
+            (tokens.configSignature.isEmpty() ||
+                shaRe.matches(tokens.configSignature)) &&
+            httpsOrEmpty(tokens.headerLogoUrl) &&
+            httpsOrEmpty(tokens.privacyUrl) &&
+            httpsOrEmpty(tokens.termsUrl) &&
+            httpsOrEmpty(tokens.supportUrl) &&
+            (tokens.supportEmail.isEmpty() ||
+                emailRe.matches(tokens.supportEmail)) &&
+            tokens.appName.length <= 40 && tokens.tagline.length <= 120 &&
+            tokens.aboutText.length <= 2000 &&
+            tokens.privacyText.length <= 5000 &&
+            tokens.termsText.length <= 5000 &&
+            (!tokens.codecPackEnabled ||
+                (tokens.codecPackUrl.startsWith("https://") &&
+                    shaRe.matches(tokens.codecPackSha256) &&
+                    (tokens.codecPackSizeBytes > 0 || tokens.codecPackSizeMb > 0) &&
+                    tokens.codecPackVersionName.isNotBlank()))
 
-    /** Stable 0..99 bucket from a non-personal install key. */
+    fun sha256Hex(text: String): String =
+        java.security.MessageDigest.getInstance("SHA-256")
+            .digest(text.toByteArray(Charsets.UTF_8))
+            .joinToString("") { "%02x".format(it) }
+
+    /**
+     * Stable 0..99 bucket, same rule as panel/backend:
+     * sha256("radd-rollout:v1:" + installKey) first 8 hex % 100.
+     * Blank key = bucket 99, so only a 100% rollout reaches it.
+     */
     fun rolloutBucket(installKey: String): Int {
-        if (installKey.isBlank()) return 0
-        var h = 0
-        for (c in installKey) h = (h * 31 + c.code) and 0x7fffffff
-        return h % 100
+        if (installKey.isBlank()) return 99
+        return (sha256Hex("radd-rollout:v1:" + installKey.trim())
+            .substring(0, 8).toLong(16) % 100).toInt()
     }
+
+    /** Test-device match: panel sends hashes, never raw ids. */
+    fun testDeviceHash(installKey: String): String =
+        sha256Hex("radd-test-device:v1:" + installKey.trim())
+            .substring(0, 16)
+
+    fun isTestDevice(installKey: String, hashes: List<String>): Boolean =
+        installKey.isNotBlank() && testDeviceHash(installKey) in hashes
 
     fun decide(
         tokens: AppDesignTokens,

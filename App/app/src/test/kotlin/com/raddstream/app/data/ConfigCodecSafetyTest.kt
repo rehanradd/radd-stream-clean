@@ -116,6 +116,98 @@ class ConfigCodecSafetyTest {
         assertEquals(25, back.codecPackRolloutPct)
     }
 
+    @Test fun invalidConfigIgnored() {
+        // Bad bounds / bad apply rule / half codec pack = invalid.
+        assertEquals(ConfigSafety.Decision.IGNORE_INVALID,
+            ConfigSafety.decide(AppDesignTokens(configRolloutPct = 101)))
+        assertEquals(ConfigSafety.Decision.IGNORE_INVALID,
+            ConfigSafety.decide(AppDesignTokens(
+                configApplyRule = "instant")))
+        assertEquals(ConfigSafety.Decision.IGNORE_INVALID,
+            ConfigSafety.decide(AppDesignTokens(
+                headerLogoUrl = "http://x/logo.png")))
+        assertEquals(ConfigSafety.Decision.IGNORE_INVALID,
+            ConfigSafety.decide(AppDesignTokens(
+                codecPackEnabled = true,
+                codecPackUrl = "https://x/pack.zip")))
+        assertEquals(ConfigSafety.Decision.IGNORE_INVALID,
+            ConfigSafety.decide(AppDesignTokens(
+                supportEmail = "not-an-email")))
+        assertFalse(ConfigSafety.validate(
+            AppDesignTokens(configSignature = "zz")))
+    }
+
+    @Test fun midSessionNeverApplies() {
+        // Background download stages only; apply needs cold start
+        // with nothing in flight.
+        assertFalse(ConfigSafety.canApplyNow(
+            coldStart = false, playbackActive = false,
+            downloadActive = false, sessionActive = false))
+        assertFalse(ConfigSafety.canApplyNow(
+            coldStart = true, playbackActive = false,
+            downloadActive = true, sessionActive = false))
+        assertEquals(ConfigSafety.Decision.APPLY_NEXT_COLD_START,
+            ConfigSafety.decide(AppDesignTokens(configVersion = 9)))
+    }
+
+    @Test fun rolloutAndTestDeviceVectors() {
+        // Same vectors as backend test_branding_config.
+        assertEquals(39, ConfigSafety.rolloutBucket("phone-1"))
+        assertEquals(88, ConfigSafety.rolloutBucket("install-1"))
+        assertEquals("c476f8731b681410",
+            ConfigSafety.testDeviceHash("owner-phone"))
+        assertTrue(ConfigSafety.isTestDevice(
+            "owner-phone", listOf("c476f8731b681410")))
+        assertFalse(ConfigSafety.isTestDevice(
+            "other-phone", listOf("c476f8731b681410")))
+        // 50% rollout: phone-1 (39) in, install-1 (88) out.
+        assertEquals(ConfigSafety.Decision.APPLY_NEXT_COLD_START,
+            ConfigSafety.decide(
+                AppDesignTokens(configRolloutPct = 50),
+                installKey = "phone-1"))
+        assertEquals(ConfigSafety.Decision.IGNORE_ROLLOUT,
+            ConfigSafety.decide(
+                AppDesignTokens(configRolloutPct = 50),
+                installKey = "install-1"))
+    }
+
+    @Test fun structuredBrandingDecode() {
+        val tokens = com.raddstream.app.network.PanelKnobs.designTokens(
+            com.raddstream.app.network.models.PanelControl(),
+            branding = com.raddstream.app.network.models
+                .VipBrandingConfig(
+                    appName = "MyApp", tagline = "Watch more",
+                    headerLogoUrl = "https://x/logo.png",
+                    aboutTitle = "About us",
+                    supportEmail = "help@example.com",
+                    emptyStateTitle = "Nothing here",
+                    welcomeTitle = "Welcome",
+                    buttons = mapOf("play" to "Watch",
+                        "search_hint" to "Find movies"),
+                    tabs = mapOf("home" to "Start")),
+            codec = com.raddstream.app.network.models.VipCodecConfig(
+                enabled = false, rolloutPct = 25),
+            safety = com.raddstream.app.network.models.VipConfigSafety(
+                schemaVersion = 1, blockVersion = 7, rolloutPct = 50,
+                testDeviceHashes = listOf("c476f8731b681410"),
+                applyRule = "next_cold_start",
+                signatureSha256 = "a".repeat(64)),
+            installKey = "owner-phone",
+        )
+        assertEquals("MyApp", tokens.appName)
+        assertEquals("Watch", tokens.playLabel)
+        assertEquals("Find movies", tokens.searchHint)
+        assertEquals("Start", tokens.tabLabels["home"])
+        assertEquals(7, tokens.configVersion)
+        assertTrue(tokens.configTestDevice)
+        assertEquals(25, tokens.codecPackRolloutPct)
+        assertTrue(ConfigSafety.validate(tokens))
+        val back = AppDesignTokens.decode(tokens.encode())
+        assertEquals("help@example.com", back.supportEmail)
+        assertEquals("Nothing here", back.emptyTitle)
+        assertEquals("a".repeat(64), back.configSignature)
+    }
+
     @Test fun brandingRoundTrip() {
         val t = AppDesignTokens(appName = "MyApp", tagline = "Watch",
             welcomeText = "Welcome", codecPackEnabled = true,

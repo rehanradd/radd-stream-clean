@@ -66,6 +66,12 @@ class RemoteConfigWatcher @Inject constructor(
         scope.launch {
             // Cold start: staged panel design applies now, once.
             runCatching { settings.promotePendingDesign() }
+            // Survived 30s on the active config = stable; clears the
+            // crash-loop counter so rollback only fires on real loops.
+            launch {
+                delay(30_000)
+                runCatching { settings.markDesignStable() }
+            }
             // One-time default migration (2026-11-29, duckdns -> .cc): an
             // install that still carries the old default moves to the
             // faster primary when it probes healthy — before the first
@@ -165,6 +171,10 @@ class RemoteConfigWatcher @Inject constructor(
                 config.homeSectionOrder,
                 config.rules,
                 codec = config.codec,
+                branding = config.branding,
+                safety = config.configSafety,
+                installKey = runCatching { settings.installKey() }
+                    .getOrDefault(""),
             ),
         )
         // P1-1: the operator tab list is gone — the tab set is locked in

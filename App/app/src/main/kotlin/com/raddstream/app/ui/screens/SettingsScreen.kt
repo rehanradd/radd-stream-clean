@@ -778,7 +778,8 @@ internal fun SettingsContent(
                 ),
                 title = {
                     Text(
-                        "Settings",
+                        com.raddstream.app.ui.theme.LocalAppDesign.current
+                            .settingsTitle.ifBlank { "Settings" },
                         style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.SemiBold),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -1911,7 +1912,10 @@ internal fun SettingsContent(
                 if (showAbout) {
                     // ── About / Disclaimer (accurate, no misleading claims) ─────
                     SettingsCard(
-                        title = Brand.copy("settings_about_heading", "About ${Brand.name}"),
+                        title = com.raddstream.app.ui.theme
+                            .LocalAppDesign.current.aboutTitle.ifBlank {
+                                Brand.copy("settings_about_heading", "About ${Brand.name}")
+                            },
                         iconRes = R.drawable.ic_action_info,
                     ) {
                         val design = com.raddstream.app.ui.theme
@@ -1928,12 +1932,28 @@ internal fun SettingsContent(
                             },
                             style = settingsHelperStyle(),
                         )
+                        if (design.contactText.isNotBlank()) Text(
+                            design.contactTitle.ifBlank { "Contact" } +
+                                ": " + design.contactText,
+                            style = settingsHelperStyle())
                         if (design.supportText.isNotBlank()) Text(
-                            design.supportText, style = settingsHelperStyle())
+                            design.supportTitle.ifBlank { "Support" } +
+                                ": " + design.supportText,
+                            style = settingsHelperStyle())
+                        if (design.supportEmail.isNotBlank()) Text(
+                            design.supportEmail,
+                            style = settingsHelperStyle())
                         if (design.privacyText.isNotBlank()) Text(
-                            design.privacyText, style = settingsHelperStyle())
+                            design.privacyTitle.ifBlank { "Privacy" } +
+                                ": " + design.privacyText,
+                            style = settingsHelperStyle())
                         if (design.termsText.isNotBlank()) Text(
-                            design.termsText, style = settingsHelperStyle())
+                            design.termsTitle.ifBlank { "Terms" } +
+                                ": " + design.termsText,
+                            style = settingsHelperStyle())
+                        if (design.footerText.isNotBlank()) Text(
+                            design.footerText,
+                            style = settingsHelperStyle())
                         // Codec pack entry: status, delete, repair.
                         val codecBundled = com.raddstream.app.player
                             .FfmpegSupport.isSoftwareAudioAvailable
