@@ -112,7 +112,7 @@ class DialogTabletCapRatchetTest {
             when {
                 uncapped > allowed -> problems +=
                     "$path: $uncapped uncapped raw Dialog site(s), baseline $allowed — " +
-                        add widthIn(max = RaddTokens.Component.DialogMaxWidth) " +
+                        "add widthIn(max = RaddTokens.Component.DialogMaxWidth) " +
                         "instead of growing the baseline"
                 uncapped < allowed -> problems +=
                     "$path: uncapped raw Dialogs dropped to $uncapped " +
