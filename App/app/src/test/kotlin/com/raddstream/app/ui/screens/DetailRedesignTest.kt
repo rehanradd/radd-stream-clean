@@ -256,7 +256,20 @@ class DetailRedesignTest {
             compose.onNodeWithContentDescription("Choose season, Season 1, 1 episode")
                 .fetchSemanticsNode().config[SemanticsProperties.StateDescription],
         )
-        compose.onNodeWithText("Hindi audio · English subtitles").performScrollTo().assertIsDisplayed()
+        // Episode row one plain stop (23 Dec 2026): episode and
+        // sub-line once in the row name; the painted "Episode 1"
+        // and sub-line inside it are silent, and download is its
+        // own distinct stop.
+        compose.onNodeWithContentDescription("Episode 1, Hindi audio, English subtitles")
+            .performScrollTo().assertIsDisplayed()
+        assertTrue(
+            compose.onAllNodesWithText("Episode 1").fetchSemanticsNodes().isEmpty(),
+        )
+        assertTrue(
+            compose.onAllNodesWithText("Hindi audio · English subtitles")
+                .fetchSemanticsNodes().isEmpty(),
+        )
+        compose.onNodeWithContentDescription("Download Episode 1").assertIsDisplayed()
         // Picking Season 2 in the dropdown swaps the list to its episode.
         compose.onNodeWithContentDescription("Choose season, Season 1, 1 episode")
             .performScrollTo().assertIsDisplayed().performSemanticsAction(SemanticsActions.OnClick)
@@ -286,12 +299,20 @@ class DetailRedesignTest {
             compose.onNodeWithContentDescription("Choose season, Season 2, 1 episode")
                 .fetchSemanticsNode().config[SemanticsProperties.StateDescription],
         )
-        compose.onNodeWithText("Hindi audio").performScrollTo().assertIsDisplayed()
-        compose.onNodeWithText("Hindi audio · English subtitles").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Episode 1, Hindi audio")
+            .performScrollTo().assertIsDisplayed()
+        compose.onNodeWithContentDescription("Episode 1, Hindi audio, English subtitles")
+            .assertDoesNotExist()
+        // The row tap says Play, and only the row carries it.
+        assertEquals(
+            "Play",
+            compose.onNodeWithContentDescription("Episode 1, Hindi audio")
+                .fetchSemanticsNode().config[SemanticsActions.OnClick].label,
+        )
         // Tapping an episode row plays it. Invoke the row's own click
         // semantics: a touch at the sub-line's centre can land outside
         // the short test window after the scroll.
-        compose.onNodeWithContentDescription("Episode 1", substring = true)
+        compose.onNodeWithContentDescription("Episode 1, Hindi audio")
             .performScrollTo().performSemanticsAction(SemanticsActions.OnClick)
         assertEquals(2 to 1, played)
     }

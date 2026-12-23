@@ -4663,13 +4663,33 @@ internal fun SeasonDropdown(
 
 /**
  * P1-8 (Nov 2026): one episode as a row in the inline list — the
- * still (or the episode-number fallback), "Episode N" + title, the
- * watched tick and the jade "Next" mark, and a 48dp download button.
- * The whole row plays the episode; only the download icon downloads
- * it. The spoken name is the SeasonScreen wording ("Episode 3, next
- * to watch"), so a TalkBack user hears the same sentence on both
- * pages. The still is 80dp wide (spacious pass, Dec 2026, down from
- * 96dp): big enough to read, small enough that the list stays a list.
+ * still (or poster, or the episode-number fallback) first, then
+ * "Episode N", the watched tick and the jade "Next" mark, the
+ * quality chip, and a 48dp download button. The whole row plays
+ * the episode; only the quality chip chooses quality and only the
+ * download icon downloads it. No episode title is painted or
+ * spoken: [EpisodeGroup.title] is a raw release title, so no
+ * title is invented from it. The still is 80dp wide (spacious
+ * pass, Dec 2026, down from 96dp): big enough to read, small
+ * enough that the list stays a list.
+ *
+ * Speech (23 Dec 2026): the row was a crowd of stops — its own
+ * name ("Episode N, watched / next to watch / not available"),
+ * then the painted "Next" badge, "Episode N" and the sub-line
+ * each again, then a quality chip that was clickable with no
+ * action words, then download. The still and tick were already
+ * silent. Now the still/poster stays first and silent and the
+ * row is one plain stop ([episodeRowSpokenLabel]: episode,
+ * distinct state, sub-line once, and a non-action quality fact
+ * once), with "Play" as the tap words only where the row can
+ * play. A quality chip that can act is its own distinct stop
+ * ([episodeQualitySpokenLabel]); a chip that cannot act is
+ * paint only, its fact already in the row's stop. Download
+ * stays its own distinct stop ([episodeDownloadSpokenLabel]),
+ * saying "not available" where it cannot act. Painted words
+ * inside every action are silent, so nothing is heard twice.
+ * Painting — still width, shapes, padding, jade tick/badge,
+ * chip and 48dp download — is unchanged.
  */
 /**
  * Frame-audit T6 (29 Nov 2026): one stable plain-words sub-line per
@@ -4705,6 +4725,89 @@ internal fun episodeSubLine(episode: EpisodeGroup): String? {
     return parts.joinToString(" · ").ifBlank { null }
 }
 
+/**
+ * Episode row speech (23 Dec 2026), pure so the forms are
+ * assertable without a layout. One plain stop per row: the
+ * episode, its distinct state, and the painted sub-line once —
+ * "Episode 3, next to watch, Hindi audio, English subtitles".
+ * Watched and next are separate painted facts (tick and badge),
+ * so both speak where both are true; neither hides the other.
+ * A row that cannot play says "not available" and carries no
+ * "Play" tap words at the call site. The quality fact rides
+ * here only where the chip cannot act ([qualityIsAction] false)
+ * — an acting chip speaks its own quality on its own stop, so
+ * the quality is never heard twice — and a non-action
+ * "Not available" chip on a row that already says it adds
+ * nothing. No quality and no title are invented: blank parts
+ * drop out, and the painted dot speaks as a comma.
+ */
+internal fun episodeRowSpokenLabel(
+    episodeNumber: Int,
+    playable: Boolean,
+    isWatched: Boolean,
+    isNext: Boolean,
+    subLine: String?,
+    qualityLabel: String?,
+    qualityIsAction: Boolean,
+): String {
+    val quality = qualityLabel?.replace(" · ", ", ")?.trim()
+        ?.takeIf { it.isNotEmpty() && !qualityIsAction }
+        ?.takeIf { playable || !it.equals("Not available", ignoreCase = true) }
+    return listOfNotNull(
+        "Episode $episodeNumber",
+        if (!playable) "not available" else null,
+        if (isWatched) "watched" else null,
+        if (isNext) "next to watch" else null,
+        subLine?.replace(" · ", ", ")?.trim()?.takeIf { it.isNotEmpty() },
+        quality?.let {
+            if (it.equals("Not available", ignoreCase = true)) {
+                "quality not available"
+            } else {
+                "quality $it"
+            }
+        },
+    ).joinToString(", ")
+}
+
+/**
+ * Episode quality chip speech (23 Dec 2026): the chip was
+ * clickable with only its painted band ("720p") to say so — no
+ * action, and nothing to tell one episode's chip from the next.
+ * An acting chip now says what it does, for which episode, and
+ * the true current band: "Choose quality for Episode 3, now
+ * Auto, 720p". "Auto" alone invents no band, and a blank label
+ * invents no quality. Only used where the chip can act; a
+ * non-action chip is paint only (see [episodeRowSpokenLabel]).
+ */
+internal fun episodeQualitySpokenLabel(
+    episodeNumber: Int,
+    qualityLabel: String?,
+): String {
+    val quality = qualityLabel?.replace(" · ", ", ")?.trim()
+        ?.takeIf { it.isNotEmpty() }
+    return if (quality == null) {
+        "Choose quality for Episode $episodeNumber"
+    } else {
+        "Choose quality for Episode $episodeNumber, now $quality"
+    }
+}
+
+/**
+ * Episode download speech (23 Dec 2026): download stays its own
+ * distinct stop, apart from the row's Play stop and the quality
+ * stop. Where it cannot act it says so — "Download Episode 3,
+ * not available" — instead of promising a download that a tap
+ * cannot start.
+ */
+internal fun episodeDownloadSpokenLabel(
+    episodeNumber: Int,
+    enabled: Boolean,
+): String = if (enabled) {
+    "Download Episode $episodeNumber"
+} else {
+    "Download Episode $episodeNumber, not available"
+}
+
 @Composable
 internal fun EpisodeListRow(
     episode: EpisodeGroup,
@@ -4725,7 +4828,7 @@ internal fun EpisodeListRow(
     /**
      * Season quality switch (Dec 2026): the band this episode will
      * play ("720p", or "Auto · 720p" when Auto chose it), or the
-     * plain text "No copy" when it has no playable copy. Null (the
+     * plain text "Not available" when it has no playable copy. Null (the
      * default) means the caller provides no quality info at all, and
      * the row shows nothing here — so tests and previews that pass
      * nothing keep their existing screenshots.
@@ -4748,12 +4851,22 @@ internal fun EpisodeListRow(
     // same derivation SeasonScreen's seasonTiles uses: any print that
     // plays here or opens a provider page.
     val playable = episode.prints.any { it.playableHere || it.opensProviderPage }
-    val description = when {
-        !playable -> "Episode ${episode.numberWithinSeason}, not available"
-        isNext -> "Episode ${episode.numberWithinSeason}, next to watch"
-        isWatched -> "Episode ${episode.numberWithinSeason}, watched"
-        else -> "Episode ${episode.numberWithinSeason}"
-    }
+    // One plain stop (23 Dec 2026): episode, distinct state and
+    // sub-line once. The quality fact rides here only where the
+    // chip below cannot act — the same condition that makes the
+    // chip clickable — so quality speaks exactly once, on the
+    // stop that owns it.
+    val qualityIsAction = onQualityClick != null && playable
+    val subLine = episodeSubLine(episode)
+    val description = episodeRowSpokenLabel(
+        episodeNumber = episode.numberWithinSeason,
+        playable = playable,
+        isWatched = isWatched,
+        isNext = isNext,
+        subLine = subLine,
+        qualityLabel = qualityLabel,
+        qualityIsAction = qualityIsAction,
+    )
     val episodeSource = remember { MutableInteractionSource() }
     // Audit Q19 (Dec 2026): set when the still's CatalogImage reports a
     // definitive failure — the row then falls through to the poster
@@ -4767,7 +4880,15 @@ internal fun EpisodeListRow(
             .clip(RoundedCornerShape(12.dp))
             .background(MaterialTheme.colorScheme.surface)
             .alpha(if (playable) 1f else 0.55f)
-            .clickable(enabled = playable, onClick = onPlay, role = Role.Button, interactionSource = episodeSource)
+            // "Play" is the tap truth only where the row can play;
+            // a not-available row promises no action.
+            .clickable(
+                enabled = playable,
+                onClickLabel = if (playable) "Play" else null,
+                onClick = onPlay,
+                role = Role.Button,
+                interactionSource = episodeSource,
+            )
             .pressScale(episodeSource)
             .semantics { contentDescription = description }
             .padding(start = 8.dp, top = 6.dp, bottom = 6.dp, end = 8.dp),
@@ -4827,7 +4948,9 @@ internal fun EpisodeListRow(
                 )
             } else {
                 ImageFallbackCard(
-                    modifier = Modifier.fillMaxSize(),
+                    // Paint only (23 Dec 2026): the row's one stop
+                    // already says the episode number once.
+                    modifier = Modifier.fillMaxSize().clearAndSetSemantics { },
                     label = "E${episode.numberWithinSeason}",
                 )
             }
@@ -4844,7 +4967,9 @@ internal fun EpisodeListRow(
                     Icon(
                         painterResource(R.drawable.ic_action_check_filled),
                         contentDescription = null,
-                        modifier = Modifier.size(14.dp),
+                        // Paint only (23 Dec 2026): "watched" is in
+                        // the row's one stop.
+                        modifier = Modifier.size(14.dp).clearAndSetSemantics { },
                         tint = MaterialTheme.colorScheme.onPrimary,
                     )
                 }
@@ -4862,7 +4987,11 @@ internal fun EpisodeListRow(
                         text = "Next",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onPrimary,
-                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                        // Paint only (23 Dec 2026): "next to watch"
+                        // is in the row's one stop, not a badge stop.
+                        modifier = Modifier
+                            .padding(horizontal = 6.dp, vertical = 2.dp)
+                            .clearAndSetSemantics { },
                     )
                 }
             }
@@ -4873,6 +5002,9 @@ internal fun EpisodeListRow(
                 style = MaterialTheme.typography.bodyMedium,
                 fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.onSurface,
+                // Paint only (23 Dec 2026): the row's one stop
+                // says the episode once.
+                modifier = Modifier.clearAndSetSemantics { },
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -4881,11 +5013,14 @@ internal fun EpisodeListRow(
             // release title — the title field carries filenames and
             // codec jargon ("1080p WEB-DL · H264"), and it changed
             // between visits.
-            episodeSubLine(episode)?.let { subLine ->
+            subLine?.let { line ->
                 Text(
-                    text = subLine,
+                    text = line,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    // Paint only (23 Dec 2026): the sub-line rides
+                    // in the row's one stop, not its own stop.
+                    modifier = Modifier.clearAndSetSemantics { },
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -4893,22 +5028,33 @@ internal fun EpisodeListRow(
         }
         // Season quality switch (Dec 2026): the band this episode
         // will play, as a small chip — tap it to pick a different
-        // one for this episode. "No copy" (passed as the label) is
-        // plain text, not a button. Null means the caller provides
-        // no quality info, and the row shows nothing here.
+        // one for this episode. "Not available" (passed as the
+        // label) is plain text, not a button. Null means the caller
+        // provides no quality info, and the row shows nothing here.
+        // Speech (23 Dec 2026): an acting chip is its own distinct
+        // stop with its action and true current band; a chip that
+        // cannot act is paint only, its fact already in the row's
+        // one stop above.
         if (qualityLabel != null) {
             Box(
                 modifier = Modifier
                     .clip(RoundedCornerShape(8.dp))
                     .background(MaterialTheme.colorScheme.surfaceVariant)
                     .then(
-                        if (onQualityClick != null && playable) {
-                            Modifier.clickable(
-                                onClick = onQualityClick,
-                                role = Role.Button,
-                            )
-                        } else {
+                        if (qualityIsAction) {
                             Modifier
+                                .clickable(
+                                    onClick = onQualityClick!!,
+                                    role = Role.Button,
+                                )
+                                .semantics {
+                                    contentDescription = episodeQualitySpokenLabel(
+                                        episodeNumber = episode.numberWithinSeason,
+                                        qualityLabel = qualityLabel,
+                                    )
+                                }
+                        } else {
+                            Modifier.clearAndSetSemantics { }
                         },
                     )
                     .padding(horizontal = 8.dp, vertical = 4.dp),
@@ -4918,6 +5064,10 @@ internal fun EpisodeListRow(
                     text = qualityLabel,
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    // Paint only (23 Dec 2026): the chip's stop, or
+                    // the row's stop where it cannot act, says the
+                    // quality once.
+                    modifier = Modifier.clearAndSetSemantics { },
                     maxLines = 1,
                 )
             }
@@ -4929,7 +5079,13 @@ internal fun EpisodeListRow(
         ) {
             Icon(
                 painterResource(R.drawable.ic_action_download),
-                contentDescription = "Download episode ${episode.numberWithinSeason}",
+                // Distinct stop (23 Dec 2026), with its unavailable
+                // truth where it cannot act — the same condition
+                // that enables the button.
+                contentDescription = episodeDownloadSpokenLabel(
+                    episodeNumber = episode.numberWithinSeason,
+                    enabled = downloadEnabled && playable,
+                ),
                 modifier = Modifier.size(22.dp),
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
             )
