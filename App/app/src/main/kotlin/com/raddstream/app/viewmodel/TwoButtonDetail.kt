@@ -584,14 +584,18 @@ fun filterPreparedQualitiesForBand(
     qualities: List<VerifiedDownloadQuality>,
     pickedBand: String?,
 ): List<VerifiedDownloadQuality> {
-    val wanted = preparedCategoryOf(pickedBand) ?: return qualities
+    // A can_download=false copy is play-only: it must not make the
+    // Download button Ready, and fallback probes must keep looking
+    // for a copy that can actually land offline.
+    val downloadable = qualities.filter { it.canDownload }
+    val wanted = preparedCategoryOf(pickedBand) ?: return downloadable
     // 3956: quality labels are CATEGORIES (540 and SD read 480p;
     // 360p is its own category, QualityCategoryTest). Exact-height
     // equality dropped every verified 540p/SD copy for a 480p pick,
     // so 480 was selectable yet Download said no copy. A bare height
     // ("1080", no p) names its category too — the pre-3956 exact
     // filter accepted it, and dropping it returned every quality.
-    return qualities.filter { preparedCategoryOf(it.quality) == wanted }
+    return downloadable.filter { preparedCategoryOf(it.quality) == wanted }
 }
 
 /** Category of a band word, accepting a bare height ("1080") as "1080p". */
@@ -801,9 +805,20 @@ fun verifiedDownloadOptions(
             // the sheet labels it approx — dropping it made Detail
             // read Size unknown while Download named a size.
             ((if (effectiveCategory?.kind == StreamCategory.Kind.INSTANT_STREAM) {
-                quality.sizeEstimateBytes
+                // HLS segment-merge lands a real file: the copy's own
+                // proven size is the honest denominator (approx paint
+                // is the row's job), estimate next, never invented.
+                quality.copySizeBytes ?: quality.sizeBytes
+                    ?: quality.sizeEstimateBytes
+                    ?: quality.recipes.firstOrNull {
+                        it.recipeId == quality.recipeId
+                    }?.sizeBytes
+                    ?: quality.recipes.firstOrNull {
+                        it.recipeId == quality.recipeId
+                    }?.sizeEstimateBytes
             } else {
-                quality.sizeBytes ?: quality.sizeEstimateBytes
+                quality.sizeBytes ?: quality.copySizeBytes
+                    ?: quality.sizeEstimateBytes
             }) ?: sizeByBand.entries
                 .firstOrNull { sameBand(it.key, band) }?.value)
                 ?.takeIf { it >= 1_000_000 },

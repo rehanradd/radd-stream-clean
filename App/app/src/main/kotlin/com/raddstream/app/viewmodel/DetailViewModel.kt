@@ -2990,6 +2990,10 @@ class DetailViewModel @Inject constructor(
                         sizeBytes = option.sizeBytes,
                         scope = downloadScope(target.season, target.episode),
                         hostName = option.hostName,
+                        copyId = option.copyId,
+                        recipeId = option.recipeId,
+                        recipePlan = option.recipePlan,
+                        protocol = option.protocol,
                     )
                 }.getOrNull()
             }
@@ -3025,6 +3029,10 @@ class DetailViewModel @Inject constructor(
                         sizeBytes = opt.sizeBytes,
                         scope = downloadScope(target.season, target.episode),
                         hostName = opt.hostName,
+                        copyId = opt.copyId,
+                        recipeId = opt.recipeId,
+                        recipePlan = opt.recipePlan,
+                        protocol = opt.protocol,
                     )
                 }.getOrNull()
                 currentPreparingId = preparingId
@@ -3075,32 +3083,31 @@ class DetailViewModel @Inject constructor(
                     refused++
                     continue
                 }
-                if (verified.recipePlan != null && false) {
-                    when (val outcome = deviceDownloads.enqueueHlsFile(verified.streamId, title, verified.title, _uiState.value.post?.posterUrl, fileName = verified.fileName, band = verified.band, scope = downloadScope(target.season, target.episode), preparingId = preparingId, recipePlan = verified.recipePlan, copyId = verified.copyId, recipeId = verified.recipeId)) {
-                        is DeviceDownloadResult.Enqueued -> started++
-                        is DeviceDownloadResult.NeedsPermission -> { deviceDownloads.markPreparingFailed(preparingId, "Storage permission is needed to save this download."); _navEvents.tryEmit(DetailNavigationEvent.DownloadNeedsPermission); return@launch }
-                        is DeviceDownloadResult.Refused -> { deviceDownloads.markPreparingFailed(preparingId, outcome.message); refused++ }
-                    }
-                    continue
-                }
                 if (verified.recipePlan != null && verified.protocol == "hls") {
-                    if (deferring) {
-                        deviceDownloads.markPreparingFailed(
-                            preparingId,
-                            "Wi-Fi only is on — connect to Wi-Fi and retry.",
-                        )
-                        refused++
-                        continue
-                    }
-                    if (keepViaEngine(verified.streamId, verified.title, title, verified.sizeBytes, verified.resumable, quiet = true, scope = downloadScope(target.season, target.episode), recipePlan = verified.recipePlan, band = verified.band)) {
-                        deviceDownloads.removePreparingDownload(preparingId)
-                        started++
-                    } else {
-                        deviceDownloads.markPreparingFailed(
-                            preparingId,
-                            "Couldn't start this download — try again.",
-                        )
-                        refused++
+                    // Same copy, same landing as a single tap: HLS
+                    // segment-merge device file with copy identity,
+                    // size/ETA and checkpoint resume. Wi-Fi-only
+                    // defers in the service, never refuses here.
+                    when (val outcome = deviceDownloads.enqueueHlsFile(verified.streamId, title, verified.title, _uiState.value.post?.posterUrl, fileName = verified.fileName, band = verified.band, headers = verified.headers, scope = downloadScope(target.season, target.episode), preparingId = preparingId, recipePlan = verified.recipePlan, copyId = verified.copyId, recipeId = verified.recipeId, sizeBytes = verified.sizeBytes)) {
+                        is DeviceDownloadResult.Enqueued -> {
+                            if (outcome.download.state == DeviceDownloadState.READY) {
+                                alreadyDownloaded++
+                            } else {
+                                started++
+                                if (firstStarted == null) {
+                                    firstStarted = outcome.download.handle.ifBlank { verified.streamId } to verified.title
+                                }
+                            }
+                        }
+                        is DeviceDownloadResult.NeedsPermission -> {
+                            deviceDownloads.markPreparingFailed(preparingId, "Storage permission is needed to save this download.")
+                            _navEvents.tryEmit(DetailNavigationEvent.DownloadNeedsPermission)
+                            return@launch
+                        }
+                        is DeviceDownloadResult.Refused -> {
+                            deviceDownloads.markPreparingFailed(preparingId, outcome.message)
+                            refused++
+                        }
                     }
                     continue
                 }
@@ -3119,7 +3126,7 @@ class DetailViewModel @Inject constructor(
                         }
                         is FreeSpaceVerdict.Ok -> Unit
                     }
-                    when (val outcome = deviceDownloads.enqueue(verified.streamId, title, verified.title, _uiState.value.post?.posterUrl, emptyList(), fileName = verified.fileName, band = verified.band, resolvedMeta = null, scope = downloadScope(target.season, target.episode), preparingId = preparingId, recipePlan = verified.recipePlan, protocol = verified.protocol, copyId = verified.copyId, recipeId = verified.recipeId)) {
+                    when (val outcome = deviceDownloads.enqueue(verified.streamId, title, verified.title, _uiState.value.post?.posterUrl, emptyList(), fileName = verified.fileName, band = verified.band, resolvedMeta = null, scope = downloadScope(target.season, target.episode), preparingId = preparingId, recipePlan = verified.recipePlan, protocol = verified.protocol, copyId = verified.copyId, recipeId = verified.recipeId, sizeBytes = verified.sizeBytes)) {
                         is DeviceDownloadResult.Enqueued -> {
                             if (outcome.download.state == DeviceDownloadState.READY) {
                                 alreadyDownloaded++
@@ -3174,7 +3181,7 @@ class DetailViewModel @Inject constructor(
                         refused++
                         continue
                     }
-                    if (keepViaEngine(choice.handle, option.title, title, choice.sizeBytes, choice.resumable, quiet = true, scope = downloadScope(target.season, target.episode), recipePlan = option.recipePlan, band = option.band)) {
+                    if (keepViaEngine(choice.handle, option.title, title, choice.sizeBytes, choice.resumable, quiet = true, scope = downloadScope(target.season, target.episode), recipePlan = option.recipePlan, band = option.band, copyId = option.copyId?.takeIf { choice.handle == option.streamId }, recipeId = option.recipeId?.takeIf { choice.handle == option.streamId })) {
                         deviceDownloads.removePreparingDownload(preparingId)
                         started++
                     } else {
@@ -3206,7 +3213,7 @@ class DetailViewModel @Inject constructor(
                 // Reuse-proven-play-link (Dec 2026): the descriptor the
                 // resolve above already fetched rides along, so the tap
                 // costs one metadata ask instead of two.
-                when (val outcome = deviceDownloads.enqueue(choice.handle, title, option.title, _uiState.value.post?.posterUrl, choice.remainingBackups, band = option.band, resolvedMeta = choice.meta, scope = downloadScope(target.season, target.episode), preparingId = preparingId, recipePlan = option.recipePlan, protocol = option.protocol, copyId = option.copyId, recipeId = option.recipeId)) {
+                when (val outcome = deviceDownloads.enqueue(choice.handle, title, option.title, _uiState.value.post?.posterUrl, choice.remainingBackups, band = option.band, resolvedMeta = choice.meta, scope = downloadScope(target.season, target.episode), preparingId = preparingId, recipePlan = option.recipePlan, protocol = option.protocol, copyId = option.copyId?.takeIf { choice.handle == option.streamId }, recipeId = option.recipeId?.takeIf { choice.handle == option.streamId }, sizeBytes = choice.sizeBytes ?: option.sizeBytes)) {
                     is DeviceDownloadResult.Enqueued -> {
                         if (outcome.download.state == DeviceDownloadState.READY) {
                             alreadyDownloaded++
@@ -4190,6 +4197,10 @@ class DetailViewModel @Inject constructor(
                 band = band,
                 sizeBytes = sizeBytes ?: playingFacts?.sizeBytes,
                 scope = scope,
+                copyId = copyId,
+                recipeId = recipeId,
+                recipePlan = recipePlan,
+                protocol = protocol,
             )
         }.getOrNull()
         // 3669: the sheet closes on tap; say something at once while
@@ -4238,7 +4249,12 @@ class DetailViewModel @Inject constructor(
                         // even when prepare/ladder knew the size.
                         sizeBytes = sizeBytes ?: playingFacts?.sizeBytes,
                         resumable = true,
-                        target = KeepTarget.EngineHls,
+                        // Same copy Play=Download lands as a real
+                        // device file (segment merge), exactly like
+                        // enqueue()/batch — not the in-app engine
+                        // whose mint raced a different copy and
+                        // dropped copyId/recipeId/size on the floor.
+                        target = KeepTarget.HlsFile,
                         posterUrl = _uiState.value.post?.posterUrl,
                         backupHandles = emptyList(),
                         fileName = fileName,
@@ -4284,6 +4300,8 @@ class DetailViewModel @Inject constructor(
                         // from PlaybackInfo.httpHeaders, the same source #1 wires.
                         httpHeaders = playingPlayback?.httpHeaders ?: emptyMap(),
                         preparingId = preparingId,
+                        recipePlan = recipePlan?.takeIf { playingChoice.handle == handle },
+                        protocol = protocol?.takeIf { playingChoice.handle == handle },
                         copyId = copyId?.takeIf { playingChoice.handle == handle },
                         recipeId = recipeId?.takeIf { playingChoice.handle == handle },
                     ),
@@ -4321,7 +4339,8 @@ class DetailViewModel @Inject constructor(
                     handle = choice.handle,
                     printLabel = printLabel,
                     title = workTitle,
-                    sizeBytes = choice.sizeBytes,
+                    sizeBytes = choice.sizeBytes
+                        ?: sizeBytes?.takeIf { choice.handle == handle },
                     resumable = choice.resumable,
                     target = choice.target,
                     // D10: the detail post's own poster rides along, so the
@@ -4342,6 +4361,8 @@ class DetailViewModel @Inject constructor(
                     // instead of two.
                     meta = choice.meta,
                     preparingId = preparingId,
+                    recipePlan = recipePlan?.takeIf { choice.handle == handle },
+                    protocol = protocol?.takeIf { choice.handle == handle },
                     // Substituted runner-up is a different copy: drop identity.
                     copyId = copyId?.takeIf { choice.handle == handle },
                     recipeId = recipeId?.takeIf { choice.handle == handle },
@@ -4496,8 +4517,8 @@ class DetailViewModel @Inject constructor(
                 }
             },
         ) {
-            if (pending.target == KeepTarget.EngineHls || pending.target == KeepTarget.HlsFile) {
-                val started = keepViaEngine(pending.handle, pending.printLabel, pending.title, pending.sizeBytes, pending.resumable, scope = pending.scope, recipePlan = pending.recipePlan, band = pending.band)
+            if (pending.target == KeepTarget.EngineHls) {
+                val started = keepViaEngine(pending.handle, pending.printLabel, pending.title, pending.sizeBytes, pending.resumable, scope = pending.scope, recipePlan = pending.recipePlan, band = pending.band, copyId = pending.copyId, recipeId = pending.recipeId)
                 // 3714: the engine's own keep row is the visible row
                 // now; on failure the preparing row becomes the
                 // visible FAILED row instead of vanishing.
@@ -4575,6 +4596,7 @@ class DetailViewModel @Inject constructor(
                     recipePlan = pending.recipePlan,
                     copyId = pending.copyId,
                     recipeId = pending.recipeId,
+                    sizeBytes = pending.sizeBytes,
                 )
             } else {
                 deviceDownloads.enqueue(
@@ -4600,6 +4622,7 @@ class DetailViewModel @Inject constructor(
                     protocol = pending.protocol,
                     copyId = pending.copyId,
                     recipeId = pending.recipeId,
+                    sizeBytes = pending.sizeBytes,
                 )
             }
             when (outcome) {
@@ -4733,6 +4756,8 @@ class DetailViewModel @Inject constructor(
         scope: DownloadScope = downloadScope(),
         recipePlan: RecipePlan? = null,
         band: String? = null,
+        copyId: Long? = null,
+        recipeId: String? = null,
     ): Boolean {
         val engine = CacheEngineHolder.engine
         if (engine == null) {
@@ -4789,7 +4814,17 @@ class DetailViewModel @Inject constructor(
                 ?: _uiState.value.post?.id?.takeIf { it > 0 }
                 ?: resolvedPostId.takeIf { it > 0 } ?: 0,
             scope = scope,
-            recipePlan = recipePlan,
+            // Pin the exact download copy in the persisted plan:
+            // coordinator mints this recipe/copy first on resume,
+            // never a race winner from another copy.
+            recipePlan = recipePlan?.let { plan ->
+                val pinned = recipeId?.takeIf { it.isNotBlank() }
+                    ?: plan.recipes.firstOrNull { it.copyId == copyId }?.recipeId
+                if (pinned == null) plan else plan.copy(
+                    recommendedRecipeId = pinned,
+                    mintedRecipeId = pinned,
+                )
+            },
             band = band,
             handle = handle,
         )

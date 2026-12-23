@@ -385,7 +385,19 @@ class CacheCoordinator(
         var manifestUrl = task.currentUrl
         var manifestHeaders: Map<String, String> = emptyMap()
         if (recipePlan != null) {
-            when (val attempt = RecipeRunner().mintForPlay(recipePlan)) {
+            // Download keep mints like a download, not like Play:
+            // HLS protocol only, pinned to the exact copy/recipe the
+            // tap chose (mintedRecipeId), wave copies only after it.
+            // Preview plans carry no pin and race as before.
+            val pinnedRecipe = recipePlan.mintedRecipeId
+                ?.takeIf { it.isNotBlank() }
+            val pinnedCopy = recipePlan.recipes
+                .firstOrNull { it.recipeId == pinnedRecipe }?.copyId
+            when (val attempt = RecipeRunner().mintForDownload(
+                recipePlan, "hls",
+                pinnedRecipeId = pinnedRecipe,
+                pinnedCopyId = pinnedCopy,
+            )) {
                 is RecipeRunner.MintAttempt.Minted -> {
                     manifestUrl = attempt.minted.fileUrl
                     manifestHeaders = attempt.minted.headers

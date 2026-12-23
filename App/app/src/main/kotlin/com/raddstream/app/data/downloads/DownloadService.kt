@@ -540,7 +540,13 @@ class DownloadService : Service() {
             return@withContext
         }
         // Recipe progressive: phone-mint fresh every drive/resume.
-        val recipePlan = RecipePlanCodec.decode(entry.recipePlanJson)
+        // Wave-2: copies that already failed this download are
+        // excluded; same-copy pin only stands for an untried copy.
+        val recipePlan = RecipePlanCodec.decode(entry.recipePlanJson)?.let { raw ->
+            downloadPlanExcludingFailed(
+                raw, entry.failedRecipeIds, entry.failedCopyIds,
+            ) ?: raw
+        }
         if (recipePlan != null) {
             when (val attempt = RecipeRunner().mintForDownload(
                 recipePlan, "progressive",
@@ -774,7 +780,14 @@ class DownloadService : Service() {
         if (current.state == DeviceDownloadState.PAUSED ||
             current.state == DeviceDownloadState.READY
         ) return false
-        val plan = RecipePlanCodec.decode(current.recipePlanJson) ?: return false
+        val rawPlan = RecipePlanCodec.decode(current.recipePlanJson) ?: return false
+        // The failed shape's copy is excluded from the other shape
+        // too when it is the same copy; a different copy may land.
+        val plan = downloadPlanExcludingFailed(
+            rawPlan,
+            current.failedRecipeIds.orEmpty() + listOfNotNull(current.recipeId),
+            current.failedCopyIds.orEmpty() + listOfNotNull(current.copyId),
+        ) ?: rawPlan
         val fallback = plan.crossProtocolDownloadFallback(
             currentProtocol, bytesDownloaded,
         ) ?: return false
@@ -842,7 +855,11 @@ class DownloadService : Service() {
             var checkpointIdentity = hlsCheckpointIdentity(
                 entry.copyId, entry.recipeId, entry.handle,
             )
-            val recipePlan = RecipePlanCodec.decode(entry.recipePlanJson)
+            val recipePlan = RecipePlanCodec.decode(entry.recipePlanJson)?.let { raw ->
+                downloadPlanExcludingFailed(
+                    raw, entry.failedRecipeIds, entry.failedCopyIds,
+                ) ?: raw
+            }
             if (recipePlan != null) {
                 when (val attempt = RecipeRunner().mintForDownload(
                     recipePlan, "hls",

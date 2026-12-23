@@ -139,6 +139,14 @@ data class DownloadPrepareResponse(
     val code: String? = null,
     @SerializedName("quality_unavailable") val qualityUnavailable: Boolean? = null,
     @SerializedName("copy_unavailable") val copyUnavailable: Boolean? = null,
+    /** Same-copy identity/size the server names once at top level;
+     * the repository copies these onto each quality so Detail's
+     * Ready(qualities)-only state cannot drop them. */
+    @SerializedName("copy_id") val copyId: Long? = null,
+    @SerializedName("can_download") val canDownload: Boolean? = null,
+    @SerializedName("can_download_proven") val canDownloadProven: Boolean? = null,
+    @SerializedName("size_bytes") val sizeBytes: Long? = null,
+    @SerializedName("copy_size_bytes") val copySizeBytes: Long? = null,
 )
 
 data class VerifiedDownloadQuality(
@@ -204,6 +212,13 @@ data class VerifiedDownloadQuality(
     @SerializedName("hosts_enabled") val hostsEnabled: Boolean? = null,
     @SerializedName("serving_conflict") val servingConflict: Boolean? = null,
     @SerializedName("can_download_proven") val canDownloadProven: Boolean? = null,
+    /** Server download verdict for THIS copy. Explicit false = the
+     * copy may play but must never be offered as a download (the
+     * Dhurandhar attempt-6 class: a play-only copy queued, then
+     * network-failed forever offline). Null = legacy/conditional
+     * payload that never named it; serving truth decides then. */
+    @SerializedName("can_download") val canDownloadWire: Boolean? = null,
+    @SerializedName("downloadable") val downloadableWire: Boolean? = null,
 ) {
     /** Phase A serving truth: explicit conflict/disabled/dead never serves.
      * Legacy payloads (all null) keep serving; conditional serves labelled,
@@ -213,7 +228,8 @@ data class VerifiedDownloadQuality(
             linkStatus?.lowercase() !in setOf("dead", "blocked", "disabled") &&
             hostStatus?.lowercase() !in setOf("dead", "blocked", "disabled") &&
             servingStatus?.lowercase() !in setOf("blocked", "dead", "disabled")
-    val canDownload: Boolean get() = canServe
+    val canDownload: Boolean get() =
+        canServe && canDownloadWire != false && downloadableWire != false
 }
 
 /**

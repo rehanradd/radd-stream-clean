@@ -565,6 +565,12 @@ data class DeviceDownloadEntity(
     /** Proven exact total only; estimates never land here. */
     val exactTotalBytes: Long? = null,
     val renameWarning: String? = null,
+    /** Wave-2 exclusion: recipes/copies that already failed this
+     * download with no real progress. Resume mints the NEXT copy
+     * instead of pinning the failed one to attempt 6. Gson old
+     * rows decode null; every read goes through orEmpty(). */
+    val failedRecipeIds: List<String> = emptyList(),
+    val failedCopyIds: List<Long> = emptyList(),
 ) {
     fun downloadScope(): DownloadScope = DownloadScope(
         season = season,
@@ -786,6 +792,10 @@ class DeviceDownloadsRepository @Inject constructor(
         sizeBytes: Long? = null,
         scope: DownloadScope? = null,
         hostName: String? = null,
+        copyId: Long? = null,
+        recipeId: String? = null,
+        recipePlan: RecipePlan? = null,
+        protocol: String? = null,
     ): String? {
         if (handle.isBlank()) return null
         val entries = load()
@@ -827,6 +837,15 @@ class DeviceDownloadsRepository @Inject constructor(
             // approximate (≈) until transport/manifest proof.
             totalFrozen = false,
             totalApprox = (sizeBytes ?: 0L) > 0L,
+            // Same copy from the tap: identity + plan ride the
+            // preparing row itself, so a failed prepare / process
+            // death / retry never re-derives a different copy.
+            copyId = copyId ?: recipePlan?.recommendedRecipe()?.copyId,
+            recipeId = recipeId ?: recipePlan?.recommendedRecipeId,
+            recipePlanJson = RecipePlanCodec.encode(recipePlan),
+            hlsFile = protocol?.lowercase() == "hls" ||
+                recipePlan?.protocol?.lowercase() == "hls",
+            httpHeaders = recipePlan?.recommendedRecipe()?.headers.orEmpty(),
         )
         val updated = entries + entry
         persist(updated)
@@ -957,18 +976,21 @@ class DeviceDownloadsRepository @Inject constructor(
         protocol: String? = null,
         copyId: Long? = null,
         recipeId: String? = null,
+        sizeBytes: Long? = null,
     ): DeviceDownloadResult {
         // Recipe HLS belongs to Save-as-file transfer, same copy/band.
         if (recipePlan != null && (protocol == "hls" || recipePlan.protocol == "hls")) {
             return enqueueHlsFile(handle, title, printLabel, posterUrl, fileName, band,
                 recipePlan.remintRecipe()?.headers.orEmpty(), resolvedMeta, scope, preparingId, recipePlan,
                 copyId = copyId ?: recipePlan.remintRecipe()?.copyId,
-                recipeId = recipeId ?: recipePlan.recommendedRecipeId)
+                recipeId = recipeId ?: recipePlan.recommendedRecipeId,
+                sizeBytes = sizeBytes)
         }
         return enqueueProgressive(handle, title, printLabel, posterUrl, backupHandles, fileName,
             band, resolvedMeta, scope, preparingId, recipePlan, protocol,
             copyId = copyId ?: recipePlan?.remintRecipe()?.copyId,
-            recipeId = recipeId ?: recipePlan?.recommendedRecipeId)
+            recipeId = recipeId ?: recipePlan?.recommendedRecipeId,
+            sizeBytes = sizeBytes)
     }
 
     private suspend fun enqueueProgressive(
@@ -976,7 +998,7 @@ class DeviceDownloadsRepository @Inject constructor(
         backupHandles: List<String> = emptyList(), fileName: String? = null, band: String? = null,
         resolvedMeta: StreamResponse? = null, scope: DownloadScope? = null,
         preparingId: String? = null, recipePlan: RecipePlan? = null, protocol: String? = null,
-        copyId: Long? = null, recipeId: String? = null,
+        copyId: Long? = null, recipeId: String? = null, sizeBytes: Long? = null,
     ): DeviceDownloadResult = withContext(Dispatchers.IO) {
         if (handle.isBlank()) return@withContext DeviceDownloadResult.Refused(
             "This copy has no address to download.",
@@ -1110,7 +1132,9 @@ class DeviceDownloadsRepository @Inject constructor(
             fileName = fileName?.trim()?.takeIf { it.isNotEmpty() }
                 ?.let { verbatimFileName(it, otherEntries) }
                 ?: uniqueFileName(cleanTitle, cleanLabel, extensionFor(mime), otherEntries),
-            bytesTotal = meta.fileSizeBytes ?: preparing?.bytesTotal ?: 0L,
+            bytesTotal = meta.fileSizeBytes?.takeIf { it > 0L }
+                ?: sizeBytes?.takeIf { it > 0L }
+                ?: preparing?.bytesTotal?.takeIf { it > 0L } ?: 0L,
             state = DeviceDownloadState.QUEUED,
             enqueuedAt = preparing?.enqueuedAt ?: System.currentTimeMillis(),
             // D12: the first start is attempt 1 — every resume after it counts up from here.
@@ -1131,12 +1155,14 @@ class DeviceDownloadsRepository @Inject constructor(
             workRef = scope?.normalized()?.workRef ?: preparing?.workRef,
             workType = scope?.normalized()?.workType ?: preparing?.workType,
             localOnly = scope?.normalized()?.localOnly ?: preparing?.localOnly ?: false,
-            recipePlanJson = RecipePlanCodec.encode(recipePlan),
-            httpHeaders = recipePlan?.remintRecipe()?.headers.orEmpty(),
+            recipePlanJson = RecipePlanCodec.encode(recipePlan)
+                ?: preparing?.recipePlanJson,
+            httpHeaders = recipePlan?.remintRecipe()?.headers
+                ?.takeIf { it.isNotEmpty() } ?: preparing?.httpHeaders.orEmpty(),
             hostName = recipePlan?.hostName() ?: preparing?.hostName,
             totalFrozen = (meta.fileSizeBytes ?: 0L) > 0L,
             totalApprox = (meta.fileSizeBytes ?: 0L) <= 0L &&
-                (preparing?.bytesTotal ?: 0L) > 0L,
+                ((sizeBytes ?: 0L) > 0L || (preparing?.bytesTotal ?: 0L) > 0L),
             copyId = copyId ?: preparing?.copyId,
             recipeId = recipeId ?: preparing?.recipeId,
             exactTotalBytes = meta.fileSizeBytes?.takeIf { it > 0L } ?: preparing?.exactTotalBytes,
@@ -1218,6 +1244,7 @@ class DeviceDownloadsRepository @Inject constructor(
         recipePlan: RecipePlan? = null,
         copyId: Long? = null,
         recipeId: String? = null,
+        sizeBytes: Long? = null,
     ): DeviceDownloadResult = withContext(Dispatchers.IO) {
         if (handle.isBlank()) return@withContext DeviceDownloadResult.Refused(
             "This copy has no address to download.",
@@ -1252,6 +1279,12 @@ class DeviceDownloadsRepository @Inject constructor(
                             },
                             copyId = copyId ?: recipePlan?.remintRecipe()?.copyId ?: it.copyId,
                             recipeId = recipeId ?: recipePlan?.recommendedRecipeId ?: it.recipeId,
+                            bytesTotal = it.bytesTotal.takeIf { t -> t > 0L }
+                                ?: sizeBytes?.takeIf { s -> s > 0L }
+                                ?: preparing?.bytesTotal?.takeIf { t -> t > 0L } ?: 0L,
+                            totalApprox = it.totalApprox || it.bytesTotal <= 0L &&
+                                ((sizeBytes ?: 0L) > 0L ||
+                                    (preparing?.bytesTotal ?: 0L) > 0L),
                         )
                     }
                 }
@@ -1332,7 +1365,8 @@ class DeviceDownloadsRepository @Inject constructor(
             // from the start (was discarded to 0, so the painted total
             // was a wandering estimate). No named size = 0, estimate
             // learns segment by segment inside the ±5% clamp.
-            bytesTotal = preparing?.bytesTotal?.takeIf { it > 0 } ?: 0L,
+            bytesTotal = sizeBytes?.takeIf { it > 0L }
+                ?: preparing?.bytesTotal?.takeIf { it > 0 } ?: 0L,
             state = DeviceDownloadState.QUEUED,
             enqueuedAt = preparing?.enqueuedAt ?: System.currentTimeMillis(),
             attempts = 1,
@@ -1345,7 +1379,7 @@ class DeviceDownloadsRepository @Inject constructor(
             httpHeaders = headers.ifEmpty {
                 recipePlan?.remintRecipe()?.headers.orEmpty()
             },
-            recipePlanJson = recipePlanJson,
+            recipePlanJson = recipePlanJson ?: preparing?.recipePlanJson,
             season = scope?.normalized()?.season ?: preparing?.season ?: 0,
             episode = scope?.normalized()?.episode ?: preparing?.episode ?: 0,
             postId = scope?.normalized()?.postId ?: preparing?.postId ?: 0,
@@ -1355,7 +1389,8 @@ class DeviceDownloadsRepository @Inject constructor(
             localOnly = scope?.normalized()?.localOnly ?: preparing?.localOnly ?: false,
             hostName = recipePlan?.hostName() ?: preparing?.hostName,
             totalFrozen = false,
-            totalApprox = (preparing?.bytesTotal ?: 0L) > 0L,
+            totalApprox = (sizeBytes ?: 0L) > 0L ||
+                (preparing?.bytesTotal ?: 0L) > 0L,
             copyId = copyId ?: recipePlan?.remintRecipe()?.copyId ?: preparing?.copyId,
             recipeId = recipeId ?: recipePlan?.recommendedRecipeId ?: preparing?.recipeId,
             exactTotalBytes = preparing?.exactTotalBytes,
@@ -1473,7 +1508,8 @@ class DeviceDownloadsRepository @Inject constructor(
         }
         if ((current.state == DeviceDownloadState.FAILED ||
                 current.state == DeviceDownloadState.PARTIAL) &&
-            RetryPolicy.isExhausted(current.attempts)
+            RetryPolicy.isExhausted(current.attempts) &&
+            !hasUntriedDownloadWave(current)
         ) {
             return DeviceResumeOutcome.Exhausted
         }
@@ -1489,7 +1525,13 @@ class DeviceDownloadsRepository @Inject constructor(
             // Recipe row: service re-mints on phone. Never re-resolve via
             // server redirector (would overwrite placeholder/reset offset).
             // 3956: pause/resume burns no attempt (attemptsForResume).
-            update(id) { it.copy(state = DeviceDownloadState.QUEUED, error = null, errorKind = null, pauseKind = null, attempts = attemptsForResume(it.state, it.attempts), bytesAtLastAttempt = maxOf(it.bytesAtLastAttempt, it.bytesDownloaded)) }
+            // Wave-2: a FAILED copy with no real progress is excluded
+            // here too (rows failed before exclusion existed, incl.
+            // attempt-6 rows) when another copy remains; the new copy
+            // starts a fresh attempt count, bytes restart only when
+            // its mint actually wins (service copy-lock).
+            val wave = waveExclusionForResume(current)
+            update(id) { it.copy(state = DeviceDownloadState.QUEUED, error = null, errorKind = null, pauseKind = null, attempts = if (wave != null) 1 else attemptsForResume(it.state, it.attempts), bytesAtLastAttempt = maxOf(it.bytesAtLastAttempt, it.bytesDownloaded), failedRecipeIds = wave?.first ?: it.failedRecipeIds.orEmpty(), failedCopyIds = wave?.second ?: it.failedCopyIds.orEmpty()) }
             runCatching { DownloadService.start(context, id) }
             return DeviceResumeOutcome.Started
         }
@@ -2147,6 +2189,11 @@ class DeviceDownloadsRepository @Inject constructor(
                 bytesAtLastAttempt = maxOf(it.bytesAtLastAttempt, downloaded),
                 error = reason,
                 errorKind = errorKind,
+                // Wave-2: this copy failed with no real progress and
+                // another copy exists — exclude it so Resume mints
+                // the next copy, never this one to attempt 6.
+                failedRecipeIds = failedWaveIds(it, errorKind, downloaded).first,
+                failedCopyIds = failedWaveIds(it, errorKind, downloaded).second,
             )
         }
     }
@@ -2183,6 +2230,8 @@ class DeviceDownloadsRepository @Inject constructor(
                 bytesAtLastAttempt = maxOf(it.bytesAtLastAttempt, downloaded),
                 error = reason,
                 errorKind = errorKind,
+                failedRecipeIds = failedWaveIds(it, errorKind, downloaded).first,
+                failedCopyIds = failedWaveIds(it, errorKind, downloaded).second,
             )
         }
     }
@@ -2727,6 +2776,107 @@ internal fun recoverInterruptedEntries(
         }
     }
     return updated to changed
+}
+
+/**
+ * Wave-2 download exclusion (pure): a copy that failed transfer /
+ * host-refused / link-expired with less than real progress this
+ * drive is excluded from the next mint when the plan still holds
+ * another recipe. Real progress keeps the same copy (its checkpoint
+ * / Range offset is worth more than a fresh copy), a save/space
+ * failure is not the copy's fault, and the only copy is never
+ * excluded — retrying it beats no download at all.
+ */
+internal fun failedWaveIds(
+    entity: DeviceDownloadEntity,
+    errorKind: String?,
+    downloaded: Long,
+): Pair<List<String>, List<Long>> {
+    val recipes = entity.failedRecipeIds.orEmpty()
+    val copies = entity.failedCopyIds.orEmpty()
+    if (errorKind !in setOf(
+            DeviceDownloadErrorKind.TRANSFER_FAILED,
+            DeviceDownloadErrorKind.HOST_REFUSED,
+            DeviceDownloadErrorKind.LINK_EXPIRED,
+        )
+    ) return recipes to copies
+    if (downloaded - entity.bytesAtLastAttempt >= ATTEMPT_PROGRESS_RESET_BYTES) {
+        return recipes to copies
+    }
+    // A large partial is worth same-copy resume; wave-2 exclusion
+    // (which restarts bytes on the next copy) only wins when the
+    // copy failed early, or it has bricked the row at attempt 6.
+    if (downloaded > TRANSFER_FALLBACK_MAX_BYTES &&
+        !RetryPolicy.isExhausted(entity.attempts)
+    ) return recipes to copies
+    val plan = RecipePlanCodec.decode(entity.recipePlanJson) ?: return recipes to copies
+    val failedRecipe = entity.recipeId?.takeIf { it.isNotBlank() }
+        ?: plan.recommendedRecipeId?.takeIf { it.isNotBlank() }
+    val failedCopy = entity.copyId
+        ?: plan.recipes.firstOrNull { it.recipeId == failedRecipe }?.copyId
+    if (failedRecipe == null && failedCopy == null) return recipes to copies
+    val nextRecipes = (recipes + listOfNotNull(failedRecipe)).distinct()
+    val nextCopies = (copies + listOfNotNull(failedCopy)).distinct()
+    val untried = plan.recipes.any { recipe ->
+        recipe.recipeId !in nextRecipes &&
+            (recipe.copyId == null || recipe.copyId !in nextCopies)
+    }
+    return if (untried) nextRecipes to nextCopies else recipes to copies
+}
+
+/** True when an exhausted row still has an untried wave copy. */
+internal fun hasUntriedDownloadWave(entity: DeviceDownloadEntity): Boolean {
+    val plan = RecipePlanCodec.decode(entity.recipePlanJson) ?: return false
+    val (recipes, copies) = failedWaveIds(
+        entity, entity.errorKind ?: DeviceDownloadErrorKind.TRANSFER_FAILED,
+        entity.bytesDownloaded,
+    )
+    return plan.recipes.any { recipe ->
+        recipe.recipeId !in recipes &&
+            (recipe.copyId == null || recipe.copyId !in copies)
+    }
+}
+
+/** Exclusion to stamp at Resume, or null when same-copy resume stands. */
+internal fun waveExclusionForResume(
+    entity: DeviceDownloadEntity,
+): Pair<List<String>, List<Long>>? {
+    if (entity.state != DeviceDownloadState.FAILED &&
+        entity.state != DeviceDownloadState.PARTIAL
+    ) return null
+    val next = failedWaveIds(
+        entity, entity.errorKind ?: DeviceDownloadErrorKind.TRANSFER_FAILED,
+        entity.bytesDownloaded,
+    )
+    val changed = next.first != entity.failedRecipeIds.orEmpty() ||
+        next.second != entity.failedCopyIds.orEmpty()
+    // Already-excluded exhausted row: resume is the wave-2 try.
+    val exhaustedWave = RetryPolicy.isExhausted(entity.attempts) &&
+        hasUntriedDownloadWave(entity)
+    return if (changed || exhaustedWave) next else null
+}
+
+/** Plan with failed wave copies removed; null when none remain. */
+internal fun downloadPlanExcludingFailed(
+    plan: RecipePlan,
+    failedRecipeIds: List<String>?,
+    failedCopyIds: List<Long>?,
+): RecipePlan? {
+    val recipes = failedRecipeIds.orEmpty().toSet()
+    val copies = failedCopyIds.orEmpty().toSet()
+    if (recipes.isEmpty() && copies.isEmpty()) return plan
+    val kept = plan.recipes.filter { recipe ->
+        recipe.recipeId !in recipes &&
+            (recipe.copyId == null || recipe.copyId !in copies)
+    }
+    if (kept.isEmpty()) return null
+    return plan.copy(
+        recipes = kept,
+        recommendedRecipeId = plan.recommendedRecipeId
+            ?.takeIf { it in kept.map { r -> r.recipeId } },
+        mintedRecipeId = plan.mintedRecipeId
+            ?.takeIf { it in kept.map { r -> r.recipeId } },
+    )
 }
 
 /**

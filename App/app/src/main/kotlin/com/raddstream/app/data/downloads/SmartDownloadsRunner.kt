@@ -281,19 +281,27 @@ class SmartDownloadsRunner @Inject constructor(
         val prepared = if (candidate.releaseId > 0) runCatching {
             catalogRepository.prepareDownload(candidate.releaseId, false, candidate.band)
         }.getOrNull() else null
-        val quality = prepared?.qualities?.firstOrNull {
+        // can_download=false is play-only: never auto-download it,
+        // and never fall back to a different band's copy silently.
+        val quality = prepared?.qualities?.filter { it.canDownload }?.firstOrNull {
             candidate.band == null || it.band == candidate.band || it.quality == candidate.band
-        } ?: prepared?.qualities?.firstOrNull()
+        }
+        // Prepare answered but no downloadable copy at this band:
+        // skip, never resolve a play-only copy into a download.
+        if (prepared?.ok == true && quality == null) return SeriesOutcome.Skipped
         val recipePlan = quality?.takeIf { it.recipes.isNotEmpty() }?.let { q ->
             RecipePlan(recipes=q.recipes, releaseId=(q.releaseId ?: candidate.releaseId).toLong(),
                 band=q.band ?: q.quality ?: candidate.band, serverTimeSeconds=q.serverTime,
-                reportEndpoint=q.reportEndpoint, recommendedRecipeId=q.recommendedRecipeId,
+                reportEndpoint=q.reportEndpoint,
+                recommendedRecipeId=q.recommendedRecipeId ?: q.recipeId,
+                mintedRecipeId=q.recipeId,
                 protocol=q.protocol)
         }
         if (recipePlan != null && (recipePlan.protocol == "hls" || quality?.protocol == "hls")) {
             return when (val outcome = cacheRepository.keepAuto(
                 handle = quality?.streamId?.takeIf { it.isNotBlank() } ?: candidate.handle,
-                title = rowTitle, sizeBytes = quality?.sizeBytes ?: candidate.sizeBytes,
+                title = rowTitle, sizeBytes = quality?.sizeBytes
+                    ?: quality?.copySizeBytes ?: candidate.sizeBytes,
                 resumable = quality?.resumable ?: false, printLabel = candidate.printLabel,
                 postId = postId, scope = scope, recipePlan = recipePlan,
                 band = recipePlan.band ?: candidate.band,
@@ -339,7 +347,17 @@ class SmartDownloadsRunner @Inject constructor(
             // (8 Dec 2026): the rung's backups and band ride along too,
             // so the episode fails over and switches to a resumable copy
             // like a single download does.
-            when (val outcome = deviceDownloads.enqueue(candidate.handle, rowTitle, candidate.printLabel, posterUrl, candidate.backupHandles, band = candidate.band, scope = scope)) {
+            when (val outcome = deviceDownloads.enqueue(
+                quality?.streamId?.takeIf { it.isNotBlank() } ?: candidate.handle,
+                rowTitle, candidate.printLabel, posterUrl,
+                if (recipePlan != null) emptyList() else candidate.backupHandles,
+                band = candidate.band, scope = scope,
+                recipePlan = recipePlan, protocol = quality?.protocol,
+                copyId = quality?.copyId ?: quality?.linkId,
+                recipeId = quality?.recipeId,
+                sizeBytes = quality?.sizeBytes ?: quality?.copySizeBytes
+                    ?: candidate.sizeBytes,
+            )) {
                 is DeviceDownloadResult.Enqueued -> {
                     // Already in the ledger: no fresh fetch happened, so
                     // no ledger row and no "started downloading" claim

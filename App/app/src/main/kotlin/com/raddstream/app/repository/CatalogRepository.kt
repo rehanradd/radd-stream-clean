@@ -1443,6 +1443,19 @@ class CatalogRepository @Inject constructor(
                         recommendedRecipeId = q.recommendedRecipeId
                             ?: response.recommendedRecipeId ?: q.recipeId,
                         reportEndpoint = q.reportEndpoint ?: response.reportEndpoint,
+                        // Same-copy top-level truth: identity, size and
+                        // the can_download verdict the server named once
+                        // must survive Ready(qualities). Size/copy only
+                        // ride a quality of that same copy (or one that
+                        // named no copy); another copy never borrows it.
+                        copyId = q.copyId ?: response.copyId,
+                        sizeBytes = q.sizeBytes ?: response.sizeBytes
+                            ?.takeIf { q.copyId == null || q.copyId == response.copyId },
+                        copySizeBytes = q.copySizeBytes ?: response.copySizeBytes
+                            ?.takeIf { q.copyId == null || q.copyId == response.copyId },
+                        canDownloadWire = q.canDownloadWire ?: response.canDownload,
+                        canDownloadProven = q.canDownloadProven
+                            ?: response.canDownloadProven,
                     )
                 },
             )
