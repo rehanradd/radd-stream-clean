@@ -7,12 +7,14 @@ import java.util.concurrent.atomic.AtomicBoolean
  * scripts never heavy/slow the phone).
  *
  * Safe Rules DSL runs today (whitelist actions only, interpreted in
- * PanelKnobs.designTokens). Sandboxed JavaScript is JS-ready through
- * this interface only: no JS engine is bundled (see
- * docs/script-helper-safety.md for the QuickJS size/maintenance
- * blocker), so [JsScriptEngine] validates, then safely returns the
- * last-good tokens. A broken/slow/oversize script never crashes and
- * never changes the UI: it is killed and rolled back by version.
+ * PanelKnobs.designTokens). Helper Python/JS scripts run through
+ * [WhitelistScriptRunner] below: a zero-dependency interpreter for
+ * the whitelist subset of both languages (full Python/JS engines
+ * are not bundled; exact size tradeoff in
+ * docs/script-helper-safety.md). [JsScriptEngine] is the UI-token
+ * path only and returns last-good tokens. A broken/slow/oversize
+ * script never crashes and never changes the UI: it is killed and
+ * rolled back by version.
  *
  * Hard caps, enforced in [ScriptSafety] before any engine runs:
  * 64 KB script, 50 ms UI-script timeout, 8 MB memory cap (declared to
@@ -213,4 +215,396 @@ object SafeRulesScriptEngine : ScriptEngine {
 object JsScriptEngine : ScriptEngine {
     /** No engine bundled: validated, then ignored; last good wins. */
     override fun run(tokens: AppDesignTokens, request: ScriptRequest) = tokens
+}
+
+// ── Whitelist script runner: Python + JavaScript subsets (Lane 4) ────
+//
+// Owner-written catalog/title scripts only. Full Python (Chaquopy,
+// ~15-30 MB/ABI) and full JS (QuickJS AAR 1,505,720 B, unmaintained
+// since 2021, no interrupt/memory API) are NOT bundled: see
+// docs/script-helper-safety.md for the exact tradeoff. Instead this
+// zero-dependency interpreter runs the safe subset both languages
+// share: sequential statements, assignment, literals, variables,
+// map access, if/else, return, and helper.* whitelist calls only.
+// Anything else (imports, loops, eval, network, files, unknown API)
+// is refused before any host call. Step cap + deadline + size cap
+// mean a script can never slow the phone; one task at a time.
+
+/** The only APIs a helper script may call. No personal data exists here. */
+val HELPER_SCRIPT_APIS = setOf(
+    "check_assigned_link", "fetch_metadata", "fetch_subtitle",
+    "refresh_cache", "report_result",
+)
+
+enum class ScriptLang { PYTHON, JS }
+
+/** Panel-published script package, as delivered in remote config. */
+data class ScriptPackage(
+    val name: String = "",
+    val lang: ScriptLang = ScriptLang.PYTHON,
+    val version: Int = 0,
+    val source: String = "",
+    val sha256: String = "",
+    val mode: String = "test", // test | published
+    val masterEnabled: Boolean = false, // admin master, default OFF
+    val killSwitch: Boolean = false,
+    val schedule: String = "manual", // manual|weekly|monthly|rare
+    val sizeCapBytes: Int = ScriptSafety.MAX_SCRIPT_BYTES,
+    val timeoutMs: Long = 5_000L,
+    val killedVersion: Int = -1,
+)
+
+data class ScriptRunOutcome(
+    val ran: Boolean,
+    val reason: String, // ok|master_off|kill_switch|user_off|test_owner_only|not_scheduled|too_big|harmful|hash_mismatch|timeout|crash|busy|killed_version
+    val result: Any? = null,
+    val reported: Any? = null,
+    val steps: Int = 0,
+    val runMs: Long = 0,
+    val apisUsed: List<String> = emptyList(),
+)
+
+/** Host side: app supplies catalog-only work. No personal data. */
+interface HelperHostApi {
+    fun call(api: String, args: List<Any?>): Any?
+}
+
+/** Schedule gate: rare/monthly = 30d, weekly = 7d, manual = once. */
+fun scriptScheduleDue(schedule: String, lastRunMs: Long, nowMs: Long): Boolean {
+    if (lastRunMs <= 0L) return true
+    val window = when (schedule.lowercase()) {
+        "weekly" -> 7L * 24 * 3600 * 1000
+        "monthly", "rare" -> 30L * 24 * 3600 * 1000
+        else -> return false // manual: new version resets lastRun
+    }
+    return nowMs - lastRunMs >= window
+}
+
+/**
+ * Premium hours: helper reward only for ACCEPTED work (quorum/server
+ * accepted tasks reach the panel threshold). Premium-for-all is a
+ * separate switch: when ON everyone is premium regardless of helper.
+ */
+fun helperPremiumHours(
+    acceptedTasks: Int, requiredTasks: Int, hoursPerDay: Int,
+    rewardEnabled: Boolean, premiumForAll: Boolean,
+): Int = when {
+    premiumForAll -> 24
+    !rewardEnabled -> 0
+    requiredTasks <= 0 || acceptedTasks < requiredTasks -> 0
+    else -> hoursPerDay.coerceIn(0, 24)
+}
+
+object WhitelistScriptRunner {
+    const val MAX_STEPS = 200
+    private val banned = Regex(
+        """\b(import|from|while|for|eval|exec|open|fetch|XMLHttpRequest|require|process|document|window|localStorage|sessionStorage|WebSocket|navigator|location|indexedDB|constructor|prototype|__\w+__|os|sys|subprocess|socket|globals|locals|getattr|setattr|Function|importScripts)\b"""
+    )
+    private val helperCall = Regex("""helper\.([A-Za-z_][A-Za-z0-9_]*)\s*\(""")
+
+    /** Harmful/unknown check. Null = clean. Pure, no host access. */
+    fun refuseReason(source: String): String? {
+        // Strip string literals first so words inside text are fine.
+        val noStrings = source.replace(Regex("""'[^']*'|"[^"]*""""), "''")
+        if (banned.containsMatchIn(noStrings)) return "harmful"
+        val apis = helperCall.findAll(noStrings).map { it.groupValues[1] }.toList()
+        if (apis.any { it !in HELPER_SCRIPT_APIS }) return "harmful"
+        if (apis.isEmpty()) return "harmful"
+        // Any other call shape (name(...) not helper.*) is refused.
+        val otherCalls = Regex("""(?<![\w.])([A-Za-z_][A-Za-z0-9_]*)\s*\(""")
+            .findAll(noStrings).map { it.groupValues[1] }
+            .filter { it !in setOf("if", "helper") }
+        if (otherCalls.any()) return "harmful"
+        return null
+    }
+
+    fun sha256Hex(text: String): String =
+        java.security.MessageDigest.getInstance("SHA-256")
+            .digest(text.toByteArray(Charsets.UTF_8))
+            .joinToString("") { "%02x".format(it) }
+
+    /**
+     * Run one package. Default OFF = zero device access: master off,
+     * kill switch, user off (published), non-owner test device, or
+     * schedule not due all return before any host call. Works on
+     * Wi-Fi and mobile data; no battery/Wi-Fi checks anywhere.
+     */
+    fun run(
+        pkg: ScriptPackage,
+        userOn: Boolean,
+        isOwnerTestDevice: Boolean,
+        lastRunMs: Long,
+        nowMs: Long,
+        host: HelperHostApi,
+    ): ScriptRunOutcome {
+        fun no(reason: String) = ScriptRunOutcome(false, reason)
+        if (!pkg.masterEnabled) return no("master_off")
+        if (pkg.killSwitch) return no("kill_switch")
+        if (pkg.version in 1..pkg.killedVersion) return no("killed_version")
+        if (pkg.mode == "test") {
+            if (!isOwnerTestDevice) return no("test_owner_only")
+        } else if (!userOn) return no("user_off")
+        if (!scriptScheduleDue(pkg.schedule, lastRunMs, nowMs)) {
+            return no("not_scheduled")
+        }
+        val size = pkg.source.toByteArray(Charsets.UTF_8).size
+        if (size == 0 || size > minOf(pkg.sizeCapBytes, ScriptSafety.MAX_SCRIPT_BYTES)) {
+            return no("too_big")
+        }
+        if (pkg.sha256.isNotEmpty() && pkg.sha256.lowercase() != sha256Hex(pkg.source)) {
+            return no("hash_mismatch")
+        }
+        refuseReason(pkg.source)?.let { return no(it) }
+        if (!ScriptTaskGate.tryAcquire()) return no("busy")
+        val start = System.nanoTime()
+        val deadlineMs = pkg.timeoutMs.coerceIn(100L, 10_000L)
+        var steps = 0
+        val apisUsed = mutableListOf<String>()
+        var reported: Any? = null
+        try {
+            val vars = mutableMapOf<String, Any?>()
+            var result: Any? = null
+            // Block stack: each entry = parent active && branch taken.
+            val blocks = ArrayDeque<Pair<Boolean, Boolean>>()
+            fun active() = blocks.all { it.first }
+            for (raw in statements(pkg.source)) {
+                if (++steps > MAX_STEPS) return no("harmful")
+                if ((System.nanoTime() - start) / 1_000_000 > deadlineMs) {
+                    return ScriptRunOutcome(false, "timeout", steps = steps)
+                }
+                val line = raw.trim()
+                if (line.isEmpty() || line == "{" ) continue
+                if (line == "}") { if (blocks.isNotEmpty()) blocks.removeLast(); continue }
+                if (line.startsWith("else")) {
+                    val top = blocks.removeLastOrNull() ?: return no("harmful")
+                    blocks.addLast((!top.second) to true); continue
+                }
+                val ifMatch = Regex("""^if\s*\(?(.+?)\)?\s*[:{]?$""")
+                    .matchEntire(line)
+                if (line.startsWith("if ") || line.startsWith("if(")) {
+                    val cond = ifMatch?.groupValues?.get(1)?.trim()
+                        ?: return no("harmful")
+                    val parent = active()
+                    val taken = parent && truthy(evalExpr(cond, vars, host, apisUsed) { reported = it })
+                    blocks.addLast(taken to taken); continue
+                }
+                if (!active()) continue
+                when {
+                    line.startsWith("return ") || line == "return" -> {
+                        result = if (line == "return") null else
+                            evalExpr(line.removePrefix("return ").trim(), vars, host, apisUsed) { reported = it }
+                        break
+                    }
+                    "=" in line && !line.contains("==") -> {
+                        val name = line.substringBefore("=").trim()
+                            .removePrefix("const ").removePrefix("let ")
+                            .removePrefix("var ").trim()
+                        if (!Regex("""[A-Za-z_][A-Za-z0-9_]*""").matches(name)) {
+                            return no("harmful")
+                        }
+                        vars[name] = evalExpr(
+                            line.substringAfter("=").trim(), vars, host, apisUsed,
+                        ) { reported = it }
+                    }
+                    else -> result = evalExpr(line, vars, host, apisUsed) { reported = it }
+                }
+            }
+            val runMs = (System.nanoTime() - start) / 1_000_000
+            if (runMs > deadlineMs) return ScriptRunOutcome(false, "timeout", steps = steps, runMs = runMs)
+            return ScriptRunOutcome(true, "ok", result, reported, steps, runMs, apisUsed)
+        } catch (e: IllegalArgumentException) {
+            return ScriptRunOutcome(false, "harmful", steps = steps, apisUsed = apisUsed)
+        } catch (e: Exception) {
+            return ScriptRunOutcome(false, "crash", steps = steps, apisUsed = apisUsed)
+        } finally {
+            ScriptTaskGate.release()
+        }
+    }
+
+    private fun statements(source: String): List<String> {
+        val out = mutableListOf<String>()
+        val indents = ArrayDeque<Int>()
+        for (rawLine in source.lines()) {
+            // Python blocks: dedent closes the if/else block.
+            val indent = rawLine.takeWhile { it == ' ' || it == '\t' }.length
+            if (rawLine.isNotBlank()) {
+                while (indents.isNotEmpty() && indent < indents.last() &&
+                    !rawLine.trim().startsWith("else")) {
+                    indents.removeLast(); out += "}"
+                }
+                if (rawLine.trim().startsWith("if ") ||
+                    rawLine.trim().startsWith("if(")) indents.addLast(indent + 1)
+            }
+            var line = rawLine
+            // Drop comments outside strings (simple scan).
+            var inS = false; var inD = false; var cut = line.length
+            var i = 0
+            while (i < line.length) {
+                val c = line[i]
+                if (c == '\'' && !inD) inS = !inS
+                if (c == '"' && !inS) inD = !inD
+                if (!inS && !inD && (c == '#' ||
+                        (c == '/' && i + 1 < line.length && line[i + 1] == '/'))) {
+                    cut = i; break
+                }
+                i++
+            }
+            line = line.substring(0, cut)
+            // Python indent blocks: dedent marker handled by if/else
+            // stack only for explicit blocks; sequential subset keeps
+            // indented lines as normal statements when active.
+            for (part in line.split(";")) {
+                val s = part.trim().removeSuffix("{").trim()
+                    .let { if (part.trim().endsWith("{") && it.isNotEmpty()) "$it {" else it }
+                if (s.isNotEmpty()) out += s
+            }
+            if (rawLine.trim() == "}") out += "}"
+        }
+        return out
+    }
+
+    private fun truthy(v: Any?): Boolean = when (v) {
+        null -> false; is Boolean -> v; is Number -> v.toDouble() != 0.0
+        is String -> v.isNotEmpty() && v != "false"
+        is Map<*, *> -> v["ok"]?.let { truthy(it) } ?: v.isNotEmpty()
+        else -> true
+    }
+
+    private fun evalExpr(
+        exprIn: String, vars: Map<String, Any?>, host: HelperHostApi,
+        apisUsed: MutableList<String>, onReport: (Any?) -> Unit,
+    ): Any? {
+        var expr = exprIn.trim()
+        if (expr.startsWith("await ")) expr = expr.removePrefix("await ").trim()
+        if (expr.startsWith("not ") || expr.startsWith("!")) {
+            return !truthy(evalExpr(expr.removePrefix("not ").removePrefix("!").trim(), vars, host, apisUsed, onReport))
+        }
+        // Comparisons (if conditions).
+        for (op in listOf("==", "!=", ">=", "<=", ">", "<")) {
+            val idx = topLevelIndex(expr, op)
+            if (idx > 0) {
+                val l = evalExpr(expr.substring(0, idx), vars, host, apisUsed, onReport)
+                val r = evalExpr(expr.substring(idx + op.length), vars, host, apisUsed, onReport)
+                return when (op) {
+                    "==" -> looseEq(l, r); "!=" -> !looseEq(l, r)
+                    ">=" -> num(l) >= num(r); "<=" -> num(l) <= num(r)
+                    ">" -> num(l) > num(r); else -> num(l) < num(r)
+                }
+            }
+        }
+        // String/number concat with top-level +.
+        val plus = topLevelIndex(expr, "+")
+        if (plus > 0) {
+            val l = evalExpr(expr.substring(0, plus), vars, host, apisUsed, onReport)
+            val r = evalExpr(expr.substring(plus + 1), vars, host, apisUsed, onReport)
+            return if (l is Number && r is Number) l.toDouble() + r.toDouble()
+                else "${l ?: ""}${r ?: ""}"
+        }
+        // helper.api(args)
+        val call = Regex("""^helper\.([A-Za-z_][A-Za-z0-9_]*)\((.*)\)$""", RegexOption.DOT_MATCHES_ALL)
+            .matchEntire(expr)
+        if (call != null) {
+            val api = call.groupValues[1]
+            if (api !in HELPER_SCRIPT_APIS) throw IllegalArgumentException(api)
+            val argText = call.groupValues[2].trim()
+            val args = if (argText.isEmpty()) emptyList() else
+                splitArgs(argText).map { evalExpr(it, vars, host, apisUsed, onReport) }
+            apisUsed += api
+            val out = host.call(api, args)
+            if (api == "report_result") onReport(args.firstOrNull() ?: out)
+            return out
+        }
+        // Literals.
+        if ((expr.startsWith("'") && expr.endsWith("'")) ||
+            (expr.startsWith("\"") && expr.endsWith("\""))) {
+            return expr.substring(1, expr.length - 1)
+        }
+        when (expr) {
+            "true", "True" -> return true
+            "false", "False" -> return false
+            "null", "None", "undefined" -> return null
+        }
+        expr.toLongOrNull()?.let { return it }
+        expr.toDoubleOrNull()?.let { return it }
+        // var.key / var["key"]
+        val mapAccess = Regex("""^([A-Za-z_][A-Za-z0-9_]*)(?:\.([A-Za-z_][A-Za-z0-9_]*)|\[\s*['"]([^'"]+)['"]\s*\])$""")
+            .matchEntire(expr)
+        if (mapAccess != null) {
+            val base = vars[mapAccess.groupValues[1]]
+                ?: throw IllegalArgumentException(expr)
+            val key = mapAccess.groupValues[2].ifEmpty { mapAccess.groupValues[3] }
+            return (base as? Map<*, *>)?.get(key)
+        }
+        if (Regex("""[A-Za-z_][A-Za-z0-9_]*""").matches(expr)) {
+            if (expr !in vars) throw IllegalArgumentException(expr)
+            return vars[expr]
+        }
+        throw IllegalArgumentException(expr)
+    }
+
+    private fun looseEq(l: Any?, r: Any?): Boolean =
+        if (l is Number && r is Number) l.toDouble() == r.toDouble()
+        else l?.toString() == r?.toString()
+
+    private fun num(v: Any?): Double = (v as? Number)?.toDouble()
+        ?: v?.toString()?.toDoubleOrNull() ?: 0.0
+
+    private fun topLevelIndex(expr: String, op: String): Int {
+        var depth = 0; var inS = false; var inD = false
+        var i = 0
+        while (i <= expr.length - op.length) {
+            val c = expr[i]
+            if (c == '\'' && !inD) inS = !inS
+            if (c == '"' && !inS) inD = !inD
+            if (!inS && !inD) {
+                if (c == '(' || c == '[') depth++
+                if (c == ')' || c == ']') depth--
+                if (depth == 0 && expr.startsWith(op, i)) return i
+            }
+            i++
+        }
+        return -1
+    }
+
+    private fun splitArgs(text: String): List<String> {
+        val out = mutableListOf<String>(); var depth = 0
+        var inS = false; var inD = false; var start = 0
+        for (i in text.indices) {
+            val c = text[i]
+            if (c == '\'' && !inD) inS = !inS
+            if (c == '"' && !inS) inD = !inD
+            if (!inS && !inD) {
+                if (c == '(' || c == '[') depth++
+                if (c == ')' || c == ']') depth--
+                if (c == ',' && depth == 0) { out += text.substring(start, i); start = i + 1 }
+            }
+        }
+        out += text.substring(start)
+        return out.map { it.trim() }.filter { it.isNotEmpty() }
+    }
+}
+
+/** Build a package from the remote-config helper block (decoded map).
+ *  Master OFF / no script in config = null = zero device access. */
+fun scriptPackageFromConfig(helper: Map<String, Any?>?): ScriptPackage? {
+    if (helper == null) return null
+    val master = helper["master_enabled"] == true || helper["enabled"] == true
+    val kill = helper["kill_switch"] == true
+    if (!master || kill) return null
+    val script = helper["script"] as? Map<*, *> ?: return null
+    fun str(k: String) = script[k]?.toString() ?: ""
+    fun num(k: String, d: Long) = (script[k] as? Number)?.toLong() ?: d
+    val source = str("source")
+    if (source.isEmpty()) return null
+    return ScriptPackage(
+        name = str("name"),
+        lang = if (str("lang") == "js") ScriptLang.JS else ScriptLang.PYTHON,
+        version = num("version", 0).toInt(),
+        source = source, sha256 = str("sha256"),
+        mode = str("mode").ifEmpty { "published" },
+        masterEnabled = true, killSwitch = false,
+        schedule = helper["schedule"]?.toString() ?: "manual",
+        sizeCapBytes = num("size_cap_bytes", ScriptSafety.MAX_SCRIPT_BYTES.toLong()).toInt(),
+        timeoutMs = num("timeout_ms", 5_000L),
+    )
 }
