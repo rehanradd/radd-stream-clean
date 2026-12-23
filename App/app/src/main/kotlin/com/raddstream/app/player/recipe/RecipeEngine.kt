@@ -313,7 +313,12 @@ class RecipeEngine(
      * fails, so the runner's silent fallback moves to the next copy.
      * Never throws for a recipe failure — only cancellation escapes.
      */
-    suspend fun mint(recipe: WireRecipe, transport: RecipeTransport, band: String? = null): RecipeOutcome {
+    suspend fun mint(
+        recipe: WireRecipe,
+        transport: RecipeTransport,
+        band: String? = null,
+        exactBand: Boolean = false,
+    ): RecipeOutcome {
         val first = mintOnce(recipe, transport, band)
         if (first is RecipeOutcome.Minted) return first
         val failure = (first as RecipeOutcome.Failed).failure
@@ -329,6 +334,10 @@ class RecipeEngine(
         // tiers are 540/720/1080, so 540p must be in the seed list
         // (it was cut by take(3) before). Tier-absent can also be
         // a plain 400/422, not only 403/404/410.
+        // Exact band (manual pick / Auto race candidate): never
+        // seed-retry another tier and serve it under this band's
+        // label. This copy fails honestly; fallback moves on.
+        if (exactBand) return first
         val retryable = (failure.errorClass == RecipeErrorClass.HTTP_STATUS &&
             failure.httpStatus in setOf(400, 403, 404, 410, 422)) ||
             failure.errorClass == RecipeErrorClass.EXTRACT_FAILED
@@ -695,6 +704,7 @@ class RecipeEngine(
                 fileUrl = fileUrl,
                 headers = outputHeaders,
                 mintedAtMs = clock(),
+                band = forcedSeedBand ?: band ?: recipe.band,
             ),
         )
     }

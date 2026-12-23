@@ -107,6 +107,7 @@ internal fun mintWarmJoinReusable(
 ): Boolean {
     if (entryReleaseId != printReleaseId) return false
     if (entryBand != null && planBand != null &&
+        entryBand != MintWarmStore.AUTO_RACE_BAND &&
         !QualityCategory.sameCategory(entryBand, planBand)
     ) return false
     if (winnerRecipeId.isNullOrBlank() || winnerRecipeId !in planRecipeIds) return false
@@ -147,6 +148,9 @@ object MintWarmStore {
     // Detail opening over it; only cancelInFlight / replacement / the
     // freshness window end it. Supervisor so one host failure is data.
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    /** Entry band marker: winner band was race-decided, join any. */
+    const val AUTO_RACE_BAND: String = "auto-race"
+
     private val entries = ConcurrentHashMap<Int, Entry>()
 
     // Join-or-start, peek-evict and cancel must be one atomic step:
@@ -208,11 +212,14 @@ object MintWarmStore {
         plan: RecipePlan,
         source: MintWarmSource,
         runner: RecipeRunner,
+        autoRace: Boolean = false,
+        autoMaxHeight: Int? = null,
     ): Entry? = synchronized(lock) {
         val racePlan = plan.copy(recipes = plan.ordered().take(MINT_WARM_MAX_RECIPES))
         if (racePlan.recipes.isEmpty()) return null
         peek(releaseId)?.let { existing ->
             val bandOk = existing.band == null || racePlan.band == null ||
+                existing.band == AUTO_RACE_BAND ||
                 QualityCategory.sameCategory(existing.band, racePlan.band)
             if (bandOk) return existing
             existing.deferred.cancel()
@@ -228,7 +235,7 @@ object MintWarmStore {
             // cancelled warm look like a finished dead race and let
             // joiners fall through into wave fetches after a stop.
             val attempt = try {
-                runner.mintForPlay(racePlan)
+                runner.mintForPlay(racePlan, autoRace = autoRace, autoMaxHeight = autoMaxHeight)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
@@ -253,7 +260,7 @@ object MintWarmStore {
             attempt
         }
         val holder = Entry(
-            key, releaseId, racePlan.band, recipeIds, source,
+            key, releaseId, if (autoRace) AUTO_RACE_BAND else racePlan.band, recipeIds, source,
             startedAtMs, runner, deferred, mintedAtRef,
         )
         entries[releaseId] = holder

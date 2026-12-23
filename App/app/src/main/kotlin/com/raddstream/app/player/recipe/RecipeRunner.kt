@@ -61,12 +61,123 @@ class RecipeRunner(
         plan: RecipePlan,
         perRecipeTimeoutMs: Long = DEFAULT_PER_RECIPE_TIMEOUT_MS,
         skipRecipeIds: Set<String> = emptySet(),
-    ): MintAttempt = mintInOrder(
-        plan,
-        plan.ordered().filter { it.recipeId !in skipRecipeIds },
-        perRecipeTimeoutMs,
-        raceLimit = PLAY_RACE_MAX_RECIPES,
-    )
+        autoRace: Boolean = false,
+        autoMaxHeight: Int? = null,
+    ): MintAttempt {
+        val ordered = plan.ordered().filter { it.recipeId !in skipRecipeIds }
+        if (autoRace) {
+            raceAutoBands(plan, ordered, perRecipeTimeoutMs, autoMaxHeight)
+                ?.let { return it }
+            // No multi-band candidate set (single band / no band
+            // truth): the plain host race below is already the
+            // fastest honest start.
+        }
+        return mintInOrder(
+            plan, ordered, perRecipeTimeoutMs,
+            raceLimit = PLAY_RACE_MAX_RECIPES,
+        )
+    }
+
+    /**
+     * Auto all-band race: best copies x every allowed band mint+
+     * probe in parallel, first ready starts the higher-band grace
+     * window ([AutoRacePolicy.HIGHER_BAND_GRACE_MS]), highest band
+     * ready inside it wins and locks, losers cancel at once.
+     * Null = not a multi-band race, caller falls to the plain
+     * host race. AllFailed = every candidate truly failed; the
+     * caller wave-fetches more copies exactly as before.
+     */
+    private suspend fun raceAutoBands(
+        plan: RecipePlan,
+        ordered: List<WireRecipe>,
+        perRecipeTimeoutMs: Long,
+        autoMaxHeight: Int?,
+    ): MintAttempt? {
+        val languageOk = ordered.filter { plan.matchesAudioLanguage(it) }
+        // Proof truth groups first, like mintInOrder: a wrong/
+        // stale/mirror copy never races a correct fresh one.
+        val bestTier = languageOk.minWithOrNull(
+            compareBy<WireRecipe> { it.downloadOnly == true }
+                .thenBy { it.durationTier() }
+                .thenBy { it.proofStale == true },
+        ) ?: return null
+        val tier = languageOk.filter {
+            (it.downloadOnly == true) == (bestTier.downloadOnly == true) &&
+                it.durationTier() == bestTier.durationTier() &&
+                (it.proofStale == true) == (bestTier.proofStale == true)
+        }
+        val candidates = AutoRacePolicy.candidates(tier, plan.band, autoMaxHeight)
+        if (AutoRacePolicy.heights(candidates).size < 2) return null
+        DiagnosticsBus.record(DiagnosticsEvent(0, clockMs(), DiagnosticsType.RESOLVER, DiagnosticsSeverity.INFO,
+            summary = "Auto band race start: " + candidates.size + " candidates",
+            detail = "bands=" + AutoRacePolicy.heights(candidates).joinToString(",") +
+                " hosts=" + candidates.mapNotNull { it.recipe.host }.distinct().joinToString(",")))
+        val failures = ArrayList<AttemptFailure>()
+        val ready = ArrayList<Pair<AutoRacePolicy.Candidate, MintedRecipe>>()
+        val topHeight = candidates.maxOf { it.height }
+        return coroutineScope {
+            val jobs = candidates.mapIndexed { index, candidate ->
+                async {
+                    // Tiny stagger by host rank only; bands of one
+                    // host start together so speed, not order,
+                    // decides. Losers cancel on crown.
+                    delay(candidate.hostIndex * RANK_STAGGER_MS)
+                    val result = try {
+                        mintAndProbe(
+                            plan.copy(band = candidate.band), candidate.recipe,
+                            perRecipeTimeoutMs, band = candidate.band, exactBand = true,
+                        )
+                    } catch (e: CancellationException) { throw e }
+                    catch (e: Exception) {
+                        null to AttemptFailure(candidate.recipe.recipeId, RecipeFailure(
+                            RecipeErrorClass.NETWORK, 0,
+                            detail = "recipe threw: ${e.javaClass.simpleName}"))
+                    }
+                    candidate to result
+                }
+            }
+            val pending = jobs.toMutableList()
+            var graceDeadlineMs: Long? = null
+            while (pending.isNotEmpty()) {
+                val deadline = graceDeadlineMs
+                val done = if (deadline == null) {
+                    select { pending.forEach { job -> job.onAwait { job to it } } }
+                } else {
+                    val waitMs = deadline - clockMs()
+                    if (waitMs <= 0) break
+                    withTimeoutOrNull(waitMs) {
+                        select { pending.forEach { job -> job.onAwait { job to it } } }
+                    } ?: break
+                }
+                pending.remove(done.first)
+                val (candidate, result) = done.second
+                val (minted, failure) = result
+                if (minted != null) {
+                    ready += candidate to minted
+                    if (candidate.height >= topHeight) break
+                    if (graceDeadlineMs == null) {
+                        graceDeadlineMs = clockMs() + AutoRacePolicy.HIGHER_BAND_GRACE_MS
+                    }
+                } else if (failure != null) {
+                    failures += failure
+                }
+            }
+            // Crown once, cancel every loser at once: no loser
+            // keeps spending data behind the playing copy.
+            jobs.forEach { it.cancel() }
+            val winner = AutoRacePolicy.crown(ready)
+            if (winner != null) {
+                DiagnosticsBus.record(DiagnosticsEvent(0, clockMs(), DiagnosticsType.RESOLVER, DiagnosticsSeverity.INFO,
+                    summary = "Auto band race winner: " + winner.first.band,
+                    detail = "ready=" + ready.map { it.first.band } +
+                        " graceMs=" + AutoRacePolicy.HIGHER_BAND_GRACE_MS,
+                    host = winner.first.recipe.host))
+                MintAttempt.Minted(winner.second)
+            } else {
+                MintAttempt.AllFailed(failures)
+            }
+        }
+    }
 
     /** Download mint: protocol must match downloader. Play race may
      *  win HLS vidout, progressive downloader then fails on playlist
@@ -265,6 +376,8 @@ class RecipeRunner(
         plan: RecipePlan,
         recipe: WireRecipe,
         perRecipeTimeoutMs: Long,
+        band: String? = plan.band,
+        exactBand: Boolean = plan.band != null,
     ): Pair<MintedRecipe?, AttemptFailure?> {
         val maxAttempts = (recipe.maxAttempts ?: 1)
             .coerceIn(1, WireRecipe.MAX_RECIPE_ATTEMPTS)
@@ -289,7 +402,7 @@ class RecipeRunner(
                     attempt++
                     val startedAt = clockMs()
                     var retry = false
-                    when (val outcome = engine.mint(recipe, transport, band = plan.band)) {
+                    when (val outcome = engine.mint(recipe, transport, band = band, exactBand = exactBand)) {
                         is RecipeOutcome.Minted -> {
                             // Probe first small piece/manifest only.
                             val probeFailure = probeMinted(outcome.minted)
@@ -618,7 +731,7 @@ class RecipeRunner(
         // slow/refusing refresh falls to the next copy instead of
         // hanging or crowning a dead URL.
         val minted = withTimeoutOrNull(DEFAULT_PER_RECIPE_TIMEOUT_MS) {
-            when (val outcome = engine.mint(recipe, transport, band = plan.band)) {
+            when (val outcome = engine.mint(recipe, transport, band = band, exactBand = exactBand)) {
                 is RecipeOutcome.Minted -> {
                     val probeFailure = probeMinted(outcome.minted)
                     if (probeFailure == null) outcome.minted else {

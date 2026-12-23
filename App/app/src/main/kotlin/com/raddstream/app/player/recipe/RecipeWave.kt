@@ -114,11 +114,14 @@ suspend fun raceRecipeWaves(
     initialPlan: RecipePlan,
     runner: RecipeRunner,
     firstAttempt: (suspend () -> RecipeRunner.MintAttempt)? = null,
+    autoRace: Boolean = false,
+    autoMaxHeight: Int? = null,
     fetchNextWave: suspend (excludeRecipeIds: List<String>) -> RecipePlan?,
 ): RecipeWaveOutcome {
     var plan = initialPlan
     var waveFetches = 0
-    var attempt = firstAttempt?.invoke() ?: runner.mintForPlay(plan)
+    var attempt = firstAttempt?.invoke()
+        ?: runner.mintForPlay(plan, autoRace = autoRace, autoMaxHeight = autoMaxHeight)
     // A caller fetch/mint wrapped in runCatching can swallow the
     // parent cancellation and hand back a plan anyway; never keep
     // fetching waves for a play the viewer already left.
@@ -166,7 +169,7 @@ suspend fun raceRecipeWaves(
                 .ifEmpty { plan.audioLanguages.orEmpty() },
             triedRecipeIds = tried,
         )
-        attempt = runner.mintForPlay(plan)
+        attempt = runner.mintForPlay(plan, autoRace = autoRace, autoMaxHeight = autoMaxHeight)
         currentCoroutineContext().ensureActive()
     }
     return RecipeWaveOutcome(attempt, plan, waveFetches)

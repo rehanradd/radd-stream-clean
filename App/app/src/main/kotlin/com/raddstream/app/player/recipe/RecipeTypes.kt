@@ -94,6 +94,10 @@ data class MintedRecipe(
     val headers: Map<String, String>,
     /** Epoch millis when the mint happened — the re-mint clock reads it. */
     val mintedAtMs: Long,
+    /** Band this mint actually asked for (Auto race winner band,
+     *  manual exact band). Null on old payloads/tests. The player
+     *  locks THIS band once — never the pre-race guess. */
+    val band: String? = null,
 ) {
     /** True when the minted URL is older than the recipe's mint TTL. */
     fun isExpired(nowMs: Long): Boolean {

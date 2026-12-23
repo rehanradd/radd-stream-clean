@@ -5247,6 +5247,33 @@ class DetailViewModel @Inject constructor(
         ).band
     }
 
+    /**
+     * Auto race ceiling: Auto may race only bands it may play.
+     * Phone 1080p / tablet 2160p, slow link 720p, Data Saver on
+     * mobile 480-category (540p exact allowed), free-quality gate
+     * cap when premium is locked. Manual picks never read this.
+     */
+    private fun autoRaceMaxHeight(): Int {
+        var cap = if (AutoDefaultQuality.isTablet(
+                appContext.resources.configuration.smallestScreenWidthDp,
+            )) 2160 else 1080
+        if (AutoDefaultQuality.isSlowNetwork(connectivityProbe.downstreamBandwidthKbps())) {
+            cap = minOf(cap, 720)
+        }
+        if (dataSaver && !onWifi) cap = minOf(cap, 600)
+        if (!premiumAccess) {
+            cap = minOf(cap, if (freeQualityCap == "720p") 800 else 600)
+        }
+        return cap
+    }
+
+    /** True when this Play is Auto-owned: no manual host, no
+     *  explicit band tap, no standing Settings default band. */
+    private fun isAutoPlay(manualStartId: String?): Boolean =
+        manualStartId == null && pendingExplicitPlayBand == null &&
+            !(defaultQualitySet &&
+                !defaultQualityBand.equals(LadderForScope.AUTO, ignoreCase = true))
+
     private suspend fun fetchPlayV2Bundle(
         print: RankedPrint,
         qualityBand: String? = null,
@@ -5385,6 +5412,10 @@ class DetailViewModel @Inject constructor(
             plan = racePlan,
             source = MintWarmSource.DETAIL,
             runner = recipeRunner(),
+            // Data guard: all-band warm only on Wi-Fi; on mobile
+            // the race runs at Play tap, never before it.
+            autoRace = onWifi && isAutoPlay(null),
+            autoMaxHeight = autoRaceMaxHeight(),
         ) ?: return
         prewarmMint = PrewarmMint(
             key = entry.key,
@@ -5429,7 +5460,9 @@ class DetailViewModel @Inject constructor(
         // same print + compatible band; the minted recipe itself is
         // checked against Play's plan below before any reuse.
         if (holder.releaseId != print.releaseId) return null
-        if (holder.band != null && plan.band != null && !sameBand(holder.band, plan.band)) return null
+        if (holder.band != null && plan.band != null &&
+            holder.band != MintWarmStore.AUTO_RACE_BAND &&
+            !sameBand(holder.band, plan.band)) return null
         // No pre-await freshness read: an adopted in-flight race has
         // no mintedAt yet, and the holder snapshot never updates.
         // The post-await policy below reads the mint's own timestamp.
@@ -6185,6 +6218,9 @@ class DetailViewModel @Inject constructor(
         // 3834: recipe-minted copy plays under this direct key; its
         // rungs must name it, not the refused catalog handle.
         directKey: String? = null,
+        // Auto race winner band: Auto chose once at race time;
+        // stage it locked, never re-resolve to the 480p default.
+        lockedAutoBand: String? = null,
     ) {
         // Stream exact: an explicit pick is never Auto, even when
         // the picked band is the band Auto would have chosen.
@@ -6236,7 +6272,9 @@ class DetailViewModel @Inject constructor(
             ),
             rungBands,
         )
-        val resolved = resolveStagedStart(
+        val resolved = if (lockedAutoBand != null) {
+            com.raddstream.app.player.ResolvedStart(lockedAutoBand, auto = true, capped = false)
+        } else resolveStagedStart(
             stagedStartBand = option.band,
             stagedAuto = auto,
             stagedExplicit = explicit,
@@ -6569,7 +6607,7 @@ class DetailViewModel @Inject constructor(
      * pending explicit HLS pick (3834) and remapping a recipe copy's
      * rungs onto its direct key.
      */
-    private fun stageBundleLadder(scopeLadder: LadderForScope, print: RankedPrint, directKey: String? = null) {
+    private fun stageBundleLadder(scopeLadder: LadderForScope, print: RankedPrint, directKey: String? = null, winnerBand: String? = null) {
         val pending = pendingExplicitPlayBand
         pendingExplicitPlayBand = null
         val explicitOption = pending?.let { band ->
@@ -6584,8 +6622,25 @@ class DetailViewModel @Inject constructor(
         // Bandaa: print resolution is UNKNOWN (tier only said HD) —
         // rungForBand misses and nothing staged, so the player had no
         // ladder to expand. The ladder's Auto rung is the same copy.
-        (rungForBand(scopeLadder, print.resolution.wire) ?: scopeLadder.autoOption)?.let {
-            stageAutoLadder(it, scopeLadder, explicitStart = false, directKey = directKey)
+        val baseOption = rungForBand(scopeLadder, print.resolution.wire)
+            ?: scopeLadder.autoOption
+        if (winnerBand != null && baseOption != null) {
+            // Auto race winner: lock THIS band once. Staging the
+            // print/auto-default band here relabelled the winner
+            // and let the player constraint fight the minted file.
+            val winnerOption = exactBandOption(scopeLadder.options, winnerBand)
+                ?: baseOption.copy(
+                    band = winnerBand, title = bandDisplayName(winnerBand),
+                    sizeBytes = null, backupHandles = emptyList(),
+                )
+            stageAutoLadder(
+                winnerOption, scopeLadder, explicitStart = false,
+                directKey = directKey, lockedAutoBand = winnerBand,
+            )
+        } else {
+            baseOption?.let {
+                stageAutoLadder(it, scopeLadder, explicitStart = false, directKey = directKey)
+            }
         }
     }
 
@@ -6607,7 +6662,13 @@ class DetailViewModel @Inject constructor(
         PlayerSessionStore.Instance.stageTracks(key, recipeSubtitleTracks(minted.recipe))
         PlayerSessionStore.Instance.stageCoverage(key, result.coverage)
         PlayerSessionStore.Instance.stageSegments(key, result.segments)
-        PlayerSessionStore.Instance.stageRecipePlan(key, plan.copy(mintedRecipeId = minted.recipe.recipeId))
+        PlayerSessionStore.Instance.stageRecipePlan(
+            key,
+            plan.copy(
+                band = minted.band ?: plan.band,
+                mintedRecipeId = minted.recipe.recipeId,
+            ),
+        )
         val scope = stageSyncScope(key, print.season, print.episodeFrom)
         rememberWatchStart(scope)
         // G5 (9 Dec 2026): the winner's band is the print the server
@@ -6619,7 +6680,7 @@ class DetailViewModel @Inject constructor(
         } else {
             _uiState.value.ladder
         }
-        stageBundleLadder(scopeLadder, print, directKey = key)
+        stageBundleLadder(scopeLadder, print, directKey = key, winnerBand = minted.band)
         advancePlayResolve(PlayResolveStage.STARTING_PLAYBACK)
         viewModelScope.launch {
             if (external) _navEvents.emit(DetailNavigationEvent.OpenExternal(key, minted.fileUrl))
@@ -6675,7 +6736,13 @@ class DetailViewModel @Inject constructor(
             // Detail mint race join: Auto Play reuses the mint started
             // at Detail open (same print/band/best+2); a manual pick
             // always races from its own host.
-            val joined = if (manualStartId == null) joinDetailMintRace(print, racePlan) else null
+            val autoPlay = isAutoPlay(manualStartId)
+            // Mobile Auto never joins a single-band warm winner:
+            // Play tap races all bands fresh. Wi-Fi warm already
+            // raced all bands, so joining it is the fast path.
+            val joined = if (manualStartId == null && (!autoPlay || onWifi)) {
+                joinDetailMintRace(print, racePlan)
+            } else null
             val attemptRunner = joined?.second ?: runner
             // Wave recipes: wave 1 all-failed mint is NOT the end —
             // silently fetch wave 2/3/… (next ranked batch, tried ids
@@ -6689,9 +6756,14 @@ class DetailViewModel @Inject constructor(
                     joined?.first ?: if (manualStartId != null) {
                         runner.mintFrom(racePlan, manualStartId)
                     } else {
-                        runner.mintForPlay(racePlan)
+                        runner.mintForPlay(
+                            racePlan, autoRace = autoPlay,
+                            autoMaxHeight = autoRaceMaxHeight(),
+                        )
                     }
                 },
+                autoRace = autoPlay,
+                autoMaxHeight = autoRaceMaxHeight(),
                 fetchNextWave = { excludeIds ->
                     val next = runCatching {
                         withTimeout(PRERESOLVE_TIMEOUT_MS) {

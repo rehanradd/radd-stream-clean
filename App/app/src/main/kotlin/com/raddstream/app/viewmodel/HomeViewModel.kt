@@ -1961,6 +1961,12 @@ class HomeViewModel @Inject constructor(
                 plan = plan,
                 source = MintWarmSource.HOME,
                 runner = RecipeRunner(),
+                // Home warm is Wi-Fi/unmetered gated above, so
+                // the all-band Auto race is affordable here; a
+                // standing Settings default stays exact.
+                autoRace = !defaultSet,
+                autoMaxHeight = if (premium) 1080
+                    else if (freeCap == "720p") 800 else 600,
             )
         } catch (cancelled: CancellationException) {
             throw cancelled
