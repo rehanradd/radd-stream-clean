@@ -241,6 +241,8 @@ object RaddTokens {
         val DetailPrimaryActionMinHeight: Dp = 48.dp
         /** Top clearance above the poster header, below the floating top bar. */
         val DetailPosterHeaderTopClearance: Dp = 64.dp
+        /** Detail title block minimum height (two-line reserve). */
+        val DetailTitleMinHeight: Dp = 64.dp
         /** Stuck sticky Play/Download bar top padding, below the floating bar. */
         val DetailStickyActionsStuckTopPadding: Dp = 56.dp
         /** Trailer button top offset over the backdrop hero. */

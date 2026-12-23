@@ -2703,7 +2703,7 @@ private fun DetailTitleBlock(
             },
             // 3849: start inset — bold display glyphs clipped first letter
             // (Poison -> OISON) at the column edge.
-            modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(start = RaddTokens.Space.Micro, end = RaddTokens.Space.Sm)
+            modifier = Modifier.fillMaxWidth().heightIn(min = RaddTokens.Component.DetailTitleMinHeight).padding(start = RaddTokens.Space.Micro, end = RaddTokens.Space.Sm)
                 .semantics { contentDescription = "Title: $titleText" },
         )
         val meta = detailMetaParts(post, seasonCount, matchPercent, quality, seasonLabel)

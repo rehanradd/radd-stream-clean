@@ -167,7 +167,11 @@ internal fun TopBar(
         com.raddstream.app.player.PlayerAuditPolicy.TopBarChromeMode.COMPACT -> 48.dp
         com.raddstream.app.player.PlayerAuditPolicy.TopBarChromeMode.MINIMAL -> 48.dp
     }
-    val sidePad = 16.dp
+    // MINIMAL (<480dp): tighter side pad so the title keeps real
+    // width beside the always-on 48dp tools; wide chrome unchanged.
+    val sidePad = if (chromeMode ==
+        com.raddstream.app.player.PlayerAuditPolicy.TopBarChromeMode.MINIMAL
+    ) 8.dp else 16.dp
     // P2-6 (road to 100/100, audit B-24): a standard gradient scrim — the
     // luminance-staged scaling is gone. The top stops (0.82 → 0.35 →
     // transparent) are the long-standing scrims, now fixed: bright art no
@@ -239,7 +243,7 @@ internal fun TopBar(
             )
         }
         Spacer(Modifier.width(6.dp))
-        Column(Modifier.weight(1f, fill = false)) {
+        Column(Modifier.weight(1f)) {
             // Round 3 (P4 award lift): the title crossfades + slides 200ms
             // when it changes (next episode, print switch) — the bar never
             // cuts from one title to the next. Under reduced motion the
@@ -337,7 +341,9 @@ internal fun TopBar(
                 }
             }
         }
-        Spacer(Modifier.weight(1f))
+        // No weighted spacer here: it stole half the remaining
+        // width from the title column, squeezing the title to
+        // zero beside the always-on 48dp tools on narrow widths.
         // P1 (player fixes): the speed pill is GONE from this bar — the
         // More sheet's Speed row is the single owner and the single control
         // for speed now. A second pill here would be a second owner.

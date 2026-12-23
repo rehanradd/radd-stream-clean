@@ -42,7 +42,7 @@ class HeroIndicatorTest {
         val nodes = compose.onAllNodes(hasClickAction()).fetchSemanticsNodes()
         with(compose.density) {
             assertEquals(4, nodes.size)
-            assertTrue(nodes.all { it.boundsInRoot.width.toDp() <= 14.dp && it.boundsInRoot.height.toDp() >= 24.dp })
+            assertTrue(nodes.all { it.boundsInRoot.width.toDp() == 48.dp && it.boundsInRoot.height.toDp() == 48.dp })
         }
     }
 }

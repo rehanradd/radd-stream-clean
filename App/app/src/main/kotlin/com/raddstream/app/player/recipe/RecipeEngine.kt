@@ -1740,11 +1740,18 @@ class RecipeEngine(
             // https links, was captured as usable, extract then
             // failed as extract_failed — beacon/report blamed the
             // recipe shape, not the HTTP refusal. Refusal statuses
-            // capture only a real playlist body (or expect_status).
+            // capture only a real playlist body (or expect_status),
+            // except a 401/403 page carrying a DIRECT media link
+            // (.mp4/.mkv/.m3u8/.webm/.mov): that link is the mint,
+            // a generic help link is not. 429 stays strict: rate
+            // limit skips the copy at once.
             val usableErrorBody = allowErrorBody && status in 400..599 &&
                 response.body.length > 80 &&
-                if (status in setOf(401, 403, 429)) {
+                if (status == 429) {
                     response.body.contains("#EXTM3U")
+                } else if (status in setOf(401, 403)) {
+                    response.body.contains("#EXTM3U") ||
+                        GENERIC_MEDIA_URL.containsMatchIn(response.body)
                 } else {
                     response.body.contains("http://") ||
                         response.body.contains("https://") ||

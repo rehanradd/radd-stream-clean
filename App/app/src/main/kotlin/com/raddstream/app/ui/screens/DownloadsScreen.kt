@@ -1307,7 +1307,7 @@ internal fun DeviceDownloadRow(
                         ) {
                             DoneCheck()
                             Text(
-                                "Ready to watch offline",
+                                "Ready to watch without internet",
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.onSurface,
@@ -1646,7 +1646,7 @@ internal fun KeptItemRow(
                         ) {
                             DoneCheck()
                             Text(
-                                "Ready to watch offline",
+                                "Ready to watch without internet",
                                 style = MaterialTheme.typography.titleLarge,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.onSurface,

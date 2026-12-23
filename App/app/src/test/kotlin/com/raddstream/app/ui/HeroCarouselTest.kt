@@ -226,7 +226,7 @@ class HeroCarouselTest {
     @Test
     fun heroPaintsTitleMetaActionsAndDotsBelowArt() {
         val source = File("src/main/kotlin/com/raddstream/app/ui/components/HeroCarousel.kt").readText()
-        assertTrue("glass title + WATCH NOW mockup", "WATCH NOW" in source && "RaddEmerald" in source)
+        assertTrue("glass title + WATCH NOW mockup", "WATCH NOW" in source && "MaterialTheme.colorScheme.primary" in source && "RaddEmerald" !in source)
         assertTrue("Play pill", "\"heroPlayButton\"" in source)
         assertTrue("no Info button (owner 15 Dec)", "\"heroInfoButton\"" !in source)
         assertTrue("dots below art, bare", "background = false" in source)
