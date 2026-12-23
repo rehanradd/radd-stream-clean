@@ -123,8 +123,11 @@ internal fun ActorContent(
     ) { padding ->
         LazyColumn(
             modifier = Modifier.padding(padding),
-            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+            contentPadding = PaddingValues(
+                horizontal = RaddTokens.Space.Lg,
+                vertical = RaddTokens.Space.Lg,
+            ),
+            verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Lg),
         ) {
             item {
                 // Header: the photo (or the initials circle — never a
@@ -134,7 +137,7 @@ internal fun ActorContent(
                 // are missing — never a "null" and never an invented date.
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Md),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     ActorPhoto(
@@ -195,7 +198,7 @@ internal fun ActorContent(
                         // not answered yet, so claiming there is no bio
                         // would be the same premature negative as the
                         // initials circle was for the photo.
-                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Column(verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm)) {
                             ShimmerBox(modifier = Modifier.fillMaxWidth().height(RaddTokens.Skeleton.LineSmall))
                             ShimmerBox(modifier = Modifier.fillMaxWidth(0.7f).height(RaddTokens.Skeleton.LineSmall))
                         }
@@ -246,7 +249,7 @@ internal fun ActorContent(
                 item { PosterRailSkeleton(cells = 3) }
             } else if (state.worksError) {
                 item {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm)) {
                         Text(
                             text = stringResource(R.string.actor_works_error),
                             style = MaterialTheme.typography.bodyMedium,
@@ -275,7 +278,7 @@ internal fun ActorContent(
                 // cannot live inside this LazyColumn; a triple is one row.
                 items(state.visibleWorks.chunked(3), key = { it.first().id }) { triple ->
                     Row(
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Md),
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         triple.forEach { post ->
@@ -300,7 +303,7 @@ internal fun ActorContent(
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         maxLines = 2,
                                         overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.padding(top = 4.dp),
+                                        modifier = Modifier.padding(top = RaddTokens.Space.Xs),
                                     )
                                 }
                             }
@@ -336,7 +339,7 @@ internal fun ActorContent(
                     textAlign = TextAlign.Center,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(top = 8.dp),
+                        .padding(top = RaddTokens.Space.Sm),
                 )
             }
         }
