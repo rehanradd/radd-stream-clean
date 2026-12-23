@@ -51,19 +51,33 @@ import java.io.File
  * Gutter/RailGap/SectionGap job token was borrowed.
  * Shapes and sizes in CommonUi are untouched.
  *
+ * VipUpgrade spacing lane (23 Dec 2026, stacked on
+ * CommonUi d85cc85): all 43 VipUpgradeScreen literals
+ * (padding 19, spacedBy 15, Spacer 9; 8dp x14, 16dp x8,
+ * 10dp x7, 12/14dp x3, 4/6dp x2, 3/18/20/32dp x1)
+ * moved onto RaddTokens.Space at the same pixels, no
+ * snap, scale names only — no Gutter/RailGap/SectionGap
+ * job token was borrowed. The scale gained Step3 and
+ * Step18, the two values it lacked, pinned in
+ * RaddTokensTest. Shapes and sizes in VipUpgradeScreen
+ * are untouched; designer VIP shapes (c014054) are a
+ * separate lane for the integrator merge, and
+ * TokenDriftRatchetTest does not count VipUpgradeScreen
+ * on this stack, so it is untouched here.
+ *
  * This ratchet scans every main source: SearchScreen,
- * DetailScreen and CommonUi must stay at zero raw
- * spacing literals; everywhere else the remaining
- * count is pinned exactly at the inventoried ceiling
- * (609 = other screens 296, player 242 incl.
+ * DetailScreen, CommonUi and VipUpgradeScreen must stay
+ * at zero raw spacing literals; everywhere else the
+ * remaining count is pinned exactly at the inventoried
+ * ceiling (566 = other screens 253, player 242 incl.
  * SubtitleOffsetSheet 16, components 53, other 17,
  * theme 1 — RaddMark's 9dp brand-row gap) so it can
  * only move down — a lane that fixes another screen
  * lowers the pin in the same commit, and any new
  * spacing literal anywhere fails. Player chrome is
  * mockup-locked and moves only with its mockup proof.
- * Search, Detail and CommonUi token-ref floors only
- * go up.
+ * Search, Detail, CommonUi and VipUpgrade token-ref
+ * floors only go up.
  *
  * Plain JUnit4, no Robolectric: reads sources from disk
  * like AlphaOpacityRatchetTest, runs anywhere a JDK +
@@ -187,13 +201,14 @@ class SpacingPaddingRatchetTest {
     }
 
     @Test
-    fun searchDetailAndCommonUiSpacingStayOnTokensAndRestOnlyShrinks() {
+    fun searchDetailCommonUiAndVipUpgradeSpacingStayOnTokensAndRestOnlyShrinks() {
         val mainRoot = File(repoRoot, "App/app/src/main")
         val problems = mutableListOf<String>()
         var remaining = 0
         var searchText = ""
         var detailText = ""
         var commonUiText = ""
+        var vipUpgradeText = ""
         mainRoot.walkTopDown()
             .filter { it.isFile && it.extension == "kt" }
             .sortedBy { it.path }
@@ -205,14 +220,17 @@ class SpacingPaddingRatchetTest {
                 val hits = spacingLiteralOffsets(text).size
                 if (rel.endsWith("/ui/screens/SearchScreen.kt") ||
                     rel.endsWith("/ui/screens/DetailScreen.kt") ||
-                    rel.endsWith("/ui/components/CommonUi.kt")
+                    rel.endsWith("/ui/components/CommonUi.kt") ||
+                    rel.endsWith("/ui/screens/VipUpgradeScreen.kt")
                 ) {
                     when {
                         rel.endsWith("/ui/screens/SearchScreen.kt") ->
                             searchText = text
                         rel.endsWith("/ui/screens/DetailScreen.kt") ->
                             detailText = text
-                        else -> commonUiText = text
+                        rel.endsWith("/ui/components/CommonUi.kt") ->
+                            commonUiText = text
+                        else -> vipUpgradeText = text
                     }
                     if (hits != 0) {
                         problems += "$rel: $hits raw spacing " +
@@ -223,16 +241,16 @@ class SpacingPaddingRatchetTest {
                     remaining += hits
                 }
             }
-        // Inventoried remainder after the Search, Detail and
-        // CommonUi fixes (all zero, locked above): other
-        // screens 296, player 242, components 53, other 17,
-        // theme 1.
+        // Inventoried remainder after the Search, Detail,
+        // CommonUi and VipUpgrade fixes (all zero, locked
+        // above): other screens 253, player 242,
+        // components 53, other 17, theme 1.
         // Exact pin: new literal fails; a fixing lane lowers
         // this number in the same commit to lock the gain in.
-        if (remaining != 609) {
+        if (remaining != 566) {
             problems += "raw spacing literals outside " +
-                "Search/Detail/CommonUi moved to $remaining " +
-                "(pinned 609) — " +
+                "Search/Detail/CommonUi/VipUpgrade moved to " +
+                "$remaining (pinned 566) — " +
                 "new literals use RaddTokens.Space; fixed " +
                 "literals lower the pin"
         }
@@ -303,6 +321,28 @@ class SpacingPaddingRatchetTest {
             if (refs < floor) {
                 problems += "RaddTokens.Space.$token refs in " +
                     "CommonUi dropped to $refs (floor $floor)"
+            }
+        }
+        // Floors measured at the VipUpgrade fix: the 43 moved
+        // sites; VipUpgrade carried no Space refs before it.
+        val vipUpgradeFloors = mapOf(
+            "Step3" to 1,
+            "Xs" to 2,
+            "Xxs" to 2,
+            "Sm" to 14,
+            "Step10" to 7,
+            "Md" to 3,
+            "Step14" to 3,
+            "Lg" to 8,
+            "Step18" to 1,
+            "Step20" to 1,
+            "Xxl" to 1,
+        )
+        for ((token, floor) in vipUpgradeFloors) {
+            val refs = vipUpgradeText.split("RaddTokens.Space.$token").size - 1
+            if (refs < floor) {
+                problems += "RaddTokens.Space.$token refs in " +
+                    "VipUpgradeScreen dropped to $refs (floor $floor)"
             }
         }
         assertTrue(problems.joinToString("\n"), problems.isEmpty())

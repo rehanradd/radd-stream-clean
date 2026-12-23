@@ -50,6 +50,22 @@ object RaddTokens {
      * below the floating top bar — are named [Step56] and [Step64].
      * Remainder 678 stays ceiling-pinned in SpacingPaddingRatchetTest;
      * player chrome (242) stays mockup-locked and untouched.
+     *
+     * CommonUi spacing lane (23 Dec 2026, stacked on Detail
+     * a7607bd): all 69 CommonUi literals moved onto this scale at
+     * the same pixels; the scale already held every value.
+     * Remainder 609 stays ceiling-pinned in
+     * SpacingPaddingRatchetTest.
+     *
+     * VipUpgrade spacing lane (23 Dec 2026, stacked on CommonUi
+     * d85cc85): all 43 VipUpgradeScreen literals moved onto this
+     * scale at the same pixels, no snap, scale names only. The
+     * two values the scale lacked — 3 (plan badge vertical
+     * padding) and 18 (rewarded-pass card padding) — are named
+     * [Step3] and [Step18]. Remainder 566 stays ceiling-pinned
+     * in SpacingPaddingRatchetTest; player chrome (242) stays
+     * mockup-locked and untouched. Designer VIP shapes
+     * (c014054) are a separate lane for the integrator merge.
      */
     object Space {
         val Xs: Dp = RaddSpacing.xs
@@ -57,6 +73,8 @@ object RaddTokens {
         val Xxs: Dp = 6.dp
         /** Half-step 2dp: hairline gaps and thin dividers. */
         val Micro: Dp = 2.dp
+        /** Half-step 3dp: VIP plan badge vertical padding. */
+        val Step3: Dp = 3.dp
         val Sm: Dp = RaddSpacing.sm
         /** Half-step 10dp: compact row vertical padding (Search live row). */
         val Step10: Dp = 10.dp
@@ -64,6 +82,8 @@ object RaddTokens {
         /** Half-step 14dp: pill-button horizontal content padding. */
         val Step14: Dp = 14.dp
         val Lg: Dp = RaddSpacing.lg
+        /** Half-step 18dp: VIP rewarded-pass card padding. */
+        val Step18: Dp = 18.dp
         val Xl: Dp = RaddSpacing.xl
         /** Half-step 28dp: empty-state top spacer (Search discovery/no-results). */
         val Step28: Dp = 28.dp

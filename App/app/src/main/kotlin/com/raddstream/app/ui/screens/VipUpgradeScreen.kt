@@ -149,8 +149,8 @@ fun VipUpgradeScreen(
                 .fillMaxSize()
                 .padding(contentPadding)
                 .verticalScroll(rememberScrollState())
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+                .padding(RaddTokens.Space.Lg),
+            verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Lg),
         ) {
             VipHero()
             EntitlementCard(
@@ -237,7 +237,7 @@ private fun EntitlementCard(
 
     val planName = "Premium"
 
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm)) {
         Surface(
             color = if (earned.vip) {
                 RaddSignalGold.copy(alpha = RaddTokens.Alpha.TintMedium)
@@ -248,8 +248,8 @@ private fun EntitlementCard(
             modifier = Modifier.fillMaxWidth(),
         ) {
             Column(
-                modifier = Modifier.padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
+                modifier = Modifier.padding(RaddTokens.Space.Lg),
+                verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Xxs),
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(
@@ -258,7 +258,7 @@ private fun EntitlementCard(
                         tint = if (earned.vip) RaddSignalGold else MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.size(18.dp),
                     )
-                    Spacer(Modifier.width(8.dp))
+                    Spacer(Modifier.width(RaddTokens.Space.Sm))
                     Text(
                         if (earned.vip) planName else "Awaiting confirmation",
                         style = MaterialTheme.typography.titleMedium,
@@ -293,7 +293,7 @@ private fun EntitlementCard(
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.SemiBold,
                                 color = MaterialTheme.colorScheme.onErrorContainer,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                modifier = Modifier.padding(horizontal = RaddTokens.Space.Sm, vertical = RaddTokens.Space.Xs),
                             )
                         }
                     } else if (state.isCancelPending) {
@@ -311,7 +311,7 @@ private fun EntitlementCard(
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = FontWeight.SemiBold,
                                     color = MaterialTheme.colorScheme.onTertiaryContainer,
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                    modifier = Modifier.padding(horizontal = RaddTokens.Space.Sm, vertical = RaddTokens.Space.Xs),
                                 )
                             }
                             TextButton(onClick = onResumeClick) {
@@ -352,9 +352,9 @@ private fun EntitlementCard(
 internal fun MethodSection(state: VipUiState, onSelect: (VipMethod) -> Unit) {
     val offered = state.offeredMethods
     if (offered.isEmpty()) return
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Step10)) {
         SectionLabel("I paid through")
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm)) {
             offered.forEach { method ->
                 val selected = state.selectedMethod == method
                 Surface(
@@ -377,7 +377,7 @@ internal fun MethodSection(state: VipUiState, onSelect: (VipMethod) -> Unit) {
                         color = MaterialTheme.colorScheme.onSurface,
                         // E-T6: the chip was ~40dp tall (label line + 10dp + 10dp).
                         // 14dp of vertical padding takes it to >= 48dp.
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 14.dp),
+                        modifier = Modifier.padding(horizontal = RaddTokens.Space.Step14, vertical = RaddTokens.Space.Step14),
                     )
                 }
             }
@@ -393,12 +393,12 @@ private fun VipHero() {
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(
-            modifier = Modifier.padding(20.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.padding(RaddTokens.Space.Step20),
+            verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(painterResource(R.drawable.ic_action_star_filled), contentDescription = null, tint = RaddSignalGold)
-                Spacer(Modifier.width(10.dp))
+                Spacer(Modifier.width(RaddTokens.Space.Step10))
                 Text(
                     "Go Premium",
                     style = MaterialTheme.typography.headlineSmall,
@@ -454,12 +454,12 @@ private fun RewardedVipSection(expiresAt: Long, onActivatePass: () -> Unit) {
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(
-            modifier = Modifier.padding(18.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            modifier = Modifier.padding(RaddTokens.Space.Step18),
+            verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Step10),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(painterResource(R.drawable.ic_player_play_filled), contentDescription = null, tint = RaddSignalGold)
-                Spacer(Modifier.width(10.dp))
+                Spacer(Modifier.width(RaddTokens.Space.Step10))
                 Text(
                     if (active) "Premium active" else "Try Premium for 4 hours",
                     style = MaterialTheme.typography.titleMedium,
@@ -493,7 +493,7 @@ private fun RewardedVipSection(expiresAt: Long, onActivatePass: () -> Unit) {
                         contentDescription = null,
                         modifier = Modifier.size(18.dp),
                     )
-                    Spacer(Modifier.width(8.dp))
+                    Spacer(Modifier.width(RaddTokens.Space.Sm))
                     Text("Watch ad · 4 hours Premium")
                 }
             }
@@ -503,9 +503,9 @@ private fun RewardedVipSection(expiresAt: Long, onActivatePass: () -> Unit) {
 
 @Composable
 internal fun PricingSection(state: VipUiState, onSelect: (VipPlan) -> Unit) {
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Step10)) {
         SectionLabel("Choose your plan")
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Md)) {
             PlanCard(
                 plan = VipPlan.MONTHLY,
                 price = state.priceFor(VipPlan.MONTHLY),
@@ -553,8 +553,8 @@ private fun PlanCard(
         modifier = modifier.clickable { onSelect(plan) },
     ) {
         Column(
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+            modifier = Modifier.padding(horizontal = RaddTokens.Space.Step14, vertical = RaddTokens.Space.Lg),
+            verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Xxs),
         ) {
             Text(
                 plan.label,
@@ -588,7 +588,7 @@ private fun PlanCard(
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.Bold,
                         color = RaddInk950,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                        modifier = Modifier.padding(horizontal = RaddTokens.Space.Sm, vertical = RaddTokens.Space.Step3),
                     )
                 }
             }
@@ -604,8 +604,8 @@ internal fun ComingSoonCard() {
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.padding(RaddTokens.Space.Lg),
+            verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm),
         ) {
             SectionLabel("Premium is coming soon")
             Text(
@@ -626,8 +626,8 @@ internal fun PaymentSection(state: VipUiState, onCopy: (label: String, value: St
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            modifier = Modifier.padding(RaddTokens.Space.Lg),
+            verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Md),
         ) {
             SectionLabel("Send $amount to one of these accounts")
             if (!state.hasPaymentHandle) {
@@ -638,7 +638,7 @@ internal fun PaymentSection(state: VipUiState, onCopy: (label: String, value: St
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.size(18.dp),
                     )
-                    Spacer(Modifier.width(8.dp))
+                    Spacer(Modifier.width(RaddTokens.Space.Sm))
                     Text(
                         "The operator has not published payment accounts yet, so there is " +
                             "nowhere to send a payment. Try again later.",
@@ -721,7 +721,7 @@ internal fun PaymentHandleRow(
 
 @Composable
 private fun VerificationSection(state: VipUiState, viewModel: VipViewModel) {
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Step10)) {
         SectionLabel("Confirm your payment")
         Text(
             "After the transfer, copy the transaction ID (TID) from the confirmation SMS and " +
@@ -760,7 +760,7 @@ private fun VerificationSection(state: VipUiState, viewModel: VipViewModel) {
                     strokeWidth = RaddTokens.Spinner.StrokeInline,
                     color = MaterialTheme.colorScheme.onPrimary,
                 )
-                Spacer(Modifier.width(8.dp))
+                Spacer(Modifier.width(RaddTokens.Space.Sm))
                 Text("Sending…")
             } else {
                 Text("Submit for verification")
@@ -831,8 +831,8 @@ private fun PendingCard(
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.padding(RaddTokens.Space.Lg),
+            verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(
@@ -840,7 +840,7 @@ private fun PendingCard(
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                Spacer(Modifier.width(8.dp))
+                Spacer(Modifier.width(RaddTokens.Space.Sm))
                 Text(
                     "Not sent yet",
                     style = MaterialTheme.typography.titleMedium,
@@ -888,8 +888,8 @@ private fun LoadErrorCard(message: String, onRetry: () -> Unit) {
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            modifier = Modifier.padding(RaddTokens.Space.Lg),
+            verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Step10),
         ) {
             Text(
                 "Payment details could not be loaded",
@@ -903,7 +903,7 @@ private fun LoadErrorCard(message: String, onRetry: () -> Unit) {
             )
             OutlinedButton(onClick = onRetry) {
                 Icon(painterResource(R.drawable.ic_action_refresh), contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(8.dp))
+                Spacer(Modifier.width(RaddTokens.Space.Sm))
                 Text("Try again")
             }
         }
@@ -913,7 +913,7 @@ private fun LoadErrorCard(message: String, onRetry: () -> Unit) {
 @Composable
 private fun LoadingCard() {
     Row(
-        modifier = Modifier.fillMaxWidth().padding(vertical = 32.dp),
+        modifier = Modifier.fillMaxWidth().padding(vertical = RaddTokens.Space.Xxl),
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -922,7 +922,7 @@ private fun LoadingCard() {
             strokeWidth = RaddTokens.Spinner.StrokeInline,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        Spacer(Modifier.width(12.dp))
+        Spacer(Modifier.width(RaddTokens.Space.Md))
         Text(
             "Loading plans and payment accounts…",
             style = MaterialTheme.typography.bodySmall,

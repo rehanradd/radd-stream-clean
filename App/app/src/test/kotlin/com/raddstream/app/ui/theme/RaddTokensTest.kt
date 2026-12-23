@@ -23,6 +23,9 @@ class RaddTokensTest {
         // (D7) and 2dp hairlines — live as tokens too, never as literals.
         assertEquals(6.dp, RaddTokens.Space.Xxs)
         assertEquals(2.dp, RaddTokens.Space.Micro)
+        // VipUpgrade spacing lane (stacked on CommonUi d85cc85):
+        // the two values the scale lacked, same pixels.
+        assertEquals(3.dp, RaddTokens.Space.Step3)
         assertEquals(8.dp, RaddTokens.Space.Sm)
         // Artist spacing lane (stacked on 0ea6c32): the three
         // half-steps SearchScreen shipped unnamed, same pixels.
@@ -30,6 +33,7 @@ class RaddTokensTest {
         assertEquals(12.dp, RaddTokens.Space.Md)
         assertEquals(14.dp, RaddTokens.Space.Step14)
         assertEquals(16.dp, RaddTokens.Space.Lg)
+        assertEquals(18.dp, RaddTokens.Space.Step18)
         assertEquals(20.dp, RaddTokens.Space.Step20)
         assertEquals(24.dp, RaddTokens.Space.Xl)
         assertEquals(28.dp, RaddTokens.Space.Step28)
