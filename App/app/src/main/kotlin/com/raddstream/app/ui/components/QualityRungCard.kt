@@ -77,8 +77,8 @@ fun QualityRungCard(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .padding(bottom = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
+            .padding(bottom = RaddTokens.Space.Sm),
+        verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Xs),
     ) {
         Text(
             text = scopeTitle?.let { "Quality · $it" } ?: "Quality",
@@ -155,8 +155,8 @@ private fun RungRow(
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm),
+            modifier = Modifier.padding(horizontal = RaddTokens.Space.Md, vertical = RaddTokens.Space.Sm),
         ) {
             Column(modifier = Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -168,13 +168,13 @@ private fun RungRow(
                         overflow = TextOverflow.Ellipsis,
                     )
                     if (isAuto) {
-                        Spacer(Modifier.width(6.dp))
+                        Spacer(Modifier.width(RaddTokens.Space.Xxs))
                         // D-33: "Auto" is a pill in the same language as the
                         // tier pill — not an AssistChip that looks like a
                         // label and plays on tap. The play button plays.
                         RungPill(text = "Auto", highlighted = false)
                     }
-                    Spacer(Modifier.width(6.dp))
+                    Spacer(Modifier.width(RaddTokens.Space.Xxs))
                     // Robo run 3: every rung's tier pill said bare "Standard",
                     // identical across rungs — so the pill carries its rung.
                     RungPill(
@@ -301,7 +301,7 @@ private fun RungPill(
             } else {
                 MaterialTheme.colorScheme.onSurfaceVariant
             },
-            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp).then(
+            modifier = Modifier.padding(horizontal = RaddTokens.Space.Xxs, vertical = RaddTokens.Space.Micro).then(
                 if (contentDescription != null) {
                     Modifier.semantics { this.contentDescription = contentDescription }
                 } else {

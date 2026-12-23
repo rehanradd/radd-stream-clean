@@ -336,6 +336,19 @@ import java.io.File
  * MediaBadges on this stack, so it is untouched
  * here.
  *
+ * QualityRungCard spacing lane (23 Dec 2026, stacked on
+ * MediaBadges 64bf573): all 9 QualityRungCard literals
+ * (padding 5, spacedBy 2, Spacer 2; 8/6dp x3,
+ * 4/12/2dp x1) moved onto RaddTokens.Space at the same
+ * pixels, no snap, scale names only -- no
+ * Gutter/RailGap/SectionGap job token was borrowed,
+ * and the scale already held every value, so no Step
+ * token was added. Player files and rung logic, text,
+ * shapes, sizes, floors, poster, Downloads percent
+ * and jade are untouched. TokenDriftRatchetTest does
+ * not count QualityRungCard on this stack, so it is
+ * untouched here.
+ *
  * This ratchet scans every main source: SearchScreen,
  * DetailScreen, CommonUi, VipUpgradeScreen, SeasonScreen,
  * ProfileScreen, SettingsScreen, LiveTvScreen,
@@ -344,13 +357,13 @@ import java.io.File
  * DashboardScreen, SearchResultRow, ActorScreen,
  * EmbedWebViewScreen, DisclaimerDialog,
  * RegionSelectionScreen, BrowseScreen, SetupScreen,
- * LocalFilesScreen, MyListScreen and MediaBadges
- * must stay at zero raw spacing literals; everywhere
- * else the remaining count is pinned exactly at the
- * inventoried ceiling
- * (304 = other screens 0,
+ * LocalFilesScreen, MyListScreen, MediaBadges and
+ * QualityRungCard must stay at zero raw spacing
+ * literals; everywhere else the remaining count is
+ * pinned exactly at the inventoried ceiling
+ * (295 = other screens 0,
  * player 242 incl.
- * SubtitleOffsetSheet 16, components 44, other 17,
+ * SubtitleOffsetSheet 16, components 35, other 17,
  * theme 1 — RaddMark's 9dp brand-row gap) so it can
  * only move down — a lane that fixes another screen
  * lowers the pin in the same commit, and any new
@@ -360,8 +373,9 @@ import java.io.File
  * Settings, LiveTv, Help, DeadLink, Maintenance,
  * WatchHistory, Languages, Downloads, Dashboard,
  * SearchResultRow, Actor, EmbedWebView, Disclaimer,
- * Region, Browse, Setup, LocalFiles, MyList and
- * MediaBadges token-ref floors only go up.
+ * Region, Browse, Setup, LocalFiles, MyList,
+ * MediaBadges and QualityRungCard token-ref floors
+ * only go up.
  *
  * Plain JUnit4, no Robolectric: reads sources from disk
  * like AlphaOpacityRatchetTest, runs anywhere a JDK +
@@ -485,7 +499,7 @@ class SpacingPaddingRatchetTest {
     }
 
     @Test
-    fun searchDetailCommonUiVipUpgradeSeasonProfileSettingsLiveTvHelpDeadLinkMaintenanceWatchHistoryLanguagesDownloadsDashboardSearchResultRowActorEmbedWebViewDisclaimerRegionBrowseSetupLocalFilesMyListAndMediaBadgesSpacingStayOnTokensAndRestOnlyShrinks() {
+    fun searchDetailCommonUiVipUpgradeSeasonProfileSettingsLiveTvHelpDeadLinkMaintenanceWatchHistoryLanguagesDownloadsDashboardSearchResultRowActorEmbedWebViewDisclaimerRegionBrowseSetupLocalFilesMyListMediaBadgesAndQualityRungCardSpacingStayOnTokensAndRestOnlyShrinks() {
         val mainRoot = File(repoRoot, "App/app/src/main")
         val problems = mutableListOf<String>()
         var remaining = 0
@@ -514,6 +528,7 @@ class SpacingPaddingRatchetTest {
         var localFilesText = ""
         var myListText = ""
         var mediaBadgesText = ""
+        var qualityRungCardText = ""
         mainRoot.walkTopDown()
             .filter { it.isFile && it.extension == "kt" }
             .sortedBy { it.path }
@@ -547,7 +562,8 @@ class SpacingPaddingRatchetTest {
                     rel.endsWith("/ui/screens/SetupScreen.kt") ||
                     rel.endsWith("/ui/screens/LocalFilesScreen.kt") ||
                     rel.endsWith("/ui/screens/MyListScreen.kt") ||
-                    rel.endsWith("/ui/components/MediaBadges.kt")
+                    rel.endsWith("/ui/components/MediaBadges.kt") ||
+                    rel.endsWith("/ui/components/QualityRungCard.kt")
                 ) {
                     when {
                         rel.endsWith("/ui/screens/SearchScreen.kt") ->
@@ -598,7 +614,9 @@ class SpacingPaddingRatchetTest {
                             localFilesText = text
                         rel.endsWith("/ui/screens/MyListScreen.kt") ->
                             myListText = text
-                        else -> mediaBadgesText = text
+                        rel.endsWith("/ui/components/MediaBadges.kt") ->
+                            mediaBadgesText = text
+                        else -> qualityRungCardText = text
                     }
                     if (hits != 0) {
                         problems += "$rel: $hits raw spacing " +
@@ -615,15 +633,16 @@ class SpacingPaddingRatchetTest {
         // WatchHistory, Languages, Downloads, Dashboard,
         // SearchResultRow, Actor, EmbedWebView,
         // Disclaimer, Region, Browse, Setup,
-        // LocalFiles, MyList and MediaBadges fixes (all
-        // zero, locked above): other screens 0, player
-        // 242, components 44, other 17, theme 1.
+        // LocalFiles, MyList, MediaBadges and
+        // QualityRungCard fixes (all zero, locked
+        // above): other screens 0, player 242,
+        // components 35, other 17, theme 1.
         // Exact pin: new literal fails; a fixing lane lowers
         // this number in the same commit to lock the gain in.
-        if (remaining != 304) {
+        if (remaining != 295) {
             problems += "raw spacing literals outside " +
-                "Search/Detail/CommonUi/VipUpgrade/Season/Profile/Settings/LiveTv/Help/DeadLink/Maintenance/WatchHistory/Languages/Downloads/Dashboard/SearchResultRow/Actor/EmbedWebView/Disclaimer/Region/Browse/Setup/LocalFiles/MyList/MediaBadges " +
-                "moved to $remaining (pinned 304) — " +
+                "Search/Detail/CommonUi/VipUpgrade/Season/Profile/Settings/LiveTv/Help/DeadLink/Maintenance/WatchHistory/Languages/Downloads/Dashboard/SearchResultRow/Actor/EmbedWebView/Disclaimer/Region/Browse/Setup/LocalFiles/MyList/MediaBadges/QualityRungCard " +
+                "moved to $remaining (pinned 295) — " +
                 "new literals use RaddTokens.Space; fixed " +
                 "literals lower the pin"
         }
@@ -1094,6 +1113,23 @@ class SpacingPaddingRatchetTest {
             if (refs < floor) {
                 problems += "RaddTokens.Space.$token refs in " +
                     "MediaBadges dropped to $refs (floor $floor)"
+            }
+        }
+        // Floors measured at the QualityRungCard fix: the
+        // 9 moved sites; QualityRungCard carried no Space
+        // refs before it.
+        val qualityRungCardFloors = mapOf(
+            "Micro" to 1,
+            "Xs" to 1,
+            "Xxs" to 3,
+            "Sm" to 3,
+            "Md" to 1,
+        )
+        for ((token, floor) in qualityRungCardFloors) {
+            val refs = qualityRungCardText.split("RaddTokens.Space.$token").size - 1
+            if (refs < floor) {
+                problems += "RaddTokens.Space.$token refs in " +
+                    "QualityRungCard dropped to $refs (floor $floor)"
             }
         }
         assertTrue(problems.joinToString("\n"), problems.isEmpty())
