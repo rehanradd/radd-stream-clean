@@ -482,7 +482,7 @@ fun PosterCard(
                 .then(
                     if (isFocused) {
                         Modifier.border(
-                            width = 2.dp, // token-exempt: focus-border width, not spacing
+                            width = RaddTokens.Border.Emphasis,
                             color = MaterialTheme.colorScheme.primary,
                             shape = RaddTokens.Shape.Card,
                         )

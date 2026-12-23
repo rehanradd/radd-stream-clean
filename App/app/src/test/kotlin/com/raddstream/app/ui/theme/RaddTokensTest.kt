@@ -146,6 +146,18 @@ class RaddTokensTest {
     }
 
     @Test
+    fun borderStrokeFamilyIsPinned() {
+        // Artist border/stroke lane: width follows the state —
+        // hairline default, selected step, emphasis for focus /
+        // selected plan, fine for the hero canvas stroke. Same
+        // pixels as the literals they replaced; no snap.
+        assertEquals(0.75.dp, RaddTokens.Border.Fine)
+        assertEquals(1.dp, RaddTokens.Border.Hairline)
+        assertEquals(1.5.dp, RaddTokens.Border.Selected)
+        assertEquals(2.dp, RaddTokens.Border.Emphasis)
+    }
+
+    @Test
     fun touchTargetIsFortyEight() {
         assertEquals(48.dp, RaddTokens.Touch.MinTarget)
         assertEquals(8.dp, RaddTokens.Touch.MinGap)

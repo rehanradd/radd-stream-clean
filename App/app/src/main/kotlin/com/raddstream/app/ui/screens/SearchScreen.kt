@@ -1007,7 +1007,7 @@ internal fun SearchField(
     TextField(
         value = controller.value,
         onValueChange = { next -> controller.onUserEdit(next) },
-        modifier = modifier.fillMaxWidth().height(60.dp).border(1.dp, MaterialTheme.colorScheme.outlineVariant, RaddTokens.Shape.Pill)
+        modifier = modifier.fillMaxWidth().height(60.dp).border(RaddTokens.Border.Hairline, MaterialTheme.colorScheme.outlineVariant, RaddTokens.Shape.Pill)
             .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
             // Limrun 3472: a hardware/emulator Enter never reached
             // onSearch — it fell through to focus traversal and landed
@@ -1304,7 +1304,7 @@ private fun SurpriseMeButton(
             .then(
                 if (pressed) {
                     Modifier.border(
-                        width = 1.5.dp,
+                        width = RaddTokens.Border.Selected,
                         color = MaterialTheme.colorScheme.primary,
                         shape = RaddTokens.Shape.Pill,
                     )
@@ -1768,8 +1768,8 @@ internal fun FilterRail(
                 selected = false,
                 borderColor = MaterialTheme.colorScheme.outlineVariant,
                 selectedBorderColor = MaterialTheme.colorScheme.outlineVariant,
-                borderWidth = 1.dp,
-                selectedBorderWidth = 1.dp,
+                borderWidth = RaddTokens.Border.Hairline,
+                selectedBorderWidth = RaddTokens.Border.Hairline,
             ),
             // Audit #54: a FilterChip is 32 dp tall — the floor was 48 dp, so
             // the chip itself carried it. Video-audit #38: 36 dp now.
@@ -2586,7 +2586,7 @@ internal fun SearchNoResultsContent(
                     .size(118.dp)
                     .clip(CircleShape)
                     .border(
-                        width = 1.5.dp,
+                        width = RaddTokens.Border.Selected,
                         color = MaterialTheme.colorScheme.primary,
                         shape = CircleShape,
                     ),

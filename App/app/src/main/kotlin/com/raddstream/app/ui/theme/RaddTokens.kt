@@ -282,6 +282,35 @@ object RaddTokens {
     }
 
     /**
+     * Border and stroke widths — one family for every outline
+     * (artist lane, 23 Dec 2026, stacked on the skeleton/divider
+     * family). Before this, the 32 `.border(...)` / `BorderStroke`
+     * sites and the 2 filter-chip borders each wrote a raw literal
+     * (1 / 1.5 / 2dp), five of them hiding behind token-exempt
+     * comments ("hairline border", "focus-border width"), and the
+     * two dp canvas strokes (hero indicator, welcome arcs) wrote
+     * their own 0.75 / 2dp. Width now follows the state, not the
+     * screen: exact-value sites moved onto these names (same
+     * pixels, no snap needed — the family had not drifted, it was
+     * just unnamed). Colour, alpha and shape stay per surface.
+     * Px canvas art stays literal at its site: the aurora rings
+     * (1.5f px), the subtitle text outline (3f px) and the brand
+     * mark's proportional strokes are drawing, not borders.
+     * Spinner strokes are the [Spinner] family; divider thickness
+     * is [Divider.Hairline] (same 1dp, different job).
+     */
+    object Border {
+        /** Fine canvas stroke: hero indicator outline. */
+        val Fine: Dp = 0.75.dp
+        /** Default outline: cards, chips, dialogs, rings, pills. */
+        val Hairline: Dp = 1.dp
+        /** Selected outline: Search selected pill/ring, Settings chip. */
+        val Selected: Dp = 1.5.dp
+        /** Emphasis outline: focus, avatar, selected plan/region, radio. */
+        val Emphasis: Dp = 2.dp
+    }
+
+    /**
      * Elevation — the benchmark's shadows translated to Compose elevation.
      * Dialog 24, card 8, sheet 16: depth on purpose, never nested glass, and
      * a solid fallback for low-end devices (the scheme's surface tiers carry

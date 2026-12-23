@@ -284,7 +284,7 @@ internal fun RegionChoiceCard(
         shape = RoundedCornerShape(20.dp),
         color = if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.14f) else MaterialTheme.colorScheme.surfaceContainerHigh,
         border = BorderStroke(
-            if (selected) 2.dp else 1.dp,
+            if (selected) RaddTokens.Border.Emphasis else RaddTokens.Border.Hairline,
             borderColor,
         ),
         tonalElevation = if (selected) 2.dp else 0.dp,

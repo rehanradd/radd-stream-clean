@@ -115,7 +115,7 @@ internal fun DisclaimerDialog(
             // the raised surface tone; text inside is verbatim.
             shape = RoundedCornerShape(32.dp),
             color = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.96f),
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.28f)),
+            border = BorderStroke(RaddTokens.Border.Hairline, MaterialTheme.colorScheme.primary.copy(alpha = 0.28f)),
             tonalElevation = 6.dp,
         ) {
             Column(
@@ -339,7 +339,7 @@ internal fun DisclaimerDialog(
                         androidx.compose.material3.OutlinedButton(
                             onClick = onDecline ?: {},
                             shape = RaddTokens.Shape.Pill,
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
+                            border = BorderStroke(RaddTokens.Border.Hairline, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
                             modifier = Modifier.fillMaxWidth().height(44.dp).testTag("disclaimer_decline"),
                         ) {
                             Text(dismissLabel ?: "")

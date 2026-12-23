@@ -2773,7 +2773,7 @@ private fun PosterHeader(
                 .clip(RaddTokens.Shape.Poster)
                 .background(MaterialTheme.colorScheme.surfaceVariant)
                 .border(
-                    width = 1.dp,
+                    width = RaddTokens.Border.Hairline,
                     color = if (posterBitmap != null) posterAccent.copy(alpha = 0.6f) else MaterialTheme.colorScheme.outlineVariant,
                     shape = RaddTokens.Shape.Poster,
                 )
@@ -2888,7 +2888,7 @@ private fun DetailTopBarTarget(
                 .size(36.dp)
                 .clip(CircleShape)
                 .background(Color.White.copy(alpha = 0.06f))
-                .border(1.dp, Color.White.copy(alpha = 0.12f), CircleShape),
+                .border(RaddTokens.Border.Hairline, Color.White.copy(alpha = 0.12f), CircleShape),
             contentAlignment = Alignment.Center,
         ) {
             IconButton(onClick = onClick, modifier = Modifier.size(RaddTokens.Touch.MinTarget)) {
@@ -3982,7 +3982,7 @@ private fun DetailQualityRowView(
         color = if (row.isRecommended) MaterialTheme.colorScheme.primaryContainer
         else MaterialTheme.colorScheme.surfaceVariant,
         border = if (row.isRecommended) {
-            BorderStroke(1.dp, MaterialTheme.colorScheme.primary)
+            BorderStroke(RaddTokens.Border.Hairline, MaterialTheme.colorScheme.primary)
         } else {
             null
         },

@@ -35,6 +35,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.raddstream.app.images.ImageSurface
 import com.raddstream.app.ui.layout.CardGeometry
+import com.raddstream.app.ui.theme.RaddTokens
 import com.raddstream.app.ui.theme.brandSp
 
 /**
@@ -171,7 +172,7 @@ private fun CastPerson(actor: String, photoUrl: String?, character: String? = nu
                     .size(72.dp)
                     .clip(CircleShape)
                     .border(
-                        width = 1.dp,
+                        width = RaddTokens.Border.Hairline,
                         color = MaterialTheme.colorScheme.primary.copy(alpha = 0.35f),
                         shape = CircleShape,
                     ),
@@ -218,7 +219,7 @@ private fun CastInitials(actor: String) {
             .clip(CircleShape)
             .background(MaterialTheme.colorScheme.surfaceContainer)
             .border(
-                width = 1.dp,
+                width = RaddTokens.Border.Hairline,
                 color = MaterialTheme.colorScheme.primary.copy(alpha = 0.35f),
                 shape = CircleShape,
             )

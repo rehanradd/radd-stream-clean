@@ -2460,7 +2460,7 @@ private fun SettingsGroup(
                 .clip(RoundedCornerShape(28.dp))
                 .background(MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.82f))
                 .border(
-                    1.dp,
+                    RaddTokens.Border.Hairline,
                     MaterialTheme.colorScheme.primary.copy(alpha = 0.16f),
                     RoundedCornerShape(28.dp),
                 )
@@ -3223,8 +3223,8 @@ private fun SettingsChip(
             selected = selected,
             borderColor = RaddChipBorderSoft,
             selectedBorderColor = MaterialTheme.colorScheme.primary,
-            borderWidth = 1.dp,
-            selectedBorderWidth = 1.5.dp,
+            borderWidth = RaddTokens.Border.Hairline,
+            selectedBorderWidth = RaddTokens.Border.Selected,
         ),
         selected = selected,
         onClick = onClick,

@@ -34,7 +34,9 @@ import java.io.File
  * Downloads 10 -> 8 onto RaddTokens.ProgressBar (see
  * LinearBarThicknessRatchetTest); the skeleton/divider fix then
  * moved Search 163 -> 159 (filter-divider top paddings onto
- * Space.Xs, see SkeletonDividerRatchetTest).
+ * Space.Xs, see SkeletonDividerRatchetTest); the border/stroke
+ * fix then moved Search 159 -> 154 and Detail 125 -> 122 onto
+ * RaddTokens.Border (see BorderStrokeRatchetTest).
  *
  * Plain JUnit4, no Robolectric: reads sources from disk like
  * HomeSpacingTokenTest, runs anywhere a JDK + junit4 exist.
@@ -53,8 +55,8 @@ class TokenDriftRatchetTest {
     /** Screen file -> max non-exempt raw .dp literals allowed. Only goes down. */
     private val baselines = mapOf(
         "App/app/src/main/kotlin/com/raddstream/app/ui/screens/HomeScreen.kt" to 0,
-        "App/app/src/main/kotlin/com/raddstream/app/ui/screens/SearchScreen.kt" to 159,
-        "App/app/src/main/kotlin/com/raddstream/app/ui/screens/DetailScreen.kt" to 125,
+        "App/app/src/main/kotlin/com/raddstream/app/ui/screens/SearchScreen.kt" to 154,
+        "App/app/src/main/kotlin/com/raddstream/app/ui/screens/DetailScreen.kt" to 122,
         "App/app/src/main/kotlin/com/raddstream/app/ui/screens/DownloadsScreen.kt" to 8,
         "App/app/src/main/kotlin/com/raddstream/app/ui/screens/ProfileScreen.kt" to 36,
     )

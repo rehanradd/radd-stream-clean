@@ -1149,7 +1149,7 @@ fun EmptyState(
     // lands on explanation + action, never a ghost card / blank screen.
     val surfaceModifier = Modifier
         .background(MaterialTheme.colorScheme.surfaceContainer, RoundedCornerShape(24.dp))
-        .border(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f), RoundedCornerShape(24.dp))
+        .border(RaddTokens.Border.Hairline, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f), RoundedCornerShape(24.dp))
         .padding(horizontal = 24.dp, vertical = 24.dp)
     val containerModifier = if (fillScreen) {
         modifier.fillMaxSize().padding(24.dp).then(surfaceModifier)
@@ -1193,7 +1193,7 @@ fun EmptyState(
 fun OfflineBanner(onRetry: () -> Unit, modifier: Modifier = Modifier) {
     Surface(
         modifier = modifier.fillMaxWidth()
-            .border(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f), RaddTokens.Shape.Input)
+            .border(RaddTokens.Border.Hairline, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f), RaddTokens.Shape.Input)
             .testTag("offlineBanner")
             .semantics { liveRegion = LiveRegionMode.Polite },
         shape = RaddTokens.Shape.Input,

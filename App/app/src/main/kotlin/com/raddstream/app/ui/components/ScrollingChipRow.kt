@@ -480,7 +480,7 @@ fun RaddChip(
             interactionSource = pressSource,
             shape = RaddTokens.Shape.Pill,
             color = Color.Transparent,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant), // token-exempt: hairline border, not spacing
+            border = BorderStroke(RaddTokens.Border.Hairline, MaterialTheme.colorScheme.outlineVariant),
             contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
         ) {
             // E-T4: 16dp of vertical padding took the tile to >= 48dp.

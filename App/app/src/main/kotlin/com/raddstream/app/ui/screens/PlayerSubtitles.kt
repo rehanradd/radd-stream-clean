@@ -52,6 +52,7 @@ import com.raddstream.app.player.subtitle.assColorIsReadable
 import com.raddstream.app.ui.theme.brandSp
 import com.raddstream.app.ui.theme.paint
 import com.raddstream.app.viewmodel.PlayerViewModel
+import com.raddstream.app.ui.theme.RaddTokens
 import kotlinx.coroutines.delay
 
 
@@ -159,7 +160,7 @@ internal fun SubtitlePill(annotated: AnnotatedString, settings: SubtitleUiSettin
     val plate = if (settings.textBackground) {
         Modifier
             .background(Color.Black.copy(alpha = 0.32f), RoundedCornerShape(999.dp))
-            .border(1.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(999.dp))
+            .border(RaddTokens.Border.Hairline, Color.White.copy(alpha = 0.16f), RoundedCornerShape(999.dp))
             .padding(horizontal = 12.dp, vertical = 5.dp)
     } else {
         Modifier.padding(horizontal = 12.dp, vertical = 5.dp)

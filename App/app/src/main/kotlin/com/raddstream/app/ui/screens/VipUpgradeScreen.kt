@@ -365,7 +365,7 @@ internal fun MethodSection(state: VipUiState, onSelect: (VipMethod) -> Unit) {
                     },
                     shape = RoundedCornerShape(12.dp),
                     border = BorderStroke(
-                        width = if (selected) 2.dp else 1.dp,
+                        width = if (selected) RaddTokens.Border.Emphasis else RaddTokens.Border.Hairline,
                         color = if (selected) RaddSignalGold else MaterialTheme.colorScheme.outlineVariant,
                     ),
                     modifier = Modifier.clickable { onSelect(method) },
@@ -450,7 +450,7 @@ private fun RewardedVipSection(expiresAt: Long, onActivatePass: () -> Unit) {
     Surface(
         color = RaddSignalGold.copy(alpha = 0.10f),
         shape = RoundedCornerShape(20.dp),
-        border = BorderStroke(1.dp, RaddSignalGold.copy(alpha = 0.35f)),
+        border = BorderStroke(RaddTokens.Border.Hairline, RaddSignalGold.copy(alpha = 0.35f)),
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(
@@ -547,7 +547,7 @@ private fun PlanCard(
         color = container,
         shape = RoundedCornerShape(16.dp),
         border = BorderStroke(
-            width = if (selected) 2.dp else 1.dp,
+            width = if (selected) RaddTokens.Border.Emphasis else RaddTokens.Border.Hairline,
             color = if (selected) RaddSignalGold else MaterialTheme.colorScheme.outlineVariant,
         ),
         modifier = modifier.clickable { onSelect(plan) },

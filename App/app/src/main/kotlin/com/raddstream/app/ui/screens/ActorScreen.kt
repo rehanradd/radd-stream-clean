@@ -379,7 +379,7 @@ private fun ActorPhoto(name: String, photoUrl: String?, loading: Boolean = false
                 .size(120.dp)
                 .clip(CircleShape)
                 .border(
-                    width = 2.dp,
+                    width = RaddTokens.Border.Emphasis,
                     color = MaterialTheme.colorScheme.primary.copy(alpha = 0.55f),
                     shape = CircleShape,
                 ),
@@ -402,7 +402,7 @@ private fun ActorPhoto(name: String, photoUrl: String?, loading: Boolean = false
                     ),
                 )
                 .border(
-                    width = 2.dp,
+                    width = RaddTokens.Border.Emphasis,
                     color = MaterialTheme.colorScheme.primary.copy(alpha = 0.55f),
                     shape = CircleShape,
                 )

@@ -539,7 +539,7 @@ fun HeroCarousel(
                             .weight(1f)
                             .clip(RoundedCornerShape(14.dp)) // token-exempt: mockup 16 Dec geometry
                             .background(Color.Black.copy(alpha = 0.45f))
-                            .border(1.dp, Color.White.copy(alpha = 0.18f), RoundedCornerShape(14.dp)) // token-exempt: mockup 16 Dec geometry
+                            .border(RaddTokens.Border.Hairline, Color.White.copy(alpha = 0.18f), RoundedCornerShape(14.dp)) // token-exempt: mockup 16 Dec geometry
                             .clickable { onPostClick(heroPost) }
                             .padding(horizontal = 14.dp, vertical = 10.dp), // token-exempt: mockup 16 Dec geometry
                         verticalArrangement = Arrangement.spacedBy(2.dp), // token-exempt: mockup 16 Dec geometry
@@ -1370,7 +1370,7 @@ internal fun HeroIndicator(
                             topLeft = Offset(insetX, top),
                             size = Size(pillWidth, pillHeight),
                             cornerRadius = corner,
-                            style = Stroke(width = 0.75.dp.toPx()), // token-exempt: hairline stroke, not spacing
+                            style = Stroke(width = RaddTokens.Border.Fine.toPx()),
                         )
                     }
                 } else Modifier

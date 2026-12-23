@@ -66,6 +66,7 @@ import com.raddstream.app.ui.theme.RaddHudToast
 import com.raddstream.app.ui.theme.brandSp
 import com.raddstream.app.ui.theme.paint
 import com.raddstream.app.viewmodel.formatTime
+import com.raddstream.app.ui.theme.RaddTokens
 import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
 
@@ -482,7 +483,7 @@ internal fun NextEpisodePill(
         Surface(
             color = Color.Black.copy(alpha = 0.55f),
             shape = RoundedCornerShape(999.dp),
-            border = androidx.compose.foundation.BorderStroke(1.dp, Color.White.copy(alpha = 0.18f)),
+            border = androidx.compose.foundation.BorderStroke(RaddTokens.Border.Hairline, Color.White.copy(alpha = 0.18f)),
             modifier = Modifier.padding(end = 24.dp, bottom = bottomPadding),
         ) {
             Row(
