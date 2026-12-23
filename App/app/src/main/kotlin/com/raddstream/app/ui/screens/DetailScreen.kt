@@ -1002,7 +1002,7 @@ internal fun ReportBrokenStreamSheetBody(
             Surface(
                 onClick = { if (!isSubmitting) onSubmit(reason) },
                 enabled = !isSubmitting,
-                shape = RoundedCornerShape(16.dp),
+                shape = RaddTokens.Shape.Card,
                 color = MaterialTheme.colorScheme.surfaceVariant,
             ) {
                 Row(
@@ -1177,7 +1177,7 @@ private fun DetailErrorHeader(post: Post, modifier: Modifier = Modifier) {
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
+            .clip(RaddTokens.Shape.Input)
             .background(MaterialTheme.colorScheme.surfaceContainer)
             .padding(12.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -1189,7 +1189,7 @@ private fun DetailErrorHeader(post: Post, modifier: Modifier = Modifier) {
             modifier = Modifier
                 .width(72.dp)
                 .aspectRatio(CardGeometry.POSTER_ASPECT)
-                .clip(RoundedCornerShape(8.dp)),
+                .clip(RaddTokens.Shape.Thumb),
             // Speed audit S-7 (Dec 2026): a 72 dp row thumb, not a rail tile.
             surface = ImageSurface.Thumb,
             fallbackLabel = null, // mark-only: the title beside it already says which title this is
@@ -2765,12 +2765,12 @@ private fun PosterHeader(
             modifier = Modifier
                 .width(CardGeometry.DETAIL_POSTER_WIDTH_DP.dp)
                 .aspectRatio(CardGeometry.POSTER_ASPECT)
-                .clip(RoundedCornerShape(16.dp))
+                .clip(RaddTokens.Shape.Poster)
                 .background(MaterialTheme.colorScheme.surfaceVariant)
                 .border(
                     width = 1.dp,
                     color = if (posterBitmap != null) posterAccent.copy(alpha = 0.6f) else MaterialTheme.colorScheme.outlineVariant,
-                    shape = RoundedCornerShape(16.dp),
+                    shape = RaddTokens.Shape.Poster,
                 )
                 .then(posterSharedElement),
             contentAlignment = Alignment.Center,
@@ -3007,7 +3007,7 @@ private fun DetailDownloadProgressRow(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
+            .clip(RaddTokens.Shape.Card)
             .background(MaterialTheme.colorScheme.surface)
             .clickable(onClick = onOpenDownloads)
             .padding(16.dp),
@@ -3218,7 +3218,7 @@ private fun PrimaryActions(
                 // floor, not the button's painted size. The Download pill
                 // beside it keeps its tonal treatment — Play is the one
                 // strong element on the page, everything else quiet.
-                shape = RoundedCornerShape(12.dp),
+                shape = RaddTokens.Shape.Input,
                 // D-29: a disabled Play keeps the same shape and language as the
                 // enabled one — a tonal fill, not a dead grey slab. The reason it
                 // cannot start rides right under the button, so the tonal state
@@ -3808,7 +3808,7 @@ internal fun DetailQualitySheetContent(
                                 }
                             },
                             enabled = downloadable,
-                            shape = RoundedCornerShape(12.dp),
+                            shape = RaddTokens.Shape.Input,
                             color = MaterialTheme.colorScheme.surfaceVariant,
                         ) {
                             Row(
@@ -3973,7 +3973,7 @@ private fun DetailQualityRowView(
         enabled = !row.isDead,
         modifier = Modifier.pressScale(rowPressSource, pressedScale = 0.98f),
         interactionSource = rowPressSource,
-        shape = RoundedCornerShape(8.dp),
+        shape = RaddTokens.Shape.Chip,
         color = if (row.isRecommended) MaterialTheme.colorScheme.primaryContainer
         else MaterialTheme.colorScheme.surfaceVariant,
         border = if (row.isRecommended) {
@@ -4104,7 +4104,7 @@ private fun DetailQualitySeriesRow(
 ) {
     Surface(
         onClick = onClick,
-        shape = RoundedCornerShape(16.dp),
+        shape = RaddTokens.Shape.Card,
         color = MaterialTheme.colorScheme.surfaceVariant,
     ) {
         Row(
@@ -4219,7 +4219,7 @@ private fun DetailQualityBatchRow(
 ) {
     Surface(
         onClick = onClick,
-        shape = RoundedCornerShape(16.dp),
+        shape = RaddTokens.Shape.Card,
         color = if (isRecommended) MaterialTheme.colorScheme.primaryContainer
         else MaterialTheme.colorScheme.surfaceVariant,
     ) {
@@ -4406,7 +4406,7 @@ internal fun SeasonDropdown(
             modifier = Modifier
                 .fillMaxWidth()
                 .heightIn(min = 48.dp)
-                .clip(RoundedCornerShape(12.dp))
+                .clip(RaddTokens.Shape.Input)
                 .background(MaterialTheme.colorScheme.surface)
                 .then(
                     if (seasons.size > 1) {
@@ -4577,7 +4577,7 @@ internal fun EpisodeListRow(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
+            .clip(RaddTokens.Shape.Input)
             .background(MaterialTheme.colorScheme.surface)
             .alpha(if (playable) 1f else 0.55f)
             .clickable(enabled = playable, onClick = onPlay, role = Role.Button, interactionSource = episodeSource)
@@ -4709,7 +4709,7 @@ internal fun EpisodeListRow(
         if (qualityLabel != null) {
             Box(
                 modifier = Modifier
-                    .clip(RoundedCornerShape(8.dp))
+                    .clip(RaddTokens.Shape.Chip)
                     .background(MaterialTheme.colorScheme.surfaceVariant)
                     .then(
                         if (onQualityClick != null && playable) {
@@ -4831,7 +4831,7 @@ private fun DetailsSection(
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(min = 48.dp)
-                    .clip(RoundedCornerShape(12.dp))
+                    .clip(RaddTokens.Shape.Input)
                     .background(MaterialTheme.colorScheme.surface)
                     .clickable(onClick = onOpenLanguages, role = Role.Button)
                     .padding(horizontal = 12.dp, vertical = 10.dp),
@@ -4877,7 +4877,7 @@ private fun DetailsSection(
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(min = 48.dp)
-                        .clip(RoundedCornerShape(12.dp))
+                        .clip(RaddTokens.Shape.Input)
                         .background(MaterialTheme.colorScheme.surface)
                         .clickable(
                             onClick = { showMatchInfo = !showMatchInfo },
