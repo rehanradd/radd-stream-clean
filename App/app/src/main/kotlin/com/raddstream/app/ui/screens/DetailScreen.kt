@@ -1797,6 +1797,15 @@ internal fun DetailContent(
                                 seasons = seasons,
                                 selectedSeason = selectedSeason.number,
                                 onSelectSeason = onSelectEpisodeRowSeason,
+                                // Spoken plain once (23 Dec 2026): the
+                                // header item above (generic "Seasons"
+                                // heading + "View all Season N") is
+                                // composed exactly when the season has
+                                // episodes or a pack, so only then has
+                                // the season number just been spoken.
+                                seasonAlreadySpoken =
+                                    selectedSeason.episodes.isNotEmpty() ||
+                                        selectedSeason.packedPrints.isNotEmpty(),
                             )
                         }
                     }
@@ -4399,8 +4408,8 @@ private fun DetailEntrance(
 /**
  * Detail Seasons View-all speech (23 Dec 2026): TalkBack order is
  * the generic "Seasons" heading, then this button, then the season
- * dropdown ("Choose season, Season N", or the painted
- * "Season N · M episodes" row on a single-season title). The
+ * dropdown (one stop: "Choose season, Season N, M episodes", or
+ * the plain count on a single-season title). The
  * heading never names which season the button opens — the
  * selected season can be a resume season, not Season 1 — and the
  * dropdown names it only after the button, so the season number
@@ -4426,6 +4435,50 @@ internal fun detailSeasonsViewAllSpokenLabel(
 }
 
 /**
+ * Season dropdown speech (23 Dec 2026), pure so the form is
+ * assertable without a layout. TalkBack order on Detail is the
+ * "Seasons" heading, then "View all Season N", then this row,
+ * then the episodes. The row used to be two stops on a
+ * multi-season title — the button ("Choose season, Season N")
+ * plus the painted "Season N · M episodes" text inside it — so
+ * the season was spoken twice and the count rode as clutter on
+ * its own stop; on a single-season title the painted text was a
+ * bare stop repeating the season the heading and button had just
+ * named. Now the row is one stop and the painting inside it is
+ * silent. Multi-season keeps action, state and the one distinct
+ * fact in that stop — "Choose season, Season N, M episodes" —
+ * because the current season is this control's value, and the
+ * count (rows on screen, "Full season" for a pack, the slice
+ * range where the label carries one) is spoken nowhere else
+ * before the list. Single-season is not an action: where the
+ * season was just spoken it says only the distinct count plain
+ * ("M episodes"), and where it was not it says the whole row
+ * plain ("Season N, M episodes"). A blank count label invents
+ * no number: the multi-season name stands without it, and a
+ * single-season row with nothing distinct left is silent (null).
+ * Painting is unchanged.
+ */
+internal fun seasonDropdownSpokenLabel(
+    seasonNumber: Int,
+    episodeCountLabel: String,
+    hasChoice: Boolean,
+    seasonAlreadySpoken: Boolean,
+): String? {
+    val count = episodeCountLabel.replace(" · ", ", ").trim()
+    return when {
+        hasChoice ->
+            if (count.isEmpty()) {
+                "Choose season, Season $seasonNumber"
+            } else {
+                "Choose season, Season $seasonNumber, $count"
+            }
+        seasonAlreadySpoken -> count.ifEmpty { null }
+        count.isEmpty() -> "Season $seasonNumber"
+        else -> "Season $seasonNumber, $count"
+    }
+}
+
+/**
  * P1-8 (Nov 2026): the one season control — a dropdown, Netflix
  * shape. One row names the season on screen ("Season 1 · 2
  * episodes"); tapping it opens the menu with every season, the
@@ -4435,6 +4488,12 @@ internal fun detailSeasonsViewAllSpokenLabel(
  * ([DetailContent]'s episodeRowSeason); this composable only paints
  * it. The old season chips + swipeable episode row are gone with
  * the two-paths problem they were.
+ *
+ * Speech (23 Dec 2026): the row carries the one spoken name from
+ * [seasonDropdownSpokenLabel]; the painted text and chevron
+ * inside it are silent, so nothing is heard twice.
+ * [seasonAlreadySpoken] is true only where the stop just before
+ * named this season (Detail's heading + "View all Season N").
  */
 @Composable
 internal fun SeasonDropdown(
@@ -4442,9 +4501,16 @@ internal fun SeasonDropdown(
     selectedSeason: Int,
     onSelectSeason: (Int) -> Unit,
     modifier: Modifier = Modifier,
+    seasonAlreadySpoken: Boolean = false,
 ) {
     var expanded by remember { mutableStateOf(false) }
     val selected = seasons.firstOrNull { it.number == selectedSeason } ?: return
+    val spokenLabel = seasonDropdownSpokenLabel(
+        seasonNumber = selected.number,
+        episodeCountLabel = selected.episodeCountLabel,
+        hasChoice = seasons.size > 1,
+        seasonAlreadySpoken = seasonAlreadySpoken,
+    )
     Box(modifier = modifier.fillMaxWidth()) {
         Row(
             modifier = Modifier
@@ -4453,11 +4519,13 @@ internal fun SeasonDropdown(
                 .clip(RoundedCornerShape(12.dp))
                 .background(MaterialTheme.colorScheme.surface)
                 .then(
-                    if (seasons.size > 1) {
-                        Modifier.clickable(onClick = { expanded = true }, role = Role.Button)
-                            .semantics { contentDescription = "Choose season, Season ${selected.number}" }
-                    } else {
-                        Modifier
+                    when {
+                        seasons.size > 1 ->
+                            Modifier.clickable(onClick = { expanded = true }, role = Role.Button)
+                                .semantics { contentDescription = spokenLabel.orEmpty() }
+                        spokenLabel != null ->
+                            Modifier.semantics { contentDescription = spokenLabel }
+                        else -> Modifier
                     },
                 )
                 .padding(horizontal = 12.dp, vertical = 10.dp),
@@ -4473,7 +4541,9 @@ internal fun SeasonDropdown(
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.weight(1f),
+                // Paint only (23 Dec 2026): the row's one spoken
+                // name already says season and count once.
+                modifier = Modifier.weight(1f).clearAndSetSemantics { },
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )

@@ -237,22 +237,24 @@ class DetailRedesignTest {
         for (i in 4..8) {
             compose.onNodeWithTag(DetailContentListTag).performScrollToIndex(i)
             compose.mainClock.advanceTimeBy(1000)
-            if (compose.onAllNodesWithText("Season 1 · 1 episode").fetchSemanticsNodes().isNotEmpty()) break
+            if (compose.onAllNodesWithContentDescription("Choose season, Season 1, 1 episode").fetchSemanticsNodes().isNotEmpty()) break
         }
         compose.waitUntil(timeoutMillis = 5_000) {
-            compose.onAllNodesWithText("Season 1 · 1 episode").fetchSemanticsNodes().isNotEmpty()
+            compose.onAllNodesWithContentDescription("Choose season, Season 1, 1 episode").fetchSemanticsNodes().isNotEmpty()
         }
         // The first season's episode is listed inline, under the dropdown.
-        compose.onNodeWithText("Season 1 · 1 episode").performScrollTo().assertIsDisplayed()
+        // Spoken plain once (23 Dec 2026): the dropdown is one stop
+        // carrying action, season and count; its painted text is silent.
+        compose.onNodeWithContentDescription("Choose season, Season 1, 1 episode").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("Hindi audio · English subtitles").performScrollTo().assertIsDisplayed()
         // Picking Season 2 in the dropdown swaps the list to its episode.
-        compose.onNodeWithContentDescription("Choose season, Season 1")
+        compose.onNodeWithContentDescription("Choose season, Season 1, 1 episode")
             .performScrollTo().assertIsDisplayed().performSemanticsAction(SemanticsActions.OnClick)
         compose.waitUntil(timeoutMillis = 5_000) {
             compose.onAllNodesWithText("Season 2 · 1 episode").fetchSemanticsNodes().isNotEmpty()
         }
         compose.onNodeWithText("Season 2 · 1 episode").performClick()
-        compose.onNodeWithText("Season 2 · 1 episode").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithContentDescription("Choose season, Season 2, 1 episode").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("Hindi audio").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("Hindi audio · English subtitles").assertDoesNotExist()
         // Tapping an episode row plays it. Invoke the row's own click
