@@ -181,7 +181,7 @@ class DownloadRowLabelTest {
     }
 
     @Test
-    fun realQualityLabelPaintedZeroTitleSpoken() {
+    fun realQualityLabelPaintedOnceTitleSpoken() {
         compose.setContent {
             RaddStreamTheme {
                 KeptItemRow(
@@ -192,10 +192,10 @@ class DownloadRowLabelTest {
                 )
             }
         }
-        // A real quality label paints zero and is not spoken
-        // either — the one-line title names the row, painted and
-        // in semantics.
-        compose.onAllNodes(hasText("1080p", substring = true)).assertCountEquals(0)
+        // Team D3: a real quality paints exactly once (the band
+        // only, never the bitrate words) and is not spoken as a
+        // title suffix — the one-line title names the row.
+        compose.onAllNodes(hasText("1080p", substring = true)).assertCountEquals(1)
         compose.onAllNodes(hasText("High bitrate")).assertCountEquals(0)
         compose.onAllNodes(hasText("Fall")).assertCountEquals(1)
         compose.onNode(hasContentDescription("Fall")).assertIsDisplayed()

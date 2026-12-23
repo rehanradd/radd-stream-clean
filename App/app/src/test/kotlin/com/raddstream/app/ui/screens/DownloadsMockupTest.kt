@@ -137,20 +137,20 @@ class DownloadsMockupTest {
                 )
             }
         }
-        // Simple row: one-line title, then percent · speed · time
-        // left on one small row. Bytes and quality paint zero times;
-        // the title is also spoken (poster + icon descriptions), and
-        // the episode tag stays because episodes share one poster.
+        // Simple row: one-line title, episode tag + saved quality
+        // (Team D3), then percent · speed · time left on one small
+        // row. Bytes paint zero times; the title is also spoken
+        // (poster + icon descriptions).
         compose.onNodeWithText("45%").assertIsDisplayed()
         compose.onNodeWithText("12.0 MB/s").assertIsDisplayed()
         compose.onNodeWithText("1 min left").assertIsDisplayed()
-        compose.onNodeWithText("S1 E3").assertIsDisplayed()
+        compose.onNodeWithText("S1 E3 · 1080p").assertIsDisplayed()
         compose.onAllNodes(hasText("Echoes of Silence")).assertCountEquals(1)
         compose.onNode(hasContentDescription("Echoes of Silence")).assertIsDisplayed()
         compose.onNode(hasContentDescription("Pause Echoes of Silence")).assertIsDisplayed()
         compose.onNode(hasContentDescription("Cancel Echoes of Silence")).assertIsDisplayed()
         compose.onNode(hasContentDescription("Play Echoes of Silence")).assertDoesNotExist()
-        compose.onAllNodes(hasText("1080p")).assertCountEquals(0)
+        compose.onAllNodes(hasText("1080p", substring = true)).assertCountEquals(1)
         compose.onAllNodes(hasText("High bitrate")).assertCountEquals(0)
         compose.onAllNodes(hasText("450 MB", substring = true)).assertCountEquals(0)
         compose.onAllNodes(hasText("1.0 GB", substring = true)).assertCountEquals(0)
@@ -208,7 +208,7 @@ class DownloadsMockupTest {
         // sentence paints.
         val startingTexts = compose.onNode(hasText("…"))
             .fetchSemanticsNode().config[SemanticsProperties.Text].map { it.text }
-        assertEquals(listOf("Echoes of Silence", "…", "·", "…"), startingTexts)
+        assertEquals(listOf("Echoes of Silence", "1080p", "…", "·", "…"), startingTexts)
         compose.onAllNodes(hasText("Starting", substring = true)).assertCountEquals(0)
         compose.onNode(hasContentDescription("Echoes of Silence")).assertIsDisplayed()
         compose.onNode(hasContentDescription("Pause Echoes of Silence")).assertIsDisplayed()
@@ -323,7 +323,8 @@ class DownloadsMockupTest {
         compose.onNodeWithText("Waiting").assertIsDisplayed()
         compose.onAllNodes(hasText("0%")).assertCountEquals(0)
         compose.onAllNodes(hasText("Downloading")).assertCountEquals(0)
-        compose.onAllNodes(hasText("1080p")).assertCountEquals(0)
+        // Team D3: saved quality paints once beside the title.
+        compose.onNodeWithText("1080p").assertIsDisplayed()
         compose.onNode(hasContentDescription("Echoes of Silence")).assertIsDisplayed()
     }
 
@@ -374,13 +375,13 @@ class DownloadsMockupTest {
         compose.onNode(hasContentDescription("Play Severance")).assertIsDisplayed()
         compose.onNode(hasContentDescription("Delete Severance")).assertIsDisplayed()
         compose.onNode(hasContentDescription("Pause Severance")).assertDoesNotExist()
-        // Finished: one-line title + check + "Downloaded". Quality
-        // and size paint zero times.
+        // Finished: one-line title + saved quality (Team D3) +
+        // check + "Downloaded". Size paints zero times.
         compose.onNodeWithText("Downloaded").assertIsDisplayed()
         compose.onAllNodes(hasText("Severance")).assertCountEquals(1)
         compose.onNode(hasContentDescription("Severance")).assertIsDisplayed()
         compose.onAllNodes(hasText("High bitrate")).assertCountEquals(0)
-        compose.onAllNodes(hasText("1080p")).assertCountEquals(0)
+        compose.onNodeWithText("1080p").assertIsDisplayed()
         compose.onAllNodes(hasText("1.3 GB", substring = true)).assertCountEquals(0)
     }
 
@@ -1188,9 +1189,11 @@ class DownloadsMockupTest {
     }
 
     @Test
-    fun qualityPaintedZeroOnDownloadingRow() {
-        // Lane9d: quality/rank/size paint zero times on the row —
-        // no badge to truncate. Big percent + speed "…" only.
+    fun qualityPaintedOnceOnDownloadingRow() {
+        // Team D3 reverses Lane9d quality-zero: the saved quality
+        // paints exactly once (small, beside the episode tag) so a
+        // 480p save and a 1080p save are tellable apart. Rank/size
+        // still paint zero times.
         compose.setContent {
             RaddStreamTheme {
                 DeviceDownloadRow(
@@ -1211,7 +1214,7 @@ class DownloadsMockupTest {
         }
         compose.onNodeWithText("45%").assertIsDisplayed()
         compose.onNodeWithText("…").assertIsDisplayed()
-        compose.onAllNodes(hasText("1080p", substring = true)).assertCountEquals(0)
+        compose.onAllNodes(hasText("1080p", substring = true)).assertCountEquals(1)
         compose.onAllNodes(hasText("High bitrate")).assertCountEquals(0)
         compose.onAllNodes(hasText("1.0 GB", substring = true)).assertCountEquals(0)
         compose.onNode(hasContentDescription("Echoes of Silence")).assertIsDisplayed()
