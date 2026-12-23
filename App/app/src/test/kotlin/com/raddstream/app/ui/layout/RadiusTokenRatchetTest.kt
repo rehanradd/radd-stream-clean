@@ -46,7 +46,7 @@ class RadiusTokenRatchetTest {
     private val baselines = mapOf(
         "App/app/src/main/kotlin/com/raddstream/app/ui/screens/HomeScreen.kt" to 0,
         "App/app/src/main/kotlin/com/raddstream/app/ui/screens/SearchScreen.kt" to 0,
-        "App/app/src/main/kotlin/com/raddstream/app/ui/screens/DetailScreen.kt" to 1,
+        "App/app/src/main/kotlin/com/raddstream/app/ui/screens/DetailScreen.kt" to 0,
         "App/app/src/main/kotlin/com/raddstream/app/ui/screens/DownloadsScreen.kt" to 0,
     )
 

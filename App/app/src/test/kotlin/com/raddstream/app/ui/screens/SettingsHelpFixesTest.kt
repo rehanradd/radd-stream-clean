@@ -114,8 +114,8 @@ class SettingsHelpFixesTest {
     fun `build details behind the tap still carry name code and scheme`() {
         val details = aboutBuildDetailsLine()
         assertTrue(
-            "the details must start with the version name and code, was: $details",
-            details.startsWith("Version ${Brand.versionName} (${Brand.versionCode})"),
+            "the details must start with the build code and version name, was: $details",
+            details.startsWith("Build ${Brand.versionCode} \u2022 Version ${Brand.versionName}"),
         )
         assertTrue(
             "the details must end with the scheme name, was: $details",
