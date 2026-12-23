@@ -160,6 +160,7 @@ class SeasonScreenTest {
     @Test
     fun packRowSaysItIsOneFileAndOffersPlay() {
         var played = false
+        var kept = false
         val season = SeasonGroup(
             number = 1,
             episodes = emptyList(),
@@ -172,16 +173,40 @@ class SeasonScreenTest {
                     SeasonPackRow(
                         season = season,
                         onPlay = { played = true },
-                        onKeep = {},
+                        onKeep = { kept = true },
                     )
                 }
             }
         }
-        compose.onNodeWithText("Season 1 — Full season").assertIsDisplayed()
-        compose.onNodeWithText("This season is offered as one file — playing it starts the whole season.")
-            .assertIsDisplayed()
-        compose.onNodeWithText("Play season").performClick()
+        // Speech (23 Dec 2026): the card is one plain stop —
+        // season, count and one-file truth once — and Play and
+        // Download are separate distinct stops naming the
+        // season and the one file. The painted texts still
+        // paint (the Paparazzi golden pins that); they are
+        // just not separate TalkBack stops.
+        compose.onNodeWithContentDescription(
+            "Season 1, Full season, offered as one file, " +
+                "playing it starts the whole season",
+        ).assertIsDisplayed()
+        for (painted in listOf(
+            "Season 1 — Full season",
+            "This season is offered as one file — playing it starts the whole season.",
+            "Play season",
+            "Download",
+        )) {
+            assertTrue(
+                "painted $painted silent",
+                compose.onAllNodesWithText(painted).fetchSemanticsNodes().isEmpty(),
+            )
+        }
+        compose.onNodeWithContentDescription("Play Season 1, one file")
+            .assertIsEnabled()
+            .performClick()
         assertEquals(true, played)
+        compose.onNodeWithContentDescription("Download Season 1, one file")
+            .assertIsEnabled()
+            .performClick()
+        assertEquals(true, kept)
     }
 
     @Test

@@ -1032,6 +1032,25 @@ internal fun episodeDownloadSheetBatchSpokenLabel(
  * A whole-season file: one row that says so plainly, with its own Play
  * and Download. The row's label is the season's own count line, so a
  * pack of 12 episodes reads "Season 1 — 12 episodes", never "1 file".
+ *
+ * Speech (23 Dec 2026): the card was four stops — the painted
+ * season/count text, the painted one-file note, a "Play season"
+ * button that named no season, and a bare "Download" that named
+ * neither season nor file, beside the season page's own
+ * "Download season" and "Download episode" stops. The row itself
+ * has no tap, so now it is one plain stop
+ * ([seasonPackRowSpokenLabel]: season, the painted count once,
+ * one-file truth) with the painted texts silent inside it, and
+ * Play and Download stay separate taps with their own distinct
+ * stops ([seasonPackPlaySpokenLabel],
+ * [seasonPackDownloadSpokenLabel]). There is no checkbox, poster,
+ * select-all, batch or Close in this row, and no saved, size or
+ * quality fact is carried into it — both callers pass only the
+ * season and the two taps, and compose it only where a pack
+ * print exists — so no checked state, saved, size, quality or
+ * not-available word is spoken or invented. Painting — card
+ * shape/surface/padding, texts, jade Play pill, outlined
+ * Download, icons — is unchanged.
  */
 @Composable
 internal fun SeasonPackRow(
@@ -1045,7 +1064,13 @@ internal fun SeasonPackRow(
             .fillMaxWidth()
             .clip(RoundedCornerShape(12.dp))
             .background(MaterialTheme.colorScheme.surface)
-            .padding(horizontal = 12.dp, vertical = 10.dp),
+            .padding(horizontal = 12.dp, vertical = 10.dp)
+            // One plain stop; buttons separate.
+            .semantics {
+                contentDescription = seasonPackRowSpokenLabel(
+                    season.number, season.episodeCountLabel,
+                )
+            },
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Text(
@@ -1053,11 +1078,15 @@ internal fun SeasonPackRow(
             style = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.SemiBold,
             color = MaterialTheme.colorScheme.onSurface,
+            // Paint only.
+            modifier = Modifier.clearAndSetSemantics { },
         )
         Text(
             text = "This season is offered as one file — playing it starts the whole season.",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
+            // Paint only.
+            modifier = Modifier.clearAndSetSemantics { },
         )
         Row(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -1066,7 +1095,11 @@ internal fun SeasonPackRow(
                 shape = RaddTokens.Shape.Pill,
                 onClick = onPlay,
                 // Detail review (Nov 2026, P1): the 48dp touch-target floor.
-                modifier = Modifier.heightIn(min = 48.dp),
+                modifier = Modifier.heightIn(min = 48.dp)
+                    // Own stop.
+                    .semantics {
+                        contentDescription = seasonPackPlaySpokenLabel(season.number)
+                    },
             ) {
                 Icon(
                     painterResource(R.drawable.ic_player_play_filled),
@@ -1074,12 +1107,22 @@ internal fun SeasonPackRow(
                     modifier = Modifier.size(18.dp),
                 )
                 Spacer(Modifier.size(4.dp))
-                Text("Play season")
+                Text(
+                    "Play season",
+                    modifier = Modifier.clearAndSetSemantics { },
+                )
             }
             OutlinedButton(
                 onClick = onKeep,
                 // Detail review (Nov 2026, P1): the 48dp touch-target floor.
-                modifier = Modifier.heightIn(min = 48.dp),
+                modifier = Modifier.heightIn(min = 48.dp)
+                    // Its own stop (23 Dec 2026): which season,
+                    // and that Download keeps the one file —
+                    // never the bare painted "Download".
+                    .semantics {
+                        contentDescription =
+                            seasonPackDownloadSpokenLabel(season.number)
+                    },
             ) {
                 Icon(
                     painterResource(R.drawable.ic_action_download),
@@ -1087,8 +1130,61 @@ internal fun SeasonPackRow(
                     modifier = Modifier.size(18.dp),
                 )
                 Spacer(Modifier.size(4.dp))
-                Text("Download")
+                Text(
+                    "Download",
+                    // Paint only (23 Dec 2026): the button's
+                    // stop already says it, with the season.
+                    modifier = Modifier.clearAndSetSemantics { },
+                )
             }
         }
     }
 }
+
+/**
+ * Season pack row speech (23 Dec 2026), pure: one plain stop
+ * for the whole card — "Season 1, Full season, offered as one
+ * file, playing it starts the whole season", "Season 2, 12
+ * episodes, offered as one file, …". The count mirrors the
+ * painted [episodeCountLabel] once, exactly as painted (the
+ * slice dot speaks as a comma, a blank label invents no
+ * number, and "Full season" invents no episode total). No
+ * saved, size or quality words ride here — the row carries
+ * none of those facts and invents none, so no exact/about
+ * size upgrade can be made.
+ */
+internal fun seasonPackRowSpokenLabel(
+    seasonNumber: Int,
+    episodeCountLabel: String,
+): String {
+    val count = episodeCountLabel.replace(" · ", ", ").trim()
+    val season = if (count.isEmpty()) {
+        "Season $seasonNumber"
+    } else {
+        "Season $seasonNumber, $count"
+    }
+    return "$season, offered as one file, " +
+        "playing it starts the whole season"
+}
+
+/**
+ * Season pack Play speech (23 Dec 2026), pure: Play stays its
+ * own distinct stop, apart from the row's plain stop and from
+ * the season page's next-episode Play — "Play Season 1, one
+ * file". No quality word rides here; the row is not given the
+ * pack's band and invents none.
+ */
+internal fun seasonPackPlaySpokenLabel(seasonNumber: Int): String =
+    "Play Season $seasonNumber, one file"
+
+/**
+ * Season pack Download speech (23 Dec 2026), pure: Download
+ * stays its own distinct stop, apart from the row's plain
+ * stop and from "Download season" / "Download episode" —
+ * "Download Season 1, one file", never the bare painted
+ * "Download". No saved or size word rides here; the row is
+ * not given either fact and invents neither, so it never
+ * promises a fresh download or a size it does not know.
+ */
+internal fun seasonPackDownloadSpokenLabel(seasonNumber: Int): String =
+    "Download Season $seasonNumber, one file"
