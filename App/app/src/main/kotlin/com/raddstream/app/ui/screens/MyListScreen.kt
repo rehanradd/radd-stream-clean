@@ -1130,15 +1130,12 @@ internal fun PopularRow(
                     // The 3-up cells are too narrow for a three-segment
                     // line — it truncated to "S..." on every card. The
                     // meta line is year · rating only now, so it fits.
-                    // UI/UX audit Library #2 (Nov 2026): the caption is
-                    // one line, so "Salaar: Part 1 – Ceasefire" truncated
-                    // mid-word to "Salaar: Part 1 – …" while the in-card
-                    // title already ran to two lines. The search grid
-                    // already passes 2 for the same reason (PosterCard
-                    // titleMaxLines) — the 3-up rail does the same, so
-                    // the caption reads whole and every rail card stays
-                    // the same height as its neighbours.
-                    titleMaxLines = 2,
+                    // Poster-first (23 Dec 2026): one small secondary
+                    // title line under the big poster, same as the
+                    // grid — the poster identifies the title and the
+                    // spoken label still carries the full title, so
+                    // every rail card stays the same height.
+                    titleMaxLines = 1,
                     sharedTransitionScope = sharedTransitionScope,
                     animatedVisibilityScope = animatedVisibilityScope,
                     modifier = Modifier.weight(1f),
