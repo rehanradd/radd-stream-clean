@@ -1,11 +1,11 @@
 package com.raddstream.app.data
 
+import com.raddstream.app.network.models.VipHelperConfig
 import java.io.ByteArrayInputStream
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
 import java.security.MessageDigest
-import com.raddstream.app.network.models.VipHelperConfig
 import java.util.zip.ZipInputStream
 
 /**
