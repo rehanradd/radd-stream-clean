@@ -1097,7 +1097,7 @@ class DownloadService : Service() {
                     if (proven == null) {
                         markPartialKeepBytes(
                             id, written, written,
-                            "Saved file couldn't be checked. Resume to retry.",
+                            "Saved file could not be checked. Tap Continue to try again.",
                             DeviceDownloadErrorKind.INCOMPLETE_FILE,
                         )
                         return@withContext
@@ -1105,7 +1105,7 @@ class DownloadService : Service() {
                     if (savedLengthMismatch(outputLength(target), written)) {
                         markPartialKeepBytes(
                             id, written, written,
-                            "Saved file is ${outputLength(target)} of $written bytes. Bytes kept; resume to retry.",
+                            "Saved file is ${outputLength(target)} of $written bytes. Saved part is safe; tap Continue to try again.",
                             DeviceDownloadErrorKind.SAVE_FAILED,
                         )
                         return@withContext
@@ -1113,7 +1113,7 @@ class DownloadService : Service() {
                     if (!extractorProvesPlayable(target.uri)) {
                         markPartialKeepBytes(
                             id, written, written,
-                            "Saved file couldn't be checked. Resume to retry.",
+                            "Saved file could not be checked. Tap Continue to try again.",
                             DeviceDownloadErrorKind.INCOMPLETE_FILE,
                         )
                         return@withContext
@@ -1123,7 +1123,7 @@ class DownloadService : Service() {
                         markPartialKeepBytes(
                             id, written, written,
                             repo.entity(id)?.renameWarning
-                                ?: "Download could not be saved under its real format. Bytes kept; resume to retry.",
+                                ?: "Download could not be saved the right way. Saved part is safe; tap Continue to try again.",
                             DeviceDownloadErrorKind.SAVE_FAILED,
                         )
                         return@withContext
@@ -1134,7 +1134,7 @@ class DownloadService : Service() {
                     ) {
                         markPartialKeepBytes(
                             id, written, written,
-                            "The download could not be saved. Bytes kept; resume to retry.",
+                            "The download could not be saved. Saved part is safe; tap Continue to try again.",
                             DeviceDownloadErrorKind.SAVE_FAILED,
                         )
                         return@withContext
@@ -1474,8 +1474,8 @@ class DownloadService : Service() {
         } else {
             repo.recordRenameWarning(
                 id,
-                "Download could not be renamed to its real format ($extension). " +
-                    "Resume to retry saving.",
+                "Download could not be saved the right way. " +
+                    "Tap Continue to try saving again.",
             )
             null
         }
@@ -1851,7 +1851,7 @@ class DownloadService : Service() {
         val defect = completionDefect(total, total, contentType, entry.fileName)
         if (defect != null) {
             markPartialKeepBytes(
-                id, total, total, "$defect Bytes kept; resume to retry.",
+                id, total, total, "$defect Saved part is safe; tap Continue to try again.",
                 DeviceDownloadErrorKind.INCOMPLETE_FILE,
             )
             return
@@ -1915,7 +1915,7 @@ class DownloadService : Service() {
             markPartialKeepBytes(
                 id, total, total,
                 (failure.message?.takeIf { it.isNotBlank() }
-                    ?: "The download could not be saved.") + " Bytes kept; resume to retry.",
+                    ?: "The download could not be saved.") + " Saved part is safe; tap Continue to try again.",
                 DeviceDownloadErrorKind.SAVE_FAILED,
             )
             return
@@ -1929,7 +1929,7 @@ class DownloadService : Service() {
         if (savedLengthMismatch(savedLength, total)) {
             markPartialKeepBytes(
                 id, total, total,
-                "Saved file is $savedLength of $total bytes. Bytes kept; resume to retry.",
+                "Saved file is $savedLength of $total bytes. Saved part is safe; tap Continue to try again.",
                 DeviceDownloadErrorKind.SAVE_FAILED,
             )
             return
@@ -1943,7 +1943,7 @@ class DownloadService : Service() {
         ) {
             markPartialKeepBytes(
                 id, total, total,
-                "Saved file couldn't be checked. Resume to retry.",
+                "Saved file could not be checked. Tap Continue to try again.",
                 DeviceDownloadErrorKind.INCOMPLETE_FILE,
             )
             return
@@ -1953,7 +1953,7 @@ class DownloadService : Service() {
             markPartialKeepBytes(
                 id, total, total,
                 repo.entity(id)?.renameWarning
-                    ?: "Download could not be saved under its real format. Bytes kept; resume to retry.",
+                    ?: "Download could not be saved the right way. Saved part is safe; tap Continue to try again.",
                 DeviceDownloadErrorKind.SAVE_FAILED,
             )
             return
@@ -1962,7 +1962,7 @@ class DownloadService : Service() {
         if (!finalizeOutput(finalUri, finalMime)) {
             markPartialKeepBytes(
                 id, total, total,
-                "The download could not be saved. Bytes kept; resume to retry.",
+                "The download could not be saved. Saved part is safe; tap Continue to try again.",
                 DeviceDownloadErrorKind.SAVE_FAILED,
             )
             return
@@ -2208,7 +2208,7 @@ class DownloadService : Service() {
             if (gateFailure != null) {
                 markPartialKeepBytes(
                     id, downloaded, total,
-                    gateFailure.message + " Bytes kept; resume to retry.",
+                    gateFailure.message + " Saved part is safe; tap Continue to try again.",
                     gateFailure.kind,
                 )
                 return@withContext
@@ -2216,7 +2216,7 @@ class DownloadService : Service() {
             if (!extractorProvesPlayable(target.uri)) {
                 markPartialKeepBytes(
                     id, downloaded, total,
-                    "Saved file couldn't be checked. Resume to retry.",
+                    "Saved file could not be checked. Tap Continue to try again.",
                     DeviceDownloadErrorKind.INCOMPLETE_FILE,
                 )
                 return@withContext
@@ -2226,7 +2226,7 @@ class DownloadService : Service() {
                 markPartialKeepBytes(
                     id, downloaded, total,
                     repo.entity(id)?.renameWarning
-                        ?: "Download could not be saved under its real format. Bytes kept; resume to retry.",
+                        ?: "Download could not be saved the right way. Saved part is safe; tap Continue to try again.",
                     DeviceDownloadErrorKind.SAVE_FAILED,
                 )
                 return@withContext
@@ -2235,7 +2235,7 @@ class DownloadService : Service() {
             if (!finalizeOutput(finalUri, finalMime)) {
                 markPartialKeepBytes(
                     id, downloaded, total,
-                    "The download could not be saved. Bytes kept; resume to retry.",
+                    "The download could not be saved. Saved part is safe; tap Continue to try again.",
                     DeviceDownloadErrorKind.SAVE_FAILED,
                 )
                 return@withContext
@@ -2571,7 +2571,7 @@ class DownloadService : Service() {
         // pre-failure entity snapshot, whose stored error is stale.
         DiagnosticsBus.recordDownload(
             severity = DiagnosticsSeverity.ERROR,
-            summary = "Download failed: ${entry.title}",
+            summary = "Download stopped: ${entry.title}",
             title = entry.title,
             quality = entry.printLabel.takeIf { it.isNotBlank() },
             detail = "$downloaded of $total bytes",
@@ -2612,7 +2612,7 @@ class DownloadService : Service() {
             0
         }
         val text = when (state) {
-            DeviceDownloadState.QUEUED -> "Queued"
+            DeviceDownloadState.QUEUED -> "Waiting"
             // Phase 4 (Downloads #6): the same percent + bytes + speed +
             // ETA as the row — never percent alone.
             DeviceDownloadState.DOWNLOADING -> {
@@ -2621,8 +2621,8 @@ class DownloadService : Service() {
             }
             DeviceDownloadState.PAUSED -> "Paused — ${formatBytes(downloaded)} saved"
             DeviceDownloadState.READY -> savedNotificationText(ledger.localUri)
-            DeviceDownloadState.FAILED -> "Stopped — open Downloads to resume"
-            DeviceDownloadState.PARTIAL -> "Partially saved — retry to finish the missing parts"
+            DeviceDownloadState.FAILED -> "Stopped — open Downloads to continue"
+            DeviceDownloadState.PARTIAL -> "Half saved — tap Retry to finish"
         }
         val builder = NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.stat_sys_download)
@@ -2646,7 +2646,7 @@ class DownloadService : Service() {
             DeviceDownloadState.DOWNLOADING, DeviceDownloadState.QUEUED ->
                 builder.addAction(0, "Pause", serviceIntent(ACTION_PAUSE, entry.id))
             DeviceDownloadState.PAUSED, DeviceDownloadState.FAILED, DeviceDownloadState.PARTIAL ->
-                builder.addAction(0, "Resume", resumeIntent(entry.id))
+                builder.addAction(0, "Continue", resumeIntent(entry.id))
             else -> Unit
         }
         builder.addAction(0, "Cancel", serviceIntent(ACTION_CANCEL, entry.id))
@@ -2832,7 +2832,7 @@ class DownloadService : Service() {
                 DownloadSpeed.formatSpeed(bytesPerSec) +
                     (DownloadSpeed.formatEta(etaSeconds)?.let { " · $it" } ?: "")
             } else {
-                "calculating…"
+                "checking…"
             }
             return "Downloading $percent$bytes · $speed"
         }
@@ -2880,7 +2880,7 @@ class DownloadService : Service() {
          */
         internal fun savedNotificationText(localUri: String?): String =
             if (localUri?.startsWith("content://") == true) {
-                "Saved on this device"
+                "Saved on this phone"
             } else {
                 "Saved in RaddStream Downloads"
             }

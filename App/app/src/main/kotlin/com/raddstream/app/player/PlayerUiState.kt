@@ -24,11 +24,11 @@ import com.raddstream.app.player.audio.EqState
  */
 @androidx.annotation.OptIn(UnstableApi::class)
 enum class AspectMode(val label: String, val resizeMode: Int) {
-    FIT("FIT", AspectRatioFrameLayout.RESIZE_MODE_FIT),
-    FILL("STRETCH", AspectRatioFrameLayout.RESIZE_MODE_FILL),
-    ZOOM("CROP", AspectRatioFrameLayout.RESIZE_MODE_ZOOM),
-    FIXED_WIDTH("100%W", AspectRatioFrameLayout.RESIZE_MODE_FIXED_WIDTH),
-    FIXED_HEIGHT("100%H", AspectRatioFrameLayout.RESIZE_MODE_FIXED_HEIGHT),
+    FIT("Normal", AspectRatioFrameLayout.RESIZE_MODE_FIT),
+    FILL("Stretch", AspectRatioFrameLayout.RESIZE_MODE_FILL),
+    ZOOM("Fill screen", AspectRatioFrameLayout.RESIZE_MODE_ZOOM),
+    FIXED_WIDTH("Full width", AspectRatioFrameLayout.RESIZE_MODE_FIXED_WIDTH),
+    FIXED_HEIGHT("Full height", AspectRatioFrameLayout.RESIZE_MODE_FIXED_HEIGHT),
     ;
 
     companion object {
@@ -51,8 +51,8 @@ enum class AspectMode(val label: String, val resizeMode: Int) {
  * the pause button is worse off than one who sees a spinner.
  */
 enum class ViewMode(val label: String) {
-    STANDARD("Full chrome"),
-    PURE_CINEMA("Ghost"),
+    STANDARD("All buttons"),
+    PURE_CINEMA("Dark screen"),
     ;
 
     companion object {
@@ -79,8 +79,8 @@ enum class ViewMode(val label: String) {
  */
 enum class StartPhase(val label: String) {
     NONE(""),
-    CONNECTING_PLAYER("Connecting to the player…"),
-    STARTING("Starting playback…"),
+    CONNECTING_PLAYER("Starting…"),
+    STARTING("Starting…"),
     ;
 }
 
@@ -90,8 +90,8 @@ enum class StartPhase(val label: String) {
  * so a viewer can watch portrait in one tap.
  */
 enum class PlayerOrientation(val label: String) {
-    LANDSCAPE("Landscape"),
-    PORTRAIT("Portrait"),
+    LANDSCAPE("Sideways"),
+    PORTRAIT("Straight"),
     ;
 
     fun toggled(): PlayerOrientation = if (this == LANDSCAPE) PORTRAIT else LANDSCAPE

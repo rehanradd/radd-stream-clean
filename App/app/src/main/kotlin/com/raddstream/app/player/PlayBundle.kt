@@ -72,11 +72,11 @@ data class PrintInfo(
         val tag = sourceTag?.trim()?.lowercase().orEmpty()
         val camCopy = !officialPrint || watermarked || tag in CAM_TAGS
         return when (rung) {
-            "2160p", "4k", "uhd" -> if (camCopy) "Standard bitrate" else "High bitrate"
-            "1080p", "full hd" -> if (camCopy) "Standard bitrate" else "High bitrate"
-            "720p", "hd" -> "Standard bitrate"
-            "480p", "sd", "unknown_resolution" -> "Data saver"
-            else -> "Standard bitrate"
+            "2160p", "4k", "uhd" -> if (camCopy) "Normal quality" else "High quality"
+            "1080p", "full hd" -> if (camCopy) "Normal quality" else "High quality"
+            "720p", "hd" -> "Normal quality"
+            "480p", "sd", "unknown_resolution" -> "Save data"
+            else -> "Normal quality"
         }
     }
 

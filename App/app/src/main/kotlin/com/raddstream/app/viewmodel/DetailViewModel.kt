@@ -1320,7 +1320,7 @@ class DetailViewModel @Inject constructor(
         val progress = row.progress.takeIf { row.bytesTotal > 0 }
         return when (row.state) {
             DeviceDownloadState.QUEUED ->
-                DownloadBannerState("Queued — $label", progress, isComplete = false, handle = row.handle)
+                DownloadBannerState("Waiting — $label", progress, isComplete = false, handle = row.handle)
             DeviceDownloadState.DOWNLOADING -> {
                 val percent = row.percent?.let { " · $it%" } ?: ""
                 val bytes = if (row.bytesTotal > 0) {
@@ -1329,12 +1329,12 @@ class DetailViewModel @Inject constructor(
                     QualityOption.formatBytes(row.bytesDownloaded)
                 }
                 val speed = if (row.stalled) {
-                    "Stalled — check connection"
+                    "Stopped — check internet"
                 } else if (row.bytesPerSec > 0) {
                     DownloadSpeed.formatSpeed(row.bytesPerSec) +
                         (DownloadSpeed.formatEta(row.etaSeconds)?.let { " · ${it.removePrefix("about ")}" } ?: "")
                 } else {
-                    "calculating…"
+                    "checking…"
                 }
                 DownloadBannerState(
                     "Downloading $label$percent · $bytes · $speed",
@@ -1347,14 +1347,14 @@ class DetailViewModel @Inject constructor(
                 progress, isComplete = false, handle = row.handle,
             )
             DeviceDownloadState.PARTIAL -> DownloadBannerState(
-                "Partially saved — retry to finish the missing parts",
+                "Half saved — tap Retry to finish",
                 progress, isComplete = false, handle = row.handle,
             )
             DeviceDownloadState.READY -> DownloadBannerState(
                 "Downloaded ✓", progress = 1f, isComplete = true, handle = row.handle,
             )
             DeviceDownloadState.FAILED -> DownloadBannerState(
-                "Download failed — resume from Downloads",
+                "Download stopped — continue from Downloads",
                 progress, isComplete = false, handle = row.handle,
             )
         }
@@ -3248,9 +3248,9 @@ class DetailViewModel @Inject constructor(
                                 // episodes wait for Wi-Fi — they are queued,
                                 // not downloading yet.
                                 if (refused > 0) {
-                                    "$started of ${targets.size} episodes queued — will download on Wi-Fi."
+                                    "$started of ${targets.size} episodes waiting — will save on Wi-Fi."
                                 } else {
-                                    "${targets.size} episodes queued — will download on Wi-Fi."
+                                    "${targets.size} episodes waiting — will save on Wi-Fi."
                                 }
                             } else if (refused > 0) {
                                 "$started of ${targets.size} episodes started downloading."

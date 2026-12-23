@@ -33,19 +33,19 @@ class VipComingSoonTest {
             }
         }
         compose.onNodeWithText("Premium is coming soon").assertIsDisplayed()
-        compose.onNodeWithText("Transaction ID (TID)").assertDoesNotExist()
-        compose.onNodeWithText("Submit for verification").assertDoesNotExist()
+        compose.onNodeWithText("Payment number from SMS").assertDoesNotExist()
+        compose.onNodeWithText("Send for checking").assertDoesNotExist()
     }
 
     @Test
     fun unconfiguredRowHasNoCopyIcon() {
         compose.setContent {
             RaddStreamTheme {
-                PaymentHandleRow(label = "JazzCash Merchant Till ID", value = "") { _, _ -> }
+                PaymentHandleRow(label = "JazzCash number", value = "") { _, _ -> }
             }
         }
-        compose.onNodeWithText("Not configured yet").assertIsDisplayed()
-        compose.onNode(hasContentDescription("Copy JazzCash Merchant Till ID"))
+        compose.onNodeWithText("Not ready yet").assertIsDisplayed()
+        compose.onNode(hasContentDescription("Copy JazzCash number"))
             .assertDoesNotExist()
     }
 
@@ -53,11 +53,11 @@ class VipComingSoonTest {
     fun configuredRowKeepsItsCopyIcon() {
         compose.setContent {
             RaddStreamTheme {
-                PaymentHandleRow(label = "JazzCash Merchant Till ID", value = "7019882") { _, _ -> }
+                PaymentHandleRow(label = "JazzCash number", value = "7019882") { _, _ -> }
             }
         }
         compose.onNodeWithText("7019882").assertIsDisplayed()
-        compose.onNode(hasContentDescription("Copy JazzCash Merchant Till ID"))
+        compose.onNode(hasContentDescription("Copy JazzCash number"))
             .assertIsDisplayed()
     }
 }

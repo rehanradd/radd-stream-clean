@@ -170,8 +170,8 @@ data class StreamCategory(val kind: Kind, val container: String) {
     /** "Instant Stream · M3U8" / "Direct File · MP4" — the row's own words. */
     val label: String
         get() = when (kind) {
-            Kind.INSTANT_STREAM -> "Instant Stream · $container"
-            Kind.DIRECT_FILE -> "Direct File · $container"
+            Kind.INSTANT_STREAM -> "Starts fast"
+            Kind.DIRECT_FILE -> "File copy"
         }
 }
 

@@ -31,7 +31,7 @@ data class OfflineSidecar(
     val label: String
         get() = AudioTrackMatcher.displayName(language)
             ?: when (kind) {
-                OfflineSidecarKind.AUDIO -> "Audio"
+                OfflineSidecarKind.AUDIO -> "Sound"
                 OfflineSidecarKind.SUBTITLE -> "Subtitles"
             }
 }

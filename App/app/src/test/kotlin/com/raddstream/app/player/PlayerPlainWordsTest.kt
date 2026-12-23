@@ -32,7 +32,7 @@ class PlayerPlainWordsTest {
     @Test
     fun `pip refusal is one fixed line with no exception slot`() {
         val value = context.getString(R.string.player_pip_refused)
-        assertEquals("Picture-in-picture isn't available right now.", value)
+        assertEquals("Small window is not available right now.", value)
         assertFalse(value.contains("%1\$s"))
     }
 
@@ -51,9 +51,9 @@ class PlayerPlainWordsTest {
     }
 
     @Test
-    fun `the sheet and rows speak versions, not sources or candidates`() {
-        assertEquals("Switch version", context.getString(R.string.player_prints_title))
-        assertEquals("Retry this version", context.getString(R.string.player_retry_row))
+    fun `the sheet and rows speak copies, not sources or candidates`() {
+        assertEquals("Try another copy", context.getString(R.string.player_prints_title))
+        assertEquals("Try this copy again", context.getString(R.string.player_retry_row))
     }
 
     @Test

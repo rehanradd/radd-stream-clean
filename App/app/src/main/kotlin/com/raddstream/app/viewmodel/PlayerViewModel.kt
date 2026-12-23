@@ -2251,7 +2251,7 @@ class PlayerViewModel @Inject constructor(
                     playback = PlaybackInfo(
                         playUrl = clean,
                         streamId = "local",
-                        label = "Saved to device",
+                        label = "Saved on phone",
                         protocol = localProtocol,
                         mimeType = mime,
                         resumable = true,
@@ -2336,7 +2336,7 @@ class PlayerViewModel @Inject constructor(
                     if (hosts.isNotEmpty()) {
                         "Couldn't play this. Please try again."
                     } else {
-                        "This link expired and could not be refreshed"
+                        "This copy is too old. Tap Retry"
                     },
                     HandoffWhy.EXPIRED_LINK,
                 )
@@ -2520,7 +2520,7 @@ class PlayerViewModel @Inject constructor(
                 PlaybackRendition(
                     rank = 1,
                     print = PrintInfo(
-                        label = "Direct link",
+                        label = "Video",
                         resolution = plan?.remintRecipe()?.band ?: plan?.band,
                     ),
                     playback = PlaybackInfo(
@@ -2953,7 +2953,7 @@ class PlayerViewModel @Inject constructor(
             "PlayerViewModel",
             "auto-start: $cappedStartBand auto=$auto source=${decision.source.label} " +
                 "staged=${staged.startBand} autoDefault=$autoDefault" +
-                if (cappedStartBand != startBand) " (Data Saver capped from $startBand)" else "",
+                if (cappedStartBand != startBand) " (Save data started in low quality)" else "",
         )
         val wasPreservingManual = preserveManualBandOnNextArm
         val preservedManual = if (wasPreservingManual) {
@@ -4129,7 +4129,7 @@ class PlayerViewModel @Inject constructor(
         // row some other screen was trusted to have written first. That
         // trust is what left Continue Watching / history empty whenever
         // Detail's write was skipped (no workRef, local reuse, hero play).
-        val title = _ui.value.pendingTitle?.takeIf { it.isNotBlank() } ?: "Stream"
+        val title = _ui.value.pendingTitle?.takeIf { it.isNotBlank() } ?: "Video"
         val posterUrl = _ui.value.posterUrl?.takeIf { it.isNotBlank() }
         val rowPostId = when {
             scope.postId > 0 -> scope.postId
@@ -4777,7 +4777,7 @@ class PlayerViewModel @Inject constructor(
             isLocalPlaybackUri(rendition.playback.playUrl)
         ) {
             viewModelScope.launch {
-                _events.emit(PlayerEvent.Message("Already downloaded — plays offline"))
+                _events.emit(PlayerEvent.Message("Already saved — plays without internet"))
             }
             return
         }
@@ -4817,12 +4817,12 @@ class PlayerViewModel @Inject constructor(
             _events.emit(PlayerEvent.Message(when (outcome) {
                 is DeviceDownloadResult.Enqueued ->
                     if (outcome.download.state == DeviceDownloadState.READY) {
-                        "Already downloaded — plays offline"
+                        "Already saved — plays without internet"
                     } else {
                         "Downloading — see Downloads"
                     }
                 is DeviceDownloadResult.NeedsPermission ->
-                    "Storage permission is needed to save this download."
+                    "Allow phone space to save this download."
                 is DeviceDownloadResult.Refused -> outcome.message
                 null -> "Couldn't start this download — try again."
             }))
@@ -6322,7 +6322,7 @@ class PlayerViewModel @Inject constructor(
         val next = AspectMode.nextOf(_ui.value.aspect)
         _ui.update { it.copy(aspect = next, videoPan = Offset.Zero) }
         viewModelScope.launch { settingsRepository.saveAspectMode(next.name) }
-        viewModelScope.launch { _events.emit(PlayerEvent.Message("Aspect: ${next.label}")) }
+        viewModelScope.launch { _events.emit(PlayerEvent.Message("Picture size: ${next.label}")) }
     }
 
     fun setAspect(mode: AspectMode) {
@@ -6988,10 +6988,10 @@ class PlayerViewModel @Inject constructor(
                     PlayerEvent.Message(
                         when (state.audioTrackInventory) {
                             com.raddstream.app.player.PlayerAuditPolicy.TrackInventory.UNKNOWN ->
-                                "Checking audio tracks…"
+                                "Checking sound…"
                             com.raddstream.app.player.PlayerAuditPolicy.TrackInventory.NONE ->
-                                "No audio tracks available"
-                            else -> "Only one audio track available — nothing to switch to"
+                                "No sound available"
+                            else -> "Only one sound — nothing to change"
                         },
                     ),
                 )
@@ -7004,7 +7004,7 @@ class PlayerViewModel @Inject constructor(
         val name = AudioTrackMatcher.displayAudioName(option.language, option.label)
             ?: AudioTrackPolicy.nameFor(option.language) ?: option.label
         viewModelScope.launch {
-            _events.emit(PlayerEvent.Message("Audio: $name"))
+            _events.emit(PlayerEvent.Message("Sound: $name"))
         }
     }
 
@@ -7016,7 +7016,7 @@ class PlayerViewModel @Inject constructor(
         if (option != null && !option.supported && trackType != C.TRACK_TYPE_TEXT) {
             if (announce) {
                 val name = AudioTrackMatcher.displayAudioName(option.language, option.label) ?: option.label
-                viewModelScope.launch { _events.emit(PlayerEvent.Message("$name is not supported on this device")) }
+                viewModelScope.launch { _events.emit(PlayerEvent.Message("$name does not work on this phone")) }
             }
             return
         }
@@ -7070,7 +7070,7 @@ class PlayerViewModel @Inject constructor(
         if (announce) {
             val message = when {
                 trackType == C.TRACK_TYPE_AUDIO ->
-                    "Audio: ${AudioTrackMatcher.displayAudioName(option?.language, option?.label) ?: "Unknown"}"
+                    "Sound: ${AudioTrackMatcher.displayAudioName(option?.language, option?.label) ?: "Unknown"}"
                 option == null -> "Subtitles off"
                 else -> "Subtitles: ${AudioTrackMatcher.displayAudioName(option.language, option.label) ?: "Unknown"}"
             }
@@ -7345,7 +7345,7 @@ class PlayerViewModel @Inject constructor(
         applyPlayerVolume()
         if (tick.shouldPause) {
             controller?.pause()
-            viewModelScope.launch { _events.emit(PlayerEvent.Message("Sleep timer — playback paused")) }
+            viewModelScope.launch { _events.emit(PlayerEvent.Message("Stop timer — video paused")) }
             cancelSleep()
         }
     }
@@ -7449,7 +7449,7 @@ class PlayerViewModel @Inject constructor(
                     "Downloading Episode ${deleted.episode} again."
                 is KeepOutcome.NoSpace ->
                     "Not enough free space to download Episode ${deleted.episode} again."
-                else -> "Could not re-queue Episode ${deleted.episode} — its copy is gone."
+                else -> "Could not start Episode ${deleted.episode} again — its copy is gone."
             }
             _events.emit(PlayerEvent.Message(message))
         }
@@ -7742,7 +7742,7 @@ class PlayerViewModel @Inject constructor(
         // the tap says so instead of offering a download of a file that is already here.
         if (store.bundle.value?.target?.kind == "local") {
             viewModelScope.launch {
-                _events.emit(PlayerEvent.Message("Already on this device"))
+                _events.emit(PlayerEvent.Message("Already on this phone"))
             }
             return
         }
@@ -7824,12 +7824,12 @@ class PlayerViewModel @Inject constructor(
         )
         is KeepResult.StorageFull -> KeepUiState.Blocked(
             CacheState.STORAGE_FULL,
-            "Storage full: need ${CacheAffordance.formatBytes(result.requiredBytes)}, " +
+            "Phone full: need ${CacheAffordance.formatBytes(result.requiredBytes)}, " +
                 "${CacheAffordance.formatBytes(result.availableBytes)} free",
         )
         is KeepResult.Interrupted -> KeepUiState.Blocked(
             CacheState.INTERRUPTED,
-            "Interrupted at ${CacheAffordance.formatBytes(result.fetchedBytes)}" +
+            "Stopped at ${CacheAffordance.formatBytes(result.fetchedBytes)}" +
                 (if (result.willAutoResume) " — resuming" else ""),
         )
         is KeepResult.Failed -> KeepUiState.Blocked(CacheState.FAILED, result.message)
@@ -7837,11 +7837,11 @@ class PlayerViewModel @Inject constructor(
     }
 
     private fun keepMessage(result: KeepResult): String = when (result) {
-        is KeepResult.Stored -> "Kept for offline"
+        is KeepResult.Stored -> "Saved without internet"
         is KeepResult.OnlyPlayableInApp -> "Kept — file is app-private (playable here only)"
-        is KeepResult.StorageFull -> "Storage full — free up space and keep again"
-        is KeepResult.Interrupted -> "Keep interrupted — will resume"
-        is KeepResult.Failed -> "Keep failed: ${result.message}"
+        is KeepResult.StorageFull -> "Phone full — free space and save again"
+        is KeepResult.Interrupted -> "Saving stopped — will continue"
+        is KeepResult.Failed -> "Saving stopped: ${result.message}"
         KeepResult.EngineNotWired -> "Downloads are not available right now"
     }
 
@@ -8033,7 +8033,7 @@ internal object TrackMapper {
             for (i in 0 until group.length) {
                 ordinal++
                 val format = group.getTrackFormat(i)
-                val fallback = if (trackType == C.TRACK_TYPE_AUDIO) "Audio $ordinal" else "Subtitle $ordinal"
+                val fallback = if (trackType == C.TRACK_TYPE_AUDIO) "Sound $ordinal" else "Subtitle $ordinal"
                 out.add(
                     TrackUiOption(
                         id = "g$groupIndex-t$i",

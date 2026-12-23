@@ -40,4 +40,4 @@ const val NOT_PLAYABLE_HERE = "Not playable here"
 const val PLAYABLE_HERE = "Plays here"
 
 /** The word a row uses when the link is a page: it plays, but not in our player. */
-const val PROVIDER_PAGE_ONLY = "Opens in the provider's page"
+const val PROVIDER_PAGE_ONLY = "Opens a web page"

@@ -947,7 +947,7 @@ class SettingsViewModel @Inject constructor(
                 throw cancelled
             } catch (ex: Exception) {
                 _uiState.update {
-                    it.copy(isTesting = false, testMessage = friendlyNetworkError(ex, "Connection failed."), testIsError = true)
+                    it.copy(isTesting = false, testMessage = friendlyNetworkError(ex, "Could not connect."), testIsError = true)
                 }
             }
         }
@@ -1545,7 +1545,7 @@ internal fun refusalSentence(reason: Refusal): String = when (reason) {
     Refusal.NO_SERVER -> "Sign-in isn't available right now — try again later."
     Refusal.WEAK_KEY -> "Enter the 16-character account code from the other device. A mobile number is not a code."
     Refusal.REJECTED -> "That code wasn't recognised. Nothing was changed on this device."
-    Refusal.THROTTLED -> "Syncing is paused until you restart the app."
+    Refusal.THROTTLED -> "Saving to account is paused — restart app."
     Refusal.OFFLINE -> "Couldn't connect. Nothing was changed on this device."
     Refusal.SIGNED_OUT -> "That code is no longer valid here, so this device is signed out."
 }
@@ -1660,7 +1660,7 @@ object AccountCardCopy {
             "Your account code is no longer valid, so this device is signed out here. " +
                 "Nothing was linked."
         LinkRefusal.THROTTLED ->
-            "Syncing is paused until you restart the app, so the profile was not saved."
+            "Saving to account is paused — restart app, so the account was not saved."
         LinkRefusal.BAD_INPUT ->
             "That name, number or PIN can't be saved. Nothing was changed."
         LinkRefusal.OFFLINE ->
@@ -1678,17 +1678,17 @@ object AccountCardCopy {
  */
 internal fun syncSentence(report: SyncReport, paused: Boolean, signedIn: Boolean = false): String = when {
     paused -> if (signedIn) {
-        "Signed in, but syncing is paused until you restart the app."
+        "Signed in, but saving to account is paused — restart app."
     } else {
-        "Syncing is paused until you restart the app."
+        "Saving to account is paused — restart app."
     }
     !report.completed -> if (signedIn) {
-        "Signed in on this device, but the first sync did not finish. Nothing was lost: it will try again when you open this screen."
+        "Signed in on this device, but the first save did not finish. Nothing was lost: it will try again when you open this screen."
     } else {
-        "Sync did not finish. Nothing was lost: your saved list is still on this device."
+        "Saving did not finish. Nothing was lost: your saved list is still on this phone."
     }
     else -> buildString {
-        append("Your saved list is up to date on this device.")
+        append("Your saved list is up to date on this phone.")
         if (report.favoritesPulled > 0) {
             append(" ${report.favoritesPulled} saved ${if (report.favoritesPulled == 1) "title" else "titles"} from your other device ${if (report.favoritesPulled == 1) "is" else "are"} now on this device too.")
         }
@@ -1724,10 +1724,10 @@ internal object MembershipCardCopy {
         planIsVip && (planVipUntilMillis ?: 0L) > 0L ->
             "VIP — confirmed through ${formatDate(planVipUntilMillis!!)}."
         planIsVip -> "VIP — active."
-        planPaymentPending -> "Payment submitted — waiting for confirmation."
+        planPaymentPending -> "Payment sent — we are checking it."
         (trialDays ?: 0) > 0 -> AccountCardCopy.trialActive(trialDays!!) +
             " 1080p and 4K play until the days end."
-        else -> "Free plan — playback stays at 720p."
+        else -> "Free plan — video stays at 720p."
     }
 
     private fun formatDate(epochMs: Long): String {

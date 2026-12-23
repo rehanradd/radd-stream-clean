@@ -154,7 +154,7 @@ class DownloadMegaBatch20261218Test {
             DownloadService.savedNotificationText("file:///data/downloads/nine.ts"),
         )
         assertEquals(
-            "Saved on this device",
+            "Saved on this phone",
             DownloadService.savedNotificationText("content://media/1"),
         )
         assertFalse(DownloadService.completedNotificationText().contains("Movies"))

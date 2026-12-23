@@ -123,11 +123,11 @@ object VipTid {
 
     fun validationError(value: String): String? = when {
         value.isEmpty() ->
-            "Enter the transaction ID from your payment confirmation."
+            "Enter the payment number from your SMS."
         value.length < MIN_LENGTH ->
-            "A transaction ID is at least $MIN_LENGTH characters."
+            "A payment number is at least $MIN_LENGTH letters and numbers."
         value.length > MAX_LENGTH ->
-            "A transaction ID is at most $MAX_LENGTH characters."
+            "A payment number is at most $MAX_LENGTH letters and numbers."
         else -> null
     }
 
@@ -329,7 +329,7 @@ class VipViewModel @Inject constructor(
     fun requestRewardedPass() {
         val state = _uiState.value
         if (!state.rewardedAvailable) {
-            _uiState.update { it.copy(statusMessage = "Rewarded passes aren't available right now.") }
+            _uiState.update { it.copy(statusMessage = "Free Premium is not available right now.") }
             return
         }
         rewardedAdProvider.showRewarded(
@@ -337,7 +337,7 @@ class VipViewModel @Inject constructor(
             onRewarded = { grantRewardedVip() },
             onUnavailable = {
                 _uiState.update {
-                    it.copy(statusMessage = "The ad didn't finish, so no pass was activated.")
+                    it.copy(statusMessage = "The ad did not finish, so Free Premium did not start.")
                 }
             },
         )
@@ -440,7 +440,7 @@ class VipViewModel @Inject constructor(
         if (!current.canSubmit) return
         val method = current.selectedMethod ?: current.offeredMethods.firstOrNull()
         if (method == null) {
-            _uiState.update { it.copy(statusMessage = "The operator has not published a payment account yet.") }
+            _uiState.update { it.copy(statusMessage = "Payment numbers are not added yet. Try later.") }
             return
         }
         val plan = current.selectedPlan
@@ -485,7 +485,7 @@ class VipViewModel @Inject constructor(
         viewModelScope.launch {
             settingsRepository.clearVipPendingSubmission()
             _uiState.update {
-                it.copy(statusMessage = "Verification request removed from this device.")
+                it.copy(statusMessage = "Payment request removed from this phone.")
             }
         }
     }
@@ -509,8 +509,8 @@ class VipViewModel @Inject constructor(
                 if (resp != null) {
                     _uiState.update {
                         it.copy(
-                            statusMessage = "VIP pass cancelled. Access remains active until expiry.",
-                            cancelMessage = "Cancelled — access remains active until expiry.",
+                            statusMessage = "VIP pass cancelled. It keeps working until the last date.",
+                            cancelMessage = "Cancelled — it keeps working until the last date.",
                         )
                     }
                 } else {
@@ -537,7 +537,7 @@ class VipViewModel @Inject constructor(
             syncAccountRepository.clearPendingCancel()
             _uiState.update {
                 it.copy(
-                    statusMessage = "Cancellation cleared. VIP pass remains active.",
+                    statusMessage = "Cancelling stopped. Premium keeps working.",
                     cancelMessage = null,
                 )
             }
@@ -591,34 +591,34 @@ object VipSubmission {
 
     fun outcome(filed: PaymentFiled): Outcome = when (filed) {
         is PaymentFiled.Accepted -> Outcome(
-            message = "Reference filed. The operator confirms the payment, then VIP turns on " +
+            message = "Payment sent. We check the payment, then Premium turns on " +
                 "by itself — no reinstall and nothing to send again.",
             keepDraft = false,
             clearField = true,
         )
         is PaymentFiled.Refused -> when (filed.reason) {
             Refusal.OFFLINE, Refusal.NO_SERVER -> Outcome(
-                message = "Could not connect, so the reference was kept on this device and " +
+                message = "Could not connect, so the payment number is saved on this phone and " +
                     "will be sent again when you are online.",
                 keepDraft = true,
                 clearField = true,
             )
             Refusal.REJECTED, Refusal.WEAK_KEY -> Outcome(
-                message = "That reference wasn't accepted for the channel you chose. " +
-                    "Check the transaction ID in your confirmation SMS and send it again.",
+                message = "That payment number was not accepted for the payment way you chose. " +
+                    "Check the payment number in your SMS and send it again.",
                 keepDraft = false,
                 clearField = false,
-                tidError = "That reference does not match this channel's format.",
+                tidError = "That payment number does not look right for this payment way.",
             )
             Refusal.THROTTLED -> Outcome(
-                message = "A reference was already filed for this account a moment ago. Wait a few " +
+                message = "A payment number was already sent for this account a moment ago. Wait a few " +
                     "minutes before sending another.",
                 keepDraft = false,
                 clearField = true,
             )
             Refusal.SIGNED_OUT -> Outcome(
-                message = "Sign in on the Settings tab first: the operator attaches a reference to " +
-                    "your account, and this device has no account to attach it to. The reference is " +
+                message = "Sign in on the Settings tab first: we add a payment to " +
+                    "your account, and this phone has no account to add it to. The payment number is " +
                     "kept here and sent once you are signed in.",
                 keepDraft = true,
                 clearField = true,

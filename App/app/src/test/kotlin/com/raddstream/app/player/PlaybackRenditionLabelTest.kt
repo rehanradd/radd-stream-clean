@@ -50,7 +50,7 @@ class PlaybackRenditionLabelTest {
             print = PrintInfo(label = "Ali Baba aur 40 Bhoot", resolution = "1080p"),
             playback = PlaybackInfo(),
         )
-        assertEquals("1080p · Standard bitrate", known.displayLabel())
+        assertEquals("1080p · Normal quality", known.displayLabel())
     }
 
     @Test

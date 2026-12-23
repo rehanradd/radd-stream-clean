@@ -65,7 +65,7 @@ class CacheAffordanceTest {
         )
         val state = CacheAffordance.uiStateFor(snapshot, keepRequested = true)
         val text = CacheAffordance.chipText(state)
-        assertEquals("Keep interrupted — will resume", text)
+        assertEquals("Saving stopped — will continue", text)
         assertTrue(text.length <= 30)
     }
 }
