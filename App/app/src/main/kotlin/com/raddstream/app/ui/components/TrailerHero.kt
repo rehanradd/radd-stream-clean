@@ -184,10 +184,10 @@ fun TrailerHeroSurface(
                 fontWeight = FontWeight.Bold,
                 modifier = Modifier
                     .align(Alignment.TopEnd)
-                    .padding(top = 64.dp, end = 16.dp)
+                    .padding(top = RaddTokens.Space.Step64, end = RaddTokens.Space.Lg)
                     .clip(CircleShape)
                     .background(Color.Black.copy(alpha = RaddTokens.Alpha.Scrim))
-                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                    .padding(horizontal = RaddTokens.Space.Md, vertical = RaddTokens.Space.Xxs),
             )
         } else {
             TrailerWebView(
