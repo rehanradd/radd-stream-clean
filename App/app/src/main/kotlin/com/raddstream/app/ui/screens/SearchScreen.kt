@@ -333,6 +333,9 @@ internal fun FuzzyBanner(
 /** Test tag on the results LazyColumn, so a test can scroll it to the append footer. */
 internal const val SearchResultsListTag = "searchResultsList"
 
+/** Test tag on one search-result poster card, so a test can count results. */
+internal const val SearchResultRowTag = "search-result-row"
+
 /** Test tag on the append spinner footer, so a test can tell the spinner from the rows above it. */
 internal const val SearchAppendSpinnerTag = "searchAppendSpinner"
 
@@ -1972,67 +1975,64 @@ internal fun LocalSearchResults(
     onResultClick: (LocalSearchResult) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    // Poster-first (23 Dec 2026): instant answers look like the real
+    // results — 2 big posters per row, one small title under each, no
+    // "Instant results" header and no year/type line. The poster is
+    // the answer; year/type still speak for TalkBack. Whole card is
+    // the tap target, far past 48dp.
+    val cardWidthDp = searchPosterCardWidthDp(LocalConfiguration.current.screenWidthDp)
     Column(
         modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState()),
     ) {
-        SectionHeader(
-            title = "Instant results",
-            modifier = Modifier.padding(top = RaddTokens.Space.Sm),
-            titleStyle = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-        )
         Spacer(Modifier.height(RaddTokens.Space.Sm))
-        results.forEach { result ->
-            val metaLine = remember(result) {
-                listOfNotNull(
-                    displayYearLabel(result.year, currentCalendarYear()),
-                    normalizeTypeLabel(result.type).takeIf { it != "Other" },
-                ).takeIf { it.isNotEmpty() }?.joinToString(" · ")
-            }
+        results.chunked(2).forEach { pair ->
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = RaddTokens.Component.LocalResultRowMinHeight)
-                    .testTag("$LocalResultRowTagPrefix${result.title}")
-                    .clickable { onResultClick(result) }
-                    // Lane9: rows breathe — posters were stacked 0dp apart.
-                    .padding(vertical = RaddTokens.Space.Xs),
-                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Md),
             ) {
-                CatalogImage(
-                    url = result.posterUrl,
-                    contentDescription = "Search", // the title beside it says which title this is
-                    modifier = Modifier
-                        .width(CardGeometry.SEARCH_INSTANT_THUMB_WIDTH_DP.dp)
-                        .aspectRatio(CardGeometry.POSTER_ASPECT)
-                        .clip(RaddTokens.Shape.Thumb),
-                    // Speed audit S-7 (Dec 2026): a 48 dp row thumb, not a rail tile.
-                    surface = ImageSurface.Thumb,
-                    fallbackLabel = null, // title beside thumb; shared placeholder
-                    slotAspect = CardGeometry.POSTER_ASPECT,
-                    fitWideArt = true,
-                )
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Micro)) {
-                    Text(
+                pair.forEach { result ->
+                    val spoken = listOfNotNull(
                         result.title,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    metaLine?.let {
+                        displayYearLabel(result.year, currentCalendarYear()),
+                        normalizeTypeLabel(result.type).takeIf { it != "Other" },
+                    ).joinToString(", ")
+                    Column(
+                        modifier = Modifier
+                            .width(cardWidthDp.dp)
+                            .heightIn(min = RaddTokens.Touch.MinTarget)
+                            .testTag("$LocalResultRowTagPrefix${result.title}")
+                            .semantics { contentDescription = spoken }
+                            .clickable { onResultClick(result) },
+                        verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Xxs),
+                    ) {
+                        CatalogImage(
+                            url = result.posterUrl,
+                            contentDescription = null,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .aspectRatio(CardGeometry.POSTER_ASPECT)
+                                .clip(RaddTokens.Shape.Card),
+                            surface = ImageSurface.Thumb,
+                            fallbackLabel = null,
+                            slotAspect = CardGeometry.POSTER_ASPECT,
+                            fitWideArt = true,
+                        )
                         Text(
-                            it,
-                            style = MaterialTheme.typography.bodySmall,
+                            result.title,
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Medium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
+                            maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.clearAndSetSemantics { },
                         )
                     }
                 }
+                repeat(2 - pair.size) { Spacer(Modifier.width(cardWidthDp.dp)) }
             }
+            Spacer(Modifier.height(RaddTokens.Space.Md))
         }
         Spacer(Modifier.height(RaddTokens.Space.Xl))
     }
@@ -2238,7 +2238,7 @@ internal fun SearchDiscoveryContent(
                 // Design direction (Nov 2026): a card shows poster + title
                 // + language only — the rating lives in the rich result
                 // rows and on Detail, not on cards.
-                PosterCard(post = post, onClick = { onPostClick(post) })
+                PosterCard(post = post, onClick = { onPostClick(post) }, showLanguageBadge = true)
             }
         }
         if (state.visibleRecommended.isNotEmpty()) {
@@ -2257,7 +2257,7 @@ internal fun SearchDiscoveryContent(
                     horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Md),
                 ) {
                     trio.forEach { post ->
-                        PosterCard(post = post, onClick = { onPostClick(post) }, modifier = Modifier.width(cardWidthDp.dp))
+                        PosterCard(post = post, onClick = { onPostClick(post) }, modifier = Modifier.width(cardWidthDp.dp), showLanguageBadge = true)
                     }
                     // An incomplete last row keeps the grid's columns —
                     // spacers hold the width the missing cards would take.
@@ -2683,7 +2683,7 @@ internal fun SearchNoResultsContent(
                 titleStyle = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
             )
             MediaRail(items = state.visibleTrending, key = { it.id }, contentPadding = PaddingValues(start = 0.dp, end = RaddTokens.Space.Lg), itemWidthDp = cardWidthDp, edgeFade = true) { post ->
-                PosterCard(post = post, onClick = { onPostClick(post) })
+                PosterCard(post = post, onClick = { onPostClick(post) }, showLanguageBadge = true)
             }
         } else {
             Spacer(Modifier.height(RaddTokens.Space.Sm))
@@ -2745,6 +2745,8 @@ internal fun SearchContent(
     // half was submit, handled at the field). Hoisted here so the list state is
     // remembered unconditionally, not inside the branch that renders the list.
     val listState = rememberLazyListState()
+    // Poster-first: results use the same 2-big-posters width as discovery.
+    val resultCardWidthDp = searchPosterCardWidthDp(LocalConfiguration.current.screenWidthDp)
     val focusManager = LocalFocusManager.current
     // Revyl 3413: leaving Search dismisses the keyboard AND clears the
     // field's focus. Opening a title used to do neither, so the field
@@ -3049,56 +3051,47 @@ internal fun SearchContent(
                             titleStyle = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
                         )
                     }
-                    // Design direction REFINED (Nov 2026): search results
-                    // are rich rows, not poster cards — a YouTube-style row
-                    // with a bigger thumb, the title, the rating and more
-                    // info. Search shows MORE than Home, because the viewer
-                    // is comparing; the discovery rails above keep the
-                    // poster card. One row per result, not a 3-up grid.
-                    // Session 158 (S5): a row is keyed by what it holds, not
-                    // where it sits — a re-emitted list (the same search
-                    // landing twice, a second identical submit) rebuilds the
-                    // groups, and an index key lets the rows shift under a
-                    // press in flight. A content key keeps the row — and the
-                    // press on it — alive across the re-emission.
-                    // Motion (round 2): the rows stagger in — each row fades
-                    // and rises 24dp behind the one above it, on the emphasized
-                    // spring, capped at 300ms so a long list never waits on the
-                    // animation. The delay is pure over the row's position, so
-                    // it is stable across recompositions.
-                    group.items.forEachIndexed { itemIndex, post ->
-                        // P2-12 (audit B-43): the row key is hoisted so the
-                        // lazy item key and the entrance set track the same
-                        // identity — the key and the set can never drift.
-                        val rowKey = "${group.typeKey}-${post.id}"
+                    // Poster-first (23 Dec 2026, owner rule: easy, not
+                    // more things): results are 2 big posters per row —
+                    // the poster identifies the movie, the title is one
+                    // small secondary line under it, and the language
+                    // pill is the only badge. The old 1-per-row rich row
+                    // left half the screen an empty box beside a floating
+                    // title (searchResults golden) and disagreed with
+                    // the 2-wide skeleton above it. Same card + width as
+                    // discovery, so nothing changes size between states.
+                    // Content keys keep a card alive across re-emission.
+                    group.items.chunked(2).forEachIndexed { rowIndex, pair ->
+                        val rowKey = group.typeKey + "-" + pair.joinToString("-") { it.id.toString() }
                         item(key = rowKey) {
                             SearchStaggeredFade(
-                                delayMillis = searchEntranceDelayMs(groupIndex * 10 + itemIndex),
-                                // P2-12 (audit B-43): the entered-ids set —
-                                // the My List pattern. A row that scrolls
-                                // out and back finds its key already in the
-                                // set and renders settled instead of
-                                // replaying its stagger.
+                                delayMillis = searchEntranceDelayMs(groupIndex * 10 + rowIndex),
                                 enterId = rowKey,
                                 enteredIds = enteredResultRowIds,
                                 onEntered = { enteredResultRowIds = enteredResultRowIds + it },
-                                // Round 6 (motion): re-staggers on every
-                                // new query — see the staggerKey above.
                                 staggerKey = staggerKey,
                             ) {
-                                // Round 6 (motion): the row's thumb carries
-                                // the shared element to the Detail hero —
-                                // key "poster-<workId>", one key per work,
-                                // shared by source and destination. The
-                                // scopes come from the NavHost (via
-                                // SearchContent params); the infra helper
-                                // no-ops when either is null.
-                                SearchResultRow(
-                                    post = post,
-                                    onClick = { openPost(post) },
-                                    sharedTransitionScope = sharedTransitionScope,
-                                    animatedVisibilityScope = animatedVisibilityScope,
-                                )
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Md),
+                                ) {
+                                    pair.forEach { post ->
+                                        PosterCard(
+                                            post = post,
+                                            onClick = { openPost(post) },
+                                            modifier = Modifier
+                                                .width(resultCardWidthDp.dp)
+                                                .testTag(SearchResultRowTag),
+                                            titleMaxLines = 2,
+                                            showLanguageBadge = true,
+                                            sharedTransitionScope = sharedTransitionScope,
+                                            animatedVisibilityScope = animatedVisibilityScope,
+                                        )
+                                    }
+                                    repeat(2 - pair.size) {
+                                        Spacer(Modifier.width(resultCardWidthDp.dp))
+                                    }
+                                }
                             }
                             Spacer(Modifier.height(RaddTokens.Space.Md))
                         }

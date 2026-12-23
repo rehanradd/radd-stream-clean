@@ -94,20 +94,8 @@ object CardGeometry {
      */
     const val CONTINUE_WATCHING_ROW_THUMB_WIDTH_DP: Int = 72 // 3745 compact Continue
 
-    /**
-     * Search result rows (poster-first, 23 Dec 2026): the rich row's thumb
-     * width — the poster IS the row, one small title beside it. At
-     * [POSTER_ASPECT] the thumb is 204dp tall, so the row is the poster's
-     * height plus its padding.
-     */
-    const val SEARCH_RESULT_ROW_THUMB_WIDTH_DP: Int = 136
-
-    /**
-     * Search instant rows (Lane9, 23 Dec 2026): 48dp wide (72dp tall).
-     * The old 44dp thumb in a 64dp-min row with no vertical padding
-     * stacked posters edge-to-edge, 0dp apart.
-     */
-    const val SEARCH_INSTANT_THUMB_WIDTH_DP: Int = 48
+    // Search results + instant answers: 2 big posters per row via
+    // searchPosterCardWidthDp — no small row thumb geometry remains.
 
     /**
      * Downloads row thumb (Lane9, 23 Dec 2026): 64dp wide (96dp tall).

@@ -4,9 +4,10 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
@@ -15,27 +16,26 @@ import androidx.paging.LoadStates
 import androidx.paging.PagingData
 import androidx.paging.compose.collectAsLazyPagingItems
 import com.raddstream.app.network.models.Post
+import com.raddstream.app.ui.components.posterLanguageBadge
 import com.raddstream.app.ui.theme.RaddStreamTheme
+import com.raddstream.app.viewmodel.LocalSearchResult
 import com.raddstream.app.viewmodel.SearchUiState
 import com.raddstream.app.viewmodel.TypeGroup
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import androidx.compose.ui.test.junit4.createComposeRule
 
 /**
- * Design direction REFINED (Nov 2026): search results are rich rows, not
- * poster cards — a YouTube-style row: a bigger thumb, the title, the rating
- * and more info. These tests pin the row itself (title + rating + meta
- * present, tap opens the title) and that [SearchContent] renders results
- * as rich rows (one [SearchResultRowTag] per result) instead of the old
- * 3-up poster-card grid.
- *
- * Runs on the JVM under Robolectric because this project has no emulator
- * image. Requires an x86_64 runner (robolectric/robolectric#9166).
+ * Poster-first Search (23 Dec 2026, owner rule: easy, not more things —
+ * the poster identifies the movie, not the title). Results are 2 big
+ * posters per row with one small title under each and the language
+ * pill as the only badge; no year/rating/genre lines paint. Instant
+ * answers use the same plain shape. These tests pin that guard.
  */
 @RunWith(RobolectricTestRunner::class)
 class SearchResultRowTest {
@@ -64,83 +64,23 @@ class SearchResultRowTest {
     )
 
     @Test
-    fun `detail line joins genres and language`() {
-        assertEquals(
-            "Action, Thriller · Hindi",
-            searchResultDetailLine(samplePost(1, "Jawan")),
-        )
+    fun `language badge is first known language only`() {
+        assertEquals("Hindi", posterLanguageBadge(samplePost(1, "Jawan")))
+        assertEquals("Hindi", posterLanguageBadge(samplePost(1, "Jawan", language = "hin")))
+        assertEquals("Urdu", posterLanguageBadge(samplePost(1, "Jawan", language = "Urdu + Hindi")))
+        assertNull(posterLanguageBadge(samplePost(1, "Jawan", language = "Unknown")))
+        assertNull(posterLanguageBadge(samplePost(1, "Jawan", language = null)))
     }
 
     @Test
-    fun `detail line drops to genres alone with no language`() {
-        assertEquals(
-            "Action, Thriller",
-            searchResultDetailLine(samplePost(1, "Jawan", language = null)),
-        )
-    }
-
-    @Test
-    fun `detail line is blank with neither genres nor language`() {
-        assertEquals(
-            "",
-            searchResultDetailLine(samplePost(1, "Jawan", genres = null, language = null)),
-        )
-    }
-
-    @Test
-    fun rowShowsSmallTitleAndSpeaksRatingAndMeta() {
-        var clicked: Post? = null
-        val post = samplePost(1, "Jawan")
-        compose.setContent {
-            RaddStreamTheme {
-                Box(Modifier.size(width = 360.dp, height = 400.dp)) {
-                    SearchResultRow(post = post, onClick = { clicked = post })
-                }
-            }
-        }
-        compose.onNodeWithTag(SearchResultRowTag).assertIsDisplayed()
-        // Poster-first: the big poster and one small painted title —
-        // no meta/detail lines paint under it (paint-only caption, so
-        // the title text lives in the unmerged tree).
-        compose.onNodeWithText("Jawan", useUnmergedTree = true).assertIsDisplayed()
-        compose.onNodeWithText("2023 · ★ 7.0 · Movie", useUnmergedTree = true).assertDoesNotExist()
-        compose.onNodeWithText("Action, Thriller · Hindi", useUnmergedTree = true).assertDoesNotExist()
-        // Year, rating, type, genres and language still speak, in one
-        // sentence per row.
-        compose.onNode(
-            hasContentDescription("Jawan, 2023, rating 7.0 out of 10, Movie, Action, Thriller, Hindi"),
-        ).assertExists()
-        compose.onNodeWithTag(SearchResultRowTag).performClick()
-        assertEquals(post, clicked)
-    }
-
-    @Test
-    fun rowWithoutRatingShowsNoStar() {
-        compose.setContent {
-            RaddStreamTheme {
-                Box(Modifier.size(width = 360.dp, height = 400.dp)) {
-                    SearchResultRow(post = samplePost(1, "Jawan", rating = null), onClick = {})
-                }
-            }
-        }
-        compose.onNodeWithText("Jawan", useUnmergedTree = true).assertIsDisplayed()
-        // No painted meta line, and an unrated title never speaks a
-        // made-up rating: year and type speak, the star does not.
-        compose.onNodeWithText("2023 · Movie", useUnmergedTree = true).assertDoesNotExist()
-        compose.onNodeWithText("★ 0.0", useUnmergedTree = true).assertDoesNotExist()
-        compose.onNode(
-            hasContentDescription("Jawan, 2023, Movie, Action, Thriller, Hindi"),
-        ).assertExists()
-    }
-
-    @Test
-    fun searchContentRendersResultsAsRichRows() {
+    fun searchContentRendersTwoBigPostersPerRow() {
         val idle = LoadState.NotLoading(endOfPaginationReached = false)
         val posts = listOf(
             samplePost(1, "Jawan"),
-            samplePost(2, "Salaar: Part 1 – Ceasefire", rating = "6.5", genres = "Action", language = "Telugu"),
-            samplePost(5, "Money Heist", year = 2017, contentType = "series", rating = "8.2", genres = "Crime, Drama", language = "English"),
+            samplePost(2, "Salaar", rating = "6.5", genres = "Action", language = "Telugu"),
+            samplePost(5, "Money Heist", year = 2017, contentType = "series", rating = "8.2", genres = "Crime", language = "English"),
         )
+        var clicked: Post? = null
         val flow = MutableStateFlow(
             PagingData.from(
                 data = posts,
@@ -165,59 +105,67 @@ class SearchResultRowTest {
                         onShowCloseMatches = {},
                         onShowExactOnly = {},
                         onRunSuggestion = {},
-                        onPostClick = {},
+                        onPostClick = { clicked = it },
                     )
                 }
             }
         }
-        // The first group renders at rest as rich rows, not poster cards:
-        // each row carries its thumb (the branded placeholder paints in
-        // the thumb box — mark only, never a two-letter monogram, per
-        // video audit issue 32, the same fix PosterCard carries), title,
-        // full meta line with the rating, and the genres · language
-        // detail line. The old scroll-to-last-row leg is gone: the row
-        // exists after a scroll but never reads as displayed — the
-        // stagger entrance does not settle under the test clock there —
-        // so this test pins the rendering on the group that is on screen
-        // without any scroll or stagger interaction. The Series group
-        // below the fold is not asserted here.
-        compose.onAllNodesWithTag(SearchResultRowTag)[0].assertIsDisplayed()
-        compose.onAllNodesWithTag(SearchResultRowTag)[1].assertIsDisplayed()
-        // Poster-first rows: small painted title only; year/rating/
-        // type/genres/language speak in the row sentence, never paint.
+        val cards = compose.onAllNodesWithTag(SearchResultRowTag)
+        cards[0].assertIsDisplayed()
+        cards[1].assertIsDisplayed()
+        // 2 per row: first two cards share a top edge, each is the
+        // big 158dp card on a 360dp phone, tap target past 48dp.
+        val first = cards[0].fetchSemanticsNode().boundsInRoot
+        val second = cards[1].fetchSemanticsNode().boundsInRoot
+        assertEquals(first.top, second.top, 1f)
+        assertTrue("card width ${first.width}", first.width > 140f)
+        assertTrue("tap height ${first.height}", first.height >= 48f)
+        // Small title + language pill paint; year/rating/genre do not.
         compose.onNodeWithText("Jawan", useUnmergedTree = true).assertIsDisplayed()
+        compose.onNodeWithText("Hindi", useUnmergedTree = true).assertIsDisplayed()
         compose.onNodeWithText("2023 · ★ 7.0 · Movie", useUnmergedTree = true).assertDoesNotExist()
+        compose.onNodeWithText("Action, Thriller · Hindi", useUnmergedTree = true).assertDoesNotExist()
+        // Facts still speak in one sentence per card.
         compose.onNode(
-            hasContentDescription("Jawan, 2023, rating 7.0 out of 10, Movie, Action, Thriller, Hindi"),
+            hasContentDescription("Jawan, 2023 · Movie, rating 7.0 out of 10, Hindi"),
         ).assertExists()
-        compose.onNodeWithText("JA").assertDoesNotExist()
-        compose.onNodeWithText("Salaar: Part 1 – Ceasefire", useUnmergedTree = true).assertIsDisplayed()
-        compose.onNodeWithText("2023 · ★ 6.5 · Movie", useUnmergedTree = true).assertDoesNotExist()
-        compose.onNode(
-            hasContentDescription(
-                "Salaar: Part 1 – Ceasefire, 2023, rating 6.5 out of 10, Movie, Action, Telugu",
-            ),
-        ).assertExists()
-        compose.onNodeWithText("SP").assertDoesNotExist()
+        cards[0].performClick()
+        assertEquals(posts[0], clicked)
     }
 
     @Test
-    fun `detail line never paints an unknown language`() {
-        // Launch fix (13 Dec 2026): "Unknown" is a missing value.
-        assertEquals(
-            "Action, Thriller",
-            searchResultDetailLine(samplePost(1, "Jawan", language = "Unknown")),
+    fun instantResultsArePlainPosters() {
+        var clicked: LocalSearchResult? = null
+        val results = listOf(
+            LocalSearchResult(title = "Jawan", year = 2023, type = "movie", posterUrl = null),
+            LocalSearchResult(title = "Salaar", year = 2023, type = "movie", posterUrl = null),
         )
+        compose.setContent {
+            RaddStreamTheme {
+                Box(Modifier.size(width = 360.dp, height = 800.dp)) {
+                    LocalSearchResults(results = results, onResultClick = { clicked = it })
+                }
+            }
+        }
+        // No jargon header, no year/type line — poster + small title.
+        compose.onNodeWithText("Instant results").assertDoesNotExist()
+        compose.onNodeWithText("2023 · Movie", useUnmergedTree = true).assertDoesNotExist()
+        compose.onNodeWithText("Jawan", useUnmergedTree = true).assertIsDisplayed()
+        val first = compose.onNodeWithTag("$LocalResultRowTagPrefix" + "Jawan")
+            .fetchSemanticsNode().boundsInRoot
+        val second = compose.onNodeWithTag("$LocalResultRowTagPrefix" + "Salaar")
+            .fetchSemanticsNode().boundsInRoot
+        assertEquals(first.top, second.top, 1f)
+        assertTrue(first.height >= 48f)
+        compose.onNodeWithTag("$LocalResultRowTagPrefix" + "Jawan").performClick()
+        assertEquals(results[0], clicked)
     }
 
     @Test
     fun `partial year typing commits nothing`() {
-        // Launch fix (13 Dec 2026): "202" used to apply as year 202
-        // and empty the results behind the filter sheet.
         assertEquals(YearFieldCommit.Keep, yearFieldCommit("2"))
         assertEquals(YearFieldCommit.Keep, yearFieldCommit("202"))
         assertEquals(YearFieldCommit.Clear, yearFieldCommit(""))
         assertEquals(YearFieldCommit.Set(2025), yearFieldCommit("2025"))
     }
-
 }

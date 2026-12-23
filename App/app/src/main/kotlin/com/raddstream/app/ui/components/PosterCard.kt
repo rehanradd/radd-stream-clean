@@ -280,6 +280,14 @@ fun PosterCard(
      */
     sharedTransitionScope: SharedTransitionScope? = null,
     animatedVisibilityScope: AnimatedVisibilityScope? = null,
+    /**
+     * Search poster-first (23 Dec 2026): the one useful badge. Same
+     * poster + same title in Hindi and Urdu must not look identical,
+     * so Search paints the first known language as a small pill on
+     * the art. No year, rating, genre or quality label joins it.
+     * False everywhere else: Home/My List goldens stay as they are.
+     */
+    showLanguageBadge: Boolean = false,
 ) {
     // Rail-title cleanup (Nov 2026): the tile paints the same clean title
     // Detail and the hero paint ([UserWords.detailTitle] — the server's
@@ -326,6 +334,12 @@ fun PosterCard(
             append(", rating ").append(rating).append(" out of 10")
         }
         if (tileBadges.isNotEmpty()) append(", ").append(tileBadges.joinToString(", ") { it.a11y })
+        // Search language pill speaks once, unless a dub badge already named it.
+        if (showLanguageBadge) {
+            posterLanguageBadge(post)?.let { lang ->
+                if (tileBadges.none { it.namesLanguage(lang) }) append(", ").append(lang)
+            }
+        }
         if (matchPercent != null) append(", $matchPercent percent match")
         if (isDownloaded) append(", downloaded")
         if (isInMyList) append(", in My List")
@@ -760,6 +774,27 @@ fun PosterCard(
                     }
                 }
             }
+            // Search poster-first: language pill only — the one label
+            // that tells two same-poster copies apart. Paint-only; the
+            // spoken sentence above already says it.
+            if (showLanguageBadge && !isDownloaded) {
+                posterLanguageBadge(post)?.let { lang ->
+                    Text(
+                        text = lang,
+                        color = androidx.compose.ui.graphics.Color.White,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        modifier = Modifier
+                            .align(Alignment.TopStart)
+                            .padding(RaddTokens.Space.Sm)
+                            .clip(RaddTokens.Shape.Pill)
+                            .background(MaterialTheme.colorScheme.scrim.copy(alpha = 0.55f))
+                            .padding(horizontal = RaddTokens.Space.Sm, vertical = RaddTokens.Space.Micro)
+                            .clearAndSetSemantics { },
+                    )
+                }
+            }
             // The downloaded badge is the one functional label that
             // stays on the art — "on this device" must read at a glance,
             // and the spoken sentence already says it; poster-first
@@ -1077,3 +1112,12 @@ internal fun posterCandidateUrls(post: Post): List<String> =
 /** Brand view: quality badge only — internal proof words never reach Home/Search. */
 internal fun cleanQualityBadge(raw: String): String? =
     raw.trim().replace(Regex("(?i)\\s*\\b(proven|verified)\\b"), "").trim().takeIf { it.isNotBlank() }
+
+/**
+ * Search poster-first: first known language for the pill, codes folded
+ * ("hin" -> "Hindi"), unknown/multi dropped — never an invented label.
+ * Pure, so a test can pin it without a composition.
+ */
+internal fun posterLanguageBadge(post: Post): String? =
+    TileAudioBadges.audioLanguages(post).firstOrNull()
+        ?.replaceFirstChar { it.uppercase() }
