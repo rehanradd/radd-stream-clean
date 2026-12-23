@@ -157,4 +157,18 @@ class ApiResponseCacheTest {
                 ?.results?.map { it.title },
         )
     }
+
+    @Test
+    fun `a future-dated entry is not fresh but still serves stale`() = runBlocking {
+        val cache = cache()
+        cache.put("search:v2|server|jawan", page("Jawan"))
+        // Clock moved backwards after the put: negative age must
+        // not read as fresh until the clock catches up.
+        nowMs -= 60_000L
+        assertNull(cache.getFresh("search:v2|server|jawan", SEARCH_TTL_MS, PostsResponse::class.java))
+        assertEquals(
+            listOf("Jawan"),
+            cache.getStale("search:v2|server|jawan", PostsResponse::class.java)?.results?.map { it.title },
+        )
+    }
 }

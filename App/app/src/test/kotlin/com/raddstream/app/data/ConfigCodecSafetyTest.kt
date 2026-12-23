@@ -53,6 +53,47 @@ class ConfigCodecSafetyTest {
         }
     }
 
+    @Test fun designFingerprintIgnoresMapOrderAndGateMeta() {
+        val a = AppDesignTokens(
+            appName = "Radd", configVersion = 7, configRolloutPct = 50,
+            features = linkedMapOf("x" to true, "y" to false),
+            hiddenSections = linkedSetOf("hero", "anime"),
+        )
+        val b = a.copy(
+            configVersion = 8, configRolloutPct = 100,
+            configKillSwitch = false, configTestDevice = true,
+            features = linkedMapOf("y" to false, "x" to true),
+            hiddenSections = linkedSetOf("anime", "hero"),
+        )
+        // Same design, republished: one fingerprint, so no
+        // re-stage churn and no stable-mark inheritance games.
+        assertEquals(ConfigSafety.designFingerprint(a),
+            ConfigSafety.designFingerprint(b))
+        // A real design change is a different fingerprint even at
+        // the same configVersion.
+        assertFalse(ConfigSafety.designFingerprint(a) ==
+            ConfigSafety.designFingerprint(a.copy(appName = "Other")))
+    }
+
+    @Test fun quarantinedDesignNeverRestagesUntilDesignChanges() {
+        val bad = AppDesignTokens(appName = "Crashy", configVersion = 7)
+        val fp = ConfigSafety.designFingerprint(bad)
+        assertEquals(ConfigSafety.Decision.IGNORE_QUARANTINED,
+            ConfigSafety.decide(bad, quarantinedFingerprint = fp))
+        // Version/rollout/kill toggles do not lift quarantine.
+        assertEquals(ConfigSafety.Decision.IGNORE_QUARANTINED,
+            ConfigSafety.decide(
+                bad.copy(configVersion = 99, configRolloutPct = 100),
+                quarantinedFingerprint = fp))
+        assertFalse(ConfigSafety.keepPending(
+            ConfigSafety.Decision.IGNORE_QUARANTINED,
+            stagedEqualsActive = false))
+        // A fixed design applies again.
+        assertEquals(ConfigSafety.Decision.APPLY_NEXT_COLD_START,
+            ConfigSafety.decide(bad.copy(appName = "Fixed"),
+                quarantinedFingerprint = fp))
+    }
+
     private fun packTokens() = AppDesignTokens(
         codecPackEnabled = true, codecPackVersion = 2,
         codecPackUrl = "https://example.invalid/pack.bin",
