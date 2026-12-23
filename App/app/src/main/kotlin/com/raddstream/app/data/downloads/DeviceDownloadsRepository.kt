@@ -1001,7 +1001,7 @@ class DeviceDownloadsRepository @Inject constructor(
         copyId: Long? = null, recipeId: String? = null, sizeBytes: Long? = null,
     ): DeviceDownloadResult = withContext(Dispatchers.IO) {
         if (handle.isBlank()) return@withContext DeviceDownloadResult.Refused(
-            "This copy has no address to download.",
+            "This version can't be downloaded. Try another version.",
         )
         if (!hasWriteAccess()) return@withContext DeviceDownloadResult.NeedsPermission
 
@@ -1059,7 +1059,7 @@ class DeviceDownloadsRepository @Inject constructor(
         }
         val mime = videoMime(meta.mimeType, meta.kind)
             ?: return@withContext DeviceDownloadResult.Refused(
-                "This copy is a web page or a segmented playlist, not one downloadable video file.",
+                "This version can't be saved as a download. Try another version.",
             )
         // DL-1 (7 Dec 2026): the up-front fit check, on the resolve's own
         // size — Detail checks the prepare size first, but this is the
@@ -1095,10 +1095,10 @@ class DeviceDownloadsRepository @Inject constructor(
         } else if (meta.decrypt?.lowercase() == "aes-ctr") {
             MegaProxyHolder.start(meta) ?: return@withContext DeviceDownloadResult.Refused(
                 when (MegaProxyHolder.lastError) {
-                    MegaStartError.Quota -> "MEGA's free limit is used up for now — this copy needs a few hours. Try another version."
-                    MegaStartError.Dead -> "This copy is gone from MEGA. Try another version."
+                    MegaStartError.Quota -> "This version needs a few hours before it can download. Try another version."
+                    MegaStartError.Dead -> "This version is no longer available. Try another version."
                     MegaStartError.Network -> "MEGA did not answer right now. Check your connection and try again."
-                    else -> "This copy could not be opened. Try another version."
+                    else -> "This version could not be opened. Try another version."
                 },
             )
         } else {
@@ -1247,7 +1247,7 @@ class DeviceDownloadsRepository @Inject constructor(
         sizeBytes: Long? = null,
     ): DeviceDownloadResult = withContext(Dispatchers.IO) {
         if (handle.isBlank()) return@withContext DeviceDownloadResult.Refused(
-            "This copy has no address to download.",
+            "This version can't be downloaded. Try another version.",
         )
         if (!hasWriteAccess()) return@withContext DeviceDownloadResult.NeedsPermission
 
@@ -1313,12 +1313,12 @@ class DeviceDownloadsRepository @Inject constructor(
             }
             if (meta.decrypt?.lowercase() == "aes-ctr") {
                 return@withContext DeviceDownloadResult.Refused(
-                    "This copy cannot be saved as a file. Try another version.",
+                    "This version can't be saved as a download. Try another version.",
                 )
             }
             if (KeepIdentity.linkKindFor(meta.mimeType, null, meta.kind, meta.fileSizeBytes) != CacheCoordinator.KIND_HLS) {
                 return@withContext DeviceDownloadResult.Refused(
-                    "This copy is not a segmented stream, so it cannot be saved this way.",
+                    "This version can't be saved as a download. Try another version.",
                 )
             }
             // Legacy path continues below; baseUrl recomputed for URL build.

@@ -195,7 +195,7 @@ internal fun SetupScreenContent(
                 value = state.serverUrl,
                 onValueChange = onServerUrlChanged,
                 label = { Text("Address") },
-                placeholder = { Text("https://catalog.example.com") },
+                placeholder = { Text("https://example.com") },
                 singleLine = true,
                 enabled = !state.isChecking,
                 modifier = Modifier.fillMaxWidth(),

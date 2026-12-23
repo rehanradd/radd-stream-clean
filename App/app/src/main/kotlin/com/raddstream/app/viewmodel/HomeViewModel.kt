@@ -16,6 +16,7 @@ import com.raddstream.app.data.local.SyncedProgressDao
 import com.raddstream.app.data.local.WatchHistoryDao
 import com.raddstream.app.data.local.WatchHistoryEntity
 import com.raddstream.app.data.local.WatchHistoryMerge
+import com.raddstream.app.network.PanelKnobs
 import com.raddstream.app.network.friendlyNetworkError
 import com.raddstream.app.network.models.FacetsResponse
 import com.raddstream.app.network.models.Post
@@ -771,7 +772,7 @@ internal fun viewerTitleForPanelSection(title: String): String =
     when (title) {
         "Hero" -> "Featured"
         "Most copies" -> "Popular"
-        else -> title
+        else -> PanelKnobs.brandCleanPanelText(title, 80)
     }
 
 /**
@@ -817,6 +818,12 @@ internal fun mergePanelFeed(
     val broadcasts = config.broadcasts.filter {
         it.id !in dismissedBroadcastIds && it.title.isNotBlank() &&
             BroadcastTargeting.visible(it, regionId, isVip, appVersion)
+    }.map {
+        // Panel-served announcement: brand-clean before paint.
+        it.copy(
+            title = PanelKnobs.brandCleanPanelText(it.title, 120),
+            body = PanelKnobs.brandCleanPanelText(it.body, 500),
+        )
     }
     // Home fix (Nov 2026): the panel's rail order, applied to the built-in
     // rails — the panel sections above already ride in the panel's own

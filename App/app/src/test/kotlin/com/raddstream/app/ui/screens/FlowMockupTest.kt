@@ -200,8 +200,8 @@ class FlowMockupTest {
             }
         }
         compose.onNode(hasText("is updating", substring = true)).assertIsDisplayed()
-        compose.onNodeWithText("We'll be back soon.").assertIsDisplayed()
-        compose.onNodeWithText("Retry").performClick()
+        compose.onNodeWithText("We're making it even better. We'll be back soon — your list and downloads are safe.").assertIsDisplayed()
+        compose.onNodeWithText("Check again").performClick()
         assertEquals(1, retries)
         compose.onNodeWithText("Use a different catalog").assertDoesNotExist()
         assertEquals(0, changes)
@@ -212,8 +212,8 @@ class FlowMockupTest {
         compose.setContent {
             RaddStreamTheme { MaintenanceScreen() }
         }
-        compose.onNodeWithText("Retry").assertDoesNotExist()
-        compose.onNodeWithText("Use a different catalog").assertDoesNotExist()
+        compose.onNodeWithText("Check again").assertDoesNotExist()
+        compose.onNodeWithText("Use a different address").assertDoesNotExist()
     }
 
     @Test

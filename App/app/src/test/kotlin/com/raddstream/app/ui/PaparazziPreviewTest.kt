@@ -661,7 +661,7 @@ class PaparazziPreviewTest {
         paparazzi.snapshot {
             themed {
                 HomeContent(
-                    state = HomeUiState(fatal = "Couldn't reach the catalog."),
+                    state = HomeUiState(fatal = "Couldn't load right now. Try again in a moment."),
                     heroAutoplay = false,
                 )
             }
@@ -1078,7 +1078,7 @@ class PaparazziPreviewTest {
                     // bare "Starting…" swap.
                     playStarting = true,
                     playProgress = 0.55f,
-                    playStage = "Finding the best copy…",
+                    playStage = "Getting it ready…",
                     videoQualityText = "Auto · up to 1080p",
                     downloadLabel = "Download · 1080p · 1.3 GB",
                     downloadEnabled = true,

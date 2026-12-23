@@ -2110,9 +2110,9 @@ internal fun AppUpdateDialog(
         icon = ImageVector.vectorResource(R.drawable.ic_action_update),
         title = Brand.copy(
             if (required) "update_required_title" else "update_title",
-            if (required) "Update required" else "A new version is ready",
+            if (required) "Update required" else "A new ${Brand.name} is ready",
         ),
-        primaryLabel = Brand.copy("update_now", "Update"),
+        primaryLabel = Brand.copy("update_now", "Update now"),
         onPrimary = onUpdateNow,
         secondaryLabel = if (required) null else "Later",
         onSecondary = onDismiss,
@@ -2121,9 +2121,9 @@ internal fun AppUpdateDialog(
             Brand.copy(
                 if (required) "update_required_message" else "update_message",
                 if (required) {
-                    "Update ${Brand.name} to keep working."
+                    "Update ${Brand.name} to keep watching."
                 } else {
-                    "A newer ${Brand.name} is ready to download."
+                    "Update now for the latest titles, live TV and fixes."
                 },
                 "name" to Brand.name,
             ),

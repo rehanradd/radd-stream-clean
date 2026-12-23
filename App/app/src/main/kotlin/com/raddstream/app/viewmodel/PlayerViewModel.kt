@@ -7575,7 +7575,7 @@ class PlayerViewModel @Inject constructor(
         )
         if (report == null) {
             viewModelScope.launch {
-                _events.emit(PlayerEvent.Message("This link has no stable work identity — offset not reported"))
+                _events.emit(PlayerEvent.Message("Couldn't mark this episode here."))
             }
             return
         }
@@ -7617,7 +7617,7 @@ class PlayerViewModel @Inject constructor(
                 calibration = CalibrationState(
                     targetEpisode = current,
                     warning = "Scrub/pause exactly where this episode starts in the packed " +
-                        "file, then mark it. Offsets feed the shared cat_offsets ledger.",
+                        "file, then mark it. This helps the next viewer start in the right place.",
                 ),
             )
         }
@@ -7713,7 +7713,7 @@ class PlayerViewModel @Inject constructor(
         val c = controller
         if (engine == null || key == null) {
             viewModelScope.launch {
-                _events.emit(PlayerEvent.Message("Download engine not wired into this build yet"))
+                _events.emit(PlayerEvent.Message("Downloads are not available right now."))
             }
             return
         }

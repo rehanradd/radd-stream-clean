@@ -298,7 +298,7 @@ class DownloadsRulesTest {
     @Test
     fun `failure tokens map to viewer words, unknown tokens map to nothing`() {
         assertEquals("The source stopped responding.", failureReasonFor("ephemeral_dead"))
-        assertEquals("The link expired and could not be refreshed.", failureReasonFor("no_fresh_url"))
+        assertEquals("This download expired. Try again from the title page.", failureReasonFor("no_fresh_url"))
         assertEquals("A network error interrupted the download.", failureReasonFor("transient"))
         assertEquals("The download could not be completed.", failureReasonFor("sequential_failed"))
         assertNull(failureReasonFor("something_new"))
@@ -373,11 +373,11 @@ class DownloadsRulesTest {
         // Phase 4 (Downloads #5): the device side's mirror of the keep
         // mapping — no raw HTTP text ever reaches the screen.
         assertEquals(
-            "This copy is no longer available. Retry to get a fresh link.",
+            "This version is no longer available. Try again from the title page.",
             deviceFailureReasonFor("link_expired"),
         )
         assertEquals(
-            "The host refused this download. Try another version.",
+            "This download couldn't start. Try another version.",
             deviceFailureReasonFor("host_refused"),
         )
         assertEquals(
@@ -397,7 +397,7 @@ class DownloadsRulesTest {
             deviceFailureReasonFor("save_failed"),
         )
         assertEquals(
-            "Only finished videos can be saved as a file — this stream is still live.",
+            "Live TV can't be saved as a download.",
             deviceFailureReasonFor("not_vod"),
         )
         assertNull(deviceFailureReasonFor("something_new"))

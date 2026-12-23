@@ -46,7 +46,7 @@ class DetailPlayProgressTest {
     @Test
     fun stageLabelsArePlainWords() {
         assertEquals("Preparing…", playResolveStageLabel(PlayResolveStage.PREPARING))
-        assertEquals("Finding the best copy…", playResolveStageLabel(PlayResolveStage.FINDING_COPY))
+        assertEquals("Getting it ready…", playResolveStageLabel(PlayResolveStage.FINDING_COPY))
         assertEquals("Starting playback…", playResolveStageLabel(PlayResolveStage.STARTING_PLAYBACK))
     }
 

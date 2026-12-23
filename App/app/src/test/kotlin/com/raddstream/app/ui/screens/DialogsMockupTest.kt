@@ -116,9 +116,9 @@ class DialogsMockupTest {
                 AppUpdateDialog(required = false, onUpdateNow = {}, onDismiss = {})
             }
         }
-        compose.onNodeWithText("A new version is ready").assertIsDisplayed()
+        compose.onNodeWithText("A new Radd Stream is ready").assertIsDisplayed()
         compose.onNodeWithText("Later").assertIsDisplayed()
-        compose.onNodeWithText("Update").assertIsDisplayed()
+        compose.onNodeWithText("Update now").assertIsDisplayed()
     }
 
     @Test
@@ -129,7 +129,7 @@ class DialogsMockupTest {
             }
         }
         compose.onNodeWithText("Update required").assertIsDisplayed()
-        compose.onNodeWithText("Update").assertIsDisplayed()
+        compose.onNodeWithText("Update now").assertIsDisplayed()
         compose.onNodeWithText("Later").assertDoesNotExist()
     }
 }

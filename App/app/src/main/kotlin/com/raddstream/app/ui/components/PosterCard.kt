@@ -1020,4 +1020,4 @@ internal fun posterCandidateUrls(post: Post): List<String> =
 
 /** Brand view: quality badge only — internal proof words never reach Home/Search. */
 internal fun cleanQualityBadge(raw: String): String? =
-    raw.trim().replace(Regex("(?i)\\s*\\bproven\\b"), "").trim().takeIf { it.isNotBlank() }
+    raw.trim().replace(Regex("(?i)\\s*\\b(proven|verified)\\b"), "").trim().takeIf { it.isNotBlank() }

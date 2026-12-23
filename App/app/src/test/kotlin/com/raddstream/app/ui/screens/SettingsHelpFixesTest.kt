@@ -87,8 +87,7 @@ class SettingsHelpFixesTest {
     }
 
     @Test
-    fun `about version line carries version name and build number`() {
-        // Limrun 3472: "Version 0.1.0" alone never said which build.
+    fun `about version line is brand clean, build behind the tap`() {
         val line = aboutVersionLine()
         assertEquals(aboutVersionLine(Brand.versionName), line)
         assertEquals("Version 0.1.0", aboutVersionLine("0.1.0"))

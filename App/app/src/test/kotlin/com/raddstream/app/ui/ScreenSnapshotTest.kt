@@ -198,7 +198,7 @@ class ScreenSnapshotTest {
         }
         assertTrue(
             "the notice without an escape still offered a catalog switch",
-            compose.onAllNodes(hasText("Use a different catalog", substring = true))
+            compose.onAllNodes(hasText("Use a different address", substring = true))
                 .fetchSemanticsNodes().isEmpty(),
         )
         capture("01_maintenance_locked")
@@ -226,12 +226,12 @@ class ScreenSnapshotTest {
             }
         }
         assertTrue(
-            "the maintenance notice offers no Retry — a wrongly-flagged server traps the viewer until the watcher's five-minute tick",
-            compose.onAllNodes(hasText("Retry", substring = true))
+            "the maintenance notice offers no Check again — a wrongly-flagged server traps the viewer until the watcher's five-minute tick",
+            compose.onAllNodes(hasText("Check again", substring = true))
                 .fetchSemanticsNodes().isNotEmpty(),
         )
-        compose.onNode(hasText("Retry", substring = true)).performClick()
-        assertTrue("tapping Retry did not call the re-check", retried)
+        compose.onNode(hasText("Check again", substring = true)).performClick()
+        assertTrue("tapping Check again did not call the re-check", retried)
         capture("03_maintenance_retry")
     }
 

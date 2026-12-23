@@ -128,7 +128,7 @@ class ProfilePaywallTest {
             RaddStreamTheme {
                 ProfileContent(
                     state = AccountOverviewUiState(
-                        loadError = "Couldn't reach the catalog — showing what was last read.",
+                        loadError = "Couldn't connect — showing your saved details.",
                     ),
                     onBackClick = {},
                     onOpenDashboard = {},
@@ -139,7 +139,7 @@ class ProfilePaywallTest {
             }
         }
         compose.onNodeWithText("Couldn't load profile").performScrollTo().assertIsDisplayed()
-        compose.onNodeWithText("Couldn't reach the catalog — showing what was last read.")
+        compose.onNodeWithText("Couldn't connect — showing your saved details.")
             .performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("Retry").performScrollTo().performClick()
         assertTrue(retried)

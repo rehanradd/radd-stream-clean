@@ -307,8 +307,8 @@ class DevCleanupSettingsCopyTest {
         // wrapped to two lines in its half-width button.
         assertTrue(settingsScreen.contains("Sign up"))
         assertTrue(settingsScreen.contains("Connection"))
-        assertTrue(settingsScreen.contains("Catalog address"))
-        assertTrue(settingsScreen.contains("No server saved."))
+        assertTrue(settingsScreen.contains("\"Address\""))
+        assertTrue(settingsScreen.contains("Not connected yet."))
         assertTrue(settingsScreen.contains("Sharing on — Wi-Fi devices can play"))
         assertTrue(settingsScreen.contains("About this app."))
         assertTrue(settingsScreen.contains("Saved on this device."))

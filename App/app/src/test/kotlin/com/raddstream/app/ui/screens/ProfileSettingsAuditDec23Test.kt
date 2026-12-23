@@ -39,7 +39,7 @@ class ProfileSettingsAuditDec23Test {
             "Contact us" to settingsSearchContactKeywords,
             "Disclaimer" to settingsSearchDisclaimerKeywords,
             "Privacy" to settingsSearchPrivacyKeywords,
-            "Link checks" to settingsSearchProbeKeywords,
+            "Playback checks" to settingsSearchProbeKeywords,
             "About" to settingsSearchAboutKeywords,
             "Advanced settings" to settingsSearchAdvancedKeywords,
         )
@@ -71,7 +71,7 @@ class ProfileSettingsAuditDec23Test {
             "Share downloads on Wi-Fi" to settingsSearchShareKeywords,
             "sharing" to settingsSearchShareKeywords,
             "Share anonymous totals" to settingsSearchPrivacyKeywords,
-            "Help keep links working" to settingsSearchProbeKeywords,
+            "Help keep playback smooth" to settingsSearchProbeKeywords,
             "Sign out" to settingsSearchAccountKeywords,
         )
         for ((query, keywords) in cases) {

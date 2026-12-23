@@ -141,10 +141,10 @@ class DetailHeroPlayTest {
     fun downloadOnlyFallsBackToNoteWhenReasonMissing() {
         content(
             playEnabled = false,
-            playHint = "No working link right now. Try again later.",
+            playHint = "This title isn't available right now. Try again later.",
             deadEndReason = null,
         )
-        compose.onNodeWithText("No working link right now. Try again later.")
+        compose.onNodeWithText("This title isn't available right now. Try again later.")
             .assertIsDisplayed()
         compose.onNodeWithText("Play").assertIsNotEnabled()
         // No reason, no way out on this page — [Try again] only appears

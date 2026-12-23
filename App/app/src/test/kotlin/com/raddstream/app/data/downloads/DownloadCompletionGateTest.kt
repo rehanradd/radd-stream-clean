@@ -372,11 +372,11 @@ class DownloadCompletionGateTest {
         // word for word, so every caller that cannot prove a clean end
         // (the segmented merge, a mid-transfer check) behaves as before.
         assertEquals(
-            "Server did not report a size, so completeness cannot be verified.",
+            "The size wasn't reported, so this download can't be checked.",
             DownloadService.completionDefect(400, 0, "video/mp4"),
         )
         assertEquals(
-            "Server did not report a size, so completeness cannot be verified.",
+            "The size wasn't reported, so this download can't be checked.",
             DownloadService.completionDefect(400, 0, "video/mp4", streamEndedCleanly = false),
         )
     }

@@ -632,7 +632,7 @@ class DownloadService : Service() {
             }
         } else if (entry.url.startsWith("recipe://")) {
             repo.markFailed(id, entry.bytesDownloaded, entry.bytesTotal,
-                "This download needs a fresh copy. Try again from the title page.",
+                "This download expired. Try again from the title page.",
                 errorKind = DeviceDownloadErrorKind.PREPARE_FAILED)
             return@withContext
         }
@@ -961,7 +961,7 @@ class DownloadService : Service() {
             } else if (entry.url.startsWith("recipe://")) {
                 repo.markFailed(
                     id, written, 0L,
-                    "This download needs a fresh copy. Try again from the title page.",
+                    "This download expired. Try again from the title page.",
                     errorKind = DeviceDownloadErrorKind.PREPARE_FAILED,
                 )
                 repo.entity(id)?.let { notifyFailed(it, written, 0L) }
@@ -1085,7 +1085,7 @@ class DownloadService : Service() {
                     if (proven == null) {
                         markPartialKeepBytes(
                             id, written, written,
-                            "Saved file could not be proven playable. Bytes kept; resume to retry.",
+                            "Saved file couldn't be checked. Resume to retry.",
                             DeviceDownloadErrorKind.INCOMPLETE_FILE,
                         )
                         return@withContext
@@ -1101,7 +1101,7 @@ class DownloadService : Service() {
                     if (!extractorProvesPlayable(target.uri)) {
                         markPartialKeepBytes(
                             id, written, written,
-                            "Saved file could not be proven playable. Bytes kept; resume to retry.",
+                            "Saved file couldn't be checked. Resume to retry.",
                             DeviceDownloadErrorKind.INCOMPLETE_FILE,
                         )
                         return@withContext
@@ -1152,7 +1152,7 @@ class DownloadService : Service() {
                     } else {
                         repo.markFailed(
                             id, written, 0L,
-                            "This stream changed while saving it.",
+                            "This video changed while saving it. Try again.",
                             errorKind = DeviceDownloadErrorKind.TRANSFER_FAILED,
                         )
                         repo.entity(id)?.let { notifyFailed(it, written, 0L) }
@@ -1443,7 +1443,7 @@ class DownloadService : Service() {
     ): Pair<Uri, String>? {
         val proven = provenContainer(readHeadBytes(target.uri)) ?: run {
             repo.recordRenameWarning(
-                id, "Saved file format could not be proven; name may be wrong.",
+                id, "Saved file couldn't be checked; its name may be wrong.",
             )
             return null
         }
@@ -1931,7 +1931,7 @@ class DownloadService : Service() {
         ) {
             markPartialKeepBytes(
                 id, total, total,
-                "Saved file could not be proven playable. Bytes kept; resume to retry.",
+                "Saved file couldn't be checked. Resume to retry.",
                 DeviceDownloadErrorKind.INCOMPLETE_FILE,
             )
             return
@@ -2104,7 +2104,7 @@ class DownloadService : Service() {
                         // entry's name. The segmented path makes the same call at its
                         // probe ("The file changed on the server..."). Fail as
                         // link_expired so the retry re-resolves and restarts from zero.
-                        repo.markFailed(id, downloaded, entry.bytesTotal, "The file changed on the server; the saved parts no longer match it.", errorKind = DeviceDownloadErrorKind.LINK_EXPIRED)
+                        repo.markFailed(id, downloaded, entry.bytesTotal, "This video changed; the saved parts no longer match. Start it again.", errorKind = DeviceDownloadErrorKind.LINK_EXPIRED)
                         repo.entity(id)?.let { repo.deleteOutput(it) }
                         repo.resetResume(id)
                         repo.entity(id)?.let { notifyFailed(it, downloaded, entry.bytesTotal) }
@@ -2204,7 +2204,7 @@ class DownloadService : Service() {
             if (!extractorProvesPlayable(target.uri)) {
                 markPartialKeepBytes(
                     id, downloaded, total,
-                    "Saved file could not be proven playable. Bytes kept; resume to retry.",
+                    "Saved file couldn't be checked. Resume to retry.",
                     DeviceDownloadErrorKind.INCOMPLETE_FILE,
                 )
                 return@withContext
@@ -2986,7 +2986,7 @@ class DownloadService : Service() {
         ): String? =
             when {
                 downloaded <= 0L -> "Downloaded nothing."
-                total <= 0L && !streamEndedCleanly -> "Server did not report a size, so completeness cannot be verified."
+                total <= 0L && !streamEndedCleanly -> "The size wasn't reported, so this download can't be checked."
                 downloaded < total -> "Incomplete: $downloaded of $total bytes."
                 !isPlayableContentType(contentType, fileName) ->
                     "Unexpected content type: ${contentType.ifBlank { "none" }}."

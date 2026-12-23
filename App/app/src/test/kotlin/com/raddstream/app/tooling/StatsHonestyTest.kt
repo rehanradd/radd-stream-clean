@@ -1,6 +1,5 @@
 package com.raddstream.app.tooling
 
-import com.raddstream.app.viewmodel.CatalogScale
 import java.io.File
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -16,8 +15,9 @@ import org.junit.Test
  * catalog titles available" is promising content the app is forbidden to show — and no client-side
  * filter can repair it, because the rows being hidden are precisely the ones we cannot count.
  *
- * The fix is one wording owner (`CatalogScale`) plus this scan, which checks the screens actually
- * use it. The positive controls are the load-bearing part: a test that only asserts a phrase is
+ * The fix is to print no stored total at all (the old wording owner was
+ * deleted as dead code, Lane5b 23 Dec 2026) plus this scan. The positive
+ * controls are the load-bearing part: a test that only asserts a phrase is
  * absent is green when a file is renamed, when the stats block is deleted, and when the whole
  * screen stops showing numbers at all. Every refusal below is paired with a fact that must still
  * be present.
@@ -47,23 +47,6 @@ class StatsHonestyTest {
         "App/app/src/main/kotlin/com/raddstream/app/viewmodel/SettingsViewModel.kt",
     )
 
-    // ── the wording owner itself ──────────────────────────────────────────────
-
-    @Test
-    fun `every stats label names the number as stored, never as something to browse`() {
-        for (label in listOf(
-            CatalogScale.WORKS_LABEL,
-            CatalogScale.RELEASES_LABEL,
-            CatalogScale.LINKS_LABEL,
-        )) {
-            assertTrue("'$label' must say stored", label.endsWith("stored"))
-            assertFalse("'$label' promises a title the app may not show", label.contains("Title"))
-            assertFalse("'$label' promises a stream that may be dead", label.contains("Stream"))
-        }
-        assertTrue(CatalogScale.WORKS_LABEL.startsWith("Works"))
-        assertTrue(CatalogScale.LINKS_LABEL.startsWith("Links"))
-    }
-
     /**
      * The connection notice is gone: a first-run or Settings connection
      * success no longer prints the server's stored count at all. The
@@ -75,9 +58,8 @@ class StatsHonestyTest {
     @Test
     fun `connection success prints no stored count`() {
         assertFalse(
-            "the notice that printed the count must not come back",
-            source("App/app/src/main/kotlin/com/raddstream/app/viewmodel/CatalogScale.kt")
-                .readText().contains("connectionNotice"),
+            "the dead stored-total wording owner must not come back",
+            File(repoRoot, "App/app/src/main/kotlin/com/raddstream/app/viewmodel/CatalogScale.kt").exists(),
         )
         assertTrue(
             "setup says only that the viewer is ready",
@@ -97,22 +79,6 @@ class StatsHonestyTest {
                 file.readText().contains("connectionNotice"),
             )
         }
-    }
-
-    @Test
-    fun `the scope note names what a stored tally can contain without claiming a direction`() {
-        val note = CatalogScale.SCOPE_NOTE
-
-        assertTrue(note.contains("Stored totals"))
-        assertTrue("the adult rows the ledger holds and the app hides", note.contains("must not show"))
-        assertTrue("the dead link rows", note.contains("no longer play"))
-        // Staleness is the second reason the number is not a browsable count, and the only one
-        // that survived the 2026-10-29 re-measurement, so it has to be said out loud.
-        assertTrue("a projection tally can lag the table the list route counts", note.contains("lag"))
-        // "can", never "does": the note describes possibilities, not an ordering.
-        assertTrue(note.contains("can include"))
-        assertFalse(note.contains("are larger"))
-        assertFalse(note.contains("are smaller"))
     }
 
     // ── the surfaces, which must actually speak with that one owner ───────────
@@ -140,8 +106,9 @@ class StatsHonestyTest {
             "Session 63 removed the raw counts from Settings — they must not creep back",
             settingsScreen.readText().contains("stats.posts"),
         )
-        assertFalse(settingsScreen.readText().contains("CatalogScale.WORKS_LABEL"))
-        assertFalse(settingsScreen.readText().contains("CatalogScale.SCOPE_NOTE"))
+        assertFalse(settingsScreen.readText().contains("CatalogScale"))
+        assertFalse(settingsScreen.readText().contains("Works stored"))
+        assertFalse(settingsScreen.readText().contains("Links stored"))
         assertFalse(
             "setup must not print a stored count on success",
             setupViewModel.readText().contains("connectionNotice"),

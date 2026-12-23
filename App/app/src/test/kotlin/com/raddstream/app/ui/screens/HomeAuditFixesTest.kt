@@ -178,7 +178,7 @@ class HomeAuditFixesTest {
     // ── Audit #4 + #5: the empty state seeks content, in plain words ───
 
     @Test
-    fun emptyStateOffersBrowseTitlesAndRenamedAddress() {
+    fun emptyStateOffersBrowseTitlesOnly() {
         var browsed: String? = "unset"
         compose.setContent {
             RaddStreamTheme {
@@ -209,7 +209,7 @@ class HomeAuditFixesTest {
         compose.setContent {
             RaddStreamTheme {
                 HomeContent(
-                    state = HomeUiState(fatal = "Couldn't reach the catalog."),
+                    state = HomeUiState(fatal = "Couldn't load right now. Try again in a moment."),
                     heroAutoplay = false,
                     onOpenSettingsClick = { settingsOpened = true },
                 )

@@ -50,7 +50,7 @@ class DiagnosticsExportTest {
     fun `buildText is Markdown with the header problems first and the timeline`() {
         val text = DiagnosticsExport.buildText(header, sampleEvents())
         // Brand.name is identity.name ("RADD Stream"), not the short name.
-        assertTrue(text.contains("# RADD Stream diagnostics"))
+        assertTrue(text.contains("# Radd Stream diagnostics"))
         assertTrue(text.contains("- Session ID: fake-session-id-1"))
         assertTrue(text.contains("- Events: 2 total · 1 errors · 0 warnings"))
         assertTrue(text.contains("## Problems (1)"))

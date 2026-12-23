@@ -82,9 +82,9 @@ fun MaintenanceScreen(
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
-                    painter = painterResource(R.drawable.ic_action_refresh),
+                    painter = painterResource(R.drawable.ic_logo_mark),
                     contentDescription = null,
-                    modifier = Modifier.size(32.dp),
+                    modifier = Modifier.size(40.dp),
                     tint = MaterialTheme.colorScheme.primary,
                 )
             }
@@ -101,7 +101,7 @@ fun MaintenanceScreen(
             )
             Spacer(modifier = Modifier.height(10.dp))
             Text(
-                text = "We'll be back soon.",
+                text = "We're making it even better. We'll be back soon — your list and downloads are safe.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,
@@ -126,7 +126,7 @@ fun MaintenanceScreen(
                     modifier = Modifier.size(18.dp),
                 )
                 Spacer(Modifier.width(8.dp))
-                Text("Retry", style = MaterialTheme.typography.labelLarge)
+                Text("Check again", style = MaterialTheme.typography.labelLarge)
             }
         }
         Spacer(modifier = Modifier.height(16.dp))

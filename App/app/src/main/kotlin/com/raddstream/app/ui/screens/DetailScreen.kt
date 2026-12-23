@@ -145,6 +145,7 @@ import com.raddstream.app.network.models.parseCastNames
 import com.raddstream.app.ui.components.NotificationPermissionAsk
 import com.raddstream.app.ui.components.shouldAskNotificationPermission
 import com.raddstream.app.ui.components.CapabilityChip
+import com.raddstream.app.ui.components.cleanQualityBadge
 import com.raddstream.app.ui.components.CastRow
 import com.raddstream.app.ui.components.EmptyState
 import com.raddstream.app.ui.components.CatalogImage
@@ -2588,8 +2589,7 @@ internal fun detailMetaParts(post: PostDetail, seasonCount: Int, matchPercent: I
         if (seasonCount > 0) seasonLabel ?: "$seasonCount ${if (seasonCount == 1) "season" else "seasons"}" else null,
         // User words only: "1080p", never server truth jargon
         // ("1080p proven" — Limrun). Strip it even if embedded.
-        post.qualityMax?.trim()?.removeSuffix(" proven")?.removeSuffix(" Proven")
-            ?.takeIf { it.isNotBlank() },
+        post.qualityMax?.let { cleanQualityBadge(it) },
     )
 
 /**

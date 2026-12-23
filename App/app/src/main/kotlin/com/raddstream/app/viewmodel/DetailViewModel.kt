@@ -3351,7 +3351,7 @@ class DetailViewModel @Inject constructor(
         val message = if (season != null) {
             noCopyMessage(season, episode, forDownload = false)
         } else {
-            "Episode $episode has no working copy."
+            "Episode $episode isn't available yet."
         }
         _uiState.update { it.copy(actionMessage = message) }
     }
@@ -4762,7 +4762,7 @@ class DetailViewModel @Inject constructor(
         val engine = CacheEngineHolder.engine
         if (engine == null) {
             lastDownload = null
-            if (!quiet) _uiState.update { it.copy(actionMessage = "Download engine not wired into this build yet") }
+            if (!quiet) _uiState.update { it.copy(actionMessage = "Downloads are not available right now.") }
             return false
         }
         val baseUrl = runCatching { apiProvider.currentBaseUrl() }.getOrNull()
@@ -4877,7 +4877,7 @@ class DetailViewModel @Inject constructor(
             }
             KeepResult.EngineNotWired -> {
                 lastDownload = null
-                if (!quiet) _uiState.update { it.copy(actionMessage = "Download engine not wired into this build yet") }
+                if (!quiet) _uiState.update { it.copy(actionMessage = "Downloads are not available right now.") }
                 return false
             }
         }
@@ -5867,7 +5867,7 @@ class DetailViewModel @Inject constructor(
                     url = url,
                     expectedTotalBytes = best.sizeBytes?.takeIf { it > 0L },
                     resumable = winner.resumable,
-                    printLabel = winner.label ?: best.rawTitle ?: "Top link",
+                    printLabel = winner.label ?: best.rawTitle ?: "Best quality",
                     firstSeed = true,
                     // DL-4 (7 Dec 2026): the work's title rides along — the
                     // first seed used to carry no title, so its row read

@@ -74,7 +74,7 @@ class DownloadsPaparazziTest {
                             state = DeviceDownloadState.FAILED,
                             bytesDownloaded = 100_000_000L,
                             bytesTotal = 1_000_000_000L,
-                            failureReason = "This copy is no longer available. Retry to get a fresh link.",
+                            failureReason = "This version is no longer available. Try again from the title page.",
                             attempts = 2,
                         ),
                         onPlay = {},

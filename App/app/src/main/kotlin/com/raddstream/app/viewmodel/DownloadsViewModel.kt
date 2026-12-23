@@ -1366,7 +1366,7 @@ fun watchedPostIds(rows: List<WatchHistoryEntity>): Set<Int> =
  */
 internal fun failureReasonFor(lastError: String?): String? = when (lastError) {
     "ephemeral_dead" -> "The source stopped responding."
-    "no_fresh_url" -> "The link expired and could not be refreshed."
+    "no_fresh_url" -> "This download expired. Try again from the title page."
     "transient" -> "A network error interrupted the download."
     "sequential_failed" -> "The download could not be completed."
     else -> null
@@ -1382,8 +1382,8 @@ internal fun failureReasonFor(lastError: String?): String? = when (lastError) {
  * painting `failureReason` verbatim.
  */
 internal fun deviceFailureReasonFor(errorKind: String?): String? = when (errorKind) {
-    "link_expired" -> "This copy is no longer available. Retry to get a fresh link."
-    "host_refused" -> "The host refused this download. Try another version."
+    "link_expired" -> "This version is no longer available. Try again from the title page."
+    "host_refused" -> "This download couldn't start. Try another version."
     "rate_limited" -> "Too many requests at once. Wait a minute, then retry."
     "transfer_failed" -> "The connection dropped. Retry to resume where it stopped."
     "incomplete_file" -> "The download stopped before it finished."
@@ -1392,7 +1392,7 @@ internal fun deviceFailureReasonFor(errorKind: String?): String? = when (errorKi
     // HLS-to-file (9 Dec 2026): the playlist is live, not finished — only a finished
     // video can be saved as a file. A retry re-checks the playlist; a stream that has
     // since finished saves then.
-    "not_vod" -> "Only finished videos can be saved as a file — this stream is still live."
+    "not_vod" -> "Live TV can't be saved as a download."
     // 3714: preparation never reached enqueue — retry re-resolves.
     "prepare_failed" -> "Couldn't prepare this download. Retry to try again."
     else -> null

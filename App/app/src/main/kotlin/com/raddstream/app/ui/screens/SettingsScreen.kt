@@ -303,7 +303,7 @@ internal val settingsSearchPrivacyKeywords = listOf(
     "privacy", "anonymous", "usage totals", "analytics", "share anonymous totals", "plays", "crashes",
 )
 internal val settingsSearchProbeKeywords = listOf(
-    "link checks", "links", "working", "broken links", "help keep links working", "probe", "checks",
+    "playback checks", "link checks", "links", "working", "broken links", "help keep playback smooth", "probe", "checks",
 )
 internal val settingsSearchAboutKeywords = listOf("about", "version", "build", "made for watching")
 internal val settingsSearchAdvancedKeywords = listOf(
@@ -1875,7 +1875,7 @@ internal fun SettingsContent(
                 // The operator can also stop the
                 // whole fleet from the panel, with no app update.
                 if (showProbe) {
-                    SettingsCard(title = "Link checks", iconRes = R.drawable.ic_action_refresh) {
+                    SettingsCard(title = "Playback checks", iconRes = R.drawable.ic_action_refresh) {
                         Text(
                             "Helper Mode is OFF until you turn it on. " +
                                 "When ON, your phone quietly checks a few " +
@@ -1941,7 +1941,7 @@ internal fun SettingsContent(
                                 design.tagline.ifBlank {
                                     Brand.copy(
                                         "settings_about_body",
-                                        "Movies and shows, in one place.",
+                                        "Movies, shows and live TV — all in one place, made for watching.",
                                     )
                                 }
                             },
@@ -2123,7 +2123,7 @@ internal fun SettingsContent(
                     // casual tap can never disconnect the app from its catalog.
                     SettingsNavRow(
                         title = if (showAdvanced) "Hide advanced" else "Advanced settings",
-                        subtitle = "Catalog connection.",
+                        subtitle = "Connection settings.",
                         iconRes = R.drawable.ic_action_sliders,
                         actionLabel = if (showAdvanced) "Hide advanced" else "Advanced settings",
                         onClick = { showAdvanced = !showAdvanced },
@@ -2157,7 +2157,7 @@ internal fun SettingsContent(
                                                 // 3892 honest: saved URL is not proof
                                                 // server answers (default catalog
                                                 // search failed while "Connected").
-                                                text = when { state.effectiveServerUrl.isBlank() -> "No server saved."; state.serverConnected == true -> "Connected."; state.serverConnected == false -> "Server saved. Not reachable right now."; else -> "Server saved. Checking…" },
+                                                text = when { state.effectiveServerUrl.isBlank() -> "Not connected yet."; state.serverConnected == true -> "Connected."; state.serverConnected == false -> "Saved. Not reachable right now."; else -> "Saved. Checking…" },
                                                 style = MaterialTheme.typography.bodySmall,
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                             )
@@ -2170,8 +2170,8 @@ internal fun SettingsContent(
                                             OutlinedTextField(
                                                 value = state.serverUrl,
                                                 onValueChange = actions.onServerUrlChanged,
-                                                label = { Text("Catalog address") },
-                                                supportingText = { Text("https://catalog.example.com") },
+                                                label = { Text("Address") },
+                                                supportingText = { Text("https://example.com") },
                                                 singleLine = true,
                                                 modifier = Modifier.fillMaxWidth(),
                                             )

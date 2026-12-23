@@ -67,7 +67,7 @@ class HomeHeaderTest {
             }
         }
         compose.onNodeWithTag(HomeLogoTag).assertIsDisplayed()
-        compose.onNodeWithText("RADD Stream").assertIsDisplayed()
+        compose.onNodeWithText("Radd Stream").assertIsDisplayed()
         compose.onNodeWithText("RADD STREAM").assertDoesNotExist()
     }
 

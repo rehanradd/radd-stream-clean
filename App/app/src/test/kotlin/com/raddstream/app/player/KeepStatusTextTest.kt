@@ -48,7 +48,7 @@ class KeepStatusTextTest {
         assertEquals(
             "Kept ✓",
             CacheAffordance.timeRowChipText(
-                KeepUiState.Stored(true, "Playable in RADD Stream only"),
+                KeepUiState.Stored(true, "Playable in Radd Stream only"),
             ),
         )
         assertEquals(
@@ -69,7 +69,7 @@ class KeepStatusTextTest {
         // the three cases above are the shapes. A GB-scale save is the
         // longest watching form.
         val texts = listOf(
-            CacheAffordance.timeRowChipText(KeepUiState.Stored(true, "Playable in RADD Stream only")),
+            CacheAffordance.timeRowChipText(KeepUiState.Stored(true, "Playable in Radd Stream only")),
             CacheAffordance.timeRowChipText(KeepUiState.Keeping(40_000_000L, 3_050_000_000L, 1_200_000L)),
             CacheAffordance.timeRowChipText(KeepUiState.Watching(3_050_000_000L, 3_050_000_000L, false, null)),
             CacheAffordance.timeRowChipText(KeepUiState.Watching(40_000_000L, null, false, null)),

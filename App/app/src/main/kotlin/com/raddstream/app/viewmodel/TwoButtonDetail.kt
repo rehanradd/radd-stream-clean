@@ -232,8 +232,6 @@ data class QualitySheetState(
     val batchBandIsCap: Boolean = false,
     /** 3849: per-band season total, null entry = some episode size unknown. */
     val batchBandSizes: Map<String, Long?> = emptyMap(),
-    /** 3856: per-band season host label (see [batchHostLabel]). */
-    val batchBandHosts: Map<String, String> = emptyMap(),
     /**
      * The quality rows, computed when the sheet opens from the ladder,
      * the mode and the viewer's entitlement — empty for series and
@@ -432,22 +430,6 @@ fun sheetRowsFor(
         }
     }
     return rows
-}
-
-/**
- * 3856: season/batch host label from each episode's chosen copy at a
- * band. One known host for every episode names it; several known hosts
- * say so; any unknown with no variety is "Host unknown" — never a guess
- * and never one episode's host passed off as the season's.
- */
-fun batchHostLabel(hosts: List<String?>): String {
-    val known = hosts.mapNotNull { it?.trim()?.takeIf(String::isNotEmpty) }.distinct()
-    return when {
-        known.size > 1 -> "Multiple hosts"
-        known.size == 1 && hosts.all { !it.isNullOrBlank() } -> known.first()
-        known.size == 1 -> "Hosts vary"
-        else -> "Host unknown"
-    }
 }
 
 /**
@@ -1438,7 +1420,7 @@ fun playResolveProgress(stage: PlayResolveStage): Float = when (stage) {
 /** The stage's plain-words label, painted on the Play button while it resolves. */
 fun playResolveStageLabel(stage: PlayResolveStage): String = when (stage) {
     PlayResolveStage.PREPARING -> "Preparing…"
-    PlayResolveStage.FINDING_COPY -> "Finding the best copy…"
+    PlayResolveStage.FINDING_COPY -> "Getting it ready…"
     PlayResolveStage.STARTING_PLAYBACK -> "Starting playback…"
 }
 

@@ -222,15 +222,6 @@ class TwoButtonDetailTest {
     }
 
     @Test
-    fun batchHostLabelIsHonest() {
-        assertEquals("streamwish", batchHostLabel(listOf("streamwish", "streamwish")))
-        assertEquals("Multiple hosts", batchHostLabel(listOf("streamwish", "vidhide")))
-        assertEquals("Hosts vary", batchHostLabel(listOf("streamwish", null)))
-        assertEquals("Host unknown", batchHostLabel(listOf(null, null)))
-        assertEquals("Host unknown", batchHostLabel(emptyList()))
-    }
-
-    @Test
     fun downloadSheetAutoRecommendedFirstThenCategories() {
         // 3892 simple: Auto · Recommended (720p copy) + categories.
         val rows = sheetRowsFor(ladder(), QualitySheetMode.DOWNLOAD, premiumAccess = false, freeQualityCap = "720p")

@@ -482,8 +482,15 @@ class MainActivity : ComponentActivity() {
                             Text(
                                 text = Brand.name,
                                 style = MaterialTheme.typography.headlineMedium,
+                                fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.onBackground,
-                                modifier = Modifier.padding(top = 16.dp, bottom = 24.dp),
+                                modifier = Modifier.padding(top = 16.dp),
+                            )
+                            Text(
+                                text = Brand.tagline,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(top = 6.dp, bottom = 24.dp),
                             )
                             CircularProgressIndicator()
                             Text(

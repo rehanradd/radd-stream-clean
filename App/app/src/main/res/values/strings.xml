@@ -35,7 +35,7 @@
          source, and the "S1 E2" shape is the up-next card's. -->
     <string name="player_speed_short">%1$s×</string>
     <!-- MX idea #3: the decoder chip — one tap, HW ↔ SW, far right of the top bar. -->
-    <string name="player_decoder_hw">HW</string>
+    <string name="player_decoder_hw">Hardware mode</string>
     <string name="player_decoder_title">Video playback</string>
     <string name="player_decoder_hw_row">Hardware</string>
     <string name="player_decoder_hw_plus_row">Hardware+</string>
@@ -49,7 +49,7 @@
     <string name="player_now_playing">Now Playing</string>
     <string name="player_now_playing_count">Now Playing (%1$d)</string>
     <string name="player_episode_label">Episode %1$d</string>
-    <string name="player_decoder_sw">SW</string>
+    <string name="player_decoder_sw">Software mode</string>
     <string name="player_decoder_switch_to_hardware">Switch to hardware playback</string>
     <string name="player_decoder_switch_to_software">Switch to software playback</string>
     <string name="player_playback_issue">Playback issue?</string>

@@ -216,7 +216,7 @@ class DiagnosticsViewModelTest {
     fun `buildExportText is Markdown with the header and the events`() {
         val text = viewModel.buildExportText(sampleEvents())
         // Brand.name is identity.name ("RADD Stream"), not the short name.
-        assertTrue(text.contains("# RADD Stream diagnostics"))
+        assertTrue(text.contains("# Radd Stream diagnostics"))
         assertTrue(text.contains("- Events: 2 total · 1 errors · 0 warnings"))
         assertTrue(text.contains("Playback failed: ERROR_CODE_IO"))
     }
@@ -250,7 +250,7 @@ class DiagnosticsViewModelTest {
         val jsonl = files.first { it.name.endsWith(".jsonl") }.readText()
         assertTrue(jsonl.contains("\"summary\": \"Playback failed: ERROR_CODE_IO\""))
         val markdown = files.first { it.name.endsWith("_summary.md") }.readText()
-        assertTrue(markdown.contains("# RADD Stream diagnostics"))
+        assertTrue(markdown.contains("# Radd Stream diagnostics"))
     }
 
     @Test

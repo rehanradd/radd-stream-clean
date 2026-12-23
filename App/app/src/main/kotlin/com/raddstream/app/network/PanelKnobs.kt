@@ -1,5 +1,6 @@
 package com.raddstream.app.network
 
+import com.raddstream.app.brand.Brand
 import com.raddstream.app.network.models.PanelControl
 import com.raddstream.app.network.models.VipRemoteConfig
 
@@ -381,6 +382,63 @@ object PanelKnobs {
         return parts.getOrElse(0) { 0 } * 1_000_000 +
             parts.getOrElse(1) { 0 } * 1_000 +
             parts.getOrElse(2) { 0 }
+    }
+
+
+    /**
+     * Lane5b brand clean for panel-served text: the panel may still
+     * publish yesterday's words (the old name casing, the old tagline,
+     * catalog/server/host/proven machinery). A viewer only ever meets
+     * one name and plain words, so every painted panel string passes
+     * here at decode. Legal privacy/terms bodies and URLs/emails are
+     * NOT rewritten — only display copy is cleaned.
+     */
+    fun brandCleanPanelText(raw: String?, max: Int): String {
+        var s = raw?.trim().orEmpty()
+        if (s.isEmpty()) return ""
+        val phrases = listOf(
+            "Deep water. One current." to "Movies, shows and live TV, in one place.",
+            "RaddStream" to Brand.name,
+            "catalog address" to "address",
+            "Catalog address" to "Address",
+            "download engine" to "downloads",
+            "Download engine" to "Downloads",
+        )
+        for ((from, to) in phrases) s = s.replace(from, to)
+        // Any casing of the two-word name becomes the one brand name.
+        s = s.replace(
+            Regex("(?i)\\b" + Brand.name.substringBefore(" ") + "\\s+" +
+                Brand.name.substringAfter(" ") + "\\b"),
+            Brand.name,
+        )
+        val words = listOf(
+            "Netflix" to Brand.name,
+            "catalogs" to "titles", "Catalogs" to "Titles",
+            "catalog" to "library", "Catalog" to "Library",
+            "servers" to "connections", "Servers" to "Connections",
+            "server" to "connection", "Server" to "Connection",
+            "hosts" to "versions", "Hosts" to "Versions",
+            "host" to "version", "Host" to "Version",
+            "recipes" to "versions", "Recipes" to "Versions",
+            "recipe" to "version", "Recipe" to "Version",
+            "engines" to "apps", "Engines" to "Apps",
+            "engine" to "app", "Engine" to "App",
+            "endpoints" to "addresses", "endpoint" to "address",
+            "scrapers" to "checks", "scraper" to "check",
+            "GitHub" to Brand.name,
+            "RADD" to "Radd",
+        )
+        for ((from, to) in words) {
+            s = s.replace(Regex("\\b" + Regex.escape(from) + "\\b"), to)
+        }
+        // Proven/verified are machinery adjectives: drop the word,
+        // keep the quality/title it decorated.
+        s = s.replace(Regex("(?i)\\s*\\b(proven|verified)\\b"), "")
+        // Build numbers stay behind the version tap, never in copy.
+        s = s.replace(Regex("(?i)\\s*\\(?build\\s+\\d+\\)?"), "")
+        s = s.replace(Regex("[ \\t]{2,}"), " ").trim()
+        s = s.replace(Regex("\\s+([.,!?])"), "$1")
+        return s.take(max).trim()
     }
 
     fun designTokens(
@@ -810,6 +868,52 @@ object PanelKnobs {
                 else -> t // unknown action ignored, never executed
             }
         }
-        return t
+        // Panel-served display text is brand-cleaned at decode, so a
+        // stale published value can never repaint old machinery words.
+        fun clean(value: String, max: Int) = brandCleanPanelText(value, max)
+        return t.copy(
+            tabLabels = t.tabLabels.mapValues { (_, v) -> clean(v, 24) },
+            appName = clean(t.appName, 40),
+            headerTitle = clean(t.headerTitle, 40),
+            tagline = clean(t.tagline, 120),
+            aboutText = clean(t.aboutText, 2000),
+            supportText = clean(t.supportText, 1000),
+            emptyText = clean(t.emptyText, 300),
+            welcomeText = clean(t.welcomeText, 500),
+            updateText = clean(t.updateText, 500),
+            maintenanceText = clean(t.maintenanceText, 500),
+            playLabel = clean(t.playLabel, 24),
+            downloadLabel = clean(t.downloadLabel, 24),
+            settingsTitle = clean(t.settingsTitle, 40),
+            aboutTitle = clean(t.aboutTitle, 40),
+            contactTitle = clean(t.contactTitle, 40),
+            contactText = clean(t.contactText, 1000),
+            supportTitle = clean(t.supportTitle, 40),
+            privacyTitle = clean(t.privacyTitle, 60),
+            termsTitle = clean(t.termsTitle, 60),
+            emptyTitle = clean(t.emptyTitle, 80),
+            emptyButton = clean(t.emptyButton, 40),
+            welcomeTitle = clean(t.welcomeTitle, 80),
+            onboardingTitle = clean(t.onboardingTitle, 80),
+            onboardingText = clean(t.onboardingText, 500),
+            onboardingButton = clean(t.onboardingButton, 40),
+            footerText = clean(t.footerText, 200),
+            trailerLabel = clean(t.trailerLabel, 24),
+            castLabel = clean(t.castLabel, 24),
+            myListLabel = clean(t.myListLabel, 24),
+            retryLabel = clean(t.retryLabel, 24),
+            searchHint = clean(t.searchHint, 24),
+            bannerText = clean(t.bannerText, 120),
+            toastText = clean(t.toastText, 120),
+            codecSetupTitle = clean(t.codecSetupTitle, 60),
+            codecSetupText = clean(t.codecSetupText, 300),
+            codecWaitingText = clean(t.codecWaitingText, 300),
+            codecReadyText = clean(t.codecReadyText, 200),
+            codecFailedText = clean(t.codecFailedText, 300),
+            codecPromptTitle = clean(t.codecPromptTitle, 60),
+            codecPromptText = clean(t.codecPromptText, 300),
+            codecPromptButton = clean(t.codecPromptButton, 40),
+            codecPromptLater = clean(t.codecPromptLater, 40),
+        )
     }
 }
