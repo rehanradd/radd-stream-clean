@@ -2876,6 +2876,19 @@ internal fun SearchContent(
         // Audit #36: "No matches" only after a completed search returns zero
         // rows — never while a search is still in flight (the skeleton owns
         // that window), and never before the first search.
+        // Flow-never-stop: client filters emptied page 1 but
+        // more pages may match — keep paging, never false
+        // "No matches" before end of pagination.
+        groups.isEmpty() && state.hasSearched && !isRefreshing &&
+            appendState is LoadState.NotLoading &&
+            !appendState.endOfPaginationReached -> {
+            LaunchedEffect(pagingItems.itemCount) {
+                if (pagingItems.itemCount > 0) {
+                    runCatching { pagingItems[pagingItems.itemCount - 1] }
+                }
+            }
+            SearchResultsSkeleton()
+        }
         groups.isEmpty() && state.hasSearched && !isRefreshing -> Column {
             if (!state.kidsMode && isLiveTvSearchQuery(state.query)) {
                 LiveTvSearchEntry(onClick = { dismissKeyboard(); onOpenLiveTv() })

@@ -578,7 +578,19 @@ fun filterPreparedQualitiesForBand(
     // so 480 was selectable yet Download said no copy. A bare height
     // ("1080", no p) names its category too — the pre-3956 exact
     // filter accepted it, and dropping it returned every quality.
-    return downloadable.filter { preparedCategoryOf(it.quality) == wanted }
+    val exact = downloadable.filter { preparedCategoryOf(it.quality) == wanted }
+    if (exact.isNotEmpty()) return exact
+    // Flow-never-stop download: picked 1080 verified missing,
+    // highest lower verified quality is Ready instead of dead
+    // Download button. Never step up (size surprise).
+    val wantedHeight = com.raddstream.app.data.QualityCategory.heightOf(wanted) ?: return exact
+    val lower = downloadable.mapNotNull { q ->
+        val cat = preparedCategoryOf(q.quality) ?: return@mapNotNull null
+        val h = com.raddstream.app.data.QualityCategory.heightOf(cat) ?: return@mapNotNull null
+        if (h < wantedHeight) h to q else null
+    }
+    val bestHeight = lower.maxOfOrNull { it.first } ?: return exact
+    return lower.filter { it.first == bestHeight }.map { it.second }
 }
 
 /** Category of a band word, accepting a bare height ("1080") as "1080p". */

@@ -15,6 +15,9 @@ class PrepareScopeAuditTest {
         assertEquals(listOf("b"), filterPreparedQualitiesForBand(qualities, "720p").map { it.streamId })
         assertEquals(4, filterPreparedQualitiesForBand(qualities, null).size)
         assertEquals(listOf("c"), filterPreparedQualitiesForBand(qualities, "1080").map { it.streamId })
+        // Flow-never-stop: 1080 missing -> highest lower 720 ready, never step up.
+        assertEquals(listOf("b"), filterPreparedQualitiesForBand(qualities.filter { it.streamId != "c" }, "1080p").map { it.streamId })
+        assertEquals(emptyList<String>(), filterPreparedQualitiesForBand(qualities, "240p").map { it.streamId })
     }
 
     @Test fun `ready verdict carries release band and target scope`() {

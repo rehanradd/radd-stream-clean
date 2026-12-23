@@ -2991,6 +2991,8 @@ class DetailViewModel @Inject constructor(
         // refused episode leaves a visible FAILED row, not a count in
         // a summary on a screen the viewer already left.
         var currentPreparingId: String? = null
+        var batchUpfrontIds: Map<BatchEpisodeTarget, String?> = emptyMap()
+        var batchCurrentTarget: BatchEpisodeTarget? = null
         keepScope.launch(
             CoroutineExceptionHandler { _, error ->
                 if (error !is CancellationException) {
@@ -2998,6 +3000,15 @@ class DetailViewModel @Inject constructor(
                         currentPreparingId,
                         "Couldn't start this download — try again.",
                     )
+                    // Flow-never-stop: one episode throwing must
+                    // not strand later rows in PREPARING forever.
+                    val idx = batchCurrentTarget?.let { targets.indexOf(it) } ?: -1
+                    targets.drop(idx + 1).forEach { later ->
+                        deviceDownloads.markPreparingFailed(
+                            batchUpfrontIds[later],
+                            "Couldn't start this download — try again.",
+                        )
+                    }
                     _uiState.update {
                         it.copy(actionMessage = "These episodes could not start downloading.")
                     }
@@ -3048,6 +3059,7 @@ class DetailViewModel @Inject constructor(
             }
             // Lane9b: a permission exit must not strand later episodes'
             // upfront rows in PREPARING forever — fail them visibly.
+            batchUpfrontIds = upfrontPreparingIds
             fun failRemainingPreparing(after: BatchEpisodeTarget) {
                 val idx = targets.indexOf(after)
                 targets.drop(idx + 1).forEach { later ->
@@ -3058,6 +3070,7 @@ class DetailViewModel @Inject constructor(
                 }
             }
             for (target in targets) {
+                batchCurrentTarget = target
                 val ladder = ladderForEpisode(target.season, target.episode)
                 // Exact batch (14 Dec 2026): the sheet offered this
                 // band for every episode; an episode that lost it
