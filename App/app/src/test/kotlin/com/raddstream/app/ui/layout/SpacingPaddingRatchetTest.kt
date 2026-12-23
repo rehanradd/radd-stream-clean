@@ -231,16 +231,29 @@ import java.io.File
  * count ActorScreen on this stack, so it is untouched
  * here.
  *
+ * EmbedWebView spacing lane (23 Dec 2026, stacked on
+ * Actor 2224f32): all 9 EmbedWebViewScreen literals
+ * (padding 5, Spacer 3, spacedBy 1; 16dp x3, 6dp x2,
+ * 32/8/20/12dp x1) moved onto RaddTokens.Space at the
+ * same pixels, no snap, scale names only -- no
+ * Gutter/RailGap/SectionGap job token was borrowed,
+ * and the scale already held every value, so no Step
+ * token was added. Player files and EmbedWebView
+ * shapes, sizes and WebView security settings are
+ * untouched. TokenDriftRatchetTest does not count
+ * EmbedWebViewScreen on this stack, so it is
+ * untouched here.
+ *
  * This ratchet scans every main source: SearchScreen,
  * DetailScreen, CommonUi, VipUpgradeScreen, SeasonScreen,
  * ProfileScreen, SettingsScreen, LiveTvScreen,
  * HelpScreen, DeadLinkScreen, MaintenanceScreen,
  * WatchHistoryScreen, LanguagesScreen, DownloadsScreen,
- * DashboardScreen, SearchResultRow and ActorScreen must
- * stay at zero raw spacing literals; everywhere else
- * the remaining count is pinned exactly at the
- * inventoried ceiling
- * (405 = other screens 92,
+ * DashboardScreen, SearchResultRow, ActorScreen and
+ * EmbedWebViewScreen must stay at zero raw spacing
+ * literals; everywhere else the remaining count is
+ * pinned exactly at the inventoried ceiling
+ * (396 = other screens 83,
  * player 242 incl.
  * SubtitleOffsetSheet 16, components 53, other 17,
  * theme 1 — RaddMark's 9dp brand-row gap) so it can
@@ -251,7 +264,8 @@ import java.io.File
  * Search, Detail, CommonUi, VipUpgrade, Season, Profile,
  * Settings, LiveTv, Help, DeadLink, Maintenance,
  * WatchHistory, Languages, Downloads, Dashboard,
- * SearchResultRow and Actor token-ref floors only go up.
+ * SearchResultRow, Actor and EmbedWebView token-ref
+ * floors only go up.
  *
  * Plain JUnit4, no Robolectric: reads sources from disk
  * like AlphaOpacityRatchetTest, runs anywhere a JDK +
@@ -375,7 +389,7 @@ class SpacingPaddingRatchetTest {
     }
 
     @Test
-    fun searchDetailCommonUiVipUpgradeSeasonProfileSettingsLiveTvHelpDeadLinkMaintenanceWatchHistoryLanguagesDownloadsDashboardSearchResultRowAndActorSpacingStayOnTokensAndRestOnlyShrinks() {
+    fun searchDetailCommonUiVipUpgradeSeasonProfileSettingsLiveTvHelpDeadLinkMaintenanceWatchHistoryLanguagesDownloadsDashboardSearchResultRowActorAndEmbedWebViewSpacingStayOnTokensAndRestOnlyShrinks() {
         val mainRoot = File(repoRoot, "App/app/src/main")
         val problems = mutableListOf<String>()
         var remaining = 0
@@ -396,6 +410,7 @@ class SpacingPaddingRatchetTest {
         var dashboardText = ""
         var searchResultRowText = ""
         var actorText = ""
+        var embedWebViewText = ""
         mainRoot.walkTopDown()
             .filter { it.isFile && it.extension == "kt" }
             .sortedBy { it.path }
@@ -421,7 +436,8 @@ class SpacingPaddingRatchetTest {
                     rel.endsWith("/ui/screens/DownloadsScreen.kt") ||
                     rel.endsWith("/ui/screens/DashboardScreen.kt") ||
                     rel.endsWith("/ui/screens/SearchResultRow.kt") ||
-                    rel.endsWith("/ui/screens/ActorScreen.kt")
+                    rel.endsWith("/ui/screens/ActorScreen.kt") ||
+                    rel.endsWith("/ui/screens/EmbedWebViewScreen.kt")
                 ) {
                     when {
                         rel.endsWith("/ui/screens/SearchScreen.kt") ->
@@ -456,7 +472,9 @@ class SpacingPaddingRatchetTest {
                             dashboardText = text
                         rel.endsWith("/ui/screens/SearchResultRow.kt") ->
                             searchResultRowText = text
-                        else -> actorText = text
+                        rel.endsWith("/ui/screens/ActorScreen.kt") ->
+                            actorText = text
+                        else -> embedWebViewText = text
                     }
                     if (hits != 0) {
                         problems += "$rel: $hits raw spacing " +
@@ -471,16 +489,16 @@ class SpacingPaddingRatchetTest {
         // CommonUi, VipUpgrade, Season, Profile, Settings,
         // LiveTv, Help, DeadLink, Maintenance,
         // WatchHistory, Languages, Downloads, Dashboard,
-        // SearchResultRow and Actor
+        // SearchResultRow, Actor and EmbedWebView
         // fixes (all zero, locked above): other screens
-        // 92, player
+        // 83, player
         // 242, components 53, other 17, theme 1.
         // Exact pin: new literal fails; a fixing lane lowers
         // this number in the same commit to lock the gain in.
-        if (remaining != 405) {
+        if (remaining != 396) {
             problems += "raw spacing literals outside " +
-                "Search/Detail/CommonUi/VipUpgrade/Season/Profile/Settings/LiveTv/Help/DeadLink/Maintenance/WatchHistory/Languages/Downloads/Dashboard/SearchResultRow/Actor " +
-                "moved to $remaining (pinned 405) — " +
+                "Search/Detail/CommonUi/VipUpgrade/Season/Profile/Settings/LiveTv/Help/DeadLink/Maintenance/WatchHistory/Languages/Downloads/Dashboard/SearchResultRow/Actor/EmbedWebView " +
+                "moved to $remaining (pinned 396) — " +
                 "new literals use RaddTokens.Space; fixed " +
                 "literals lower the pin"
         }
@@ -804,6 +822,24 @@ class SpacingPaddingRatchetTest {
             if (refs < floor) {
                 problems += "RaddTokens.Space.$token refs in " +
                     "ActorScreen dropped to $refs (floor $floor)"
+            }
+        }
+        // Floors measured at the EmbedWebView fix: the 9
+        // moved sites; EmbedWebViewScreen carried no Space
+        // refs before it.
+        val embedWebViewFloors = mapOf(
+            "Xxs" to 2,
+            "Sm" to 1,
+            "Md" to 1,
+            "Lg" to 3,
+            "Step20" to 1,
+            "Xxl" to 1,
+        )
+        for ((token, floor) in embedWebViewFloors) {
+            val refs = embedWebViewText.split("RaddTokens.Space.$token").size - 1
+            if (refs < floor) {
+                problems += "RaddTokens.Space.$token refs in " +
+                    "EmbedWebViewScreen dropped to $refs (floor $floor)"
             }
         }
         assertTrue(problems.joinToString("\n"), problems.isEmpty())

@@ -214,14 +214,14 @@ fun EmbedWebViewScreen(
                                 text = stringResource(R.string.embed_blocked_scheme),
                                 style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.error,
-                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+                                modifier = Modifier.padding(horizontal = RaddTokens.Space.Lg, vertical = RaddTokens.Space.Xxs),
                             )
                         }
                         if (loadFailure) {
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(horizontal = 16.dp, vertical = 6.dp),
+                                    .padding(horizontal = RaddTokens.Space.Lg, vertical = RaddTokens.Space.Xxs),
                             ) {
                                 Text(
                                     text = stringResource(R.string.embed_load_failed_unknown),
@@ -422,7 +422,7 @@ private fun StatusPanel(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(horizontal = 32.dp),
+            .padding(horizontal = RaddTokens.Space.Xxl),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
@@ -432,14 +432,14 @@ private fun StatusPanel(
             modifier = Modifier.size(40.dp),
             tint = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        Spacer(modifier = Modifier.height(16.dp))
+        Spacer(modifier = Modifier.height(RaddTokens.Space.Lg))
         Text(
             text = headline,
             style = MaterialTheme.typography.titleMedium,
             color = MaterialTheme.colorScheme.onBackground,
             textAlign = TextAlign.Center,
         )
-        Spacer(modifier = Modifier.height(8.dp))
+        Spacer(modifier = Modifier.height(RaddTokens.Space.Sm))
         Text(
             text = detail,
             style = MaterialTheme.typography.bodyMedium,
@@ -448,10 +448,10 @@ private fun StatusPanel(
             modifier = Modifier.widthIn(max = 320.dp),
         )
         if (actionLabel != null && onAction != null) {
-            Spacer(modifier = Modifier.height(20.dp))
+            Spacer(modifier = Modifier.height(RaddTokens.Space.Step20))
             if (secondaryActionLabel != null && onSecondaryAction != null) {
                 Row(
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Md),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     OutlinedButton(onClick = onSecondaryAction, shape = RaddTokens.Shape.Pill) {
