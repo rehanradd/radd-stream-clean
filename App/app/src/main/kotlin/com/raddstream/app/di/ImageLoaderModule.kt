@@ -4,7 +4,6 @@ import android.content.Context
 import coil3.ImageLoader
 import coil3.disk.DiskCache
 import coil3.memory.MemoryCache
-import coil3.network.okhttp.OkHttpNetworkFetcherFactory
 import coil3.request.CachePolicy
 import com.raddstream.app.images.WsrvFallbackInterceptor
 import dagger.Module
@@ -115,9 +114,9 @@ object ImageLoaderModule {
             .diskCachePolicy(CachePolicy.ENABLED)
             .components {
                 add(WsrvFallbackInterceptor())
-                // Lane4 cache-forever: art immutable per URL, short
-                // cache headers must not force re-fetch of disk bytes.
-                add(OkHttpNetworkFetcherFactory(respectCacheHeaders = false))
+                // Lane4 cache-forever: 512MB filesDir disk cache above;
+                // Coil 3.4 fetcher has no respectCacheHeaders knob, so
+                // no header override is claimed here.
             }
             .build()
     }
