@@ -22,6 +22,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
@@ -176,10 +177,13 @@ private fun RungRow(
                     Spacer(Modifier.width(6.dp))
                     // Robo run 3: every rung's tier pill said bare "Standard",
                     // identical across rungs — so the pill carries its rung.
+                    // 23 Dec: plain plan words too ("VIP plan" /
+                    // "Standard plan", never "tier", never a free claim
+                    // this card cannot prove), painting unchanged.
                     RungPill(
                         text = tier,
                         highlighted = tier == "VIP",
-                        contentDescription = "$tier tier, ${option.title}",
+                        contentDescription = "${planPillSpokenLine(tier)}, ${option.title}",
                     )
                 }
                 // Spacious pass (Dec 2026): the detail line and the
@@ -282,12 +286,18 @@ private fun RungPill(
     /** Spoken name when the bare pill word repeats across rows (the tier pill). Null leaves the paint text as the spoken text. */
     contentDescription: String? = null,
 ) {
+    val a11yLabel = contentDescription
     Surface(
         shape = RoundedCornerShape(8.dp),
         color = if (highlighted) {
             MaterialTheme.colorScheme.primaryContainer
         } else {
             MaterialTheme.colorScheme.surfaceVariant
+        },
+        modifier = if (a11yLabel != null) {
+            Modifier.semantics { this.contentDescription = a11yLabel }
+        } else {
+            Modifier
         },
     ) {
         Text(
@@ -300,12 +310,12 @@ private fun RungPill(
             } else {
                 MaterialTheme.colorScheme.onSurfaceVariant
             },
+            // Heard once: with a spoken label on the pill, the painted
+            // word leaves the spoken tree (same pattern as Pill), so
+            // "VIP" and "VIP plan, …" are never heard back to back.
+            // No label (the Auto pill) speaks as painted.
             modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp).then(
-                if (contentDescription != null) {
-                    Modifier.semantics { this.contentDescription = contentDescription }
-                } else {
-                    Modifier
-                }
+                if (a11yLabel != null) Modifier.clearAndSetSemantics { } else Modifier
             ),
         )
     }

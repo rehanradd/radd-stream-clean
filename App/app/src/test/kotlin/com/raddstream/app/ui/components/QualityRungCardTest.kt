@@ -20,7 +20,7 @@ import org.robolectric.RobolectricTestRunner
  * qualities used to announce identically — every tier pill said bare "Standard"
  * and every subtext said bare "Plays here" — so a screen reader could not tell
  * the 720p rung from the 1080p one. Each rung now carries its quality in its
- * spoken name ("Standard tier, HD - X264", "HD - X264: Plays here"). Runs on
+ * spoken name ("Standard plan, HD - X264", "HD - X264: Plays here"). Runs on
  * the JVM under Robolectric because this project has no emulator image.
  *
  * Requires an x86_64 runner. Robolectric's native runtime has no Linux/aarch64
@@ -69,9 +69,9 @@ class QualityRungCardTest {
     @Test
     fun tierPillsSpeakTheirRung() {
         showCard()
-        compose.onAllNodes(hasContentDescription("Standard tier, HD - X264"))
+        compose.onAllNodes(hasContentDescription("Standard plan, HD - X264"))
             .assertCountEquals(1)
-        compose.onAllNodes(hasContentDescription("Standard tier, Full HD · X264"))
+        compose.onAllNodes(hasContentDescription("Standard plan, Full HD · X264"))
             .assertCountEquals(1)
     }
 

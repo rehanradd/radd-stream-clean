@@ -164,6 +164,7 @@ import com.raddstream.app.ui.components.isKnownLanguage
 import com.raddstream.app.ui.components.posterCandidateUrls
 import com.raddstream.app.ui.components.MediaRail
 import com.raddstream.app.ui.components.Pill
+import com.raddstream.app.ui.components.planPillSpokenLine
 import com.raddstream.app.ui.components.AdPlacements
 import com.raddstream.app.ui.components.PanelAdCard
 import com.raddstream.app.ui.components.PosterCard
@@ -2715,17 +2716,13 @@ internal fun detailPosterHeaderMetaSpokenLine(
  * neither "included" nor "locked": "VIP plan". The free pill drops
  * its middle dot and names what the cap caps: "Free plan, up to
  * 720p picture quality". Any other pill text is spoken as painted,
- * so a future producer word is never lost or mislabelled. Pure so
- * the wording is testable without a device.
+ * so a future producer word is never lost or mislabelled. The
+ * wording lives in the shared [planPillSpokenLine] (quality sheet
+ * and rung cards speak the same plain plan words); this name stays
+ * for the hero pill. Pure so the wording is testable.
  */
-internal fun detailIncludedPillSpokenLine(pill: String): String = when {
-    pill == "VIP" -> "VIP plan"
-    pill.startsWith("Free \u00b7 up to ") -> {
-        val cap = pill.removePrefix("Free \u00b7 up to ").trim()
-        if (cap.isEmpty()) pill else "Free plan, up to $cap picture quality"
-    }
-    else -> pill
-}
+internal fun detailIncludedPillSpokenLine(pill: String): String =
+    planPillSpokenLine(pill)
 
 /**
  * Detail review (Nov 2026, P1): the title + meta + included pill,
@@ -4222,7 +4219,14 @@ private fun DetailQualityRowView(
                         Spacer(Modifier.width(8.dp))
                         Icon(
                             painterResource(R.drawable.ic_action_lock),
-                            contentDescription = null,
+                            // Spoken only, painting unchanged: the lock
+                            // glyph was silent, so a sheet row never said
+                            // which plan it needs. Plain "VIP plan" —
+                            // no "included"/"locked" claim. Unlocked rows
+                            // get no plan word: they may be free-plan or
+                            // VIP-viewer rows and the cap is not in the
+                            // row, so naming one would be a guess.
+                            contentDescription = planPillSpokenLine("VIP"),
                             modifier = Modifier.size(16.dp),
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
