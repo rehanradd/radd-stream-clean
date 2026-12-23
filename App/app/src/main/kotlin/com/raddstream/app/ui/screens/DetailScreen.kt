@@ -1186,7 +1186,7 @@ private fun DetailErrorHeader(post: Post, modifier: Modifier = Modifier) {
             url = posterCandidates.getOrNull(posterIndex),
             contentDescription = null, // the title beside it says which title this is
             modifier = Modifier
-                .width(72.dp)
+                .width(RaddTokens.Component.DetailErrorRowPosterWidth)
                 .aspectRatio(CardGeometry.POSTER_ASPECT)
                 .clip(RaddTokens.Shape.Poster), // Lane9 tier rule: 72dp poster, 16dp radius
             // Speed audit S-7 (Dec 2026): a 72 dp row thumb, not a rail tile.
@@ -2171,7 +2171,7 @@ private fun DetailHeroSection(
     }
     if (trailerHero) {
         Box(
-            modifier = Modifier.fillMaxWidth().heightIn(min = 272.dp)
+            modifier = Modifier.fillMaxWidth().heightIn(min = RaddTokens.Component.DetailTrailerHeroMinHeight)
                 .background(RaddTokens.Color.Ink950),
         ) {
             TrailerHeroSurface(
@@ -2202,7 +2202,7 @@ private fun DetailHeroSection(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()
-                    .height(160.dp)
+                    .height(RaddTokens.Component.DetailTrailerHeroBottomScrimHeight)
                     .background(
                         Brush.verticalGradient(
                             0f to Color.Transparent,
@@ -2299,7 +2299,7 @@ private fun DetailHeroSection(
     // guess then misjudged wide art and centre-cropped its sides.
     var heroSize by remember { mutableStateOf(IntSize.Zero) }
     Box(
-        modifier = Modifier.fillMaxWidth().heightIn(min = 224.dp) // 3960: 260 left a black void under fitted 16:9 art
+        modifier = Modifier.fillMaxWidth().heightIn(min = RaddTokens.Component.DetailBackdropHeroMinHeight) // 3960: 260 left a black void under fitted 16:9 art
             .onSizeChanged { heroSize = it },
     ) { // batch4: Play above fold
         // Launch fix (13 Dec 2026): no ambient blurred copy. The hero
@@ -2378,7 +2378,7 @@ private fun DetailHeroSection(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()
-                    .height(220.dp)
+                    .height(RaddTokens.Component.DetailBackdropHeroBottomScrimHeight)
                     .background(
                         Brush.verticalGradient(
                             0f to Color.Transparent,
@@ -2396,7 +2396,7 @@ private fun DetailHeroSection(
             modifier = Modifier
                 .align(Alignment.TopCenter)
                 .fillMaxWidth()
-                .height(120.dp)
+                .height(RaddTokens.Component.DetailHeroTopScrimHeight)
                 .background(
                     Brush.verticalGradient(
                         listOf(
@@ -2882,7 +2882,7 @@ private fun DetailTopBarTarget(
     ) {
         Box(
             modifier = Modifier
-                .size(36.dp)
+                .size(RaddTokens.Component.DetailTopBarGlassDiscSize)
                 .clip(CircleShape)
                 .background(Color.White.copy(alpha = 0.06f))
                 .border(RaddTokens.Stroke.Hairline, Color.White.copy(alpha = 0.12f), CircleShape),
@@ -3200,7 +3200,7 @@ private fun PrimaryActions(
                 interactionSource = playSource,
                 modifier = Modifier
                     .weight(1.75f)
-                    .heightIn(min = 56.dp)
+                    .heightIn(min = RaddTokens.Component.DetailPrimaryActionMinHeight)
                     .pressScale(playSource)
                     // Spacious pass (Dec 2026): the label paints on one
                     // line with an ellipsis now — the full label stays
@@ -3272,7 +3272,7 @@ private fun PrimaryActions(
                 interactionSource = downloadSource,
                 modifier = Modifier
                     .weight(1.25f)
-                    .heightIn(min = 56.dp)
+                    .heightIn(min = RaddTokens.Component.DetailPrimaryActionMinHeight)
                     .graphicsLayer {
                         scaleX = downloadPulseScale
                         scaleY = downloadPulseScale

@@ -131,6 +131,34 @@ object RaddTokens {
     }
 
     /**
+     * Component geometry that is neither spacing, radius nor icon size —
+     * exact Detail values (23 Dec 2026), named by role so a future size
+     * change is one token edit, never a literal hunt. The hero heights
+     * and scrims keep their shipped sizes; the glass disc is the visual
+     * circle inside the 48dp top-bar touch target, not the target
+     * itself; the error-row poster width is that row's thumb, not the
+     * 140dp Detail poster (unchanged in CardGeometry).
+     */
+    object Component {
+        /** Trailer hero box minimum height. */
+        val DetailTrailerHeroMinHeight: Dp = 272.dp
+        /** Bottom fade over the trailer hero, behind the title block. */
+        val DetailTrailerHeroBottomScrimHeight: Dp = 160.dp
+        /** Backdrop hero box minimum height. */
+        val DetailBackdropHeroMinHeight: Dp = 224.dp
+        /** Anchored bottom scrim over the backdrop hero, behind the title. */
+        val DetailBackdropHeroBottomScrimHeight: Dp = 220.dp
+        /** Top scrim over the backdrop hero, behind the floating bar. */
+        val DetailHeroTopScrimHeight: Dp = 120.dp
+        /** Glass disc inside the Detail top-bar 48dp touch target. */
+        val DetailTopBarGlassDiscSize: Dp = 36.dp
+        /** Poster thumb width in the Detail error-header row. */
+        val DetailErrorRowPosterWidth: Dp = 72.dp
+        /** Play / Download primary-action button minimum height. */
+        val DetailPrimaryActionMinHeight: Dp = 56.dp
+    }
+
+    /**
      * Motion — press feedback only (benchmark §14). Session 154 (T-1): the
      * duration/easing/spring duplicates lived here unused and their values
      * did not match the skill — the live system is [RaddMotion] (Theme.kt).
