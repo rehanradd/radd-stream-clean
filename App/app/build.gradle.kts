@@ -403,6 +403,16 @@ android {
     }
 
     packaging {
+        if (providers.gradleProperty("codecPackBase").orNull?.toBoolean() == true) {
+            jniLibs {
+                excludes += listOf(
+                    "**/libavcodec.so", "**/libavformat.so",
+                    "**/libavutil.so", "**/libswscale.so",
+                    "**/libswresample.so", "**/libass.so",
+                    "**/libmedia3ext.so",
+                )
+            }
+        }
         resources {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
             // Library bump 2026-11-23 (Hilt 2.58's transitive deps):
@@ -707,14 +717,12 @@ dependencies {
     // License note: the NextLib artifact is GPL-3.0 (FFmpeg itself LGPL
     // 2.1+); see App/ffmpeg/NOTICE.md — the repo has no license file, so
     // this is flagged for the owner, not a blocker.
-    // Codec-pack base measure (23 Dec 2026): -PcodecPackBase=true drops
-    // the bundled NextLib FFmpeg AAR so CI can measure the true ~30MB
-    // base size. Default OFF: shipped builds keep the bundled decoder
-    // until pack native loading is proven on device. App code finds
-    // the decoder by reflection only, so it compiles/runs without it.
-    if (providers.gradleProperty("codecPackBase").orNull?.toBoolean() != true) {
-        implementation(libs.nextlib.media3ext)
-    }
+    // Codec-pack base (23 Dec 2026): RaddRenderersFactory extends
+    // NextRenderersFactory at compile time, so the AAR classes stay in
+    // the base; -PcodecPackBase=true only excludes the FFmpeg .so
+    // files (packaging below) for the pack to deliver. Default OFF:
+    // shipped builds keep bundled .so until pack loading is proven.
+    implementation(libs.nextlib.media3ext)
     // MX idea #1: the NextLib decoder AAR requires core library desugaring
     // (see compileOptions above) — this is the library that provides it.
     coreLibraryDesugaring(libs.desugar.jdk.libs)
