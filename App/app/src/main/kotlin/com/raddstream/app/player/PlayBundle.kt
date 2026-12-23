@@ -748,7 +748,29 @@ data class PlaybackBundle(
             title: String,
             rungs: List<LadderRung>,
             playUrlFor: (String) -> String,
+        ): PlaybackBundle = forAutoLadder(title, rungs, emptyMap(), playUrlFor)
+
+        /**
+         * [forAutoLadder] with saved exact truth (23 Dec 2026): a
+         * staged/persisted exact total, keyed by the saved copy's
+         * exact handle identity, overrides that one rung's print
+         * estimate/unknown with exact plain — but only when the
+         * handle names exactly one rung (one handle/band pair) in
+         * this ladder. Twin/duplicate rungs sharing the handle
+         * across bands are ambiguous: the saved file's band is
+         * not named by the handle, so they keep per-rung truth
+         * and no rung borrows another rung's size. Other rungs
+         * are untouched, no saved total changes nothing, and an
+         * already copy-exact print is never downgraded
+         * ([withPersistedSavedExact] owns that guard).
+         */
+        fun forAutoLadder(
+            title: String,
+            rungs: List<LadderRung>,
+            savedExactTotalsByHandle: Map<String, Long?>,
+            playUrlFor: (String) -> String,
         ): PlaybackBundle {
+            val handleCounts = rungs.groupingBy { it.streamId }.eachCount()
             val renditions = rungs.mapIndexed { index, rung ->
                 val playUrl = playUrlFor(rung.streamId)
                 val classified = LinkClassification.classify(
@@ -771,7 +793,19 @@ data class PlaybackBundle(
                         // so Keep/preview paint it the Detail way.
                         copySizeBytes = rung.copySizeBytes,
                         sizeTruth = rung.sizeTruth,
-                    ),
+                    ).let { print ->
+                        // Saved exact for this handle only, and only
+                        // when it names exactly one rung: exact
+                        // plain on that rung, twins keep per-rung
+                        // truth, already-exact never downgraded.
+                        if (handleCounts[rung.streamId] == 1) {
+                            print.withPersistedSavedExact(
+                                savedExactTotalsByHandle[rung.streamId],
+                            )
+                        } else {
+                            print
+                        }
+                    },
                     playback = PlaybackInfo(
                         playUrl = playUrl,
                         streamId = rung.streamId,

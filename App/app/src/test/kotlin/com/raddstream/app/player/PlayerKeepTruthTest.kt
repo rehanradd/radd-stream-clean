@@ -406,6 +406,156 @@ class PlayerKeepTruthTest {
             )
         }
 
+    @Test
+    fun `auto ladder saved exact stamps its one rung plain`() {
+        // Saved exact names the fallback rung, not the start rung:
+        // its estimate print becomes exact plain inside the ladder.
+        val bundle = PlaybackBundle.forAutoLadder(
+            "Title",
+            listOf(
+                LadderRung(
+                    band = "1080p", streamId = "h-1080",
+                    sizeBytes = 900_000_000L,
+                    sizeTruth = "unknown_or_estimate",
+                ),
+                LadderRung(
+                    band = "720p", streamId = "h-720",
+                    sizeBytes = 300_000_000L,
+                    sizeTruth = "unknown_or_estimate",
+                ),
+            ),
+            savedExactTotalsByHandle = mapOf("h-720" to 294_036_824L),
+            playUrlFor = ::playUrlFor,
+        )
+        val exact = bundle.renditions[1].print
+        assertEquals("720p", exact.resolution)
+        assertEquals(294_036_824L, exact.sizeBytes)
+        assertEquals(294_036_824L, exact.copySizeBytes)
+        assertEquals("copy_exact_not_per_band", exact.sizeTruth)
+    }
+
+    @Test
+    fun `auto ladder twin handle stays per rung unknown`() {
+        // One handle expanded across two bands: the saved total
+        // names no single band, so neither twin borrows it.
+        val bundle = PlaybackBundle.forAutoLadder(
+            "Title",
+            listOf(
+                LadderRung(band = "720p", streamId = "h-x", sizeBytes = 300_000_000L),
+                LadderRung(band = "480p", streamId = "h-x", sizeBytes = 150_000_000L),
+                LadderRung(band = "1080p", streamId = "h-1080", sizeBytes = 900_000_000L),
+            ),
+            savedExactTotalsByHandle = mapOf("h-x" to 294_036_824L),
+            playUrlFor = ::playUrlFor,
+        )
+        for (twin in bundle.renditions.take(2)) {
+            assertNull(twin.print.copySizeBytes)
+            assertNull(twin.print.sizeTruth)
+        }
+        assertEquals(300_000_000L, bundle.renditions[0].print.sizeBytes)
+        assertEquals(150_000_000L, bundle.renditions[1].print.sizeBytes)
+        // Duplicate same handle AND same band is ambiguous too.
+        val duplicate = PlaybackBundle.forAutoLadder(
+            "Title",
+            listOf(
+                LadderRung(band = "720p", streamId = "h-x", sizeBytes = 300_000_000L),
+                LadderRung(band = "720p", streamId = "h-x", sizeBytes = 300_000_000L),
+            ),
+            savedExactTotalsByHandle = mapOf("h-x" to 294_036_824L),
+            playUrlFor = ::playUrlFor,
+        )
+        assertTrue(duplicate.renditions.all { it.print.copySizeBytes == null })
+    }
+
+    @Test
+    fun `auto ladder other rung unchanged by saved exact`() {
+        val rungs = listOf(
+            LadderRung(
+                band = "1080p", streamId = "h-1080",
+                sizeBytes = 900_000_000L,
+                sizeTruth = "unknown_or_estimate",
+            ),
+            LadderRung(band = "480p", streamId = "h-480"),
+        )
+        val bundle = PlaybackBundle.forAutoLadder(
+            "Title", rungs,
+            savedExactTotalsByHandle = mapOf("h-480" to 140_000_000L),
+            playUrlFor = ::playUrlFor,
+        )
+        // The other rung keeps its own estimate, byte for byte;
+        // the unknown rung gains only its own exact plain.
+        val other = bundle.renditions[0].print
+        assertEquals(900_000_000L, other.sizeBytes)
+        assertNull(other.copySizeBytes)
+        assertEquals("unknown_or_estimate", other.sizeTruth)
+        assertEquals(140_000_000L, bundle.renditions[1].print.copySizeBytes)
+        assertEquals(
+            "copy_exact_not_per_band",
+            bundle.renditions[1].print.sizeTruth,
+        )
+        // A saved handle naming no rung in this ladder lends nothing.
+        val stranger = PlaybackBundle.forAutoLadder(
+            "Title", rungs,
+            savedExactTotalsByHandle = mapOf("h-stranger" to 294_036_824L),
+            playUrlFor = ::playUrlFor,
+        )
+        assertTrue(stranger.renditions.all { it.print.copySizeBytes == null })
+    }
+
+    @Test
+    fun `auto ladder no saved exact is unchanged`() {
+        val rungs = listOf(
+            LadderRung(
+                band = "720p", streamId = "h-720",
+                sizeBytes = 300_000_000L,
+                sizeTruth = "unknown_or_estimate",
+            ),
+            LadderRung(band = "480p", streamId = "h-480"),
+        )
+        val plain = PlaybackBundle.forAutoLadder("Title", rungs, ::playUrlFor)
+        for (saved in listOf<Map<String, Long?>>(
+            emptyMap(),
+            mapOf("h-720" to null),
+            mapOf("h-720" to 0L),
+        )) {
+            val bundle = PlaybackBundle.forAutoLadder(
+                "Title", rungs,
+                savedExactTotalsByHandle = saved,
+                playUrlFor = ::playUrlFor,
+            )
+            assertEquals(
+                plain.renditions.map { it.print },
+                bundle.renditions.map { it.print },
+            )
+        }
+        // Unknown stays unknown honestly: Size not known, no mark.
+        assertEquals(0L, plain.renditions[1].print.sizeBytes)
+        assertNull(plain.renditions[1].print.copySizeBytes)
+        assertNull(plain.renditions[1].print.sizeTruth)
+    }
+
+    @Test
+    fun `auto ladder already exact rung never downgraded`() {
+        val bundle = PlaybackBundle.forAutoLadder(
+            "Title",
+            listOf(
+                LadderRung(
+                    band = "720p", streamId = "h-720",
+                    sizeBytes = 294_036_824L,
+                    copySizeBytes = 294_036_824L,
+                    sizeTruth = "copy_exact_not_per_band",
+                ),
+                LadderRung(band = "480p", streamId = "h-480", sizeBytes = 150_000_000L),
+            ),
+            savedExactTotalsByHandle = mapOf("h-720" to 111_000_000L),
+            playUrlFor = ::playUrlFor,
+        )
+        val exact = bundle.renditions[0].print
+        assertEquals(294_036_824L, exact.sizeBytes)
+        assertEquals(294_036_824L, exact.copySizeBytes)
+        assertEquals("copy_exact_not_per_band", exact.sizeTruth)
+    }
+
     // Static pins: the wiring sites that must keep passing truth,
     // each guarded to the same copy. A dropped argument here is the
     // exact flaw coming back, and no unit test above would catch it.
@@ -437,6 +587,12 @@ class PlayerKeepTruthTest {
         // rung whose handle IS the seed handle.
         assertTrue(playerVm.contains(".firstOrNull { it.streamId == prepared.handle }"))
         assertTrue(playerVm.contains("copySizeBytes = nextCopy?.copySizeBytes"))
+        // Auto ladder: each rung handle reads its own staged/
+        // persisted saved exact back and hands it to the ladder
+        // builder keyed by that handle only.
+        assertTrue(playerVm.contains("stagePersistedSavedExactFromLedger(handle, handle = handle)"))
+        assertTrue(playerVm.contains("savedExactTotalsByHandle = orderedRungs.associate {"))
+        assertTrue(playerVm.contains("it.streamId to store.peekSavedExactTotal(it.streamId)"))
 
         // Player preview seed: truth from the seeded rendition.
         val service = source("$base/player/PlaybackService.kt")

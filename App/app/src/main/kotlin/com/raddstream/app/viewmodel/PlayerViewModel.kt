@@ -2208,7 +2208,23 @@ class PlayerViewModel @Inject constructor(
                 val orderedRungs = autoPlan.rungs.sortedWith(
                     compareBy { it.streamId != streamId },
                 )
-                PlaybackBundle.forAutoLadder(title, orderedRungs) { handle ->
+                // Saved exact per rung (23 Dec 2026): every rung
+                // handle reads its own staged/persisted exact
+                // total back (ledger now; the start handle's keep
+                // row already rides the async lookup above), and
+                // forAutoLadder stamps exact plain only on the
+                // one rung that handle names. A twin handle or a
+                // rung with no saved copy keeps per-rung truth.
+                orderedRungs.map { it.streamId }.distinct().forEach { handle ->
+                    stagePersistedSavedExactFromLedger(handle, handle = handle)
+                }
+                PlaybackBundle.forAutoLadder(
+                    title,
+                    orderedRungs,
+                    savedExactTotalsByHandle = orderedRungs.associate {
+                        it.streamId to store.peekSavedExactTotal(it.streamId)
+                    },
+                ) { handle ->
                     val rungBand = orderedRungs.firstOrNull { it.streamId == handle }?.band
                     withVipPass(streamRedirectUrl(baseUrl, handle, rungBand), vipPass)
                 }
