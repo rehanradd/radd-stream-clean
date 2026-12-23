@@ -7048,7 +7048,7 @@ class PlayerViewModel @Inject constructor(
         )
         if (c.trackSelectionParameters.preferredAudioLanguages == tags) return
         c.trackSelectionParameters = c.trackSelectionParameters.buildUpon()
-            .setPreferredAudioLanguages(tags)
+            .setPreferredAudioLanguages(*tags.toTypedArray())
             .build()
     }
 

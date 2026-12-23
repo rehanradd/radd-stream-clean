@@ -1504,30 +1504,6 @@ class PlaybackService : MediaSessionService() {
                 beaconRecorder.noteWatchdogTimeout()
                 return@launch
             }
-            // Tracks lane: a native subtitle leg failure must not
-            // black-block or abandon the proven video — drop the leg
-            // and reload the SAME copy once at the same position.
-            // Only an error naming a staged subtitle URL qualifies;
-            // video/audio failures fall through to failover below.
-            if (LegFailurePolicy.shouldDropNativeSubtitles(
-                    errorUriOf(error),
-                    lastNativeSubtitleUrls,
-                    nativeSubtitleLegDropped,
-                )
-            ) {
-                nativeSubtitleLegDropped = true
-                val active = store.activeRendition()
-                if (active != null) {
-                    pendingResumeMs = lastKnownPositionMs
-                    loadRenditionOf(
-                        bundle, active,
-                        countAsAttempt = false,
-                        isLocalCopy = lastLoadedWasLocalCopy,
-                        dropNativeSubtitles = true,
-                    )
-                    return
-                }
-            }
             val machine = failover ?: return@launch
             val decision = machine.onFailure(
                 "start timed out after ${StartDeadline.START_WATCHDOG_MS / 1_000} s with no first frame",
@@ -2895,6 +2871,30 @@ class PlaybackService : MediaSessionService() {
                 castReturnFailed = true
                 castTransferManager?.endSession()
                 return
+            }
+            // Tracks lane: a native subtitle leg failure must not
+            // black-block or abandon the proven video — drop the leg
+            // and reload the SAME copy once at the same position.
+            // Only an error naming a staged subtitle URL qualifies;
+            // video/audio failures fall through to failover below.
+            if (LegFailurePolicy.shouldDropNativeSubtitles(
+                    errorUriOf(error),
+                    lastNativeSubtitleUrls,
+                    nativeSubtitleLegDropped,
+                )
+            ) {
+                nativeSubtitleLegDropped = true
+                val active = store.activeRendition()
+                if (active != null) {
+                    pendingResumeMs = lastKnownPositionMs
+                    loadRenditionOf(
+                        bundle, active,
+                        countAsAttempt = false,
+                        isLocalCopy = lastLoadedWasLocalCopy,
+                        dropNativeSubtitles = true,
+                    )
+                    return
+                }
             }
             val machine = failover ?: return
             // Session 121 (P-6): the raw ExoPlayer code is written to logcat here and
