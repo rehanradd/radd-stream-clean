@@ -362,9 +362,19 @@ data class LadderForScope(
             // for premium too; >720 stays manual / honest fallback only
             // when nothing <=720 plays. Unknown band (height 0) still plays.
             if (bandHeight(candidate.band) > AUTO_FIRST_FRAME_CEILING) {
+                // Unknown-band playable copy also beats a >720 first
+                // frame (unknown quality must play, never black 1080
+                // while an unlabelled copy could start).
                 autoStartOrder(options).firstOrNull {
                     it.playsHere && bandHeight(it.band) in 1..AUTO_FIRST_FRAME_CEILING
                 }?.let { return it }
+                autoStartOrder(options).firstOrNull {
+                    it.playsHere && bandHeight(it.band) == 0
+                }?.let { return it }
+            }
+            if (!candidate.playsHere) {
+                autoStartOrder(options).firstOrNull { it.playsHere }
+                    ?.let { return it }
             }
             return candidate
         }

@@ -5337,7 +5337,7 @@ class DetailViewModel @Inject constructor(
         }
         if (dataSaver && !onWifi) cap = minOf(cap, 600)
         if (!premiumAccess) {
-            cap = minOf(cap, if (freeQualityCap == "720p") 800 else 600)
+            cap = minOf(cap, if (freeQualityCap == "720p") 720 else 600) // APK4414: align Player/Home 720, 800 crowned below 480
         }
         return cap
     }

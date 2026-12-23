@@ -44,6 +44,7 @@ import com.raddstream.app.player.AudioTrackPolicy
 import com.raddstream.app.player.AudioTrackRow
 import com.raddstream.app.player.reconcileSelectedTrackId
 import com.raddstream.app.player.AutoDefaultQuality
+import com.raddstream.app.player.bandHeight
 import com.raddstream.app.player.AutoplayCountdown
 import com.raddstream.app.player.BingePrefetchPlanner
 import com.raddstream.app.player.BingePreloadDecision
@@ -3139,8 +3140,18 @@ class PlayerViewModel @Inject constructor(
             // 3831 audit: band-keyed, never handle lookup — expanded
             // in-manifest rungs share one handle, so first-match by
             // handle named the lowest band, not Auto's start band.
-            plan.autoBand ?: plan.startBand
+            // APK4414 defence: an uncapped staged autoBand 1080
+            // must never re-target Auto above 720 while a <=720
+            // rung exists (stageAutoLadder caps it too).
+            val rawAuto = plan.autoBand ?: plan.startBand
                 ?: autoRungHandle?.let { handle -> plan.rungs.firstOrNull { it.streamId == handle }?.band }
+            if ((bandHeight(rawAuto.orEmpty())) >
+                LadderForScope.AUTO_FIRST_FRAME_CEILING
+            ) {
+                plan.rungs.filter {
+                    bandHeight(it.band) in 1..LadderForScope.AUTO_FIRST_FRAME_CEILING
+                }.maxByOrNull { bandHeight(it.band) }?.band ?: rawAuto
+            } else rawAuto
         } else {
             band
         }
@@ -3402,7 +3413,11 @@ class PlayerViewModel @Inject constructor(
         // band; only a mint failure falls back to the handle path.
         val bandPlan = store.peekRecipePlan(rung.streamId)
             ?.takeIf { store.peekDirectUrl(rung.streamId) != null }
-            ?.forBand(rung.band)
+            ?.let { it.forBand(rung.band) ?: it.carriedAcrossQualitySwitch(rung.band) }
+        // APK4414: forBand null (no recipe truth-covers the tapped
+        // band) used to reload the SAME direct 1080 URL under the
+        // new label — every quality tap black. Carried plan mints
+        // tier-2 hosts at the tapped band instead.
         if (bandPlan != null) {
             val index = store.activeRenditionIndex.value.coerceAtLeast(0)
             viewModelScope.launch {
@@ -5177,11 +5192,11 @@ class PlayerViewModel @Inject constructor(
                             activeHandle.orEmpty(),
                             key,
                         ),
-                        startBand = ladder.startBand,
+                        startBand = minted.band ?: ladder.startBand,
                         auto = ladder.auto,
                         explicitStart = manualBand != null,
                         resolvedStart = true,
-                        autoBand = ladder.autoBand,
+                        autoBand = if (ladder.auto) minted.band ?: ladder.autoBand else null,
                     )
                 }
                 runner.reportPlayed(finalPlan, minted.recipe)
@@ -6170,12 +6185,16 @@ class PlayerViewModel @Inject constructor(
                         store.stageAutoLadder(
                             key,
                             remapRungsToDirectKey(prepared.rungs, openHandle, key),
-                            startBand = carriedBand ?: manualBand ?: prepared.startBand,
+                            // APK4414: minted/resolved band, never the
+                            // prepared server pointer (1080) re-staged
+                            // over a 720 race winner on Next.
+                            startBand = carriedBand ?: manualBand ?: minted.band
+                                ?: nextInitialBand,
                             auto = manualBand == null && prepared.auto,
                             explicitStart = manualBand != null,
                             resolvedStart = true,
                             autoBand = if (manualBand == null && prepared.auto) {
-                                prepared.startBand
+                                minted.band ?: nextInitialBand
                             } else {
                                 null
                             },

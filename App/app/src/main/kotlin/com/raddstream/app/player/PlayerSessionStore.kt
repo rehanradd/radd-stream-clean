@@ -869,9 +869,18 @@ class PlayerSessionStore(
                 bandHeight(startBand.orEmpty()) > LadderForScope.AUTO_FIRST_FRAME_CEILING
             ) usable.filter { bandHeight(it.band) in 1..LadderForScope.AUTO_FIRST_FRAME_CEILING }
                 .maxByOrNull { bandHeight(it.band) }?.band ?: startBand else startBand
+            // APK4414 hole: startBand was capped but autoBand kept
+            // the server 1080 pointer, so in-player "Auto" tap
+            // re-targeted 1080 (AUTO1080 black) even after a 720
+            // start. Cap the Auto pointer the same way; explicit
+            // manual starts keep their band untouched.
+            val cappedAutoBand = if (auto && !explicitStart &&
+                bandHeight(autoBand.orEmpty()) > LadderForScope.AUTO_FIRST_FRAME_CEILING
+            ) usable.filter { bandHeight(it.band) in 1..LadderForScope.AUTO_FIRST_FRAME_CEILING }
+                .maxByOrNull { bandHeight(it.band) }?.band ?: autoBand else autoBand
             val plan = AutoLadderPlan(
                 usable, cappedStart?.takeIf { it.isNotBlank() }, auto,
-                autoBand = autoBand, explicitStart = explicitStart,
+                autoBand = cappedAutoBand, explicitStart = explicitStart,
                 resolvedStart = resolvedStart,
             )
             handles.forEach { stagedAutoLadders[it] = plan }

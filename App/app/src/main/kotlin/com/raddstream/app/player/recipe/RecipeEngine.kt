@@ -235,14 +235,61 @@ internal fun mintBandFor(recipe: WireRecipe, wanted: String?): String? {
     fun categoryOf(raw: String?): String? =
         com.raddstream.app.data.QualityCategory.labelOf(raw)
     val wantedClean = clean(wanted)
+    // APK4414: a seed above the wanted category (720 label, 1080
+    // truth) must not win while a lower proven tier exists — that
+    // re-minted the black 1080 file on every quality tap. Sole
+    // above-band truth still seeds (honest label downstream).
+    fun categoryCeiling(height: Int): Int = when {
+        height <= 600 -> 600
+        height <= 900 -> 900
+        height <= 1260 -> 1260
+        height <= 1800 -> 1800
+        else -> 4320
+    }
+    fun provenTierHeights(): List<Int> =
+        recipe.qualityOptions.orEmpty()
+            .filter { it.seedOnly != true && it.qualityTruth != "seed_unproven" }
+            .mapNotNull { opt ->
+                listOfNotNull(
+                    (opt.exactHeight ?: opt.height)?.takeIf { it > 0 },
+                    clean(opt.mintBand)?.removeSuffix("p")?.toIntOrNull(),
+                    clean(opt.exactBand)?.removeSuffix("p")?.toIntOrNull(),
+                    clean(opt.band)?.removeSuffix("p")?.toIntOrNull(),
+                ).maxOrNull()
+            } + recipe.bandMap.orEmpty().values.mapNotNull {
+                clean(it)?.removeSuffix("p")?.toIntOrNull()
+            }
+    fun seedAboveWanted(seed: String?): Boolean {
+        val wantedHeight = wantedClean?.removeSuffix("p")?.toIntOrNull()
+            ?: return false
+        val seedHeight = clean(seed)?.removeSuffix("p")?.toIntOrNull()
+            ?: return false
+        return seedHeight > categoryCeiling(wantedHeight) &&
+            provenTierHeights().any { it <= categoryCeiling(wantedHeight) }
+    }
     if (wantedClean != null) {
         val map = recipe.bandMap.orEmpty()
         for (key in listOf(wantedClean, wantedClean.removeSuffix("p"))) {
             clean(map[key] ?: map.entries.firstOrNull {
                 it.key.trim().lowercase() == key
-            }?.value)?.let { return it }
+            }?.value)?.takeIf { !seedAboveWanted(it) }?.let { return it }
         }
-        val option = recipe.qualityOptions.orEmpty().firstOrNull { opt ->
+        // Category-equivalent band_map key (540p tier for a 480p
+        // want, no quality_options): without this the recipe top
+        // mintBand 1080 seeded manual 480 black.
+        map.entries.firstOrNull {
+            categoryOf(it.key) == categoryOf(wantedClean)
+        }?.value?.let { clean(it) }
+            ?.takeIf { !seedAboveWanted(it) }?.let { return it }
+        fun optionTruthHeight(
+            opt: com.raddstream.app.network.models.WireQualityOption,
+        ): Int? = listOfNotNull(
+            (opt.exactHeight ?: opt.height)?.takeIf { it > 0 },
+            clean(opt.mintBand)?.removeSuffix("p")?.toIntOrNull(),
+            clean(opt.exactBand)?.removeSuffix("p")?.toIntOrNull(),
+            clean(opt.band)?.removeSuffix("p")?.toIntOrNull(),
+        ).maxOrNull()
+        val matching = recipe.qualityOptions.orEmpty().filter { opt ->
             clean(opt.band) == wantedClean ||
                 clean(opt.qualityCategory) == wantedClean ||
                 categoryOf(opt.exactBand) == wantedClean ||
@@ -251,12 +298,25 @@ internal fun mintBandFor(recipe: WireRecipe, wanted: String?): String? {
                     opt.exactHeight ?: opt.height ?: 0,
                 ) == wantedClean
         }
+        // Truth-category match first; a label-only match whose
+        // truth is above wanted yields to the nearest lower tier.
+        val option = matching.firstOrNull { opt ->
+            com.raddstream.app.data.QualityCategory.labelForHeight(
+                optionTruthHeight(opt) ?: 0,
+            ) == categoryOf(wantedClean)
+        } ?: matching.firstOrNull { opt ->
+            !seedAboveWanted(optionTruthHeight(opt)?.let { "${it}p" })
+        }
         if (option != null) {
-            clean(option.mintBand)?.let { return it }
-            clean(option.exactBand)?.let { return it }
+            clean(option.mintBand)?.takeIf { !seedAboveWanted(it) }
+                ?.let { return it }
+            clean(option.exactBand)?.takeIf { !seedAboveWanted(it) }
+                ?.let { return it }
             (option.exactHeight ?: option.height)?.takeIf { it > 0 }
+                ?.takeIf { !seedAboveWanted("${it}p") }
                 ?.let { return "${it}p" }
-            clean(option.band)?.let { return it }
+            clean(option.band)?.takeIf { !seedAboveWanted(it) }
+                ?.let { return it }
         }
     }
     // Nearest proven tier beats the recipe top band: manual 480p
@@ -282,14 +342,33 @@ internal fun mintBandFor(recipe: WireRecipe, wanted: String?): String? {
             val ranked = proven.mapNotNull { opt ->
                 optionHeight(opt)?.let { opt to it }
             }
-            val pick = ranked.filter { it.second >= wantedHeight }
-                .minByOrNull { it.second }
-                ?: ranked.maxByOrNull { it.second }
+            // Highest tier at/below the wanted category, else the
+            // lowest above it: manual 720 on a 1080/540 copy mints
+            // 540 (plays, honest minted band) not the black 1080.
+            val pick = ranked.filter { it.second <= categoryCeiling(wantedHeight) }
+                .maxByOrNull { it.second }
+                ?: ranked.minByOrNull { it.second }
             if (pick != null) {
-                clean(pick.first.mintBand)?.let { return it }
-                clean(pick.first.exactBand)?.let { return it }
+                clean(pick.first.mintBand)?.takeIf { !seedAboveWanted(it) }
+                    ?.let { return it }
+                clean(pick.first.exactBand)?.takeIf { !seedAboveWanted(it) }
+                    ?.let { return it }
                 return "${pick.second}p"
             }
+        }
+    }
+    if (wantedClean != null) {
+        val wantedHeight = wantedClean.removeSuffix("p").toIntOrNull()
+        val mapSeeds = recipe.bandMap.orEmpty().values
+            .mapNotNull { clean(it) }
+            .mapNotNull { seed ->
+                seed.removeSuffix("p").toIntOrNull()?.let { seed to it }
+            }
+        if (wantedHeight != null && mapSeeds.isNotEmpty()) {
+            val pick = mapSeeds.filter { it.second <= categoryCeiling(wantedHeight) }
+                .maxByOrNull { it.second }
+                ?: mapSeeds.minByOrNull { it.second }
+            pick?.let { return it.first }
         }
     }
     clean(recipe.mintBand)?.let { return it }
@@ -737,7 +816,23 @@ class RecipeEngine(
                 fileUrl = fileUrl,
                 headers = outputHeaders,
                 mintedAtMs = clock(),
-                band = forcedSeedBand ?: band ?: recipe.band,
+                // Honest minted band: seed truth above the wanted
+                // category labels as its own category, so warm
+                // join / locked Auto / pill never call a 1080 file
+                // AUTO720 (or join it under a 720 ceiling).
+                band = forcedSeedBand ?: run {
+                    val seed = mintBandFor(recipe, band)
+                    val seedLabel = com.raddstream.app.data.QualityCategory
+                        .labelOf(seed)
+                    val wantedLabel = com.raddstream.app.data.QualityCategory
+                        .labelOf(band)
+                    val seedH = com.raddstream.app.data.QualityCategory
+                        .heightOf(seedLabel) ?: 0
+                    val wantedH = com.raddstream.app.data.QualityCategory
+                        .heightOf(wantedLabel) ?: 0
+                    if (seedLabel != null && seedH > wantedH) seedLabel
+                    else band ?: recipe.band
+                },
             ),
         )
     }

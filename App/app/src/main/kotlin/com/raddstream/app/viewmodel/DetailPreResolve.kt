@@ -560,9 +560,24 @@ internal fun autoOptionFor(
         VipQualityGate.allowsBand(it.band, premiumAccess, freeQualityCap) &&
             !VipQualityGate.isPremiumLabel(it.title, freeQualityCap)
     }
-    return allowed.firstOrNull { it.band == ladder.autoBand }
+    val chosen = allowed.firstOrNull { it.band == ladder.autoBand }
         ?: allowed.firstOrNull { it.playsHere }
-        ?: allowed.firstOrNull()
+        ?: allowed.firstOrNull() ?: return null
+    // Free cap may allow 1080, but Auto first-frame still caps at
+    // 720 when a playable <=720/unknown rung exists (APK4414).
+    if (com.raddstream.app.player.bandHeight(chosen.band) >
+        LadderForScope.AUTO_FIRST_FRAME_CEILING
+    ) {
+        allowed.filter {
+            it.playsHere && com.raddstream.app.player.bandHeight(it.band) in
+                1..LadderForScope.AUTO_FIRST_FRAME_CEILING
+        }.maxByOrNull { com.raddstream.app.player.bandHeight(it.band) }
+            ?.let { return it }
+        allowed.firstOrNull {
+            it.playsHere && com.raddstream.app.player.bandHeight(it.band) == 0
+        }?.let { return it }
+    }
+    return chosen
 }
 
 /**

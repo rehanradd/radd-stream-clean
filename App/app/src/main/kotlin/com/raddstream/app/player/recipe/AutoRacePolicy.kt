@@ -124,7 +124,17 @@ object AutoRacePolicy {
         val band: String,
         val height: Int,
         val hostIndex: Int,
+        /** Seed-only band: a mint guess, fallback-only for crown,
+         *  but its band still names a possible <=720 tier, so a
+         *  ready >720 copy must wait for it (APK4414). */
+        val seedOnly: Boolean = false,
     )
+
+    /** Pending candidate worth waiting for before crowning >ceiling. */
+    fun isInstantCandidate(candidate: Candidate, waitCeiling: Int): Boolean =
+        candidate.height <= waitCeiling ||
+            (candidate.seedOnly &&
+                (QualityCategory.heightOf(candidate.band) ?: Int.MAX_VALUE) <= waitCeiling)
 
     /**
      * Expand [recipes] (rank order, language already filtered by
@@ -162,19 +172,26 @@ object AutoRacePolicy {
             }?.let { hosts = hosts + it }
         }
         val perHost = hosts.mapIndexed { index, recipe ->
-            bandsFor(recipe, fallbackBand, maxHeight).map { (band, height) ->
-                Candidate(recipe, band, height, index)
+            bandsFor(recipe, fallbackBand, maxHeight).map { (band, height, seed) ->
+                Candidate(recipe, band, height, index, seed)
             }
         }
         val all = perHost.flatten()
-        val floored = if (all.any { it.height >= 480 }) {
-            all.filter { it.height >= 480 }
+        fun bandH(c: Candidate) = QualityCategory.heightOf(c.band) ?: c.height
+        val floored = if (all.any { bandH(it) >= 480 }) {
+            all.filter { bandH(it) >= 480 }
         } else all
         var kept = floored
         while (kept.size > MAX_CANDIDATES) {
             val lastHost = kept.maxOf { it.hostIndex }
+            // Drop seed/above-ceiling guesses before a proven
+            // allowed band of the last host.
             val drop = kept.filter { it.hostIndex == lastHost }
-                .minByOrNull { it.height } ?: break
+                .minWithOrNull(
+                    compareBy<Candidate> { if (it.seedOnly) 0 else 1 }
+                        .thenBy { if (it.height > instantCeiling) 0 else 1 }
+                        .thenBy { it.height },
+                ) ?: break
             kept = kept - drop
         }
         return kept
@@ -184,7 +201,7 @@ object AutoRacePolicy {
         recipe: WireRecipe,
         fallbackBand: String?,
         maxHeight: Int?,
-    ): List<Pair<String, Int>> {
+    ): List<Triple<String, Int, Boolean>> {
         // Truth height, not the label alone (APK4411): an option
         // labelled 720p with exact_height 1040 / mint_band 1080p /
         // band_map[720p]=1080p mints a 1080-category file. Racing it
@@ -197,6 +214,10 @@ object AutoRacePolicy {
         // proven quality: it races fallback-only (height above the
         // ceiling) behind any proven allowed copy, and still plays
         // when it is the only copy (unknown quality must play).
+        // APK4414: EVERY seed band races, not one collapsed guess.
+        // distinctBy truth-height kept only the 720 seed (480 seed
+        // collapsed into it), so Auto blacked/failed while manual
+        // 480p played the tier Auto never asked for.
         val recipeSeedOnly = recipe.bandTruth == "seed_unproven" ||
             recipe.bandTruth == "registry_claimed_unproven"
         fun truthBand(band: String, height: Int): String {
@@ -207,63 +228,73 @@ object AutoRacePolicy {
         }
         fun seedHeight(height: Int): Int =
             maxOf(height, (maxHeight ?: INSTANT_CROWN_HEIGHT) + 1, INSTANT_CROWN_HEIGHT + 1)
-        val fromOptions = recipe.qualityOptions.orEmpty().mapNotNull { option ->
-            val band = option.band?.trim()?.takeIf { it.isNotEmpty() }
-                ?: option.qualityCategory?.trim()?.takeIf { it.isNotEmpty() }
-                ?: return@mapNotNull null
-            val mapSeed = recipe.bandMap.orEmpty().entries.firstOrNull {
+        fun mapSeedFor(band: String): String? =
+            recipe.bandMap.orEmpty().entries.firstOrNull {
                 it.key.trim().equals(band, ignoreCase = true) ||
                     it.key.trim().removeSuffix("p").equals(
                         band.removeSuffix("p"), ignoreCase = true,
                     ) ||
                     QualityCategory.labelOf(it.key) == QualityCategory.labelOf(band)
             }?.value
+        val fromOptions = recipe.qualityOptions.orEmpty().mapNotNull { option ->
+            val band = option.band?.trim()?.takeIf { it.isNotEmpty() }
+                ?: option.qualityCategory?.trim()?.takeIf { it.isNotEmpty() }
+                ?: return@mapNotNull null
             val height = listOfNotNull(
                 option.exactHeight?.takeIf { it > 0 },
                 option.height?.takeIf { it > 0 },
                 QualityCategory.heightOf(option.mintBand),
                 QualityCategory.heightOf(option.exactBand),
-                QualityCategory.heightOf(mapSeed),
+                QualityCategory.heightOf(mapSeedFor(band)),
                 QualityCategory.heightOf(band),
                 QualityCategory.heightOf(option.qualityCategory),
             ).maxOrNull() ?: return@mapNotNull null
             val seedOnly = recipeSeedOnly || option.seedOnly == true ||
                 option.qualityTruth == "seed_unproven"
-            if (seedOnly) band to seedHeight(height)
-            else truthBand(band, height) to height
+            if (seedOnly) Triple(band, seedHeight(height), true)
+            else Triple(truthBand(band, height), height, false)
         }
         val fromRecipe = recipe.band?.trim()?.takeIf { it.isNotEmpty() }?.let { band ->
-            val mapSeed = recipe.bandMap.orEmpty().entries.firstOrNull {
-                it.key.trim().equals(band, ignoreCase = true) ||
-                    it.key.trim().removeSuffix("p").equals(
-                        band.removeSuffix("p"), ignoreCase = true,
-                    ) ||
-                    QualityCategory.labelOf(it.key) == QualityCategory.labelOf(band)
-            }?.value
             val height = listOfNotNull(
                 QualityCategory.heightOf(recipe.mintBand),
                 QualityCategory.heightOf(recipe.exactBand),
-                QualityCategory.heightOf(mapSeed),
+                QualityCategory.heightOf(mapSeedFor(band)),
                 QualityCategory.heightOf(band),
             ).maxOrNull() ?: return@let null
-            if (recipeSeedOnly) band to seedHeight(height)
-            else truthBand(band, height) to height
+            if (recipeSeedOnly) Triple(band, seedHeight(height), true)
+            else Triple(truthBand(band, height), height, false)
         }
         // Recipe top band is a duplicate of an option tier, never a
         // separate candidate: option 720p/exact1040 + recipe band
         // 720p otherwise races a fake allowed 720 beside the truth.
+        // Proven tiers dedupe by truth category; seed guesses dedupe
+        // by their own band so 480/720 seeds both race.
         val known = (fromOptions.ifEmpty { listOfNotNull(fromRecipe) })
-            .distinctBy { QualityCategory.labelForHeight(it.second) ?: it.first }
+            .distinctBy {
+                if (it.third) "seed:" + (QualityCategory.labelOf(it.first) ?: it.first)
+                else QualityCategory.labelForHeight(it.second) ?: it.first
+            }
             .sortedByDescending { it.second }
-        val allowed = known.filter { maxHeight == null || it.second <= maxHeight }
+        val allowed = known.filter { !it.third && (maxHeight == null || it.second <= maxHeight) }
+        // Seed bands at/below the first-frame ceiling ride along
+        // fallback-only even beside proven allowed bands: if the
+        // proven 720 mint dies, the 480 seed is already racing
+        // instead of crowning the 1080 fallback.
+        val seedFallback = known.filter {
+            it.third && (QualityCategory.heightOf(it.first) ?: Int.MAX_VALUE) <=
+                minOf(maxHeight ?: INSTANT_CROWN_HEIGHT, INSTANT_CROWN_HEIGHT)
+        }
         if (allowed.isNotEmpty()) {
             val protocol = WireRecipe.normalizeProtocol(recipe.protocol)
             // HLS/DASH master adapts inside one manifest: race it
             // once at its highest allowed band.
-            return if (protocol == "hls" || protocol == "dash") {
+            val proven = if (protocol == "hls" || protocol == "dash") {
                 allowed.take(1)
             } else {
                 allowed
+            }
+            return proven + seedFallback.filter { seed ->
+                proven.none { QualityCategory.labelOf(it.first) == QualityCategory.labelOf(seed.first) }
             }
         }
         if (known.isNotEmpty()) {
@@ -278,7 +309,10 @@ object AutoRacePolicy {
             // proven band truthfully instead — crown/wait rules
             // keep it fallback-only behind any allowed candidate,
             // and a sole-copy title still plays honestly labelled.
-            return listOf(known.minByOrNull { it.second }!!)
+            // Seed-only copies race every seed band (above).
+            val provenAbove = known.filter { !it.third }
+            val seeds = known.filter { it.third }
+            return seeds + listOfNotNull(provenAbove.minByOrNull { it.second })
         }
         // No band truth at all: unknown quality must still play.
         return fallbackBandList(fallbackBand, maxHeight)
@@ -287,16 +321,20 @@ object AutoRacePolicy {
     private fun fallbackBandList(
         fallbackBand: String?,
         maxHeight: Int?,
-    ): List<Pair<String, Int>> {
+    ): List<Triple<String, Int, Boolean>> {
         val band = fallbackBand?.trim()?.takeIf { it.isNotEmpty() } ?: return emptyList()
         // No band truth: the plan band is only a mint seed, the file
         // may be any height (APK4411 AUTO-1080P). Race it fallback-
         // only behind proven allowed copies; sole copy still plays.
+        // APK4414: also race the 480 seed beside a >480 plan band —
+        // the unknown copy may carry only the low tier manual plays.
         val height = QualityCategory.heightOf(band) ?: INSTANT_CROWN_HEIGHT
         if (maxHeight != null && height > maxHeight) return emptyList()
-        return listOf(band to maxOf(
-            height, (maxHeight ?: INSTANT_CROWN_HEIGHT) + 1, INSTANT_CROWN_HEIGHT + 1,
-        ))
+        fun seed(b: String, h: Int) = Triple(b, maxOf(
+            h, (maxHeight ?: INSTANT_CROWN_HEIGHT) + 1, INSTANT_CROWN_HEIGHT + 1,
+        ), true)
+        return if (height > 480) listOf(seed(band, height), seed("480p", 480))
+        else listOf(seed(band, height))
     }
 
     /** Distinct band heights in a candidate set, high to low. */
@@ -314,7 +352,14 @@ object AutoRacePolicy {
         maxHeight: Int = INSTANT_CROWN_HEIGHT,
     ): Pair<Candidate, T>? =
         ready.maxWithOrNull(
-            compareBy<Pair<Candidate, T>> { crownScore(it.first.height, maxHeight) }
-                .thenBy { -it.first.hostIndex },
+            compareBy<Pair<Candidate, T>> {
+                // Seed <=720 beats a proven >720 fallback (it may
+                // first-frame), loses to any proven allowed band.
+                if (it.first.seedOnly) {
+                    430 + minOf(QualityCategory.heightOf(it.first.band) ?: 0, 720) / 100
+                } else {
+                    crownScore(it.first.height, maxHeight)
+                }
+            }.thenBy { -it.first.hostIndex },
         )
 }

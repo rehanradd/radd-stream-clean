@@ -82,6 +82,19 @@ internal fun mintWarmKey(releaseId: Int, band: String?, recipeIds: List<String?>
         recipeIds.take(MINT_WARM_MAX_RECIPES).map { it.orEmpty() })
         .joinToString("|")
 
+/** Warm raced at a higher Auto cap must not join a lower-cap Play. */
+internal fun mintWarmCapCompatible(
+    existingAutoMaxHeight: Int?,
+    newAutoMaxHeight: Int?,
+    existingAutoRace: Boolean,
+    newAutoRace: Boolean,
+): Boolean {
+    if (!existingAutoRace || !newAutoRace) return true
+    if (newAutoMaxHeight == null) return true
+    return existingAutoMaxHeight != null &&
+        existingAutoMaxHeight <= newAutoMaxHeight
+}
+
 internal fun isMintWarmFresh(mintedAtMs: Long?, nowMs: Long): Boolean {
     val atMs = mintedAtMs ?: return false
     return nowMs >= atMs && nowMs - atMs <= MINT_WARM_FRESH_MS
@@ -143,6 +156,7 @@ object MintWarmStore {
         val band: String?,
         val recipeIds: List<String?>,
         val source: MintWarmSource,
+        val autoMaxHeight: Int? = null,
         val startedAtMs: Long,
         val runner: RecipeRunner,
         val deferred: Deferred<RecipeRunner.MintAttempt>,
@@ -231,9 +245,13 @@ object MintWarmStore {
         val racePlan = plan.copy(recipes = plan.ordered().take(MINT_WARM_MAX_RECIPES))
         if (racePlan.recipes.isEmpty()) return null
         peek(releaseId)?.let { existing ->
-            val bandOk = existing.band == null || racePlan.band == null ||
+            val bandOk = (existing.band == null || racePlan.band == null ||
                 existing.band == AUTO_RACE_BAND ||
-                QualityCategory.sameCategory(existing.band, racePlan.band)
+                QualityCategory.sameCategory(existing.band, racePlan.band)) &&
+                mintWarmCapCompatible(
+                    existing.autoMaxHeight, autoMaxHeight,
+                    existing.band == AUTO_RACE_BAND, autoRace,
+                )
             if (bandOk) return existing
             existing.deferred.cancel()
             entries.remove(releaseId, existing)
@@ -274,7 +292,7 @@ object MintWarmStore {
         }
         val holder = Entry(
             key, releaseId, if (autoRace) AUTO_RACE_BAND else racePlan.band, recipeIds, source,
-            startedAtMs, runner, deferred, mintedAtRef,
+            autoMaxHeight, startedAtMs, runner, deferred, mintedAtRef,
         )
         entries[releaseId] = holder
         logWarm(

@@ -240,11 +240,47 @@ data class RecipePlan(
      * never silently serve a different quality file.
      */
     fun coversBand(recipe: WireRecipe, wanted: String?): Boolean {
-        if (wanted == null || recipe.band == null) return true
-        if (sameBandHeight(recipe.band, wanted)) return true
-        if (recipe.qualityOptions.orEmpty().any {
-                it.band != null && sameBandHeight(it.band, wanted)
+        if (wanted == null) return true
+        // APK4414 truth cover: a 720p label whose exact/mint/band_map
+        // truth is 1080 does NOT cover manual/Auto 720 — minting it
+        // seeded the 1080 file under a 720 label (black, every
+        // quality tap re-minting the same above-band file). It
+        // covers its truth category instead; tier-2 fallback in
+        // the runner still tries it when nothing honest plays.
+        fun truthCategory(
+            band: String?, mint: String?, exact: String?, height: Int?,
+        ): String? = QualityCategory.labelForHeight(
+            listOfNotNull(
+                height?.takeIf { it > 0 },
+                QualityCategory.heightOf(mint),
+                QualityCategory.heightOf(exact),
+                QualityCategory.heightOf(band),
+            ).maxOrNull() ?: 0,
+        )
+        val wantedCategory = QualityCategory.labelOf(wanted) ?: return true
+        val options = recipe.qualityOptions.orEmpty()
+        if (options.any { option ->
+                val mapSeed = recipe.bandMap.orEmpty().entries.firstOrNull {
+                    QualityCategory.labelOf(it.key) ==
+                        QualityCategory.labelOf(option.band ?: option.qualityCategory)
+                }?.value
+                truthCategory(
+                    option.band ?: option.qualityCategory,
+                    option.mintBand ?: mapSeed, option.exactBand,
+                    option.exactHeight ?: option.height,
+                ) == wantedCategory && wantedCategory != null
             }) return true
+        if (options.isEmpty() && recipe.band != null) {
+            val mapSeed = recipe.bandMap.orEmpty().entries.firstOrNull {
+                QualityCategory.labelOf(it.key) == QualityCategory.labelOf(recipe.band)
+            }?.value
+            if (truthCategory(
+                    recipe.band, recipe.mintBand ?: mapSeed,
+                    recipe.exactBand, null,
+                ) == wantedCategory && wantedCategory != null
+            ) return true
+        }
+        if (recipe.band == null && options.isEmpty()) return true
         // Unknown protocol with a proven band mismatch is not a
         // tier-1 cover (quality honesty / switch narrowing), but
         // the runner still tries it as forced tier-2 fallback when
@@ -254,7 +290,7 @@ data class RecipePlan(
         // HLS/DASH master adapts DOWN inside itself, never up: a
         // 480p master cannot serve a 720p rung. Unknown heights
         // (band words we cannot read) still race.
-        fun height(band: String): Int = QualityCategory.heightOf(band) ?: 0
+        fun height(band: String?): Int = QualityCategory.heightOf(band) ?: 0
         val top = height(recipe.band); val want = height(wanted)
         if (top <= 0 || want <= 0) return true
         return top >= want
