@@ -120,3 +120,19 @@ Until then bundled decoder ships and checker returns NONE.
   minify+shrink per-ABI splits bundled vs -PcodecPackBase=true
   (no NextLib). Debug arithmetic: arm64 split 52,563,069B; minus
   FFmpeg 39,409,893B; release minify must cut ~9.4MB dex/res for 30MB.
+- Measured CI Size Measure run 51218071213 (success, unsigned release,
+  minify+shrink, per-ABI splits): bundled arm64 23,870,941B,
+  v7a 22,624,279B, x86 25,359,375B, x86_64 28,022,682B — every split
+  already under 30MB with FFmpeg bundled. Codec-base
+  (-PcodecPackBase=true, .so excluded, classes kept): arm64
+  10,644,405B, v7a 10,641,713B, x86 10,642,429B, x86_64 10,643,511B.
+  So 30MB proof: base 10.6MB + arm64 pack 5.92MB = 16.6MB total,
+  or bundled split alone 23.9MB. Signing adds only KBs.
+  Compile-time truth: RaddRenderersFactory extends
+  NextRenderersFactory, so removing the AAR breaks compile; base
+  must keep NextLib classes, pack delivers only .so.
+- Download updated again to newer green APK4192 (CI run 196,
+  commit 2ad91d5, 96,545,001B, sha256
+  318ceefb9f8792812ab067f4d9696356e4ebad0e75448f2b096933d7dd05cb5c),
+  /download + /download/radd-stream-4192.apk download-back SHA match.
+  Panel apk_update still points at 4182 GitHub release (release lane).
