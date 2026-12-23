@@ -357,30 +357,35 @@ internal fun QualitySheet(state: PlayerUiState, vm: PlayerViewModel) {
     // the check marks the playing choice. Data Saver keeps its switch
     // (also in Settings) as a single label row.
     PlayerSheet(onDismiss = { vm.hideQualitySheet() }) {
-        Column(
-            Modifier
-                .verticalScroll(rememberScrollState())
-                .padding(bottom = 12.dp),
-        ) {
+        // Bounded + sticky: title and Data Saver stay put, only the
+        // rung rows scroll (max height), however many hosts/rungs.
+        Column(Modifier.padding(bottom = 12.dp)) {
             SheetTitle(stringResource(R.string.player_quality_title), onDismiss = { vm.hideQualitySheet() })
-            QualityRow(
-                title = if (state.qualityAuto) state.qualityChoiceLabel ?: stringResource(R.string.player_quality_auto) else stringResource(R.string.player_quality_auto),
-                sizeText = null,
-                selected = state.qualityAuto,
-                onClick = { vm.selectQualityBand("auto") },
-            )
-            // One row per rung with an honest label (real band, else
-            // "Version N" — never the title, never a fabricated
-            // resolution). Same set canSwitchQuality counts.
-            state.qualitySheetRows.forEach { (rung, label) ->
+            Column(
+                Modifier
+                    .heightIn(max = 360.dp)
+                    .verticalScroll(rememberScrollState()),
+            ) {
                 QualityRow(
-                    // 3849: rung + host, so Change quality shows which
-                    // host each copy is on.
-                    title = label,
-                    sizeText = rung.sizeBytes?.takeIf { it > 0 }?.let { QualityOption.formatBytes(it) },
-                    selected = !state.qualityAuto && rung.band == state.qualityBand,
-                    onClick = { vm.selectQualityBand(rung.band) },
+                    title = if (state.qualityAuto) state.qualityChoiceLabel ?: stringResource(R.string.player_quality_auto) else stringResource(R.string.player_quality_auto),
+                    sizeText = null,
+                    selected = state.qualityAuto,
+                    onClick = { vm.selectQualityBand("auto") },
                 )
+                // One row per rung with an honest label (real band, else
+                // "Version N" — never the title, never a fabricated
+                // resolution). Same set canSwitchQuality counts.
+                state.qualitySheetRows.forEach { (rung, label) ->
+                    QualityRow(
+                        // 3849: rung + host, so Change quality shows which
+                        // host each copy is on.
+                        title = label,
+                        sizeText = rung.sizeBytes?.takeIf { it > 0 }?.let { QualityOption.formatBytes(it) }
+                            ?: stringResource(R.string.detail_size_unknown),
+                        selected = !state.qualityAuto && rung.band == state.qualityBand,
+                        onClick = { vm.selectQualityBand(rung.band) },
+                    )
+                }
             }
             Row(
                 Modifier

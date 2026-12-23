@@ -47,16 +47,20 @@ class StartDeadlineTest {
     }
 
     @Test
-    fun `only a ready player counts as a first frame`() {
-        // Session 99: the ticker used to disarm on a known duration, and a
-        // stalled copy knows its duration from the playlist or file header
-        // while the picture is still black — the deadline never fired and
-        // the player buffered forever. READY is the only state that proves
-        // the pipeline can render; buffering, idle and ended do not.
-        assertFalse(StartDeadline.hasFirstFrame(Player.STATE_IDLE))
-        assertFalse(StartDeadline.hasFirstFrame(Player.STATE_BUFFERING))
-        assertFalse(StartDeadline.hasFirstFrame(Player.STATE_ENDED))
-        assertTrue(StartDeadline.hasFirstFrame(Player.STATE_READY))
+    fun `ready without a rendered frame is still before first frame`() {
+        // P0-2: READY proves the pipeline can render, not that a frame
+        // landed — a black READY copy must keep its deadlines armed.
+        assertTrue(StartDeadline.beforeFirstFrame(renderedFirstFrame = false, Player.STATE_READY))
+        assertTrue(StartDeadline.beforeFirstFrame(renderedFirstFrame = false, Player.STATE_BUFFERING))
+        assertFalse(StartDeadline.beforeFirstFrame(renderedFirstFrame = true, Player.STATE_READY))
+    }
+
+    @Test
+    fun `idle after an error does not rewind the phase`() {
+        // P0-2: ExoPlayer drops to IDLE on error; a copy that rendered
+        // and died mid-play is after-first-frame, whatever state says.
+        assertFalse(StartDeadline.beforeFirstFrame(renderedFirstFrame = true, Player.STATE_IDLE))
+        assertTrue(StartDeadline.beforeFirstFrame(renderedFirstFrame = false, Player.STATE_IDLE))
     }
 
     @Test
@@ -196,8 +200,8 @@ class StartDeadlineTest {
     fun `paused load never abandons rung or fails watchdog`() {
         assertFalse(StartDeadline.shouldAbandonRung(60_000, false, 0, playWhenReady = false))
         assertTrue(StartDeadline.shouldAbandonRung(60_000, false, 0, playWhenReady = true))
-        assertFalse(StartDeadline.shouldFailStartWatchdog(false, Player.STATE_BUFFERING))
-        assertTrue(StartDeadline.shouldFailStartWatchdog(true, Player.STATE_BUFFERING))
-        assertFalse(StartDeadline.shouldFailStartWatchdog(true, Player.STATE_READY))
+        assertFalse(StartDeadline.shouldFailStartWatchdog(playWhenReady = false, renderedFirstFrame = false))
+        assertTrue(StartDeadline.shouldFailStartWatchdog(playWhenReady = true, renderedFirstFrame = false))
+        assertFalse(StartDeadline.shouldFailStartWatchdog(playWhenReady = true, renderedFirstFrame = true))
     }
 }

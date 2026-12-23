@@ -357,12 +357,16 @@ sealed class FailoverDecision {
 }
 
 /**
- * b3745 literal Auto/manual lock: once a copy is chosen (Auto start or a
- * manual pick — both lock), NO automatic hop to another copy/print/quality
- * at any phase: pre-first-frame, seek-reload and mid-play alike. Same-copy
- * retry once, then the error card (Retry same copy / manual quality).
- * HLS is the exception: native ABR inside one playlist still adapts, and
- * its failover hop is not gated here.
+ * Auto/manual quality lock (b3745, narrowed by P0-1): the lock holds the
+ * chosen quality/copy steady while it is PLAYING — no Auto drift, no
+ * silent mid-play print change. It must never block rescue of a copy
+ * that has not rendered a frame yet: armAutoQuality locks on every load,
+ * so gating pre-frame hops turned every non-HLS bundle fallback into
+ * retry-same-then-error-card while ranked copies sat untried. Before
+ * the first frame the machine's hop stands, locked or not, HLS or not.
+ * After the first frame: same-copy retry once, then the error card
+ * (Retry same copy / manual quality). HLS stays exempt throughout:
+ * native ABR inside one playlist still adapts.
  */
 fun lockedCopyDecision(
     decision: FailoverDecision,
@@ -370,8 +374,9 @@ fun lockedCopyDecision(
     isHls: Boolean,
     sameCopyRetryUsed: Boolean,
     currentIndex: Int = -1,
+    beforeFirstFrame: Boolean = false,
 ): FailoverDecision {
-    if (!locked || isHls) return decision
+    if (!locked || isHls || beforeFirstFrame) return decision
     // Advance.index is the NEXT rendition; AdvanceBackup.index is current.
     // Same-copy retry must reload the CURRENT index, never the hop target.
     val hopIndex = when (decision) {
@@ -406,6 +411,17 @@ fun lockedCopyDecision(
         )
     }
 }
+
+/**
+ * P0-3: the refused-band / tried-recipe walk belongs to ONE press.
+ * A fresh press, quality switch or viewer Retry starts it over — the
+ * old walk keyed by handle persisted for the same title, so a Retry
+ * after give-up found every recipe already "tried" and no fallback
+ * could ever run again. A fallback continuation (recipe re-mint
+ * landing via retryActive) keeps the walk, or it would loop.
+ */
+fun shouldResetFallbackWalk(retryActive: Boolean, freshAttempt: Boolean): Boolean =
+    !retryActive || freshAttempt
 
 /**
  * Lane 6 (23 Dec 2026): a player error's first line can carry the full

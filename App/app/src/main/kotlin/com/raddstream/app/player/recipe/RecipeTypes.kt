@@ -352,11 +352,15 @@ data class RecipePlan(
     }
 
     /**
-     * 3872: next ranked PLAY recipe after [currentId], wrapping to the
-     * earlier ranks (manual vidrift refusing must still try vidout/
-     * cineverse), skipping [triedIds] and download-only mirrors, and
-     * staying on [band] when a band is known — a host hop never changes
-     * quality/language copy. A recipe with no band is the plan's band.
+     * 3872 + P0-3: next ranked PLAY recipe after [currentId], wrapping
+     * to the earlier ranks (manual vidrift refusing must still try
+     * vidout/cineverse), skipping [triedIds] and download-only mirrors.
+     * Same-band (or band-covering) copies first, in rank order — a host
+     * hop keeps quality/language while any such copy is untried. Only
+     * when NO same-band copy is left may the highest LOWER band rescue
+     * (a working 720p beats a refused 1080p error card); never a higher
+     * band — that would break the quality lock, Data Saver and the
+     * premium gate. Language truth filters both tiers.
      */
     fun nextRecipeAfter(
         currentId: String?,
@@ -364,12 +368,37 @@ data class RecipePlan(
         band: String? = null,
     ): WireRecipe? {
         val wanted = band ?: this.band
-        return orderedFrom(currentId, triedIds + setOfNotNull(currentId))
-            .firstOrNull { recipe ->
-                recipe.downloadOnly != true && coversBand(recipe, wanted) &&
-                    matchesAudioLanguage(recipe)
+        val candidates = orderedFrom(currentId, triedIds + setOfNotNull(currentId))
+            .filter { it.downloadOnly != true && matchesAudioLanguage(it) }
+        candidates.firstOrNull { coversBand(it, wanted) }?.let { return it }
+        val wantedHeight = QualityCategory.heightOf(wanted) ?: return null
+        return candidates
+            .mapNotNull { recipe ->
+                topBandHeight(recipe)
+                    ?.takeIf { it < wantedHeight }
+                    ?.let { height -> recipe to height }
             }
+            // Highest lower band first; rank order breaks ties (stable).
+            .sortedByDescending { it.second }
+            .firstOrNull()?.first
     }
+
+    /** Highest proven band height of [recipe] (top band or options). */
+    fun topBandHeight(recipe: WireRecipe): Int? =
+        (listOf(recipe.band) + recipe.qualityOptions.orEmpty().map { it.band })
+            .mapNotNull { QualityCategory.heightOf(it) }
+            .maxOrNull()
+
+    /**
+     * P0-3: the band a hop to [recipe] must mint/label at. A covering
+     * recipe keeps the wanted rung (a 1080p master serving a 720p rung
+     * stays 720p); a lower-band rescue re-points the plan at the
+     * rescue copy's own top band, so the mint never seeds the refused
+     * 1080p into a 720p-only copy and the label never lies.
+     */
+    fun effectiveBandFor(recipe: WireRecipe, wanted: String?): String? =
+        if (coversBand(recipe, wanted)) wanted
+        else QualityCategory.labelForHeight(topBandHeight(recipe) ?: 0) ?: wanted
 
     /** 3872: this plan narrowed to [band] (manual quality switch carry). */
     fun forBand(band: String): RecipePlan? {

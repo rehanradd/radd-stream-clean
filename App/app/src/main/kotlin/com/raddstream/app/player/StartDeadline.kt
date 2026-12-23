@@ -1,7 +1,5 @@
 package com.raddstream.app.player
 
-import androidx.media3.common.Player
-
 /**
  * The four moments of a start attempt, in the order a viewer meets them.
  *
@@ -14,10 +12,10 @@ enum class StartDeadlineStage {
     /** Under two seconds, or a frame already on screen: say nothing. */
     SILENT,
 
-    /** Two to eight seconds: one extra line, no panic. */
+    /** Two to five seconds: one extra line, no panic. */
     HINT,
 
-    /** Eight to sixty seconds: Retry and Try another print. */
+    /** Five to sixty seconds: Retry and Try another print. */
     ACTIONS,
 
     /** Sixty seconds with no frame: stop trying, hand the viewer the choice. */
@@ -47,7 +45,7 @@ object StartDeadline {
     /** The soft hint appears here: two seconds, the research abandonment knee. */
     const val HINT_AFTER_MS = 2_000L
 
-    /** The actions appear here: eight seconds, long enough that Retry is honest. */
+    /** The actions appear here: five seconds, long enough that Retry is honest. */
     const val ACTIONS_AFTER_MS = 5_000L
 
     /** The hard give-up: sixty seconds with no frame. */
@@ -101,9 +99,26 @@ object StartDeadline {
     fun shouldAbandonRung(elapsedMs: Long, hasFirstFrame: Boolean, bufferedMs: Long, playWhenReady: Boolean = true): Boolean =
         playWhenReady && !hasFirstFrame && elapsedMs >= PER_RUNG_STALL_MS && bufferedMs <= 0L
 
-    /** Paused seek/load is viewer intent, never a start failure. */
-    fun shouldFailStartWatchdog(playWhenReady: Boolean, playbackState: Int): Boolean =
-        playWhenReady && !hasFirstFrame(playbackState)
+    /**
+     * Paused seek/load is viewer intent, never a start failure. The frame
+     * test is the RENDERED first frame ([renderedFirstFrame]), never
+     * STATE_READY: READY only proves the pipeline can render — a copy can
+     * sit READY on a black picture (audio advancing, video stuck) and the
+     * old READY test disarmed every deadline on it, so it hung forever
+     * with no failover (P0-2/P0-5).
+     */
+    fun shouldFailStartWatchdog(playWhenReady: Boolean, renderedFirstFrame: Boolean): Boolean =
+        playWhenReady && !renderedFirstFrame
+
+    /**
+     * Which side of the first frame a failure is on. [playbackState] is
+     * deliberately NOT consulted: after a player error ExoPlayer drops to
+     * STATE_IDLE, so deriving the phase from state read every mid-play
+     * death as a start failure (and every READY-but-black start as
+     * mid-play). The rendered-frame flag is the only honest phase.
+     */
+    fun beforeFirstFrame(renderedFirstFrame: Boolean, playbackState: Int): Boolean =
+        !renderedFirstFrame
 
     fun stage(elapsedMs: Long, firstFrame: Boolean): StartDeadlineStage = when {
         firstFrame -> StartDeadlineStage.SILENT
@@ -113,20 +128,10 @@ object StartDeadline {
         else -> StartDeadlineStage.GIVE_UP
     }
 
-    /**
-     * What counts as a first frame, from the player's own state — READY only.
-     * A known duration is NOT a frame: ExoPlayer learns the duration from the
-     * playlist or the file header while the picture is still black, so a
-     * stalled copy can sit at a known duration for minutes and never render.
-     * The ticker used to disarm the deadline on `isPlaying || duration > 0`,
-     * which is how a dead copy buffered forever with no error (Pushpa 2, APK
-     * 270 retest: the playlist loaded, the duration was known, the screen
-     * stayed black with the spinner until the session expired). READY means
-     * the pipeline can render; a paused player still reaches READY, so
-     * pausing before the first frame does not trip the deadline either.
-     */
-    fun hasFirstFrame(playbackState: Int): Boolean =
-        playbackState == Player.STATE_READY
+    // NOTE: there is deliberately no hasFirstFrame(playbackState) any
+    // more. READY is not a rendered frame (see [beforeFirstFrame]); the
+    // service feeds the rendered flag from onRenderedFirstFrame, with an
+    // audio-only READY as the one no-video-track exception.
 
     /**
      * The start notice's elapsed line — whole seconds, shown only once the wait has

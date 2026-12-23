@@ -64,7 +64,7 @@ class B3872PlayerFallbackTest {
         assertEquals("r-cineverse", manual.ordered().first().recipeId)
     }
 
-    @Test fun nextHostNeverChangesQualityOrUsesDownloadMirror() {
+    @Test fun nextHostPrefersSameBandAndNeverUsesDownloadMirror() {
         val mixed = RecipePlan(
             recipes = listOf(
                 recipe("a", "vidout", 1, "720p"),
@@ -74,7 +74,9 @@ class B3872PlayerFallbackTest {
             ),
             band = "720p", recommendedRecipeId = "a",
         )
-        // HD is the same height as 720p; mirror + 480p are skipped.
+        // HD is the same height as 720p and wins first; mirror is
+        // never a play hop. (480p rescue only when no same-band copy
+        // is left — P0-3, pinned in PlayFallbackP0Test.)
         assertEquals("cineverse", mixed.nextRecipeAfter("a", setOf("a"), "720p")?.host)
         // Quality-switch carry keeps only same-band play recipes.
         assertEquals(

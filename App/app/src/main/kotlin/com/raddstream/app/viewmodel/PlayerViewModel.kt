@@ -337,6 +337,13 @@ class PlayerViewModel @Inject constructor(
     private var startClockPending: Boolean = false
 
     /**
+     * P0-2: a frame actually RENDERED for this attempt (controller
+     * callback), reset wherever the start clock re-arms. READY alone
+     * no longer disarms the deadline / reports "played".
+     */
+    private var renderedFirstFrameThisAttempt: Boolean = false
+
+    /**
      * Link-report bookkeeping (Session 123): the handle a `played` report was
      * already sent for, and the attempt a `failed` report was already sent for.
      * One report per handle / per attempt — the ticker visits every 200 ms and
@@ -937,6 +944,10 @@ class PlayerViewModel @Inject constructor(
     }
 
     private val playerListener = object : Player.Listener {
+        override fun onRenderedFirstFrame() {
+            renderedFirstFrameThisAttempt = true
+        }
+
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
             awaitingNewItem = false
         }
@@ -1740,7 +1751,12 @@ class PlayerViewModel @Inject constructor(
                     val attemptAt = startAttemptAtMs
                     if (attemptAt != null) {
                         val elapsed = SystemClock.elapsedRealtime() - attemptAt
-                        val firstFrame = StartDeadline.hasFirstFrame(c.playbackState)
+                        // P0-2: rendered frame, not READY. The READY+playing
+                        // arm only covers a controller that never forwards
+                        // the rendered callback; the service watchdog (pure
+                        // rendered) still rescues a black READY copy.
+                        val firstFrame = renderedFirstFrameThisAttempt ||
+                            (c.playbackState == Player.STATE_READY && c.isPlaying)
                         if (firstFrame) {
                             startAttemptAtMs = null
                             // P-3: the request instant is spent — a stale one
@@ -2209,6 +2225,7 @@ class PlayerViewModel @Inject constructor(
         loadRequestedAtMs = SystemClock.elapsedRealtime()
         startAttemptAtMs = null
         startClockPending = true
+        renderedFirstFrameThisAttempt = false
         failedReportAttemptAtMs = null
         _ui.update {
             it.withAllSheetsHidden().copy(
@@ -3745,6 +3762,7 @@ class PlayerViewModel @Inject constructor(
             loadRequestedAtMs = SystemClock.elapsedRealtime()
             startAttemptAtMs = null
             startClockPending = true
+            renderedFirstFrameThisAttempt = false
         }
         playedReportHandle = null // a new attempt may play a handle that already failed
         // Session 155: a new attempt starts with no start error — a stale
@@ -4752,6 +4770,7 @@ class PlayerViewModel @Inject constructor(
                 title = _ui.value.pendingTitle ?: Brand.name,
                 resumePositionMs = switchPositionMs(),
                 retryActive = true,
+                freshAttempt = true,
             )
             return
         }
@@ -4771,6 +4790,7 @@ class PlayerViewModel @Inject constructor(
         loadRequestedAtMs = SystemClock.elapsedRealtime()
         startAttemptAtMs = null
         startClockPending = true
+        renderedFirstFrameThisAttempt = false
         playedReportHandle = null // a new attempt may play a handle that already failed
         // Session 155: a retry is a new attempt — the old start error must
         // not ride into this attempt's give-up report.
@@ -4807,17 +4827,17 @@ class PlayerViewModel @Inject constructor(
             ) preparedNextEpisode = null
             viewModelScope.launch {
                 if (!openNextEpisode(season, episode, postId, startOverrideMs = retryPositionMs)) {
-                    store.requestLoad(title = title, resumePositionMs = retryPositionMs, retryActive = true)
+                    store.requestLoad(title = title, resumePositionMs = retryPositionMs, retryActive = true, freshAttempt = true)
                 }
             }
         } else if (postId != null) {
             viewModelScope.launch {
                 if (!refreshMovieRecipes(postId, retryPositionMs, title)) {
-                    store.requestLoad(title = title, resumePositionMs = retryPositionMs, retryActive = true)
+                    store.requestLoad(title = title, resumePositionMs = retryPositionMs, retryActive = true, freshAttempt = true)
                 }
             }
         } else {
-            store.requestLoad(title = title, resumePositionMs = retryPositionMs, retryActive = true)
+            store.requestLoad(title = title, resumePositionMs = retryPositionMs, retryActive = true, freshAttempt = true)
         }
     }
 
@@ -5017,6 +5037,7 @@ class PlayerViewModel @Inject constructor(
         loadRequestedAtMs = SystemClock.elapsedRealtime()
         startAttemptAtMs = null
         startClockPending = true
+        renderedFirstFrameThisAttempt = false
         playedReportHandle = null // a new attempt may play a handle that already failed
         // P-3: same reset as the stage clock — the notice's elapsed line
         // counts from the new request, not the attempt being dismissed.
@@ -7715,6 +7736,7 @@ class PlayerViewModel @Inject constructor(
         loadRequestedAtMs = SystemClock.elapsedRealtime()
         startAttemptAtMs = null
         startClockPending = true
+        renderedFirstFrameThisAttempt = false
         _ui.update {
             it.copy(giveUp = null, deadlineGiveUp = false, connectionError = null,
                 startElapsedMs = 0, startRequestElapsedMs = 0)

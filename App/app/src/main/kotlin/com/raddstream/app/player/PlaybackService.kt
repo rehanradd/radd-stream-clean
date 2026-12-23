@@ -934,6 +934,14 @@ class PlaybackService : MediaSessionService() {
         pendingPlayWhenReady = request.playWhenReady
         store.clearGaveUp()
         store.resetFailoverLog()
+        // P0-3: a fresh press / quality switch / viewer Retry walks the
+        // fallback hosts from the top again; only a fallback continuation
+        // (retryActive re-mint landing) keeps the tried set, else the
+        // same-title Retry found every recipe already tried forever.
+        if (shouldResetFallbackWalk(request.retryActive, request.freshAttempt)) {
+            refusedBandsByHandle.clear()
+            triedRecipeIdsByHandle.clear()
+        }
         // A new title is a new stall session: the consecutive-watchdog
         // count must not carry over from the title before it.
         midPlayWatchdog.resetSession()
@@ -1377,7 +1385,7 @@ class PlaybackService : MediaSessionService() {
             if (generation != watchdogGeneration) return@launch
             if (store.castIsCasting.value) return@launch
             val exo = player ?: return@launch
-            if (!StartDeadline.shouldFailStartWatchdog(exo.playWhenReady, exo.playbackState)) return@launch
+            if (!StartDeadline.shouldFailStartWatchdog(exo.playWhenReady, firstFrameSeen)) return@launch
             // 3864: start timeout = try next host/band, not only machine hops.
             if (!lastLoadedWasLocalCopy &&
                 tryRefusedBandFallback(bundle, "start timed out", preferNextRecipe = true)
@@ -1422,7 +1430,7 @@ class PlaybackService : MediaSessionService() {
             val exo = player ?: return@launch
             if (!StartDeadline.shouldAbandonRung(
                     StartDeadline.PER_RUNG_STALL_MS,
-                    StartDeadline.hasFirstFrame(exo.playbackState),
+                    firstFrameSeen,
                     exo.totalBufferedDuration,
                     exo.playWhenReady,
                 )
@@ -1528,6 +1536,17 @@ class PlaybackService : MediaSessionService() {
                 val height = BandFallbackPolicy.heightOf(lowerBand) ?: return false
                 val override = InManifestVariant.exactOverrideForHeight(exo.currentTracks, height)
                     ?: InManifestVariant.overrideForHeight(exo.currentTracks, height)
+                // P0-3: a non-HLS copy with no in-manifest variant has no
+                // lower variant to pin — re-preparing the same dead URL
+                // only burned the fallback budget band by band. Go to
+                // the next recipe (incl. lower-band rescue) instead.
+                // HLS keeps the max-size pin: ABR honours it for real.
+                val isHlsCopy = active.playback.protocol?.equals("hls", true) == true ||
+                    active.playback.mimeType?.contains("mpegurl", true) == true ||
+                    active.playback.playUrl?.contains(".m3u8", true) == true
+                if (override == null && !isHlsCopy) {
+                    return tryNextRecipe(bundle, active, index, handle, fromBand, rawSummary)
+                }
                 val builder = exo.trackSelectionParameters.buildUpon()
                     .clearOverridesOfType(C.TRACK_TYPE_VIDEO)
                     .setMaxVideoSize(Int.MAX_VALUE, height)
@@ -1595,12 +1614,16 @@ class PlaybackService : MediaSessionService() {
         // 3872: host shown CHANGES now (trying cineverse), not only after
         // its mint lands; any give-up card stands down — fallback is
         // automatic, no tap, no dialog over the next attempt.
-        store.updateRecipePlan(
-            plan.copy(mintedRecipeId = nextId, recommendedRecipeId = nextId),
+        // P0-3: a lower-band rescue re-points the plan band at the
+        // rescue copy's own top band (same-band hop keeps the rung).
+        val nextPlan = plan.copy(
+            mintedRecipeId = nextId, recommendedRecipeId = nextId,
+            band = plan.effectiveBandFor(next, fromBand),
         )
+        store.updateRecipePlan(nextPlan)
         store.clearGaveUp()
         store.requestRecipeRemint(
-            plan.copy(mintedRecipeId = nextId, recommendedRecipeId = nextId),
+            nextPlan,
             index, lastKnownPositionMs,
             triedRecipeIds = triedRecipeIds - nextId,
         )
@@ -1628,6 +1651,9 @@ class PlaybackService : MediaSessionService() {
             isHls = isHls,
             sameCopyRetryUsed = lockedRetryUsedFor == lockKey,
             currentIndex = store.activeRenditionIndex.value,
+            // P0-1: lock steadies a playing copy; it never blocks
+            // bundle fallback before the first rendered frame.
+            beforeFirstFrame = !firstFrameSeen,
         )
         if (decision is FailoverDecision.RetrySame && rawDecision !is FailoverDecision.RetrySame) {
             lockedRetryUsedFor = lockKey
@@ -2446,7 +2472,28 @@ class PlaybackService : MediaSessionService() {
         else -> "$bps bps"
     }
 
+    /**
+     * P0-2: the first RENDERED frame — the only honest "started".
+     * Disarms the start deadlines, closes the beacon start, and spends
+     * any start error. READY alone does none of this any more.
+     */
+    private fun markFirstFrameRendered() {
+        if (firstFrameSeen) return
+        firstFrameSeen = true
+        disarmStartWatchdog()
+        beaconRecorder.noteFirstFrame()
+        beaconRecorder.noteBufferingEnded()
+        store.autoQuality.noteBufferingEnded(SystemClock.elapsedRealtime())
+        // Session 155: the start error (if any) is spent — a later
+        // give-up must not report a stale start failure.
+        store.clearStartError()
+    }
+
     private val playerListener = object : Player.Listener {
+        override fun onRenderedFirstFrame() {
+            markFirstFrameRendered()
+        }
+
         // Device prober yield (design §5: "never compete with playback"):
         // the prober reads ProbePlaybackGate between probes and stops the
         // moment this is true. `isPlaying` is false while buffering, so
@@ -2464,24 +2511,24 @@ class PlaybackService : MediaSessionService() {
         override fun onPlaybackStateChanged(playbackState: Int) {
             when (playbackState) {
                 Player.STATE_READY -> {
-                    // A first frame disarms the stall watchdog: the load
-                    // landed, and a later rebuffer is the buffering spinner's
-                    // job, not a failed start.
-                    disarmStartWatchdog()
-                    firstFrameSeen = true
-                    // The beacon's first frame: the start is over, and any
-                    // buffering from here is a stall. The call also closes a
-                    // stall that was open, so a rebuffer that ends in READY
-                    // is counted even if it ends the session.
-                    beaconRecorder.noteFirstFrame()
+                    // P0-2: READY is NOT a rendered frame. A copy can sit
+                    // READY on a black picture; the start watchdog stays
+                    // armed until onRenderedFirstFrame. READY only closes
+                    // an open rebuffer stall for beacon/director counts.
                     beaconRecorder.noteBufferingEnded()
-                    // Stall step-down: the same close, for the director's own
-                    // counter — a rebuffer that ends here counts toward the
-                    // two stalls that drop a rung.
                     store.autoQuality.noteBufferingEnded(SystemClock.elapsedRealtime())
-                    // Session 155: the start error (if any) is spent — a
-                    // later give-up must not report a stale start failure.
-                    store.clearStartError()
+                    // Audio-only (tracks known, no selected video track):
+                    // no frame will ever render, so READY is honestly
+                    // "started" here. Empty track list proves nothing —
+                    // it must never fake a rendered frame.
+                    val groups = activePlayer()?.currentTracks?.groups.orEmpty()
+                    val hasVideo = groups.any { group ->
+                        group.type == C.TRACK_TYPE_VIDEO &&
+                            (0 until group.length).any { group.isTrackSelected(it) }
+                    }
+                    if (groups.isNotEmpty() && !hasVideo && !store.castIsCasting.value) {
+                        markFirstFrameRendered()
+                    }
                     // 3487: READY below the guard means the start seek
                     // did not land (progressive file playing from 0).
                     // Seek back to the guard when the media can seek;
@@ -2659,7 +2706,12 @@ class PlaybackService : MediaSessionService() {
             // is kept for the give-up report, because the device test
             // returns no logcat — without it the report only says the
             // start timed out, which is the symptom, not the cause.
-            val beforeFirstFrame = player?.let { !StartDeadline.hasFirstFrame(it.playbackState) } ?: true
+            // P0-2: phase from the rendered flag — after an error the
+            // state is IDLE, which used to read mid-play deaths as
+            // start failures (and READY-black starts as mid-play).
+            val beforeFirstFrame = StartDeadline.beforeFirstFrame(
+                firstFrameSeen, player?.playbackState ?: Player.STATE_IDLE,
+            )
             if (beforeFirstFrame) store.recordStartError(rawSummary)
             val gateRefusal = isGateRefusalError(error)
             // Session 158 (S5): a dead handle (404/403/410 from our own

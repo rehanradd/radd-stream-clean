@@ -361,6 +361,8 @@ class PlayerSessionStore(
         val playWhenReady: Boolean = true,
         /** 3745: manual Retry reloads the ACTIVE copy, not rank-1 again. */
         val retryActive: Boolean = false,
+        /** P0-3: viewer Retry is a fresh press — reset the fallback walk. */
+        val freshAttempt: Boolean = false,
     )
 
     fun requestLoad(
@@ -369,6 +371,7 @@ class PlayerSessionStore(
         startOverrideMs: Long? = null,
         playWhenReady: Boolean = true,
         retryActive: Boolean = false,
+        freshAttempt: Boolean = false,
     ) {
         _loadRequest.value = LoadRequest(
             nonce = System.nanoTime(),
@@ -378,6 +381,7 @@ class PlayerSessionStore(
             bundleIdentity = bundleIdentity(_bundle.value),
             playWhenReady = playWhenReady,
             retryActive = retryActive,
+            freshAttempt = freshAttempt,
         )
     }
 
