@@ -186,6 +186,47 @@ object PlayerAuditPolicy {
         if (episode > 1) (episode - 1 downTo maxOf(1, episode - window.coerceAtLeast(1))).toList()
         else emptyList()
 
+    /**
+     * Lane C final: Next probe order for a wanted episode. Same
+     * season first (wanted..wanted+4, missing episodes skipped),
+     * then the next season E1..E5 (E1 missing never dead-ends),
+     * then one more season (a whole missing season never
+     * dead-ends). Bounded: at most 15 exact lookups, first hit wins.
+     */
+    fun nextProbeTargets(season: Int, episode: Int, window: Int = 5): List<Pair<Int, Int>> {
+        if (season <= 0 || episode <= 0) return emptyList()
+        val w = window.coerceAtLeast(1)
+        return (episode until episode + w).map { season to it } +
+            (1..w).map { season + 1 to it } +
+            (1..w).map { season + 2 to it }
+    }
+
+    /**
+     * Small notice when Next lands past the wanted episode.
+     * Same season: names skipped episodes. Next season E1 after a
+     * season end is normal, no notice. Missing early episodes of
+     * the next season, or a whole missing season, are named plainly.
+     */
+    fun episodeSkipNotice(
+        wantedSeason: Int, wantedEpisode: Int,
+        gotSeason: Int, gotEpisode: Int,
+    ): String? = when {
+        gotSeason == wantedSeason && gotEpisode == wantedEpisode -> null
+        gotSeason == wantedSeason ->
+            skippedEpisodeLabel(wantedEpisode - 1, gotEpisode)
+        gotSeason == wantedSeason + 1 && gotEpisode == 1 &&
+            wantedEpisode > 1 -> null
+        gotSeason == wantedSeason + 1 && gotEpisode > 1 -> {
+            val skipped = (1 until gotEpisode).joinToString(", ") { "E$it" }
+            "S$gotSeason $skipped unavailable — playing S$gotSeason E$gotEpisode"
+        }
+        gotSeason > wantedSeason + 1 ->
+            "Season ${wantedSeason + 1} unavailable — playing S$gotSeason E$gotEpisode"
+        gotSeason == wantedSeason + 1 ->
+            "Season $wantedSeason unavailable — playing S$gotSeason E$gotEpisode"
+        else -> null
+    }
+
     /** Dead proof decays: recheck after 24h, never permanent. */
     /** 3892 more-recipes: cap auto rounds, then honest Can't play. */
     /** 3892 prewarm: top20 Home detail+recipe plans, no video. */

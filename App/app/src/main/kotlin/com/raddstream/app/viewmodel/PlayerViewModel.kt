@@ -5201,6 +5201,7 @@ class PlayerViewModel @Inject constructor(
                 if (!openNextEpisode(
                         season, episode, postId,
                         startOverrideMs = retryPositionMs,
+                        exactOnly = true,
                         waveExcludeIds = waveExcludeIds,
                     )
                 ) {
@@ -5517,7 +5518,7 @@ class PlayerViewModel @Inject constructor(
                     )
                 }
                 if (last == null ||
-                    !openNextEpisode(curSeason - 1, last, postId, startOverrideMs = 0L)
+                    !openNextEpisode(curSeason - 1, last, postId, startOverrideMs = 0L, exactOnly = true)
                 ) {
                     _events.emit(PlayerEvent.Message("No previous episode"))
                 }
@@ -5545,7 +5546,7 @@ class PlayerViewModel @Inject constructor(
             val fallbackPostId = target.id.takeIf { it > 0 } ?: scope?.postId?.takeIf { it > 0 }
             // 3892 Prev gap: E7 -> E6 missing -> E5, label skipped.
             for (candidate in PlayerAuditPolicy.prevProbeEpisodes(prev + 1)) {
-                if (openNextEpisode(season, candidate, fallbackPostId, startOverrideMs = 0L)) {
+                if (openNextEpisode(season, candidate, fallbackPostId, startOverrideMs = 0L, exactOnly = true)) {
                     if (candidate < prev) {
                         _events.emit(PlayerEvent.Message("E${prev} unavailable — playing E$candidate"))
                     }
@@ -5605,8 +5606,8 @@ class PlayerViewModel @Inject constructor(
         }
         viewModelScope.launch {
             val fallbackPostId = target.id.takeIf { it > 0 } ?: scopeForNext?.postId?.takeIf { it > 0 }
-            PlayerAuditPolicy.skippedEpisodeLabel(knownEpisode, nextEpisode)
-                ?.let { _events.emit(PlayerEvent.Message(it)) }
+            // Skip notice fires in openNextEpisode once the real
+            // successor is known — never before, never twice.
             if (openNextEpisode(season, nextEpisode, fallbackPostId, allowSeasonBoundary = true)) return@launch
             _events.emit(
                 PlayerEvent.PlayNextEpisode(
@@ -5818,14 +5819,20 @@ class PlayerViewModel @Inject constructor(
     private suspend fun lookupNextEpisode(
         postId: Int, season: Int, episode: Int, allowSeasonBoundary: Boolean = true,
     ): PreparedNextEpisode? {
-        // 3892: episode is first wanted (E6). Missing/dead E6 ->
-        // probe E7.. window, Next lands first available, label
-        // names skipped. Then season boundary.
-        for (candidate in PlayerAuditPolicy.nextProbeEpisodes(episode - 1)) {
-            lookupEpisodeExact(postId, season, candidate)?.let { return it }
+        // 3892 + Lane C final: episode is first wanted (E6).
+        // Missing/dead E6 -> probe on, Next lands first available.
+        // Season boundary probes E1..E5 of the next season and one
+        // season past it: a missing E1 or a whole missing season
+        // never dead-ends. Bounded by nextProbeTargets.
+        val targets = if (allowSeasonBoundary) {
+            PlayerAuditPolicy.nextProbeTargets(season, episode)
+        } else {
+            PlayerAuditPolicy.nextProbeEpisodes(episode - 1).map { season to it }
         }
-        if (!allowSeasonBoundary || season <= 0 || episode <= 1) return null
-        return lookupEpisodeExact(postId, season + 1, 1)
+        for ((targetSeason, candidate) in targets) {
+            lookupEpisodeExact(postId, targetSeason, candidate)?.let { return it }
+        }
+        return null
     }
 
     private suspend fun lookupEpisodeExact(postId: Int, season: Int, episode: Int): PreparedNextEpisode? {
@@ -6111,18 +6118,34 @@ class PlayerViewModel @Inject constructor(
      * False means no playable rung exists, and the caller falls back to the app's event
      * route rather than pretending the episode advanced.
      */
-    private suspend fun openNextEpisode(season: Int, episode: Int, postId: Int?, startOverrideMs: Long? = null, allowSeasonBoundary: Boolean = false, waveExcludeIds: List<String> = emptyList()): Boolean {
+    private suspend fun openNextEpisode(season: Int, episode: Int, postId: Int?, startOverrideMs: Long? = null, allowSeasonBoundary: Boolean = false, exactOnly: Boolean = false, waveExcludeIds: List<String> = emptyList()): Boolean {
         val cachePostId = postId?.takeIf { it > 0 } ?: store.currentSyncScope()?.postId ?: episodeCachePostId
+        // Lane C final: Prev/Retry are exact — the probe-up lookup
+        // reopened the episode already playing (Prev E7->E6 missing
+        // probed E6..E10 and landed back on E7; Retry could skip
+        // silently to the next episode). Only Next probes up.
         val prepared = preparedNextEpisode
             ?.takeIf { it.season == season && it.episode == episode }
             ?: episodeLinkCache.get(EpisodeLinkCache.key(cachePostId, season, episode))
-            ?: lookupNextEpisode(
-                postId = postId?.takeIf { it > 0 } ?: store.currentSyncScope()?.postId ?: return false,
-                season = season,
-                episode = episode,
-                allowSeasonBoundary = allowSeasonBoundary,
-            )
+            ?: if (exactOnly) {
+                lookupEpisodeExact(
+                    postId = postId?.takeIf { it > 0 } ?: store.currentSyncScope()?.postId ?: return false,
+                    season = season,
+                    episode = episode,
+                )
+            } else {
+                lookupNextEpisode(
+                    postId = postId?.takeIf { it > 0 } ?: store.currentSyncScope()?.postId ?: return false,
+                    season = season,
+                    episode = episode,
+                    allowSeasonBoundary = allowSeasonBoundary,
+                )
+            }
             ?: return false
+        if (!exactOnly) {
+            PlayerAuditPolicy.episodeSkipNotice(season, episode, prepared.season, prepared.episode)
+                ?.let { _events.emit(PlayerEvent.Message(it)) }
+        }
         episodeCachePostId = cachePostId
         episodeLinkCache.put(
             EpisodeLinkCache.key(cachePostId, prepared.season, prepared.episode),

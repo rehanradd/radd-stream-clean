@@ -1166,7 +1166,14 @@ private fun PlayerScreenContent(
         }
         if (state.isOffline && state.giveUp == null && !state.deadlineGiveUp &&
             state.connectionError == null && !state.isPlaying && !state.isBuffering) {
-            PlayerFailureActions(onRetry = { vm.retryCurrentCandidates() })
+            PlayerFailureActions(
+                onRetry = { vm.retryCurrentCandidates() },
+                onChangeQuality = if (state.qualitySheetRows.isNotEmpty()) {
+                    { vm.changeQualityFromError() }
+                } else {
+                    null
+                },
+            )
         }
 
         // PL-4: a locked player keeps a small time chip visible — position and

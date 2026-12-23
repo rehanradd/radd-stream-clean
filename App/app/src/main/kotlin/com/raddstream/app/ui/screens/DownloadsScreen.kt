@@ -1229,7 +1229,7 @@ internal fun DeviceDownloadRow(
                 verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm),
             ) {
                 DownloadRowTitle(cleanTitle)
-                EpisodeTag(downloadRowTagLine(item.scope.episodeLabel(cleanTitle, item.printLabel, forceShow = true), item.printLabel))
+                EpisodeTag(downloadRowTagLine(item.scope.episodeLabel(cleanTitle, item.printLabel, forceShow = true), item.printLabel, item.bytesTotal))
                 when (item.state) {
                     DeviceDownloadState.DOWNLOADING -> {
                         DownloadProgressBar(
@@ -1295,7 +1295,7 @@ internal fun DeviceDownloadRow(
                         ) {
                             DoneCheck()
                             Text(
-                                "Downloaded",
+                                "Ready to watch offline",
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.onSurface,
@@ -1562,7 +1562,7 @@ internal fun KeptItemRow(
             ) {
                 if (!mergedCompact) {
                     DownloadRowTitle(cleanTitle)
-                    EpisodeTag(downloadRowTagLine(item.scope.episodeLabel(cleanTitle, item.printLabel, forceShow = true), item.printLabel))
+                    EpisodeTag(downloadRowTagLine(item.scope.episodeLabel(cleanTitle, item.printLabel, forceShow = true), item.printLabel, item.bytesTotal))
                 }
                 when (item.state) {
                     KeepState.DOWNLOADING, KeepState.NO_SPACE -> {
@@ -1634,7 +1634,7 @@ internal fun KeptItemRow(
                         ) {
                             DoneCheck()
                             Text(
-                                "Downloaded",
+                                "Ready to watch offline",
                                 style = MaterialTheme.typography.titleLarge,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.onSurface,
@@ -1906,9 +1906,18 @@ private fun DownloadThumb(posterUrl: String?) {
  * paints nothing extra, so a 480p save and a 1080p save are finally
  * tellable apart on the Downloads screen. Pure, unit-pinned.
  */
-internal fun downloadRowTagLine(episodeLabel: String?, printLabel: String?): String? =
-    listOfNotNull(episodeLabel, qualityBadgeParts(printLabel).first)
-        .joinToString(" · ").ifBlank { null }
+internal fun downloadRowTagLine(
+    episodeLabel: String?,
+    printLabel: String?,
+    sizeBytes: Long? = null,
+): String? =
+    // Lane C final (24 Dec spec): quality · honest size on the card
+    // when the total is known; unknown size stays unsaid, never guessed.
+    listOfNotNull(
+        episodeLabel,
+        qualityBadgeParts(printLabel).first,
+        sizeBytes?.takeIf { it >= 1_000_000 }?.let { formatMiB(it) },
+    ).joinToString(" · ").ifBlank { null }
 
 internal fun qualityBadgeParts(printLabel: String?): Pair<String?, String?> {
     if (printLabel.isNullOrBlank()) return null to null
