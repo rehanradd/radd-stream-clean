@@ -115,7 +115,10 @@ class RecipeRunner(
         // the above-ceiling copy winning by tier exclusion and
         // black-screening first click. Crown score still keeps
         // above-ceiling fallback-only behind any allowed ready copy.
-        val ceiling0 = autoMaxHeight ?: AutoRacePolicy.INSTANT_CROWN_HEIGHT
+        val ceiling0 = minOf(
+            autoMaxHeight ?: AutoRacePolicy.INSTANT_CROWN_HEIGHT,
+            AutoRacePolicy.INSTANT_CROWN_HEIGHT,
+        )
         if (candidates.none { it.height <= ceiling0 }) {
             val widened = AutoRacePolicy.candidates(
                 languageOk, plan.band, autoMaxHeight,
@@ -130,6 +133,12 @@ class RecipeRunner(
         // first-frame band. Candidates above it are truthful
         // fallback only (1080p-only host), never fake-labelled.
         val ceiling = autoMaxHeight ?: AutoRacePolicy.INSTANT_CROWN_HEIGHT
+        // Wait/grace threshold: a cap above 720 (tablet/premium
+        // 1080) must still wait for a pending 720 first-frame
+        // candidate; a cap below 720 (Data Saver 600) waits for
+        // an at-or-below-cap candidate. Crown score keeps its
+        // own ceiling rule.
+        val waitCeiling = minOf(ceiling, AutoRacePolicy.INSTANT_CROWN_HEIGHT)
         // Single-height set (Auto ceiling 720p on a 720+1080 title):
         // race that exact band anyway — returning null minted the
         // plan's 480p band exact against a copy with no 480p tier.
@@ -178,12 +187,12 @@ class RecipeRunner(
                     // <=720p copy, a failed 720p, or the bound all
                     // crown here exactly as before.
                     val instantPending = pending.any { job ->
-                        candidates[jobs.indexOf(job)].height <= ceiling
+                        candidates[jobs.indexOf(job)].height <= waitCeiling
                     }
                     val waitedMs = clockMs() - (firstReadyAtMs ?: clockMs())
                     if (!AutoRacePolicy.shouldWaitForInstant(
                             ready.map { it.first.height }, instantPending, waitedMs,
-                            maxHeight = ceiling,
+                            maxHeight = waitCeiling,
                         )
                     ) break
                     graceDeadlineMs = minOf(
@@ -205,7 +214,7 @@ class RecipeRunner(
                     ready += candidate to minted
                     if (AutoRacePolicy.shouldCrownImmediately(
                             candidate.height, topHeight,
-                            hasInstantCandidate = candidates.any { it.height <= ceiling },
+                            hasInstantCandidate = candidates.any { it.height <= waitCeiling },
                             maxHeight = ceiling,
                         )
                     ) break
@@ -216,10 +225,10 @@ class RecipeRunner(
                         // mint real time before an above-ceiling
                         // probe winner crowns.
                         val instantPending = pending.any { job ->
-                            candidates[jobs.indexOf(job)].height <= ceiling
+                            candidates[jobs.indexOf(job)].height <= waitCeiling
                         }
                         graceDeadlineMs = clockMs() + AutoRacePolicy.graceMs(
-                            candidate.height, instantPending, maxHeight = ceiling,
+                            candidate.height, instantPending, maxHeight = waitCeiling,
                         )
                     }
                 } else if (failure != null) {
