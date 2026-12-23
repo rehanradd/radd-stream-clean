@@ -3379,7 +3379,7 @@ class PlayerViewModel @Inject constructor(
                     // lower band now, small message on the one that plays.
                     var playedLower = false
                     for (lower in ManualQualityFallbackPolicy.lowerBandsDescending(rung.band, ladderPlan?.rungs.orEmpty().map { it.band })) {
-                        val lowerPlan = bandPlan.forBand(lower)
+                        val lowerPlan = bandPlan.forBand(lower) ?: continue
                         val lowerMinted = (runner.mintForPlay(lowerPlan) as? RecipeRunner.MintAttempt.Minted)?.minted ?: continue
                         manualVideoBand = lower
                         _ui.update { it.copy(qualityBand = lower, qualityAuto = false) }
