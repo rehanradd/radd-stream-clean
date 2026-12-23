@@ -140,14 +140,21 @@ object LanShareProtocol {
         val entry = catalog[tokenOf(path)] ?: return error(404, "Not Found")
         if (!entry.enabled) return error(403, "Forbidden")
 
-        val size = entry.sizeBytes
+        // Lane7b fuzz: a stale/negative catalog size must never become
+        // a negative Content-Length/bodyLength on the wire.
+        val size = entry.sizeBytes.coerceAtLeast(0)
         val rangeHeader = headers.entries
             .firstOrNull { it.key.equals("Range", ignoreCase = true) }
             ?.value
         val span = if (rangeHeader == null) null else parseRange(rangeHeader, size)
 
+        // Lane7b fuzz: catalog contentType is written verbatim into the
+        // response head; CR/LF there is header injection. Fall back safe.
+        val safeType = entry.contentType.takeIf {
+            it.isNotBlank() && it.none { c -> c == '\r' || c == '\n' }
+        } ?: "application/octet-stream"
         val baseHeaders = mapOf(
-            "Content-Type" to entry.contentType,
+            "Content-Type" to safeType,
             "Accept-Ranges" to "bytes",
         )
         val sendBody = upper == "GET"
@@ -231,8 +238,11 @@ object LanShareProtocol {
 
     /** Total wire bytes of the request block, counted with CRLF framing like the real thing. */
     fun headerBlockBytes(method: String, path: String, headers: Map<String, String>): Int {
-        var total = method.length + 1 + path.length + 1 + 2
-        for ((k, v) in headers) total += k.length + 2 + v.length + 2
+        // Lane7b fuzz: count UTF-8 bytes, not chars, so multibyte
+        // headers cannot slip past the byte cap.
+        fun n(t: String) = t.toByteArray(Charsets.UTF_8).size
+        var total = n(method) + 1 + n(path) + 1 + 2
+        for ((k, v) in headers) total += n(k) + 2 + n(v) + 2
         return total
     }
 

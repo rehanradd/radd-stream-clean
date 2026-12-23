@@ -119,6 +119,9 @@ class LanShareServer(
         try {
             socket.use { s ->
                 s.tcpNoDelay = true
+                // Lane7b fuzz: no read timeout = slowloris thread pinned
+                // forever per partial request. Cap header+stream idle.
+                s.soTimeout = READ_TIMEOUT_MILLIS
                 val request = readCappedRequest(s) ?: return
                 val catalog = catalogProvider()
                 val response = LanShareProtocol.respond(
@@ -239,6 +242,7 @@ class LanShareServer(
     companion object {
         const val DEFAULT_PORT = 8990
         private const val JOIN_MILLIS = 2_000L
+        private const val READ_TIMEOUT_MILLIS = 10_000
         private const val COPY_BUFFER_BYTES = 8_192
 
         /**
