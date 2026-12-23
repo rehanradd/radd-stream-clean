@@ -262,7 +262,7 @@ fun ProfileContent(
                 // b3718: opaque bar + one-line title + height floor —
                 // at large font scales the fixed-height bar's title
                 // overflowed over the "Premium member" card below.
-                modifier = Modifier.heightIn(min = 64.dp),
+                modifier = Modifier.heightIn(min = RaddTokens.Component.ProfileTopBarMinHeight),
                 colors = androidx.compose.material3.TopAppBarDefaults.topAppBarColors(
                     containerColor = MaterialTheme.colorScheme.background,
                     scrolledContainerColor = MaterialTheme.colorScheme.background,
@@ -341,7 +341,7 @@ fun ProfileContent(
                     ) {
                         Box(
                             modifier = Modifier
-                                .size(72.dp)
+                                .size(RaddTokens.Component.ProfileAvatarSize)
                                 .clip(CircleShape)
                                 .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)),
                             contentAlignment = Alignment.Center,
@@ -350,7 +350,7 @@ fun ProfileContent(
                                 painter = painterResource(R.drawable.ic_action_user),
                                 contentDescription = null,
                                 tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(36.dp),
+                                modifier = Modifier.size(RaddTokens.Component.ProfileAvatarGlyphSize),
                             )
                         }
                         Text(
@@ -366,7 +366,7 @@ fun ProfileContent(
                         Button(
                             shape = RaddTokens.Shape.Pill,
                             onClick = onOpenSettings,
-                            modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
+                            modifier = Modifier.fillMaxWidth().heightIn(min = RaddTokens.Component.ProfileGuestActionMinHeight),
                         ) { Text("Open Settings") }
                     }
                 }
@@ -387,7 +387,7 @@ fun ProfileContent(
                             // initial or picture.
                             Box(
                                 modifier = Modifier
-                                    .size(72.dp)
+                                    .size(RaddTokens.Component.ProfileAvatarSize)
                                     .clip(CircleShape)
                                     .background(MaterialTheme.colorScheme.primaryContainer),
                                 contentAlignment = Alignment.Center,
@@ -396,7 +396,7 @@ fun ProfileContent(
                                     painter = painterResource(R.drawable.ic_action_user),
                                     contentDescription = null,
                                     tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                                    modifier = Modifier.size(36.dp),
+                                    modifier = Modifier.size(RaddTokens.Component.ProfileAvatarGlyphSize),
                                 )
                             }
                             Spacer(Modifier.width(RaddTokens.Space.Lg))
@@ -589,7 +589,7 @@ private fun ProfileHubRow(
             .fillMaxWidth()
             // A floor, not a fixed height: at large font scales the
             // label needs the extra room instead of clipping.
-            .heightIn(min = 56.dp)
+            .heightIn(min = RaddTokens.Component.ProfileHubRowMinHeight)
             .clip(RaddTokens.Shape.Card) // Lane9 concentric: Group 24 - 8dp inset = 16
             .semantics {
                 role = Role.Button
@@ -606,7 +606,7 @@ private fun ProfileHubRow(
     ) {
         Box(
             modifier = Modifier
-                .size(44.dp)
+                .size(RaddTokens.Component.ProfileHubTileSize)
                 .clip(CircleShape)
                 .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)),
             contentAlignment = Alignment.Center,
@@ -615,7 +615,7 @@ private fun ProfileHubRow(
                 painter = painterResource(iconRes),
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(22.dp),
+                modifier = Modifier.size(RaddTokens.Component.ProfileHubIconSize),
             )
         }
         Spacer(Modifier.width(RaddTokens.Space.Lg))
@@ -645,7 +645,7 @@ private fun ProfileHubRow(
             painter = painterResource(R.drawable.ic_action_chevron_right),
             contentDescription = null,
             tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.size(24.dp),
+            modifier = Modifier.size(RaddTokens.Component.ProfileHubChevronSize),
         )
     }
     PressHaptics(pressSource)

@@ -46,7 +46,10 @@ class TokenDriftRatchetTest {
         "App/app/src/main/kotlin/com/raddstream/app/ui/screens/SearchScreen.kt" to 65,
         "App/app/src/main/kotlin/com/raddstream/app/ui/screens/DetailScreen.kt" to 163,
         "App/app/src/main/kotlin/com/raddstream/app/ui/screens/DownloadsScreen.kt" to 20,
-        "App/app/src/main/kotlin/com/raddstream/app/ui/screens/ProfileScreen.kt" to 10,
+        // Profile reached 0 (23 Dec geometry slice): avatar/glyph/hub/
+        // floor sizes read semantic Component tokens — hard gate now,
+        // same as Home. Only sanctioned 48.dp touch floors remain.
+        "App/app/src/main/kotlin/com/raddstream/app/ui/screens/ProfileScreen.kt" to 0,
     )
 
     private val dpLiteral = Regex("""[0-9]+(?:\.[0-9]+)?\.dp""")

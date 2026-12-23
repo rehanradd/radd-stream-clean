@@ -143,6 +143,33 @@ object RaddTokens {
     }
 
     /**
+     * Component sizes — geometry that belongs to one named component,
+     * not to the spacing/radius scales. Each token carries its meaning
+     * so a same-number token from another scale is never borrowed for
+     * a different job (a 24dp chevron is not [Space.Xl], a 64dp bar
+     * floor is not [Touch.NavTabHeight]). Values are the exact shipped
+     * dp; naming them changes no pixel.
+     */
+    object Component {
+        /** Profile avatar disc (guest + signed-in): 72dp. Art unchanged. */
+        val ProfileAvatarSize: Dp = 72.dp
+        /** Person glyph centred in the profile avatar disc: 36dp. */
+        val ProfileAvatarGlyphSize: Dp = 36.dp
+        /** Profile hub-row leading icon tile (circle): 44dp. */
+        val ProfileHubTileSize: Dp = 44.dp
+        /** Icon centred in the profile hub tile: 22dp. */
+        val ProfileHubIconSize: Dp = 22.dp
+        /** Profile hub-row trailing chevron: 24dp. */
+        val ProfileHubChevronSize: Dp = 24.dp
+        /** Profile top-bar height floor (large font scales): 64dp. */
+        val ProfileTopBarMinHeight: Dp = 64.dp
+        /** Profile guest "Open Settings" button height floor: 52dp. */
+        val ProfileGuestActionMinHeight: Dp = 52.dp
+        /** Profile hub-row height floor (label wraps, never clips): 56dp. */
+        val ProfileHubRowMinHeight: Dp = 56.dp
+    }
+
+    /**
      * Elevation — the benchmark's shadows translated to Compose elevation.
      * Dialog 24, card 8, sheet 16: depth on purpose, never nested glass, and
      * a solid fallback for low-end devices (the scheme's surface tiers carry
