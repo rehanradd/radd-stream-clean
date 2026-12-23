@@ -308,9 +308,9 @@ internal fun LiveTvContent(
                 // with one tap to retry — never a raw code, never a dead tab.
                 if (state.error != null) {
                     Row(
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = RaddTokens.Space.Lg, vertical = RaddTokens.Space.Xs),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm),
                     ) {
                         Text(
                             text = if (state.showingCached) {
@@ -357,7 +357,7 @@ internal fun LiveTvContent(
                     onQueryChanged = onQueryChanged,
                     onSubmit = {},
                     label = "Filter channels",
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                    modifier = Modifier.padding(horizontal = RaddTokens.Space.Lg, vertical = RaddTokens.Space.Xs),
                 )
                 LiveTvCategoryRow(
                     categories = state.categories,
@@ -487,7 +487,7 @@ internal fun LiveTvChannelCountHeading(
         style = MaterialTheme.typography.titleSmall,
         fontWeight = FontWeight.SemiBold,
         color = MaterialTheme.colorScheme.onSurface,
-        modifier = modifier.padding(horizontal = 16.dp, vertical = 4.dp)
+        modifier = modifier.padding(horizontal = RaddTokens.Space.Lg, vertical = RaddTokens.Space.Xs)
             .testTag("liveTv_channelCount")
             .semantics { heading() },
     )
@@ -552,8 +552,8 @@ internal fun LiveTvChannelGrid(
         LazyColumn(
             state = gridState,
             modifier = Modifier.fillMaxSize().testTag("liveTv_grid"),
-            contentPadding = PaddingValues(top = 8.dp, bottom = 24.dp, start = 16.dp, end = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            contentPadding = PaddingValues(top = RaddTokens.Space.Sm, bottom = RaddTokens.Space.Xl, start = RaddTokens.Space.Lg, end = RaddTokens.Space.Lg),
+            verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm),
         ) {
             if (adDesign.adPlacementVisible(AdPlacements.LIVE_TV)) {
                 item(key = "liveTvAd", contentType = "panel-ad") {
@@ -575,7 +575,7 @@ internal fun LiveTvChannelGrid(
                 onClick = { scope.launch { gridState.animateScrollToItem(0) } },
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
-                    .padding(16.dp)
+                    .padding(RaddTokens.Space.Lg)
                     .background(MaterialTheme.colorScheme.surfaceVariant, CircleShape)
                     .testTag("liveTv_backToTop")
                     .semantics { contentDescription = "Back to top" },
@@ -632,7 +632,7 @@ internal fun LiveTvCategoryRow(
     // the glyph peeks through like Home's KPOP (+13). RowEndFade
     // itself is untouched — the 92% cap and the pinned 48dp stay.
     ScrollingChipRow(
-        modifier = modifier.padding(vertical = 4.dp),
+        modifier = modifier.padding(vertical = RaddTokens.Space.Xs),
     ) {
         if (searchActive) {
             item {
@@ -643,7 +643,7 @@ internal fun LiveTvCategoryRow(
                     label = {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Xs),
                         ) {
                             Text(
                                 text = query.trim(),
@@ -901,7 +901,7 @@ internal fun LiveTvChannelCard(
             var logoBitmap by remember(channel.id) { mutableStateOf<Bitmap?>(null) }
             val logoAccent = rememberArtworkAccent(logoBitmap)
             val glow = if (logoBitmap != null) logoAccent else Color.Transparent
-            Column(modifier = Modifier.fillMaxWidth().padding(10.dp)) {
+            Column(modifier = Modifier.fillMaxWidth().padding(RaddTokens.Space.Step10)) {
                 Box(
                     modifier = Modifier.fillMaxWidth().height(88.dp)
                         .shadow(
@@ -945,9 +945,9 @@ internal fun LiveTvChannelCard(
                     )
                 }
                 Row(
-                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                    modifier = Modifier.fillMaxWidth().padding(top = RaddTokens.Space.Sm),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Xxs),
                 ) {
                     Text(
                         text = channel.name,
@@ -960,7 +960,7 @@ internal fun LiveTvChannelCard(
                     )
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(3.dp),
+                        horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Step3),
                         modifier = Modifier.clearAndSetSemantics { },
                     ) {
                         Box(
@@ -1038,7 +1038,7 @@ internal fun LiveTvChannelCard(
             Column(horizontalAlignment = Alignment.End) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Xs),
                     modifier = Modifier.clearAndSetSemantics { },
                 ) {
                     Box(

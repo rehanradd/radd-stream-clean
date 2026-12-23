@@ -106,20 +106,33 @@ import java.io.File
  * does not count SettingsScreen on this stack, so it
  * is untouched here.
  *
+ * LiveTv spacing lane (23 Dec 2026, stacked on
+ * Settings 9d53238): all 20 LiveTvScreen literals
+ * (padding 10, spacedBy 6, PaddingValues 4;
+ * 16/4dp x6, 8dp x4, 24/10/6/3dp x1) moved onto
+ * RaddTokens.Space at the same pixels, no snap, scale
+ * names only — no Gutter/RailGap/SectionGap job token
+ * was borrowed, and the scale already held every
+ * value, so no Step token was added. Player files and
+ * LiveTv shapes, sizes, poster and channel geometry
+ * are untouched. TokenDriftRatchetTest does not count
+ * LiveTvScreen on this stack, so it is untouched here.
+ *
  * This ratchet scans every main source: SearchScreen,
  * DetailScreen, CommonUi, VipUpgradeScreen, SeasonScreen,
- * ProfileScreen and SettingsScreen must stay at zero raw
- * spacing literals; everywhere else the remaining count
- * is pinned exactly at the inventoried ceiling (486 =
- * other screens 173, player 242 incl.
+ * ProfileScreen, SettingsScreen and LiveTvScreen must
+ * stay at zero raw spacing literals; everywhere else
+ * the remaining count is pinned exactly at the
+ * inventoried ceiling (466 = other screens 153,
+ * player 242 incl.
  * SubtitleOffsetSheet 16, components 53, other 17,
  * theme 1 — RaddMark's 9dp brand-row gap) so it can
  * only move down — a lane that fixes another screen
  * lowers the pin in the same commit, and any new
  * spacing literal anywhere fails. Player chrome is
  * mockup-locked and moves only with its mockup proof.
- * Search, Detail, CommonUi, VipUpgrade, Season, Profile
- * and Settings token-ref floors only go up.
+ * Search, Detail, CommonUi, VipUpgrade, Season, Profile,
+ * Settings and LiveTv token-ref floors only go up.
  *
  * Plain JUnit4, no Robolectric: reads sources from disk
  * like AlphaOpacityRatchetTest, runs anywhere a JDK +
@@ -243,7 +256,7 @@ class SpacingPaddingRatchetTest {
     }
 
     @Test
-    fun searchDetailCommonUiVipUpgradeSeasonProfileAndSettingsSpacingStayOnTokensAndRestOnlyShrinks() {
+    fun searchDetailCommonUiVipUpgradeSeasonProfileSettingsAndLiveTvSpacingStayOnTokensAndRestOnlyShrinks() {
         val mainRoot = File(repoRoot, "App/app/src/main")
         val problems = mutableListOf<String>()
         var remaining = 0
@@ -254,6 +267,7 @@ class SpacingPaddingRatchetTest {
         var seasonText = ""
         var profileText = ""
         var settingsText = ""
+        var liveTvText = ""
         mainRoot.walkTopDown()
             .filter { it.isFile && it.extension == "kt" }
             .sortedBy { it.path }
@@ -269,7 +283,8 @@ class SpacingPaddingRatchetTest {
                     rel.endsWith("/ui/screens/VipUpgradeScreen.kt") ||
                     rel.endsWith("/ui/screens/SeasonScreen.kt") ||
                     rel.endsWith("/ui/screens/ProfileScreen.kt") ||
-                    rel.endsWith("/ui/screens/SettingsScreen.kt")
+                    rel.endsWith("/ui/screens/SettingsScreen.kt") ||
+                    rel.endsWith("/ui/screens/LiveTvScreen.kt")
                 ) {
                     when {
                         rel.endsWith("/ui/screens/SearchScreen.kt") ->
@@ -284,7 +299,9 @@ class SpacingPaddingRatchetTest {
                             seasonText = text
                         rel.endsWith("/ui/screens/ProfileScreen.kt") ->
                             profileText = text
-                        else -> settingsText = text
+                        rel.endsWith("/ui/screens/SettingsScreen.kt") ->
+                            settingsText = text
+                        else -> liveTvText = text
                     }
                     if (hits != 0) {
                         problems += "$rel: $hits raw spacing " +
@@ -296,15 +313,16 @@ class SpacingPaddingRatchetTest {
                 }
             }
         // Inventoried remainder after the Search, Detail,
-        // CommonUi, VipUpgrade, Season, Profile and Settings
-        // fixes (all zero, locked above): other screens 173,
+        // CommonUi, VipUpgrade, Season, Profile, Settings
+        // and LiveTv fixes (all zero, locked above):
+        // other screens 153,
         // player 242, components 53, other 17, theme 1.
         // Exact pin: new literal fails; a fixing lane lowers
         // this number in the same commit to lock the gain in.
-        if (remaining != 486) {
+        if (remaining != 466) {
             problems += "raw spacing literals outside " +
-                "Search/Detail/CommonUi/VipUpgrade/Season/Profile/Settings " +
-                "moved to $remaining (pinned 486) — " +
+                "Search/Detail/CommonUi/VipUpgrade/Season/Profile/Settings/LiveTv " +
+                "moved to $remaining (pinned 466) — " +
                 "new literals use RaddTokens.Space; fixed " +
                 "literals lower the pin"
         }
@@ -456,6 +474,26 @@ class SpacingPaddingRatchetTest {
             if (refs < floor) {
                 problems += "RaddTokens.Space.$token refs in " +
                     "SettingsScreen dropped to $refs (floor $floor)"
+            }
+        }
+        // Floors measured at the LiveTv fix: the 20 moved
+        // sites plus the Space refs LiveTv already carried
+        // (Xs 2, Sm 2, Micro 1).
+        val liveTvFloors = mapOf(
+            "Micro" to 1,
+            "Step3" to 1,
+            "Xs" to 8,
+            "Xxs" to 1,
+            "Sm" to 6,
+            "Step10" to 1,
+            "Lg" to 6,
+            "Xl" to 1,
+        )
+        for ((token, floor) in liveTvFloors) {
+            val refs = liveTvText.split("RaddTokens.Space.$token").size - 1
+            if (refs < floor) {
+                problems += "RaddTokens.Space.$token refs in " +
+                    "LiveTvScreen dropped to $refs (floor $floor)"
             }
         }
         assertTrue(problems.joinToString("\n"), problems.isEmpty())

@@ -91,6 +91,14 @@ object RaddTokens {
      * indent — is named [Step52]. Remainder 486 stays
      * ceiling-pinned in SpacingPaddingRatchetTest; player
      * chrome (242) stays mockup-locked and untouched.
+     *
+     * LiveTv spacing lane (23 Dec 2026, stacked on Settings
+     * 9d53238): all 20 LiveTvScreen literals moved onto this
+     * scale at the same pixels, no snap, scale names only; the
+     * scale already held every value, so no Step token was
+     * added. Remainder 466 stays ceiling-pinned in
+     * SpacingPaddingRatchetTest; player chrome (242) stays
+     * mockup-locked and untouched.
      */
     object Space {
         val Xs: Dp = RaddSpacing.xs
