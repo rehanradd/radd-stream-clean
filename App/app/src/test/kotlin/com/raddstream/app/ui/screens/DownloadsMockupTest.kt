@@ -209,7 +209,7 @@ class DownloadsMockupTest {
         val startingTexts = compose.onNode(hasText("Starting"))
             .fetchSemanticsNode().config[SemanticsProperties.Text].map { it.text }
         assertEquals(listOf("Echoes of Silence", "1080p", "Starting", "·", "Waiting"), startingTexts)
-        compose.onAllNodes(hasText("Starting", substring = true)).assertCountEquals(0)
+        compose.onAllNodes(hasText("Starting…", substring = true)).assertCountEquals(0)
         compose.onNode(hasContentDescription("Echoes of Silence")).assertIsDisplayed()
         compose.onNode(hasContentDescription("Pause Echoes of Silence")).assertIsDisplayed()
     }
