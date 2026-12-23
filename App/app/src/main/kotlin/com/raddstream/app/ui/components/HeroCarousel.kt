@@ -81,10 +81,6 @@ import com.raddstream.app.ui.theme.RaddHeroPlaceholderLow
 import com.raddstream.app.ui.theme.RaddMotion
 import com.raddstream.app.ui.theme.RaddStreamMark
 import com.raddstream.app.ui.theme.RaddTokens
-<<<<<<< HEAD
-=======
-import androidx.compose.material3.MaterialTheme
->>>>>>> d116707a (fix(screens): bogus MaterialTheme import broke compile (all CI red))
 import com.raddstream.app.ui.theme.brandSp
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
