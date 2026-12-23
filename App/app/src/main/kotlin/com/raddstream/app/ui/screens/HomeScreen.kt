@@ -139,7 +139,7 @@ import com.raddstream.app.viewmodel.GenreFilter
 import com.raddstream.app.viewmodel.IndustryFilter
 import com.raddstream.app.viewmodel.LanguageFilter
 import com.raddstream.app.ui.theme.RaddMotion
-import com.raddstream.app.ui.theme.RaddEmerald
+import com.raddstream.app.ui.theme.MaterialTheme.colorScheme.primary
 import com.raddstream.app.ui.theme.RaddStreamMark
 import com.raddstream.app.ui.theme.RaddTokens
 import com.raddstream.app.update.InAppUpdate
@@ -1822,8 +1822,8 @@ internal fun HomeFilterRow(
             // the next chip peeks at 360dp (M3 FilterChip padding hid it).
             Box(
                 modifier = Modifier.height(RaddTokens.Touch.MinTarget).selectable(selected = isSelected, role = Role.Tab) { onSelect(filter) }.padding(vertical = 10.dp).clip(RaddTokens.Shape.Pill) // token-exempt: touch 48 (MinTarget), visual chip 28
-                    .background(if (isSelected) RaddEmerald else androidx.compose.ui.graphics.Color.Transparent)
-                    .border(RaddTokens.Border.Hairline, if (isSelected) RaddEmerald else MaterialTheme.colorScheme.outlineVariant, RaddTokens.Shape.Pill)
+                    .background(if (isSelected) MaterialTheme.colorScheme.primary else androidx.compose.ui.graphics.Color.Transparent)
+                    .border(RaddTokens.Border.Hairline, if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant, RaddTokens.Shape.Pill)
                     .padding(horizontal = 12.dp) // token-exempt: b3753 exact-copy geometry
                     .testTag("filterChip_${filter.name}"),
                 contentAlignment = Alignment.Center,
@@ -2096,7 +2096,7 @@ private fun TrialNoteLine(daysRemaining: Int, onDismiss: () -> Unit) {
 private fun BroadcastBanner(broadcast: PanelBroadcast, onDismiss: () -> Unit) {
     val scheme = MaterialTheme.colorScheme
     val (container, onContainer) = when (broadcast.severity.lowercase()) {
-        "urgent", "critical" -> scheme.errorContainer to scheme.onErrorContainer
+        "urgent", "critical" -> scheme.surfaceVariant to scheme.onSurfaceVariant
         "warning" -> scheme.tertiaryContainer to scheme.onTertiaryContainer
         else -> scheme.primaryContainer to scheme.onPrimaryContainer
     }
@@ -2484,7 +2484,7 @@ private fun HomeRailSection(
     LaunchedEffect(section.key) {
         if (inInspectionMode) return@LaunchedEffect
         if (section.key in enteredIds) return@LaunchedEffect
-        delay(index * 60L)
+        delay(minOf(index, 3) * 60L)
         onEntered(section.key)
     }
     AnimatedVisibility(

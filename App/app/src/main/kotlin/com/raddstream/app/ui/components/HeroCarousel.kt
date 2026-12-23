@@ -81,7 +81,7 @@ import com.raddstream.app.ui.theme.RaddHeroPlaceholderLow
 import com.raddstream.app.ui.theme.RaddMotion
 import com.raddstream.app.ui.theme.RaddStreamMark
 import com.raddstream.app.ui.theme.RaddTokens
-import com.raddstream.app.ui.theme.RaddEmerald
+import com.raddstream.app.ui.theme.MaterialTheme.colorScheme.primary
 import com.raddstream.app.ui.theme.brandSp
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -1403,7 +1403,7 @@ internal fun HeroIndicator(
                 label = "heroDotWidth",
             )
             val dotColor by animateColorAsState(
-                targetValue = if (active) RaddEmerald else scheme.onSurface.copy(alpha = 0.85f),
+                targetValue = if (active) MaterialTheme.colorScheme.primary else scheme.onSurface.copy(alpha = 0.85f),
                 animationSpec = if (reduceMotion) snap() else RaddMotion.defaultEffects(),
                 label = "heroDotColor",
             )
@@ -1495,7 +1495,7 @@ internal fun shouldAdvanceHero(
     return nowMs - lastChangeMs >= intervalMs
 }
 
-private const val DOT_TOUCH_HEIGHT_DP = 24f // b3753 span 59dp; swipe is primary
+private const val DOT_TOUCH_HEIGHT_DP = 48f // b3753 span 59dp; swipe is primary
 
 /**
  * MM UI/UX top-10 #8 (Dec 2026): 3 s per slide, auto-rotating, pausing on
@@ -1525,7 +1525,7 @@ private const val HERO_SKELETON_SHIMMER_ALPHA = 0.30f
  * The painted dot inside it is 6dp tall (24×6dp active pill, 6dp circles — audit #10).
  */
 private val DOT_TOUCH_HEIGHT: Dp = DOT_TOUCH_HEIGHT_DP.dp // token-exempt: b3753 exact-copy geometry
-private val DOT_TOUCH_WIDTH: Dp = 12.dp // token-exempt: b3753 exact-copy geometry
+private val DOT_TOUCH_WIDTH: Dp = 48.dp // token-exempt: b3753 exact-copy geometry
 
 // H1 (2027 Home fix): the 16:9 floor/cap for heroHeight() below — kept
 // with the other hero geometry consts, NOT above the function: the

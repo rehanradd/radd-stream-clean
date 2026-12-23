@@ -1351,7 +1351,7 @@ fun InlineLoadFailure(
         Icon(
             painter = painterResource(R.drawable.ic_action_info),
             contentDescription = null,
-            tint = MaterialTheme.colorScheme.error,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.size(20.dp), // token-exempt: icon size, not spacing
         )
         Spacer(Modifier.width(RaddTokens.Space.Md))

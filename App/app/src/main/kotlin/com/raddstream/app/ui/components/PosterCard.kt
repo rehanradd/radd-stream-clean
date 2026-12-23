@@ -776,7 +776,7 @@ fun PosterCard(
             // Search poster-first: language pill only — the one label
             // that tells two same-poster copies apart. Paint-only; the
             // spoken sentence above already says it.
-            if (showLanguageBadge && !isDownloaded) {
+            if (showLanguageBadge) {
                 posterLanguageBadge(post)?.let { lang ->
                     Text(
                         text = lang,
@@ -786,7 +786,7 @@ fun PosterCard(
                         maxLines = 1,
                         modifier = Modifier
                             .align(Alignment.TopStart)
-                            .padding(RaddTokens.Space.Sm)
+                            .padding(start = RaddTokens.Space.Sm, top = if (isDownloaded) RaddTokens.Space.Xl else RaddTokens.Space.Sm)
                             .clip(RaddTokens.Shape.Pill)
                             .background(MaterialTheme.colorScheme.scrim.copy(alpha = 0.55f))
                             .padding(horizontal = RaddTokens.Space.Sm, vertical = RaddTokens.Space.Micro)

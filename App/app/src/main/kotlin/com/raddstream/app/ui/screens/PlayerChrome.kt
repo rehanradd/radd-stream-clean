@@ -163,9 +163,9 @@ internal fun TopBar(
     // smaller targets instead of hiding in More.
     val showToolIcons = true
     val targetSize = when (chromeMode) {
-        com.raddstream.app.player.PlayerAuditPolicy.TopBarChromeMode.FULL -> 40.dp
-        com.raddstream.app.player.PlayerAuditPolicy.TopBarChromeMode.COMPACT -> 40.dp
-        com.raddstream.app.player.PlayerAuditPolicy.TopBarChromeMode.MINIMAL -> 36.dp
+        com.raddstream.app.player.PlayerAuditPolicy.TopBarChromeMode.FULL -> 48.dp
+        com.raddstream.app.player.PlayerAuditPolicy.TopBarChromeMode.COMPACT -> 48.dp
+        com.raddstream.app.player.PlayerAuditPolicy.TopBarChromeMode.MINIMAL -> 48.dp
     }
     val sidePad = 16.dp
     // P2-6 (road to 100/100, audit B-24): a standard gradient scrim — the
@@ -851,7 +851,7 @@ internal fun BottomControls(
     // or squeezing seek to nothing: compact targets/rail/times.
     val compactBottom = LocalConfiguration.current.screenWidthDp < 600
     val bottomRail = if (compactBottom) (rail - 12.dp).coerceAtLeast(8.dp) else rail
-    val transportSize = 38.dp // b3753 Gemini+overlay bottom row
+    val transportSize = 48.dp // b3753 Gemini+overlay bottom row
     // Lane C2: bundle target names S:E before the UI season/episode
     // lands (loading), so Prev/Next and their reserved slots read
     // the effective context, not the still-0/0 UI pair.

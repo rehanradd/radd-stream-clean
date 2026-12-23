@@ -1033,7 +1033,7 @@ internal fun LiveTvChannelCard(
                 color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.heightIn(min = 30.dp) // token-exempt: two-line tiny name reserve.clearAndSetSemantics { },
+                modifier = Modifier.heightIn(min = 30.dp).clearAndSetSemantics { }, // token-exempt: two-line tiny name reserve
             )
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(
@@ -1044,7 +1044,7 @@ internal fun LiveTvChannelCard(
                     ),
                 )
                 Text(
-                    text = if (isDead) stringResource(R.string.live_tv_channel_unavailable) else channelShortMetaLine(channel).substringAfter(" · ", channelShortMetaLine(channel)),
+                    text = if (isDead) stringResource(R.string.live_tv_channel_unavailable) else channelShortMetaLine(channel),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
@@ -1059,7 +1059,7 @@ internal fun LiveTvChannelCard(
                 ) {
                     Icon(
                         painter = painterResource(if (isFavorite) R.drawable.ic_action_star_filled else R.drawable.ic_action_star),
-                        contentDescription = "Star filled",
+                        contentDescription = null,
                         tint = if (isFavorite) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.size(RaddTokens.Icon.Sm),
                     )

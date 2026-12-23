@@ -53,4 +53,13 @@ class ScreensDesignRulesTest {
         assertTrue(!source("screens/SettingsScreen.kt").contains("index * 70L"))
         assertTrue(!source("screens/DetailScreen.kt").contains("delay(450)"))
     }
+
+    @Test
+    fun secondBatchTargetsAndColoursStayFixed() {
+        assertTrue(!source("components/HeroCarousel.kt").contains("DOT_TOUCH_WIDTH: Dp = 12.dp"))
+        assertTrue(!source("screens/PlayerChrome.kt").contains("transportSize = 38.dp"))
+        assertTrue(!source("screens/HomeScreen.kt").contains("errorContainer"))
+        assertTrue(!source("components/CommonUi.kt").contains("colorScheme.error"))
+        assertTrue(source("screens/LiveTvScreen.kt").contains("channelShortMetaLine(channel),"))
+    }
 }
