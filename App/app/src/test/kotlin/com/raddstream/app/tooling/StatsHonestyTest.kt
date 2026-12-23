@@ -84,8 +84,12 @@ class StatsHonestyTest {
             setupViewModel.readText().contains("\"Connected — you're ready to watch.\""),
         )
         assertTrue(
-            "settings says only that the catalog is connected",
-            settingsViewModel.readText().contains("\"Connected to your catalog.\""),
+            "settings says only that it is connected, with no internal labels",
+            settingsViewModel.readText().contains("\"Connected.\""),
+        )
+        assertFalse(
+            "settings must not name the catalog on connection success",
+            settingsViewModel.readText().contains("Connected to your catalog."),
         )
         for (file in listOf(setupViewModel, settingsViewModel)) {
             assertFalse(

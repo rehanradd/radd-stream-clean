@@ -151,8 +151,8 @@ class OnboardHonestyTest {
             joined.contains("cannot turn a number into an account code"),
         )
         assertTrue(
-            "a wrongly-flagged deployment keeps its escape hatch, as the maintenance notice does",
-            joined.contains("catalog shown in the card above"),
+            "the form names the account plainly, with no internal connection details",
+            joined.contains("your account in this app"),
         )
         assertTrue(
             "and the limiter, not the app, is what stands between a 4-digit PIN and a guesser",

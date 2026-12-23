@@ -35,9 +35,11 @@ class ClientErrorsTest {
     }
 
     @Test
-    fun `refused connection says the catalog may be offline`() {
+    fun `refused connection says could not connect, with no internal labels`() {
         val message = friendlyNetworkError(ConnectException("Failed to connect /1.2.3.4:80"), fallback)
-        assertTrue(message, message.contains("didn't answer"))
+        assertTrue(message, message.contains("Could not connect right now"))
+        assertTrue(message, !message.contains("catalog", ignoreCase = true))
+        assertTrue(message, !message.contains("server", ignoreCase = true))
     }
 
     @Test
@@ -47,14 +49,14 @@ class ClientErrorsTest {
     }
 
     @Test
-    fun `rate limit and catalog trouble are told apart by status code`() {
+    fun `rate limit and service trouble are told apart by status code`() {
         assertTrue(
             friendlyNetworkError(IOException("HTTP 429 Too Many Requests"), fallback)
                 .contains("Give it a minute")
         )
         assertTrue(
             friendlyNetworkError(IOException("HTTP 503 Server Error"), fallback)
-                .contains("having trouble")
+                .contains("Something went wrong on our side")
         )
         assertEquals(404, httpStatus("HTTP 404 Not Found"))
         assertEquals(503, httpStatus("HTTP 503 Server Error"))

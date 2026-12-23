@@ -1566,9 +1566,8 @@ internal fun refusalSentence(reason: Refusal): String = when (reason) {
  *    copy may call it verified, locked to a device, or proof of who somebody is;
  *  - **no invented entitlement.** The days come from the catalog's answer and the +1 comes from its
  *    `bonus_granted`, never from arithmetic this app did to a local clock;
- *  - **the escape hatch stays.** A wrongly-flagged deployment must remain escapable, so the form
- *    names the catalog it writes to and points at the row that changes it — the same precedent the
- *    maintenance notice set with "Use a different catalog".
+ *  - **the account is named plainly.** The form says this is for the viewer's account in
+ *    this app, without naming internal connection details to a normal user.
  */
 object AccountCardCopy {
 
@@ -1604,8 +1603,8 @@ object AccountCardCopy {
             "anywhere else."
 
     internal const val LINK_TRANSPORT_WARNING_FALLBACK =
-        "Nothing you type here is sent on this connection — account features are off until " +
-            "a secure connection is available. Don't use a PIN you use anywhere else."
+        "Nothing you type here is sent on this connection — account features are off here. " +
+            "Don't use a PIN you use anywhere else."
 
     internal const val LINK_TRANSPORT_WARNING_SECURED =
         "Don't use a PIN you use anywhere else."
@@ -1636,7 +1635,7 @@ object AccountCardCopy {
         "The extra day is granted once per account. Linking again, or fixing a typo, changes the " +
             "profile and adds nothing — so a second tap is safe and gets you nothing."
 
-    /** The escape hatch, in the maintenance notice's own shape. */
+    /** Plain account scope, with no internal connection details. */
     internal const val LINK_WHICH_SERVER =
         "This is for your account in this app."
 

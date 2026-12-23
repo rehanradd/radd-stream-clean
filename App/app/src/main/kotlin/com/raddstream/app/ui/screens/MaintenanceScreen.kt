@@ -41,10 +41,8 @@ import com.raddstream.app.ui.theme.RaddTokens
  * catalog would not be in maintenance at all. The flag is re-read on the watcher's own clock,
  * so the notice clears by itself once the operator turns the switch off.
  *
- * [onChangeServer] is the one exit, and the master spec asks for it ("all navigation blocked
- * EXCEPT Settings"): without it a viewer pointed at a server that is stuck, or wrongly set, to
- * maintenance can never reach the server-address screen to point the app somewhere else. The
- * notice would be a brick with a nice message on it.
+ * [onChangeServer] is kept for existing callers, but no internal connection control is
+ * painted for normal users; Retry is the visible exit.
  *
  * [onRetry] is the other exit: re-check the flag now instead of waiting for the watcher's
  * five-minute tick. When the operator has lifted the switch the re-read writes
@@ -53,9 +51,7 @@ import com.raddstream.app.ui.theme.RaddTokens
  *
  * Flow mockup (Nov 2026): a centred empty state — the sync mark in a rounded tile,
  * the reason in plain words — and one full-width dark Retry button with jade text
- * pinned to the bottom. The "Use a different catalog" exit is not in the mockup
- * and stays anyway, as a quiet text button under Retry: it is the only way out
- * of a wrongly-flagged catalog, and the mockup never asked to remove it.
+ * pinned to the bottom. No internal connection controls are shown.
  */
 @Composable
 fun MaintenanceScreen(
