@@ -71,4 +71,44 @@ class PlayerCastButtonTest {
             strings.contains("<string name=\"player_cast\">Play on TV</string>"),
         )
     }
+
+    @Test
+    fun `cast tap is guarded and cannot stack pickers or exit`() {
+        val chrome = read(
+            "App/app/src/main/kotlin/com/raddstream/app/ui/screens/PlayerChrome.kt",
+        )
+        val start = chrome.indexOf("internal fun CastRouteButton(")
+        assertTrue("CastRouteButton bounds missing", start >= 0)
+        val fn = chrome.substring(start)
+        // Tap counts as activity, so chrome/discovery stay alive under
+        // the picker; one picker at a time; live Activity token check;
+        // Cast-selector route filter; guarded fallback button + toast.
+        assertTrue("cast tap must reset auto-hide", fn.contains("onActivity()"))
+        assertTrue("one picker at a time", fn.contains("pickerShowing"))
+        assertTrue("dialog needs a live activity", fn.contains("isFinishing"))
+        assertTrue(
+            "routes filtered by Cast selector",
+            fn.contains("matchesSelector"),
+        )
+        assertTrue(
+            "button construction guarded with fallback",
+            fn.contains("android.widget.Button"),
+        )
+        assertTrue(
+            "platform chooser dialog never used",
+            !chrome.contains("MediaRouteChooserDialog"),
+        )
+    }
+
+    @Test
+    fun `cast availability listener registered once per process`() {
+        val manager = read(
+            "App/app/src/main/kotlin/com/raddstream/app/player/CastTransferManager.kt",
+        )
+        assertTrue(
+            "shared tracker state, not one listener per ViewModel",
+            manager.contains("sharedDevicesAvailable") &&
+                manager.contains("registered"),
+        )
+    }
 }

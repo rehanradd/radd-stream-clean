@@ -293,14 +293,8 @@ class CastTransferManager(
  */
 class CastAvailabilityTracker(context: Context) {
 
-    private val appContext = context.applicationContext
-
-    private val _devicesAvailable = MutableStateFlow(false)
-
     /** True when at least one Cast receiver is discoverable. */
-    val devicesAvailable: StateFlow<Boolean> = _devicesAvailable.asStateFlow()
-
-    private val _initialised = MutableStateFlow(false)
+    val devicesAvailable: StateFlow<Boolean> = sharedDevicesAvailable.asStateFlow()
 
     /**
      * PL-20 (player polish): true once [CastContext.getSharedInstance]
@@ -312,19 +306,41 @@ class CastAvailabilityTracker(context: Context) {
      * it on every receiver-less network, including the device that
      * proved it — the button must be there to open the picker.
      */
-    val initialised: StateFlow<Boolean> = _initialised.asStateFlow()
-
-    private val listener = CastStateListener { state ->
-        _devicesAvailable.value = state != CastState.NO_DEVICES_AVAILABLE
-    }
+    val initialised: StateFlow<Boolean> = sharedInitialised.asStateFlow()
 
     init {
-        runCatching {
-            val castContext = CastContext.getSharedInstance(appContext)
-            _initialised.value = true
-            _devicesAvailable.value =
-                castContext.castState != CastState.NO_DEVICES_AVAILABLE
-            castContext.addCastStateListener(listener)
+        // One listener for the whole process: every PlayerViewModel used
+        // to add its own CastStateListener to the singleton CastContext
+        // and never remove it, so listeners (and their ViewModels' flows)
+        // piled up for the life of the app. The shared flows above carry
+        // the same answers to every tracker; a failed first init leaves
+        // `registered` false so the next tracker retries.
+        if (!registered) {
+            synchronized(CastAvailabilityTracker::class.java) {
+                if (!registered) {
+                    runCatching {
+                        val castContext =
+                            CastContext.getSharedInstance(context.applicationContext)
+                        sharedInitialised.value = true
+                        sharedDevicesAvailable.value =
+                            castContext.castState != CastState.NO_DEVICES_AVAILABLE
+                        castContext.addCastStateListener(listener)
+                        registered = true
+                    }
+                }
+            }
+        }
+    }
+
+    private companion object {
+        val sharedDevicesAvailable = MutableStateFlow(false)
+        val sharedInitialised = MutableStateFlow(false)
+
+        @Volatile
+        var registered = false
+
+        val listener = CastStateListener { state ->
+            sharedDevicesAvailable.value = state != CastState.NO_DEVICES_AVAILABLE
         }
     }
 }

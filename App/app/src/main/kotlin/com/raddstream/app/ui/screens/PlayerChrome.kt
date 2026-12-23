@@ -393,7 +393,7 @@ internal fun TopBar(
         val design = LocalAppDesign.current
         if (showToolIcons && state.castAvailable) {
             if (design.castShown() && design.icon("btn_cast").show) {
-                CastRouteButton(targetSize)
+                CastRouteButton(targetSize, onActivity)
             }
         }
         val qualityLabel = state.qualityChoiceLabel?.takeIf { it.isNotBlank() }
@@ -456,45 +456,83 @@ internal fun TopBar(
  * drawable/tint API, so the platform glyph renders as-is.
  */
 @Composable
-internal fun CastRouteButton(targetSize: Dp) {
+internal fun CastRouteButton(targetSize: Dp, onActivity: () -> Unit = {}) {
     val label = stringResource(R.string.player_cast)
     AndroidView(
         factory = { context ->
-            androidx.mediarouter.app.MediaRouteButton(context).apply {
-                contentDescription = label
+            // APK4397 tap-exit: the platform chooser dialog needs an
+            // AppCompat theme this ComponentActivity does not have, so
+            // the tap is intercepted (View.performClick runs this
+            // listener first and never reaches the chooser) and our own
+            // platform AlertDialog lists the Cast routes instead.
+            // Guards below keep every failure a toast, never an exit:
+            // one picker at a time (tap spam cannot stack dialogs),
+            // a live Activity for the dialog token, routes filtered by
+            // the Cast selector CastButtonFactory bound to the button
+            // (never Bluetooth/wired routes), and a plain Button
+            // fallback if the AppCompat-backed button itself refuses
+            // to construct on this device.
+            var pickerShowing = false
+            var castSelector: androidx.mediarouter.media.MediaRouteSelector? = null
+            fun toastNoTv() {
                 runCatching {
-                    com.google.android.gms.cast.framework.CastButtonFactory
-                        .setUpMediaRouteButton(context, this)
+                    android.widget.Toast.makeText(
+                        context.applicationContext,
+                        context.getString(R.string.player_cast_no_tv),
+                        android.widget.Toast.LENGTH_SHORT,
+                    ).show()
                 }
-                // APK4397: the button's own click exited the app to
-                // the launcher (chooser dialog theme/Play Services).
-                // Intercept: show chooser guarded, else plain message.
-                setOnClickListener {
-                    // AppCompat is not on the classpath, so the
-                    // platform chooser dialog crashes on tap. Own
-                    // picker: platform AlertDialog over MediaRouter
-                    // routes, guarded, toast when none.
-                    val shown = runCatching {
-                        val router = androidx.mediarouter.media.MediaRouter.getInstance(context)
-                        val routes = router.routes.filter { !it.isDefault && !it.isBluetooth }
-                        if (routes.isEmpty()) {
-                            android.widget.Toast.makeText(
-                                context, context.getString(R.string.player_cast_no_tv), android.widget.Toast.LENGTH_SHORT,
-                            ).show()
-                        } else {
-                            android.app.AlertDialog.Builder(context)
-                                .setTitle(label)
-                                .setItems(routes.map { it.name }.toTypedArray()) { _, which ->
-                                    runCatching { router.selectRoute(routes[which]) }
-                                }
-                                .show()
-                        }
-                    }.isSuccess
-                    if (!shown) {
-                        android.widget.Toast.makeText(
-                            context, context.getString(R.string.player_cast_no_tv), android.widget.Toast.LENGTH_SHORT,
-                        ).show()
+            }
+            fun showPicker() {
+                if (pickerShowing) return
+                onActivity()
+                val activity = generateSequence<android.content.Context>(context) {
+                    (it as? android.content.ContextWrapper)?.baseContext
+                }.filterIsInstance<android.app.Activity>().firstOrNull()
+                if (activity == null || activity.isFinishing || activity.isDestroyed) {
+                    toastNoTv()
+                    return
+                }
+                val shown = runCatching {
+                    val router = androidx.mediarouter.media.MediaRouter.getInstance(context)
+                    val selector = castSelector
+                    val routes = router.routes.filter { route ->
+                        !route.isDefault && !route.isBluetooth &&
+                            (selector == null || selector.isEmpty || route.matchesSelector(selector))
+                    }.distinctBy { it.id }
+                    if (routes.isEmpty()) {
+                        toastNoTv()
+                    } else {
+                        pickerShowing = true
+                        android.app.AlertDialog.Builder(activity)
+                            .setTitle(label)
+                            .setItems(routes.map { it.name }.toTypedArray()) { _, which ->
+                                runCatching { router.selectRoute(routes[which]) }
+                            }
+                            .setOnDismissListener { pickerShowing = false }
+                            .show()
                     }
+                }.isSuccess
+                if (!shown) {
+                    pickerShowing = false
+                    toastNoTv()
+                }
+            }
+            runCatching {
+                androidx.mediarouter.app.MediaRouteButton(context).apply {
+                    contentDescription = label
+                    runCatching {
+                        com.google.android.gms.cast.framework.CastButtonFactory
+                            .setUpMediaRouteButton(context, this)
+                        castSelector = routeSelector
+                    }
+                    setOnClickListener { showPicker() }
+                }
+            }.getOrElse {
+                android.widget.Button(context).apply {
+                    text = label
+                    contentDescription = label
+                    setOnClickListener { showPicker() }
                 }
             }
         },
