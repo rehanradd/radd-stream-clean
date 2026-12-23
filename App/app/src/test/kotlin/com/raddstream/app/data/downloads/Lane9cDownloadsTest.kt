@@ -12,6 +12,63 @@ import org.junit.Test
  */
 class Lane9cDownloadsTest {
 
+    private fun row(
+        id: String,
+        state: DeviceDownloadState,
+        pauseKind: String? = null,
+        bytes: Long = 0L,
+    ) = DeviceDownloadEntity(
+        id = id,
+        title = "Title $id",
+        state = state,
+        pauseKind = pauseKind,
+        bytesDownloaded = bytes,
+    )
+
+    @Test
+    fun pausedSummaryDecidedFromLedgerAsItStands() {
+        val rows = listOf(
+            row("a", DeviceDownloadState.PAUSED, DeviceDownloadPauseKind.USER, 300_000_000L),
+            row("b", DeviceDownloadState.PAUSED, DeviceDownloadPauseKind.STOPPED, 150_000_000L),
+            // Preparing is not paused; finished/moving rows never count.
+            row("c", DeviceDownloadState.PAUSED, DeviceDownloadPauseKind.PREPARING, 9L),
+            row("d", DeviceDownloadState.READY, null, 9L),
+            row("e", DeviceDownloadState.DOWNLOADING, null, 9L),
+        )
+        val summary = DownloadConcurrency.pausedSummary(rows)!!
+        assertEquals(2, summary.count)
+        assertEquals("2 downloads paused", summary.title)
+        assertEquals(listOf("Title a", "Title b"), summary.titles)
+        assertEquals(450_000_000L, summary.savedBytes)
+    }
+
+    @Test
+    fun removingOrResumingOnePausedTitleDropsItFromSummary() {
+        val a = row("a", DeviceDownloadState.PAUSED, DeviceDownloadPauseKind.USER, 100L)
+        val b = row("b", DeviceDownloadState.PAUSED, DeviceDownloadPauseKind.USER, 200L)
+        // Remove the PAUSED row: only the other title is counted now.
+        val afterRemove = DownloadConcurrency.pausedSummary(listOf(b))!!
+        assertEquals(1, afterRemove.count)
+        assertEquals("1 download paused", afterRemove.title)
+        assertEquals(listOf("Title b"), afterRemove.titles)
+        assertEquals(200L, afterRemove.savedBytes)
+        // Single Resume: the resumed title is QUEUED, so it leaves
+        // the summary the same way.
+        val afterResume = DownloadConcurrency.pausedSummary(
+            listOf(a.copy(state = DeviceDownloadState.QUEUED, pauseKind = null), b),
+        )!!
+        assertEquals(1, afterResume.count)
+        assertEquals(listOf("Title b"), afterResume.titles)
+        // The last paused title leaving means no summary at all —
+        // the caller cancels the notice instead of leaving it stale.
+        assertNull(DownloadConcurrency.pausedSummary(emptyList()))
+        assertNull(
+            DownloadConcurrency.pausedSummary(
+                listOf(a.copy(state = DeviceDownloadState.QUEUED, pauseKind = null)),
+            ),
+        )
+    }
+
     @Test
     fun resumeAllTargetsPausedOnlyNeverPreparingFailedOrReady() {
         val rows = listOf(

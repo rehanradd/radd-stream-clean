@@ -455,6 +455,9 @@ class DownloadService : Service() {
                     repo.entity(id)?.let { repo.deleteOutput(it) }
                     deleteSegmentTemp(id)
                     repo.removeEntry(id)
+                    // Cancel can take a PAUSED row (its notification
+                    // action) — the summary must stop counting it.
+                    repo.refreshPausedSummary()
                     // Data Saver mode (Dec 2026): a cancelled download stops
                     // being deferred — a stale id would wake the service for
                     // nothing on the next Wi-Fi arrival.
@@ -2610,46 +2613,12 @@ class DownloadService : Service() {
 
     /**
      * Lane9c: post (or clear) the paused-summary notification from the
-     * ledger's current paused rows. Returns true when a summary was
-     * posted. Separate notification id: finishIfIdle removes the
-     * foreground notice, and the summary must survive it. Dismissible,
-     * public on the lock screen like the progress notice, one
-     * Resume-all action.
+     * ledger's current paused rows. The posting itself lives in the
+     * companion ([refreshPausedSummary]) so the repository can refresh
+     * it after a PAUSED-row remove or a single Resume without starting
+     * this service; the service paths keep calling it from here.
      */
-    private fun notifyPausedSummary(): Boolean {
-        val paused = repo.downloads.value.filter {
-            it.state == DeviceDownloadState.PAUSED &&
-                it.pauseKind != DeviceDownloadPauseKind.PREPARING
-        }
-        val title = DownloadConcurrency.pausedSummaryTitle(paused.size)
-        if (title == null) {
-            notifications.cancel(PAUSED_NOTIFICATION_ID)
-            return false
-        }
-        val saved = paused.sumOf { it.bytesDownloaded.coerceAtLeast(0L) }
-        notifications.notify(
-            PAUSED_NOTIFICATION_ID,
-            NotificationCompat.Builder(this, CHANNEL_ID)
-                .setSmallIcon(android.R.drawable.stat_sys_download)
-                .setContentTitle(title)
-                .setContentText(
-                    DownloadConcurrency.pausedSummaryText(
-                        paused.map { it.title },
-                        formatBytes(saved),
-                    ),
-                )
-                .setOnlyAlertOnce(true)
-                .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
-                .setContentIntent(openAppIntent())
-                .addAction(
-                    0,
-                    DownloadConcurrency.resumeAllActionLabel(paused.size),
-                    serviceIntent(ACTION_RESUME_ALL, ""),
-                )
-                .build(),
-        )
-        return true
-    }
+    private fun notifyPausedSummary(): Boolean = repo.refreshPausedSummary()
 
     private fun notifyPartial(entry: DeviceDownloadEntity, downloaded: Long, total: Long) {
         notifications.notify(
@@ -2774,19 +2743,7 @@ class DownloadService : Service() {
             .build()
 
     private fun serviceIntent(action: String, id: String): PendingIntent =
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            PendingIntent.getForegroundService(
-                this,
-                (action + id).hashCode(),
-                Intent(this, DownloadService::class.java).setAction(action).putExtra(EXTRA_ID, id),
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-            )
-        } else PendingIntent.getService(
-            this,
-            (action + id).hashCode(),
-            Intent(this, DownloadService::class.java).setAction(action).putExtra(EXTRA_ID, id),
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-        )
+        serviceIntent(this, action, id)
 
     private fun resumeIntent(id: String): PendingIntent =
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -2802,17 +2759,7 @@ class DownloadService : Service() {
             serviceIntent(ACTION_START, id)
         }
 
-    private fun openAppIntent(): PendingIntent {
-        val launch = packageManager.getLaunchIntentForPackage(packageName)
-            ?: Intent(this, MainActivity::class.java)
-        launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
-        return PendingIntent.getActivity(
-            this,
-            0,
-            launch,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-        )
-    }
+    private fun openAppIntent(): PendingIntent = openAppIntent(this)
 
     private fun finishIfIdle() {
         synchronized(pumpLock) {
@@ -2842,6 +2789,94 @@ class DownloadService : Service() {
 
     companion object {
         private const val CHANNEL_ID = "radd_downloads"
+
+        private fun serviceIntent(context: Context, action: String, id: String): PendingIntent =
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                PendingIntent.getForegroundService(
+                    context,
+                    (action + id).hashCode(),
+                    Intent(context, DownloadService::class.java)
+                        .setAction(action).putExtra(EXTRA_ID, id),
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+                )
+            } else PendingIntent.getService(
+                context,
+                (action + id).hashCode(),
+                Intent(context, DownloadService::class.java)
+                    .setAction(action).putExtra(EXTRA_ID, id),
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+            )
+
+        private fun openAppIntent(context: Context): PendingIntent {
+            val launch = context.packageManager.getLaunchIntentForPackage(context.packageName)
+                ?: Intent(context, MainActivity::class.java)
+            launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+            return PendingIntent.getActivity(
+                context,
+                0,
+                launch,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+            )
+        }
+
+        /**
+         * Lane9c: post (or clear) the paused-summary notification for
+         * [rows] as they stand, through the NotificationManager alone
+         * — never by starting the service. That is what lets a PAUSED
+         * row's direct remove and a single Resume keep the summary
+         * truthful: the old service-only refresh left it counting
+         * titles that were already gone or downloading. Separate
+         * notification id: finishIfIdle removes the foreground notice,
+         * and the summary must survive it. Dismissible, public on the
+         * lock screen like the progress notice, one Resume-all action.
+         * Returns true when a summary was posted.
+         */
+        internal fun refreshPausedSummary(
+            context: Context,
+            rows: List<DeviceDownloadEntity>,
+        ): Boolean {
+            val notifications = context.getSystemService(Context.NOTIFICATION_SERVICE)
+                as NotificationManager
+            val summary = DownloadConcurrency.pausedSummary(rows)
+            if (summary == null) {
+                notifications.cancel(PAUSED_NOTIFICATION_ID)
+                return false
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                notifications.createNotificationChannel(
+                    NotificationChannel(
+                        CHANNEL_ID,
+                        "Video downloads",
+                        NotificationManager.IMPORTANCE_LOW,
+                    ).apply {
+                        description = "Progress for downloads in the app."
+                        setShowBadge(false)
+                    },
+                )
+            }
+            notifications.notify(
+                PAUSED_NOTIFICATION_ID,
+                NotificationCompat.Builder(context, CHANNEL_ID)
+                    .setSmallIcon(android.R.drawable.stat_sys_download)
+                    .setContentTitle(summary.title)
+                    .setContentText(
+                        DownloadConcurrency.pausedSummaryText(
+                            summary.titles,
+                            formatBytes(summary.savedBytes),
+                        ),
+                    )
+                    .setOnlyAlertOnce(true)
+                    .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+                    .setContentIntent(openAppIntent(context))
+                    .addAction(
+                        0,
+                        DownloadConcurrency.resumeAllActionLabel(summary.count),
+                        serviceIntent(context, ACTION_RESUME_ALL, ""),
+                    )
+                    .build(),
+            )
+            return true
+        }
 
         /** "450 MB", "1.0 GB" — the decimal units the rows use. */
         internal fun formatBytes(bytes: Long): String = when {

@@ -113,6 +113,38 @@ object DownloadConcurrency {
     fun resumeAllActionLabel(pausedCount: Int): String =
         if (pausedCount == 1) "Resume" else "Resume all"
 
+    /** What the paused-summary notification must say for [rows] right now. */
+    data class PausedSummary(
+        val count: Int,
+        val title: String,
+        val titles: List<String>,
+        val savedBytes: Long,
+    )
+
+    /**
+     * The paused summary decided from the ledger as it stands — null
+     * when nothing is truly paused, so the caller cancels the notice
+     * instead of leaving a stale count behind. PREPARING rows are not
+     * paused (their tap pipeline owns them), exactly as in
+     * [resumeAllIds]. Pure, so remove/resume refresh is test-pinned:
+     * removing or resuming one paused title drops it from the count,
+     * and the last one leaving means no summary at all.
+     */
+    fun pausedSummary(rows: List<DeviceDownloadEntity>): PausedSummary? {
+        // Newest first, the order the Downloads list itself shows.
+        val paused = rows.filter {
+            it.state == DeviceDownloadState.PAUSED &&
+                it.pauseKind != DeviceDownloadPauseKind.PREPARING
+        }.sortedByDescending { it.enqueuedAt }
+        val title = pausedSummaryTitle(paused.size) ?: return null
+        return PausedSummary(
+            count = paused.size,
+            title = title,
+            titles = paused.map { it.title.ifBlank { "Video" } },
+            savedBytes = paused.sumOf { it.bytesDownloaded.coerceAtLeast(0L) },
+        )
+    }
+
     /** A failed title must not overwrite the shared progress notification. */
     fun terminalUsesSeparateNotification(othersActive: Boolean): Boolean = othersActive
 

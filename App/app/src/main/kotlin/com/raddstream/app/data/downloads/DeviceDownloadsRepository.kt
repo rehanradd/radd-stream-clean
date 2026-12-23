@@ -1491,6 +1491,30 @@ class DeviceDownloadsRepository @Inject constructor(
      * answered by the caller's own check before it calls here.)
      */
     suspend fun requestResume(id: String): DeviceResumeOutcome {
+        val outcome = requestResumeInternal(id)
+        // A single Resume takes its title out of the paused set (or
+        // leaves it there when nothing started) — either way the
+        // paused-summary notification must be re-decided from the
+        // ledger as it now stands, or it keeps counting a title that
+        // is already downloading. Refreshing posts/cancels the notice
+        // directly; it never starts the service.
+        refreshPausedSummary()
+        return outcome
+    }
+
+    /**
+     * Re-post (or cancel) the paused-summary notification from the
+     * current ledger, without starting [DownloadService]. Removing a
+     * PAUSED row deletes directly in this repository, so no service
+     * ever runs to fix the summary — the refresh has to happen here.
+     * A notification failure never breaks the remove/resume itself.
+     * Returns true when a summary is showing.
+     */
+    internal fun refreshPausedSummary(): Boolean =
+        runCatching { DownloadService.refreshPausedSummary(context, load()) }
+            .getOrDefault(false)
+
+    private suspend fun requestResumeInternal(id: String): DeviceResumeOutcome {
         val current = load().firstOrNull { it.id == id } ?: return DeviceResumeOutcome.NotResumable
         // A double-tap on Resume while the row is already queued/moving
         // has started nothing new, but it is not a failure either: the
@@ -1891,6 +1915,10 @@ class DeviceDownloadsRepository @Inject constructor(
         ) {
             deleteOutput(current)
             removeEntry(id)
+            // No service runs on this path, so nothing else would fix
+            // the paused summary: a removed PAUSED title must stop
+            // being counted (and the last one cancels the notice).
+            refreshPausedSummary()
         } else {
             // An active writer must close its stream before the file is deleted.
             DownloadService.cancel(context, id)
