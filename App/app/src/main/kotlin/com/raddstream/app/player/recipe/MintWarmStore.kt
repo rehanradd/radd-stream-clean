@@ -3,6 +3,8 @@ package com.raddstream.app.player.recipe
 import android.util.Log
 import com.raddstream.app.data.QualityCategory
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicReference
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
@@ -35,6 +37,11 @@ import kotlinx.coroutines.async
 internal const val HOME_MINT_WARM_TITLES: Int = 4
 internal const val MINT_WARM_FRESH_MS: Long = 90_000L
 internal const val MINT_WARM_MAX_RECIPES: Int = 3
+/** A warm race is best+2 in parallel under a 9.5 s per-recipe cap;
+ *  in-flight past this is hung, never joinable — evict + cancel. */
+internal const val MINT_WARM_INFLIGHT_MAX_MS: Long = 60_000L
+/** Shelf cap: browsing Detail after Detail must not leak runners. */
+internal const val MINT_WARM_MAX_ENTRIES: Int = 16
 
 /** Pure gate: Home speculation runs on Wi-Fi/unmetered only, never busy. */
 internal fun homeMintWarmAllowed(
@@ -78,7 +85,10 @@ internal fun mintWarmJoinReusable(
     ) return false
     if (winnerRecipeId.isNullOrBlank() || winnerRecipeId !in planRecipeIds) return false
     if (!isMintWarmFresh(mintedAtMs, nowMs)) return false
-    val ttlSeconds = mintTtlSeconds?.takeIf { it > 0 } ?: return true
+    // Cap before multiplying: a huge wire TTL overflowed Long and
+    // read as already-expired.
+    val ttlSeconds = mintTtlSeconds?.takeIf { it > 0 }
+        ?.coerceAtMost(86_400L) ?: return true
     return nowMs - mintedAtMs!! <= ttlSeconds * 1000L
 }
 
@@ -96,8 +106,16 @@ object MintWarmStore {
         val startedAtMs: Long,
         val runner: RecipeRunner,
         val deferred: Deferred<RecipeRunner.MintAttempt>,
-        @Volatile var mintedAtMs: Long? = null,
-    )
+        private val mintedAtRef: AtomicReference<Long?> =
+            AtomicReference(null),
+    ) {
+        /** Set by the race itself through the shared ref, so a mint
+         *  finishing before startOrJoin returns still stamps it —
+         *  the old lateinit holder lost that winner to peek eviction. */
+        var mintedAtMs: Long?
+            get() = mintedAtRef.get()
+            set(value) { mintedAtRef.set(value) }
+    }
 
     // Store-owned scope: a warm survives Home leaving composition and
     // Detail opening over it; only cancelInFlight / replacement / the
@@ -105,16 +123,52 @@ object MintWarmStore {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val entries = ConcurrentHashMap<Int, Entry>()
 
-    fun peek(releaseId: Int): Entry? {
+    // Join-or-start, peek-evict and cancel must be one atomic step:
+    // Home (IO) and Detail (main) racing startOrJoin both saw no
+    // entry, both minted, and the loser's race was orphaned — never
+    // cancelled, still spending bandwidth. Monitor is reentrant, so
+    // startOrJoin may call peek under it.
+    private val lock = Any()
+
+    fun peek(releaseId: Int): Entry? = synchronized(lock) {
         val entry = entries[releaseId] ?: return null
+        val nowMs = System.currentTimeMillis()
         if (entry.deferred.isCompleted &&
-            !isMintWarmFresh(entry.mintedAtMs, System.currentTimeMillis())
+            !isMintWarmFresh(entry.mintedAtMs, nowMs)
         ) {
             // Finished and stale (or all-failed): never joinable again.
             entries.remove(releaseId, entry)
             return null
         }
-        return entry
+        if (!entry.deferred.isCompleted &&
+            nowMs - entry.startedAtMs > MINT_WARM_INFLIGHT_MAX_MS
+        ) {
+            // Hung race: joining it would hang Play behind a mint
+            // that is never coming back. Cancel and race fresh.
+            entry.deferred.cancel()
+            entries.remove(releaseId, entry)
+            return null
+        }
+        entry
+    }
+
+    /** Drop finished-stale entries; cap the shelf by cancelling the
+     *  oldest in-flight races. Caller holds [lock]. */
+    private fun pruneLocked(nowMs: Long) {
+        for ((releaseId, entry) in entries) {
+            if (entry.deferred.isCompleted &&
+                !isMintWarmFresh(entry.mintedAtMs, nowMs)
+            ) entries.remove(releaseId, entry)
+        }
+        while (entries.size >= MINT_WARM_MAX_ENTRIES) {
+            val oldest = entries.values
+                .filter { !it.deferred.isCompleted }
+                .minByOrNull { it.startedAtMs }
+                ?: entries.values.minByOrNull { it.startedAtMs }
+                ?: break
+            oldest.deferred.cancel()
+            entries.remove(oldest.releaseId, oldest)
+        }
     }
 
     /**
@@ -128,7 +182,7 @@ object MintWarmStore {
         plan: RecipePlan,
         source: MintWarmSource,
         runner: RecipeRunner,
-    ): Entry? {
+    ): Entry? = synchronized(lock) {
         val racePlan = plan.copy(recipes = plan.ordered().take(MINT_WARM_MAX_RECIPES))
         if (racePlan.recipes.isEmpty()) return null
         peek(releaseId)?.let { existing ->
@@ -138,18 +192,24 @@ object MintWarmStore {
             existing.deferred.cancel()
             entries.remove(releaseId, existing)
         }
+        pruneLocked(System.currentTimeMillis())
         val recipeIds = racePlan.recipes.map { it.recipeId }
         val key = mintWarmKey(releaseId, racePlan.band, recipeIds)
         val startedAtMs = System.currentTimeMillis()
-        lateinit var holder: Entry
+        val mintedAtRef = AtomicReference<Long?>(null)
         val deferred = scope.async {
-            val attempt = runCatching { runner.mintForPlay(racePlan) }
-                .getOrElse { RecipeRunner.MintAttempt.AllFailed(emptyList()) }
+            // Cancellation is not AllFailed: converting it made a
+            // cancelled warm look like a finished dead race and let
+            // joiners fall through into wave fetches after a stop.
+            val attempt = try {
+                runner.mintForPlay(racePlan)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                RecipeRunner.MintAttempt.AllFailed(emptyList())
+            }
             if (attempt is RecipeRunner.MintAttempt.Minted) {
-                // holder is assigned right after async{} returns; a
-                // mint cannot finish before that in practice (network),
-                // but never let the log path crash the race if it did.
-                runCatching { holder.mintedAtMs = attempt.minted.mintedAtMs }
+                mintedAtRef.set(attempt.minted.mintedAtMs)
                 logWarm(
                     "winner source=" + source + " release=" + releaseId +
                         " host=" + (attempt.minted.recipe.host ?: "?") +
@@ -166,13 +226,16 @@ object MintWarmStore {
             }
             attempt
         }
-        holder = Entry(key, releaseId, racePlan.band, recipeIds, source, startedAtMs, runner, deferred)
+        val holder = Entry(
+            key, releaseId, racePlan.band, recipeIds, source,
+            startedAtMs, runner, deferred, mintedAtRef,
+        )
         entries[releaseId] = holder
         logWarm(
             "start source=" + source + " release=" + releaseId +
                 " band=" + (racePlan.band ?: "auto") + " recipes=" + racePlan.recipes.size,
         )
-        return holder
+        holder
     }
 
     /**
@@ -182,6 +245,7 @@ object MintWarmStore {
      */
     fun cancelInFlight(exceptReleaseId: Int? = null, reason: String) {
         var cancelled = 0
+        synchronized(lock) {
         for ((releaseId, entry) in entries) {
             if (releaseId == exceptReleaseId) continue
             if (!entry.deferred.isCompleted) {
@@ -189,6 +253,7 @@ object MintWarmStore {
                 entries.remove(releaseId, entry)
                 cancelled++
             }
+        }
         }
         if (cancelled > 0) {
             logWarm("cancelInFlight reason=" + reason + " count=" + cancelled)

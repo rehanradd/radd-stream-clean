@@ -103,6 +103,18 @@ object ConfigSafety {
         else -> Decision.APPLY_NEXT_COLD_START
     }
 
+    /**
+     * Staged-pending truth after a fresh decision. Only an
+     * APPLY_NEXT_COLD_START body whose design differs from active
+     * keeps a pending copy. Every other decision — kill, invalid,
+     * newer schema, rollout-out, crash rollback, or a body that
+     * reverted to the active design — clears pending: before, a
+     * retracted / rollout-reduced design stayed staged and still
+     * promoted at next cold start. A later valid poll re-stages.
+     */
+    fun keepPending(decision: Decision, stagedEqualsActive: Boolean): Boolean =
+        decision == Decision.APPLY_NEXT_COLD_START && !stagedEqualsActive
+
     /** Never apply design config while anything is in flight. */
     fun canApplyNow(
         coldStart: Boolean, playbackActive: Boolean,

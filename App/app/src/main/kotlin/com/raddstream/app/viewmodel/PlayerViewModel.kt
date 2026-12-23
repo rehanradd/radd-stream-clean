@@ -948,6 +948,11 @@ class PlayerViewModel @Inject constructor(
     private val playerListener = object : Player.Listener {
         override fun onRenderedFirstFrame() {
             renderedFirstFrameThisAttempt = true
+            // A rendered frame is the only honest "this copy works":
+            // the auto-wave round budget re-arms here, never on
+            // READY — a READY-but-black copy used to reset it and
+            // the give-up wave loop never reached its cap.
+            moreRecipeRounds = 0
         }
 
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
@@ -1001,7 +1006,6 @@ class PlayerViewModel @Inject constructor(
             // no give-up showing, so a READY during the 5 s wait cannot
             // re-arm the flag and loop the retry.
             if (playbackState == Player.STATE_READY) {
-                moreRecipeRounds = 0
                 sawReadyThisLoad = true
                 // Stale-card guard (3624 live): a give-up/deadline/error
                 // card from a failed attempt must never overlay playing
@@ -1333,10 +1337,14 @@ class PlayerViewModel @Inject constructor(
                 // exclude list + fresh-id check stops a repeat batch.
                 if (pair != null &&
                     store.currentSyncScope()?.postId?.let { it > 0 } == true &&
+                    autoWaveJob?.isActive != true &&
                     shouldAutoWaveFetch()
                 ) {
                     moreRecipeRounds++
-                    viewModelScope.launch {
+                    // Stored + cancellable: a manual Retry / dismiss
+                    // inside the 600 ms must not double-fire a wave
+                    // fetch over the viewer's own tap.
+                    autoWaveJob = viewModelScope.launch {
                         kotlinx.coroutines.delay(600)
                         retryCurrentCandidates(autoWave = true)
                     }
@@ -1434,6 +1442,7 @@ class PlayerViewModel @Inject constructor(
     private var rateLimitAutoRetryUsed: Boolean = false
     private var rateLimitRetryJob: Job? = null
     private var moreRecipeRounds: Int = 0
+    private var autoWaveJob: Job? = null
 
     /**
      * PL-2 (7 Dec 2026): the sheets pause playback while open and resume
@@ -4789,10 +4798,11 @@ class PlayerViewModel @Inject constructor(
      *  (the old more-recipes refresh); a plan saying has_more=false
      *  or total reached = truly no more, card stays, no fetch. */
     private fun shouldAutoWaveFetch(): Boolean {
-        val plan = currentRecipePlan() ?: return moreRecipeRounds < RecipeWavePolicy.MAX_WAVE_FETCHES
-        return RecipeWavePolicy.shouldFetchNextWave(
+        val plan = currentRecipePlan()
+            ?: return moreRecipeRounds < RecipeWavePolicy.MAX_WAVE_FETCHES
+        return RecipeWavePolicy.shouldAutoWave(
             plan.hasMoreRecipes, plan.totalRecipes,
-            currentWaveTriedIds(plan), waveFetchesSoFar = 0,
+            currentWaveTriedIds(plan), moreRecipeRounds,
         )
     }
 
@@ -4817,9 +4827,14 @@ class PlayerViewModel @Inject constructor(
         cancelStagedSwitch()
         armQualityChoices()
         // PL-14: a manual Retry takes over from the pending automatic
-        // one — the two must never double-fire the same load.
+        // one — the two must never double-fire the same load. Same
+        // for a pending auto-wave: only its own fire keeps it.
         rateLimitRetryJob?.cancel()
         rateLimitRetryJob = null
+        if (!autoWave) {
+            autoWaveJob?.cancel()
+            autoWaveJob = null
+        }
         val title = _ui.value.activeRendition?.viewerLabel() ?: Brand.name
         store.clearGaveUp()
         // Salaar (2026-11-13): same clock rule as [loadNow] — the retry's
@@ -7817,6 +7832,8 @@ class PlayerViewModel @Inject constructor(
         // the viewer said no, the app must not retry behind their back.
         rateLimitRetryJob?.cancel()
         rateLimitRetryJob = null
+        autoWaveJob?.cancel()
+        autoWaveJob = null
         store.clearGaveUp()
         // 3856: clear UI in the same frame — store collect is async and
         // the card dialog stayed over the quality sheet meanwhile.

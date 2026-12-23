@@ -812,10 +812,11 @@ class ServerSettingsRepository @Inject constructor(
             // cold start only -- never mid-session/play/download.
             // Kill switch reverts to last-good backup at once;
             // invalid/newer/rollout-out ignored, active stays.
-            when (ConfigSafety.decide(
+            val decision = ConfigSafety.decide(
                 state.design,
                 installKey = preferences[INSTALL_KEY] ?: "",
-            )) {
+            )
+            when (decision) {
                 ConfigSafety.Decision.KILL_SWITCH_REVERT -> {
                     preferences[PANEL_DESIGN_KEY] =
                         preferences[PANEL_DESIGN_BACKUP_KEY]
@@ -824,13 +825,23 @@ class ServerSettingsRepository @Inject constructor(
                     preferences.remove(DESIGN_BOOT_VER_KEY)
                     preferences.remove(DESIGN_BOOT_COUNT_KEY)
                 }
-                ConfigSafety.Decision.APPLY_NEXT_COLD_START ->
-                    if (state.design.encode() !=
-                        preferences[PANEL_DESIGN_KEY]) {
+                else -> {
+                    // Only a differing APPLY body stages. A reverted,
+                    // invalid, newer-schema or rollout-out body
+                    // clears any older staged design instead of
+                    // letting it promote at next cold start.
+                    if (ConfigSafety.keepPending(
+                            decision,
+                            state.design.encode() ==
+                                preferences[PANEL_DESIGN_KEY],
+                        )
+                    ) {
                         preferences[PANEL_DESIGN_PENDING_KEY] =
                             state.design.encode()
+                    } else {
+                        preferences.remove(PANEL_DESIGN_PENDING_KEY)
                     }
-                else -> Unit // keep last-good active config
+                }
             }
         }
     }
@@ -858,13 +869,20 @@ class ServerSettingsRepository @Inject constructor(
             val pending = preferences[PANEL_DESIGN_PENDING_KEY]
             if (!pending.isNullOrBlank()) {
                 val tokens = AppDesignTokens.decode(pending)
-                if (ConfigSafety.validate(tokens) &&
-                    !tokens.configKillSwitch) {
+                // Re-decide at promotion, not validate-only: rollout
+                // / test-device / schema truth may have moved since
+                // staging, and a staged copy must not promote past
+                // the decision that would be made today.
+                if (ConfigSafety.decide(
+                        tokens,
+                        installKey = preferences[INSTALL_KEY] ?: "",
+                    ) == ConfigSafety.Decision.APPLY_NEXT_COLD_START
+                ) {
                     preferences[PANEL_DESIGN_KEY]?.let {
                         preferences[PANEL_DESIGN_BACKUP_KEY] = it
                     }
                     preferences[PANEL_DESIGN_KEY] = pending
-                } // invalid staged config: discarded, last-good stays
+                } // refused staged config: discarded, last-good stays
                 preferences.remove(PANEL_DESIGN_PENDING_KEY)
             }
             // Crash-loop guard: count cold starts on a config version
@@ -884,6 +902,13 @@ class ServerSettingsRepository @Inject constructor(
                     preferences.remove(PANEL_DESIGN_PENDING_KEY)
                     preferences.remove(DESIGN_BOOT_VER_KEY)
                     preferences.remove(DESIGN_BOOT_COUNT_KEY)
+                    // The rolled-back backup is the new stable truth:
+                    // without this its own boots counted toward a
+                    // second rollback to itself every 3 cold starts.
+                    preferences[DESIGN_STABLE_VER_KEY] =
+                        AppDesignTokens.decode(
+                            preferences[PANEL_DESIGN_KEY],
+                        ).configVersion
                 } else {
                     preferences[DESIGN_BOOT_VER_KEY] = activeVer
                     preferences[DESIGN_BOOT_COUNT_KEY] = count

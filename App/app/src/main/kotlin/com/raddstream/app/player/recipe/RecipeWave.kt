@@ -1,6 +1,8 @@
 package com.raddstream.app.player.recipe
 
 import com.raddstream.app.network.models.WireRecipe
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 
 /**
  * Wave recipes: /play serves one ranked batch (3) plus
@@ -31,16 +33,34 @@ object RecipeWavePolicy {
         (existing.orEmpty() + batchIds.mapNotNull { it?.trim()?.takeIf { id -> id.isNotEmpty() } })
             .distinct()
 
-    /** Batch recipes that are not already tried. A blank-id recipe
-     *  cannot be excluded by id, so it stays fresh exactly once per
-     *  batch answer; an all-tried batch answers empty = no more. */
+    /** Batch recipes that are not already tried, de-duplicated by id.
+     *  A blank-id recipe in a WAVE batch is never fresh: it cannot be
+     *  excluded by id, so it cannot be proven different from a copy
+     *  that already failed — keeping it re-raced the same dead copy
+     *  wave after wave until the fetch ceiling. Wave 1 blank ids
+     *  still race (the initial plan is never filtered here); an
+     *  all-tried / blank-only batch answers empty = no more. */
     fun freshRecipes(recipes: List<WireRecipe>, triedIds: List<String>): List<WireRecipe> {
         val tried = triedIds.toSet()
+        val seen = HashSet<String>()
         return recipes.filter { recipe ->
             val id = recipe.recipeId?.trim()
-            id.isNullOrEmpty() || id !in tried
+            !id.isNullOrEmpty() && id !in tried && seen.add(id)
         }
     }
+
+    /** Player give-up auto-wave gate: the per-play round cap binds
+     *  even when a plan is staged. Before, rounds were counted but
+     *  only consulted with no plan, and waveFetchesSoFar was always
+     *  0 — a server inventing fresh ids looped give-up -> wave ->
+     *  give-up forever, 10 fetches per cycle. */
+    fun shouldAutoWave(
+        hasMoreRecipes: Boolean?,
+        totalRecipes: Int?,
+        triedIds: List<String>,
+        autoRoundsSoFar: Int,
+    ): Boolean = autoRoundsSoFar < MAX_WAVE_FETCHES &&
+        shouldFetchNextWave(hasMoreRecipes, totalRecipes, triedIds, 0)
 
     /**
      * Fetch another wave after a batch all-failed?
@@ -94,6 +114,10 @@ suspend fun raceRecipeWaves(
     var plan = initialPlan
     var waveFetches = 0
     var attempt = firstAttempt?.invoke() ?: runner.mintForPlay(plan)
+    // A caller fetch/mint wrapped in runCatching can swallow the
+    // parent cancellation and hand back a plan anyway; never keep
+    // fetching waves for a play the viewer already left.
+    currentCoroutineContext().ensureActive()
     while (attempt is RecipeRunner.MintAttempt.AllFailed) {
         val tried = RecipeWavePolicy.accumulateTried(
             plan.triedRecipeIds,
@@ -108,6 +132,7 @@ suspend fun raceRecipeWaves(
         }
         val next = fetchNextWave(tried)
             ?: return RecipeWaveOutcome(attempt, exhausted, waveFetches)
+        currentCoroutineContext().ensureActive()
         waveFetches++
         val fresh = RecipeWavePolicy.freshRecipes(next.recipes, tried)
         if (fresh.isEmpty()) {
@@ -127,11 +152,17 @@ suspend fun raceRecipeWaves(
             // batch omits them, and carry every tried id forward.
             band = next.band ?: plan.band,
             releaseId = next.releaseId ?: plan.releaseId,
+            // A wave answer omitting has_more/total must not erase
+            // the running truth — losing total re-opened fetches
+            // past the server's own copy count.
+            hasMoreRecipes = next.hasMoreRecipes ?: plan.hasMoreRecipes,
+            totalRecipes = next.totalRecipes ?: plan.totalRecipes,
             audioLanguages = next.audioLanguages.orEmpty()
                 .ifEmpty { plan.audioLanguages.orEmpty() },
             triedRecipeIds = tried,
         )
         attempt = runner.mintForPlay(plan)
+        currentCoroutineContext().ensureActive()
     }
     return RecipeWaveOutcome(attempt, plan, waveFetches)
 }

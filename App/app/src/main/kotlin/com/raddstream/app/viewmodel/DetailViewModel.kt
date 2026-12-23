@@ -5369,7 +5369,15 @@ class DetailViewModel @Inject constructor(
         // No pre-await freshness read: an adopted in-flight race has
         // no mintedAt yet, and the holder snapshot never updates.
         // The post-await policy below reads the mint's own timestamp.
-        val attempt = runCatching { holder.deferred.await() }.getOrNull() ?: return null
+        // Cancellation of Play itself is not a join miss: swallowing
+        // it raced fresh (and fetched waves) for a left screen.
+        val attempt = try {
+            holder.deferred.await()
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            return null
+        }
         // All-failed best+2 / TTL-expired mint: return null so Play
         // races fresh over the full plan (recipes past best+2 included),
         // exactly as the start comment promises. Never a dead end that

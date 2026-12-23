@@ -33,6 +33,26 @@ class ConfigCodecSafetyTest {
             downloadActive = false, sessionActive = false))
     }
 
+    @Test fun pendingClearsOnRetractRolloutAndRevert() {
+        // Only a differing APPLY body keeps staged pending.
+        assertTrue(ConfigSafety.keepPending(
+            ConfigSafety.Decision.APPLY_NEXT_COLD_START,
+            stagedEqualsActive = false))
+        assertFalse(ConfigSafety.keepPending(
+            ConfigSafety.Decision.APPLY_NEXT_COLD_START,
+            stagedEqualsActive = true))
+        for (decision in listOf(
+            ConfigSafety.Decision.KILL_SWITCH_REVERT,
+            ConfigSafety.Decision.IGNORE_INVALID,
+            ConfigSafety.Decision.IGNORE_NEWER_SCHEMA,
+            ConfigSafety.Decision.IGNORE_ROLLOUT,
+            ConfigSafety.Decision.ROLLBACK_CRASH_LOOP,
+        )) {
+            assertFalse(ConfigSafety.keepPending(
+                decision, stagedEqualsActive = false))
+        }
+    }
+
     private fun packTokens() = AppDesignTokens(
         codecPackEnabled = true, codecPackVersion = 2,
         codecPackUrl = "https://example.invalid/pack.bin",

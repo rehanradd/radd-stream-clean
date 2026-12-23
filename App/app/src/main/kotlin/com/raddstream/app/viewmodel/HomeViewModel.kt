@@ -1830,7 +1830,9 @@ class HomeViewModel @Inject constructor(
         post: Post,
         detail: com.raddstream.app.network.models.PostDetail,
     ): Boolean {
-        return runCatching {
+        // Cancellation is not a warm miss: swallowing it kept
+        // warming the next top titles after Home was left.
+        return try {
             val region = runCatching { settingsRepository.userRegion.first() }
                 .getOrDefault(UserRegion.DEFAULT)
             val layout = ReleaseLayoutBuilder.build(
@@ -1887,7 +1889,11 @@ class HomeViewModel @Inject constructor(
                 source = MintWarmSource.HOME,
                 runner = RecipeRunner(),
             ) != null
-        }.getOrDefault(false)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            false
+        }
     }
 
     private suspend fun loadSection(section: HomeSection, attempt: Int = 0) {

@@ -22,6 +22,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 /**
@@ -51,6 +53,12 @@ class RemoteConfigWatcher @Inject constructor(
 
     /** Coalesces tap-spam on a manual refresh: one in-flight re-read at a time. */
     private val refreshing = AtomicBoolean(false)
+
+    /** Serializes loop tick vs manual refresh vs pending apply.
+     *  Before, a manual apply could land a newer body and the loop
+     *  then applied the older staged pending over it; two fetches
+     *  could also apply out of order and regress the etag. */
+    private val applyMutex = Mutex()
 
     /**
      * FIX 9 (Home network calls): the last good remote-config body this
@@ -112,16 +120,18 @@ class RemoteConfigWatcher @Inject constructor(
                 // retrying the same body forever would never fetch a
                 // fixed one. Backoff below paces the re-delivery.
                 var stagedFailed = false
-                pending?.takeIf { !busy() }?.let { staged ->
-                    pending = null
-                    try {
-                        applyConfig(staged)
-                    } catch (cancelled: CancellationException) {
-                        pending = staged
-                        throw cancelled
-                    } catch (_: Exception) {
-                        etag = null
-                        stagedFailed = true
+                applyMutex.withLock {
+                    pending?.takeIf { !busy() }?.let { staged ->
+                        pending = null
+                        try {
+                            applyConfig(staged)
+                        } catch (cancelled: CancellationException) {
+                            pending = staged
+                            throw cancelled
+                        } catch (_: Exception) {
+                            etag = null
+                            stagedFailed = true
+                        }
                     }
                 }
                 // Staged + still busy: zero-network recheck in 30 s.
@@ -170,7 +180,10 @@ class RemoteConfigWatcher @Inject constructor(
     }
 
     /** True on 200-applied/staged or 304; false on failure (backoff). */
-    private suspend fun refreshOnce(): Boolean {
+    private suspend fun refreshOnce(): Boolean =
+        applyMutex.withLock { refreshOnceLocked() }
+
+    private suspend fun refreshOnceLocked(): Boolean {
         val result = try {
             catalogRepository.getRemoteConfigConditional(
                 if (_lastConfig.value != null) etag else null,
@@ -199,10 +212,18 @@ class RemoteConfigWatcher @Inject constructor(
         // own docstring warns about. Keep the last good config instead.
         if (config.settingsUnavailable) return false
         // Never apply mid-play/download: stage, loop applies when idle.
+        // Safety switches are the exception — maintenance / config
+        // kill apply at once even while busy (design still stages
+        // for next cold start inside savePanelControl); staging a
+        // kill switch behind a long download defeated it.
         // The etag commits only with a staged or applied body:
         // committing before a failed apply would make the next poll a
         // 304 and silently lose the new config until it changes again.
-        if (busy()) { pending = config; etag = result.etag; return true }
+        val urgent = config.maintenanceMode ||
+            config.configSafety?.killSwitch == true
+        if (busy() && !urgent) {
+            pending = config; etag = result.etag; return true
+        }
         try {
             applyConfig(config)
         } catch (cancelled: CancellationException) {
@@ -210,6 +231,9 @@ class RemoteConfigWatcher @Inject constructor(
         } catch (_: Exception) {
             return false // old etag stands: next poll re-delivers
         }
+        // This body supersedes any older staged pending: the loop
+        // must never apply that stale body over this newer one.
+        pending = null
         etag = result.etag
         return true
     }

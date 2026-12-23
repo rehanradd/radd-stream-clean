@@ -5,6 +5,9 @@ import com.raddstream.app.network.models.WirePlayRequest
 import com.raddstream.app.network.models.WirePlayResponse
 import com.raddstream.app.network.models.WireRecipe
 import com.raddstream.app.network.models.WireRecipeStep
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -184,6 +187,71 @@ class RecipeWaveTest {
         assertEquals(1, fetches)
         assertTrue(outcome.attempt is RecipeRunner.MintAttempt.AllFailed)
         assertEquals(false, outcome.plan.hasMoreRecipes)
+    }
+
+    @Test
+    fun `blank id wave batch is never fresh and duplicates dedupe`() {
+        val blank = recipe("a", 1).copy(recipeId = " ")
+        val batch = listOf(blank, recipe("d", 2), recipe("d", 3), recipe("e", 4))
+        assertEquals(
+            listOf("d", "e"),
+            RecipeWavePolicy.freshRecipes(batch, listOf("a")).map { it.recipeId },
+        )
+        // Blank-only wave answer = truly no more, not a re-race loop.
+        assertTrue(RecipeWavePolicy.freshRecipes(listOf(blank), listOf("a")).isEmpty())
+    }
+
+    @Test
+    fun `auto wave round cap binds even with a staged plan`() {
+        assertTrue(RecipeWavePolicy.shouldAutoWave(true, 999, listOf("a"), 0))
+        assertFalse(
+            RecipeWavePolicy.shouldAutoWave(
+                true, 999, listOf("a"), RecipeWavePolicy.MAX_WAVE_FETCHES,
+            ),
+        )
+        assertFalse(RecipeWavePolicy.shouldAutoWave(false, 999, listOf("a"), 0))
+    }
+
+    @Test
+    fun `wave answer omitting total keeps running total truth`() = runBlocking {
+        val batches = listOf(
+            // Wave 2 omits has_more/total; wave 3 must still stop at 6.
+            plan(listOf("d", "e", "f"), hasMore = null, total = null),
+        )
+        var next = 0
+        val outcome = raceRecipeWaves(
+            initialPlan = plan(listOf("a", "b", "c"), hasMore = true, total = 6),
+            runner = RecipeRunner(transport = FakeTransport(liveId = null)),
+            fetchNextWave = { batches[next++] },
+        )
+        assertEquals(1, next)
+        assertEquals(6, outcome.plan.totalRecipes)
+        assertEquals(listOf("a", "b", "c", "d", "e", "f"), outcome.plan.triedRecipeIds)
+    }
+
+    @Test
+    fun `cancelling during wave fetch stops the waves`() = runBlocking {
+        var fetches = 0
+        val job = async {
+            raceRecipeWaves(
+                initialPlan = plan(listOf("a", "b", "c"), hasMore = true, total = 9),
+                runner = RecipeRunner(transport = FakeTransport(liveId = null)),
+                fetchNextWave = {
+                    fetches++
+                    delay(10_000)
+                    plan(listOf("d", "e", "f"), hasMore = false, total = 9)
+                },
+            )
+        }
+        delay(200)
+        job.cancel()
+        val cancelled = try {
+            job.await(); false
+        } catch (_: CancellationException) {
+            true
+        }
+        assertTrue(cancelled)
+        assertEquals(1, fetches)
     }
 
     @Test

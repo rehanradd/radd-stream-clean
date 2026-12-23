@@ -2,6 +2,10 @@ package com.raddstream.app.player.recipe
 
 import com.raddstream.app.network.models.WireRecipe
 import com.raddstream.app.network.models.WireRecipeStep
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -182,6 +186,60 @@ class MintWarmStoreTest {
         assertSame(keep, MintWarmStore.peek(7103))
         keep.deferred.await()
         Unit
+    }
+
+    @Test
+    fun `concurrent home and detail start join one race only`() {
+        val pool = Executors.newFixedThreadPool(8)
+        val gate = CountDownLatch(1)
+        try {
+            val futures = (1..16).map { i ->
+                pool.submit<MintWarmStore.Entry?> {
+                    gate.await()
+                    MintWarmStore.startOrJoin(
+                        7106, plan(releaseId = 7106L),
+                        if (i % 2 == 0) MintWarmSource.HOME
+                        else MintWarmSource.DETAIL,
+                        runner(),
+                    )
+                }
+            }
+            gate.countDown()
+            val entries = futures.map { it.get() }
+            assertTrue(entries.all { it === entries.first() })
+        } finally {
+            pool.shutdownNow()
+        }
+    }
+
+    @Test
+    fun `cancelled warm is cancelled, never all failed`() = runBlocking {
+        val hanging = RecipeRunner(
+            transport = object : RecipeTransport {
+                override suspend fun fetch(
+                    request: RecipeHttpRequest,
+                ): RecipeHttpResponse {
+                    delay(10_000)
+                    return RecipeHttpResponse(403, emptyMap(), "late")
+                }
+            },
+        )
+        val entry = MintWarmStore.startOrJoin(
+            7107, plan(releaseId = 7107L), MintWarmSource.HOME, hanging,
+        )!!
+        MintWarmStore.cancelInFlight(reason = "playback")
+        val cancelled = try {
+            entry.deferred.await(); false
+        } catch (_: CancellationException) {
+            true
+        }
+        assertTrue(cancelled)
+        assertNull(MintWarmStore.peek(7107))
+    }
+
+    @Test
+    fun `huge mint ttl does not overflow into expired`() {
+        assertTrue(reusable(mintTtlSeconds = Long.MAX_VALUE))
     }
 
     @Test
