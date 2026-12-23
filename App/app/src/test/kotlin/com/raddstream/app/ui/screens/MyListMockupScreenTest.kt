@@ -275,8 +275,8 @@ class MyListMockupScreenTest {
     // is the title slot.
     @Test
     fun popularRowTitlesGetTwoLines() {
-        val railTitles = listOf("Alpha One", "Alpha Two", "Alpha Three")
-        val gridTitles = listOf("Beta One", "Beta Two", "Beta Three")
+        val railTitles = listOf("Alpha One Long Title Here", "Alpha Two Long Title Here", "Alpha Three Long Title")
+        val gridTitles = listOf("Beta One Long Title Here", "Beta Two Long Title Here", "Beta Three Long Title")
         compose.setContent {
             RaddStreamTheme {
                 Column(Modifier.width(390.dp).height(900.dp)) {
@@ -302,8 +302,8 @@ class MyListMockupScreenTest {
         fun heightFor(title: String): Float =
             compose.onNode(hasContentDescription(title, substring = true))
                 .fetchSemanticsNode().boundsInRoot.height
-        val rail = heightFor("Alpha One")
-        val grid = heightFor("Beta One")
+        val rail = heightFor("Alpha One Long")
+        val grid = heightFor("Beta One Long")
         assertTrue("rail card ($rail px) is not taller than the one-line card ($grid px)", rail > grid)
     }
 

@@ -234,9 +234,13 @@ class DetailRedesignTest {
         // synopsis(3), seasons header(4), dropdown(5), episode(6).
         // Optional items above (panel ad / download progress) shift the
         // dropdown index, so walk the list until it composes.
-        for (i in 4..9) {
+        for (i in 4..8) {
             compose.onNodeWithTag(DetailContentListTag).performScrollToIndex(i)
+            compose.mainClock.advanceTimeBy(1000)
             if (compose.onAllNodesWithText("Season 1 · 1 episode").fetchSemanticsNodes().isNotEmpty()) break
+        }
+        compose.waitUntil(timeoutMillis = 5_000) {
+            compose.onAllNodesWithText("Season 1 · 1 episode").fetchSemanticsNodes().isNotEmpty()
         }
         // The first season's episode is listed inline, under the dropdown.
         compose.onNodeWithText("Season 1 · 1 episode").performScrollTo().assertIsDisplayed()
