@@ -310,6 +310,19 @@ import java.io.File
  * does not count LocalFilesScreen on this stack, so
  * it is untouched here.
  *
+ * MyList spacing lane (23 Dec 2026, stacked on
+ * LocalFiles a16ba94): all 19 MyListScreen literals
+ * (padding 14, spacedBy 3, PaddingValues 1, Spacer 1;
+ * 16dp x10, 8/12/4/2dp x2, 6dp x1) moved onto
+ * RaddTokens.Space at the same pixels, no snap, scale
+ * names only -- no Gutter/RailGap/SectionGap job token
+ * was borrowed, and the scale already held every
+ * value, so no Step token was added. Player files and
+ * MyListScreen logic, poster-first grid/rails, text,
+ * shapes, sizes, height floors and jade are untouched.
+ * TokenDriftRatchetTest does not count MyListScreen
+ * on this stack, so it is untouched here.
+ *
  * This ratchet scans every main source: SearchScreen,
  * DetailScreen, CommonUi, VipUpgradeScreen, SeasonScreen,
  * ProfileScreen, SettingsScreen, LiveTvScreen,
@@ -317,11 +330,11 @@ import java.io.File
  * WatchHistoryScreen, LanguagesScreen, DownloadsScreen,
  * DashboardScreen, SearchResultRow, ActorScreen,
  * EmbedWebViewScreen, DisclaimerDialog,
- * RegionSelectionScreen, BrowseScreen, SetupScreen
- * and LocalFilesScreen must stay at zero raw spacing
- * literals; everywhere else the remaining count is
- * pinned exactly at the inventoried ceiling
- * (332 = other screens 19,
+ * RegionSelectionScreen, BrowseScreen, SetupScreen,
+ * LocalFilesScreen and MyListScreen must stay at zero
+ * raw spacing literals; everywhere else the remaining
+ * count is pinned exactly at the inventoried ceiling
+ * (313 = other screens 0,
  * player 242 incl.
  * SubtitleOffsetSheet 16, components 53, other 17,
  * theme 1 — RaddMark's 9dp brand-row gap) so it can
@@ -333,8 +346,8 @@ import java.io.File
  * Settings, LiveTv, Help, DeadLink, Maintenance,
  * WatchHistory, Languages, Downloads, Dashboard,
  * SearchResultRow, Actor, EmbedWebView, Disclaimer,
- * Region, Browse, Setup and LocalFiles token-ref
- * floors only go up.
+ * Region, Browse, Setup, LocalFiles and MyList
+ * token-ref floors only go up.
  *
  * Plain JUnit4, no Robolectric: reads sources from disk
  * like AlphaOpacityRatchetTest, runs anywhere a JDK +
@@ -458,7 +471,7 @@ class SpacingPaddingRatchetTest {
     }
 
     @Test
-    fun searchDetailCommonUiVipUpgradeSeasonProfileSettingsLiveTvHelpDeadLinkMaintenanceWatchHistoryLanguagesDownloadsDashboardSearchResultRowActorEmbedWebViewDisclaimerRegionBrowseSetupAndLocalFilesSpacingStayOnTokensAndRestOnlyShrinks() {
+    fun searchDetailCommonUiVipUpgradeSeasonProfileSettingsLiveTvHelpDeadLinkMaintenanceWatchHistoryLanguagesDownloadsDashboardSearchResultRowActorEmbedWebViewDisclaimerRegionBrowseSetupLocalFilesAndMyListSpacingStayOnTokensAndRestOnlyShrinks() {
         val mainRoot = File(repoRoot, "App/app/src/main")
         val problems = mutableListOf<String>()
         var remaining = 0
@@ -485,6 +498,7 @@ class SpacingPaddingRatchetTest {
         var browseText = ""
         var setupText = ""
         var localFilesText = ""
+        var myListText = ""
         mainRoot.walkTopDown()
             .filter { it.isFile && it.extension == "kt" }
             .sortedBy { it.path }
@@ -516,7 +530,8 @@ class SpacingPaddingRatchetTest {
                     rel.endsWith("/ui/screens/RegionSelectionScreen.kt") ||
                     rel.endsWith("/ui/screens/BrowseScreen.kt") ||
                     rel.endsWith("/ui/screens/SetupScreen.kt") ||
-                    rel.endsWith("/ui/screens/LocalFilesScreen.kt")
+                    rel.endsWith("/ui/screens/LocalFilesScreen.kt") ||
+                    rel.endsWith("/ui/screens/MyListScreen.kt")
                 ) {
                     when {
                         rel.endsWith("/ui/screens/SearchScreen.kt") ->
@@ -563,7 +578,9 @@ class SpacingPaddingRatchetTest {
                             browseText = text
                         rel.endsWith("/ui/screens/SetupScreen.kt") ->
                             setupText = text
-                        else -> localFilesText = text
+                        rel.endsWith("/ui/screens/LocalFilesScreen.kt") ->
+                            localFilesText = text
+                        else -> myListText = text
                     }
                     if (hits != 0) {
                         problems += "$rel: $hits raw spacing " +
@@ -579,16 +596,16 @@ class SpacingPaddingRatchetTest {
         // LiveTv, Help, DeadLink, Maintenance,
         // WatchHistory, Languages, Downloads, Dashboard,
         // SearchResultRow, Actor, EmbedWebView,
-        // Disclaimer, Region, Browse, Setup and
-        // LocalFiles fixes (all zero, locked above):
-        // other screens 19, player
+        // Disclaimer, Region, Browse, Setup,
+        // LocalFiles and MyList fixes (all zero, locked
+        // above): other screens 0, player
         // 242, components 53, other 17, theme 1.
         // Exact pin: new literal fails; a fixing lane lowers
         // this number in the same commit to lock the gain in.
-        if (remaining != 332) {
+        if (remaining != 313) {
             problems += "raw spacing literals outside " +
-                "Search/Detail/CommonUi/VipUpgrade/Season/Profile/Settings/LiveTv/Help/DeadLink/Maintenance/WatchHistory/Languages/Downloads/Dashboard/SearchResultRow/Actor/EmbedWebView/Disclaimer/Region/Browse/Setup/LocalFiles " +
-                "moved to $remaining (pinned 332) — " +
+                "Search/Detail/CommonUi/VipUpgrade/Season/Profile/Settings/LiveTv/Help/DeadLink/Maintenance/WatchHistory/Languages/Downloads/Dashboard/SearchResultRow/Actor/EmbedWebView/Disclaimer/Region/Browse/Setup/LocalFiles/MyList " +
+                "moved to $remaining (pinned 313) — " +
                 "new literals use RaddTokens.Space; fixed " +
                 "literals lower the pin"
         }
@@ -1019,6 +1036,29 @@ class SpacingPaddingRatchetTest {
             if (refs < floor) {
                 problems += "RaddTokens.Space.$token refs in " +
                     "LocalFilesScreen dropped to $refs (floor $floor)"
+            }
+        }
+        // Floors measured at the MyList fix: the 19
+        // moved sites plus the Space refs MyListScreen
+        // already carried (Sm 5, Gutter 3, Lg 2,
+        // BottomClearance/RailGap/Step48 1 each).
+        val myListFloors = mapOf(
+            "Micro" to 2,
+            "Xs" to 2,
+            "Xxs" to 1,
+            "Sm" to 7,
+            "Md" to 2,
+            "Lg" to 12,
+            "Step48" to 1,
+            "Gutter" to 3,
+            "BottomClearance" to 1,
+            "RailGap" to 1,
+        )
+        for ((token, floor) in myListFloors) {
+            val refs = myListText.split("RaddTokens.Space.$token").size - 1
+            if (refs < floor) {
+                problems += "RaddTokens.Space.$token refs in " +
+                    "MyListScreen dropped to $refs (floor $floor)"
             }
         }
         assertTrue(problems.joinToString("\n"), problems.isEmpty())

@@ -434,16 +434,16 @@ internal fun MyListHiddenContent(
                 downloadedPostIds = downloadedPostIds,
                 sharedTransitionScope = sharedTransitionScope,
                 animatedVisibilityScope = animatedVisibilityScope,
-                modifier = Modifier.padding(bottom = 16.dp),
+                modifier = Modifier.padding(bottom = RaddTokens.Space.Lg),
             )
         } else if (popularLoading) {
-            PosterRailSkeleton(cells = 3, modifier = Modifier.padding(bottom = 16.dp))
+            PosterRailSkeleton(cells = 3, modifier = Modifier.padding(bottom = RaddTokens.Space.Lg))
         } else if (railsLoadFailed) {
             // L4 (round 2): the rails failed and there is nothing to show
             // — the retry card stands where the rail would have been.
             MyListRailsErrorCard(
                 onRetry = onRetryRails,
-                modifier = Modifier.padding(bottom = 16.dp),
+                modifier = Modifier.padding(bottom = RaddTokens.Space.Lg),
             )
         }
         // A4-F5: the second rail, below Trending — the hidden list gets the
@@ -458,7 +458,7 @@ internal fun MyListHiddenContent(
                 titleRes = R.string.mylist_recent_title,
                 sharedTransitionScope = sharedTransitionScope,
                 animatedVisibilityScope = animatedVisibilityScope,
-                modifier = Modifier.padding(bottom = 16.dp),
+                modifier = Modifier.padding(bottom = RaddTokens.Space.Lg),
             )
         }
     }
@@ -546,7 +546,7 @@ internal fun MyListLoadedContent(
                 text = notice,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+                modifier = Modifier.padding(horizontal = RaddTokens.Space.Lg, vertical = RaddTokens.Space.Xxs),
             )
         }
         // L5 (round 2): the count line is a designed line now — title
@@ -562,7 +562,7 @@ internal fun MyListLoadedContent(
             },
             style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp),
+            modifier = Modifier.padding(horizontal = RaddTokens.Space.Lg, vertical = RaddTokens.Space.Micro),
         )
         // The sync/status line is gone on purpose (mockup, Nov
         // 2026): syncing happens silently, and a line about it is
@@ -573,7 +573,7 @@ internal fun MyListLoadedContent(
             sort = state.sort,
             onFilter = onFilter,
             onSort = onSort,
-            modifier = Modifier.padding(vertical = 4.dp),
+            modifier = Modifier.padding(vertical = RaddTokens.Space.Xs),
         )
         // L1 (round 2): the grid cross-fades to the filtered set instead
         // of snapping — the filter's award lift, on the shipped default
@@ -846,14 +846,14 @@ internal fun MyListFilterRow(
                 .semantics(mergeDescendants = true) {
                     contentDescription = "Sort by ${sort.label}, tap to change"
                 },
-            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+            contentPadding = PaddingValues(horizontal = RaddTokens.Space.Md, vertical = 0.dp),
         ) {
             Icon(
                 painter = painterResource(R.drawable.ic_action_sort),
                 contentDescription = null,
                 modifier = Modifier.size(18.dp),
             )
-            Spacer(Modifier.width(4.dp))
+            Spacer(Modifier.width(RaddTokens.Space.Xs))
             Text(sort.label, maxLines = 1)
         }
     }
@@ -992,16 +992,16 @@ internal fun MyListEmptyContent(
                 // clear of the bottom nav instead of tight against it.
                 sharedTransitionScope = sharedTransitionScope,
                 animatedVisibilityScope = animatedVisibilityScope,
-                modifier = Modifier.padding(bottom = 16.dp),
+                modifier = Modifier.padding(bottom = RaddTokens.Space.Lg),
             )
         } else if (popularLoading) {
-            PosterRailSkeleton(cells = 3, modifier = Modifier.padding(bottom = 16.dp))
+            PosterRailSkeleton(cells = 3, modifier = Modifier.padding(bottom = RaddTokens.Space.Lg))
         } else if (railsLoadFailed) {
             // L4 (round 2): the rails failed and there is nothing to show
             // — the retry card stands where the rail would have been.
             MyListRailsErrorCard(
                 onRetry = onRetryRails,
-                modifier = Modifier.padding(bottom = 16.dp),
+                modifier = Modifier.padding(bottom = RaddTokens.Space.Lg),
             )
         }
         // A4-F5: the second discovery rail, below Trending. The choice over
@@ -1022,7 +1022,7 @@ internal fun MyListEmptyContent(
                 titleRes = R.string.mylist_recent_title,
                 sharedTransitionScope = sharedTransitionScope,
                 animatedVisibilityScope = animatedVisibilityScope,
-                modifier = Modifier.padding(bottom = 16.dp),
+                modifier = Modifier.padding(bottom = RaddTokens.Space.Lg),
             )
         }
     }
@@ -1099,10 +1099,10 @@ internal fun PopularRow(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = horizontalPadding, vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+            .padding(horizontal = horizontalPadding, vertical = RaddTokens.Space.Sm),
+        verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm),
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Micro)) {
             Text(
                 stringResource(titleRes),
                 style = MaterialTheme.typography.titleMedium,
@@ -1111,7 +1111,7 @@ internal fun PopularRow(
         }
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Md),
         ) {
             popular.take(3).forEach { post ->
                 PosterCard(
