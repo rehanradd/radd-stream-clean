@@ -323,7 +323,7 @@ internal fun RaddBottomBar(
             modifier = Modifier
                 .fillMaxWidth()
                 .border(
-                    width = 1.dp, // token-exempt: hairline rim, not spacing
+                    width = RaddTokens.Border.Hairline,
                     color = Color.White.copy(alpha = 0.10f),
                     shape = RaddTokens.Shape.FloatingBar,
                 ),

@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -270,6 +271,9 @@ fun CenteredMockupDialog(
 ) {
     Dialog(onDismissRequest = onDismissRequest) {
         Surface(
+            // Tablet cap (23 Dec 2026): 420dp house precedent
+            // (ResumeChip); phone width unchanged (fills dialog).
+            modifier = Modifier.widthIn(max = 420.dp).fillMaxWidth(),
             shape = RoundedCornerShape(28.dp),
             color = MaterialTheme.colorScheme.surfaceContainerHigh,
         ) {
@@ -517,7 +521,7 @@ fun ShimmerBox(
 fun SkeletonBox(
     modifier: Modifier = Modifier,
     aspectRatioValue: Float? = null,
-    shape: Shape = RoundedCornerShape(12.dp),
+    shape: Shape = RaddTokens.Shape.Input,
 ) {
     val boxModifier = if (aspectRatioValue != null) {
         modifier.fillMaxWidth().aspectRatio(aspectRatioValue)
@@ -553,7 +557,7 @@ private fun PosterCellTextSkeleton() {
     // Poster-first: one small title bar only.
     SkeletonBox(
         Modifier.fillMaxWidth(0.7f).height(titleSlotHeight),
-        shape = RoundedCornerShape(8.dp),
+        shape = RaddTokens.Skeleton.BarShape,
     )
 }
 
@@ -582,7 +586,7 @@ fun PosterCellSkeleton(
                     .fillMaxWidth()
                     .aspectRatio(CardGeometry.POSTER_ASPECT),
                 // b3745: poster radius is 16, skeleton default was 12.
-                shape = RoundedCornerShape(16.dp),
+                shape = RaddTokens.Shape.Poster,
             )
             // Poster-first: no rating pill placeholder.
         }
@@ -787,20 +791,20 @@ fun DetailSkeleton(modifier: Modifier = Modifier) {
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 SkeletonBox(
-                    Modifier.fillMaxWidth().height(36.dp),
-                    shape = RoundedCornerShape(8.dp),
+                    Modifier.fillMaxWidth().height(RaddTokens.Skeleton.LineHeadline),
+                    shape = RaddTokens.Skeleton.BarShape,
                 )
                 SkeletonBox(
-                    Modifier.fillMaxWidth(0.7f).height(36.dp),
-                    shape = RoundedCornerShape(8.dp),
+                    Modifier.fillMaxWidth(0.7f).height(RaddTokens.Skeleton.LineHeadline),
+                    shape = RaddTokens.Skeleton.BarShape,
                 )
                 SkeletonBox(
-                    Modifier.fillMaxWidth(0.85f).height(16.dp),
-                    shape = RoundedCornerShape(8.dp),
+                    Modifier.fillMaxWidth(0.85f).height(RaddTokens.Skeleton.LineSmall),
+                    shape = RaddTokens.Skeleton.BarShape,
                 )
                 SkeletonBox(
-                    Modifier.width(120.dp).height(24.dp),
-                    shape = RoundedCornerShape(8.dp),
+                    Modifier.width(120.dp).height(RaddTokens.Skeleton.LineLarge),
+                    shape = RaddTokens.Skeleton.BarShape,
                 )
             }
         }
@@ -827,7 +831,7 @@ fun DetailBodySkeleton(modifier: Modifier = Modifier) {
         // ([SkeletonParityTest] pins the two together).
         SkeletonBox(
             Modifier.fillMaxWidth().height(56.dp).testTag("detailPlaySkeleton"),
-            shape = RoundedCornerShape(24.dp),
+            shape = RaddTokens.Shape.Group,
         )
         // Synopsis: four bodyMedium lines — the story comes first on the
         // redesigned page, directly under the actions.
@@ -837,13 +841,13 @@ fun DetailBodySkeleton(modifier: Modifier = Modifier) {
         ) {
             repeat(3) {
                 SkeletonBox(
-                    Modifier.fillMaxWidth().height(20.dp),
-                    shape = RoundedCornerShape(8.dp),
+                    Modifier.fillMaxWidth().height(RaddTokens.Skeleton.LineMedium),
+                    shape = RaddTokens.Skeleton.BarShape,
                 )
             }
             SkeletonBox(
-                Modifier.fillMaxWidth(0.6f).height(20.dp),
-                shape = RoundedCornerShape(8.dp),
+                Modifier.fillMaxWidth(0.6f).height(RaddTokens.Skeleton.LineMedium),
+                shape = RaddTokens.Skeleton.BarShape,
             )
         }
         // Utility row: Save / Share / Similar / Report — four borderless
@@ -867,7 +871,7 @@ fun DetailBodySkeleton(modifier: Modifier = Modifier) {
                     Spacer(Modifier.height(2.dp))
                     SkeletonBox(
                         Modifier.width(48.dp).height(12.dp),
-                        shape = RoundedCornerShape(8.dp),
+                        shape = RaddTokens.Skeleton.BarShape,
                     )
                 }
             }
@@ -886,21 +890,21 @@ fun DetailBodySkeleton(modifier: Modifier = Modifier) {
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             SkeletonBox(
-                Modifier.width(64.dp).height(24.dp),
-                shape = RoundedCornerShape(8.dp),
+                Modifier.width(64.dp).height(RaddTokens.Skeleton.LineLarge),
+                shape = RaddTokens.Skeleton.BarShape,
             )
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 SkeletonBox(
                     Modifier.width(88.dp).height(48.dp),
-                    shape = RoundedCornerShape(8.dp),
+                    shape = RaddTokens.Skeleton.BarShape,
                 )
                 SkeletonBox(
                     Modifier.width(72.dp).height(48.dp),
-                    shape = RoundedCornerShape(8.dp),
+                    shape = RaddTokens.Skeleton.BarShape,
                 )
                 SkeletonBox(
                     Modifier.width(96.dp).height(48.dp),
-                    shape = RoundedCornerShape(8.dp),
+                    shape = RaddTokens.Skeleton.BarShape,
                 )
             }
         }
@@ -916,11 +920,11 @@ fun DetailBodySkeleton(modifier: Modifier = Modifier) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 SkeletonBox(
                     Modifier.width(88.dp).height(22.dp),
-                    shape = RoundedCornerShape(8.dp),
+                    shape = RaddTokens.Skeleton.BarShape,
                 )
                 SkeletonBox(
                     Modifier.width(72.dp).height(22.dp),
-                    shape = RoundedCornerShape(8.dp),
+                    shape = RaddTokens.Skeleton.BarShape,
                 )
             }
             Box(
@@ -928,28 +932,28 @@ fun DetailBodySkeleton(modifier: Modifier = Modifier) {
                 contentAlignment = Alignment.CenterStart,
             ) {
                 SkeletonBox(
-                    Modifier.fillMaxWidth(0.55f).height(16.dp),
-                    shape = RoundedCornerShape(8.dp),
+                    Modifier.fillMaxWidth(0.55f).height(RaddTokens.Skeleton.LineSmall),
+                    shape = RaddTokens.Skeleton.BarShape,
                 )
             }
         }
         // Print summary: titleMedium line + bodySmall line.
         Column(Modifier.testTag("detailSkeletonPrintSummary")) {
             SkeletonBox(
-                Modifier.fillMaxWidth(0.5f).height(24.dp),
-                shape = RoundedCornerShape(8.dp),
+                Modifier.fillMaxWidth(0.5f).height(RaddTokens.Skeleton.LineLarge),
+                shape = RaddTokens.Skeleton.BarShape,
             )
             SkeletonBox(
-                Modifier.fillMaxWidth(0.65f).height(16.dp),
-                shape = RoundedCornerShape(8.dp),
+                Modifier.fillMaxWidth(0.65f).height(RaddTokens.Skeleton.LineSmall),
+                shape = RaddTokens.Skeleton.BarShape,
             )
         }
         // Similar titles: section header + rail.
         Column(Modifier.testTag("detailSkeletonSimilar")) {
             Spacer(Modifier.height(8.dp))
             SkeletonBox(
-                Modifier.fillMaxWidth(0.4f).height(24.dp),
-                shape = RoundedCornerShape(8.dp),
+                Modifier.fillMaxWidth(0.4f).height(RaddTokens.Skeleton.LineLarge),
+                shape = RaddTokens.Skeleton.BarShape,
             )
             Spacer(Modifier.height(8.dp))
             PosterRailSkeleton()
@@ -971,12 +975,12 @@ private fun QualityRungsSkeleton() {
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         SkeletonBox(
-            Modifier.fillMaxWidth(0.35f).height(24.dp),
-            shape = RoundedCornerShape(8.dp),
+            Modifier.fillMaxWidth(0.35f).height(RaddTokens.Skeleton.LineLarge),
+            shape = RaddTokens.Skeleton.BarShape,
         )
         SkeletonBox(
-            Modifier.fillMaxWidth(0.7f).height(16.dp),
-            shape = RoundedCornerShape(8.dp),
+            Modifier.fillMaxWidth(0.7f).height(RaddTokens.Skeleton.LineSmall),
+            shape = RaddTokens.Skeleton.BarShape,
         )
         repeat(3) {
             // One rung row, outer shape only: the row is a 12dp Surface,
@@ -985,7 +989,7 @@ private fun QualityRungsSkeleton() {
             // nest one shimmer inside another; the slot is what must not move.
             SkeletonBox(
                 Modifier.fillMaxWidth().height(76.dp),
-                shape = RoundedCornerShape(12.dp),
+                shape = RaddTokens.Shape.Input,
             )
         }
         Spacer(Modifier.height(8.dp))
@@ -1010,7 +1014,7 @@ fun ChipRowSkeleton(widths: List<Int>) {
         widths.forEach { widthDp ->
             SkeletonBox(
                 Modifier.width(widthDp.dp).height(48.dp),
-                shape = RoundedCornerShape(8.dp),
+                shape = RaddTokens.Skeleton.BarShape,
             )
         }
     }
@@ -1048,16 +1052,16 @@ fun SearchResultsSkeleton(modifier: Modifier = Modifier) {
         item {
             Box(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
                 SkeletonBox(
-                    Modifier.fillMaxWidth(0.55f).height(20.dp),
-                    shape = RoundedCornerShape(8.dp),
+                    Modifier.fillMaxWidth(0.55f).height(RaddTokens.Skeleton.LineMedium),
+                    shape = RaddTokens.Skeleton.BarShape,
                 )
             }
         }
         item {
             Box(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
                 SkeletonBox(
-                    Modifier.fillMaxWidth(0.4f).height(24.dp),
-                    shape = RoundedCornerShape(8.dp),
+                    Modifier.fillMaxWidth(0.4f).height(RaddTokens.Skeleton.LineLarge),
+                    shape = RaddTokens.Skeleton.BarShape,
                 )
             }
         }
@@ -1125,10 +1129,10 @@ private fun ChannelCardSkeleton() {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        SkeletonBox(Modifier.size(width = 72.dp, height = 56.dp), shape = RoundedCornerShape(12.dp))
+        SkeletonBox(Modifier.size(width = 72.dp, height = 56.dp), shape = RaddTokens.Shape.Input)
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            SkeletonBox(Modifier.fillMaxWidth(0.55f).height(18.dp), shape = RoundedCornerShape(8.dp))
-            SkeletonBox(Modifier.fillMaxWidth(0.38f).height(14.dp), shape = RoundedCornerShape(8.dp))
+            SkeletonBox(Modifier.fillMaxWidth(0.55f).height(RaddTokens.Skeleton.LineMedium), shape = RaddTokens.Skeleton.BarShape)
+            SkeletonBox(Modifier.fillMaxWidth(0.38f).height(RaddTokens.Skeleton.LineSmall), shape = RaddTokens.Skeleton.BarShape)
         }
     }
 }
@@ -1150,7 +1154,7 @@ fun EmptyState(
     // Lane3 Artist: the one empty-state family shape/padding, from tokens.
     val surfaceModifier = Modifier
         .background(MaterialTheme.colorScheme.surfaceContainer, RaddTokens.Shape.Group)
-        .border(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f), RaddTokens.Shape.Group)
+        .border(RaddTokens.Border.Hairline, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f), RaddTokens.Shape.Group)
         .padding(horizontal = RaddTokens.Space.Xl, vertical = RaddTokens.Space.Xl)
     val containerModifier = if (fillScreen) {
         modifier.fillMaxSize().padding(RaddTokens.Space.Xl).then(surfaceModifier)
@@ -1194,7 +1198,7 @@ fun EmptyState(
 fun OfflineBanner(onRetry: () -> Unit, modifier: Modifier = Modifier) {
     Surface(
         modifier = modifier.fillMaxWidth()
-            .border(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f), RaddTokens.Shape.Input)
+            .border(RaddTokens.Border.Hairline, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f), RaddTokens.Shape.Input)
             .testTag("offlineBanner")
             .semantics { liveRegion = LiveRegionMode.Polite },
         shape = RaddTokens.Shape.Input,
@@ -1506,7 +1510,7 @@ fun DownloadsSkeleton(
             ) {
                 SkeletonBox(
                     Modifier.size(width = 56.dp, height = 84.dp),
-                    shape = RoundedCornerShape(8.dp),
+                    shape = RaddTokens.Skeleton.BarShape,
                 )
                 Column(
                     modifier = Modifier.weight(1f),
@@ -1514,19 +1518,20 @@ fun DownloadsSkeleton(
                 ) {
                     // The real row's title is titleSmall (20dp line, one
                     // line is the common case), the meta is labelSmall
-                    // (16dp) and the bar is LinearProgressIndicator's own
-                    // 4dp — the old 16/12/8 bars left the row 4dp short.
+                    // (16dp) and the bar is the thick download line —
+                    // the skeleton bar takes the same token so the row
+                    // does not jump when the real row lands.
                     SkeletonBox(
-                        Modifier.fillMaxWidth(0.7f).height(20.dp),
-                        shape = RoundedCornerShape(8.dp),
+                        Modifier.fillMaxWidth(0.7f).height(RaddTokens.Skeleton.LineMedium),
+                        shape = RaddTokens.Skeleton.BarShape,
                     )
                     SkeletonBox(
-                        Modifier.fillMaxWidth(0.5f).height(16.dp),
-                        shape = RoundedCornerShape(8.dp),
+                        Modifier.fillMaxWidth(0.5f).height(RaddTokens.Skeleton.LineSmall),
+                        shape = RaddTokens.Skeleton.BarShape,
                     )
                     SkeletonBox(
-                        Modifier.fillMaxWidth().height(4.dp),
-                        shape = RoundedCornerShape(8.dp),
+                        Modifier.fillMaxWidth().height(RaddTokens.ProgressBar.Download),
+                        shape = RaddTokens.Skeleton.BarShape,
                     )
                 }
             }
@@ -1568,12 +1573,12 @@ fun ProfileSkeleton(
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 SkeletonBox(
-                    Modifier.fillMaxWidth(0.5f).height(20.dp),
-                    shape = RoundedCornerShape(8.dp),
+                    Modifier.fillMaxWidth(0.5f).height(RaddTokens.Skeleton.LineMedium),
+                    shape = RaddTokens.Skeleton.BarShape,
                 )
                 SkeletonBox(
-                    Modifier.fillMaxWidth(0.7f).height(16.dp),
-                    shape = RoundedCornerShape(8.dp),
+                    Modifier.fillMaxWidth(0.7f).height(RaddTokens.Skeleton.LineSmall),
+                    shape = RaddTokens.Skeleton.BarShape,
                 )
             }
         }
@@ -1586,15 +1591,15 @@ fun ProfileSkeleton(
             ) {
                 SkeletonBox(
                     Modifier.size(24.dp),
-                    shape = RoundedCornerShape(8.dp),
+                    shape = RaddTokens.Skeleton.BarShape,
                 )
                 SkeletonBox(
-                    Modifier.weight(1f).height(16.dp),
-                    shape = RoundedCornerShape(8.dp),
+                    Modifier.weight(1f).height(RaddTokens.Skeleton.LineSmall),
+                    shape = RaddTokens.Skeleton.BarShape,
                 )
                 SkeletonBox(
                     Modifier.size(24.dp),
-                    shape = RoundedCornerShape(8.dp),
+                    shape = RaddTokens.Skeleton.BarShape,
                 )
             }
         }

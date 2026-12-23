@@ -981,12 +981,16 @@ class HomeViewModel @Inject constructor(
      * compiling — Hilt provides the real source.
      */
     private val bundledSeedSource: BundledHomeSeedSource? = null,
+    /**
+     * Lane4b busy truth for Home warm (download in flight).
+     * Nullable with a null default, same pattern as
+     * [bundledSeedSource]: Hilt provides the real environment,
+     * direct test construction stays unchanged, and no field
+     * injection is relied on inside a @HiltViewModel.
+     */
+    private val probeEnvironment:
+        com.raddstream.app.data.probe.ProbeEnvironment? = null,
 ) : ViewModel() {
-
-    /** Lane4b busy truth for Home warm; field-injected so the
-     *  constructor (and its test call sites) stay unchanged. */
-    @Inject lateinit var probeEnvironment:
-        com.raddstream.app.data.probe.ProbeEnvironment
 
     /** Lane4b: last Home mint-warm pass, for the cooldown gate. */
     @Volatile private var lastHomeMintWarmPassAtMs: Long? = null
@@ -996,8 +1000,8 @@ class HomeViewModel @Inject constructor(
         playbackActive =
             com.raddstream.app.data.probe.ProbePlaybackGate
                 .isPlaybackActive,
-        downloadActive = ::probeEnvironment.isInitialized &&
-            runCatching { probeEnvironment.isDownloadActive() }
+        downloadActive =
+            runCatching { probeEnvironment?.isDownloadActive() ?: false }
                 .getOrDefault(false),
     )
 

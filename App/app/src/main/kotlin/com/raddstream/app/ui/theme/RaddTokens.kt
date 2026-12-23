@@ -1,6 +1,8 @@
 package com.raddstream.app.ui.theme
 
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -143,17 +145,240 @@ object RaddTokens {
     }
 
     /**
-     * Elevation — the benchmark's shadows translated to Compose elevation.
-     * Dialog 24, card 8, sheet 16: depth on purpose, never nested glass, and
-     * a solid fallback for low-end devices (the scheme's surface tiers carry
-     * the same lift without blur).
+     * Icon glyph sizes — one scale for the house 24dp-viewport glyphs
+     * (artist lane, 23 Dec 2026). Before this, Home/Search/Detail/Downloads
+     * each wrote raw `.size(N.dp)` literals and the family had drifted:
+     * Detail's Play and episode-download glyphs sat at an orphan 22dp, and
+     * Search's fuzzy empty-state glyph was 40dp against Downloads' 32dp.
+     * Exact-value sites moved onto these names (same pixels); the drifted
+     * three snapped to the family value (22 -> [Standard], 40 -> [Empty]).
+     * Deliberate art stays literal and token-exempt at its site: Search's
+     * 64dp glyph inside the 120dp no-matches ring, Downloads' 40dp pause
+     * glyph in its 48dp target. Touch boxes are not glyphs: they read
+     * [Touch.MinTarget].
+     */
+    object Icon {
+        /** Badge glyph inside a small disc (Detail watched check). */
+        val Micro: Dp = 14.dp
+        /** Inline glyph beside label text (chip shuffle/check, row lock). */
+        val Sm: Dp = 16.dp
+        /** Chip and morph-state glyph (close, sliders, download states). */
+        val Md: Dp = 18.dp
+        /** Row glyph (history, chevron, audio/subtitle, folder). */
+        val Lg: Dp = 20.dp
+        /** The house glyph's native size: toolbar and primary actions. */
+        val Standard: Dp = 24.dp
+        /** EmptyState glyph. */
+        val Empty: Dp = 32.dp
+        /** Full-screen gate glyph (Detail Kids lock). */
+        val Hero: Dp = 48.dp
+    }
+
+    /**
+     * Spinner sizes and strokes — one family for every circular wait
+     * (artist lane, 23 Dec 2026). Before this, the 19
+     * CircularProgressIndicator sites each wrote raw literals or no size
+     * at all: the same Detail download pill spun 16dp while preparing
+     * and 18dp while downloading, Setup sized its ring by height only,
+     * four page waits took the implicit Material default, and the
+     * player's finding ring borrowed [Touch.MinTarget] as a diameter.
+     * Exact-value sites moved onto these names (same pixels); the
+     * drifted ones snapped to the family value (16 -> [Inline],
+     * height-only -> [Inline] square, implicit default -> [Page] with
+     * [StrokeLarge], matching the player ring). Linear progress bars
+     * are the [ProgressBar] family below (thickness, not a ring).
+     */
+    object Spinner {
+        /** In-button / beside-label ring (Save, Sending, download morph). */
+        val Inline: Dp = 18.dp
+        /** Primary-CTA and toolbar-action replacement ring. */
+        val Primary: Dp = 20.dp
+        /** Standalone row ring beside a loading label. */
+        val Standard: Dp = 24.dp
+        /** Pull-to-refresh ring inside its 40dp disc. */
+        val Pull: Dp = 28.dp
+        /** List-tail append ring. */
+        val Append: Dp = 32.dp
+        /** Full-page and player finding ring. */
+        val Page: Dp = 48.dp
+        /** Stroke for [Inline]/[Primary]/[Standard] rings. */
+        val StrokeInline: Dp = 2.dp
+        /** Heavier stroke on the Detail primary/download morphs. */
+        val StrokeEmphasis: Dp = 2.5.dp
+        /** Stroke for [Pull]/[Append]/[Page] rings. */
+        val StrokeLarge: Dp = 3.dp
+    }
+
+    /**
+     * Linear progress-bar thickness — one family for every bar
+     * (artist lane, 23 Dec 2026, stacked on the spinner family).
+     * Before this, the 8 LinearProgressIndicator sites plus the
+     * poster-edge custom bar and the Downloads skeleton bar each
+     * wrote a raw literal or nothing: the same download read 6dp
+     * on Downloads and 4dp on the Detail rung beside its percent,
+     * resume read 6 / 4 / 3dp by screen, and the embed page-load
+     * bar took the implicit Material default. Thickness now follows
+     * the surface: exact-value sites moved onto these names (same
+     * pixels), the download line snapped UP to one clear thick
+     * value on both screens so the percent line reads at a glance,
+     * and the skeleton bar matches the real row it stands in for.
+     * The player seek bar is mockup-locked chrome, not this family.
+     */
+    object ProgressBar {
+        /** Flush poster-edge bar and poster-width history bar. */
+        val Poster: Dp = 3.dp
+        /** Resume tile/card bar and embed page-load bar. */
+        val Standard: Dp = 4.dp
+        /** Wide Continue Watching row bar. */
+        val Card: Dp = 6.dp
+        /** Download percent line, Downloads + Detail rung + skeleton. */
+        val Download: Dp = 8.dp
+    }
+
+    /**
+     * Divider thickness — one hairline for every rule line
+     * (artist lane, 23 Dec 2026, stacked on the linear-bar family).
+     * Before this, the 10 HorizontalDivider sites split two ways:
+     * Settings wrote thickness = 1.dp twice, the other eight
+     * (Search filters x5, Help, Languages, Downloads) took the
+     * implicit Material default — the same 1dp by luck, not by
+     * name, so a Material default change would have thinned eight
+     * rules and not the other two. Every site now reads this one
+     * value explicitly (same pixels). Colour stays per surface
+     * (outlineVariant, Settings' softer 0.6 alpha inside grouped
+     * cards, Downloads' surfaceVariant inside its card) and the
+     * inset stays per layout (Settings' 52dp icon inset, the
+     * gutter insets elsewhere): thickness is the family, the rest
+     * is the surface. The player chrome's 1dp vertical rule is
+     * mockup-locked, not this family.
+     */
+    object Divider {
+        /** The one rule line: grouped rows, filter sections, lists. */
+        val Hairline: Dp = 1.dp
+    }
+
+    /**
+     * Skeleton text bars — one family for every loading stand-in
+     * (artist lane, 23 Dec 2026, stacked on the linear-bar
+     * family). A skeleton bar mirrors the text it stands in for,
+     * so the line heights are the type scale's own line heights:
+     * 16 = bodySmall/label, 20 = bodyMedium/titleSmall,
+     * 24 = titleMedium, 36 = headlineMedium. Before this, every
+     * skeleton wrote those heights and the 8dp bar corner as raw
+     * literals (34 bar corners in CommonUi alone), and the Live
+     * TV channel skeleton had drifted off the type scale entirely
+     * (18/14dp bars for a titleSmall/bodySmall pair, snapped to
+     * [LineMedium]/[LineSmall] — its row height is fixed, so
+     * nothing reflows). Exact-value bars moved onto these names
+     * (same pixels); the bigger skeleton shapes read the existing
+     * [Shape] family (poster, input, group). Mirror geometry
+     * stays literal at its site: rung/hero/avatar blocks, chip
+     * widths, the 4dp utility-icon and search-field corners, and
+     * the hero skeleton's exact-copy bars.
+     */
+    object Skeleton {
+        /** bodySmall / label line (meta, caption, audio line). */
+        val LineSmall: Dp = 16.dp
+        /** bodyMedium / titleSmall line (synopsis, row title). */
+        val LineMedium: Dp = 20.dp
+        /** titleMedium line (section head, cast/print title). */
+        val LineLarge: Dp = 24.dp
+        /** headlineMedium line (detail hero title). */
+        val LineHeadline: Dp = 36.dp
+        /** The text bar's corner: soft line, not a card. */
+        val BarShape: RoundedCornerShape = RoundedCornerShape(8.dp)
+    }
+
+    /**
+     * Border and stroke widths — one family for every outline
+     * (artist lane, 23 Dec 2026, stacked on the skeleton/divider
+     * family). Before this, the 32 `.border(...)` / `BorderStroke`
+     * sites and the 2 filter-chip borders each wrote a raw literal
+     * (1 / 1.5 / 2dp), five of them hiding behind token-exempt
+     * comments ("hairline border", "focus-border width"), and the
+     * two dp canvas strokes (hero indicator, welcome arcs) wrote
+     * their own 0.75 / 2dp. Width now follows the state, not the
+     * screen: exact-value sites moved onto these names (same
+     * pixels, no snap needed — the family had not drifted, it was
+     * just unnamed). Colour, alpha and shape stay per surface.
+     * Px canvas art stays literal at its site: the aurora rings
+     * (1.5f px), the subtitle text outline (3f px) and the brand
+     * mark's proportional strokes are drawing, not borders.
+     * Spinner strokes are the [Spinner] family; divider thickness
+     * is [Divider.Hairline] (same 1dp, different job).
+     */
+    object Border {
+        /** Fine canvas stroke: hero indicator outline. */
+        val Fine: Dp = 0.75.dp
+        /** Default outline: cards, chips, dialogs, rings, pills. */
+        val Hairline: Dp = 1.dp
+        /** Selected outline: Search selected pill/ring, Settings chip. */
+        val Selected: Dp = 1.5.dp
+        /** Emphasis outline: focus, avatar, selected plan/region, radio. */
+        val Emphasis: Dp = 2.dp
+    }
+
+    /**
+     * Elevation and shadow — one family for every lift and drop
+     * shadow (artist lane, 23 Dec 2026, stacked on the
+     * border/stroke family). Before this, the 12 explicit
+     * tonal/shadow/default elevation sites each wrote a raw
+     * literal (0 / 2 / 4 / 6 / 8 / 18dp), the floating bottom
+     * bar borrowed [Space.Md] as its shadow, the Live TV logo
+     * glow hid behind a token-exempt comment, and the three
+     * text shadows (poster rank, detail hero, subtitle pill)
+     * each built their own [Shadow]. This object already
+     * existed but named an aspirational benchmark scale
+     * (Card 8 / Sheet 16 / Dialog 24) that no screen read and
+     * no screen shipped — dialogs actually lift 6dp — so the
+     * family now names the shipped scale, same pixels, no
+     * snap: the family had not drifted, it was just unnamed
+     * at its sites and wrong in its file. Poster tiles stay
+     * flat ([None] by absence — no shadow on the art); the
+     * rank numeral's [TextShadow.PosterRank] is the one
+     * shadow a poster carries. Implicit Material defaults
+     * (AlertDialog, ModalBottomSheet, DropdownMenu, Card,
+     * Snackbar) are inventory in ElevationRatchetTest, not
+     * literals, and stay Material's until a lane verifies
+     * the shipped defaults on device.
      */
     object Elevation {
+        /** Flat: unselected rung/region, plain row, Live TV card. */
+        val None: Dp = 0.dp
+        /** Selected tonal lift: quality rung, region choice. */
+        val Selected: Dp = 2.dp
+        /** Raised disc: Downloads pull-to-refresh, tonal + shadow. */
+        val Raised: Dp = 4.dp
+        /** Dialog surface tonal lift (PIN, disclaimer, contact). */
+        val Dialog: Dp = 6.dp
+        /** Emphasis shadow: Detail recommended quality row. */
         val Card: Dp = 8.dp
-        val Sheet: Dp = 16.dp
-        val Dialog: Dp = 24.dp
         /** Floating bottom bar shadow: 12 (was Space.Md borrowed as elevation). */
         val FloatingBar: Dp = 12.dp
+        /** Live TV home-rail logo-colour glow shadow. */
+        val Glow: Dp = 18.dp
+
+        /** Text drop shadows over artwork — px geometry, one home. */
+        object TextShadow {
+            /** Poster Top-10 rank numeral over the bottom scrim. */
+            val PosterRank: Shadow = Shadow(
+                color = androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.6f),
+                offset = Offset(2f, 2f),
+                blurRadius = 6f,
+            )
+            /** Detail hero title/meta over bright backdrops. */
+            val HeroTitle: Shadow = Shadow(
+                color = androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.65f),
+                offset = Offset(0f, 2f),
+                blurRadius = 8f,
+            )
+            /** Subtitle slim-pill text over the low plate. */
+            val Subtitle: Shadow = Shadow(
+                color = androidx.compose.ui.graphics.Color.Black,
+                offset = Offset(2f, 2f),
+                blurRadius = 2f,
+            )
+        }
     }
 
     /**

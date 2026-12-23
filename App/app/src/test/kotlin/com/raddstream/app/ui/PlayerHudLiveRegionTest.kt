@@ -91,7 +91,7 @@ class PlayerHudLiveRegionTest {
     }
 
     @Test
-    fun `the buffering spinner is a polite live region that says loading`() {
+    fun `the loading spinner is a polite live region that says loading`() {
         compose.setContent {
             RaddStreamTheme {
                 CenterSpinner(PlayerUiState(isBuffering = true))

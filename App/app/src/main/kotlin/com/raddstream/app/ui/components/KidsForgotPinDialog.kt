@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
@@ -30,6 +31,7 @@ import androidx.compose.ui.window.Dialog
 import com.raddstream.app.viewmodel.KidsLock
 import com.raddstream.app.viewmodel.KidsLockViewModel
 import com.raddstream.app.viewmodel.KidsPinOutcome
+import com.raddstream.app.ui.theme.RaddTokens
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -90,9 +92,11 @@ fun KidsForgotPinDialog(
             val lockedOut = remainingSeconds > 0
             Dialog(onDismissRequest = { code = ""; cancel() }) {
                 Surface(
+                    // Tablet cap (23 Dec 2026): 420dp house precedent.
+                    modifier = Modifier.widthIn(max = 420.dp).fillMaxWidth(),
                     shape = RoundedCornerShape(28.dp),
                     color = MaterialTheme.colorScheme.surface,
-                    tonalElevation = 6.dp,
+                    tonalElevation = RaddTokens.Elevation.Dialog,
                 ) {
                     Column(
                         modifier = Modifier

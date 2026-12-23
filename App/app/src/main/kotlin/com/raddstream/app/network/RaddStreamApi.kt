@@ -385,9 +385,14 @@ interface RaddStreamApi {
      *
      * What this is not: an attestation. `device_id` is client-reported and spoofable, so the copy
      * that shows this answer says "three days on this install" and never "locked to your device".
+     * Identity is token-bound: the per-install UUID in `X-Device-Token` is the row key (server
+     * stores only its namespaced hash) and the body id is ignored when the header is present, so
+     * a caller cannot squat another install's trial row or rotate body ids to mint accounts.
+     * Null token = legacy fallback (body row key, mints capped per IP server-side).
      */
     @POST("api/v2/account/anonymous")
     suspend fun startDeviceTrial(
+        @Header("X-Device-Token") deviceToken: String?,
         @Body body: DeviceTrialRequest,
     ): DeviceTrialResponse
 
@@ -610,6 +615,10 @@ interface RaddStreamApi {
     @POST
     suspend fun reportRecipe(
         @Url url: String,
+        // Token-bound identity: per-install UUID header, server stores
+        // only its hash and ignores body device ids. Null = old/legacy
+        // fallback (server stages it capped per IP, never auto-applies).
+        @Header("X-Device-Token") deviceToken: String?,
         @Body body: WireRecipeReport,
     ): Response<Unit>
 

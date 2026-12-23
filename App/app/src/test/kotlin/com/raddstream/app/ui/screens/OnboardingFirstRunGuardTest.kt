@@ -51,6 +51,22 @@ class OnboardingFirstRunGuardTest {
         )
     }
 
+    @Test
+    fun onboardingExitFiresOnceOnDoubleTap() {
+        // R0014: double Continue navigated twice with Setup already
+        // popped; double Back popped two screens past Settings.
+        val setup = source("$base/viewmodel/SetupViewModel.kt")
+        assertTrue(setup.contains("private var exitFired = false"))
+        assertTrue(setup.countOccurrences("if (exitFired) return") >= 2)
+        assertTrue(setup.contains("fun continueOffline"))
+        val screen = source("$base/ui/screens/SetupScreen.kt")
+        assertTrue(screen.contains("viewModel.continueOffline(onConnected)"))
+        assertFalse(screen.contains("onClick = { onConnected(false) }"))
+        val region = source("$base/viewmodel/RegionViewModel.kt")
+        assertTrue(region.contains("if (exitFired || backInFlight) return"))
+        assertTrue(region.countOccurrences("exitFired = true") >= 2)
+    }
+
     private fun String.countOccurrences(needle: String): Int =
         split(needle).size - 1
 }

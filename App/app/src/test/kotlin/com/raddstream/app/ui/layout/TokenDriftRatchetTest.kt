@@ -25,6 +25,27 @@ import java.io.File
  * on lines without `token-exempt:`. Baselines measured on main
  * d538c1d after the Lane2b chip/saved-filter fixes (Home drift is 0;
  * its 29 exempt exact-copy literals stay under the Home gate).
+ * Artist lane 23 Dec 2026: Search 184 -> 177 and Detail 169 -> 153 after
+ * the radius-family fix moved literal shapes onto RaddTokens.Shape
+ * (see RadiusTokenRatchetTest). Integrator mega-batch 23 Dec: measured
+ * on merged main ff7e6dc + radius b1716c8: Search 176, Detail 149,
+ * Downloads 20, Profile 31 (lane9 Poster/Group kept over Thumb/Input);
+ * after icon 7ad7241 measured Search 165, Detail 130, Downloads 13.
+ * (see RadiusTokenRatchetTest); the spinner-family fix then moved
+ * Search 166 -> 164, Detail 134 -> 126 and Downloads 14 -> 10 onto
+ * RaddTokens.Spinner (see SpinnerSizeRatchetTest); the linear-bar
+ * fix then moved Search 164 -> 163, Detail 126 -> 125 and
+ * Downloads 10 -> 8 onto RaddTokens.ProgressBar (see
+ * LinearBarThicknessRatchetTest); the skeleton/divider fix then
+ * moved Search 163 -> 159 (filter-divider top paddings onto
+ * Space.Xs, see SkeletonDividerRatchetTest); the border/stroke
+ * fix then moved Search 159 -> 154 and Detail 125 -> 122 onto
+ * RaddTokens.Border (see BorderStrokeRatchetTest); the
+ * elevation/shadow fix then moved Detail 122 -> 121 and
+ * Downloads 8 -> 6 onto RaddTokens.Elevation (see
+ * ElevationRatchetTest). Integrator assemble2 23 Dec recomputed on
+ * merged fb4c8c7+lane9+artist+PR32: Search 144, Detail 117,
+ * Downloads 4 after icon token (incl. fb4 pinned height(8.dp) percent x2), Profile 31.
  *
  * Plain JUnit4, no Robolectric: reads sources from disk like
  * HomeSpacingTokenTest, runs anywhere a JDK + junit4 exist.
@@ -43,9 +64,12 @@ class TokenDriftRatchetTest {
     /** Screen file -> max non-exempt raw .dp literals allowed. Only goes down. */
     private val baselines = mapOf(
         "App/app/src/main/kotlin/com/raddstream/app/ui/screens/HomeScreen.kt" to 0,
-        "App/app/src/main/kotlin/com/raddstream/app/ui/screens/SearchScreen.kt" to 65,
-        "App/app/src/main/kotlin/com/raddstream/app/ui/screens/DetailScreen.kt" to 163,
-        "App/app/src/main/kotlin/com/raddstream/app/ui/screens/DownloadsScreen.kt" to 20,
+        // Integrator merge main 8ed8be6 into mega 05ac994: Lane2c
+        // Search tokens stack on mega token families, so Search
+        // drops below both parents; Detail/Downloads keep mega counts.
+        "App/app/src/main/kotlin/com/raddstream/app/ui/screens/SearchScreen.kt" to 31,
+        "App/app/src/main/kotlin/com/raddstream/app/ui/screens/DetailScreen.kt" to 117,
+        "App/app/src/main/kotlin/com/raddstream/app/ui/screens/DownloadsScreen.kt" to 4,
         "App/app/src/main/kotlin/com/raddstream/app/ui/screens/ProfileScreen.kt" to 31,
     )
 

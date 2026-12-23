@@ -1268,6 +1268,13 @@ class TwoButtonDetailTest {
         val unknown = detailDownloadProgressFor(unknownTotal)
         assertNull(unknown.progress)
         assertNull(unknown.percent)
+        // An old saved 480p label paints in today's simple words on
+        // Detail too, with no refresh of the stored row.
+        val oldLabel = download(
+            "d3", "tok480", DeviceDownloadState.DOWNLOADING, 10L, 100L,
+            printLabel = "480p · Data saver",
+        )
+        assertEquals("480p · Save data", detailDownloadProgressFor(oldLabel).label)
     }
 
     @Test

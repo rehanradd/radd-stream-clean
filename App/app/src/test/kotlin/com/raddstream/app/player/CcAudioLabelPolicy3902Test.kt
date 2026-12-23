@@ -47,13 +47,13 @@ class CcAudioLabelPolicy3902Test {
     }
 
     @Test
-    fun poisonUnlabeledTrackNoServerProofReadsAudio1() {
+    fun poisonUnlabeledTrackNoServerProofReadsSound1() {
         // Poison: Hindi original, proven renditions audio_tracks=[]
         // (unknown) — original language/preference are not proof.
         assertEquals(
             "Sound 1",
             AudioTrackLabelPolicy.label(
-                ordinal = 1, trackLanguage = "und", trackLabel = "Audio 1",
+                ordinal = 1, trackLanguage = "und", trackLabel = "Sound 1",
                 serverAudioLanguages = emptyList(), audioTrackCount = 1,
             ),
         )
@@ -64,7 +64,7 @@ class CcAudioLabelPolicy3902Test {
         assertEquals(
             "Hindi",
             AudioTrackLabelPolicy.label(
-                ordinal = 1, trackLanguage = null, trackLabel = "Audio 1",
+                ordinal = 1, trackLanguage = null, trackLabel = "Sound 1",
                 serverAudioLanguages = listOf("hi"), audioTrackCount = 1,
             ),
         )

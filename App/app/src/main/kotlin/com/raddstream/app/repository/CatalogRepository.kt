@@ -181,18 +181,27 @@ class CatalogRepository @Inject constructor(
      * page for the same query.
      */
     private fun listCacheKey(kind: String, server: String, vararg parts: Any?): String =
+        // Length-prefixed parts (v2): the old '|'/',' join let a
+        // query containing those separators collide with a
+        // different part split — ["a,b"] vs ["a","b"], or a search
+        // "x|movie" vs query "x" + type "movie" — and serve the
+        // wrong page as a cache hit. Null and "" stay distinct.
         buildString {
-            append(kind)
-            append('|')
-            append(server)
-            for (part in parts) {
+            append(kind); append(":v2")
+            fun part(value: String?) {
                 append('|')
-                append(
-                    when (part) {
-                        is List<*> -> part.joinToString(",")
-                        else -> part?.toString().orEmpty()
-                    },
-                )
+                if (value == null) append("-1:")
+                else { append(value.length); append(':'); append(value) }
+            }
+            part(server)
+            for (item in parts) {
+                when (item) {
+                    is List<*> -> {
+                        append("|L"); append(item.size)
+                        item.forEach { part(it?.toString()) }
+                    }
+                    else -> part(item?.toString())
+                }
             }
         }
 
@@ -206,8 +215,14 @@ class CatalogRepository @Inject constructor(
         // v3 namespace (2026-12-13): pre-v3 rows can carry placeholder
         // backdrop/poster art the server now gates out — never serve them.
         // The v1/v2 segment stays: post ids and work ids share numbers.
-        is DetailCacheKey.V1 -> "detail:v3:v1:${key.postId}|${key.server}|${key.audio.orEmpty()}"
-        is DetailCacheKey.V2 -> "detail:v3:v2:${key.workId}|${key.server}|${key.audio.orEmpty()}"
+        // Length-prefixed server/audio (v4): a server URL or
+        // audio word containing '|' must not collide splits.
+        is DetailCacheKey.V1 ->
+            "detail:v4:v1:${key.postId}|${key.server.length}:${key.server}" +
+                "|${key.audio.orEmpty().length}:${key.audio.orEmpty()}"
+        is DetailCacheKey.V2 ->
+            "detail:v4:v2:${key.workId}|${key.server.length}:${key.server}" +
+                "|${key.audio.orEmpty().length}:${key.audio.orEmpty()}"
     }
 
     /**
@@ -1584,7 +1599,12 @@ class CatalogRepository @Inject constructor(
         if (resp.code() == 304) return ConditionalConfig(null, etag, true)
         if (!resp.isSuccessful) throw retrofit2.HttpException(resp)
         val body = resp.body()?.withResolvedSections()
-        return ConditionalConfig(body, resp.headers()["ETag"], false)
+        // Blank etag = no fingerprint: storing it would send an
+        // empty If-None-Match next poll. Weak (W/) etags ride
+        // as-is — If-None-Match uses weak comparison.
+        val etag = resp.headers()["ETag"]?.trim()
+            ?.takeIf { it.isNotEmpty() }
+        return ConditionalConfig(body, etag, false)
     }
 
     data class ConditionalConfig(

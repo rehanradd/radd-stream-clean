@@ -62,14 +62,19 @@ class ApiResponseCache(
      */
     suspend fun <T : Any> getFresh(key: String, ttlMs: Long, clazz: Class<T>): T? {
         memoryGet(key)?.let { entry ->
-            if (nowMs() - entry.cachedAtMs > ttlMs) {
+            // Future-dated (clock moved back) is not fresh: a
+            // negative age would stay inside the TTL until the
+            // clock caught up. It still serves via getStale.
+            val ageMs = nowMs() - entry.cachedAtMs
+            if (ageMs < 0 || ageMs > ttlMs) {
                 memoryRemove(key)
                 return@let
             }
             cast(entry.value, clazz)?.let { return it }
         }
         val row = dao?.let { runCatching { it.get(key) }.getOrNull() } ?: return null
-        if (nowMs() - row.cachedAtMs > ttlMs) return null
+        val rowAgeMs = nowMs() - row.cachedAtMs
+        if (rowAgeMs < 0 || rowAgeMs > ttlMs) return null
         return parse(row.payload, clazz)?.also { memoryPut(key, it, row.cachedAtMs) }
     }
 

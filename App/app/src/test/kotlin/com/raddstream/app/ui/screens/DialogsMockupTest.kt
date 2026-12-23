@@ -43,7 +43,7 @@ class DialogsMockupTest {
             }
         }
         compose.onNodeWithText("Help improve Radd Stream").assertIsDisplayed()
-        compose.onNodeWithText("Share anonymous usage data. Nothing personal is ever sent.").assertIsDisplayed()
+        compose.onNodeWithText("We count plays and problems. No name, no list of what you watch.").assertIsDisplayed()
         compose.onNodeWithText("Allow").assertIsDisplayed()
         compose.onNodeWithText("Don't allow").assertIsDisplayed()
         compose.onNodeWithText("Skip for now").assertIsDisplayed()

@@ -117,6 +117,50 @@ jobs:
           done
           echo "Selective tests: ${args[*]}"
           ./gradlew :app:testDebugUnitTest "${args[@]}" --parallel --build-cache
+      # Failure visibility only: the job stays red (no continue-on-error
+      # anywhere); these steps just name the failed tests and keep the
+      # reports, because exact failing names were not retrievable from
+      # outside when only the APK artifact was uploaded.
+      - name: Name failed tests in step summary
+        if: failure()
+        run: |
+          python3 - <<'PY'
+          import glob, os, xml.etree.ElementTree as ET
+          failed = []
+          for path in sorted(glob.glob("App/app/build/test-results/testDebugUnitTest/*.xml")):
+              try:
+                  root = ET.parse(path).getroot()
+              except Exception as exc:
+                  failed.append(f"(unreadable result {os.path.basename(path)}: {exc})")
+                  continue
+              for case in root.iter("testcase"):
+                  if case.find("failure") is not None or case.find("error") is not None:
+                      failed.append(f"{case.get('classname', '?')}.{case.get('name', '?')}")
+          lines = ["## Failed unit tests", ""]
+          if failed:
+              lines += [f"- `{name}`" for name in failed]
+          else:
+              lines.append("Test step failed but no JUnit failure entries were found (compile/setup failure or missing reports); see the uploaded reports if present.")
+          text = "\n".join(lines) + "\n"
+          print(text)
+          for name in failed:
+              print(f"::error title=Failed test::{name}")
+          summary = os.environ.get("GITHUB_STEP_SUMMARY")
+          if summary:
+              with open(summary, "a", encoding="utf-8") as fh:
+                  fh.write(text)
+          PY
+      - name: Upload test failure reports
+        if: failure()
+        uses: actions/upload-artifact@v5
+        with:
+          name: test-failure-reports-${{ github.run_number }}-${{ github.run_attempt }}
+          path: |
+            App/app/build/reports/tests/testDebugUnitTest/**
+            App/app/build/test-results/testDebugUnitTest/**
+          if-no-files-found: warn
+          retention-days: 14
+
   lint:
     if: ${{ inputs.test_filter == '' }}
     runs-on: ubuntu-latest

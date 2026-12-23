@@ -49,6 +49,7 @@ import com.raddstream.app.ui.components.PosterRailSkeleton
 import com.raddstream.app.ui.components.ShimmerBox
 import com.raddstream.app.ui.components.castPhotoUrl
 import com.raddstream.app.ui.components.channelMonogram
+import com.raddstream.app.ui.theme.RaddTokens
 import com.raddstream.app.viewmodel.ActorUiState
 import com.raddstream.app.viewmodel.ActorViewModel
 import com.raddstream.app.viewmodel.PersonState
@@ -196,8 +197,8 @@ internal fun ActorContent(
                         // would be the same premature negative as the
                         // initials circle was for the photo.
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            ShimmerBox(modifier = Modifier.fillMaxWidth().height(16.dp))
-                            ShimmerBox(modifier = Modifier.fillMaxWidth(0.7f).height(16.dp))
+                            ShimmerBox(modifier = Modifier.fillMaxWidth().height(RaddTokens.Skeleton.LineSmall))
+                            ShimmerBox(modifier = Modifier.fillMaxWidth(0.7f).height(RaddTokens.Skeleton.LineSmall))
                         }
                     }
                     state.personState == PersonState.Found &&
@@ -379,7 +380,7 @@ private fun ActorPhoto(name: String, photoUrl: String?, loading: Boolean = false
                 .size(120.dp)
                 .clip(CircleShape)
                 .border(
-                    width = 2.dp,
+                    width = RaddTokens.Border.Emphasis,
                     color = MaterialTheme.colorScheme.primary.copy(alpha = 0.55f),
                     shape = CircleShape,
                 ),
@@ -402,7 +403,7 @@ private fun ActorPhoto(name: String, photoUrl: String?, loading: Boolean = false
                     ),
                 )
                 .border(
-                    width = 2.dp,
+                    width = RaddTokens.Border.Emphasis,
                     color = MaterialTheme.colorScheme.primary.copy(alpha = 0.55f),
                     shape = CircleShape,
                 )

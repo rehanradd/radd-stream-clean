@@ -1677,7 +1677,7 @@ internal fun EqSheet(state: PlayerUiState, vm: PlayerViewModel) {
 @Composable
 private fun eqPresetLabel(presetId: String): String = when (presetId) {
     EqPresets.FLAT.id -> stringResource(R.string.player_eq_preset_flat)
-    EqPresets.NORMAL.id -> stringResource(R.string.player_decoder_hw_row)
+    EqPresets.NORMAL.id -> stringResource(R.string.player_eq_preset_normal)
     EqPresets.BASS_BOOST.id -> stringResource(R.string.player_eq_preset_bass)
     EqPresets.TREBLE_BOOST.id -> stringResource(R.string.player_eq_preset_treble)
     EqPresets.VOCAL.id -> stringResource(R.string.player_eq_preset_vocal)
@@ -1737,7 +1737,7 @@ private fun SheetRow(label: String, selected: Boolean? = null, enabled: Boolean 
         if (selected != null) {
             Box(
                 Modifier.size(20.dp)
-                    .border(2.dp, if (selected) MxBlue else Color.White.copy(alpha = 0.5f), CircleShape),
+                    .border(RaddTokens.Border.Emphasis, if (selected) MxBlue else Color.White.copy(alpha = 0.5f), CircleShape),
                 contentAlignment = Alignment.Center,
             ) {
                 if (selected) Box(Modifier.size(10.dp).background(MxBlue, CircleShape))

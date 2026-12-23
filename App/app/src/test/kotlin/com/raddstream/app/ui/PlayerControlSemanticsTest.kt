@@ -81,7 +81,7 @@ class PlayerControlSemanticsTest {
             "the sheet still says Versions & failover",
             stringsSource.contains("Versions &amp; failover"),
         )
-        assertTrue("the sheet must be Try another copy", stringsSource.contains("Try another copy"))
+        assertTrue("the sheet must be Try another copy", stringsSource.contains(">Try another copy<"))
         assertFalse("an HLS string still exists", stringsSource.contains(">HLS<"))
         // H12: the print sheet's rows switch the source.
         assertTrue("rendition rows must call the switch", source.contains("vm.switchRendition(r)"))
@@ -155,7 +155,7 @@ class PlayerControlSemanticsTest {
         assertTrue("the sleep sheet must put Off first", offAt >= 0 && offAt < presetsAt && presetsAt < endAt)
         assertTrue("the sleep sheet must read its four presets", sleep.contains("SHEET_PRESETS_MS"))
         assertTrue("the sleep note must stay", sleep.contains("player_sleep_note"))
-        // Switch version: rows with size + Playing pill, a footer that
+        // Try another copy: rows with size + Playing pill, a footer that
         // switching keeps the viewer's place, and an X on the title.
         val switch = functionBody("fun PrintLogSheet(")
         assertTrue("the source rows must be SwitchSourceRows", switch.contains("SwitchSourceRow("))

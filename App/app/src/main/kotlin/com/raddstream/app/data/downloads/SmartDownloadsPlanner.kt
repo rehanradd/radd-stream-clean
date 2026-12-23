@@ -1,5 +1,6 @@
 package com.raddstream.app.data.downloads
 
+import com.raddstream.app.data.cache.NetworkClass
 import com.raddstream.app.viewmodel.EpisodeGroup
 import com.raddstream.app.viewmodel.SeasonGroup
 import com.raddstream.app.viewmodel.VipQualityGate
@@ -207,3 +208,13 @@ object SmartDownloadsPlanner {
         return null
     }
 }
+
+/**
+ * Lane9b smart Wi-Fi proof: an automatic download may start only on
+ * Wi-Fi (ethernet reports as Wi-Fi from the probe). Mobile, none and
+ * unknown never pass. The runner re-checks this before every series
+ * and again inside enqueue, so Wi-Fi dropping mid-pass stops the
+ * next episode instead of spending metered data. Pure.
+ */
+internal fun smartWifiAllows(network: NetworkClass): Boolean =
+    network == NetworkClass.WIFI

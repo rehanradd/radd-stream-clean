@@ -192,8 +192,6 @@ import com.raddstream.app.ui.components.isPlaceholderHeroArt
 import com.raddstream.app.ui.components.isHeroPlaceholderArtUrl
 import com.raddstream.app.ui.components.RaddTextSelection
 import androidx.compose.foundation.text.selection.SelectionContainer
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Shadow
 import com.raddstream.app.data.downloads.DeviceDownloadPauseKind
 import com.raddstream.app.data.downloads.DeviceDownloadState
 import com.raddstream.app.viewmodel.DOWNLOAD_PREPARING_LABEL
@@ -659,7 +657,7 @@ fun DetailScreen(
                             painter = painterResource(R.drawable.ic_action_lock),
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(48.dp),
+                            modifier = Modifier.size(RaddTokens.Icon.Hero),
                         )
                         Spacer(Modifier.height(16.dp))
                         Text(
@@ -1002,7 +1000,7 @@ internal fun ReportBrokenStreamSheetBody(
             Surface(
                 onClick = { if (!isSubmitting) onSubmit(reason) },
                 enabled = !isSubmitting,
-                shape = RoundedCornerShape(16.dp),
+                shape = RaddTokens.Shape.Card,
                 color = MaterialTheme.colorScheme.surfaceVariant,
             ) {
                 Row(
@@ -1969,7 +1967,7 @@ internal fun DetailContent(
                                     else R.drawable.ic_action_keyboard_arrow_down,
                                 ),
                                 contentDescription = null,
-                                modifier = Modifier.size(20.dp),
+                                modifier = Modifier.size(RaddTokens.Icon.Lg),
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
@@ -2361,7 +2359,12 @@ private fun DetailHeroSection(
                     Box(
                         Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceContainer),
                         contentAlignment = Alignment.Center,
-                    ) { CircularProgressIndicator() }
+                    ) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(RaddTokens.Spinner.Page),
+                            strokeWidth = RaddTokens.Spinner.StrokeLarge,
+                        )
+                    }
                 },
                 errorContent = {
                     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceContainer))
@@ -2614,7 +2617,7 @@ private fun DetailTitleBlock(
     /** True over hero art: title/meta carry a soft shadow over bright backdrops. */
     onArtwork: Boolean = false,
 ) {
-    val textShadow = if (onArtwork) Shadow(Color.Black.copy(alpha = 0.65f), Offset(0f, 2f), 8f) else null
+    val textShadow = if (onArtwork) RaddTokens.Elevation.TextShadow.HeroTitle else null
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         // Robo run 3: this title text is identical to the bar title above
         // it, so the big title carries its own spoken name.
@@ -2768,12 +2771,12 @@ private fun PosterHeader(
             modifier = Modifier
                 .width(CardGeometry.DETAIL_POSTER_WIDTH_DP.dp)
                 .aspectRatio(CardGeometry.POSTER_ASPECT)
-                .clip(RoundedCornerShape(16.dp))
+                .clip(RaddTokens.Shape.Poster)
                 .background(MaterialTheme.colorScheme.surfaceVariant)
                 .border(
-                    width = 1.dp,
+                    width = RaddTokens.Border.Hairline,
                     color = if (posterBitmap != null) posterAccent.copy(alpha = 0.6f) else MaterialTheme.colorScheme.outlineVariant,
-                    shape = RoundedCornerShape(16.dp),
+                    shape = RaddTokens.Shape.Poster,
                 )
                 .then(posterSharedElement),
             contentAlignment = Alignment.Center,
@@ -2878,7 +2881,7 @@ private fun DetailTopBarTarget(
     // reads as a hole. Back, More, Save, Follow and Dislike all ride this
     // one target, so the bar stays one treatment.
     Box(
-        modifier = Modifier.size(48.dp),
+        modifier = Modifier.size(RaddTokens.Touch.MinTarget),
         contentAlignment = Alignment.Center,
     ) {
         Box(
@@ -2886,10 +2889,10 @@ private fun DetailTopBarTarget(
                 .size(36.dp)
                 .clip(CircleShape)
                 .background(Color.White.copy(alpha = 0.06f))
-                .border(1.dp, Color.White.copy(alpha = 0.12f), CircleShape),
+                .border(RaddTokens.Border.Hairline, Color.White.copy(alpha = 0.12f), CircleShape),
             contentAlignment = Alignment.Center,
         ) {
-            IconButton(onClick = onClick, modifier = Modifier.size(48.dp)) {
+            IconButton(onClick = onClick, modifier = Modifier.size(RaddTokens.Touch.MinTarget)) {
                 content()
             }
         }
@@ -3010,7 +3013,7 @@ private fun DetailDownloadProgressRow(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
+            .clip(RaddTokens.Shape.Card)
             .background(MaterialTheme.colorScheme.surface)
             .clickable(onClick = onOpenDownloads)
             .padding(16.dp),
@@ -3032,7 +3035,7 @@ private fun DetailDownloadProgressRow(
                 ),
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(18.dp),
+                modifier = Modifier.size(RaddTokens.Icon.Md),
             )
             Column(modifier = Modifier.weight(1f)) {
                 Text(
@@ -3221,7 +3224,7 @@ private fun PrimaryActions(
                 // floor, not the button's painted size. The Download pill
                 // beside it keeps its tonal treatment — Play is the one
                 // strong element on the page, everything else quiet.
-                shape = RoundedCornerShape(12.dp),
+                shape = RaddTokens.Shape.Input,
                 // D-29: a disabled Play keeps the same shape and language as the
                 // enabled one — a tonal fill, not a dead grey slab. The reason it
                 // cannot start rides right under the button, so the tonal state
@@ -3241,9 +3244,9 @@ private fun PrimaryActions(
                 // arc is gone: its fractions were stages, not progress.
                 if (playStarting) {
                     CircularProgressIndicator(
-                        modifier = Modifier.size(20.dp),
+                        modifier = Modifier.size(RaddTokens.Spinner.Primary),
                         color = MaterialTheme.colorScheme.onPrimary,
-                        strokeWidth = 2.5.dp,
+                        strokeWidth = RaddTokens.Spinner.StrokeEmphasis,
                     )
                     Spacer(Modifier.width(8.dp))
                     Text(
@@ -3252,7 +3255,7 @@ private fun PrimaryActions(
                         overflow = TextOverflow.Ellipsis,
                     )
                 } else {
-                    Icon(painterResource(R.drawable.ic_player_play_filled), contentDescription = null, modifier = Modifier.size(22.dp))
+                    Icon(painterResource(R.drawable.ic_player_play_filled), contentDescription = null, modifier = Modifier.size(RaddTokens.Icon.Standard))
                     Spacer(Modifier.width(8.dp))
                     Text(
                         text = playDisplayLabel,
@@ -3322,9 +3325,9 @@ private fun PrimaryActions(
                 // pauses / resumes / retries in place.
                 if (downloadLabel == DOWNLOAD_PREPARING_LABEL) {
                     CircularProgressIndicator(
-                        modifier = Modifier.size(16.dp),
+                        modifier = Modifier.size(RaddTokens.Spinner.Inline),
                         color = MaterialTheme.colorScheme.primary,
-                        strokeWidth = 2.dp,
+                        strokeWidth = RaddTokens.Spinner.StrokeInline,
                     )
                     Spacer(Modifier.width(6.dp))
                     Text(
@@ -3338,9 +3341,9 @@ private fun PrimaryActions(
                         DeviceDownloadState.DOWNLOADING -> {
                             CircularProgressIndicator(
                                 progress = { downloadProgress.progress ?: Float.NaN },
-                                modifier = Modifier.size(18.dp),
+                                modifier = Modifier.size(RaddTokens.Spinner.Inline),
                                 color = MaterialTheme.colorScheme.primary,
-                                strokeWidth = 2.5.dp,
+                                strokeWidth = RaddTokens.Spinner.StrokeEmphasis,
                             )
                             Spacer(Modifier.width(6.dp))
                             Text(
@@ -3352,9 +3355,9 @@ private fun PrimaryActions(
                         }
                         DeviceDownloadState.QUEUED -> {
                             CircularProgressIndicator(
-                                modifier = Modifier.size(18.dp),
+                                modifier = Modifier.size(RaddTokens.Spinner.Inline),
                                 color = MaterialTheme.colorScheme.primary,
-                                strokeWidth = 2.5.dp,
+                                strokeWidth = RaddTokens.Spinner.StrokeEmphasis,
                             )
                             Spacer(Modifier.width(6.dp))
                             Text(
@@ -3365,7 +3368,7 @@ private fun PrimaryActions(
                             )
                         }
                         DeviceDownloadState.PAUSED -> {
-                            Icon(painterResource(R.drawable.ic_player_pause), contentDescription = null, modifier = Modifier.size(18.dp))
+                            Icon(painterResource(R.drawable.ic_player_pause), contentDescription = null, modifier = Modifier.size(RaddTokens.Icon.Md))
                             Spacer(Modifier.width(6.dp))
                             Text(
                                 text = downloadMorphTextFor(downloadProgress),
@@ -3375,7 +3378,7 @@ private fun PrimaryActions(
                             )
                         }
                         DeviceDownloadState.FAILED, DeviceDownloadState.PARTIAL -> {
-                            Icon(painterResource(R.drawable.ic_action_refresh), contentDescription = null, modifier = Modifier.size(18.dp))
+                            Icon(painterResource(R.drawable.ic_action_refresh), contentDescription = null, modifier = Modifier.size(RaddTokens.Icon.Md))
                             Spacer(Modifier.width(6.dp))
                             Text(
                                 text = downloadMorphTextFor(downloadProgress),
@@ -3385,7 +3388,7 @@ private fun PrimaryActions(
                             )
                         }
                         DeviceDownloadState.READY -> {
-                            Icon(painterResource(R.drawable.ic_action_check), contentDescription = null, modifier = Modifier.size(18.dp))
+                            Icon(painterResource(R.drawable.ic_action_check), contentDescription = null, modifier = Modifier.size(RaddTokens.Icon.Md))
                             Spacer(Modifier.width(6.dp))
                             Text(
                                 text = downloadMorphTextFor(downloadProgress),
@@ -3396,7 +3399,7 @@ private fun PrimaryActions(
                         }
                     }
                 } else {
-                    Icon(painterResource(R.drawable.ic_action_download_filled), contentDescription = null, modifier = Modifier.size(18.dp))
+                    Icon(painterResource(R.drawable.ic_action_download_filled), contentDescription = null, modifier = Modifier.size(RaddTokens.Icon.Md))
                     Spacer(Modifier.width(6.dp))
                     Text(
                         text = downloadDisplayLabel,
@@ -3545,11 +3548,11 @@ internal fun DetailQualitySelector(
             )
             // 3864: audio icon with a real panel — it was a dead glyph
             // (Languages lived only in the collapsed Details block).
-            IconButton(onClick = onOpenLanguages, modifier = Modifier.size(48.dp)) {
+            IconButton(onClick = onOpenLanguages, modifier = Modifier.size(RaddTokens.Touch.MinTarget)) {
                 Icon(
                     painterResource(R.drawable.ic_player_audiotrack),
                     contentDescription = "Audio and subtitles",
-                    modifier = Modifier.size(20.dp),
+                    modifier = Modifier.size(RaddTokens.Icon.Lg),
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
@@ -3576,7 +3579,7 @@ internal fun DetailQualitySelector(
                         Icon(
                             painterResource(R.drawable.ic_action_lock),
                             contentDescription = null,
-                            modifier = Modifier.size(16.dp),
+                            modifier = Modifier.size(RaddTokens.Icon.Sm),
                             tint = MaterialTheme.colorScheme.onPrimaryContainer,
                         )
                         Text(
@@ -3590,7 +3593,7 @@ internal fun DetailQualitySelector(
             } ?: Icon(
                 painterResource(R.drawable.ic_action_chevron_right),
                 contentDescription = null,
-                modifier = Modifier.size(20.dp),
+                modifier = Modifier.size(RaddTokens.Icon.Lg),
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
@@ -3811,7 +3814,7 @@ internal fun DetailQualitySheetContent(
                                 }
                             },
                             enabled = downloadable,
-                            shape = RoundedCornerShape(12.dp),
+                            shape = RaddTokens.Shape.Input,
                             color = MaterialTheme.colorScheme.surfaceVariant,
                         ) {
                             Row(
@@ -3976,15 +3979,15 @@ private fun DetailQualityRowView(
         enabled = !row.isDead,
         modifier = Modifier.pressScale(rowPressSource, pressedScale = 0.98f),
         interactionSource = rowPressSource,
-        shape = RoundedCornerShape(8.dp),
+        shape = RaddTokens.Shape.Chip,
         color = if (row.isRecommended) MaterialTheme.colorScheme.primaryContainer
         else MaterialTheme.colorScheme.surfaceVariant,
         border = if (row.isRecommended) {
-            BorderStroke(1.dp, MaterialTheme.colorScheme.primary)
+            BorderStroke(RaddTokens.Border.Hairline, MaterialTheme.colorScheme.primary)
         } else {
             null
         },
-        shadowElevation = if (row.isRecommended) 8.dp else 0.dp,
+        shadowElevation = if (row.isRecommended) RaddTokens.Elevation.Card else RaddTokens.Elevation.None,
     ) {
         Row(
             modifier = Modifier
@@ -4016,7 +4019,7 @@ private fun DetailQualityRowView(
                         Icon(
                             painterResource(R.drawable.ic_action_lock),
                             contentDescription = null,
-                            modifier = Modifier.size(16.dp),
+                            modifier = Modifier.size(RaddTokens.Icon.Sm),
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
@@ -4075,7 +4078,7 @@ private fun DetailQualityRowView(
                                 progress = { rung.progress ?: Float.NaN },
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .height(4.dp)
+                                    .height(RaddTokens.ProgressBar.Download)
                                     .alpha(if (rung.state == DeviceDownloadState.PAUSED) 0.45f else 1f),
                                 color = MaterialTheme.colorScheme.primary,
                                 trackColor = MaterialTheme.colorScheme.surfaceVariant,
@@ -4107,7 +4110,7 @@ private fun DetailQualitySeriesRow(
 ) {
     Surface(
         onClick = onClick,
-        shape = RoundedCornerShape(16.dp),
+        shape = RaddTokens.Shape.Card,
         color = MaterialTheme.colorScheme.surfaceVariant,
     ) {
         Row(
@@ -4132,7 +4135,7 @@ private fun DetailQualitySeriesRow(
             Icon(
                 painterResource(R.drawable.ic_action_download),
                 contentDescription = null,
-                modifier = Modifier.size(20.dp),
+                modifier = Modifier.size(RaddTokens.Icon.Lg),
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
@@ -4222,7 +4225,7 @@ private fun DetailQualityBatchRow(
 ) {
     Surface(
         onClick = onClick,
-        shape = RoundedCornerShape(16.dp),
+        shape = RaddTokens.Shape.Card,
         color = if (isRecommended) MaterialTheme.colorScheme.primaryContainer
         else MaterialTheme.colorScheme.surfaceVariant,
     ) {
@@ -4409,7 +4412,7 @@ internal fun SeasonDropdown(
             modifier = Modifier
                 .fillMaxWidth()
                 .heightIn(min = 48.dp)
-                .clip(RoundedCornerShape(12.dp))
+                .clip(RaddTokens.Shape.Input)
                 .background(MaterialTheme.colorScheme.surface)
                 .then(
                     if (seasons.size > 1) {
@@ -4440,7 +4443,7 @@ internal fun SeasonDropdown(
                 Icon(
                     painterResource(R.drawable.ic_action_keyboard_arrow_down),
                     contentDescription = null,
-                    modifier = Modifier.size(20.dp),
+                    modifier = Modifier.size(RaddTokens.Icon.Lg),
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
@@ -4580,7 +4583,7 @@ internal fun EpisodeListRow(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
+            .clip(RaddTokens.Shape.Input)
             .background(MaterialTheme.colorScheme.surface)
             .alpha(if (playable) 1f else 0.55f)
             .clickable(enabled = playable, onClick = onPlay, role = Role.Button, interactionSource = episodeSource)
@@ -4660,7 +4663,7 @@ internal fun EpisodeListRow(
                     Icon(
                         painterResource(R.drawable.ic_action_check_filled),
                         contentDescription = null,
-                        modifier = Modifier.size(14.dp),
+                        modifier = Modifier.size(RaddTokens.Icon.Micro),
                         tint = MaterialTheme.colorScheme.onPrimary,
                     )
                 }
@@ -4715,7 +4718,7 @@ internal fun EpisodeListRow(
         if (qualityLabel != null) {
             Box(
                 modifier = Modifier
-                    .clip(RoundedCornerShape(8.dp))
+                    .clip(RaddTokens.Shape.Chip)
                     .background(MaterialTheme.colorScheme.surfaceVariant)
                     .then(
                         if (onQualityClick != null && playable) {
@@ -4741,12 +4744,12 @@ internal fun EpisodeListRow(
         IconButton(
             onClick = onDownload,
             enabled = downloadEnabled && playable,
-            modifier = Modifier.size(48.dp),
+            modifier = Modifier.size(RaddTokens.Touch.MinTarget),
         ) {
             Icon(
                 painterResource(R.drawable.ic_action_download),
                 contentDescription = "Download episode ${episode.numberWithinSeason}",
-                modifier = Modifier.size(22.dp),
+                modifier = Modifier.size(RaddTokens.Icon.Standard),
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
@@ -4837,7 +4840,7 @@ private fun DetailsSection(
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(min = 48.dp)
-                    .clip(RoundedCornerShape(12.dp))
+                    .clip(RaddTokens.Shape.Input)
                     .background(MaterialTheme.colorScheme.surface)
                     .clickable(onClick = onOpenLanguages, role = Role.Button)
                     .padding(horizontal = 12.dp, vertical = 10.dp),
@@ -4847,13 +4850,13 @@ private fun DetailsSection(
                 Icon(
                     painterResource(R.drawable.ic_player_audiotrack),
                     contentDescription = null,
-                    modifier = Modifier.size(20.dp),
+                    modifier = Modifier.size(RaddTokens.Icon.Lg),
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Icon(
                     painterResource(R.drawable.ic_player_subtitles),
                     contentDescription = null,
-                    modifier = Modifier.size(20.dp),
+                    modifier = Modifier.size(RaddTokens.Icon.Lg),
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Column(modifier = Modifier.weight(1f)) {
@@ -4872,7 +4875,7 @@ private fun DetailsSection(
                 Icon(
                     painterResource(R.drawable.ic_action_chevron_right),
                     contentDescription = null,
-                    modifier = Modifier.size(20.dp),
+                    modifier = Modifier.size(RaddTokens.Icon.Lg),
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
@@ -4883,7 +4886,7 @@ private fun DetailsSection(
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(min = 48.dp)
-                        .clip(RoundedCornerShape(12.dp))
+                        .clip(RaddTokens.Shape.Input)
                         .background(MaterialTheme.colorScheme.surface)
                         .clickable(
                             onClick = { showMatchInfo = !showMatchInfo },
@@ -4908,7 +4911,7 @@ private fun DetailsSection(
                     Icon(
                         painterResource(R.drawable.ic_action_keyboard_arrow_down),
                         contentDescription = null,
-                        modifier = Modifier.size(20.dp),
+                        modifier = Modifier.size(RaddTokens.Icon.Lg),
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }

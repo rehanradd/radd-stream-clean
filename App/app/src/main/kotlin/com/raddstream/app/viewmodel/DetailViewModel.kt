@@ -788,6 +788,41 @@ fun keepSizeLabel(sizeBytes: Long?): String =
     sizeBytes?.takeIf { it > 0 }?.let { CacheAffordance.formatBytes(it) } ?: ""
 
 /**
+ * Lane9b season-flow audit: one honest summary for a season/batch
+ * download. [total] is the whole season when known, so episodes with
+ * no copy count as not started instead of vanishing from the count;
+ * already-downloaded episodes are named, never folded into "started".
+ * Null when nothing started and nothing was already there (the caller
+ * then shows the space/refused reason). Pure.
+ */
+fun seasonBatchSummary(
+    started: Int,
+    alreadyDownloaded: Int,
+    total: Int,
+    deferring: Boolean,
+): String? {
+    if (total <= 0) return null
+    val notStarted = (total - started - alreadyDownloaded).coerceAtLeast(0)
+    return when {
+        started > 0 && deferring && notStarted == 0 && alreadyDownloaded == 0 ->
+            "$total episode${if (total == 1) "" else "s"} waiting — will save on Wi-Fi."
+        started > 0 && deferring ->
+            "$started of $total episodes waiting — will save on Wi-Fi."
+        started > 0 && notStarted == 0 && alreadyDownloaded == 0 ->
+            "Download started for $total episode${if (total == 1) "" else "s"}."
+        started > 0 && alreadyDownloaded > 0 && notStarted == 0 ->
+            "$started started, $alreadyDownloaded already downloaded."
+        started > 0 ->
+            "$started of $total episodes started downloading."
+        alreadyDownloaded == total ->
+            "Already downloaded — find them in Downloads."
+        alreadyDownloaded > 0 ->
+            "$alreadyDownloaded of $total episodes already downloaded."
+        else -> null
+    }
+}
+
+/**
  * The season-download confirm's one line: how many episodes, their total
  * size, and the Wi-Fi-only note only when the viewer's own switch is on.
  * "12 episodes · 4.20 GB · Wi-Fi only"; a total no episode named says so
@@ -2895,7 +2930,7 @@ class DetailViewModel @Inject constructor(
      * every ticked episode has a copy in — a band missing from one
      * episode is not offered, so the batch never starts half a season.
      */
-    fun openBatchDownloadSheet(rawTargets: List<BatchEpisodeTarget>) {
+    fun openBatchDownloadSheet(rawTargets: List<BatchEpisodeTarget>, seasonTotal: Int? = null) {
         // 3834: season queue is E1->E2->E3 whatever order ticks came in.
         val targets = rawTargets.distinct()
             .sortedWith(compareBy({ it.season }, { it.episode }))
@@ -2916,11 +2951,11 @@ class DetailViewModel @Inject constructor(
         val band = directBatchBand(
             bands, _uiState.value.selectedBand, dataSaver, onWifi,
         ) ?: return
-        startBatchDownload(band, targets)
+        startBatchDownload(band, targets, seasonTotal)
     }
 
     /** Start ticked episodes in-app at the remembered/default quality. */
-    fun startBatchDownload(band: String, rawTargets: List<BatchEpisodeTarget>) {
+    fun startBatchDownload(band: String, rawTargets: List<BatchEpisodeTarget>, seasonTotal: Int? = null) {
         val targets = rawTargets.distinct()
             .sortedWith(compareBy({ it.season }, { it.episode }))
         if (targets.isEmpty()) return
@@ -2997,6 +3032,17 @@ class DetailViewModel @Inject constructor(
                     )
                 }.getOrNull()
             }
+            // Lane9b: a permission exit must not strand later episodes'
+            // upfront rows in PREPARING forever — fail them visibly.
+            fun failRemainingPreparing(after: BatchEpisodeTarget) {
+                val idx = targets.indexOf(after)
+                targets.drop(idx + 1).forEach { later ->
+                    deviceDownloads.markPreparingFailed(
+                        upfrontPreparingIds[later],
+                        "Storage permission is needed to save this download.",
+                    )
+                }
+            }
             for (target in targets) {
                 val ladder = ladderForEpisode(target.season, target.episode)
                 // Exact batch (14 Dec 2026): the sheet offered this
@@ -3010,6 +3056,12 @@ class DetailViewModel @Inject constructor(
                 )
                 var option = episodeBand?.let { exactBandOption(ladder.options, it) }
                 if (option == null || episodeBand == null || isLocked(option) || option.isProviderPage) {
+                    // Lane9b: a refused episode leaves a visible row,
+                    // never a silent count (3714 rule, this branch too).
+                    deviceDownloads.markPreparingFailed(
+                        upfrontPreparingIds[target],
+                        "This episode isn't available yet — try again later.",
+                    )
                     refused++
                     continue
                 }
@@ -3101,6 +3153,7 @@ class DetailViewModel @Inject constructor(
                         }
                         is DeviceDownloadResult.NeedsPermission -> {
                             deviceDownloads.markPreparingFailed(preparingId, "Storage permission is needed to save this download.")
+                            failRemainingPreparing(target)
                             _navEvents.tryEmit(DetailNavigationEvent.DownloadNeedsPermission)
                             return@launch
                         }
@@ -3142,6 +3195,7 @@ class DetailViewModel @Inject constructor(
                                 preparingId,
                                 "Storage permission is needed to save this download.",
                             )
+                            failRemainingPreparing(target)
                             _navEvents.tryEmit(DetailNavigationEvent.DownloadNeedsPermission)
                             return@launch
                         }
@@ -3229,6 +3283,7 @@ class DetailViewModel @Inject constructor(
                             preparingId,
                             "Storage permission is needed to save this download.",
                         )
+                        failRemainingPreparing(target)
                         _navEvents.tryEmit(DetailNavigationEvent.DownloadNeedsPermission)
                         return@launch
                     }
@@ -3239,30 +3294,21 @@ class DetailViewModel @Inject constructor(
                 }
             }
             val blocked = spaceBlocked
+            val summary = seasonBatchSummary(
+                started = started,
+                alreadyDownloaded = alreadyDownloaded,
+                total = seasonTotal?.takeIf { it >= targets.size } ?: targets.size,
+                deferring = deferring,
+            )
             when {
-                started > 0 -> {
+                summary != null -> {
                     _uiState.update {
                         it.copy(
-                            actionMessage = if (deferring) {
-                                // Data Saver mode (Dec 2026): the queued
-                                // episodes wait for Wi-Fi — they are queued,
-                                // not downloading yet.
-                                if (refused > 0) {
-                                    "$started of ${targets.size} episodes waiting — will save on Wi-Fi."
-                                } else {
-                                    "${targets.size} episodes waiting — will save on Wi-Fi."
-                                }
-                            } else if (refused > 0) {
-                                "$started of ${targets.size} episodes started downloading."
-                            } else {
-                                "Download started for ${targets.size} episode${if (targets.size == 1) "" else "s"}."
-                            },
+                            actionMessage = summary,
                             snackbarActionLabel = "See downloads",
                             snackbarAction = SnackbarAction.SEE_DOWNLOADS,
                         )
                     }
-                    // Frame-audit D1: the live banner tracks the first
-                    // download of the batch.
                     firstStarted?.let { (handle, label) -> armDownloadBanner(handle, label) }
                 }
                 blocked != null -> {
@@ -3270,19 +3316,6 @@ class DetailViewModel @Inject constructor(
                         it.copy(
                             actionMessage = notEnoughSpaceMessage(blocked.neededBytes, blocked.freeBytes),
                             snackbarActionLabel = "Free space",
-                            snackbarAction = SnackbarAction.SEE_DOWNLOADS,
-                        )
-                    }
-                }
-                alreadyDownloaded > 0 -> {
-                    _uiState.update {
-                        it.copy(
-                            actionMessage = if (alreadyDownloaded == targets.size) {
-                                "Already downloaded — find them in Downloads."
-                            } else {
-                                "$alreadyDownloaded of ${targets.size} episodes already downloaded."
-                            },
-                            snackbarActionLabel = "See downloads",
                             snackbarAction = SnackbarAction.SEE_DOWNLOADS,
                         )
                     }
@@ -4731,7 +4764,7 @@ class DetailViewModel @Inject constructor(
             _uiState.update { it.copy(actionMessage = "Nothing to download in this season yet.") }
             return
         }
-        openBatchDownloadSheet(targets)
+        openBatchDownloadSheet(targets, season.episodes.size)
     }
 
     /**
@@ -6484,6 +6517,7 @@ class DetailViewModel @Inject constructor(
             scope = viewModelScope,
             deviceId = DeviceIdentity.recipeReportDeviceId(appContext),
             appVersion = Brand.versionCode.toString(),
+            deviceToken = { DeviceIdentity.recipeReportToken(appContext) },
         )
         return RecipeRunner(reporter = reporter)
     }

@@ -165,7 +165,7 @@ internal fun RegionContent(
                 color = MaterialTheme.colorScheme.onSurface,
             )
             Text(
-                text = "Pick one to shape your Home. You can change it anytime in Settings.",
+                text = "Pick one. We will show more like this on Home. You can change it anytime in Settings.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -210,9 +210,9 @@ internal fun RegionContent(
         ) {
             if (state.isSaving) {
                 CircularProgressIndicator(
-                    modifier = Modifier.size(20.dp),
+                    modifier = Modifier.size(RaddTokens.Spinner.Primary),
                     color = MaterialTheme.colorScheme.onPrimary,
-                    strokeWidth = 2.dp,
+                    strokeWidth = RaddTokens.Spinner.StrokeInline,
                 )
             } else {
                 Text("Done")
@@ -283,10 +283,10 @@ internal fun RegionChoiceCard(
         shape = RaddTokens.Shape.ChoiceCard,
         color = if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.14f) else MaterialTheme.colorScheme.surfaceContainerHigh,
         border = BorderStroke(
-            if (selected) 2.dp else 1.dp,
+            if (selected) RaddTokens.Border.Emphasis else RaddTokens.Border.Hairline,
             borderColor,
         ),
-        tonalElevation = if (selected) 2.dp else 0.dp,
+        tonalElevation = if (selected) RaddTokens.Elevation.Selected else RaddTokens.Elevation.None,
     ) {
         Row(
             modifier = Modifier
@@ -340,7 +340,7 @@ internal fun RegionChoiceCard(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 val hint = listOfNotNull(
-                    choice.audioLanguage?.let { "$it audio" },
+                    choice.audioLanguage?.let { "$it sound" },
                     choice.subtitleLanguage?.let { "$it subtitles" },
                 ).joinToString(" · ")
                 if (hint.isNotEmpty()) {

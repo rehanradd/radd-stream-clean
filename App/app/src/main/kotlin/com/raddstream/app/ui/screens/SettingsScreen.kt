@@ -37,9 +37,9 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
@@ -1763,7 +1763,7 @@ internal fun SettingsContent(
                     // reports its window position so the screen can scroll to it.
                     SettingsNavRow(
                         title = "Contact us",
-                        subtitle = "Help & reports.",
+                        subtitle = "Get help or report a problem.",
                         iconRes = R.drawable.ic_action_mail,
                         actionLabel = "Write to us",
                         onClick = actions.onOpenContactForm,
@@ -1921,7 +1921,7 @@ internal fun SettingsContent(
                                 design.tagline.ifBlank {
                                     Brand.copy(
                                         "settings_about_body",
-                                        "Movies, shows and live TV — all in one place, made for watching.",
+                                        "Movies, shows and live TV, all in one place.",
                                     )
                                 }
                             },
@@ -2177,7 +2177,7 @@ internal fun SettingsContent(
 
                                             ) {
                                                 if (state.isTesting) {
-                                                    CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary)
+                                                    CircularProgressIndicator(Modifier.size(RaddTokens.Spinner.Inline), strokeWidth = RaddTokens.Spinner.StrokeInline, color = MaterialTheme.colorScheme.onPrimary)
                                                 } else {
                                                     Icon(painter = painterResource(R.drawable.ic_action_check), contentDescription = "Check", modifier = Modifier.size(18.dp))
                                                     Spacer(Modifier.width(8.dp))
@@ -2274,7 +2274,7 @@ internal fun SettingsContent(
                             .clearAndSetSemantics { },
                     ) { }
                     Surface(
-                        shape = RoundedCornerShape(RaddTokens.Radius.Card),
+                        shape = RaddTokens.Shape.Card, // Lane9 grouped family
                         color = MaterialTheme.colorScheme.surfaceContainerHighest,
                         modifier = Modifier
                             .fillMaxWidth()
@@ -2342,7 +2342,7 @@ private fun SettingsGroupHeader(
         Box(
             modifier = Modifier
                 .size(34.dp)
-                .clip(RoundedCornerShape(10.dp))
+                .clip(RaddTokens.Shape.Thumb) // Lane9: 34dp header tile, Thumb tier
                 .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)),
             contentAlignment = Alignment.Center,
         ) {
@@ -2443,7 +2443,7 @@ private fun SettingsGroup(
                 .clip(RaddTokens.Shape.Group)
                 .background(MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.82f))
                 .border(
-                    1.dp,
+                    RaddTokens.Border.Hairline,
                     MaterialTheme.colorScheme.primary.copy(alpha = 0.16f),
                     RaddTokens.Shape.Group,
                 )
@@ -2461,7 +2461,7 @@ private fun SettingsIconTile(@DrawableRes iconRes: Int, size: androidx.compose.u
     Box(
         modifier = Modifier
             .size(size)
-            .clip(RoundedCornerShape(12.dp))
+            .clip(RaddTokens.Shape.Input) // Lane9 grouped family, was 12dp literal
             .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.13f)),
         contentAlignment = Alignment.Center,
     ) {
@@ -2497,7 +2497,7 @@ private fun SettingsNavRow(
         if (divider) {
             HorizontalDivider(
                 color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
-                thickness = 1.dp,
+                thickness = RaddTokens.Divider.Hairline,
                 modifier = Modifier.padding(start = 52.dp),
             )
         }
@@ -2568,7 +2568,7 @@ private fun SettingsCard(
     ) {
         HorizontalDivider(
             color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
-            thickness = 1.dp,
+            thickness = RaddTokens.Divider.Hairline,
             modifier = Modifier.padding(start = if (iconRes != null) 52.dp else 0.dp),
         )
         Column(
@@ -2849,8 +2849,8 @@ private fun KidsLockCard(viewModel: KidsLockViewModel) {
 private fun BusyLabel(busy: Boolean, label: String) {
     if (busy) {
         CircularProgressIndicator(
-            Modifier.size(18.dp),
-            strokeWidth = 2.dp,
+            Modifier.size(RaddTokens.Spinner.Inline),
+            strokeWidth = RaddTokens.Spinner.StrokeInline,
             color = MaterialTheme.colorScheme.onPrimary,
         )
     } else {
@@ -3204,8 +3204,8 @@ private fun SettingsChip(
             selected = selected,
             borderColor = RaddChipBorderSoft,
             selectedBorderColor = MaterialTheme.colorScheme.primary,
-            borderWidth = 1.dp,
-            selectedBorderWidth = 1.5.dp,
+            borderWidth = RaddTokens.Border.Hairline,
+            selectedBorderWidth = RaddTokens.Border.Selected,
         ),
         selected = selected,
         onClick = onClick,
@@ -3369,9 +3369,11 @@ internal fun ContactDialog(
     val clipboard = LocalClipboardManager.current
     Dialog(onDismissRequest = onDismiss) {
         Surface(
+            // Tablet cap (23 Dec 2026): 420dp house precedent.
+            modifier = Modifier.widthIn(max = 420.dp).fillMaxWidth(),
             shape = MaterialTheme.shapes.extraLarge,
             color = MaterialTheme.colorScheme.surface,
-            tonalElevation = 6.dp,
+            tonalElevation = RaddTokens.Elevation.Dialog,
         ) {
             Column(
                 modifier = Modifier
@@ -3402,7 +3404,7 @@ internal fun ContactDialog(
                     textAlign = TextAlign.Center,
                 )
                 Text(
-                    "Questions or takedown — write to us.",
+                    "Questions, or want a movie or show removed? Write to us.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center,
@@ -3414,7 +3416,7 @@ internal fun ContactDialog(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
+                        .clip(RaddTokens.Shape.Input) // Lane9 grouped family, was 12dp literal
                         .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f))
                         .clickable(
                             role = Role.Button,

@@ -37,8 +37,9 @@ class VipSubmissionTest {
         assertFalse("a filed claim must not stay as a local draft", outcome.keepDraft)
         assertTrue(outcome.clearField)
         assertNull(outcome.tidError)
-        // The sentence promises the operator's decision, never activation of anything.
-        assertTrue(outcome.message, outcome.message.contains("Premium turns on"))
+        // Simple words: we check it, then Premium turns on by itself.
+        assertTrue(outcome.message, outcome.message.contains("We check the payment"))
+        assertTrue(outcome.message, outcome.message.contains("Premium turns on by itself"))
     }
 
     @Test

@@ -224,7 +224,10 @@ class SyncAccountRepository @Inject constructor(
      * Nothing here retries: a 429 is the same session pause every other route gets, and a network
      * failure leaves the stored countdown exactly where it was.
      */
-    suspend fun startDeviceTrial(deviceId: String): DeviceTrialOutcome {
+    suspend fun startDeviceTrial(
+        deviceId: String,
+        deviceTokenProvider: suspend () -> String? = { null },
+    ): DeviceTrialOutcome {
         if (settingsRepository.serverUrl.first().isNullOrBlank()) {
             return DeviceTrialOutcome.Refused(TrialRefusal.NO_SERVER)
         }
@@ -233,7 +236,15 @@ class SyncAccountRepository @Inject constructor(
         }
         if (currentKey() != null) return DeviceTrialOutcome.Refused(TrialRefusal.ALREADY_SIGNED_IN)
         return try {
-            val grant = apiProvider.current().startDeviceTrial(DeviceTrialRequest(deviceId)).account
+            // Token-bound identity: header UUID is the trial row key
+            // server-side; body device_id rides only for old-server
+            // compatibility and is ignored when the token is present.
+            // A token-store failure degrades to the legacy capped
+            // fallback, never to a blocked trial.
+            val deviceToken = runCatching { deviceTokenProvider() }
+                .getOrNull()?.trim()?.takeIf { it.length >= 16 }
+            val grant = apiProvider.current()
+                .startDeviceTrial(deviceToken, DeviceTrialRequest(deviceId)).account
             val read = DeviceTrial.trialAnswer(
                 secondsRemaining = grant?.trialSecondsRemaining,
                 syncKey = grant?.syncKey?.trim()?.takeIf { it.isNotEmpty() },
@@ -341,13 +352,16 @@ class SyncAccountRepository @Inject constructor(
      * expired one) has the server's answer already. Both return without a request, so the only
      * launch that sends one is a first launch on a server that has never seen this install.
      */
-    fun ensureDeviceTrialAtLaunch(deviceIdProvider: () -> String?) {
+    fun ensureDeviceTrialAtLaunch(
+        deviceIdProvider: () -> String?,
+        deviceTokenProvider: suspend () -> String? = { null },
+    ) {
         if (!startedTrial.compareAndSet(false, true)) return
         scope.launch {
             if (currentKey() != null) return@launch
             if (settingsRepository.trialRecordedAtMs.first() > 0L) return@launch
             val deviceId = deviceIdProvider() ?: return@launch
-            startDeviceTrial(deviceId)
+            startDeviceTrial(deviceId, deviceTokenProvider)
         }
     }
 

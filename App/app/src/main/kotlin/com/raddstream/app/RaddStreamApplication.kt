@@ -151,7 +151,12 @@ class RaddStreamApplication : Application(), Configuration.Provider, SingletonIm
             { cacheEngineRunner.start() },
             { lanShareRunner.start() },
             { syncAccountRepository.startEntitlementWatch() },
-            { syncAccountRepository.ensureDeviceTrialAtLaunch { DeviceIdentity.trialDeviceId(this) } },
+            {
+                syncAccountRepository.ensureDeviceTrialAtLaunch(
+                    deviceIdProvider = { DeviceIdentity.trialDeviceId(this) },
+                    deviceTokenProvider = { DeviceIdentity.deviceToken(this) },
+                )
+            },
             { deviceDownloadsRepository.autoResumeInterrupted() },
             // Device prober, foreground slice (design §5): the app is open
             // and in use, so this is where most of the work happens — one

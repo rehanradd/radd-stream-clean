@@ -51,6 +51,13 @@ class SetupViewModel @Inject constructor(
     // falls back to the shipped default on a fresh install); a typed edit
     // made before the load lands wins over it.
     private var userEdited = false
+
+    // R0014: Continue / Continue-offline leave Setup for good (the nav
+    // graph pops Setup inclusive). A fast double tap fired onConnected
+    // twice: the second navigate ran with Setup already gone from the
+    // stack. One exit per screen instance; a fresh visit gets a fresh
+    // ViewModel, so the latch can never trap a later visit.
+    private var exitFired = false
     private val loadJob: Job = viewModelScope.launch {
         val saved = runCatching { settingsRepository.serverUrl.first() }.getOrNull()
         if (!userEdited && !saved.isNullOrBlank()) {
@@ -121,7 +128,7 @@ class SetupViewModel @Inject constructor(
                     it.copy(
                         isChecking = false,
                         isConnected = false,
-                        message = friendlyNetworkError(error, "Could not connect — check your connection and try again.", debugBuild = false),
+                        message = friendlyNetworkError(error, "Could not connect. Check your internet and try again.", debugBuild = false),
                         messageIsError = true,
                     )
                 }
@@ -141,6 +148,8 @@ class SetupViewModel @Inject constructor(
      * onboarding is a convenience and must never become the door.
      */
     fun continuePressed(onConnected: (askRegion: Boolean) -> Unit) {
+        if (exitFired) return
+        exitFired = true
         viewModelScope.launch {
             val askRegion = try {
                 !settingsRepository.regionChoiceRecorded.first()
@@ -149,5 +158,14 @@ class SetupViewModel @Inject constructor(
             }
             onConnected(askRegion)
         }
+    }
+
+    /** Offline exit: same one-exit latch as Continue (R0014). */
+    fun continueOffline(onConnected: (askRegion: Boolean) -> Unit) {
+        if (exitFired) return
+        exitFired = true
+        // Saved titles only: no region question now — the launch gate
+        // still asks on a later launch if unanswered.
+        onConnected(false)
     }
 }

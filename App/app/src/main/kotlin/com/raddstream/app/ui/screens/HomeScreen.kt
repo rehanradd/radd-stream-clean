@@ -1404,7 +1404,7 @@ internal fun HomeContent(
                                         shape = CircleShape,
                                     )
                                     .border(
-                                        width = 1.dp, // token-exempt: hairline ring, not spacing
+                                        width = RaddTokens.Border.Hairline,
                                         color = MaterialTheme.colorScheme.primary.copy(alpha = 0.4f),
                                         shape = CircleShape,
                                     ),
@@ -1532,7 +1532,7 @@ internal fun HomeHeader(
                 .clickable(onClick = onLiveTvClick)
                 .padding(vertical = 12.dp) // token-exempt: b3753 exact-copy geometry
                 .clip(RaddTokens.Shape.Pill)
-                .border(1.dp, MaterialTheme.colorScheme.primary, RaddTokens.Shape.Pill) // token-exempt: b3753 exact-copy geometry
+                .border(RaddTokens.Border.Hairline, MaterialTheme.colorScheme.primary, RaddTokens.Shape.Pill)
                 .padding(horizontal = 10.dp) // token-exempt: b3753 exact-copy geometry
                 .testTag("homeLiveTvPill")
                 .semantics { contentDescription = "Live TV" },
@@ -1595,7 +1595,7 @@ private fun HomeStatusRow(
             )
             IconButton(
                 onClick = onDismiss,
-                modifier = Modifier.size(48.dp),
+                modifier = Modifier.size(RaddTokens.Touch.MinTarget),
             ) {
                 Icon(
                     painter = painterResource(R.drawable.ic_action_close),
@@ -1776,7 +1776,7 @@ internal fun HomeFilterRow(
             Box(
                 modifier = Modifier.height(RaddTokens.Touch.MinTarget).selectable(selected = isSelected, role = Role.Tab) { onSelect(filter) }.padding(vertical = 10.dp).clip(RaddTokens.Shape.Pill) // token-exempt: touch 48 (MinTarget), visual chip 28
                     .background(if (isSelected) RaddEmerald else androidx.compose.ui.graphics.Color.Transparent)
-                    .border(1.dp, if (isSelected) RaddEmerald else MaterialTheme.colorScheme.outlineVariant, RaddTokens.Shape.Pill) // token-exempt: b3753 exact-copy geometry
+                    .border(RaddTokens.Border.Hairline, if (isSelected) RaddEmerald else MaterialTheme.colorScheme.outlineVariant, RaddTokens.Shape.Pill)
                     .padding(horizontal = 12.dp) // token-exempt: b3753 exact-copy geometry
                     .testTag("filterChip_${filter.name}"),
                 contentAlignment = Alignment.Center,
@@ -1976,7 +1976,7 @@ private fun StartWatchingPlaceholder(onBrowse: () -> Unit) {
             painter = painterResource(R.drawable.ic_action_history),
             contentDescription = "History",
             tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.size(20.dp), // token-exempt: icon size, not spacing
+            modifier = Modifier.size(RaddTokens.Icon.Lg),
         )
         Text(
             text = "No active shows",
@@ -2033,7 +2033,7 @@ private fun TrialNoteLine(daysRemaining: Int, onDismiss: () -> Unit) {
             )
             IconButton(
                 onClick = onDismiss,
-                modifier = Modifier.size(48.dp),
+                modifier = Modifier.size(RaddTokens.Touch.MinTarget),
             ) {
                 Icon(
                     painter = painterResource(R.drawable.ic_action_close),
@@ -2081,7 +2081,7 @@ private fun BroadcastBanner(broadcast: PanelBroadcast, onDismiss: () -> Unit) {
             // Continue Watching remove and the trial-note dismiss.
             IconButton(
                 onClick = onDismiss,
-                modifier = Modifier.size(48.dp),
+                modifier = Modifier.size(RaddTokens.Touch.MinTarget),
             ) {
                 Icon(
                     painter = painterResource(R.drawable.ic_action_close),
@@ -2172,7 +2172,7 @@ private fun KidsModeBanner(
             painter = painterResource(R.drawable.ic_action_lock),
             contentDescription = "Lock",
             tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.size(18.dp), // token-exempt: icon size, not spacing
+            modifier = Modifier.size(RaddTokens.Icon.Md),
         )
         Text(
             text = "Kids Mode is on",
@@ -2345,13 +2345,13 @@ internal fun browseFacetChips(facets: FacetsResponse?): List<FacetChip> {
 private fun PlaySomethingButton(onClick: () -> Unit) {
     IconButton(
         onClick = onClick,
-        modifier = Modifier.size(48.dp),
+        modifier = Modifier.size(RaddTokens.Touch.MinTarget),
     ) {
         Icon(
             painter = painterResource(R.drawable.ic_action_shuffle),
             contentDescription = stringResource(R.string.home_play_something),
             tint = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.size(24.dp), // token-exempt: icon size, not spacing
+            modifier = Modifier.size(RaddTokens.Icon.Standard),
         )
     }
 }

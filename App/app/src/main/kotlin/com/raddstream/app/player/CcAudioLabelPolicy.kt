@@ -91,17 +91,17 @@ object CcSheetPolicy {
  *     (`audio_languages` from a proven manifest/print) AND there is
  *     exactly one distinct server language for exactly one audio
  *     track, so the assignment cannot be a guess.
- * Everything else is "Audio N". In particular the title's original
+ * Everything else is "Sound N". In particular the title's original
  * language, the region default and the viewer's preference are NOT
  * proof: Poison is a Hindi-original series whose proven renditions
  * carry `audio_tracks=[]` (unknown), so its unlabeled track reads
- * "Audio 1", never "Hindi", until a track or the server proves Hindi.
+ * "Sound 1", never "Hindi", until a track or the server proves Hindi.
  * A server list naming two languages over two unlabeled tracks also
- * stays "Audio 1"/"Audio 2" — which track is which is unknown.
+ * stays "Sound 1"/"Audio 2" — which track is which is unknown.
  */
 object AudioTrackLabelPolicy {
     fun label(
-        /** 1-based position among the audio tracks, for "Audio N". */
+        /** 1-based position among the audio tracks, for "Sound N". */
         ordinal: Int,
         trackLanguage: String?,
         trackLabel: String?,
@@ -131,5 +131,5 @@ object AudioTrackLabelPolicy {
     }
 
     private fun isNumberedFallback(label: String): Boolean =
-        Regex("""(?i)^(audio|subtitle)\s+\d+$""").matches(label.trim())
+        Regex("""(?i)^(audio|sound|subtitle)\s+\d+$""").matches(label.trim())
 }

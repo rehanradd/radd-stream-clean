@@ -50,9 +50,7 @@ import androidx.compose.ui.input.pointer.changedToDown
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -482,7 +480,7 @@ fun PosterCard(
                 .then(
                     if (isFocused) {
                         Modifier.border(
-                            width = 2.dp, // token-exempt: focus-border width, not spacing
+                            width = RaddTokens.Border.Emphasis,
                             color = MaterialTheme.colorScheme.primary,
                             shape = RaddTokens.Shape.Card,
                         )
@@ -628,7 +626,7 @@ fun PosterCard(
                     Modifier
                         .align(Alignment.BottomCenter)
                         .fillMaxWidth()
-                        .height(3.dp) // token-exempt: progress-bar thickness, not spacing
+                        .height(RaddTokens.ProgressBar.Poster)
                         .background(MaterialTheme.colorScheme.scrim.copy(alpha = 0.55f)),
                 ) {
                     // My List review (Nov 2026): the bar is jade, not grey —
@@ -664,11 +662,7 @@ fun PosterCard(
                     color = MaterialTheme.colorScheme.onSurface,
                     style = MaterialTheme.typography.displayMedium.copy(
                         fontWeight = FontWeight.ExtraBold,
-                        shadow = Shadow(
-                            color = androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.6f),
-                            offset = Offset(2f, 2f),
-                            blurRadius = 6f,
-                        ),
+                        shadow = RaddTokens.Elevation.TextShadow.PosterRank,
                     ),
                     modifier = Modifier
                         .align(Alignment.BottomStart)
@@ -724,11 +718,14 @@ fun PosterCard(
             // toggle stays: it is the only way to save from a rail card
             // (the empty-state copy promises it), so it rides as one
             // small disc at the poster's bottom-end with its exact
-            // spoken label, never label clutter.
-            if (onToggleMyList != null && !homeRailStyle) {
+            // spoken label, never label clutter. Remove (My List grid)
+            // wins if both are passed, so no tile shows two remove taps.
+            if (onRemove == null && onToggleMyList != null && !homeRailStyle) {
                 IconButton(
                     onClick = onToggleMyList,
-                    modifier = Modifier.size(48.dp).align(Alignment.BottomEnd),
+                    modifier = Modifier
+                        .size(RaddTokens.Touch.MinTarget)
+                        .align(Alignment.BottomEnd),
                 ) {
                     Box(
                         modifier = Modifier
@@ -763,9 +760,11 @@ fun PosterCard(
                     }
                 }
             }
-            // Lane2c: downloaded badge is the one functional label that
-            // stays — "on this device" must read at a glance (spoken
-            // sentence already says it). Small pill, top-start.
+            // The downloaded badge is the one functional label that
+            // stays on the art — "on this device" must read at a glance,
+            // and the spoken sentence already says it; poster-first
+            // dropped the painting, not the fact. Small pill,
+            // top-start, clear of the toggle disc.
             if (isDownloaded) {
                 DownloadedBadge(
                     modifier = Modifier

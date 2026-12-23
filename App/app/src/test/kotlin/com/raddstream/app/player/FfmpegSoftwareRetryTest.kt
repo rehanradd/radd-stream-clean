@@ -235,7 +235,7 @@ class FfmpegSoftwareRetryTest {
     }
 
     @Test
-    fun `a decode failure reads as a device problem, not the generic playback failure`() {
+    fun `a decode failure reads as a phone problem, not the generic playback failure`() {
         assertEquals(
             "This phone could not play this video.",
             humanizeErrorSummary("ERROR_CODE_DECODING_FAILED ..."),

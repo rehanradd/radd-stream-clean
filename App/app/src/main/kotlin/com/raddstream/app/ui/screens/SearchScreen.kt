@@ -51,7 +51,6 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -292,7 +291,7 @@ internal fun FuzzyBanner(
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
+            .clip(RaddTokens.Shape.Input) // grouped banner family
             .background(MaterialTheme.colorScheme.surfaceContainerHigh)
             .padding(horizontal = RaddTokens.Space.Lg, vertical = RaddTokens.Space.Md)
             .testTag(FuzzyBannerTag)
@@ -827,7 +826,7 @@ fun SearchScreen(
                                 .size(width = 32.dp, height = 4.dp)
                                 .background(
                                     MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f),
-                                    RoundedCornerShape(2.dp),
+                                    RaddTokens.Shape.Pill, // drag handle: round ends
                                 ),
                         )
                     }
@@ -884,9 +883,9 @@ private fun SearchTopBar(
         // Inserting it on the first keystroke shifted/remounted the
         // focused field mid-burst and fast typing collapsed to a prefix
         // (Signal→Si). Constant geometry = focus and text survive.
-        Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(RaddTokens.Touch.MinTarget), contentAlignment = Alignment.Center) {
             if (showBack) {
-                IconButton(onClick = onBack, modifier = Modifier.size(48.dp).focusProperties { canFocus = false }) {
+                IconButton(onClick = onBack, modifier = Modifier.size(RaddTokens.Touch.MinTarget).focusProperties { canFocus = false }) {
                     Icon(
                         // S8 (round 2): the house back glyph, not the Material default ArrowBack icon.
                         painterResource(R.drawable.ic_action_arrow_left),
@@ -1007,7 +1006,7 @@ internal fun SearchField(
     TextField(
         value = controller.value,
         onValueChange = { next -> controller.onUserEdit(next) },
-        modifier = modifier.fillMaxWidth().height(60.dp).border(1.dp, MaterialTheme.colorScheme.outlineVariant, RaddTokens.Shape.Pill)
+        modifier = modifier.fillMaxWidth().height(60.dp).border(RaddTokens.Border.Hairline, MaterialTheme.colorScheme.outlineVariant, RaddTokens.Shape.Pill)
             .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
             // Limrun 3472: a hardware/emulator Enter never reached
             // onSearch — it fell through to focus traversal and landed
@@ -1042,7 +1041,7 @@ internal fun SearchField(
                 painterResource(R.drawable.ic_tab_search),
                 contentDescription = "Search",
                 tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(24.dp),
+                modifier = Modifier.size(RaddTokens.Icon.Standard),
             )
         },
         trailingIcon = {
@@ -1304,7 +1303,7 @@ private fun SurpriseMeButton(
             .then(
                 if (pressed) {
                     Modifier.border(
-                        width = 1.5.dp,
+                        width = RaddTokens.Border.Selected,
                         color = MaterialTheme.colorScheme.primary,
                         shape = RaddTokens.Shape.Pill,
                     )
@@ -1316,7 +1315,7 @@ private fun SurpriseMeButton(
         Icon(
             painterResource(R.drawable.ic_action_shuffle),
             contentDescription = "Shuffle",
-            modifier = Modifier.size(16.dp),
+            modifier = Modifier.size(RaddTokens.Icon.Sm),
         )
         Spacer(Modifier.width(RaddTokens.Space.Xxs))
         Text("Surprise me", style = MaterialTheme.typography.labelMedium)
@@ -1469,7 +1468,7 @@ internal fun SavedFilterRow(
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier
-                    .clip(RoundedCornerShape(24.dp))
+                    .clip(RaddTokens.Shape.Group) // grouped row family
                     .background(MaterialTheme.colorScheme.surfaceContainerHigh)
                     // Spacious pass (Dec 2026): no vertical padding here —
                     // the × is a 48dp hit area now, and the chip's height
@@ -1512,12 +1511,12 @@ internal fun SavedFilterRow(
                 }
                 IconButton(
                     onClick = { onRemove(saved) },
-                    modifier = Modifier.size(48.dp),
+                    modifier = Modifier.size(RaddTokens.Touch.MinTarget),
                 ) {
                     Icon(
                         painterResource(R.drawable.ic_action_close),
                         contentDescription = "Remove saved filter ${saved.label}",
-                        modifier = Modifier.size(18.dp),
+                        modifier = Modifier.size(RaddTokens.Icon.Md),
                     )
                 }
             }
@@ -1754,7 +1753,7 @@ internal fun FilterRail(
                     horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Xs),
                 ) {
                     // S8 (round 2): the house sliders glyph, not the Material default Tune icon.
-                    Icon(painterResource(R.drawable.ic_action_sliders), contentDescription = "Sliders", modifier = Modifier.size(18.dp))
+                    Icon(painterResource(R.drawable.ic_action_sliders), contentDescription = "Sliders", modifier = Modifier.size(RaddTokens.Icon.Md))
                     // Video-audit #38: labelMedium, like every other chip.
                     Text(filtersLabel, style = MaterialTheme.typography.labelMedium)
                 }
@@ -1762,14 +1761,14 @@ internal fun FilterRail(
             // P2-chip2027: the 24dp pill stays — this chip is an action
             // (it opens the sheet), not a filter selection, and action
             // chips keep the pill while filter chips go 8dp.
-            shape = RoundedCornerShape(8.dp), // sharp, like filter chips
+            shape = RaddTokens.Shape.Chip, // sharp, like filter chips
             border = FilterChipDefaults.filterChipBorder(
                 enabled = true,
                 selected = false,
                 borderColor = MaterialTheme.colorScheme.outlineVariant,
                 selectedBorderColor = MaterialTheme.colorScheme.outlineVariant,
-                borderWidth = 1.dp,
-                selectedBorderWidth = 1.dp,
+                borderWidth = RaddTokens.Border.Hairline,
+                selectedBorderWidth = RaddTokens.Border.Hairline,
             ),
             // Audit #54: a FilterChip is 32 dp tall — the floor was 48 dp, so
             // the chip itself carried it. Video-audit #38: 36 dp now.
@@ -1795,7 +1794,7 @@ internal fun FilterRail(
                     style = MaterialTheme.typography.labelMedium,
                 )
             },
-            shape = RoundedCornerShape(4.dp),
+            shape = RaddTokens.Shape.Chip, // All chip joins the filter-chip family
             modifier = Modifier.testTag("searchChipAllPinned")
                 .semantics { contentDescription = "All types" },
         )
@@ -1866,7 +1865,7 @@ internal fun FilterRail(
                         Icon(
                             painterResource(R.drawable.ic_action_close),
                             contentDescription = "Close",
-                            modifier = Modifier.size(18.dp),
+                            modifier = Modifier.size(RaddTokens.Icon.Md),
                         )
                     },
                     showSelectedCheck = false,
@@ -1929,7 +1928,7 @@ internal fun RecentsList(
                     painterResource(R.drawable.ic_action_history),
                     contentDescription = "History",
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(20.dp),
+                    modifier = Modifier.size(RaddTokens.Icon.Lg),
                 )
                 Text(
                     recent,
@@ -2083,28 +2082,28 @@ internal fun SearchDiscoverySkeleton(modifier: Modifier = Modifier) {
         Box(Modifier.fillMaxWidth().padding(top = RaddTokens.Space.Lg).padding(vertical = RaddTokens.Space.Sm)) {
             SkeletonBox(
                 Modifier.width(160.dp).height(24.dp),
-                shape = RoundedCornerShape(4.dp),
+                shape = RaddTokens.Shape.Thumb, // skeleton bar corner family
             )
         }
         Spacer(Modifier.height(RaddTokens.Space.Sm))
         Row(horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Md)) {
             SkeletonBox(
                 Modifier.width(96.dp).height(144.dp),
-                shape = RoundedCornerShape(8.dp),
+                shape = RaddTokens.Shape.Poster, // skeleton poster tier, same as the real card
             )
             Column(verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm)) {
                 Spacer(Modifier.height(RaddTokens.Space.Sm))
                 SkeletonBox(
                     Modifier.fillMaxWidth(0.6f).height(16.dp),
-                    shape = RoundedCornerShape(4.dp),
+                    shape = RaddTokens.Shape.Thumb,
                 )
                 SkeletonBox(
                     Modifier.fillMaxWidth(0.4f).height(12.dp),
-                    shape = RoundedCornerShape(4.dp),
+                    shape = RaddTokens.Shape.Thumb,
                 )
                 SkeletonBox(
                     Modifier.fillMaxWidth(0.8f).height(4.dp),
-                    shape = RoundedCornerShape(2.dp),
+                    shape = RaddTokens.Shape.Pill, // skeleton progress line, round ends
                 )
             }
         }
@@ -2117,7 +2116,7 @@ internal fun SearchDiscoverySkeleton(modifier: Modifier = Modifier) {
         Box(Modifier.fillMaxWidth().padding(top = RaddTokens.Space.Lg).padding(vertical = RaddTokens.Space.Sm)) {
             SkeletonBox(
                 Modifier.width(120.dp).height(24.dp),
-                shape = RoundedCornerShape(4.dp),
+                shape = RaddTokens.Shape.Thumb,
             )
         }
         Spacer(Modifier.height(RaddTokens.Space.Sm))
@@ -2129,7 +2128,7 @@ internal fun SearchDiscoverySkeleton(modifier: Modifier = Modifier) {
         Box(Modifier.fillMaxWidth().padding(top = RaddTokens.Space.Step20).padding(vertical = RaddTokens.Space.Sm)) {
             SkeletonBox(
                 Modifier.width(170.dp).height(24.dp),
-                shape = RoundedCornerShape(4.dp),
+                shape = RaddTokens.Shape.Thumb,
             )
         }
         Spacer(Modifier.height(RaddTokens.Space.Sm))
@@ -2421,8 +2420,8 @@ internal fun SearchContinueWatchingRow(
                     progress = { fraction },
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(4.dp)
-                        .clip(RoundedCornerShape(50))
+                        .height(RaddTokens.ProgressBar.Standard)
+                        .clip(RaddTokens.Shape.Pill) // resume percent line, round ends
                         .semantics {
                             progressBarRangeInfo = ProgressBarRangeInfo(
                                 fraction,
@@ -2461,7 +2460,7 @@ private fun SeeAllButton(onClick: () -> Unit, tag: String) {
             painterResource(R.drawable.ic_action_chevron_right),
             contentDescription = "Chevron right",
             tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.size(18.dp),
+            modifier = Modifier.size(RaddTokens.Icon.Md),
         )
     }
 }
@@ -2588,7 +2587,7 @@ internal fun SearchNoResultsContent(
                     .size(118.dp)
                     .clip(CircleShape)
                     .border(
-                        width = 1.5.dp,
+                        width = RaddTokens.Border.Selected,
                         color = MaterialTheme.colorScheme.primary,
                         shape = CircleShape,
                     ),
@@ -2598,7 +2597,7 @@ internal fun SearchNoResultsContent(
                     painterResource(R.drawable.ic_tab_search),
                     contentDescription = "Search",
                     tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(64.dp),
+                    modifier = Modifier.size(64.dp), // token-exempt: no-matches ring art, fixed illustration geometry
                 )
             }
         }
@@ -2911,7 +2910,7 @@ internal fun SearchContent(
             title = "No exact matches",
             message = "No exact match for \"${state.query}\".",
             // S8 (round 2): the house search glyph, not the Material default Search icon.
-            icon = { Icon(painterResource(R.drawable.ic_tab_search), contentDescription = "Search", tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(40.dp)) },
+            icon = { Icon(painterResource(R.drawable.ic_tab_search), contentDescription = "Search", tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(RaddTokens.Icon.Empty)) },
             action = {
                 OutlinedButton(onClick = onShowCloseMatches) { Text("Show close matches", style = MaterialTheme.typography.labelMedium) }
             },
@@ -2995,7 +2994,7 @@ internal fun SearchContent(
                         SkeletonBox(
                             Modifier.fillMaxWidth(0.55f).height(RaddTokens.Space.Step20).padding(vertical = RaddTokens.Space.Sm)
                                 .testTag("searchRefreshingRow"),
-                            shape = RoundedCornerShape(8.dp),
+                            shape = RaddTokens.Shape.Thumb,
                         )
                     }
                 }
@@ -3124,8 +3123,8 @@ internal fun SearchContent(
                                     contentAlignment = Alignment.Center,
                                 ) {
                                     CircularProgressIndicator(
-                                        modifier = Modifier.size(32.dp).testTag(SearchAppendSpinnerTag),
-                                        strokeWidth = 3.dp,
+                                        modifier = Modifier.size(RaddTokens.Spinner.Append).testTag(SearchAppendSpinnerTag),
+                                        strokeWidth = RaddTokens.Spinner.StrokeLarge,
                                     )
                                 }
                             }
@@ -3285,14 +3284,14 @@ internal fun FilterSheetBody(
                             Icon(
                                 painter = painterResource(R.drawable.ic_action_check),
                                 contentDescription = "Check",
-                                modifier = Modifier.size(16.dp),
+                                modifier = Modifier.size(RaddTokens.Icon.Sm),
                             )
                         }
                     } else null,
                     modifier = Modifier.semantics { contentDescription = "Complete series only" },
                 )
             }
-            HorizontalDivider(Modifier.padding(top = RaddTokens.Space.Xs), color = MaterialTheme.colorScheme.outlineVariant)
+            HorizontalDivider(Modifier.padding(top = RaddTokens.Space.Xs), thickness = RaddTokens.Divider.Hairline, color = MaterialTheme.colorScheme.outlineVariant)
             FacetChips(
                 title = "Industry",
                 options = IndustryFilter.entries,
@@ -3359,7 +3358,7 @@ internal fun FilterSheetBody(
                         modifier = Modifier.heightIn(min = 36.dp),
                     )
                 }
-                HorizontalDivider(Modifier.padding(top = RaddTokens.Space.Xs), color = MaterialTheme.colorScheme.outlineVariant)
+                HorizontalDivider(Modifier.padding(top = RaddTokens.Space.Xs), thickness = RaddTokens.Divider.Hairline, color = MaterialTheme.colorScheme.outlineVariant)
             }
 
             FacetHeader(title = "Sort results", icon = R.drawable.ic_action_sort)
@@ -3370,7 +3369,7 @@ internal fun FilterSheetBody(
                     onSelect = onSelectSort,
                 )
             }
-            HorizontalDivider(Modifier.padding(top = RaddTokens.Space.Xs), color = MaterialTheme.colorScheme.outlineVariant)
+            HorizontalDivider(Modifier.padding(top = RaddTokens.Space.Xs), thickness = RaddTokens.Divider.Hairline, color = MaterialTheme.colorScheme.outlineVariant)
 
             FacetHeader(title = "Year range", icon = R.drawable.ic_action_calendar)
             Text(
@@ -3398,7 +3397,7 @@ internal fun FilterSheetBody(
             }
             Spacer(Modifier.height(RaddTokens.Space.Sm))
         }
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        HorizontalDivider(thickness = RaddTokens.Divider.Hairline, color = MaterialTheme.colorScheme.outlineVariant)
         // SE-2 (round 2): "Save this filter" — keeps the current combination
         // as a one-tap row above the results. Disabled while nothing is
         // active (there is nothing to keep) and at the cap of 8 saved.
@@ -3546,7 +3545,7 @@ private fun <T> FacetChips(
     }
     // F10 (Batch B): a hairline under each group, so the sheet reads as
     // sections instead of one long run of chips.
-    HorizontalDivider(Modifier.padding(top = RaddTokens.Space.Xs), color = MaterialTheme.colorScheme.outlineVariant)
+    HorizontalDivider(Modifier.padding(top = RaddTokens.Space.Xs), thickness = RaddTokens.Divider.Hairline, color = MaterialTheme.colorScheme.outlineVariant)
 }
 
 /**
@@ -3562,7 +3561,7 @@ private fun FacetHeader(title: String, @DrawableRes icon: Int?) {
                 painterResource(icon),
                 contentDescription = "Search",
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(20.dp),
+                modifier = Modifier.size(RaddTokens.Icon.Lg),
             )
             Spacer(Modifier.width(RaddTokens.Space.Sm))
         }
@@ -3640,7 +3639,7 @@ private fun LiveChannelSearchRow(channel: LiveTvChannel, onClick: () -> Unit) {
         horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Md),
     ) {
         Box(
-            Modifier.size(44.dp).clip(RoundedCornerShape(10.dp)).background(MaterialTheme.colorScheme.surfaceVariant),
+            Modifier.size(44.dp).clip(RaddTokens.Shape.Thumb).background(MaterialTheme.colorScheme.surfaceVariant), // channel logo tile tier
             contentAlignment = Alignment.Center,
         ) {
             if (channel.logoUrl.isNotBlank()) {
@@ -3673,7 +3672,7 @@ internal fun LiveTvSearchEntry(onClick: () -> Unit) {
     Row(
         modifier = Modifier.fillMaxWidth()
             .padding(horizontal = RaddTokens.Space.Lg, vertical = RaddTokens.Space.Sm)
-            .clip(RoundedCornerShape(16.dp))
+            .clip(RaddTokens.Shape.Card) // grouped entry row family
             .background(MaterialTheme.colorScheme.surfaceContainer)
             .clickable(onClick = onClick)
             .padding(RaddTokens.Space.Lg)

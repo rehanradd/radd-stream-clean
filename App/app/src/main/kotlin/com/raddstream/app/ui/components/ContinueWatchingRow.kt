@@ -141,7 +141,7 @@ internal fun ContinueWatchingRow(
                         progress = { animatedFraction },
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(6.dp) // token-exempt: progress-bar thickness, not spacing
+                            .height(RaddTokens.ProgressBar.Card)
                             .clip(RoundedCornerShape(50))
                             .semantics {
                                 progressBarRangeInfo = ProgressBarRangeInfo(
@@ -254,7 +254,7 @@ internal fun ContinueWatchingCard(
                     // semantics below keep the true fraction.
                     LinearProgressIndicator(
                         progress = { fraction.coerceIn(0.03f, 1f) },
-                        modifier = Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(50))
+                        modifier = Modifier.fillMaxWidth().height(RaddTokens.ProgressBar.Standard).clip(RoundedCornerShape(50))
                             .semantics {
                                 progressBarRangeInfo = ProgressBarRangeInfo(fraction, 0f..1f)
                                 contentDescription = tile.resumeLabel ?: "Continue watching progress"

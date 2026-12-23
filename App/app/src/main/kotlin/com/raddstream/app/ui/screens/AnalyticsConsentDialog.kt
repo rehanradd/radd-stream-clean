@@ -75,7 +75,7 @@ internal fun AnalyticsConsentDialog(
         },
     ) {
         Text(
-            "Share anonymous usage data. Nothing personal is ever sent.",
+            "We count plays and problems. No name, no list of what you watch.",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,

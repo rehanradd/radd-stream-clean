@@ -262,16 +262,12 @@ class MyListMockupScreenTest {
         compose.onNodeWithText("McLintock!", useUnmergedTree = true).assertIsDisplayed()
     }
 
-    // UI/UX audit Library #2 (Nov 2026): the 3-up rail's caption is one
-    // line, so "Salaar: Part 1 – Ceasefire" truncated mid-word to
-    // "Salaar: Part 1 – …". The rail passes titleMaxLines = 2 now, so its
-    // cards stand one title line taller than the same tiles at one line.
-    // The painted texts are cleared from semantics (one spoken sentence
-    // per tile), so this pins geometry, not words — the PosterCard search
-    // grid test pins its two-line slot the same way. The comparison row
-    // reproduces the rail's geometry exactly (same width, padding and
-    // spacing, compact meta on both sides), so the only height difference
-    // is the title slot.
+    // Poster-first (23 Dec 2026): the poster identifies the title; the
+    // painted title is one small secondary line and rail/grid tiles of
+    // the same width stand uniform. The painted texts are cleared from
+    // semantics (one spoken sentence per tile), so this pins geometry,
+    // not words. The comparison row reproduces the rail's geometry
+    // exactly (same width, padding and spacing).
     @Test
     fun popularRowTitlesGetTwoLines() {
         val railTitles = listOf("Alpha One Long Title Here", "Alpha Two Long Title Here", "Alpha Three Long Title")
@@ -319,6 +315,30 @@ class MyListMockupScreenTest {
                 "(${grid.height} px tall, ${grid.width} px wide)",
             rail.height - grid.height >= oneLinePx,
         )
+    }
+
+
+    // Uniform rail pin (mega 2d76cc2, kept): every rail card stands
+    // the same height as its neighbours, long or short title, because
+    // the two-line slot is reserved for all of them.
+    @Test
+    fun popularRowLongTitlesStayUniformHeight() {
+        val railTitles = listOf("Alpha One Two Three Four", "Beta", "Gamma One Two Three Four Five")
+        compose.setContent {
+            RaddStreamTheme {
+                Column(Modifier.width(320.dp)) {
+                    PopularRow(
+                        popular = railTitles.mapIndexed { i, title -> post(i + 1, title) },
+                        onPostClick = {},
+                    )
+                }
+            }
+        }
+        fun heightFor(title: String): Float =
+            compose.onNode(hasContentDescription(title, substring = true))
+                .fetchSemanticsNode().boundsInRoot.height
+        val heights = railTitles.map { heightFor(it) }
+        assertTrue("rail card heights differ: $heights", heights.all { it == heights.first() })
     }
 
     // ── My List review fixes (Nov 2026) ──────────────────────────────
@@ -596,8 +616,14 @@ class MyListMockupScreenTest {
         // window, so the second tile starts below the fold — scroll
         // the grid to it; its spoken label still says "downloaded".
         compose.mainClock.advanceTimeBy(1000)
+        // Compose the tile, settle its staggered entrance (2031f18),
+        // then scroll the tile itself into view: scrollToIndex(1)
+        // alone left it composed but not displayed in ci241 CI;
+        // performScrollTo on the node is the lane2c-proven shape.
         compose.onNodeWithTag(MyListGridTag).performScrollToIndex(1)
-        compose.onNodeWithContentDescription("Dune, 2024 · Movie, downloaded").assertIsDisplayed()
+        compose.mainClock.advanceTimeBy(1000)
+        compose.onNodeWithContentDescription("Dune, 2024 · Movie, downloaded")
+            .performScrollTo().assertIsDisplayed()
     }
 
     @Test
