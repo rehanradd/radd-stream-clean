@@ -496,8 +496,13 @@ class DownloadService : Service() {
                 } finally {
                     synchronized(pumpLock) {
                         // Identity check: a restart may have registered
-                        // a newer job for this id already.
-                        if (activeJobs[next] == coroutineContext[Job]) {
+                        // a newer job for this id already; a null entry
+                        // means this job finished before registration
+                        // landed and must still release its slot.
+                        if (DownloadConcurrency.finishingJobReleasesClaim(
+                                activeJobs[next], coroutineContext[Job],
+                            )
+                        ) {
                             activeJobs.remove(next)
                             activeIds.remove(next)
                         }

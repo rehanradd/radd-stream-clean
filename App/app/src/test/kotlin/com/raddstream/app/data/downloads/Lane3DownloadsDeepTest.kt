@@ -72,6 +72,16 @@ class Lane3DownloadsDeepTest {
     }
 
     @Test
+    fun fastFinishBeforeRegistrationStillReleasesSlot() {
+        val job = Any(); val newer = Any()
+        // Finished before pump() registered it: slot must free.
+        assertTrue(DownloadConcurrency.finishingJobReleasesClaim(null, job))
+        assertTrue(DownloadConcurrency.finishingJobReleasesClaim(job, job))
+        // Restart registered a newer job: old finish keeps the claim.
+        assertFalse(DownloadConcurrency.finishingJobReleasesClaim(newer, job))
+    }
+
+    @Test
     fun aggregatePercentIsHonest() {
         assertNull(DownloadConcurrency.aggregatePercent(emptyList()))
         // Unknown total on any title: no guessed denominator.

@@ -45,6 +45,16 @@ object DownloadConcurrency {
      * any active total is unknown (a guessed denominator lies), else
      * combined bytes, capped at 99 until every title is READY.
      */
+    /**
+     * A finishing job releases its claim when it is the registered
+     * job, or when registration has not landed yet (a download that
+     * finishes before pump() registers it — otherwise its slot leaks
+     * and the queue stalls below the parallel limit forever). A
+     * different registered job (restart) keeps the claim.
+     */
+    fun finishingJobReleasesClaim(registered: Any?, finishing: Any?): Boolean =
+        registered == null || registered == finishing
+
     fun aggregatePercent(progress: List<Pair<Long, Long>>): Int? {
         if (progress.isEmpty() || progress.any { it.second <= 0L }) return null
         val done = progress.sumOf { it.first.coerceAtLeast(0L) }
