@@ -1,6 +1,7 @@
 package com.raddstream.app.work
 
 import android.content.Context
+import androidx.work.BackoffPolicy
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingWorkPolicy
@@ -35,18 +36,26 @@ class CodecPackWorker(
         val version = inputData.getInt(KEY_VERSION, 0)
         val sha = inputData.getString(KEY_SHA).orEmpty()
         val sizeMb = inputData.getInt(KEY_SIZE_MB, 0)
+        val sizeBytes = inputData.getLong(KEY_SIZE_BYTES, 0L)
         val signature = inputData.getString(KEY_SIG).orEmpty()
-        if (!url.startsWith("https://") || version <= 0) {
-            return Result.success()
+        if (!url.startsWith("https://") || version <= 0 ||
+            !sha.matches(Regex("^[0-9a-f]{64}$"))
+        ) {
+            return Result.success() // unverifiable: never download
         }
         val dir = File(applicationContext.filesDir, "codec-pack")
             .apply { mkdirs() }
         val part = File(dir, "pack-v$version.bin.part")
         val dest = File(dir, "pack-v$version.bin")
-        if (dest.exists() && verifyFile(dest, sha, sizeMb, signature)) {
+        val total0 = if (sizeBytes > 0) sizeBytes
+            else sizeMb.toLong() * 1024 * 1024
+        if (dest.exists() && verifyFile(dest, sha, total0, signature)) {
             return Result.success()
         }
-        val total = sizeMb.toLong() * 1024 * 1024
+        val total = if (sizeBytes > 0) sizeBytes
+            else sizeMb.toLong() * 1024 * 1024
+        File(dir, "last-attempt.txt")
+            .writeText(System.currentTimeMillis().toString())
         val offset = CodecPack.resumeOffset(
             if (part.exists()) part.length() else 0L, total,
         )
@@ -61,24 +70,36 @@ class CodecPackWorker(
             val append = offset > 0 && code == 206
             conn.inputStream.use { input ->
                 java.io.FileOutputStream(part, append).use { out ->
-                    input.copyTo(out, 64 * 1024)
+                    val buf = ByteArray(64 * 1024)
+                    var written = if (append) offset else 0L
+                    while (true) {
+                        val n = input.read(buf)
+                        if (n < 0) break
+                        written += n
+                        // Cap: a wrong/hostile body cannot fill disk.
+                        if (total > 0 && written > total) {
+                            part.delete(); return Result.retry()
+                        }
+                        out.write(buf, 0, n)
+                    }
                 }
             }
         } finally {
             conn.disconnect()
         }
-        if (!verifyFile(part, sha, sizeMb, signature)) {
+        if (!verifyFile(part, sha, total, signature)) {
             part.delete() // corrupt: repair by fresh download next check
             return Result.retry()
         }
         if (dest.exists()) dest.delete()
         if (!part.renameTo(dest)) return Result.retry()
         File(dir, "installed-version.txt").writeText(version.toString())
+        File(dir, "installed-sha.txt").writeText(sha.lowercase())
         Result.success()
     }.getOrDefault(Result.retry())
 
     private fun verifyFile(
-        file: File, sha: String, sizeMb: Int, signature: String,
+        file: File, sha: String, expectedBytes: Long, signature: String,
     ): Boolean {
         if (!file.exists() || file.length() == 0L) return false
         val digest = MessageDigest.getInstance("SHA-256")
@@ -98,8 +119,7 @@ class CodecPackWorker(
         val sigOk = signature.isBlank() ||
             verifyEd25519(signature, actual)
         return CodecPack.verify(
-            sha, actual,
-            if (sizeMb > 0) sizeMb.toLong() * 1024 * 1024 else 0L,
+            sha, actual, expectedBytes,
             file.length(), signature.isNotBlank(), sigOk,
         )
     }
@@ -127,19 +147,64 @@ class CodecPackWorker(
         private const val KEY_VERSION = "version"
         private const val KEY_SHA = "sha"
         private const val KEY_SIZE_MB = "size_mb"
+        private const val KEY_SIZE_BYTES = "size_bytes"
         private const val KEY_SIG = "sig"
         /** Pin the pack signing key here before publishing a pack. */
         const val PINNED_PUBLIC_KEY_B64 = ""
 
-        fun enqueue(context: Context, tokens: AppDesignTokens) {
+        /** Remember panel codec config for the player error path. */
+        fun rememberConfig(context: Context, tokens: AppDesignTokens) {
+            runCatching {
+                val dir = File(context.filesDir, "codec-pack")
+                    .apply { mkdirs() }
+                File(dir, "panel-config.txt").writeText(tokens.encode())
+            }
+        }
+
+        /**
+         * Before/after an unsupported-format failure: light check,
+         * enqueue setup if missing/old/corrupt, return waiting text.
+         * Present+ok or bundled -> null (no request, no message).
+         */
+        fun checkBeforeUnsupported(
+            context: Context, bundledAvailable: Boolean,
+        ): String? {
+            if (bundledAvailable) return null
+            val tokens = runCatching {
+                AppDesignTokens.decode(
+                    File(context.filesDir, "codec-pack/panel-config.txt")
+                        .readText())
+            }.getOrDefault(AppDesignTokens())
+            val action = CodecPack.check(
+                tokens, localState(context, tokens),
+                System.currentTimeMillis())
+            if (action == CodecPack.Action.REQUEST_DOWNLOAD ||
+                action == CodecPack.Action.UPDATE ||
+                action == CodecPack.Action.REPAIR
+            ) enqueue(context, tokens)
+            return if (tokens.codecPackEnabled) {
+                tokens.codecWaitingText.ifBlank { CodecPack.WAITING_TEXT }
+            } else null
+        }
+
+        fun enqueue(context: Context, tokens: AppDesignTokens): Boolean {
+            rememberConfig(context, tokens)
             if (!tokens.codecPackEnabled ||
                 tokens.codecPackUrl.isBlank() ||
-                tokens.codecPackVersion <= 0
-            ) return
+                tokens.codecPackVersion <= 0 ||
+                !tokens.codecPackSha256
+                    .matches(Regex("^[0-9a-f]{64}$"))
+            ) return false
             val request = OneTimeWorkRequestBuilder<CodecPackWorker>()
+                .setBackoffCriteria(
+                    BackoffPolicy.EXPONENTIAL, 1,
+                    java.util.concurrent.TimeUnit.HOURS)
                 .setConstraints(
                     Constraints.Builder()
-                        .setRequiredNetworkType(NetworkType.CONNECTED)
+                        .setRequiredNetworkType(
+                            if (tokens.codecPackWifiOnly) {
+                                NetworkType.UNMETERED
+                            } else NetworkType.CONNECTED)
                         .build(),
                 )
                 .setInputData(
@@ -148,6 +213,7 @@ class CodecPackWorker(
                         KEY_VERSION to tokens.codecPackVersion,
                         KEY_SHA to tokens.codecPackSha256,
                         KEY_SIZE_MB to tokens.codecPackSizeMb,
+                        KEY_SIZE_BYTES to tokens.codecPackSizeBytes,
                         KEY_SIG to tokens.codecPackSignature,
                     ),
                 )
@@ -155,20 +221,39 @@ class CodecPackWorker(
             WorkManager.getInstance(context).enqueueUniqueWork(
                 UNIQUE_NAME, ExistingWorkPolicy.KEEP, request,
             )
+            return true
         }
 
-        fun localState(context: Context): CodecPack.LocalState {
+        /**
+         * Light start check: version file + exact size + stored sha
+         * (written only after full hash+signature verify at install).
+         * Same-size bit-rot is caught by worker verify / Repair.
+         */
+        fun localState(
+            context: Context,
+            tokens: AppDesignTokens? = null,
+        ): CodecPack.LocalState {
             val dir = File(context.filesDir, "codec-pack")
             val version = runCatching {
                 File(dir, "installed-version.txt").readText()
                     .trim().toInt()
             }.getOrDefault(0)
             val file = File(dir, "pack-v$version.bin")
+            val storedSha = runCatching {
+                File(dir, "installed-sha.txt").readText().trim()
+            }.getOrDefault("")
+            val expectedSha = tokens?.codecPackSha256.orEmpty()
+            val lastAttempt = runCatching {
+                File(dir, "last-attempt.txt").readText().trim().toLong()
+            }.getOrDefault(0L)
             return CodecPack.LocalState(
                 installedVersion = if (file.exists()) version else 0,
                 sizeBytes = if (file.exists()) file.length() else 0,
-                sha256Ok = file.exists(),
-                signatureOk = file.exists(),
+                sha256Ok = file.exists() && storedSha.isNotBlank() &&
+                    (expectedSha.isBlank() ||
+                        storedSha.equals(expectedSha, ignoreCase = true)),
+                signatureOk = file.exists() && storedSha.isNotBlank(),
+                lastAttemptMs = lastAttempt,
             )
         }
 

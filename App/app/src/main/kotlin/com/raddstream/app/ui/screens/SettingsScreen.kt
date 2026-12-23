@@ -1942,8 +1942,10 @@ internal fun SettingsContent(
                                 codecBundled ->
                                     "Extra video support: ready"
                                 design.codecPackEnabled ->
-                                    com.raddstream.app.data.CodecPack
-                                        .SETUP_TEXT
+                                    design.codecSetupText.ifBlank {
+                                        com.raddstream.app.data.CodecPack
+                                            .SETUP_TEXT
+                                    }
                                 else -> "Extra video support: " +
                                     "standard formats ready"
                             },
@@ -1962,12 +1964,20 @@ internal fun SettingsContent(
                             TextButton(onClick = {
                                 com.raddstream.app.work.CodecPackWorker
                                     .deletePack(settingsContext)
-                                com.raddstream.app.work.CodecPackWorker
+                                val started = com.raddstream.app.work
+                                    .CodecPackWorker
                                     .enqueue(settingsContext, design)
                                 android.widget.Toast.makeText(
                                     settingsContext,
-                                    com.raddstream.app.data.CodecPack
-                                        .SETUP_TEXT,
+                                    if (started) {
+                                        design.codecSetupText.ifBlank {
+                                            com.raddstream.app.data
+                                                .CodecPack.SETUP_TEXT
+                                        }
+                                    } else {
+                                        "Extra video support: " +
+                                            "standard formats ready"
+                                    },
                                     android.widget.Toast.LENGTH_LONG,
                                 ).show()
                             }) { Text("Repair") }

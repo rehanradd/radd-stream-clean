@@ -96,6 +96,12 @@ data class AppDesignTokens(
     val codecPackSha256: String = "",
     val codecPackSizeMb: Int = 0,
     val codecPackSignature: String = "",
+    // Lane3: panel codec{} truth (exact bytes, rollout, wifi, texts).
+    val codecPackSizeBytes: Long = 0,
+    val codecPackRolloutPct: Int = 100,
+    val codecPackWifiOnly: Boolean = true,
+    val codecSetupText: String = "",
+    val codecWaitingText: String = "",
 ) {
     fun featureShown(key: String): Boolean = features[key] != false
     fun tabShown(id: String): Boolean = tabShow[id] != false
@@ -168,6 +174,10 @@ data class AppDesignTokens(
         put("codecver", codecPackVersion); put("codecurl", codecPackUrl)
         put("codecsha", codecPackSha256); put("codecsize", codecPackSizeMb)
         put("codecsig", codecPackSignature)
+        put("codecbytes", codecPackSizeBytes)
+        put("codecroll", codecPackRolloutPct)
+        put("codecwifi", if (codecPackWifiOnly) 1 else 0)
+        put("codecsetup", codecSetupText); put("codecwait", codecWaitingText)
         return parts.joinToString(";")
     }
 
@@ -271,6 +281,11 @@ data class AppDesignTokens(
                 codecPackSha256 = m["codecsha"] ?: "",
                 codecPackSizeMb = n("codecsize", 0),
                 codecPackSignature = m["codecsig"] ?: "",
+                codecPackSizeBytes = m["codecbytes"]?.toLongOrNull() ?: 0L,
+                codecPackRolloutPct = n("codecroll", 100),
+                codecPackWifiOnly = b("codecwifi", true),
+                codecSetupText = m["codecsetup"] ?: "",
+                codecWaitingText = m["codecwait"] ?: "",
             )
         }
     }

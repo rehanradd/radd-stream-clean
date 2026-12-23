@@ -371,12 +371,25 @@ object PanelKnobs {
      * rules then apply whitelist actions only — unknown action, target
      * or value is ignored, never executed. No code path exists here.
      */
+    /** Panel pack version "2", "1.2", "1.2.3" -> comparable int code. */
+    fun codecVersionCode(raw: String?): Int {
+        val parts = raw?.trim()?.split(Regex("[^0-9]+"))
+            ?.filter { it.isNotEmpty() }?.take(3)
+            ?.map { it.toIntOrNull()?.coerceIn(0, 999) ?: 0 }
+            .orEmpty()
+        if (parts.isEmpty()) return 0
+        return parts.getOrElse(0) { 0 } * 1_000_000 +
+            parts.getOrElse(1) { 0 } * 1_000 +
+            parts.getOrElse(2) { 0 }
+    }
+
     fun designTokens(
         c: PanelControl,
         rules: List<com.raddstream.app.network.models.VipSafeRule> = emptyList(),
         hour: Int = -1, weekday: Int = -1, date: String = "",
         language: String = "", userType: String = "any",
         country: String = "", versionCode: Int = 0,
+        codec: com.raddstream.app.network.models.VipCodecConfig? = null,
     ): com.raddstream.app.data.AppDesignTokens {
         val d = com.raddstream.app.data.AppDesignTokens()
         val tabIds = listOf("home", "search", "live_tv", "downloads", "profile")
@@ -509,7 +522,32 @@ object PanelKnobs {
                 ?.takeIf { it.matches(Regex("^[0-9a-f]{64}$")) } ?: "",
             codecPackSizeMb = (c.codecPackSizeMb ?: 0).coerceIn(0, 200),
             codecPackSignature = c.codecPackSignature?.trim()?.take(512) ?: "",
-        )
+        ).let { flat ->
+            // Lane3: panel serves codec{} structured (flat codec_* keys
+            // are stripped from control{} server-side), so structured
+            // values win when the block is present.
+            if (codec == null) flat else flat.copy(
+                codecPackEnabled = codec.enabled,
+                codecPackVersion = codecVersionCode(codec.packVersion)
+                    .takeIf { it > 0 } ?: flat.codecPackVersion,
+                codecPackUrl = codec.packUrl?.trim()
+                    ?.takeIf { it.startsWith("https://") && it.length <= 500 }
+                    ?: "",
+                codecPackSha256 = codec.packSha256?.trim()?.lowercase()
+                    ?.takeIf { it.matches(Regex("^[0-9a-f]{64}$")) } ?: "",
+                codecPackSizeBytes = (codec.packSizeBytes ?: 0L)
+                    .coerceIn(0L, 209_715_200L),
+                codecPackSizeMb = ((codec.packSizeBytes ?: 0L) /
+                    (1024L * 1024L)).toInt(),
+                codecPackSignature = codec.packSignature?.trim()
+                    ?.take(512) ?: flat.codecPackSignature,
+                codecPackRolloutPct = (codec.rolloutPct ?: 100)
+                    .coerceIn(0, 100),
+                codecPackWifiOnly = codec.wifiOnly ?: true,
+                codecSetupText = codec.setupText?.trim()?.take(300) ?: "",
+                codecWaitingText = codec.waitingText?.trim()?.take(300) ?: "",
+            )
+        }
         // Safe rules: whitelist only. Unknown = ignored.
         val sections = setOf("hero","continue_watching","trending","movies",
             "series","anime","hindi")

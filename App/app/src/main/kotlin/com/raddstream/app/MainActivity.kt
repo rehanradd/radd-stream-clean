@@ -242,12 +242,23 @@ class MainActivity : ComponentActivity() {
             // background setup; present+ok or bundled -> no request.
             // Never blocks the app; other formats play normally.
             LaunchedEffect(panelControlState.design.codecPackVersion,
-                panelControlState.design.codecPackEnabled) {
+                panelControlState.design.codecPackEnabled,
+                panelControlState.design.codecPackUrl,
+                panelControlState.design.codecPackSha256) {
                 val design = panelControlState.design
+                com.raddstream.app.work.CodecPackWorker
+                    .rememberConfig(this@MainActivity, design)
+                val installKey = runCatching {
+                    packageManager.getPackageInfo(packageName, 0)
+                        .firstInstallTime.toString()
+                }.getOrDefault("")
+                if (!com.raddstream.app.data.CodecPack
+                        .inRollout(design, installKey)
+                ) return@LaunchedEffect
                 val action = com.raddstream.app.data.CodecPack.check(
                     design,
                     com.raddstream.app.work.CodecPackWorker
-                        .localState(this@MainActivity),
+                        .localState(this@MainActivity, design),
                     System.currentTimeMillis(),
                     bundledAvailable =
                         com.raddstream.app.player.FfmpegSupport

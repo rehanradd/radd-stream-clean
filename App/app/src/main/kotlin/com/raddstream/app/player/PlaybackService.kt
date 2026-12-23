@@ -2716,6 +2716,17 @@ class PlaybackService : MediaSessionService() {
             // on a build without the AAR and on an ABI it did not ship).
             val isDecodingFailed =
                 error.errorCode == PlaybackException.ERROR_CODE_DECODING_FAILED
+            if (isDecodingFailed) {
+                // Unsupported format: light codec-pack check, setup in
+                // background if missing/old/corrupt. App stays usable;
+                // failover below still hops to another copy.
+                runCatching {
+                    com.raddstream.app.work.CodecPackWorker
+                        .checkBeforeUnsupported(
+                            applicationContext,
+                            FfmpegSupport.isSoftwareAudioAvailable)
+                }
+            }
             val decision = machine.onFailure(
                 rawSummary,
                 isExpiry = expiredMidPlay,

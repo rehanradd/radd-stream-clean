@@ -189,6 +189,8 @@ data class VipRemoteConfig(
     /** Safe rules: whitelist data only; unknown actions ignored by the app. */
     val rules: List<VipSafeRule> = emptyList(),
     val helper: VipHelperConfig = VipHelperConfig(),
+    /** Panel codec pack block; absent = no pack, bundled decoder only. */
+    val codec: VipCodecConfig? = null,
     @SerializedName("region_order")
     val regionOrder: List<String> = emptyList(),
 )
@@ -883,4 +885,18 @@ data class VipHelperConfig(
     @SerializedName("battery_min_pct") val batteryMinPct: Int? = null,
     @SerializedName("stop_on_playback") val stopOnPlayback: Boolean? = null,
     val tasks: Map<String, Boolean> = emptyMap(),
+)
+
+/** Structured codec{} from /admin/branding-config (Lane3 wire truth). */
+data class VipCodecConfig(
+    val enabled: Boolean = false,
+    @SerializedName("rollout_pct") val rolloutPct: Int? = null,
+    @SerializedName("wifi_only") val wifiOnly: Boolean? = null,
+    @SerializedName("pack_version") val packVersion: String? = null,
+    @SerializedName("pack_url") val packUrl: String? = null,
+    @SerializedName("pack_size_bytes") val packSizeBytes: Long? = null,
+    @SerializedName("pack_sha256") val packSha256: String? = null,
+    @SerializedName("pack_signature") val packSignature: String? = null,
+    @SerializedName("setup_text") val setupText: String? = null,
+    @SerializedName("waiting_text") val waitingText: String? = null,
 )

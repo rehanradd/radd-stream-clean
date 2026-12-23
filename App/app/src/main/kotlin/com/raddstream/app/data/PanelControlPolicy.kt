@@ -80,6 +80,7 @@ object PanelControlPolicy {
         regionOrder: List<String> = emptyList(),
         homeSectionOrder: List<String> = emptyList(),
         rules: List<com.raddstream.app.network.models.VipSafeRule> = emptyList(),
+        codec: com.raddstream.app.network.models.VipCodecConfig? = null,
     ): PanelControlState = PanelControlState(
         // control seek_step_s is the newer knob; app_tuning seek_seconds
         // is the older spelling. Either panel save must work.
@@ -160,6 +161,7 @@ object PanelControlPolicy {
                     cal.get(java.util.Calendar.MONTH) + 1,
                     cal.get(java.util.Calendar.DAY_OF_MONTH)),
                 language = PanelKnobs.defaultAudioLanguage(control),
+                codec = codec,
             )
         },
     )

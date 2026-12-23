@@ -94,13 +94,23 @@ object CodecPack {
         bundledAvailable: Boolean = false,
     ): Action {
         if (bundledAvailable) return Action.NONE
-        if (!tokens.codecPackEnabled || tokens.codecPackUrl.isBlank()) {
+        // Never download an unverifiable pack: panel must give
+        // https URL + sha256 + version (+ exact size when known).
+        if (!tokens.codecPackEnabled || tokens.codecPackUrl.isBlank() ||
+            tokens.codecPackVersion <= 0 ||
+            !tokens.codecPackSha256.matches(Regex("^[0-9a-f]{64}$"))
+        ) {
             return Action.NONE
         }
         val present = local.installedVersion > 0
+        val expectedBytes = when {
+            tokens.codecPackSizeBytes > 0 -> tokens.codecPackSizeBytes
+            tokens.codecPackSizeMb > 0 ->
+                tokens.codecPackSizeMb.toLong() * 1024 * 1024
+            else -> 0L
+        }
         val verified = present && local.sha256Ok && local.signatureOk &&
-            (tokens.codecPackSizeMb <= 0 ||
-                local.sizeBytes > 0)
+            (expectedBytes <= 0L || local.sizeBytes == expectedBytes)
         val action = when {
             !present -> Action.REQUEST_DOWNLOAD
             !verified -> Action.REPAIR
@@ -114,6 +124,12 @@ object CodecPack {
             Action.WAIT_RETRY
         } else action
     }
+
+    /** Rollout: stable local bucket, same rule family as config. */
+    fun inRollout(tokens: AppDesignTokens, installKey: String): Boolean =
+        tokens.codecPackRolloutPct >= 100 ||
+            ConfigSafety.rolloutBucket(installKey) <
+                tokens.codecPackRolloutPct
 
     fun verify(
         expectedSha256: String, actualSha256: String,
