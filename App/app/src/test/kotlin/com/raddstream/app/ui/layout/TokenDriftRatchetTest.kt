@@ -72,10 +72,16 @@ class TokenDriftRatchetTest {
         // Integrator merge main 8ed8be6 into mega 05ac994: Lane2c
         // Search tokens stack on mega token families, so Search
         // drops below both parents; Detail/Downloads keep mega counts.
+        // Token union 23 Dec: baselines are measured after each join,
+        // never a branch's older higher count (Profile branch carried
+        // Search 65 / Detail 163 / Downloads 20 from its old base).
         "App/app/src/main/kotlin/com/raddstream/app/ui/screens/SearchScreen.kt" to 31,
         "App/app/src/main/kotlin/com/raddstream/app/ui/screens/DetailScreen.kt" to 117,
         "App/app/src/main/kotlin/com/raddstream/app/ui/screens/DownloadsScreen.kt" to 0,
-        "App/app/src/main/kotlin/com/raddstream/app/ui/screens/ProfileScreen.kt" to 31,
+        // Profile reached 0 (23 Dec geometry slice): avatar/glyph/hub/
+        // floor sizes read semantic Component tokens - hard gate now,
+        // same as Home. Only sanctioned 48.dp touch floors remain.
+        "App/app/src/main/kotlin/com/raddstream/app/ui/screens/ProfileScreen.kt" to 0,
     )
 
     private val dpLiteral = Regex("""[0-9]+(?:\.[0-9]+)?\.dp""")

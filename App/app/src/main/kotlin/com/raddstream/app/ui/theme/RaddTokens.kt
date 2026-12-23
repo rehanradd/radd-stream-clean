@@ -146,8 +146,10 @@ object RaddTokens {
 
     /**
      * Component sizes — geometry that belongs to one named component,
-     * not to the spacing/radius/icon scales (designer Downloads drift
-     * slice, 23 Dec 2026). Each token carries its role so a same-number
+     * not to the spacing/radius/icon scales (designer Downloads +
+     * Profile drift slices, 23 Dec 2026; integrator token union:
+     * one Component object, members added per screen, never a
+     * second Component). Each token carries its role so a same-number
      * token from another scale is never borrowed for a different job.
      * Values are the exact shipped dp; naming them changes no pixel.
      * Downloads poster geometry is deliberately not here: the 64x96dp
@@ -159,6 +161,22 @@ object RaddTokens {
         val DownloadsPullRefreshDiscSize: Dp = 40.dp
         /** Downloads simple-row icon action (play/pause/delete) target: 52dp. */
         val DownloadsSimpleIconActionSize: Dp = 52.dp
+        /** Profile avatar disc (guest + signed-in): 72dp. Art unchanged. */
+        val ProfileAvatarSize: Dp = 72.dp
+        /** Person glyph centred in the profile avatar disc: 36dp. */
+        val ProfileAvatarGlyphSize: Dp = 36.dp
+        /** Profile hub-row leading icon tile (circle): 44dp. */
+        val ProfileHubTileSize: Dp = 44.dp
+        /** Icon centred in the profile hub tile: 22dp. */
+        val ProfileHubIconSize: Dp = 22.dp
+        /** Profile hub-row trailing chevron: 24dp. */
+        val ProfileHubChevronSize: Dp = 24.dp
+        /** Profile top-bar height floor (large font scales): 64dp. */
+        val ProfileTopBarMinHeight: Dp = 64.dp
+        /** Profile guest "Open Settings" button height floor: 52dp. */
+        val ProfileGuestActionMinHeight: Dp = 52.dp
+        /** Profile hub-row height floor (label wraps, never clips): 56dp. */
+        val ProfileHubRowMinHeight: Dp = 56.dp
     }
 
     /**

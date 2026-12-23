@@ -131,4 +131,63 @@ class Lane9PosterStyleTest {
         )
         assertFalse("downloads percent line thinned back", "height(6.dp)" in downloads)
     }
+
+    @Test
+    fun profileSpacingUsesTokensAndAvatarGeometryStaysExact() {
+        val profile = uiSource("screens/ProfileScreen.kt")
+        // Spacing migrated to existing exact-value Space tokens (31 -> 10
+        // drift), then avatar/icon/floor geometry to Component tokens
+        // (10 -> 0, hard gate in TokenDriftRatchetTest).
+        assertTrue("profile page gutter reads its token", "RaddTokens.Space.Gutter" in profile)
+        assertTrue("profile card inner padding reads Step20", "RaddTokens.Space.Step20" in profile)
+        assertTrue("profile hairline gap reads Micro", "RaddTokens.Space.Micro" in profile)
+        for (raw in listOf(
+            "padding(start = 16.dp",
+            ".padding(24.dp)",
+            ".padding(20.dp)",
+            ".padding(horizontal = 12.dp)",
+            "spacedBy(16.dp)",
+            "spacedBy(12.dp)",
+            "spacedBy(2.dp)",
+            "Spacer(Modifier.width(16.dp))",
+            "Spacer(Modifier.width(8.dp))",
+        )) {
+            assertFalse("profile raw spacing literal is back: $raw", raw in profile)
+        }
+        // Avatar/profile art geometry is exact-copy and now reads its
+        // semantic Component tokens (drift 10 -> 0): guest + signed-in
+        // avatar discs with glyphs, hub tile / icon / chevron, and the
+        // top-bar / guest-action / hub-row height floors. Counts pin
+        // every call site; the token values below pin the exact dp, so
+        // a token swap can never resize the art.
+        assertEquals(2, Regex("""RaddTokens\.Component\.ProfileAvatarSize""").findAll(profile).count())
+        assertEquals(2, Regex("""RaddTokens\.Component\.ProfileAvatarGlyphSize""").findAll(profile).count())
+        assertEquals(1, Regex("""RaddTokens\.Component\.ProfileHubTileSize""").findAll(profile).count())
+        assertEquals(1, Regex("""RaddTokens\.Component\.ProfileHubIconSize""").findAll(profile).count())
+        assertEquals(1, Regex("""RaddTokens\.Component\.ProfileHubChevronSize""").findAll(profile).count())
+        assertEquals(1, Regex("""RaddTokens\.Component\.ProfileTopBarMinHeight""").findAll(profile).count())
+        assertEquals(1, Regex("""RaddTokens\.Component\.ProfileGuestActionMinHeight""").findAll(profile).count())
+        assertEquals(1, Regex("""RaddTokens\.Component\.ProfileHubRowMinHeight""").findAll(profile).count())
+        for (raw in listOf(
+            ".size(72.dp)", ".size(36.dp)", ".size(44.dp)",
+            ".size(22.dp)", ".size(24.dp)",
+            "heightIn(min = 64.dp)", "heightIn(min = 52.dp)",
+            "heightIn(min = 56.dp)",
+        )) {
+            assertFalse("profile raw geometry literal is back: $raw", raw in profile)
+        }
+        val tokens = uiSource("theme/RaddTokens.kt")
+        for (exact in listOf(
+            "ProfileAvatarSize: Dp = 72.dp",
+            "ProfileAvatarGlyphSize: Dp = 36.dp",
+            "ProfileHubTileSize: Dp = 44.dp",
+            "ProfileHubIconSize: Dp = 22.dp",
+            "ProfileHubChevronSize: Dp = 24.dp",
+            "ProfileTopBarMinHeight: Dp = 64.dp",
+            "ProfileGuestActionMinHeight: Dp = 52.dp",
+            "ProfileHubRowMinHeight: Dp = 56.dp",
+        )) {
+            assertTrue("component token lost its exact dp: $exact", exact in tokens)
+        }
+    }
 }
