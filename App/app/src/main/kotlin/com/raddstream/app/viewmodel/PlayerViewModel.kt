@@ -2569,7 +2569,9 @@ class PlayerViewModel @Inject constructor(
                         label = directVideoTitle(url),
                         protocol = protocol,
                         mimeType = directVideoMime(url, declared),
-                        resumable = false,
+                        seekable = store.peekRangeSupported(key),
+                        acceptsRanges = store.peekRangeSupported(key),
+                        resumable = store.peekRangeSupported(key) == true,
                         kind = "direct",
                         playabilityWire = "stream",
                         host = plan?.hostName(),
@@ -5300,6 +5302,7 @@ class PlayerViewModel @Inject constructor(
                 val minted = attempt.minted
                 val key = store.stageDirectUrl(minted.fileUrl)
                 store.stageHeaders(key, minted.headers)
+                store.stageRangeSupported(key, minted.rangeSupported)
                 store.stageCoverage(key, result.coverage)
                 store.stageSegments(key, result.segments)
                 store.stageRecipePlan(
@@ -6322,6 +6325,7 @@ class PlayerViewModel @Inject constructor(
                     }
                     val key = store.stageDirectUrl(minted.fileUrl)
                     store.stageHeaders(key, minted.headers)
+                store.stageRangeSupported(key, minted.rangeSupported)
                     result?.let {
                         store.stageCoverage(key, it.coverage)
                         store.stageSegments(key, it.segments)

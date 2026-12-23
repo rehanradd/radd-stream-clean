@@ -1043,6 +1043,22 @@ class PlayerSessionStore(
         return key
     }
 
+    /** Probe-measured Range truth per staged direct key (Team B
+     *  no-range progressive): false stages seekable=false so the
+     *  seek proxy carries resume/scrub/moov-tail seeks. */
+    private val stagedRangeSupported = LinkedHashMap<String, Boolean>()
+
+    fun stageRangeSupported(key: String, rangeSupported: Boolean?) {
+        if (rangeSupported == null) return
+        stagedRangeSupported[key] = rangeSupported
+        while (stagedRangeSupported.size > MAX_STAGED_FAILOVERS) {
+            stagedRangeSupported.remove(stagedRangeSupported.keys.first())
+        }
+    }
+
+    fun peekRangeSupported(key: String?): Boolean? =
+        key?.trim()?.takeIf { it.isNotBlank() }?.let { stagedRangeSupported[it] }
+
     /** Read without consuming: re-opening the same key still gets its address. */
     fun peekDirectUrl(key: String?): String? =
         key?.trim()?.takeIf { it.isNotBlank() }?.let { stagedDirectUrls[it] }

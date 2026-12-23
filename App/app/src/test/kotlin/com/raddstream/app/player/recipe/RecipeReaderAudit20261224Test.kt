@@ -441,9 +441,10 @@ class RecipeReaderAudit20261224Test {
         for (name in headers.keys) {
             assertTrue("mint dropped $name", sent.keys.any { it.equals(name, true) })
         }
-        // Client hints ride media; navigation Sec-Fetch stays on mint.
+        // Client hints ride media; Sec-Fetch carries as media shape.
         assertTrue(minted.headers.keys.any { it.equals("sec-ch-ua", true) })
-        assertTrue(minted.headers.keys.none { it.startsWith("Sec-Fetch", true) })
+        assertEquals("video", minted.headers["Sec-Fetch-Dest"])
+        assertEquals("no-cors", minted.headers["Sec-Fetch-Mode"])
     }
 
     @Test
@@ -500,5 +501,58 @@ class RecipeReaderAudit20261224Test {
         val attempt = RecipeRunner(transport = transport).mintForPlay(plan)
         val minted = (attempt as RecipeRunner.MintAttempt.Minted).minted
         assertEquals("prov", minted.recipe.recipeId)
+    }
+
+    @Test
+    fun `vixsrc shape 403 is http_status never extract_failed`() = runBlocking {
+        val recipe = WireRecipe(
+            recipeId = "vix", host = "vixsrc-shape",
+            steps = listOf(
+                WireRecipeStep(type = "get",
+                    url = "https://bridge.example.invalid/vix", out = "page"),
+                WireRecipeStep(type = "extract", from = "page.body",
+                    pattern = "(https://[^ ]+\\.m3u8)", out = "file_url"),
+            ),
+        )
+        val body = "<html>blocked https://example.invalid/help " + "x".repeat(120)
+        val transport = Fake { status(403, body) }
+        val failed = RecipeEngine().mint(recipe, transport) as RecipeOutcome.Failed
+        assertEquals(RecipeErrorClass.HTTP_STATUS, failed.failure.errorClass)
+        assertEquals(403, failed.failure.httpStatus)
+    }
+
+    @Test
+    fun `no-range progressive crowns sole copy with range truth false`() = runBlocking {
+        val (recipe, file) = bridge("nr1", "https://cdn.example.invalid/movie.mp4")
+        val (plan, bridges) = planOf(recipe to file)
+        val transport = Fake { req ->
+            if (bridges.containsKey(req.url)) ok(bridges.getValue(req.url))
+            else status(200, "xxxxftypisom" + "y".repeat(200))
+        }
+        val attempt = RecipeRunner(transport = transport).mintForPlay(plan)
+        val minted = (attempt as RecipeRunner.MintAttempt.Minted).minted
+        assertEquals(false, minted.rangeSupported)
+    }
+
+    @Test
+    fun `range copy beats no-range copy in same wave`() = runBlocking {
+        val (r1, f1) = bridge("nr", "https://cdn.example.invalid/nr.mp4")
+        val (r2, f2) = bridge("rg", "https://cdn.example.invalid/rg.mp4")
+        val plan = RecipePlan(
+            recipes = listOf(r1.copy(rank = 1), r2.copy(rank = 2)),
+            serverTimeSeconds = 1_000_100L,
+        )
+        val transport = Fake { req ->
+            when {
+                req.url.endsWith("/nr") -> ok(f1)
+                req.url.endsWith("/rg") -> ok(f2)
+                req.url.endsWith("nr.mp4") -> status(200, "xxxxftypisom")
+                else -> status(206, "xxxxftypisom")
+            }
+        }
+        val attempt = RecipeRunner(transport = transport).mintForPlay(plan)
+        val minted = (attempt as RecipeRunner.MintAttempt.Minted).minted
+        assertEquals("rg", minted.recipe.recipeId)
+        assertEquals(true, minted.rangeSupported)
     }
 }

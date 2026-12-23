@@ -352,11 +352,18 @@ object AutoRacePolicy {
     fun <T> crown(
         ready: List<Pair<Candidate, T>>,
         maxHeight: Int = INSTANT_CROWN_HEIGHT,
+        rangeSupported: (T) -> Boolean? = { null },
     ): Pair<Candidate, T>? =
         ready.maxWithOrNull(
             // Proven before conditional at any band: a conditional
             // 720 seed never crowns over a proven copy.
             compareBy<Pair<Candidate, T>> { -it.first.proofTier }
+                // Range-supported beats unknown beats no-range.
+                .thenBy {
+                    when (rangeSupported(it.second)) {
+                        true -> 2; null -> 1; false -> 0
+                    }
+                }
                 .thenBy {
                 // Seed <=720 beats a proven >720 fallback (it may
                 // first-frame), loses to any proven allowed band.

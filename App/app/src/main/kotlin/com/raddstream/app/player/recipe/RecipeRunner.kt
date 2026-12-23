@@ -273,7 +273,7 @@ class RecipeRunner(
             // Crown once, cancel every loser at once: no loser
             // keeps spending data behind the playing copy.
             jobs.forEach { it.cancel() }
-            val winner = AutoRacePolicy.crown(ready, maxHeight = ceiling)
+            val winner = AutoRacePolicy.crown(ready, maxHeight = ceiling) { it.rangeSupported }
             if (winner != null) {
                 DiagnosticsBus.record(DiagnosticsEvent(0, clockMs(), DiagnosticsType.RESOLVER, DiagnosticsSeverity.INFO,
                     summary = "Auto band race winner: " + winner.first.band,
@@ -487,16 +487,40 @@ class RecipeRunner(
             }
         }
         var winner: MintedRecipe? = null
+        var heldNoRange: MintedRecipe? = null
         val pending = jobs.toMutableList()
         while (pending.isNotEmpty() && winner == null) {
-            val done = select {
-                pending.forEach { job -> job.onAwait { job to it } }
+            // No-range progressive held briefly: a range-supported
+            // copy in the same wave wins seek/resume; sole no-range
+            // copy still crowns after the grace (plays from start).
+            val done = if (heldNoRange != null) {
+                withTimeoutOrNull(NO_RANGE_GRACE_MS) {
+                    select {
+                        pending.forEach { job -> job.onAwait { job to it } }
+                    }
+                }
+            } else {
+                select {
+                    pending.forEach { job -> job.onAwait { job to it } }
+                }
+            }
+            if (done == null) {
+                winner = heldNoRange
+                break
             }
             pending.remove(done.first)
             val (minted, failure) = done.second
-            if (minted != null) winner = minted
-            else if (failure != null) failures += failure
+            if (minted != null) {
+                if (minted.rangeSupported == false && pending.isNotEmpty() &&
+                    heldNoRange == null
+                ) {
+                    heldNoRange = minted
+                } else {
+                    winner = minted
+                }
+            } else if (failure != null) failures += failure
         }
+        if (winner == null) winner = heldNoRange
         // First ready plays instantly; cancel every other mint/probe.
         jobs.forEach { it.cancel() }
         winner
@@ -536,9 +560,12 @@ class RecipeRunner(
                     when (val outcome = engine.mint(recipe, transport, band = band, exactBand = exactBand)) {
                         is RecipeOutcome.Minted -> {
                             // Probe first small piece/manifest only.
-                            val probeFailure = probeMinted(outcome.minted, deep = deepProbe)
+                            val (probeFailure, rangeOk) =
+                                probeMinted(outcome.minted, deep = deepProbe)
                             if (probeFailure == null) {
-                                result = outcome.minted
+                                result = outcome.minted.copy(
+                                    rangeSupported = rangeOk,
+                                )
                             } else {
                                 lastFailure = probeFailure
                                 reporter?.reportFailed(plan, recipe, probeFailure,
@@ -601,7 +628,10 @@ class RecipeRunner(
      * does not crown a broken winner. 403/404/410/429 skip the
      * copy; 416/405 (Range unsupported) retry without Range.
      */
-    private suspend fun probeMinted(minted: MintedRecipe, deep: Boolean = false): RecipeFailure? {
+    private suspend fun probeMinted(
+        minted: MintedRecipe, deep: Boolean = false,
+    ): Pair<RecipeFailure?, Boolean?> {
+        var rangeSupported: Boolean? = null
         var url = minted.fileUrl
         var sentRange = true
         repeat(5) {
@@ -616,7 +646,7 @@ class RecipeRunner(
                     if (e is RecipeTimeoutException) RecipeErrorClass.TIMEOUT
                     else RecipeErrorClass.NETWORK, 0,
                     detail = "probe failed: ${e.javaClass.simpleName}",
-                )
+                ) to rangeSupported
             }
             when {
                 response.status in 300..399 -> {
@@ -625,15 +655,22 @@ class RecipeRunner(
                             RecipeErrorClass.HTTP_STATUS, 0,
                             httpStatus = response.status,
                             detail = "probe redirect without location",
-                        )
+                        ) to rangeSupported
                     url = resolveProbeUrl(url, location)
                         ?: return RecipeFailure(
                             RecipeErrorClass.INVALID_RECIPE, 0,
                             detail = "probe redirect malformed",
-                        )
+                        ) to rangeSupported
                 }
                 response.status == 200 || response.status == 206 -> {
-                    return probeBodyVerdict(minted, url, response, deep)
+                    val isManifest = response.body.trimStart()
+                        .startsWith("#EXTM3U") ||
+                        response.body.contains("<MPD", ignoreCase = true)
+                    if (sentRange && !isManifest) {
+                        rangeSupported = response.status == 206 ||
+                            response.header("Content-Range") != null
+                    }
+                    return probeBodyVerdict(minted, url, response, deep) to rangeSupported
                 }
                 response.status in setOf(400, 405, 416, 501) && sentRange -> {
                     // Range/method unsupported: the file may still
@@ -644,12 +681,12 @@ class RecipeRunner(
                     RecipeErrorClass.HTTP_STATUS, 0,
                     httpStatus = response.status,
                     detail = "probe HTTP ${response.status}",
-                )
+                ) to rangeSupported
             }
         }
         return RecipeFailure(
             RecipeErrorClass.HTTP_STATUS, 0, detail = "probe too many redirects",
-        )
+        ) to rangeSupported
     }
 
     /** Ready verdict from a 200/206 probe body. */
@@ -929,7 +966,7 @@ class RecipeRunner(
         val minted = withTimeoutOrNull(DEFAULT_PER_RECIPE_TIMEOUT_MS) {
             when (val outcome = engine.mint(recipe, transport, band = plan.band, exactBand = plan.band != null)) {
                 is RecipeOutcome.Minted -> {
-                    val probeFailure = probeMinted(outcome.minted)
+                    val (probeFailure, _) = probeMinted(outcome.minted)
                     if (probeFailure == null) outcome.minted else {
                         reporter?.reportFailed(
                             plan = plan, recipe = recipe,
@@ -1073,6 +1110,9 @@ internal fun resolveProbeUrl(base: String, ref: String): String? {
 /** Play race wave size: best copy + 2 silent fallbacks per wave,
  *  then more copies in further waves until one plays. */
 const val PLAY_RACE_MAX_RECIPES: Int = 3
+
+/** Grace for a range-supported copy to beat a no-range winner. */
+const val NO_RANGE_GRACE_MS: Long = 700L
 
 /** Manual host head start before the other hosts join the race. */
 const val MANUAL_HEAD_START_MS: Long = 2_000L

@@ -88,6 +88,8 @@ interface RecipeTransport {
  */
 class OkHttpRecipeTransport(
     private val client: OkHttpClient = defaultClient(),
+    private val cookieSession: com.raddstream.app.http.CookieSessionStore =
+        com.raddstream.app.http.CookieSessionStore.shared,
 ) : RecipeTransport {
 
     override suspend fun fetch(request: RecipeHttpRequest): RecipeHttpResponse {
@@ -97,8 +99,22 @@ class OkHttpRecipeTransport(
         // silently sent OkHttp's default UA while playback sent Brand's —
         // a needless variable on Referer/UA-bound hosts (Bandaa).
         builder.header("User-Agent", Brand.userAgent)
-        for ((name, value) in HttpHeaders.sanitize(request.headers)) {
+        val cleanHeaders = HttpHeaders.sanitize(request.headers)
+        for ((name, value) in cleanHeaders) {
             builder.header(name, value)
+        }
+        // Team B 24 Dec cookie carry: a bridge that sets a session
+        // cookie expects it on the next mint step, the probe and
+        // the media file. Recipe headers may never carry Cookie
+        // (secret allowlist), so the device session is the carry:
+        // inject for this host, harvest every response below.
+        // Player/downloader already inject from the same store.
+        if (!HttpHeaders.hasCookie(cleanHeaders) &&
+            !HttpHeaders.isLoopbackUrl(request.url)
+        ) {
+            cookieSession.cookiesFor(request.url)?.let {
+                builder.header("Cookie", it)
+            }
         }
         val body = when {
             request.jsonBody != null -> request.jsonBody.toRequestBody(
@@ -143,6 +159,14 @@ class OkHttpRecipeTransport(
                 override fun onResponse(call: Call, response: Response) {
                     try {
                         val result = response.use { res ->
+                            runCatching {
+                                val setCookie = res.headers("Set-Cookie")
+                                if (setCookie.isNotEmpty()) {
+                                    cookieSession.storeFromSetCookie(
+                                        request.url, setCookie,
+                                    )
+                                }
+                            }
                             RecipeHttpResponse(
                                 status = res.code,
                                 headers = res.headers.toMultimap(),
@@ -738,7 +762,9 @@ class RecipeEngine(
                     } else {
                         val value = extractValue(step.pattern, source)
                         if (value.isNullOrBlank()) {
-                            failure = RecipeFailure(
+                            failure = sourceStatusFailure(
+                                step.from, outputs, lastOut, stepNo,
+                            ) ?: RecipeFailure(
                                 RecipeErrorClass.EXTRACT_FAILED, stepNo,
                                 detail = "pattern found nothing",
                             )
@@ -755,7 +781,9 @@ class RecipeEngine(
                     val source = resolveSource(step.from, outputs, lastOut)
                     val decoded = source?.let { decodeAny(step.encoding, it) }
                     if (decoded.isNullOrBlank()) {
-                        failure = RecipeFailure(
+                        failure = sourceStatusFailure(
+                            step.from, outputs, lastOut, stepNo,
+                        ) ?: RecipeFailure(
                             RecipeErrorClass.EXTRACT_FAILED, stepNo,
                             detail = "decode failed or over cap",
                         )
@@ -820,11 +848,33 @@ class RecipeEngine(
                 ?: originOf(fileUrl)?.plus("/")
             if (referer != null) outputHeaders["Referer"] = referer
         }
-        // Header lane (24 Dec 2026): register the minted URL with its
-        // identity at mint time, the one place every path (player,
-        // preload, keep, download) passes through. Before, only some
-        // download paths registered, and the player depended solely
-        // on the active-rendition index being already flipped.
+        // Team B Sec-Fetch minted carry: recipe identity named
+        // Sec-Fetch (bridge navigation shape); media gate may
+        // expect it, but verbatim iframe/document values are the
+        // wrong fetch. Carry the browser media shape instead —
+        // unless output_headers named Sec-Fetch explicitly.
+        val recipeSecFetch = headers.keys.any {
+            it.trim().lowercase().startsWith("sec-fetch-")
+        }
+        val outputSecFetch = outputHeaders.keys.any {
+            it.trim().lowercase().startsWith("sec-fetch-")
+        }
+        if (recipeSecFetch && !outputSecFetch) {
+            val refererHost = headerValue(outputHeaders, "referer")
+                ?.let { runCatching { java.net.URI(it).host }.getOrNull() }
+            val mediaHost = runCatching { java.net.URI(fileUrl).host }.getOrNull()
+            outputHeaders["Sec-Fetch-Dest"] = "video"
+            outputHeaders["Sec-Fetch-Mode"] = "no-cors"
+            outputHeaders["Sec-Fetch-Site"] =
+                if (refererHost != null && refererHost == mediaHost) {
+                    "same-origin"
+                } else {
+                    "cross-site"
+                }
+        }
+        // Header lane: register minted URL+identity at mint time
+        // (after Sec-Fetch media transform, so registry identity
+        // equals player identity).
         UrlHeaderRegistry.shared.register(fileUrl, outputHeaders)
         return RecipeOutcome.Minted(
             MintedRecipe(
@@ -850,6 +900,24 @@ class RecipeEngine(
                     else band ?: recipe.band
                 },
             ),
+        )
+    }
+
+    /** Extract/decode over a captured error-status body is an
+     *  HTTP refusal (vixsrc 403), never extract_failed. */
+    private fun sourceStatusFailure(
+        from: String?,
+        outputs: Map<String, StepOutput>,
+        lastOut: String?,
+        stepNo: Int,
+    ): RecipeFailure? {
+        val name = from?.trim()?.split('.')?.firstOrNull()
+            ?.takeIf { it.isNotEmpty() } ?: lastOut ?: return null
+        val status = outputs[name]?.status ?: return null
+        if (status !in 400..599) return null
+        return RecipeFailure(
+            RecipeErrorClass.HTTP_STATUS, stepNo, httpStatus = status,
+            detail = "source body was HTTP $status",
         )
     }
 
@@ -1377,11 +1445,20 @@ class RecipeEngine(
                 }
             }
             val expected = expectStatus.orEmpty()
+            // Team B vixsrc: a 401/403/429 refusal page contains
+            // https links, was captured as usable, extract then
+            // failed as extract_failed — beacon/report blamed the
+            // recipe shape, not the HTTP refusal. Refusal statuses
+            // capture only a real playlist body (or expect_status).
             val usableErrorBody = allowErrorBody && status in 400..599 &&
-                status != 429 && response.body.length > 80 &&
-                (response.body.contains("http://") ||
-                    response.body.contains("https://") ||
-                    response.body.contains("#EXTM3U"))
+                response.body.length > 80 &&
+                if (status in setOf(401, 403, 429)) {
+                    response.body.contains("#EXTM3U")
+                } else {
+                    response.body.contains("http://") ||
+                        response.body.contains("https://") ||
+                        response.body.contains("#EXTM3U")
+                }
             val captured = status in 200..299 ||
                 status in expected ||
                 (status in REDIRECT_STATUSES && !followRedirects) ||

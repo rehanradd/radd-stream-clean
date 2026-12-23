@@ -128,6 +128,12 @@ data class WireQualityOption(
     @SerializedName("seed_only") val seedOnly: Boolean? = null,
     @SerializedName("quality_truth") val qualityTruth: String? = null,
     @SerializedName("tracks_unknown") val tracksUnknown: Boolean? = null,
+    /** Universal 58-key frame option truth (Team D 24 Dec). */
+    @SerializedName("copy_size_bytes") val copySizeBytes: Long? = null,
+    @SerializedName("size_truth") val sizeTruth: String? = null,
+    @SerializedName("size_is_estimate") val sizeIsEstimate: Boolean? = null,
+    @SerializedName("audio_count") val audioCount: Int? = null,
+    @SerializedName("subtitle_count") val subtitleCount: Int? = null,
 )
 
 /**
@@ -272,6 +278,10 @@ data class WireRecipe(
     val expiryRefreshHint: String? = null,
     @SerializedName("refresh_after_seconds")
     val refreshAfterSeconds: Long? = null,
+    @SerializedName("copy_size_bytes")
+    val copySizeBytes: Long? = null,
+    @SerializedName("tracks_unknown")
+    val tracksUnknown: Boolean? = null,
 ) {
     /**
      * Proven-first tier: 0 proven, 1 unknown (absent truth),

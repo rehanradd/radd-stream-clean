@@ -6741,6 +6741,7 @@ class DetailViewModel @Inject constructor(
         val title = _uiState.value.post?.let { it.cleanTitle ?: it.title } ?: "Stream"
         val key = PlayerSessionStore.Instance.stageDirectUrl(minted.fileUrl)
         PlayerSessionStore.Instance.stageHeaders(key, minted.headers)
+                PlayerSessionStore.Instance.stageRangeSupported(key, minted.rangeSupported)
         // Lane3: this copy's proven external subtitles ride the key
         // exactly like the candidate path's winner tracks — without
         // this the recipe path (the proven-copy path) opened with no
