@@ -431,8 +431,8 @@ class Lane9PosterStyleTest {
                 .findAll(liveTv).count(),
         )
         assertEquals(
-            "liveTv query-pill close glyph reads Icon.Sm once",
-            1,
+            "liveTv query-pill + star glyphs read Icon.Sm",
+            2,
             Regex(Regex.escape("size(RaddTokens.Icon.Sm)"))
                 .findAll(liveTv).count(),
         )

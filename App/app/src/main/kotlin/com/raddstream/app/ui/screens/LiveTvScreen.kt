@@ -81,6 +81,7 @@ import com.raddstream.app.images.ImageSurface
 import com.raddstream.app.network.models.LiveTvChannel
 import com.raddstream.app.network.models.WireText
 import com.raddstream.app.ui.components.AdPlacements
+import com.raddstream.app.ui.components.CatalogGridColumns
 import com.raddstream.app.ui.components.CatalogImage
 import com.raddstream.app.ui.components.PanelAdCard
 import com.raddstream.app.ui.components.EmptyState
@@ -554,7 +555,7 @@ internal fun LiveTvChannelGrid(
         // Owner POV 23 Dec: logo-first compact grid. 673 channels in
         // tall rows = endless scroll; 3 logo cards per row, tiny name.
         LazyVerticalGrid(
-            columns = com.raddstream.app.ui.components.CatalogGridColumns,
+            columns = CatalogGridColumns,
             state = gridState,
             modifier = Modifier.fillMaxSize().testTag("liveTv_grid"),
             contentPadding = PaddingValues(top = RaddTokens.Space.Sm, bottom = RaddTokens.Space.Xl, start = RaddTokens.Space.Lg, end = RaddTokens.Space.Lg),
@@ -959,7 +960,7 @@ internal fun LiveTvChannelCard(
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(top = RaddTokens.Space.Sm),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Xxs),
                 ) {
                     Text(
                         text = channel.name,
@@ -976,7 +977,7 @@ internal fun LiveTvChannelCard(
                         modifier = Modifier.clearAndSetSemantics { },
                     ) {
                         Box(
-                            Modifier.size(6.dp)
+                            Modifier.size(RaddTokens.Space.Xxs)
                                 .clip(androidx.compose.foundation.shape.CircleShape)
                                 .background(if (isDead) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.primary),
                         )
@@ -1059,7 +1060,7 @@ internal fun LiveTvChannelCard(
                         painter = painterResource(if (isFavorite) R.drawable.ic_action_star_filled else R.drawable.ic_action_star),
                         contentDescription = "Star filled",
                         tint = if (isFavorite) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(16.dp), // token-exempt: small star
+                        modifier = Modifier.size(RaddTokens.Icon.Sm),
                     )
                 }
             }

@@ -138,7 +138,7 @@ class TokenDriftRatchetTest {
         // LiveTv branch locked 8 on its old base; token-union measured
         // 6 after stacking main Elevation.Glow + branch Shape.Input
         // on the same shadow (both token, exact 18/12dp).
-        "App/app/src/main/kotlin/com/raddstream/app/ui/screens/LiveTvScreen.kt" to 6,
+        "App/app/src/main/kotlin/com/raddstream/app/ui/screens/LiveTvScreen.kt" to 5,
     )
 
     private val dpLiteral = Regex("""[0-9]+(?:\.[0-9]+)?\.dp""")
