@@ -27,8 +27,11 @@ import java.io.File
  * its 29 exempt exact-copy literals stay under the Home gate).
  * Help joined 23 Dec 2026 (designer Help shapes, base 8ed8be6): its
  * drift was 16, the three numeric shape literals became Shape tokens,
- * so the honest locked baseline is 13 — not zero, the remaining
- * spacing/size literals are still raw and only move down from here.
+ * so the honest locked baseline was 13. The Help drift remainder then
+ * moved its ten exact spacing literals onto Space tokens (Sm/Gutter/
+ * Md/Lg/Step20/Xxs, same values, zero visual change), so the baseline
+ * is 3 — the raw size literals left (row min height, icon tile, icon)
+ * have no exact semantic token yet and only move down from here.
  *
  * Plain JUnit4, no Robolectric: reads sources from disk like
  * HomeSpacingTokenTest, runs anywhere a JDK + junit4 exist.
@@ -51,7 +54,7 @@ class TokenDriftRatchetTest {
         "App/app/src/main/kotlin/com/raddstream/app/ui/screens/DetailScreen.kt" to 163,
         "App/app/src/main/kotlin/com/raddstream/app/ui/screens/DownloadsScreen.kt" to 20,
         "App/app/src/main/kotlin/com/raddstream/app/ui/screens/ProfileScreen.kt" to 31,
-        "App/app/src/main/kotlin/com/raddstream/app/ui/screens/HelpScreen.kt" to 13,
+        "App/app/src/main/kotlin/com/raddstream/app/ui/screens/HelpScreen.kt" to 3,
     )
 
     private val dpLiteral = Regex("""[0-9]+(?:\.[0-9]+)?\.dp""")

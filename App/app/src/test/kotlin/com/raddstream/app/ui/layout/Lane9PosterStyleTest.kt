@@ -109,4 +109,39 @@ class Lane9PosterStyleTest {
             Regex("""RaddTokens\.Shape\.Input""").findAll(help).count(),
         )
     }
+
+    @Test
+    fun helpSpacingUsesSpaceTokensWithOnlyRawSizesLeft() {
+        val help = uiSource("screens/HelpScreen.kt")
+        // Designer Help drift remainder (23 Dec 2026): the ten exact
+        // spacing literals moved onto Space tokens, same values.
+        // Sm x1 (About gap), Gutter x1 (page padding), Md x3 (row
+        // gap, row vertical padding, label start), Lg x3 (row
+        // horizontal padding, divider inset, expanded padding),
+        // Step20 x1 (expanded gap), Xxs x1 (section gap).
+        val expected = mapOf(
+            "Sm" to 1,
+            "Gutter" to 1,
+            "Md" to 3,
+            "Lg" to 3,
+            "Step20" to 1,
+            "Xxs" to 1,
+        )
+        for ((token, count) in expected) {
+            assertEquals(
+                "help Space.$token count drifted",
+                count,
+                Regex("""RaddTokens\.Space\.$token\b""").findAll(help).count(),
+            )
+        }
+        // Only raw sizes remain, in source order: the sanctioned
+        // 48dp dialog touch target, then row min height, icon tile
+        // and icon — no exact semantic token for those three yet.
+        // Any spacing literal coming back breaks this list.
+        assertEquals(
+            "help raw .dp literals are not only the known sizes",
+            listOf("48.dp", "56.dp", "40.dp", "24.dp"),
+            Regex("""[0-9]+(?:\.[0-9]+)?\.dp""").findAll(help).map { it.value }.toList(),
+        )
+    }
 }
