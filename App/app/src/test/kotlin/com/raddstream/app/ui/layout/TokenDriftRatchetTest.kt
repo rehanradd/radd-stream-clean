@@ -29,7 +29,8 @@ import java.io.File
  * the radius-family fix moved literal shapes onto RaddTokens.Shape
  * (see RadiusTokenRatchetTest). Integrator mega-batch 23 Dec: measured
  * on merged main ff7e6dc + radius b1716c8: Search 176, Detail 149,
- * Downloads 20, Profile 31 (lane9 Poster/Group kept over Thumb/Input).
+ * Downloads 20, Profile 31 (lane9 Poster/Group kept over Thumb/Input);
+ * after icon 7ad7241 measured Search 165, Detail 130, Downloads 13.
  *
  * Plain JUnit4, no Robolectric: reads sources from disk like
  * HomeSpacingTokenTest, runs anywhere a JDK + junit4 exist.
@@ -48,9 +49,9 @@ class TokenDriftRatchetTest {
     /** Screen file -> max non-exempt raw .dp literals allowed. Only goes down. */
     private val baselines = mapOf(
         "App/app/src/main/kotlin/com/raddstream/app/ui/screens/HomeScreen.kt" to 0,
-        "App/app/src/main/kotlin/com/raddstream/app/ui/screens/SearchScreen.kt" to 176,
-        "App/app/src/main/kotlin/com/raddstream/app/ui/screens/DetailScreen.kt" to 149,
-        "App/app/src/main/kotlin/com/raddstream/app/ui/screens/DownloadsScreen.kt" to 20,
+        "App/app/src/main/kotlin/com/raddstream/app/ui/screens/SearchScreen.kt" to 165,
+        "App/app/src/main/kotlin/com/raddstream/app/ui/screens/DetailScreen.kt" to 130,
+        "App/app/src/main/kotlin/com/raddstream/app/ui/screens/DownloadsScreen.kt" to 13,
         "App/app/src/main/kotlin/com/raddstream/app/ui/screens/ProfileScreen.kt" to 31,
     )
 
