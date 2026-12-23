@@ -296,7 +296,12 @@ data class RecipePlan(
         val wanted = wantedAudioLanguages()
         if (wanted.isEmpty()) return true
         val proven = canonicalLanguages(recipeAudioLanguages(recipe))
-        if (proven.isEmpty()) return true
+        if (proven.isEmpty()) {
+            // Proven no-audio is complete info, not unknown:
+            // last-resort tier only, never same-language tier.
+            val truth = recipe.audioTruth?.trim()?.lowercase()
+            return truth != "manifest_proven_none" && truth != "proven_none"
+        }
         return proven.any { it in wanted }
     }
 

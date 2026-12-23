@@ -76,6 +76,7 @@ class RecipeRunner(
         return mintInOrder(
             plan, ordered, perRecipeTimeoutMs,
             raceLimit = PLAY_RACE_MAX_RECIPES,
+            allowLanguageFallback = true,
         )
     }
 
@@ -238,6 +239,7 @@ class RecipeRunner(
         plan,
         plan.orderedFrom(startRecipeId, triedIds),
         perRecipeTimeoutMs,
+        allowLanguageFallback = true,
         // Manual/current host first: 2 s head start, then the rest race.
         headStartMs = if (startRecipeId.isNullOrBlank()) 0L else MANUAL_HEAD_START_MS,
         raceLimit = PLAY_RACE_MAX_RECIPES,
@@ -261,6 +263,7 @@ class RecipeRunner(
         perRecipeTimeoutMs: Long,
         headStartMs: Long = 0L,
         raceLimit: Int? = null,
+        allowLanguageFallback: Boolean = false,
     ): MintAttempt {
         // Debug-only forced-fallback proof (release: untouched).
         val activeRecipes = DebugForceFail.filter(recipes)
@@ -279,7 +282,14 @@ class RecipeRunner(
         val languageOk = activeRecipes.filter { plan.matchesAudioLanguage(it) }
         val tier1 = languageOk.filter { plan.coversBand(it, plan.band) }
         val tier2 = languageOk.filterNot { plan.coversBand(it, plan.band) }
-        val tiers = listOf(tier1, tier2)
+        // Flow-never-stop (play only): wish language missing or
+        // every wish copy failed -> other-language / proven-none
+        // copy plays last instead of error card. Download stays
+        // strict same-copy (allowLanguageFallback=false there).
+        val tier3 = if (allowLanguageFallback) {
+            activeRecipes.filterNot { plan.matchesAudioLanguage(it) }
+        } else emptyList()
+        val tiers = listOf(tier1, tier2, tier3)
             .filter { it.isNotEmpty() }
         val waveSize = (raceLimit ?: PLAY_RACE_MAX_RECIPES).coerceAtLeast(1)
         var firstWave = true

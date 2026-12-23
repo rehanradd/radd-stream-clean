@@ -188,7 +188,17 @@ object SubtitleTrackPolicy {
         // for text (3582). Sorting, not filtering, keeps selected-
         // track and label fallbacks below working on every row.
         val usable = rows.sortedByDescending { it.supported }.map { it.copy(supported = true) }
-        val picked = AudioTrackMatcher.match(AudioTrackPolicy.candidates(usable), wanted)
+        // Flow-never-stop subtitle chain: Hindi<->Urdu, then
+        // English. English preference keeps 3677 rule (no Hindi
+        // clutter when English missing). Explicit Off handled above.
+        val chain = when (AudioTrackMatcher.canonicalLanguageCode(wanted)) {
+            "hi" -> listOf(wanted, "Urdu", "English")
+            "ur" -> listOf(wanted, "Hindi", "English")
+            else -> listOf(wanted)
+        }
+        val picked = chain.firstNotNullOfOrNull { lang ->
+            AudioTrackMatcher.match(AudioTrackPolicy.candidates(usable), lang)
+        }
             // Batch8 (3621 Ramparts): match() returns null when the
             // preferred track is already selected — but selected is
             // not rendering when the text renderer was disabled by an

@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import androidx.media3.common.MimeTypes
 import com.raddstream.app.network.models.LiveTvChannel
 import com.raddstream.app.network.models.LiveTvChannelsResponse
+import com.raddstream.app.player.FlowNeverStopPolicy
 import com.raddstream.app.player.PlayerSessionStore
 import com.raddstream.app.repository.CatalogRepository
 import com.raddstream.app.repository.LiveTvDeadChannelsRepository
@@ -371,14 +372,34 @@ class LiveTvViewModel @Inject constructor(
                 val stillDead = error is HttpException &&
                     liveTvHttpFailureIsDead(error.code())
                 if (!stillDead) deadChannelsRepository.clearDead(channel.id)
-                _uiState.update {
-                    it.copy(
-                        deadNotice = if (stillDead) {
-                            "${channel.name} is unavailable right now."
-                        } else {
-                            "Couldn't check ${channel.name} — check your connection and try again."
+                // Flow-never-stop: dead channel plays next alive
+                // same category/language channel with small notice.
+                val fallback = if (stillDead) {
+                    val state = _uiState.value
+                    FlowNeverStopPolicy.liveFallback(
+                        current = channel,
+                        candidates = (state.visibleChannels + state.channels).distinctBy { it.id },
+                        isAlive = { it.id !in state.deadChannelIds && it.streamId.isNotBlank() },
+                        sameGroup = { a, b ->
+                            (a.category.isNotBlank() && a.category == b.category) ||
+                                (a.language.isNotBlank() && a.language == b.language)
                         },
                     )
+                } else null
+                _uiState.update {
+                    it.copy(
+                        deadNotice = when {
+                            fallback != null ->
+                                FlowNeverStopPolicy.liveNotice(channel.name, fallback.name)
+                            stillDead -> "${channel.name} is unavailable right now."
+                            else ->
+                                "Couldn't check ${channel.name} — check your connection and try again."
+                        },
+                    )
+                }
+                if (fallback != null) {
+                    stageLiveChannel(fallback.streamId, fallback.httpHeaders.orEmpty())
+                    onPlay(fallback.streamId, fallback.name)
                 }
             }
         }
