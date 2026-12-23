@@ -107,8 +107,32 @@ class RemoteConfigWatcher @Inject constructor(
             var failures = 0
             while (isActive) {
                 // Staged body from a busy poll applies as soon as idle.
-                pending?.takeIf { !busy() }?.let { pending = null; applyConfig(it) }
-                val ok = refreshOnce()
+                // A failed staged apply drops the body AND its etag:
+                // keeping either would 304 the new config away, while
+                // retrying the same body forever would never fetch a
+                // fixed one. Backoff below paces the re-delivery.
+                var stagedFailed = false
+                pending?.takeIf { !busy() }?.let { staged ->
+                    pending = null
+                    try {
+                        applyConfig(staged)
+                    } catch (cancelled: CancellationException) {
+                        pending = staged
+                        throw cancelled
+                    } catch (_: Exception) {
+                        etag = null
+                        stagedFailed = true
+                    }
+                }
+                // Staged + still busy: zero-network recheck in 30 s.
+                // Fetching here would poll every 30 s through the whole
+                // play/download the staging exists to protect; the tick
+                // that applies the staged body fetches fresh right after.
+                val ok = when {
+                    pending != null -> true
+                    stagedFailed -> false
+                    else -> refreshOnce()
+                }
                 failures = if (ok) 0 else failures + 1
                 // Panel config_poll_s (clamped 60-3600); shipped 5 min.
                 // Failure backoff x2 cap 30 min + jitter: a dead server
@@ -174,10 +198,19 @@ class RemoteConfigWatcher @Inject constructor(
         // operator's real values with defaults — the fail-open the server's
         // own docstring warns about. Keep the last good config instead.
         if (config.settingsUnavailable) return false
-        etag = result.etag
         // Never apply mid-play/download: stage, loop applies when idle.
-        if (busy()) { pending = config; return true }
-        applyConfig(config)
+        // The etag commits only with a staged or applied body:
+        // committing before a failed apply would make the next poll a
+        // 304 and silently lose the new config until it changes again.
+        if (busy()) { pending = config; etag = result.etag; return true }
+        try {
+            applyConfig(config)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            return false // old etag stands: next poll re-delivers
+        }
+        etag = result.etag
         return true
     }
 
