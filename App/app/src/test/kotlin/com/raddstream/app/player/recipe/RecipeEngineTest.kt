@@ -252,4 +252,29 @@ class RecipeEngineTest {
         assertTrue(outcome is RecipeOutcome.Minted)
         assertEquals(3, calls)
     }
+
+    @Test
+    fun `trailing probe of bound file_url is skipped, mint still succeeds`() = runBlocking {
+        // Lane B Stranger Things S1E1: recipe ends get ${file_url}
+        // out=probe with no Range. That duplicate fetch must never
+        // run (RecipeRunner does the real Range probe); a transport
+        // that would fail it still mints.
+        val transport = FakeTransport(
+            mapOf(
+                "https://example.invalid/bridge" to ok(
+                    "<a href=\"https://files.example.invalid/v.mp4\">go</a>",
+                ),
+            ),
+        )
+        val outcome = RecipeEngine().mint(
+            recipe(listOf(
+                WireRecipeStep(type = "get", url = "https://example.invalid/bridge", out = "page"),
+                WireRecipeStep(type = "extract", from = "page.body",
+                    pattern = "https://files\\.example\\.invalid/[^\"<]+", out = "file_url"),
+                WireRecipeStep(type = "get", url = "\${file_url}", out = "probe"),
+            )), transport)
+        val minted = (outcome as RecipeOutcome.Minted).minted
+        assertEquals("https://files.example.invalid/v.mp4", minted.fileUrl)
+        assertEquals(listOf("https://example.invalid/bridge"), transport.asked)
+    }
 }

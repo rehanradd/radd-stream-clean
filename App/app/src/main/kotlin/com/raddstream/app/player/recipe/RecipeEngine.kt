@@ -475,6 +475,22 @@ class RecipeEngine(
                             RecipeErrorClass.EXTRACT_FAILED, stepNo,
                             detail = "unbound or invalid step url",
                         )
+                    } else if (out !in FILE_URL_ALIASES &&
+                        outputs["file_url"]?.body == url &&
+                        recipe.steps.drop(index + 1).none { later ->
+                            later.from?.trim()?.split('.')?.firstOrNull() == out ||
+                                listOfNotNull(later.url, later.body).any { it.contains("\${$out}") }
+                        }) {
+                        // Lane B (Stranger Things S1E1 download, attempt 6):
+                        // the recipe already bound file_url and this step
+                        // only re-GETs that same media URL as a probe
+                        // (out="probe", no Range). On a slow phone that
+                        // 2 MiB capped read timed out / reset and killed
+                        // the mint, burning download attempts, even though
+                        // the copy was ready. RecipeRunner.probeMinted
+                        // already does the real 64 KiB Range probe, so
+                        // this duplicate probe is skipped, never fetched.
+                        lastUrl = url
                     } else if (out in FILE_URL_ALIASES && isMediaUrl(url) &&
                         !rawUrl.contains("\${") && !rawUrl.contains("{{")) {
                         // Minimal stream-only recipe: a literal media
@@ -719,10 +735,14 @@ class RecipeEngine(
         // no step binds file_url directly every fetch output is a
         // scan source — their failures are real copy failures
         // (http_status), not optional-step skips.
-        recipe.steps.lastOrNull()?.out?.trim()
-            ?.takeIf { it.isNotEmpty() }?.let { needed += it }
         val bindsFileUrl = recipe.steps.any {
             it.out?.trim() in FILE_URL_ALIASES
+        }
+        // Lane B: when file_url is already bound, a trailing probe
+        // step is optional - its failure must not kill the mint.
+        if (!bindsFileUrl) {
+            recipe.steps.lastOrNull()?.out?.trim()
+                ?.takeIf { it.isNotEmpty() }?.let { needed += it }
         }
         if (!bindsFileUrl) {
             for (step in recipe.steps) {

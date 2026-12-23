@@ -96,6 +96,7 @@ class VipRemoteConfigTest {
         assertEquals(DEFAULT_DISCLAIMER_TEXT, effective.text)
         assertEquals(DEFAULT_DISCLAIMER_VERSION, effective.version)
         assertEquals(DEFAULT_DISCLAIMER_EMAIL, effective.email)
+        assertFalse(effective.text.contains(Regex("(?i)\\bhost(?:ed|s|ing)?\\b")))
         assertTrue(effective.text.contains("radddao1@gmail.com"))
         assertTrue(effective.text.contains("48 hours"))
     }
@@ -111,6 +112,20 @@ class VipRemoteConfigTest {
         assertEquals("Operator words.", effective.text)
         assertEquals(3, effective.version)
         assertEquals("owner@example.com", effective.email)
+    }
+
+    @Test
+    fun `panel disclaimer hosted word is removed`() {
+        val effective = PanelDisclaimer(
+            text = "It does not own, host, upload, or store anything. " +
+                "Files are hosted on public sites. We host nothing.",
+            version = 7,
+            email = "radddao1@gmail.com",
+        ).effective()
+        assertFalse(effective.text.contains(Regex("(?i)\\bhost(?:ed|s|ing)?\\b")))
+        assertTrue(effective.text.contains("does not own, upload, or store"))
+        assertTrue(effective.text.contains("Files are on public sites."))
+        assertEquals(7, effective.version)
     }
 
     @Test

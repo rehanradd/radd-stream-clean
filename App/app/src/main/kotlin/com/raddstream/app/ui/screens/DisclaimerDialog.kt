@@ -178,7 +178,7 @@ internal fun DisclaimerDialog(
                             // BrandDriftTest: the brand name is never a
                             // literal outside the brand files — read it
                             // from Brand, so a rebrand moves this line too.
-                            "${Brand.name} doesn't own, host, upload or store any content — " +
+                            "${Brand.name} doesn't own, upload or store any content — " +
                                 "it only opens links that are already public, like a web browser.",
                             style = MaterialTheme.typography.bodyMedium,
                         )

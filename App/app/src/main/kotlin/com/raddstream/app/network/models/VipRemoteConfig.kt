@@ -483,12 +483,12 @@ data class VipRemoteProbe(
  * The default disclaimer text, written under the owner's order (Session 122).
  * Verbatim — do not rewrite or shorten it. The admin panel's text overrides
  * it when set; when the panel field is empty, the app shows this. It is the
- * legal shield in plain words: the app owns, hosts, uploads and stores
+ * legal shield in plain words: the app owns, uploads and stores
  * nothing, only opens links that are already public, and names the takedown
  * address and the 48-hour hide-while-checking promise.
  */
 val DEFAULT_DISCLAIMER_TEXT = """
-    Radd Stream is a media browser and video player. It does not own, host, upload, or store any movie, show, video, or song.
+    Radd Stream is a media browser and video player. It does not own, upload, or store any movie, show, video, or song.
 
     The app only finds and opens links that are already public on the internet, the same way a web browser opens a web page. All titles, posters, and videos belong to their owners and the sites that publish them.
 
@@ -540,6 +540,23 @@ data class ForceUpdate(
 )
 
 /**
+ * Remove the standalone word host/hosted/hosts/hosting from disclaimer
+ * text (owner order), cleaning the punctuation it leaves behind:
+ * "own, host, upload" -> "own, upload", "is hosted on" -> "is on".
+ */
+internal fun withoutHostWord(text: String): String {
+    var out = text
+    out = out.replace(Regex("(?i)\\bhost(?:s|ing)?\\s+nothing\\b"), "store nothing")
+    out = out.replace(Regex("(?i),\\s*host(?:ed|s|ing)?\\s*,"), ",")
+    out = out.replace(Regex("(?i)\\s+host(?:ed|s|ing)?\\b"), "")
+    out = out.replace(Regex("(?i)\\bhost(?:ed|s|ing)?\\s+"), "")
+    out = out.replace(Regex("[ \\t]{2,}"), " ")
+    out = out.replace(Regex(" +([,.!?;:])"), "$1")
+    out = out.replace(Regex(",\\s*,"), ",")
+    return out.trim()
+}
+
+/**
  * The operator's disclaimer: the text, the version the app compares
  * against what it has already shown, and the takedown contact email the
  * panel publishes under the text. An empty email means "no contact
@@ -563,7 +580,11 @@ data class PanelDisclaimer(
      */
     fun effective(): PanelDisclaimer =
         if (text.isNotBlank()) {
-            this
+            // Owner order: the word "hosted" (and host/hosts/hosting)
+            // never shows in the disclaimer, even when the panel text
+            // still carries it. Only that word is removed; the rest
+            // of the operator text is shown as written.
+            copy(text = withoutHostWord(text))
         } else {
             PanelDisclaimer(
                 text = DEFAULT_DISCLAIMER_TEXT,
