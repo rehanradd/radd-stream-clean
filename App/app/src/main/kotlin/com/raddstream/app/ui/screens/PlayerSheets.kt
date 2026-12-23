@@ -1369,7 +1369,16 @@ internal fun MoreSheet(state: PlayerUiState, vm: PlayerViewModel, onEnterPip: ()
             SheetSection(stringResource(R.string.player_more_tools))
             // PL-11: "Next episode" and "Calibrate" are series rows — a movie or
             // a local file has no next episode to play and nothing to calibrate.
-            if (state.isSeriesScope && state.hasNextEpisode == true) {
+            // Lane C2: unknown successor stays tappable (tap resolves/
+            // skips); only known-false hides the row.
+            val (moreSeason, moreEpisode) =
+                com.raddstream.app.player.PlayerAuditPolicy.effectiveEpisodeContext(
+                    bundleSeason = state.bundle?.target?.season ?: 0,
+                    bundleEpisode = state.bundle?.target?.episode ?: 0,
+                    uiSeason = state.currentSeason,
+                    uiEpisode = state.currentEpisode,
+                )
+            if (com.raddstream.app.player.PlayerAuditPolicy.canShowNext(state.isLive, state.isSeriesScope, state.hasNextEpisode, moreSeason, moreEpisode)) {
                 SheetRow(label = stringResource(R.string.player_next_episode)) {
                     vm.hideMoreSheet()
                     vm.requestNextEpisode()

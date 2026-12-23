@@ -33,9 +33,10 @@ class B3729PlayerTest {
         assertTrue(PlayerAuditPolicy.reservePrevNextSlots(isLive = false, isSeriesScope = false, episode = 2))
         assertFalse(PlayerAuditPolicy.reservePrevNextSlots(isLive = false, isSeriesScope = false, episode = 0))
         assertFalse(PlayerAuditPolicy.reservePrevNextSlots(isLive = true, isSeriesScope = true, episode = 2))
-        // Reserved does not mean shown: E1 has no Prev, unknown has no Next.
+        // Reserved does not mean shown: E1 has no Prev. Lane C2:
+        // unknown successor shows tappable Next, known-false hides.
         assertFalse(PlayerAuditPolicy.canShowPreviousButton(false, 1, 1))
-        assertFalse(PlayerAuditPolicy.canShowNext(false, true, null))
+        assertTrue(PlayerAuditPolicy.canShowNext(false, true, null))
         assertFalse(PlayerAuditPolicy.canShowNext(false, true, false))
         assertTrue(PlayerAuditPolicy.canShowNext(false, true, true))
     }

@@ -793,6 +793,21 @@ data class PlayerUiState(
         eqSheetVisible = false, decoderSheetVisible = false,
         queueSheetVisible = false,
     )
+
+    /**
+     * Lane C2: a blocking card landing clears sheets that would
+     * sit under it and resurrect, but keeps the explicit-tap
+     * sheets (More three-dots, audio, CC/subtitle) — those render
+     * above the card by design (3872), so killing their flag here
+     * made the top-bar icons dead taps.
+     */
+    fun withBlockingCardSheetsHidden(): PlayerUiState = copy(
+        speedSheetVisible = false,
+        sleepSheetVisible = false,
+        printSheetVisible = false, qualitySheetVisible = false,
+        eqSheetVisible = false, decoderSheetVisible = false,
+        queueSheetVisible = false,
+    )
 }
 
 /** P10 (round 2): the farthest a zoomed picture may be panned, as a fraction of the surface. */

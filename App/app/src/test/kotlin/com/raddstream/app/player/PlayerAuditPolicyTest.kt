@@ -30,11 +30,14 @@ class PlayerAuditPolicyTest {
         assertEquals("480p", PlayerAuditPolicy.manualBandCarry("480p", listOf("480p", "720p")))
     }
 
-    @Test fun `next only for known successor in series scope`() {
+    @Test fun `next for series unless successor known absent`() {
+        // Lane C2: unknown (still loading) stays tappable; only
+        // known-false hides Next.
         assertTrue(PlayerAuditPolicy.canOfferNext(true, true))
         assertFalse(PlayerAuditPolicy.canOfferNext(true, false))
-        assertFalse(PlayerAuditPolicy.canOfferNext(true, null))
+        assertTrue(PlayerAuditPolicy.canOfferNext(true, null))
         assertFalse(PlayerAuditPolicy.canOfferNext(false, true))
+        assertFalse(PlayerAuditPolicy.canOfferNext(false, null))
     }
 
     @Test fun `live and locked cannot seek`() {

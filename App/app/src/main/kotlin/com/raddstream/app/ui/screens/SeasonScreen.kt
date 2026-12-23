@@ -124,6 +124,16 @@ internal fun seasonTiles(
 }
 
 /**
+ * Lane C2: a present season with no episode tiles and no pack file
+ * has nothing to play or download here. The screen says so in
+ * simple words and keeps the switch-season chips / back path,
+ * instead of dead Play/Download buttons over a blank page.
+ * Pack-only (no tiles, pack present) is NOT empty.
+ */
+internal fun seasonHasNoEpisodes(tileCount: Int, hasPack: Boolean): Boolean =
+    tileCount == 0 && !hasPack
+
+/**
  * Lane 9 (23 Dec 2026): the season page's header art — the season's own
  * poster/artwork first, then the work's backdrop, then its poster. The
  * builder already resolved [com.raddstream.app.viewmodel.SeasonGroup.artworkUrl]
@@ -365,6 +375,7 @@ fun SeasonScreen(
             else -> {
                 val tiles = seasonTiles(season, state.episodeProgress)
                 val packPrint = season.packedPrints.maxByOrNull { it.rankKey }
+                val seasonEmpty = seasonHasNoEpisodes(tiles.size, packPrint != null)
                 val seasons = state.layout?.seasons ?: emptyList()
                 // 2-button detail (Nov 2026): 50 tiles per page — a 1,000+
                 // episode season is 20+ pages, and one long list is a
@@ -421,8 +432,9 @@ fun SeasonScreen(
                     // Play Season (the next unwatched episode, 1 tap) and
                     // Download Season (the sheet's whole-season row).
                     // Downloads are locked in Kids Mode, so there is no
-                    // Download button to tap there.
-                    item {
+                    // Download button to tap there. Lane C2: an empty
+                    // season hides both — they would be dead taps.
+                    if (!seasonEmpty) item {
                         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             Button(
                                 shape = RaddTokens.Shape.Pill,
@@ -474,6 +486,30 @@ fun SeasonScreen(
                                         onClick = { if (other.number != season.number) onOpenSeason(other.number) },
                                         label = { Text("Season ${other.number}") },
                                     )
+                                }
+                            }
+                        }
+                    }
+                    // Lane C2 empty season: simple guidance, with the
+                    // season chips above as the switch path and Back
+                    // here when this is the only season.
+                    if (seasonEmpty) {
+                        item {
+                            Column(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Text(
+                                    text = "No episodes here yet. Try another season.",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    textAlign = TextAlign.Center,
+                                )
+                                OutlinedButton(
+                                    onClick = onBackClick,
+                                    modifier = Modifier.heightIn(min = 48.dp),
+                                ) {
+                                    Text("Back to details")
                                 }
                             }
                         }

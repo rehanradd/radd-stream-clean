@@ -5472,10 +5472,16 @@ class PlayerViewModel @Inject constructor(
     }
 
     fun requestPreviousEpisode() {
-        if (!panelPrewarmNext) return // panel prewarm_next_enabled=0
+        // Lane C2: panel prewarm_next_enabled gates prewarming only,
+        // never a manual Prev tap (that was a silent dead button).
         if (_ui.value.isLive || stagedLiveChannel) return
         clearAutoplayCountdown()
-        val bundle = store.bundle.value ?: return
+        val bundle = store.bundle.value ?: run {
+            viewModelScope.launch {
+                _events.emit(PlayerEvent.Message("Previous episode is not ready yet. Try again in a moment."))
+            }
+            return
+        }
         val target = bundle.target
         val scope = store.currentSyncScope()
         val inSeason = PlayerAuditPolicy.previousEpisodeTarget(
@@ -5572,14 +5578,16 @@ class PlayerViewModel @Inject constructor(
             .firstOrNull { it > 0 } ?: 0
         if (target == null || (knownEpisode <= 0 && knownSeason <= 0)) {
             viewModelScope.launch {
-                _events.emit(PlayerEvent.Message("No episode context on this link"))
+                _events.emit(PlayerEvent.Message("Next episode is not ready yet. Try again in a moment."))
             }
             return
         }
         // 3685: prepared successor may cross the season boundary
         // (last ep -> next season E1); it is the truth when present.
         val preparedTarget = preparedNextEpisode
-        val season = preparedTarget?.season ?: knownSeason
+        // Episode known, season not yet: season 1 is the honest
+        // default (same as Prev), never a season-0 lookup.
+        val season = preparedTarget?.season ?: knownSeason.takeIf { it > 0 } ?: 1
         val nextEpisode = preparedTarget?.episode ?: (knownEpisode.coerceAtLeast(1)) + 1
         // Pack: known in-file offset seeks here, never online re-resolve.
         val packAction = if (preparedTarget != null && preparedTarget.season != knownSeason) {
@@ -5689,6 +5697,11 @@ class PlayerViewModel @Inject constructor(
     }
 
     private fun prepareBingePrefetch(bundle: PlaybackBundle) {
+        // Lane C2: panel prewarm_next_enabled gates this prewarming
+        // (its name), never a manual Prev/Next tap. With prewarm
+        // off, hasNext stays unknown and Next still shows tappable;
+        // the tap resolves on demand.
+        if (!panelPrewarmNext) return
         val target = bundle.target
         val rendition = store.activeRendition() ?: bundle.renditions.firstOrNull()
         // 3902: scope through any handle / bundle target, not only the
@@ -6565,6 +6578,16 @@ class PlayerViewModel @Inject constructor(
      */
     fun hideAllSheets() {
         _ui.update { if (it.anySheetVisible) it.withAllSheetsHidden() else it }
+        resumeAfterSheet()
+    }
+
+    /**
+     * Lane C2: blocking card landing clears only the sheets that
+     * would sit under it; explicit-tap sheets (More/audio/CC) stay,
+     * so the three-dots/audio/CC icons are never dead taps.
+     */
+    fun hideSheetsForBlockingCard() {
+        _ui.update { if (it.anySheetVisible) it.withBlockingCardSheetsHidden() else it }
         resumeAfterSheet()
     }
 

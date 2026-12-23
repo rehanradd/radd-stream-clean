@@ -194,9 +194,10 @@ class B3718RegPlayerTest {
         assertTrue(PlayerAuditPolicy.canShowPreviousButton(false, 2, 1))
         assertFalse(PlayerAuditPolicy.canShowPreviousButton(false, 1, 1))
         assertTrue(PlayerAuditPolicy.canShowNext(false, true, true))
-        // Pack last episode / unknown successor: no Next.
+        // Pack last episode (known-false): no Next. Unknown
+        // successor while loading: Next shows tappable (Lane C2).
         assertFalse(PlayerAuditPolicy.canShowNext(false, true, false))
-        assertFalse(PlayerAuditPolicy.canShowNext(false, true, null))
+        assertTrue(PlayerAuditPolicy.canShowNext(false, true, null))
         // Live: no Prev/Next/seek.
         assertFalse(PlayerAuditPolicy.canShowPreviousButton(true, 1, 2))
         assertFalse(PlayerAuditPolicy.canShowNext(true, true, true))

@@ -852,8 +852,18 @@ internal fun BottomControls(
     val compactBottom = LocalConfiguration.current.screenWidthDp < 600
     val bottomRail = if (compactBottom) (rail - 12.dp).coerceAtLeast(8.dp) else rail
     val transportSize = 38.dp // b3753 Gemini+overlay bottom row
+    // Lane C2: bundle target names S:E before the UI season/episode
+    // lands (loading), so Prev/Next and their reserved slots read
+    // the effective context, not the still-0/0 UI pair.
+    val (effectiveSeason, effectiveEpisode) =
+        com.raddstream.app.player.PlayerAuditPolicy.effectiveEpisodeContext(
+            bundleSeason = state.bundle?.target?.season ?: 0,
+            bundleEpisode = state.bundle?.target?.episode ?: 0,
+            uiSeason = state.currentSeason,
+            uiEpisode = state.currentEpisode,
+        )
     val reservePrevNext = com.raddstream.app.player.PlayerAuditPolicy
-        .reservePrevNextSlots(state.isLive, state.isSeriesScope, state.currentEpisode)
+        .reservePrevNextSlots(state.isLive, state.isSeriesScope, effectiveEpisode, effectiveSeason)
     // 3694: smooth ramp matching the top scrim (no banding stripe
     // over the first-buffering poster).
     val bottomGradient = Brush.verticalGradient(
@@ -882,7 +892,7 @@ internal fun BottomControls(
                     // 3729 reserved slots: series row geometry is
                     // identical at E1 / successor-unknown / last ep.
                     if (reservePrevNext) {
-                        if (com.raddstream.app.player.PlayerAuditPolicy.canShowPreviousButton(state.isLive, maxOf(state.currentSeason, state.bundle?.target?.season ?: 0), maxOf(state.currentEpisode, state.bundle?.target?.episode ?: 0))) {
+                        if (com.raddstream.app.player.PlayerAuditPolicy.canShowPreviousButton(state.isLive, state.bundle?.target?.season ?: 0, state.bundle?.target?.episode ?: 0, state.currentSeason, state.currentEpisode)) {
                             IconButton(onClick = { onActivity(); onPreviousEpisode() }, modifier = Modifier.size(transportSize)) {
                                 MxIcon(painterResource(R.drawable.ic_player_skip_previous), stringResource(R.string.player_previous_episode), Modifier.size(20.dp))
                             }
@@ -894,7 +904,9 @@ internal fun BottomControls(
                         MxIcon(painterResource(playPauseIconRes(state.isPlaying || state.isBuffering)), stringResource(if (state.isPlaying || state.isBuffering) R.string.player_pause_centre else R.string.player_play_centre), Modifier.size(22.dp))
                     }
                     if (reservePrevNext) {
-                        if (com.raddstream.app.player.PlayerAuditPolicy.canShowNext(state.isLive, state.isSeriesScope, state.hasNextEpisode)) {
+                        // Lane C2: unknown successor (still loading)
+                        // shows tappable Next; known-false is the spacer.
+                        if (com.raddstream.app.player.PlayerAuditPolicy.canShowNext(state.isLive, state.isSeriesScope, state.hasNextEpisode, effectiveSeason, effectiveEpisode)) {
                             IconButton(onClick = { onActivity(); onNextEpisode() }, modifier = Modifier.size(transportSize)) {
                                 MxIcon(painterResource(R.drawable.ic_player_skip_next), stringResource(R.string.player_next_episode), Modifier.size(20.dp))
                             }

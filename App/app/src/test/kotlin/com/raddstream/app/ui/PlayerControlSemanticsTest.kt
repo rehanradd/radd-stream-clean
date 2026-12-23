@@ -705,10 +705,11 @@ class PlayerControlSemanticsTest {
         // gated on currentEpisode; movies (0) show neither.
         assertTrue(row.contains("ic_player_skip_previous"))
         assertTrue(row.contains("ic_player_skip_next"))
-        // 3685: Prev crosses season boundary; Next only for a known
-        // successor (last episode / movie show none).
-        assertTrue(row.contains("canShowPreviousButton(state.isLive, maxOf(state.currentSeason"))
-        assertTrue(row.contains("canShowNext(state.isLive, state.isSeriesScope, state.hasNextEpisode)"))
+        // 3685: Prev crosses season boundary. Lane C2: Prev reads
+        // the bundle target before UI S:E lands; Next shows while
+        // the successor is unknown, hides only on known-false.
+        assertTrue(row.contains("canShowPreviousButton(state.isLive, state.bundle?.target?.season"))
+        assertTrue(row.contains("canShowNext(state.isLive, state.isSeriesScope, state.hasNextEpisode, effectiveSeason, effectiveEpisode)"))
     }
 
     // PL-2 (7 Dec 2026): Speed, Sleep, Tracks and Subtitle sheets close

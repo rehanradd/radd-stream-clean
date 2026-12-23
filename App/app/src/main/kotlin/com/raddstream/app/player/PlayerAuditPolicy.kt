@@ -417,21 +417,95 @@ object PlayerAuditPolicy {
         return boundsLong >= displayLong * 0.85f && boundsShort >= displayShort * 0.85f
     }
 
-    /** More/Ended may offer Next only for a series with a known successor. */
-    fun canOfferNext(isSeriesScope: Boolean, hasNextEpisode: Boolean?): Boolean =
-        isSeriesScope && hasNextEpisode == true
+    /**
+     * Lane C2: the season/episode the bottom row should believe.
+     * During loading the UI season/episode is still 0/0 while the
+     * bundle target already names S:E; on a route launch the bundle
+     * can be 0/0 while the UI knows S:E. First source naming an
+     * episode wins as a pair (a bundle season alone must not pair
+     * with a stale UI episode from another season); its season
+     * falls back to the other source, then to any named season.
+     */
+    fun effectiveEpisodeContext(
+        bundleSeason: Int, bundleEpisode: Int,
+        uiSeason: Int, uiEpisode: Int,
+    ): Pair<Int, Int> {
+        val sources = listOf(bundleSeason to bundleEpisode, uiSeason to uiEpisode)
+        val current = sources.firstOrNull { it.second > 0 }
+            ?: return (sources.firstOrNull { it.first > 0 }?.first ?: 0) to 0
+        val season = current.first.takeIf { it > 0 }
+            ?: sources.firstOrNull { it.first > 0 }?.first
+            ?: 0
+        return season to current.second
+    }
+
+    /** Series/episode context exists, even if scope has not landed. */
+    fun hasEpisodeContext(isSeriesScope: Boolean, season: Int, episode: Int): Boolean =
+        isSeriesScope || season > 0 || episode > 0
 
     /**
-     * Bottom-row Next: series only, known successor only, never live.
-     * Movie (no series scope), pack last episode (hasNext=false) and
-     * live all hide it even if a stale hasNext=true rides in state.
+     * More may offer Next for a series unless the successor is
+     * KNOWN absent. Unknown (null, lookup still running) stays
+     * tappable: the tap resolves and skips missing episodes, it is
+     * never a dead button. Only known-false hides it.
      */
-    fun canShowNext(isLive: Boolean, isSeriesScope: Boolean, hasNextEpisode: Boolean?): Boolean =
-        !isLive && canOfferNext(isSeriesScope, hasNextEpisode)
+    fun canOfferNext(isSeriesScope: Boolean, hasNextEpisode: Boolean?): Boolean =
+        isSeriesScope && hasNextEpisode != false
+
+    /**
+     * Bottom-row Next: series/episode context, never live, hidden
+     * only when the successor is known absent (hasNext=false, the
+     * pack/last episode). Unknown during loading shows and taps
+     * through to resolution. Movie (no context) and live hide it
+     * even if a stale hasNext=true rides in state.
+     */
+    fun canShowNext(
+        isLive: Boolean, isSeriesScope: Boolean, hasNextEpisode: Boolean?,
+        season: Int = 0, episode: Int = 0,
+    ): Boolean =
+        !isLive && hasNextEpisode != false &&
+            hasEpisodeContext(isSeriesScope, season, episode)
 
     /** Bottom-row Prev: series position only, never movie/live. */
     fun canShowPreviousButton(isLive: Boolean, season: Int, episode: Int): Boolean =
         !isLive && canShowPrevious(season, episode)
+
+    /**
+     * Bottom-row Prev with bundle-target fallback, like Next: the
+     * bundle target names S:E before the UI season/episode lands.
+     */
+    fun canShowPreviousButton(
+        isLive: Boolean,
+        bundleSeason: Int, bundleEpisode: Int,
+        uiSeason: Int, uiEpisode: Int,
+    ): Boolean {
+        val (season, episode) = effectiveEpisodeContext(
+            bundleSeason, bundleEpisode, uiSeason, uiEpisode,
+        )
+        return canShowPreviousButton(isLive, season, episode)
+    }
+
+    /**
+     * Lane C2 three-dots: More is an explicit tap, like audio/CC
+     * (3872). A blocking start/error card must not swallow it; the
+     * modal sheet renders above the card. PiP still hides it.
+     */
+    fun canShowMoreSheet(
+        inPip: Boolean, @Suppress("UNUSED_PARAMETER") blockingCardVisible: Boolean,
+        moreSheetVisible: Boolean,
+    ): Boolean = !inPip && moreSheetVisible
+
+    /**
+     * Lane C2: a small notice (missing episode skipped, no next
+     * episode) shows during start too, in simple words at the top
+     * seat. Suppressing it until startPhase=NONE lost it: its
+     * timer ran while it was hidden. PiP still hides it.
+     */
+    fun canShowPlayerNotice(
+        inPip: Boolean, @Suppress("UNUSED_PARAMETER") startPhaseIsNone: Boolean,
+    ): Boolean =
+        !inPip
+
     /** Track inventory truth: unknown until Media3 reports this item. */
     enum class TrackInventory { UNKNOWN, NONE, ONE, MANY }
 
@@ -448,8 +522,10 @@ object PlayerAuditPolicy {
      * when the successor lookup lands or Prev appears at E2.
      * Movie/live reserve nothing (Prev/Next are season-only).
      */
-    fun reservePrevNextSlots(isLive: Boolean, isSeriesScope: Boolean, episode: Int): Boolean =
-        !isLive && (isSeriesScope || episode > 0)
+    fun reservePrevNextSlots(
+        isLive: Boolean, isSeriesScope: Boolean, episode: Int, season: Int = 0,
+    ): Boolean =
+        !isLive && hasEpisodeContext(isSeriesScope, season, episode)
 
     /** What leaving PiP means, decided by lifecycle, never by guess. */
     enum class PipExitAction { NONE, EXPANDED, PAUSE_FOR_CLOSE }

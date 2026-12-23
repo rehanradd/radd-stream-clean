@@ -609,7 +609,9 @@ private fun PlayerScreenContent(
     // Keep waiting and eats the next CC/PiP tap (right-side panel over
     // the top-bar icons). The card owns the screen; sheets clear.
     LaunchedEffect(blockingCardVisible) {
-        if (blockingCardVisible) vm.hideAllSheets()
+        // Lane C2: narrow clear — explicit-tap sheets (More/audio/CC)
+        // render above the card and must not be killed here.
+        if (blockingCardVisible) vm.hideSheetsForBlockingCard()
     }
     LaunchedEffect(state.fullscreen, state.startPhase, blockingCardVisible) {
         val window = activity?.window ?: return@LaunchedEffect
@@ -1270,19 +1272,19 @@ private fun PlayerScreenContent(
         if (!inPipState && state.tracksSheetVisible) TracksSheet(state, vm)
         if (!inPipState && !blockingCardVisible && state.printSheetVisible) PrintLogSheet(state, vm)
         if (!inPipState && !blockingCardVisible && state.qualitySheetVisible) QualitySheet(state, vm)
-        if (!inPipState && !blockingCardVisible && state.moreSheetVisible) MoreSheet(state, vm, onEnterPip = launchPip)
+        // Lane C2: More (three-dots) is an explicit tap like audio/CC
+        // (3872) — a blocking card must not swallow it.
+        if (PlayerAuditPolicy.canShowMoreSheet(inPipState, blockingCardVisible, state.moreSheetVisible)) MoreSheet(state, vm, onEnterPip = launchPip)
         if (!inPipState && !blockingCardVisible && state.eqSheetVisible) EqSheet(state, vm)
         if (!inPipState && !blockingCardVisible && state.decoderSheetVisible) DecoderSheet(state, vm)
         if (!inPipState && !blockingCardVisible && state.queueSheetVisible) QueueSheet(state, vm)
 
-        // 8 — lightweight snackbar. F4 (Batch A): suppressed while a start card is
-        // showing — in landscape (~360dp tall) the card's bottom edge sits where
-        // this bar lands, so the two overlapped and neither was readable. The
-        // message is not lost: it reappears on the next start-phase-free frame
-        // because the snackbar state lives in the ViewModel, not in this Box.
-        // 3714: never in PiP — the 104dp seat plate filled the small
-        // window black. The message waits for expand (state holds it).
-        if (!inPipState && state.startPhase == StartPhase.NONE) {
+        // 8 — lightweight snackbar. Lane C2: a small notice shows
+        // during start too (missing episode skipped, no next
+        // episode) at the top seat below the top bar — the old
+        // startPhase==NONE gate hid it while its timer ran, so the
+        // message was lost, not deferred. 3714: never in PiP.
+        if (PlayerAuditPolicy.canShowPlayerNotice(inPipState, state.startPhase == StartPhase.NONE)) {
             snackbar?.let { bar ->
                 // 3714: top seat under the top bar — the old 104dp
                 // bottom seat landed exactly on the subtitle pill

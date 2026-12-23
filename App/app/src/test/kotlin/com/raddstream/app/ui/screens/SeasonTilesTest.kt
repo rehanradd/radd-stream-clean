@@ -158,6 +158,18 @@ class SeasonTilesTest {
     }
 
     @Test
+    fun emptySeasonPredicateNeedsNoTilesAndNoPack() {
+        // Lane C2: a present season with no tiles and no pack is the
+        // empty state ("No episodes here yet. Try another season.").
+        assertTrue(seasonHasNoEpisodes(tileCount = 0, hasPack = false))
+        // Pack-only season: no tiles, but the pack row plays it.
+        assertFalse(seasonHasNoEpisodes(tileCount = 0, hasPack = true))
+        // Normal / mixed season: tiles exist.
+        assertFalse(seasonHasNoEpisodes(tileCount = 3, hasPack = false))
+        assertFalse(seasonHasNoEpisodes(tileCount = 3, hasPack = true))
+    }
+
+    @Test
     fun packOnlySeasonHasNoTiles() {
         // A whole-season file has no numbered episodes — the screen
         // shows its one pack row instead, never fake numbers.
