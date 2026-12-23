@@ -2634,7 +2634,10 @@ private fun DetailTitleBlock(
         // keyed on the title, the line cap and the font scale, so a new title
         // or a font-scale change restores the design size instead of keeping
         // a stale shrink.
-        val titleStyle = MaterialTheme.typography.displaySmall
+        // Lane4: over backdrop headlineMedium (28sp) not displaySmall
+        // (36sp) — smaller Detail font, backdrop stays visible.
+        val titleStyle = if (onArtwork) MaterialTheme.typography.headlineMedium
+            else MaterialTheme.typography.displaySmall
         val titleMinFontSize = titleStyle.fontSize * 0.85f * 0.85f
         val fontScale = LocalDensity.current.fontScale
         var titleFontSize by remember(titleText, titleMaxLines, fontScale) {
