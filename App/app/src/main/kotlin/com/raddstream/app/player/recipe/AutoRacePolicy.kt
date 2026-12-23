@@ -156,15 +156,19 @@ object AutoRacePolicy {
         fallbackBand: String?,
         maxHeight: Int?,
     ): List<Candidate> {
-        // Fallback lane: ceiling 720 inside the policy, not only in
-        // callers — a caller passing 1080/null raced 2160 in
-        // parallel, stealing bandwidth from the 720 mint. Ceiling
-        // is strict: beside an allowed band, above-ceiling is
-        // never asked, even after the allowed band fails
-        // (Stranger4414Test pins this); wave-2 brings more
-        // allowed copies instead. Sole above-ceiling copies keep
-        // their honest seed candidate from bandsFor.
-        val maxHeight = minOf(maxHeight ?: INSTANT_CROWN_HEIGHT, INSTANT_CROWN_HEIGHT)
+        // Fallback lane: a null ceiling defaults to 720 inside
+        // the policy (a null caller raced 2160 in parallel,
+        // stealing bandwidth from the 720 mint). Product Auto
+        // callers pass 720/600 and that ceiling is strict beside
+        // an allowed band: above-ceiling is never asked even
+        // after the allowed band fails (Stranger4414Test pins
+        // this); wave-2 brings more allowed copies instead.
+        // An explicit higher ceiling keeps the legacy race
+        // semantics: above-720 candidates crown fallback-only,
+        // after every allowed band fails (AutoRaceTest pins
+        // this). Sole above-ceiling copies keep their honest
+        // seed candidate from bandsFor either way.
+        val maxHeight = maxHeight ?: INSTANT_CROWN_HEIGHT
         val playable = recipes.filter { it.downloadOnly != true }
         var hosts = playable.take(MAX_HOSTS)
         // APK4411 hole: the batch is best+2 (3 recipes) but only the

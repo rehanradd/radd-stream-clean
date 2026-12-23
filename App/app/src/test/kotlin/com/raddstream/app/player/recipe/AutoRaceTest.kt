@@ -116,9 +116,9 @@ class AutoRaceTest {
         assertEquals(listOf(480), AutoRacePolicy.heights(capped))
         assertEquals(2, capped.size)
         val phone = AutoRacePolicy.candidates(recipes, "480p", maxHeight = 1080)
-        // Fallback lane: caller cap clamps to 720 inside policy;
-        // above-ceiling is sequential fallback, never parallel.
-        assertEquals(listOf(720, 480), AutoRacePolicy.heights(phone))
+        // Explicit 1080 ceiling: 1080 races fallback-only
+        // (crown prefers <=720); 2160 never races.
+        assertEquals(listOf(1080, 720, 480), AutoRacePolicy.heights(phone))
         assertTrue(phone.size <= AutoRacePolicy.MAX_CANDIDATES)
         assertTrue(phone.none { it.recipe.recipeId == "r3" })
     }

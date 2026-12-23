@@ -108,14 +108,21 @@ class FallbackWatchdogCacheLaneTest {
             qualityOptions = listOf("480p", "720p", "1080p", "2160p")
                 .map { WireQualityOption(band = it) },
         )
-        // Caller passing 1080 (or null) must not race above 720
-        // at all beside an allowed band (strict ceiling).
-        for (cap in listOf(1080, null)) {
-            val heights = AutoRacePolicy.heights(
-                AutoRacePolicy.candidates(listOf(recipe), "480p", maxHeight = cap),
-            )
-            assertEquals("cap=$cap", listOf(720, 480), heights)
-        }
+        // Null ceiling defaults to strict 720 beside an allowed
+        // band; explicit 1080 keeps fallback-only 1080, and
+        // 2160 never races either way.
+        assertEquals(
+            listOf(720, 480),
+            AutoRacePolicy.heights(
+                AutoRacePolicy.candidates(listOf(recipe), "480p", maxHeight = null),
+            ),
+        )
+        assertEquals(
+            listOf(1080, 720, 480),
+            AutoRacePolicy.heights(
+                AutoRacePolicy.candidates(listOf(recipe), "480p", maxHeight = 1080),
+            ),
+        )
         // Data Saver cap 600: only 480 races.
         val saver = AutoRacePolicy.heights(
             AutoRacePolicy.candidates(listOf(recipe), "480p", maxHeight = 600),
