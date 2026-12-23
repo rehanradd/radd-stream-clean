@@ -13,6 +13,16 @@ class DownloadScopeTest {
         assertNull(DownloadScope(postId = 7).episodeLabel("Movie", "720p"))
     }
 
+    @Test fun `episode label forceShow paints season on poster-only rows`() {
+        val scope = DownloadScope(season = 2, episode = 3, postId = 7)
+        // Title carries the episode but the poster-first row never paints
+        // the title, so the season tag must still show.
+        assertEquals("S2 E3", scope.episodeLabel("Show S2 E3", "720p", forceShow = true))
+        assertEquals("S2 E3", scope.episodeLabel("Show", "Season 2 Episode 3", forceShow = true))
+        // A movie scope has no season to force.
+        assertNull(DownloadScope(postId = 7).episodeLabel("Movie", "720p", forceShow = true))
+    }
+
     @Test fun `backfill fills unknown but never crosses known identity`() {
         val existing = DownloadScope(season = 1, episode = 2, postId = 7)
         val merged = existing.backfilledWith(

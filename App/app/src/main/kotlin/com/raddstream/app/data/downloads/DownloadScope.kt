@@ -44,10 +44,17 @@ data class DownloadScope(
         ).normalized()
     }
 
-    /** `S1:E2`, unless title/label already says that exact episode. */
-    fun episodeLabel(title: String = "", printLabel: String = ""): String? {
+    /**
+     * `S1 E2`, unless title/label already says that exact episode.
+     * [forceShow] is for poster-first rows that do not paint the title:
+     * every episode of a season shares one poster, so the season tag is
+     * part of identifying the row and must paint even when the (unpainted)
+     * title already carries it.
+     */
+    fun episodeLabel(title: String = "", printLabel: String = "", forceShow: Boolean = false): String? {
         val scope = normalized()
         if (scope.season <= 0 || scope.episode <= 0) return null
+        if (forceShow) return "S${scope.season} E${scope.episode}"
         val haystack = "$title $printLabel"
         val compact = Regex(
             "\\bS\\s*${scope.season}\\s*[:\\- ]?\\s*E\\s*${scope.episode}\\b",

@@ -451,11 +451,19 @@ fun DownloadsScreen(
                     val showSectionHeader = index == 0 ||
                         downloadRowIsDownloaded(sectionedRows[index - 1]) != downloadedSection
                     if (showSectionHeader) {
+                        // Lane2 designer (23 Dec 2026): sections scan at a
+                        // glance with less text - the active section carries
+                        // the jade brand colour, the finished section stays
+                        // calm onSurface. Same words, no new labels.
                         Text(
                             text = if (downloadedSection) "Downloaded" else "Downloading",
                             style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onSurface,
+                            fontWeight = FontWeight.Bold,
+                            color = if (downloadedSection) {
+                                MaterialTheme.colorScheme.onSurface
+                            } else {
+                                MaterialTheme.colorScheme.primary
+                            },
                             modifier = Modifier.padding(top = RaddTokens.Space.Sm),
                         )
                     }
