@@ -65,19 +65,33 @@ import java.io.File
  * TokenDriftRatchetTest does not count VipUpgradeScreen
  * on this stack, so it is untouched here.
  *
+ * Season spacing lane (23 Dec 2026, stacked on
+ * VipUpgrade 3853e0d): all 34 SeasonScreen literals
+ * (spacedBy 11, Spacer 10, padding 9, PaddingValues 4;
+ * 8dp x16, 16dp x10, 4dp x4, 10dp x2, 12/24dp x1)
+ * moved onto RaddTokens.Space at the same pixels, no
+ * snap, scale names only — no Gutter/RailGap/SectionGap
+ * job token was borrowed, and the scale already held
+ * every value, so no Step token was added. Shapes,
+ * sizes and poster geometry in SeasonScreen are
+ * untouched; designer Season shapes are a separate
+ * lane for the integrator merge, and
+ * TokenDriftRatchetTest does not count SeasonScreen
+ * on this stack, so it is untouched here.
+ *
  * This ratchet scans every main source: SearchScreen,
- * DetailScreen, CommonUi and VipUpgradeScreen must stay
- * at zero raw spacing literals; everywhere else the
- * remaining count is pinned exactly at the inventoried
- * ceiling (566 = other screens 253, player 242 incl.
- * SubtitleOffsetSheet 16, components 53, other 17,
- * theme 1 — RaddMark's 9dp brand-row gap) so it can
- * only move down — a lane that fixes another screen
- * lowers the pin in the same commit, and any new
- * spacing literal anywhere fails. Player chrome is
- * mockup-locked and moves only with its mockup proof.
- * Search, Detail, CommonUi and VipUpgrade token-ref
- * floors only go up.
+ * DetailScreen, CommonUi, VipUpgradeScreen and
+ * SeasonScreen must stay at zero raw spacing literals;
+ * everywhere else the remaining count is pinned exactly
+ * at the inventoried ceiling (532 = other screens 219,
+ * player 242 incl. SubtitleOffsetSheet 16, components
+ * 53, other 17, theme 1 — RaddMark's 9dp brand-row
+ * gap) so it can only move down — a lane that fixes
+ * another screen lowers the pin in the same commit,
+ * and any new spacing literal anywhere fails. Player
+ * chrome is mockup-locked and moves only with its
+ * mockup proof. Search, Detail, CommonUi, VipUpgrade
+ * and Season token-ref floors only go up.
  *
  * Plain JUnit4, no Robolectric: reads sources from disk
  * like AlphaOpacityRatchetTest, runs anywhere a JDK +
@@ -201,7 +215,7 @@ class SpacingPaddingRatchetTest {
     }
 
     @Test
-    fun searchDetailCommonUiAndVipUpgradeSpacingStayOnTokensAndRestOnlyShrinks() {
+    fun searchDetailCommonUiVipUpgradeAndSeasonSpacingStayOnTokensAndRestOnlyShrinks() {
         val mainRoot = File(repoRoot, "App/app/src/main")
         val problems = mutableListOf<String>()
         var remaining = 0
@@ -209,6 +223,7 @@ class SpacingPaddingRatchetTest {
         var detailText = ""
         var commonUiText = ""
         var vipUpgradeText = ""
+        var seasonText = ""
         mainRoot.walkTopDown()
             .filter { it.isFile && it.extension == "kt" }
             .sortedBy { it.path }
@@ -221,7 +236,8 @@ class SpacingPaddingRatchetTest {
                 if (rel.endsWith("/ui/screens/SearchScreen.kt") ||
                     rel.endsWith("/ui/screens/DetailScreen.kt") ||
                     rel.endsWith("/ui/components/CommonUi.kt") ||
-                    rel.endsWith("/ui/screens/VipUpgradeScreen.kt")
+                    rel.endsWith("/ui/screens/VipUpgradeScreen.kt") ||
+                    rel.endsWith("/ui/screens/SeasonScreen.kt")
                 ) {
                     when {
                         rel.endsWith("/ui/screens/SearchScreen.kt") ->
@@ -230,7 +246,9 @@ class SpacingPaddingRatchetTest {
                             detailText = text
                         rel.endsWith("/ui/components/CommonUi.kt") ->
                             commonUiText = text
-                        else -> vipUpgradeText = text
+                        rel.endsWith("/ui/screens/VipUpgradeScreen.kt") ->
+                            vipUpgradeText = text
+                        else -> seasonText = text
                     }
                     if (hits != 0) {
                         problems += "$rel: $hits raw spacing " +
@@ -242,15 +260,15 @@ class SpacingPaddingRatchetTest {
                 }
             }
         // Inventoried remainder after the Search, Detail,
-        // CommonUi and VipUpgrade fixes (all zero, locked
-        // above): other screens 253, player 242,
+        // CommonUi, VipUpgrade and Season fixes (all zero,
+        // locked above): other screens 219, player 242,
         // components 53, other 17, theme 1.
         // Exact pin: new literal fails; a fixing lane lowers
         // this number in the same commit to lock the gain in.
-        if (remaining != 566) {
+        if (remaining != 532) {
             problems += "raw spacing literals outside " +
-                "Search/Detail/CommonUi/VipUpgrade moved to " +
-                "$remaining (pinned 566) — " +
+                "Search/Detail/CommonUi/VipUpgrade/Season " +
+                "moved to $remaining (pinned 532) — " +
                 "new literals use RaddTokens.Space; fixed " +
                 "literals lower the pin"
         }
@@ -343,6 +361,23 @@ class SpacingPaddingRatchetTest {
             if (refs < floor) {
                 problems += "RaddTokens.Space.$token refs in " +
                     "VipUpgradeScreen dropped to $refs (floor $floor)"
+            }
+        }
+        // Floors measured at the Season fix: the 34 moved
+        // sites; Season carried no Space refs before it.
+        val seasonFloors = mapOf(
+            "Xs" to 4,
+            "Sm" to 16,
+            "Step10" to 2,
+            "Md" to 1,
+            "Lg" to 10,
+            "Xl" to 1,
+        )
+        for ((token, floor) in seasonFloors) {
+            val refs = seasonText.split("RaddTokens.Space.$token").size - 1
+            if (refs < floor) {
+                problems += "RaddTokens.Space.$token refs in " +
+                    "SeasonScreen dropped to $refs (floor $floor)"
             }
         }
         assertTrue(problems.joinToString("\n"), problems.isEmpty())

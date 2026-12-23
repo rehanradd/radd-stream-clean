@@ -289,7 +289,7 @@ fun SeasonScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(paddingValues)
-                    .padding(horizontal = 16.dp),
+                    .padding(horizontal = RaddTokens.Space.Lg),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center,
             ) {
@@ -298,7 +298,7 @@ fun SeasonScreen(
                     style = MaterialTheme.typography.titleMedium,
                     textAlign = TextAlign.Center,
                 )
-                Spacer(Modifier.height(16.dp))
+                Spacer(Modifier.height(RaddTokens.Space.Lg))
                 OutlinedButton(
                     onClick = onBackClick,
                     modifier = Modifier.heightIn(min = 48.dp),
@@ -310,8 +310,8 @@ fun SeasonScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(paddingValues),
-                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                contentPadding = PaddingValues(horizontal = RaddTokens.Space.Lg, vertical = RaddTokens.Space.Lg),
+                verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm),
             ) {
                 // DT-3 (round 2): the loading state mirrors the real
                 // layout — two button bars + tile rows — never a bare
@@ -320,7 +320,7 @@ fun SeasonScreen(
                 item { ShimmerBox(modifier = Modifier.fillMaxWidth().height(48.dp), shape = RaddTokens.Shape.Group) }
                 item { ShimmerBox(modifier = Modifier.fillMaxWidth().height(48.dp), shape = RaddTokens.Shape.Group) }
                 items(4) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm)) {
                         repeat(6) {
                             ShimmerBox(
                                 modifier = Modifier.weight(1f).aspectRatio(CardGeometry.SEASON_TILE_ASPECT),
@@ -337,7 +337,7 @@ fun SeasonScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(paddingValues)
-                    .padding(horizontal = 16.dp),
+                    .padding(horizontal = RaddTokens.Space.Lg),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center,
             ) {
@@ -346,14 +346,14 @@ fun SeasonScreen(
                     style = MaterialTheme.typography.titleMedium,
                     textAlign = TextAlign.Center,
                 )
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(RaddTokens.Space.Sm))
                 Text(
                     text = "It may have been removed, or it isn't available in Kids Mode.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center,
                 )
-                Spacer(Modifier.height(16.dp))
+                Spacer(Modifier.height(RaddTokens.Space.Lg))
                 OutlinedButton(
                     onClick = onBackClick,
                     // Detail review (Nov 2026, P1): the 48dp touch-target floor.
@@ -390,8 +390,8 @@ fun SeasonScreen(
                     modifier = Modifier
                         .fillMaxSize()
                         .padding(paddingValues),
-                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 16.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    contentPadding = PaddingValues(horizontal = RaddTokens.Space.Lg, vertical = RaddTokens.Space.Lg),
+                    verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm),
                 ) {
                     // Lane 9: the season art band (SEASON_ART_ASPECT was
                     // defined for exactly this and never painted). Kids
@@ -423,7 +423,7 @@ fun SeasonScreen(
                     // Downloads are locked in Kids Mode, so there is no
                     // Download button to tap there.
                     item {
-                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Column(verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Step10)) {
                             Button(
                                 shape = RaddTokens.Shape.Pill,
                                 onClick = { viewModel.playSeason(season.number) },
@@ -438,7 +438,7 @@ fun SeasonScreen(
                                     contentDescription = null,
                                     modifier = Modifier.size(18.dp),
                                 )
-                                Spacer(Modifier.size(8.dp))
+                                Spacer(Modifier.size(RaddTokens.Space.Sm))
                                 Text(if (state.playStarting) state.playStage ?: stringResource(R.string.detail_starting) else viewModel.seasonPlayLabel(season.number))
                             }
                             if (!state.kidsMode) {
@@ -454,7 +454,7 @@ fun SeasonScreen(
                                         contentDescription = null,
                                         modifier = Modifier.size(18.dp),
                                     )
-                                    Spacer(Modifier.size(8.dp))
+                                    Spacer(Modifier.size(RaddTokens.Space.Sm))
                                     Text("Download season")
                                 }
                             }
@@ -466,7 +466,7 @@ fun SeasonScreen(
                         item {
                             Row(
                                 modifier = Modifier.horizontalScroll(rememberScrollState()),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm),
                             ) {
                                 seasons.sortedBy { it.number }.forEach { other ->
                                     FilterChip(
@@ -482,10 +482,10 @@ fun SeasonScreen(
                     // latest episode, for seasons too long to scroll.
                     if (pageCount > 1) {
                         item {
-                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Column(verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm)) {
                                 Row(
                                     modifier = Modifier.horizontalScroll(rememberScrollState()),
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm),
                                 ) {
                                     for (p in 0 until pageCount) {
                                         val first = tiles[p * pageSize].number
@@ -540,7 +540,7 @@ fun SeasonScreen(
                         }
                     }
                     items(pageTiles.chunked(6), key = { row -> "tile-row-${row.first().number}" }) { row ->
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm)) {
                             row.forEach { tile ->
                                 EpisodeTile(
                                     tile = tile,
@@ -595,7 +595,7 @@ fun SeasonScreen(
                                     contentDescription = null,
                                     modifier = Modifier.size(18.dp),
                                 )
-                                Spacer(Modifier.size(8.dp))
+                                Spacer(Modifier.size(RaddTokens.Space.Sm))
                                 Text(stringResource(R.string.detail_download_episode))
                             }
                         }
@@ -721,7 +721,7 @@ internal fun EpisodeTile(
                 contentDescription = null,
                 modifier = Modifier
                     .align(Alignment.TopEnd)
-                    .padding(4.dp)
+                    .padding(RaddTokens.Space.Xs)
                     .size(14.dp),
                 tint = jade,
             )
@@ -753,9 +753,9 @@ internal fun EpisodeDownloadSheet(
             modifier = Modifier
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp)
-                .padding(bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
+                .padding(horizontal = RaddTokens.Space.Lg)
+                .padding(bottom = RaddTokens.Space.Xl),
+            verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Xs),
         ) {
             Text(
                 text = stringResource(R.string.detail_download_episode),
@@ -767,7 +767,7 @@ internal fun EpisodeDownloadSheet(
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(RaddTokens.Space.Sm))
             for (row in rows) {
                 val key = row.season to row.episode
                 Row(
@@ -786,7 +786,7 @@ internal fun EpisodeDownloadSheet(
                     Column(
                         modifier = Modifier
                             .weight(1f)
-                            .padding(vertical = 8.dp),
+                            .padding(vertical = RaddTokens.Space.Sm),
                     ) {
                         Text(
                             text = "Episode ${row.episode}",
@@ -806,7 +806,7 @@ internal fun EpisodeDownloadSheet(
                             painterResource(R.drawable.ic_action_check),
                             contentDescription = "Saved",
                             modifier = Modifier
-                                .padding(end = 16.dp)
+                                .padding(end = RaddTokens.Space.Lg)
                                 .size(18.dp),
                             tint = MaterialTheme.colorScheme.primary,
                         )
@@ -814,7 +814,7 @@ internal fun EpisodeDownloadSheet(
                 }
             }
             if (selected.isNotEmpty()) {
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(RaddTokens.Space.Sm))
                 Button(
                     shape = RaddTokens.Shape.Pill,
                     onClick = onDownloadSelected,
@@ -848,8 +848,8 @@ internal fun SeasonPackRow(
             .fillMaxWidth()
             .clip(RoundedCornerShape(12.dp))
             .background(MaterialTheme.colorScheme.surface)
-            .padding(horizontal = 12.dp, vertical = 10.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+            .padding(horizontal = RaddTokens.Space.Md, vertical = RaddTokens.Space.Step10),
+        verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm),
     ) {
         Text(
             text = "Season ${season.number} — ${season.episodeCountLabel}",
@@ -863,7 +863,7 @@ internal fun SeasonPackRow(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Row(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm),
         ) {
             Button(
                 shape = RaddTokens.Shape.Pill,
@@ -876,7 +876,7 @@ internal fun SeasonPackRow(
                     contentDescription = null,
                     modifier = Modifier.size(18.dp),
                 )
-                Spacer(Modifier.size(4.dp))
+                Spacer(Modifier.size(RaddTokens.Space.Xs))
                 Text("Play season")
             }
             OutlinedButton(
@@ -889,7 +889,7 @@ internal fun SeasonPackRow(
                     contentDescription = null,
                     modifier = Modifier.size(18.dp),
                 )
-                Spacer(Modifier.size(4.dp))
+                Spacer(Modifier.size(RaddTokens.Space.Xs))
                 Text("Download")
             }
         }
