@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
@@ -90,6 +91,8 @@ fun KidsForgotPinDialog(
             val lockedOut = remainingSeconds > 0
             Dialog(onDismissRequest = { code = ""; cancel() }) {
                 Surface(
+                    // Tablet cap (23 Dec 2026): 420dp house precedent.
+                    modifier = Modifier.widthIn(max = 420.dp).fillMaxWidth(),
                     shape = RoundedCornerShape(28.dp),
                     color = MaterialTheme.colorScheme.surface,
                     tonalElevation = 6.dp,

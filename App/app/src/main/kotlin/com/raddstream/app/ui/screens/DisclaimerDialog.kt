@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -111,6 +112,9 @@ internal fun DisclaimerDialog(
         ),
     ) {
         Surface(
+            // Tablet cap (23 Dec 2026): 560dp, not 420dp — long legal
+            // text; matches Material3's AlertDialog cap.
+            modifier = Modifier.widthIn(max = 560.dp).fillMaxWidth(),
             // Gemini exact: glass card rx32, jade rim, top sheen feel via
             // the raised surface tone; text inside is verbatim.
             shape = RoundedCornerShape(32.dp),

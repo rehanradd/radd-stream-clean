@@ -37,6 +37,7 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -3388,6 +3389,8 @@ internal fun ContactDialog(
     val clipboard = LocalClipboardManager.current
     Dialog(onDismissRequest = onDismiss) {
         Surface(
+            // Tablet cap (23 Dec 2026): 420dp house precedent.
+            modifier = Modifier.widthIn(max = 420.dp).fillMaxWidth(),
             shape = RoundedCornerShape(28.dp),
             color = MaterialTheme.colorScheme.surface,
             tonalElevation = 6.dp,
