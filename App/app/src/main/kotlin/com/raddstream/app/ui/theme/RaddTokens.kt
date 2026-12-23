@@ -137,7 +137,14 @@ object RaddTokens {
      * and scrims keep their shipped sizes; the glass disc is the visual
      * circle inside the 48dp top-bar touch target, not the target
      * itself; the error-row poster width is that row's thumb, not the
-     * 140dp Detail poster (unchanged in CardGeometry).
+     * 140dp Detail poster (unchanged in CardGeometry). The padding
+     * tokens below are the same idea for Detail's non-grid component
+     * padding (23 Dec 2026): exact shipped values named by role, kept
+     * out of Space so the 8pt grid stays clean — a shared token only
+     * where the role is truly the same (poster-header clearance,
+     * quality-row padding), separate tokens where roles differ even
+     * at the same value (sticky-actions vs trailer-button 56dp,
+     * quality vs match-row 14dp, season vs audio/language 10dp).
      */
     object Component {
         /** Trailer hero box minimum height. */
@@ -156,6 +163,22 @@ object RaddTokens {
         val DetailErrorRowPosterWidth: Dp = 72.dp
         /** Play / Download primary-action button minimum height. */
         val DetailPrimaryActionMinHeight: Dp = 56.dp
+        /** Top clearance above the poster header, below the floating top bar. */
+        val DetailPosterHeaderTopClearance: Dp = 64.dp
+        /** Stuck sticky Play/Download bar top padding, below the floating bar. */
+        val DetailStickyActionsStuckTopPadding: Dp = 56.dp
+        /** Trailer button top offset over the backdrop hero. */
+        val DetailTrailerButtonTopOffset: Dp = 56.dp
+        /** Play button horizontal content padding. */
+        val DetailPlayButtonPaddingHorizontal: Dp = 28.dp
+        /** Quality-sheet row horizontal padding (quality/series/batch rows). */
+        val DetailQualityRowPaddingHorizontal: Dp = 14.dp
+        /** Match-score row horizontal padding. */
+        val DetailMatchRowPaddingHorizontal: Dp = 14.dp
+        /** Season selector row vertical padding. */
+        val DetailSeasonSelectorPaddingVertical: Dp = 10.dp
+        /** Audio/language row vertical padding. */
+        val DetailAudioLanguageRowPaddingVertical: Dp = 10.dp
     }
 
     /**

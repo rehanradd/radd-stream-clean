@@ -47,9 +47,18 @@ import java.io.File
  * 272/224, hero bottom scrims 160/220, hero top scrim 120, top-bar
  * glass disc 36, error-row poster width 72, primary-action button
  * min-height 56 x2; no visual change, no new token-exempt lines,
- * poster 140dp width/radius and meta cap unchanged). The remaining
- * 12 are the non-grid padding left for a later padding decision:
- * 10 x2 / 14 x4 / 28 / 56 x2 / 64 x3.
+ * poster 140dp width/radius and meta cap unchanged). Detail then
+ * dropped 12 -> 0: its last 12 non-grid padding literals moved to
+ * exact-value role-named RaddTokens Component padding tokens
+ * (poster-header top clearance 64 x3 shared, sticky-actions stuck
+ * top padding 56 and trailer-button top offset 56 separate,
+ * Play horizontal content padding 28, quality-row horizontal
+ * padding 14 x3 shared and match-row horizontal padding 14
+ * separate, season-selector vertical padding 10 and
+ * audio/language-row vertical padding 10 separate; no Space
+ * half-steps, no visual change, no new token-exempt lines, poster
+ * 140dp width/radius, meta cap and jade unchanged). Detail is now
+ * a hard zero gate like Home.
  *
  * Plain JUnit4, no Robolectric: reads sources from disk like
  * HomeSpacingTokenTest, runs anywhere a JDK + junit4 exist.
@@ -69,7 +78,7 @@ class TokenDriftRatchetTest {
     private val baselines = mapOf(
         "App/app/src/main/kotlin/com/raddstream/app/ui/screens/HomeScreen.kt" to 0,
         "App/app/src/main/kotlin/com/raddstream/app/ui/screens/SearchScreen.kt" to 65,
-        "App/app/src/main/kotlin/com/raddstream/app/ui/screens/DetailScreen.kt" to 12,
+        "App/app/src/main/kotlin/com/raddstream/app/ui/screens/DetailScreen.kt" to 0,
         "App/app/src/main/kotlin/com/raddstream/app/ui/screens/DownloadsScreen.kt" to 20,
         "App/app/src/main/kotlin/com/raddstream/app/ui/screens/ProfileScreen.kt" to 31,
     )

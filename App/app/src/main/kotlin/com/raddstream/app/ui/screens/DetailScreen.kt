@@ -1129,7 +1129,7 @@ internal fun detailContentPadding(
  * statusBarsPadding). Pure, so the rule is testable.
  */
 internal fun detailStickyActionsTopPadding(isStuck: Boolean): Dp =
-    if (isStuck) 56.dp else 0.dp
+    if (isStuck) RaddTokens.Component.DetailStickyActionsStuckTopPadding else 0.dp
 
 /**
  * F9 (Batch B): the failed title, named. The poster + title + year from the
@@ -2154,7 +2154,7 @@ private fun DetailHeroSection(
     val trailerHero = trailerEmbedReady &&
         (design.trailerHeroOn(post.trailerUrl) || showTrailer)
     if (design.trailerEnabled && design.detailHeroMode == 2) {
-        Box(pageSides.statusBarsPadding().padding(top = 64.dp)) {
+        Box(pageSides.statusBarsPadding().padding(top = RaddTokens.Component.DetailPosterHeaderTopClearance)) {
             PosterHeader(
                 post = post,
                 seasonCount = seasonCount,
@@ -2183,7 +2183,7 @@ private fun DetailHeroSection(
                 muted = design.trailerMuted,
                 modifier = Modifier.fillMaxSize(),
                 fallback = {
-                    Box(pageSides.statusBarsPadding().padding(top = 64.dp)) {
+                    Box(pageSides.statusBarsPadding().padding(top = RaddTokens.Component.DetailPosterHeaderTopClearance)) {
                         PosterHeader(
                             post = post,
                             seasonCount = seasonCount,
@@ -2249,7 +2249,7 @@ private fun DetailHeroSection(
         // collided with the clock and signal icons (Resident Evil,
         // The Paradise). The fallback has no artwork to bleed, so it
         // starts below the status bar AND the floating top bar (64dp).
-        Box(pageSides.statusBarsPadding().padding(top = 64.dp)) {
+        Box(pageSides.statusBarsPadding().padding(top = RaddTokens.Component.DetailPosterHeaderTopClearance)) {
             PosterHeader(
                 post = post,
                 seasonCount = seasonCount,
@@ -2412,7 +2412,7 @@ private fun DetailHeroSection(
                 modifier = Modifier
                     .align(Alignment.TopEnd)
                     .statusBarsPadding()
-                    .padding(top = 56.dp, end = RaddTokens.Space.Lg)
+                    .padding(top = RaddTokens.Component.DetailTrailerButtonTopOffset, end = RaddTokens.Space.Lg)
                     .clip(CircleShape)
                     .background(Color.Black.copy(alpha = 0.55f))
                     .clickable { showTrailer = true }
@@ -3231,7 +3231,7 @@ private fun PrimaryActions(
                     disabledContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                     disabledContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
                 ),
-                contentPadding = PaddingValues(horizontal = 28.dp, vertical = RaddTokens.Space.Md),
+                contentPadding = PaddingValues(horizontal = RaddTokens.Component.DetailPlayButtonPaddingHorizontal, vertical = RaddTokens.Space.Md),
             ) {
                 // P0-8: while a Play tap resolves, the button IS the
                 // progress surface — an indeterminate spinner beside
@@ -3989,7 +3989,7 @@ private fun DetailQualityRowView(
             modifier = Modifier
                 .fillMaxWidth()
                 .heightIn(min = 48.dp)
-                .padding(horizontal = 14.dp, vertical = RaddTokens.Space.Xxs),
+                .padding(horizontal = RaddTokens.Component.DetailQualityRowPaddingHorizontal, vertical = RaddTokens.Space.Xxs),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             // The live dot: 8dp of green on the active row only, paint-only
@@ -4113,7 +4113,7 @@ private fun DetailQualitySeriesRow(
             modifier = Modifier
                 .fillMaxWidth()
                 .heightIn(min = 48.dp)
-                .padding(horizontal = 14.dp, vertical = RaddTokens.Space.Xxs),
+                .padding(horizontal = RaddTokens.Component.DetailQualityRowPaddingHorizontal, vertical = RaddTokens.Space.Xxs),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(modifier = Modifier.weight(1f)) {
@@ -4229,7 +4229,7 @@ private fun DetailQualityBatchRow(
             modifier = Modifier
                 .fillMaxWidth()
                 .heightIn(min = 48.dp)
-                .padding(horizontal = 14.dp, vertical = RaddTokens.Space.Xxs),
+                .padding(horizontal = RaddTokens.Component.DetailQualityRowPaddingHorizontal, vertical = RaddTokens.Space.Xxs),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(modifier = Modifier.weight(1f)) {
@@ -4418,7 +4418,7 @@ internal fun SeasonDropdown(
                         Modifier
                     },
                 )
-                .padding(horizontal = RaddTokens.Space.Md, vertical = 10.dp),
+                .padding(horizontal = RaddTokens.Space.Md, vertical = RaddTokens.Component.DetailSeasonSelectorPaddingVertical),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm),
         ) {
@@ -4839,7 +4839,7 @@ private fun DetailsSection(
                     .clip(RaddTokens.Shape.Input)
                     .background(MaterialTheme.colorScheme.surface)
                     .clickable(onClick = onOpenLanguages, role = Role.Button)
-                    .padding(horizontal = RaddTokens.Space.Md, vertical = 10.dp),
+                    .padding(horizontal = RaddTokens.Space.Md, vertical = RaddTokens.Component.DetailAudioLanguageRowPaddingVertical),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm),
             ) {
@@ -4888,7 +4888,7 @@ private fun DetailsSection(
                             onClick = { showMatchInfo = !showMatchInfo },
                             role = Role.Button,
                         )
-                        .padding(horizontal = 14.dp, vertical = RaddTokens.Space.Md),
+                        .padding(horizontal = RaddTokens.Component.DetailMatchRowPaddingHorizontal, vertical = RaddTokens.Space.Md),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm),
                 ) {
