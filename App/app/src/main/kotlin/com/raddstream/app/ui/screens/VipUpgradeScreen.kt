@@ -56,7 +56,6 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import com.raddstream.app.R
 import com.raddstream.app.brand.Brand
 import com.raddstream.app.data.VipPendingSubmission
-import com.raddstream.app.network.models.PassTier
 import com.raddstream.app.ui.components.RaddSnackbarHost
 import com.raddstream.app.ui.components.showRaddSnackbar
 import com.raddstream.app.ui.theme.RaddCurrent500

@@ -734,8 +734,7 @@ object PanelKnobs {
                         else listOf(abi, url, size.toString(), sha,
                             p.packSignature?.trim()?.take(512) ?: "")
                             .joinToString("|")
-                    }.sorted().joinToString("
-"),
+                    }.sorted().joinToString("\n"),
             )
         }
         // Safe rules: whitelist only. Unknown = ignored.
