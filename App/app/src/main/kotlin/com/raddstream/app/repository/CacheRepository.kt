@@ -13,6 +13,8 @@ import com.raddstream.app.data.cache.KeepsBudgetStatus
 import com.raddstream.app.data.cache.StorageGate
 import com.raddstream.app.data.cache.UptimeClock
 import com.raddstream.app.data.downloads.DownloadScope
+import com.raddstream.app.data.downloads.downloadTotalTruth
+import com.raddstream.app.data.downloads.mergedKeepTotalTruth
 import com.raddstream.app.data.cache.KeepIdentity
 import com.raddstream.app.http.UrlHeaderRegistry
 import com.raddstream.app.player.recipe.RecipePlan
@@ -106,6 +108,9 @@ class CacheRepository @Inject constructor(
         scope: DownloadScope? = null,
         recipePlan: RecipePlan? = null,
         band: String? = null,
+        /** Same-copy size truth Detail painted; stored on the row. */
+        copySizeBytes: Long? = null,
+        sizeTruth: String? = null,
     ): KeepOutcome = enqueue(
         handle = handle,
         title = title,
@@ -116,6 +121,8 @@ class CacheRepository @Inject constructor(
         scope = scope,
         recipePlan = recipePlan,
         band = band,
+        copySizeBytes = copySizeBytes,
+        sizeTruth = sizeTruth,
         // An explicit ask may displace other work: that is what the viewer asked for, and the
         // eviction planner's own ranking decides what goes.
         mayEvictForAdmission = true,
@@ -148,6 +155,9 @@ class CacheRepository @Inject constructor(
         scope: DownloadScope? = null,
         recipePlan: RecipePlan? = null,
         band: String? = null,
+        /** Same-copy size truth prepare painted; stored on the row. */
+        copySizeBytes: Long? = null,
+        sizeTruth: String? = null,
     ): KeepOutcome = enqueue(
         handle = handle,
         title = title,
@@ -160,6 +170,8 @@ class CacheRepository @Inject constructor(
         scope = scope,
         recipePlan = recipePlan,
         band = band,
+        copySizeBytes = copySizeBytes,
+        sizeTruth = sizeTruth,
     )
 
     /**
@@ -231,6 +243,8 @@ class CacheRepository @Inject constructor(
         scope: DownloadScope? = null,
         recipePlan: RecipePlan? = null,
         band: String? = null,
+        copySizeBytes: Long? = null,
+        sizeTruth: String? = null,
     ): KeepOutcome {
         val downloadScope = (scope ?: DownloadScope(postId = postId)).normalized()
             .backfilledWith(DownloadScope(postId = postId))
@@ -263,6 +277,17 @@ class CacheRepository @Inject constructor(
         // finds them.
         UrlHeaderRegistry.shared.register(seed.redirectUrl, seed.headers)
 
+        // Same-copy total truth, stored on the row: exact only when
+        // the denominator IS the copy-exact size Detail painted. A
+        // seed with no denominator (playlist-sized size filtered
+        // out) still stores a proven copy-exact size as its total.
+        val incomingTruth = downloadTotalTruth(
+            sizeBytes = seed.totalSizeBytes.takeIf { it > 0L }
+                ?: copySizeBytes?.takeIf { sizeTruth == "copy_exact_not_per_band" },
+            copySizeBytes = copySizeBytes,
+            sizeTruth = sizeTruth,
+        )
+
         val existing = taskDao.getBySourceKey(seed.sourceKey)
         if (existing != null && existing.stateEnum != CacheTaskState.DELETED) {
             val mergedScope = existing.downloadScope().backfilledWith(downloadScope)
@@ -288,6 +313,25 @@ class CacheRepository @Inject constructor(
                     resourceId = seed.handle,
                 )
             }
+            // Re-keep truth merge: a proven exact total is never
+            // downgraded by this tap's estimate or unknown size.
+            val mergedTruth = mergedKeepTotalTruth(
+                existingBytesTotal = existing.totalSizeBytes,
+                existingTotalApprox = existing.totalApprox,
+                existingExactTotalBytes = existing.exactTotalBytes,
+                incoming = incomingTruth,
+            )
+            if (mergedTruth.bytesTotal != existing.totalSizeBytes ||
+                mergedTruth.totalApprox != existing.totalApprox ||
+                mergedTruth.exactTotalBytes != existing.exactTotalBytes
+            ) {
+                taskDao.updateTotalTruth(
+                    id = existing.id,
+                    totalSizeBytes = mergedTruth.bytesTotal,
+                    totalApprox = mergedTruth.totalApprox,
+                    exactTotalBytes = mergedTruth.exactTotalBytes,
+                )
+            }
             // Already kept, or still downloading: re-arm the engine, never start a second copy.
             if (firstSeed) coordinator.setFirstSeedWindow(seed.sourceKey)
             coordinator.startTask(seed.sourceKey)
@@ -295,7 +339,7 @@ class CacheRepository @Inject constructor(
         }
 
         val osFree = storage.osFreeBytes()
-        when (val decision = admitGate(seed.totalSizeBytes, incomingOrigin)) {
+        when (val decision = admitGate(incomingTruth.bytesTotal, incomingOrigin)) {
             is AdmitDecision.Admit -> Unit
             // `availableBytes` is the device's genuine free space, never the rule that
             // refused: the caller's sentence is "needs X, Y free", and a per-file cap or
@@ -305,11 +349,11 @@ class CacheRepository @Inject constructor(
             is AdmitDecision.RejectTooBigForCeiling ->
                 return KeepOutcome.NoSpace(decision.requestedBytes, osFree)
             is AdmitDecision.RejectKeepsBudgetExceeded ->
-                return KeepOutcome.NoSpace(seed.totalSizeBytes, osFree)
+                return KeepOutcome.NoSpace(incomingTruth.bytesTotal, osFree)
             is AdmitDecision.RejectNoEvictableHeadroom ->
-                return KeepOutcome.NoSpace(seed.totalSizeBytes, osFree)
+                return KeepOutcome.NoSpace(incomingTruth.bytesTotal, osFree)
             is AdmitDecision.EvictThenAdmit ->
-                if (!mayEvictForAdmission) return KeepOutcome.NoSpace(seed.totalSizeBytes, osFree)
+                if (!mayEvictForAdmission) return KeepOutcome.NoSpace(incomingTruth.bytesTotal, osFree)
         }
 
         val entity = CacheTaskEntity(
@@ -323,7 +367,7 @@ class CacheRepository @Inject constructor(
             origin = CacheOrigin.AUTO_PREVIEW.name,
             priority = priority.name,
             state = CacheTaskState.QUEUED.name,
-            totalSizeBytes = seed.totalSizeBytes,
+            totalSizeBytes = incomingTruth.bytesTotal,
             enqueueElapsedRealtime = clock.nowElapsedRealtime(),
             createdAtWallClock = System.currentTimeMillis(),
             season = downloadScope.season,
@@ -335,10 +379,34 @@ class CacheRepository @Inject constructor(
             localOnly = downloadScope.localOnly,
             recipePlanJson = recipePlanJson,
             band = band ?: recipePlan?.band,
+            totalApprox = incomingTruth.totalApprox,
+            exactTotalBytes = incomingTruth.exactTotalBytes,
         )
         val insertedId = taskDao.insertIfAbsent(entity)
-        val taskId = if (insertedId != -1L) insertedId
-        else taskDao.getBySourceKey(seed.sourceKey)?.id ?: return KeepOutcome.Unavailable
+        val taskId = if (insertedId != -1L) insertedId else {
+            // Lost an insert race: the row that won still gets this
+            // tap's truth merged in, exact never downgraded.
+            val raced = taskDao.getBySourceKey(seed.sourceKey)
+                ?: return KeepOutcome.Unavailable
+            val mergedTruth = mergedKeepTotalTruth(
+                existingBytesTotal = raced.totalSizeBytes,
+                existingTotalApprox = raced.totalApprox,
+                existingExactTotalBytes = raced.exactTotalBytes,
+                incoming = incomingTruth,
+            )
+            if (mergedTruth.bytesTotal != raced.totalSizeBytes ||
+                mergedTruth.totalApprox != raced.totalApprox ||
+                mergedTruth.exactTotalBytes != raced.exactTotalBytes
+            ) {
+                taskDao.updateTotalTruth(
+                    id = raced.id,
+                    totalSizeBytes = mergedTruth.bytesTotal,
+                    totalApprox = mergedTruth.totalApprox,
+                    exactTotalBytes = mergedTruth.exactTotalBytes,
+                )
+            }
+            raced.id
+        }
 
         if (firstSeed) coordinator.setFirstSeedWindow(seed.sourceKey)
         coordinator.startTask(seed.sourceKey)

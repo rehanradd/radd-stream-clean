@@ -25,6 +25,7 @@ import com.raddstream.app.data.downloads.DownloadScope
 import com.raddstream.app.data.downloads.DownloadSpeed
 import com.raddstream.app.data.downloads.SmartDownloadsRunner
 import com.raddstream.app.data.downloads.isUnknownQualityLabel
+import com.raddstream.app.data.downloads.keptRowTotalTruth
 import com.raddstream.app.data.local.WatchHistoryDao
 import com.raddstream.app.data.local.WatchHistoryEntity
 import com.raddstream.app.repository.CacheRepository
@@ -154,6 +155,8 @@ data class KeptItem(
     val hostName: String? = null,
     /** 3902: total is approximate until completion stamps actual bytes. */
     val totalApprox: Boolean = false,
+    /** Exact total when proven for this copy; null paints no exact claim. */
+    val exactTotalBytes: Long? = null,
 ) {
     val progress: Float
         get() = if (bytesTotal > 0) {
@@ -1001,6 +1004,8 @@ class DownloadsViewModel @Inject constructor(
                         printLabel = item.printLabel,
                         postId = item.postId,
                         scope = item.scope,
+                        copySizeBytes = item.exactTotalBytes,
+                        sizeTruth = item.exactTotalBytes?.let { "copy_exact_not_per_band" },
                     )
                 }.getOrNull()
                 if (ok is KeepOutcome.Enqueued ||
@@ -1173,6 +1178,8 @@ class DownloadsViewModel @Inject constructor(
                         printLabel = keep.printLabel,
                         postId = keep.postId,
                         scope = keep.scope,
+                        copySizeBytes = keep.exactTotalBytes,
+                        sizeTruth = keep.exactTotalBytes?.let { "copy_exact_not_per_band" },
                     )
                 }.getOrNull()
                 _uiState.update { s ->
@@ -1240,6 +1247,14 @@ class DownloadsViewModel @Inject constructor(
         // + band when the task row itself carries none.
         val cached = task.downloadScope().postId.takeIf { it > 0 }
             ?.let { catalogRepository.cachedPost(it) }
+        // Stored same-copy truth paints the total; legacy rows
+        // approximate while downloading and exact when ready.
+        val totalTruth = keptRowTotalTruth(
+            bytesTotal = task.totalSizeBytes,
+            storedTotalApprox = task.totalApprox,
+            storedExactTotalBytes = task.exactTotalBytes,
+            ready = state == KeepState.READY || state == KeepState.EXPIRING,
+        )
         return KeptItem(
             id = task.id.toString(),
             // A title is a title: the print label is a quality, not a name,
@@ -1272,9 +1287,8 @@ class DownloadsViewModel @Inject constructor(
             enqueuedAt = task.createdAtWallClock,
             hostName = com.raddstream.app.player.recipe.RecipePlanCodec
                 .decode(task.recipePlanJson)?.hostName(),
-            totalApprox = state != KeepState.READY && state != KeepState.EXPIRING &&
-                task.totalSizeBytes > 0L &&
-                task.linkKind == CacheCoordinator.KIND_HLS,
+            totalApprox = totalTruth.totalApprox,
+            exactTotalBytes = totalTruth.exactTotalBytes,
         )
     }
 

@@ -459,6 +459,98 @@ internal fun downloadTotalTruth(
 }
 
 /**
+ * Re-keep merge for a keep row's stored total truth (23 Dec 2026):
+ * an exact total already proven for this copy is never downgraded
+ * by a later estimate or an unknown size — the denominator stays
+ * the exact size, so the row cannot flip from exact to "≈" on a
+ * re-tap. A new exact proof wins; otherwise a known estimate
+ * updates the denominator and stays approximate. Pure.
+ */
+internal fun mergedKeepTotalTruth(
+    existingBytesTotal: Long,
+    existingTotalApprox: Boolean,
+    existingExactTotalBytes: Long?,
+    incoming: DownloadTotalTruth,
+): DownloadTotalTruth {
+    val existingExact = existingExactTotalBytes?.takeIf { it > 0L }
+    val incomingExact = incoming.exactTotalBytes?.takeIf { it > 0L }
+    return when {
+        incomingExact != null ->
+            DownloadTotalTruth(incomingExact, totalApprox = false, exactTotalBytes = incomingExact)
+        existingExact != null ->
+            DownloadTotalTruth(existingExact, totalApprox = false, exactTotalBytes = existingExact)
+        incoming.bytesTotal > 0L -> incoming
+        else -> DownloadTotalTruth(
+            existingBytesTotal,
+            totalApprox = existingTotalApprox || existingBytesTotal > 0L,
+            exactTotalBytes = null,
+        )
+    }
+}
+
+/**
+ * Truth stamped by a progress write (23 Dec 2026): a transport
+ * proof (Content-Range total, or actual bytes at completion)
+ * stamps the denominator exact. Without one, a stored exact size
+ * paints exact only while it IS the denominator; an estimate
+ * denominator stays approximate and keeps the exact fact stored
+ * for the re-keep merge instead of borrowing its paint. Pure.
+ */
+internal fun stampedKeepTotalTruth(
+    bytesTotal: Long,
+    storedExactTotalBytes: Long?,
+    transportExactTotalBytes: Long?,
+): DownloadTotalTruth {
+    val transportExact = transportExactTotalBytes?.takeIf { it > 0L }
+    val storedExact = storedExactTotalBytes?.takeIf { it > 0L }
+    return when {
+        transportExact != null ->
+            DownloadTotalTruth(transportExact, totalApprox = false, exactTotalBytes = transportExact)
+        storedExact != null && storedExact == bytesTotal ->
+            DownloadTotalTruth(bytesTotal, totalApprox = false, exactTotalBytes = storedExact)
+        else -> DownloadTotalTruth(
+            bytesTotal,
+            totalApprox = bytesTotal > 0L,
+            exactTotalBytes = storedExact,
+        )
+    }
+}
+
+/**
+ * How a keep row paints its total (23 Dec 2026): stored truth
+ * first — copy-exact paints exact, a stored estimate paints "≈".
+ * A legacy row (saved before truth was stored: no exact size, no
+ * approx flag) paints approximate while it is still downloading,
+ * progressive keeps included, because its total was never proven;
+ * a ready row paints exact, its total is the bytes that landed.
+ * Pure.
+ */
+internal fun keptRowTotalTruth(
+    bytesTotal: Long,
+    storedTotalApprox: Boolean,
+    storedExactTotalBytes: Long?,
+    ready: Boolean,
+): DownloadTotalTruth {
+    val storedExact = storedExactTotalBytes?.takeIf { it > 0L }
+    return when {
+        ready -> DownloadTotalTruth(
+            bytesTotal,
+            totalApprox = false,
+            exactTotalBytes = bytesTotal.takeIf { it > 0L },
+        )
+        storedExact != null && storedExact == bytesTotal ->
+            DownloadTotalTruth(bytesTotal, totalApprox = false, exactTotalBytes = storedExact)
+        else -> DownloadTotalTruth(
+            bytesTotal,
+            // Stored approx, or legacy with no stored truth at all:
+            // either way an unproven total over 0 paints "≈".
+            totalApprox = bytesTotal > 0L && (storedTotalApprox || storedExact == null || storedExact != bytesTotal),
+            exactTotalBytes = null,
+        )
+    }
+}
+
+/**
  * The persisted half of one public download. [url] is always our own redirector — the server's
  * resolve answer is used only to verify the handle and name the container, never to learn an
  * upstream location. The service owns the bytes; this class owns the durable state and the

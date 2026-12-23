@@ -75,6 +75,15 @@ data class CacheTaskEntity(
     /** DB v18 recipe-first keep: plan JSON (never a minted URL) + tapped band. */
     val recipePlanJson: String? = null,
     val band: String? = null,
+    /**
+     * DB v19 same-copy total truth: whether [totalSizeBytes] is an
+     * estimate (paints "≈", like Detail) and the exact size when one
+     * is proven for this copy (copy-exact at tap, transport total,
+     * or actual bytes at completion). Legacy rows read
+     * false/null — no stored truth, never an invented exact.
+     */
+    val totalApprox: Boolean = false,
+    val exactTotalBytes: Long? = null,
 ) {
     fun downloadScope(): DownloadScope = DownloadScope(
         season = season,

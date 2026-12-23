@@ -31,6 +31,13 @@ sealed class RangeFetchResult {
         val rangeHonored: Boolean,
         val totalSize: Long?,
         /**
+         * Transport-proven exact total: the Content-Range total, or
+         * Content-Length on a full-body 200. Null when [totalSize]
+         * is only the caller's estimate echoed back — an estimate
+         * must never stamp itself exact.
+         */
+        val transportTotalBytes: Long? = null,
+        /**
          * The URL that actually served these bytes, after any redirect.
          * Our redirector 302s per request, so a caller that re-issues the
          * redirector address per chunk pays one play-bucket press per chunk;
@@ -136,8 +143,18 @@ class RangeByteFetcher(private val client: OkHttpClient) {
                 return@withContext RangeFetchResult.NoRangeSupport
             }
 
-            // Discover total size from Content-Range ("bytes 100-199/2000") when we lacked it.
-            val discovered = totalSize ?: parseTotalFromContentRange(response.header("Content-Range"))
+            // Transport proof first: Content-Range ("bytes 100-199/2000")
+            // names the whole file even when an estimate was passed in,
+            // and Content-Length does on a full-body 200 (on a 206 it
+            // names only the slice). Either stamps the total exact;
+            // the caller's estimate alone never does.
+            val transportTotal = parseTotalFromContentRange(response.header("Content-Range"))
+                ?: if (code == 200) {
+                    parseTotalFromContentLength(response.header("Content-Length"), start)
+                } else {
+                    null
+                }
+            val discovered = transportTotal ?: totalSize
                 ?: parseTotalFromContentLength(response.header("Content-Length"), start)
 
             // Pre-allocate so RandomAccessFile.seek() to an offset within the file is legal.
@@ -162,7 +179,11 @@ class RangeByteFetcher(private val client: OkHttpClient) {
                 file.write(buffer, 0, read)
                 written += read
             }
-            RangeFetchResult.Success(written, honored, discovered, finalUrl = response.request.url.toString())
+            RangeFetchResult.Success(
+                written, honored, discovered,
+                transportTotalBytes = transportTotal,
+                finalUrl = response.request.url.toString(),
+            )
         } catch (ce: CancellationException) {
             throw ce // never swallow structured concurrency cancellation
         } catch (io: IOException) {

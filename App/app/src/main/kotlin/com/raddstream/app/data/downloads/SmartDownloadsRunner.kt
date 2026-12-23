@@ -308,6 +308,8 @@ class SmartDownloadsRunner @Inject constructor(
                 resumable = quality?.resumable ?: false, printLabel = candidate.printLabel,
                 postId = postId, scope = scope, recipePlan = recipePlan,
                 band = recipePlan.band ?: candidate.band,
+                copySizeBytes = quality?.copySizeBytes,
+                sizeTruth = quality?.sizeTruth,
             )) {
                 is KeepOutcome.Enqueued -> { recordFetch(candidate, postId); SeriesOutcome.Enqueued(rowTitle) }
                 is KeepOutcome.AlreadyKept -> SeriesOutcome.Enqueued(rowTitle)
@@ -329,6 +331,14 @@ class SmartDownloadsRunner @Inject constructor(
                 scope = scope,
                 recipePlan = recipePlan,
                 band = candidate.band,
+                // Same-copy guard: prepare truth only when it names
+                // this candidate's own copy, never a winner's.
+                copySizeBytes = quality
+                    ?.takeIf { it.streamId.isBlank() || it.streamId == candidate.handle }
+                    ?.copySizeBytes,
+                sizeTruth = quality
+                    ?.takeIf { it.streamId.isBlank() || it.streamId == candidate.handle }
+                    ?.sizeTruth,
             )) {
                 is KeepOutcome.Enqueued -> {
                     // REA #5: a fresh fetch is a ledger row — the Home row

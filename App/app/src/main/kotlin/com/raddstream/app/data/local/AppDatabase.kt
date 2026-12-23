@@ -95,6 +95,11 @@ import com.raddstream.app.data.cache.CacheTaskEntity
  * the key that names the request. It is a new table with no prior data, real DDL like 5 and
  * 7: the destructive fallback would still take `favorite_posts` with it, and a cache that
  * costs a saved list to install is not a cache the app should ship.
+ *
+ * Version 19 adds the keep total truth to `cache_tasks` — `totalApprox` and
+ * `exactTotalBytes`, so a keep row paints its total the same way Detail painted
+ * the same copy (exact, or "≈" for an estimate). Legacy rows arrive with no
+ * stored truth (0/NULL), never an invented exact.
  */
 @Database(
     entities = [
@@ -114,7 +119,7 @@ import com.raddstream.app.data.cache.CacheTaskEntity
         DownloadsForYouEntry::class,
         ApiResponseCacheEntity::class,
     ],
-    version = 18,
+    version = 19,
     exportSchema = false,
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -468,6 +473,14 @@ abstract class AppDatabase : RoomDatabase() {
                     "CREATE INDEX IF NOT EXISTS `index_api_response_cache_cachedAtMs` " +
                         "ON `api_response_cache` (`cachedAtMs`)",
                 )
+            }
+        }
+
+        /** Version 19: keep total truth (approx flag + exact size) on cache_tasks. */
+        val MIGRATION_18_19: Migration = object : Migration(18, 19) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE cache_tasks ADD COLUMN totalApprox INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE cache_tasks ADD COLUMN exactTotalBytes INTEGER")
             }
         }
 

@@ -90,6 +90,8 @@ class AheadFetcherFinalizeTest {
             downloadedBytes: Long,
             verifiedPrefixBytes: Long,
             totalSizeBytes: Long,
+            totalApprox: Boolean,
+            exactTotalBytes: Long?,
             resumeToken: String,
             currentUrl: String,
         ) {
@@ -97,8 +99,23 @@ class AheadFetcherFinalizeTest {
                 downloadedBytes = downloadedBytes,
                 verifiedPrefixBytes = verifiedPrefixBytes,
                 totalSizeBytes = totalSizeBytes,
+                totalApprox = totalApprox,
+                exactTotalBytes = exactTotalBytes,
                 resumeToken = resumeToken,
                 currentUrl = currentUrl,
+            ) }
+        }
+
+        override suspend fun updateTotalTruth(
+            id: Long,
+            totalSizeBytes: Long,
+            totalApprox: Boolean,
+            exactTotalBytes: Long?,
+        ) {
+            rows[id]?.let { rows[id] = it.copy(
+                totalSizeBytes = totalSizeBytes,
+                totalApprox = totalApprox,
+                exactTotalBytes = exactTotalBytes,
             ) }
         }
 

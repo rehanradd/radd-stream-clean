@@ -98,6 +98,8 @@ interface CacheTaskDao {
         SET downloadedBytes = :downloadedBytes,
             verifiedPrefixBytes = :verifiedPrefixBytes,
             totalSizeBytes = :totalSizeBytes,
+            totalApprox = :totalApprox,
+            exactTotalBytes = :exactTotalBytes,
             resumeToken = :resumeToken,
             currentUrl = :currentUrl
         WHERE id = :id
@@ -108,8 +110,27 @@ interface CacheTaskDao {
         downloadedBytes: Long,
         verifiedPrefixBytes: Long,
         totalSizeBytes: Long,
+        totalApprox: Boolean,
+        exactTotalBytes: Long?,
         resumeToken: String,
         currentUrl: String,
+    )
+
+    /** Stamp the same-copy total truth alone (re-keep merge), touching no progress. */
+    @Query(
+        """
+        UPDATE cache_tasks
+        SET totalSizeBytes = :totalSizeBytes,
+            totalApprox = :totalApprox,
+            exactTotalBytes = :exactTotalBytes
+        WHERE id = :id
+        """
+    )
+    suspend fun updateTotalTruth(
+        id: Long,
+        totalSizeBytes: Long,
+        totalApprox: Boolean,
+        exactTotalBytes: Long?,
     )
 
     /**

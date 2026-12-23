@@ -114,6 +114,14 @@ data class AdoptRequest(
     val band: String? = null,
     /** Opaque copy handle when url is not a redirector (recipe keep). */
     val handle: String? = null,
+    /**
+     * Same-copy size truth Detail painted for this copy: the copy's
+     * own size and whether it is exact (`copy_exact_not_per_band`)
+     * or an estimate. Null when the caller never knew — the keep
+     * row then paints its total approximate, never invented exact.
+     */
+    val copySizeBytes: Long? = null,
+    val sizeTruth: String? = null,
 )
 
 /**

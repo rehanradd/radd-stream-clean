@@ -128,6 +128,8 @@ object CacheAffordance {
         title: String = "",
         postId: Int = 0,
         scope: DownloadScope? = null,
+        copySizeBytes: Long? = null,
+        sizeTruth: String? = null,
     ): AdoptRequest {
         val authoritative = snapshot?.takeIf { !it.isEstimate }?.bytesSaved
         val estimate = estimateBytesSaved(bufferedMs, durationMs, expectedTotalBytes ?: snapshot?.totalBytes)
@@ -147,6 +149,8 @@ object CacheAffordance {
             sharesCacheStorage = snapshot != null,
             postId = postId,
             scope = scope,
+            copySizeBytes = copySizeBytes,
+            sizeTruth = sizeTruth,
         )
     }
 

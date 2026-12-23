@@ -3192,7 +3192,7 @@ class DetailViewModel @Inject constructor(
                         refused++
                         continue
                     }
-                    if (keepViaEngine(choice.handle, option.title, title, choice.sizeBytes, choice.resumable, quiet = true, scope = downloadScope(target.season, target.episode), recipePlan = option.recipePlan, band = option.band, copyId = option.copyId?.takeIf { choice.handle == option.streamId }, recipeId = option.recipeId?.takeIf { choice.handle == option.streamId })) {
+                    if (keepViaEngine(choice.handle, option.title, title, choice.sizeBytes, choice.resumable, quiet = true, scope = downloadScope(target.season, target.episode), recipePlan = option.recipePlan, band = option.band, copyId = option.copyId?.takeIf { choice.handle == option.streamId }, recipeId = option.recipeId?.takeIf { choice.handle == option.streamId }, copySizeBytes = option.copySizeBytes?.takeIf { choice.handle == option.streamId }, sizeTruth = option.sizeTruth?.takeIf { choice.handle == option.streamId })) {
                         deviceDownloads.removePreparingDownload(preparingId)
                         started++
                     } else {
@@ -4541,7 +4541,7 @@ class DetailViewModel @Inject constructor(
             },
         ) {
             if (pending.target == KeepTarget.EngineHls) {
-                val started = keepViaEngine(pending.handle, pending.printLabel, pending.title, pending.sizeBytes, pending.resumable, scope = pending.scope, recipePlan = pending.recipePlan, band = pending.band, copyId = pending.copyId, recipeId = pending.recipeId)
+                val started = keepViaEngine(pending.handle, pending.printLabel, pending.title, pending.sizeBytes, pending.resumable, scope = pending.scope, recipePlan = pending.recipePlan, band = pending.band, copyId = pending.copyId, recipeId = pending.recipeId, copySizeBytes = pending.copySizeBytes, sizeTruth = pending.sizeTruth)
                 // 3714: the engine's own keep row is the visible row
                 // now; on failure the preparing row becomes the
                 // visible FAILED row instead of vanishing.
@@ -4785,6 +4785,8 @@ class DetailViewModel @Inject constructor(
         band: String? = null,
         copyId: Long? = null,
         recipeId: String? = null,
+        copySizeBytes: Long? = null,
+        sizeTruth: String? = null,
     ): Boolean {
         val engine = CacheEngineHolder.engine
         if (engine == null) {
@@ -4854,6 +4856,8 @@ class DetailViewModel @Inject constructor(
             },
             band = band,
             handle = handle,
+            copySizeBytes = copySizeBytes,
+            sizeTruth = sizeTruth,
         )
         val result = try {
             engine.adopt(request)

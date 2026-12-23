@@ -101,13 +101,26 @@ class OfflineCacheWiringTest {
 
         override suspend fun recordProgress(
             id: Long, downloadedBytes: Long, verifiedPrefixBytes: Long,
-            totalSizeBytes: Long, resumeToken: String, currentUrl: String,
+            totalSizeBytes: Long, totalApprox: Boolean, exactTotalBytes: Long?,
+            resumeToken: String, currentUrl: String,
         ) {
             val row = rows[id] ?: return
             rows[id] = row.copy(
                 downloadedBytes = downloadedBytes, verifiedPrefixBytes = verifiedPrefixBytes,
                 totalSizeBytes = if (totalSizeBytes > 0) totalSizeBytes else row.totalSizeBytes,
+                totalApprox = totalApprox, exactTotalBytes = exactTotalBytes,
                 resumeToken = resumeToken, currentUrl = currentUrl,
+            )
+            publish()
+        }
+
+        override suspend fun updateTotalTruth(
+            id: Long, totalSizeBytes: Long, totalApprox: Boolean, exactTotalBytes: Long?,
+        ) {
+            val row = rows[id] ?: return
+            rows[id] = row.copy(
+                totalSizeBytes = totalSizeBytes,
+                totalApprox = totalApprox, exactTotalBytes = exactTotalBytes,
             )
             publish()
         }
@@ -1071,7 +1084,7 @@ class OfflineCacheWiringTest {
         assertEquals(0L, w.coordinator.liveRateBytesPerSec(taskId))
 
         // 3 MB land over 3 seconds of clock: the next tick reads 1 MB/s.
-        w.taskDao.recordProgress(taskId, 3_000_000L, 3_000_000L, 2_000_000L, "", "x")
+        w.taskDao.recordProgress(taskId, 3_000_000L, 3_000_000L, 2_000_000L, true, null, "", "x")
         w.clock.advance(3_000L)
         w.coordinator.tick()
         assertEquals(1_000_000L, w.coordinator.liveRateBytesPerSec(taskId))

@@ -39,9 +39,33 @@ class SmartDownloadAdoptionTest {
             downloadedBytes: Long,
             verifiedPrefixBytes: Long,
             totalSizeBytes: Long,
+            totalApprox: Boolean,
+            exactTotalBytes: Long?,
             resumeToken: String,
             currentUrl: String,
         ) {
+            task = task?.takeIf { it.id == id }?.copy(
+                downloadedBytes = downloadedBytes,
+                verifiedPrefixBytes = verifiedPrefixBytes,
+                totalSizeBytes = totalSizeBytes,
+                totalApprox = totalApprox,
+                exactTotalBytes = exactTotalBytes,
+                resumeToken = resumeToken,
+                currentUrl = currentUrl,
+            ) ?: task
+        }
+
+        override suspend fun updateTotalTruth(
+            id: Long,
+            totalSizeBytes: Long,
+            totalApprox: Boolean,
+            exactTotalBytes: Long?,
+        ) {
+            task = task?.takeIf { it.id == id }?.copy(
+                totalSizeBytes = totalSizeBytes,
+                totalApprox = totalApprox,
+                exactTotalBytes = exactTotalBytes,
+            ) ?: task
         }
 
         override suspend fun recordRetryState(

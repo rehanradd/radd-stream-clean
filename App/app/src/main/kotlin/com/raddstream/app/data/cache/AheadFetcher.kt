@@ -1,6 +1,7 @@
 package com.raddstream.app.data.cache
 
 import android.net.Uri
+import com.raddstream.app.data.downloads.stampedKeepTotalTruth
 import com.raddstream.app.http.UrlHeaderRegistry
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
@@ -80,6 +81,9 @@ class AheadFetcher(
     ): FetchOutcome {
         val ledger = IntervalLedger(manifestDao.getForTask(task.id).map { it.toInterval() })
         var totalSize = task.totalSizeBytes
+        // Transport-proven exact total this pass (Content-Range /
+        // full-body Content-Length); stamps the row exact on persist.
+        var transportExact: Long? = null
         var downloaded = ledger.coveredBytes()
         var currentUrl = task.currentUrl
         // Robo re-test (2026-11-14): every 1 MiB chunk re-pressed our
@@ -147,7 +151,7 @@ class AheadFetcher(
         }
 
         if (totalSize > 0 && ledger.isComplete(totalSize)) {
-            finalize(task, ledger, downloaded, totalSize, currentUrl)
+            finalize(task, ledger, downloaded, totalSize, currentUrl, transportExact)
             return FetchOutcome.ALREADY_COMPLETE
         }
         if (planRanges.isEmpty()) {
@@ -167,7 +171,7 @@ class AheadFetcher(
 
                     // Gate every write: never be the reason the phone fills up.
                     if (!ensureSpace(cursor, pieceEnd, task, downloaded)) {
-                        persist(task, ledger, downloaded, totalSize, currentUrl)
+                        persist(task, ledger, downloaded, totalSize, currentUrl, transportExact)
                         return FetchOutcome.STORAGE_SUSPENDED
                     }
 
@@ -178,23 +182,30 @@ class AheadFetcher(
                             // rest of this pass, so only the first chunk of a
                             // pass ever presses the redirector.
                             result.finalUrl?.takeIf { it.isNotBlank() && it != fetchUrl }?.let { fetchUrl = it }
+                            // Transport proof beats the tap-time estimate:
+                            // the denominator becomes the proven total
+                            // and persist stamps it exact.
+                            result.transportTotalBytes?.takeIf { it > 0 }?.let {
+                                transportExact = it
+                                totalSize = it
+                            }
                             if (result.totalSize != null && result.totalSize > 0 && totalSize <= 0) {
                                 totalSize = result.totalSize
                             }
                             val wrote = result.bytesWritten
                             if (wrote <= 0) {
                                 // Empty read on a non-empty gap: persist what we have and retry.
-                                persist(task, ledger, downloaded, totalSize, currentUrl)
+                                persist(task, ledger, downloaded, totalSize, currentUrl, transportExact)
                                 return FetchOutcome.RETRY_LATER
                             }
                             ledger.add(cursor, cursor + wrote)
                             downloaded += wrote
                             fetchedThisPass += wrote
                             cursor += wrote
-                            persistIncremental(task.id, ledger, downloaded, totalSize, currentUrl)
+                            persistIncremental(task.id, ledger, downloaded, totalSize, currentUrl, task.exactTotalBytes, transportExact)
                             if (!result.rangeHonored && cursor < pieceEnd) {
                                 // streamed-from-0 fallback signalled mid-write
-                                persist(task, ledger, downloaded, totalSize, currentUrl)
+                                persist(task, ledger, downloaded, totalSize, currentUrl, transportExact)
                                 return FetchOutcome.NO_RANGE_FALLBACK
                             }
                             if (fetchedThisPass >= maxBytesPerPass) {
@@ -205,35 +216,35 @@ class AheadFetcher(
                                 val completeNow =
                                     mode == FetchMode.FULL_DOWNLOAD && totalSize > 0 && ledger.isComplete(totalSize)
                                 if (completeNow) {
-                                    finalize(task, ledger, downloaded, totalSize, currentUrl)
+                                    finalize(task, ledger, downloaded, totalSize, currentUrl, transportExact)
                                     return FetchOutcome.COMPLETED
                                 }
-                                persist(task, ledger, downloaded, totalSize, currentUrl)
+                                persist(task, ledger, downloaded, totalSize, currentUrl, transportExact)
                                 return FetchOutcome.WINDOW_FILLED
                             }
                         }
                         is RangeFetchResult.SourceDead -> {
-                            persist(task, ledger, downloaded, totalSize, currentUrl)
+                            persist(task, ledger, downloaded, totalSize, currentUrl, transportExact)
                             return FetchOutcome.NEEDS_RERESOLVE
                         }
                         is RangeFetchResult.GateRefused -> {
-                            persist(task, ledger, downloaded, totalSize, currentUrl)
+                            persist(task, ledger, downloaded, totalSize, currentUrl, transportExact)
                             return FetchOutcome.GATED
                         }
                         is RangeFetchResult.NoRangeSupport -> {
-                            persist(task, ledger, downloaded, totalSize, currentUrl)
+                            persist(task, ledger, downloaded, totalSize, currentUrl, transportExact)
                             return FetchOutcome.NO_RANGE_FALLBACK
                         }
                         is RangeFetchResult.HttpError -> {
-                            persist(task, ledger, downloaded, totalSize, currentUrl)
+                            persist(task, ledger, downloaded, totalSize, currentUrl, transportExact)
                             return FetchOutcome.RETRY_LATER
                         }
                         is RangeFetchResult.IoError -> {
-                            persist(task, ledger, downloaded, totalSize, currentUrl)
+                            persist(task, ledger, downloaded, totalSize, currentUrl, transportExact)
                             return FetchOutcome.RETRY_LATER
                         }
                         RangeFetchResult.Cancelled -> {
-                            persist(task, ledger, downloaded, totalSize, currentUrl)
+                            persist(task, ledger, downloaded, totalSize, currentUrl, transportExact)
                             return FetchOutcome.RETRY_LATER
                         }
                     }
@@ -251,10 +262,10 @@ class AheadFetcher(
         // finish: any keep smaller than the per-pass cap lands here, and it must commit through
         // finalize() like every other COMPLETED answer.
         if (totalSize > 0 && ledger.isComplete(totalSize)) {
-            finalize(task, ledger, downloaded, totalSize, currentUrl)
+            finalize(task, ledger, downloaded, totalSize, currentUrl, transportExact)
             return FetchOutcome.COMPLETED
         }
-        persist(task, ledger, downloaded, totalSize, currentUrl)
+        persist(task, ledger, downloaded, totalSize, currentUrl, transportExact)
         return FetchOutcome.WINDOW_FILLED
     }
 
@@ -311,12 +322,17 @@ class AheadFetcher(
         downloaded: Long,
         total: Long,
         url: String,
+        storedExactTotalBytes: Long? = null,
+        transportExact: Long? = null,
     ) {
         val now = clock.nowElapsedRealtime()
         manifestDao.commit(ByteRangeManifestEntity.fromLedger(taskId, ledger, now))
+        // Transport proof stamps exact; otherwise the stored truth
+        // rides along and an estimate denominator stays approximate.
+        val truth = stampedKeepTotalTruth(total, storedExactTotalBytes, transportExact)
         val token = ResumeToken(
             identityDigest = urlDigest(url),
-            totalSizeBytes = total,
+            totalSizeBytes = truth.bytesTotal,
             revision = now,
             ledger = ledger,
         ).encode()
@@ -324,14 +340,23 @@ class AheadFetcher(
             id = taskId,
             downloadedBytes = downloaded,
             verifiedPrefixBytes = ledger.verifiedPrefix(),
-            totalSizeBytes = total,
+            totalSizeBytes = truth.bytesTotal,
+            totalApprox = truth.totalApprox,
+            exactTotalBytes = truth.exactTotalBytes,
             resumeToken = token,
             currentUrl = url,
         )
     }
 
-    private suspend fun persist(task: CacheTaskEntity, ledger: IntervalLedger, downloaded: Long, total: Long, url: String) {
-        persistIncremental(task.id, ledger, downloaded, total, url)
+    private suspend fun persist(
+        task: CacheTaskEntity,
+        ledger: IntervalLedger,
+        downloaded: Long,
+        total: Long,
+        url: String,
+        transportExact: Long? = null,
+    ) {
+        persistIncremental(task.id, ledger, downloaded, total, url, task.exactTotalBytes, transportExact)
     }
 
     /**
@@ -339,8 +364,17 @@ class AheadFetcher(
      * that makes a keep playable offline: every path that returns COMPLETED must come through
      * here first, or the Downloads list advertises bytes the player cannot open.
      */
-    private suspend fun finalize(task: CacheTaskEntity, ledger: IntervalLedger, downloaded: Long, total: Long, url: String) {
-        persist(task, ledger, downloaded, total, url)
+    private suspend fun finalize(
+        task: CacheTaskEntity,
+        ledger: IntervalLedger,
+        downloaded: Long,
+        total: Long,
+        url: String,
+        transportExact: Long? = null,
+    ) {
+        // Completion proof: the ledger covers the whole total, so
+        // the total is the actual size and stamps exact.
+        persist(task, ledger, downloaded, total, url, transportExact ?: total.takeIf { it > 0L })
         val temp = (storage as? AndroidStorageGate)?.tempFile(task.sourceKey)
         val committed = (storage as? AndroidStorageGate)?.committedFile(task.sourceKey)
         if (temp != null && committed != null && temp.exists() && !committed.exists()) {

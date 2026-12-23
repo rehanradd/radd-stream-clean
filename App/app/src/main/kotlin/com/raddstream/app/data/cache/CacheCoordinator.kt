@@ -11,6 +11,7 @@ import kotlinx.coroutines.withContext
 import com.raddstream.app.data.downloads.HlsFilePlaylist
 import com.raddstream.app.data.downloads.clampFrozenEstimate
 import com.raddstream.app.data.downloads.manifestTotalBytes
+import com.raddstream.app.data.downloads.stampedKeepTotalTruth
 import java.net.HttpURLConnection
 import java.net.URL
 import java.io.File
@@ -536,9 +537,13 @@ class CacheCoordinator(
             .takeIf { it > 0 && !KeepIdentity.isPlaylistSized(it) }
             ?: manifestEstimate?.takeIf { it > 0 }
         if (frozenTotal != null) {
+            // Exact only when the frozen denominator IS the stored
+            // copy-exact size; a manifest estimate stays approximate.
+            val truth = stampedKeepTotalTruth(frozenTotal, task.exactTotalBytes, null)
             taskDao.recordProgress(
                 task.id, task.downloadedBytes, task.downloadedBytes,
-                frozenTotal, "", task.currentUrl,
+                truth.bytesTotal, truth.totalApprox, truth.exactTotalBytes,
+                "", task.currentUrl,
             )
         }
         return when (val outcome = downloader.drive(task, manifestUrl, headers) { downloaded, total, percent ->
@@ -552,8 +557,11 @@ class CacheCoordinator(
             if (clamped != null && (frozenTotal == null || downloaded > frozenTotal!!)) {
                 frozenTotal = clamped
             }
+            val truth = stampedKeepTotalTruth(clamped ?: 0L, task.exactTotalBytes, null)
             taskDao.recordProgress(
-                task.id, downloaded, downloaded, clamped ?: 0L, "", task.currentUrl,
+                task.id, downloaded, downloaded,
+                truth.bytesTotal, truth.totalApprox, truth.exactTotalBytes,
+                "", task.currentUrl,
             )
         }) {
             is HlsKeepDriveOutcome.Completed -> {
@@ -569,6 +577,9 @@ class CacheCoordinator(
                     // the exact final size, never a frozen estimate or
                     // a server size the stored bytes disagree with.
                     outcome.bytesDownloaded,
+                    // Actual bytes landed: exact, never approximate.
+                    false,
+                    outcome.bytesDownloaded.takeIf { it > 0L },
                     "",
                     task.currentUrl,
                 )
@@ -649,7 +660,19 @@ class CacheCoordinator(
                 val ledger = IntervalLedger().apply { add(0, result.bytesWritten) }
                 val now = clock.nowElapsedRealtime()
                 manifestDao.commit(ByteRangeManifestEntity.fromLedger(task.id, ledger, now))
-                taskDao.recordProgress(task.id, result.bytesWritten, result.bytesWritten, result.totalSize ?: 0, "", task.currentUrl)
+                // Whole file landed sequentially: actual bytes are
+                // the exact total (transport proof when written is 0).
+                val truth = stampedKeepTotalTruth(
+                    bytesTotal = result.totalSize ?: 0L,
+                    storedExactTotalBytes = task.exactTotalBytes,
+                    transportExactTotalBytes = result.bytesWritten.takeIf { it > 0L }
+                        ?: result.transportTotalBytes,
+                )
+                taskDao.recordProgress(
+                    task.id, result.bytesWritten, result.bytesWritten,
+                    truth.bytesTotal, truth.totalApprox, truth.exactTotalBytes,
+                    "", task.currentUrl,
+                )
                 fileDao.upsert(
                     CacheFileEntity(
                         fileId = task.sourceKey, sourceKey = task.sourceKey, taskId = task.id,

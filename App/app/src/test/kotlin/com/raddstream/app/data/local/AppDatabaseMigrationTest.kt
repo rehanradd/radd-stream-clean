@@ -35,7 +35,7 @@ import org.robolectric.RobolectricTestRunner
 class AppDatabaseMigrationTest {
 
     @Test
-    fun `a version-2 database upgrades to 18 with its favorites intact`() {
+    fun `a version-2 database upgrades to 19 with its favorites intact`() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val dbName = "upgrade_from_2.db"
         context.deleteDatabase(dbName)
@@ -72,6 +72,7 @@ class AppDatabaseMigrationTest {
                 AppDatabase.MIGRATION_15_16,
                 AppDatabase.MIGRATION_16_17,
                 AppDatabase.MIGRATION_17_18,
+                AppDatabase.MIGRATION_18_19,
             )
             .build()
 
@@ -88,7 +89,7 @@ class AppDatabaseMigrationTest {
             }
             runtime.query("PRAGMA user_version").use { cursor ->
                 assertTrue(cursor.moveToFirst())
-                assertEquals(18, cursor.getInt(0))
+                assertEquals(19, cursor.getInt(0))
             }
 
             // Version 8's two answers arrive UNSET. A row this old was saved by a build that
@@ -206,6 +207,10 @@ class AppDatabaseMigrationTest {
             }
             runtime.query(
                 "SELECT season, episode, postId, workId, workRef, workType, localOnly FROM cache_tasks LIMIT 0",
+            ).use { }
+            // Version 19's keep total-truth columns arrive with the climb.
+            runtime.query(
+                "SELECT totalApprox, exactTotalBytes FROM cache_tasks LIMIT 0",
             ).use { }
         } finally {
             db.close()
