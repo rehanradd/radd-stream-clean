@@ -232,6 +232,17 @@ object RaddTokens {
      * player chrome (242) stays mockup-locked and
      * untouched, and setup logic, text and jade are
      * untouched.
+     *
+     * LocalFiles spacing lane (23 Dec 2026, stacked on
+     * Setup 7cf2ca4): all 15 LocalFilesScreen literals
+     * moved onto this scale at the same pixels, no
+     * snap, scale names only; the scale already held
+     * every value, so no Step token was added.
+     * Remainder 332 stays ceiling-pinned in
+     * SpacingPaddingRatchetTest; player chrome (242)
+     * stays mockup-locked and untouched, and local
+     * files logic, text, poster tile and jade are
+     * untouched.
      */
     object Space {
         val Xs: Dp = RaddSpacing.xs

@@ -198,7 +198,7 @@ fun LocalFilesScreen(
                 }
             }
             state.needsPermission -> Column(
-                modifier = Modifier.fillMaxSize().padding(contentPadding).padding(32.dp),
+                modifier = Modifier.fillMaxSize().padding(contentPadding).padding(RaddTokens.Space.Xxl),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center,
             ) {
@@ -207,13 +207,13 @@ fun LocalFilesScreen(
                     style = MaterialTheme.typography.titleMedium,
                     color = MaterialTheme.colorScheme.onSurface,
                 )
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(RaddTokens.Space.Sm))
                 Text(
                     stringResource(R.string.local_library_permission_message),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                Spacer(Modifier.height(16.dp))
+                Spacer(Modifier.height(RaddTokens.Space.Lg))
                 Button(onClick = { permissionLauncher.launch(permission) }, shape = RaddTokens.Shape.Pill) {
                     Text(stringResource(R.string.local_library_permission_allow))
                 }
@@ -229,7 +229,7 @@ fun LocalFilesScreen(
                 }
             }
             state.loadFailed -> Column(
-                modifier = Modifier.fillMaxSize().padding(contentPadding).padding(32.dp),
+                modifier = Modifier.fillMaxSize().padding(contentPadding).padding(RaddTokens.Space.Xxl),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center,
             ) {
@@ -238,7 +238,7 @@ fun LocalFilesScreen(
                     style = MaterialTheme.typography.titleMedium,
                     color = MaterialTheme.colorScheme.onSurface,
                 )
-                Spacer(Modifier.height(16.dp))
+                Spacer(Modifier.height(RaddTokens.Space.Lg))
                 Button(onClick = { viewModel.refresh() }, shape = RaddTokens.Shape.Pill) {
                     Text(stringResource(R.string.local_library_retry))
                 }
@@ -304,8 +304,8 @@ internal fun LocalFolderListContent(
 ) {
     LazyColumn(
         modifier = modifier,
-        contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        contentPadding = PaddingValues(RaddTokens.Space.Lg),
+        verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm),
     ) {
         items(folders, key = { it.path }) { folder ->
             LocalFolderRow(
@@ -344,9 +344,9 @@ private fun LocalFolderRow(
                 .fillMaxWidth()
                 .clickable { onOpen() }
                 .testTag("localFolder_${folder.path}")
-                .padding(12.dp),
+                .padding(RaddTokens.Space.Md),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Md),
         ) {
             // A real keyframe when the provider has one; below API 29, or
             // when the media has no thumbnail, the dark tile with a folder
@@ -376,7 +376,7 @@ private fun LocalFolderRow(
             }
             Column(
                 modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
+                verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Xs),
             ) {
                 Text(
                     text = folder.displayName,
@@ -415,8 +415,8 @@ internal fun LocalFolderVideosContent(
 ) {
     LazyColumn(
         modifier = modifier,
-        contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        contentPadding = PaddingValues(RaddTokens.Space.Lg),
+        verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm),
     ) {
         items(folder.videos, key = { it.uri }) { file ->
             LocalVideoRow(
@@ -438,9 +438,9 @@ internal fun LocalVideoRow(file: LocalVideoFile, onPlay: () -> Unit) {
             modifier = Modifier
                 .fillMaxWidth()
                 .clickable { onPlay() }
-                .padding(12.dp),
+                .padding(RaddTokens.Space.Md),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Md),
         ) {
             // A local file has no poster: a dark 2:3 tile with a play mark,
             // the same shape as the poster's tile elsewhere.
@@ -460,7 +460,7 @@ internal fun LocalVideoRow(file: LocalVideoFile, onPlay: () -> Unit) {
             }
             Column(
                 modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
+                verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Xs),
             ) {
                 // Video-audit #40 (Nov 2026): the title is two lines, not
                 // one — at one line, "River of No Return (2026) Episode 15"
