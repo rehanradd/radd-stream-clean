@@ -98,9 +98,9 @@ fun KidsForgotPinDialog(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(24.dp),
+                            .padding(RaddTokens.Space.Xl),
                         horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Lg),
                     ) {
                         Text(
                             "Forgot PIN?",
