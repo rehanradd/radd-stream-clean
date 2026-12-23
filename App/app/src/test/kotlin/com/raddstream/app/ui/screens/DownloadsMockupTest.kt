@@ -1,6 +1,7 @@
 package com.raddstream.app.ui.screens
 
 import androidx.compose.foundation.layout.Column
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasContentDescription
@@ -199,9 +200,12 @@ class DownloadsMockupTest {
                 )
             }
         }
-        // Starting: percent and speed are both "…" — two dots nodes,
-        // no "Starting…" sentence painted.
-        compose.onAllNodes(hasText("…")).assertCountEquals(2)
+        // Starting: percent and speed are both "…". The device row
+        // merges descendants, so one semantics node carries both
+        // texts — pin the pair, and no "Starting…" sentence paints.
+        val startingTexts = compose.onNode(hasText("…"))
+            .fetchSemanticsNode().config[SemanticsProperties.Text].map { it.text }
+        assertEquals(listOf("…", "…"), startingTexts)
         compose.onAllNodes(hasText("Starting", substring = true)).assertCountEquals(0)
         compose.onNode(hasContentDescription("Echoes of Silence")).assertIsDisplayed()
         compose.onNode(hasContentDescription("Pause Echoes of Silence")).assertIsDisplayed()
