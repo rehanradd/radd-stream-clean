@@ -127,6 +127,7 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.selected
@@ -3371,13 +3372,31 @@ internal fun FilterSheetBody(
                         selected = state.filters.includedOnly,
                         onClick = { onSetIncludedOnly(!state.filters.includedOnly) },
                         // Video-audit #38: labelMedium, like every other chip.
-                        label = { Text("Included in my plan", style = MaterialTheme.typography.labelMedium) },
+                        // Plain once (23 Dec 2026): the painted words are
+                        // silent, the chip speaks the same words once
+                        // below, and the tap says only "Choose". The
+                        // "Plan" heading above speaks once for the group.
+                        label = {
+                            Text(
+                                "Included in my plan",
+                                style = MaterialTheme.typography.labelMedium,
+                                modifier = Modifier.clearAndSetSemantics { },
+                            )
+                        },
                         // P2-chip2027: the selected check, as on every
                         // other selected filter chip.
                         leadingIcon = if (state.filters.includedOnly) ({ SelectedCheckIcon() }) else null,
                         // Audit #54: a FilterChip is 32 dp tall — the floor was 48 dp, so the
                         // chip itself carried it. Video-audit #38: 36 dp now.
-                        modifier = Modifier.heightIn(min = 36.dp),
+                        // Selected state stays on the chip itself, so it
+                        // is still announced with the name.
+                        modifier = Modifier.heightIn(min = 36.dp).semantics {
+                            contentDescription = "Included in my plan"
+                            onClick(label = "Choose") {
+                                onSetIncludedOnly(!state.filters.includedOnly)
+                                true
+                            }
+                        },
                     )
                 }
                 HorizontalDivider(Modifier.padding(top = RaddTokens.Space.Xs), color = MaterialTheme.colorScheme.outlineVariant)
@@ -3517,6 +3536,26 @@ internal fun SortOptionRow(
     }
 }
 
+/**
+ * Search sheet chip speech, pure so the form is assertable without a
+ * layout. Plain once (23 Dec 2026): the chip name comes first and
+ * stands alone — "Action", never group-first "Genre: Action" on
+ * every chip. The group name is the heading above the chips, spoken
+ * once there. A painted label that carries the same name twice in
+ * two scripts ("Hindi · हिन्दी") speaks the name once, with no dot.
+ * The one painted word that means nothing alone, "All", speaks its
+ * plain full form from the caller ("All types", "All genres"), so
+ * the five "All" chips still read apart. No name is invented: a
+ * blank painted label speaks nothing.
+ */
+internal fun searchSheetChipSpokenLabel(
+    paintedLabel: String,
+    allDescription: String,
+): String {
+    val name = paintedLabel.substringBefore(" · ").trim()
+    return if (name.equals("All", ignoreCase = true)) allDescription else name
+}
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun <T> FacetChips(
@@ -3525,11 +3564,11 @@ private fun <T> FacetChips(
     label: (T) -> String,
     isSelected: (T) -> Boolean,
     onSelect: (T) -> Unit,
-    // CL-3: the spoken name for the "All" option in this group, so four rows
-    // of "All" do not all announce identically. The visible label stays "All".
-    // Robo run 3: the same label repeats across groups too — "Anime" under
-    // Type and under Industry announced identically — so every chip carries
-    // its group in its spoken name ("Type: Anime" vs "Industry: Anime").
+    // CL-3: the spoken name for the "All" option in this group, so the
+    // rows of "All" do not all announce identically ("All types" vs
+    // "All genres"). The visible label stays "All". Every other chip
+    // speaks its own name only; the group heading above speaks the
+    // group name once (23 Dec 2026, plain once).
     allDescription: String,
     // F10 (Batch B): the section's icon, painted beside the title so the
     // groups read apart at a glance instead of five bare headings in a
@@ -3546,21 +3585,36 @@ private fun <T> FacetChips(
         verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Xxs),
     ) {
         options.forEach { option ->
+            val paintedLabel = label(option)
+            val selected = isSelected(option)
             FilterChip(
                 colors = raddFilterChipColors(),
-                selected = isSelected(option),
+                selected = selected,
                 onClick = { onSelect(option) },
                 // Video-audit #38: labelMedium, like every other chip.
-                label = { Text(label(option), style = MaterialTheme.typography.labelMedium) },
+                // Plain once (23 Dec 2026): the painted words are
+                // silent, because the chip's one spoken line below
+                // already says the name once.
+                label = {
+                    Text(
+                        paintedLabel,
+                        style = MaterialTheme.typography.labelMedium,
+                        modifier = Modifier.clearAndSetSemantics { },
+                    )
+                },
                 // P2-chip2027: the selected check — the M3 Expressive
-                // mark, the same one RaddChip shows.
-                leadingIcon = if (isSelected(option)) ({ SelectedCheckIcon() }) else null,
+                // mark, the same one RaddChip shows. It paints only;
+                // selected state is announced from the chip itself.
+                leadingIcon = if (selected) ({ SelectedCheckIcon() }) else null,
                 // Audit #54: a FilterChip is 32 dp tall — the floor was 48 dp, so the
                 // chip itself carried it. Video-audit #38: 36 dp now.
-                modifier = if (label(option) == "All") {
-                    Modifier.heightIn(min = 36.dp).semantics { contentDescription = allDescription }
-                } else {
-                    Modifier.heightIn(min = 36.dp).semantics { contentDescription = "$title: ${label(option)}" }
+                // One spoken line, chip name first, no group repeat;
+                // the tap says only "Choose". Selected state stays
+                // on the chip, so it is announced with the name.
+                modifier = Modifier.heightIn(min = 36.dp).semantics {
+                    contentDescription =
+                        searchSheetChipSpokenLabel(paintedLabel, allDescription)
+                    onClick(label = "Choose") { onSelect(option); true }
                 },
             )
         }
@@ -3581,13 +3635,22 @@ private fun FacetHeader(title: String, @DrawableRes icon: Int?) {
         if (icon != null) {
             Icon(
                 painterResource(icon),
-                contentDescription = "Search",
+                // Paint only (23 Dec 2026): the icon said "Search"
+                // at every group. The heading words beside it say
+                // the group name once, as a heading.
+                contentDescription = null,
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.size(20.dp),
             )
             Spacer(Modifier.width(RaddTokens.Space.Sm))
         }
-        Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
+        Text(
+            title,
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.semantics { heading() },
+        )
     }
 }
 

@@ -308,7 +308,10 @@ class SearchAuditFixesTest {
     fun completeSeriesOnKeepsSeriesChipSelected() {
         setFilterSheet(state = SearchUiState(filters = SearchFilters(type = "complete_season")))
         compose.onNodeWithContentDescription("Complete series only").assertIsOn()
-        compose.onNodeWithText("Series").assertIsSelected()
+        // Plain once (23 Dec 2026): the chip's painted words are
+        // silent and its spoken name is "Series" alone — selected
+        // state is still announced on that same chip.
+        compose.onNodeWithContentDescription("Series").assertIsSelected()
         // No fifth chip in the Type grid any more — the lone wrapped row is gone.
         compose.onNodeWithText("Complete series").assertDoesNotExist()
     }
@@ -319,7 +322,11 @@ class SearchAuditFixesTest {
     fun languageChipsAreVisibleWithoutExpanding() {
         setFilterSheet()
         compose.onNodeWithText("Language").assertExists()
-        compose.onNodeWithText("Hindi · हिन्दी").assertExists()
+        // Plain once (23 Dec 2026): the chip still paints both
+        // scripts, but speaks the name once — "Hindi", no dot, no
+        // group-first repeat. The "All" chip speaks "All languages".
+        compose.onNodeWithContentDescription("Hindi").assertExists()
+        compose.onNodeWithContentDescription("All languages").assertExists()
         // The collapsed dropdown header is gone.
         compose.onNodeWithContentDescription("Language: All").assertDoesNotExist()
     }
