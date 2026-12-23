@@ -1439,6 +1439,7 @@ internal fun DetailContent(
     animatedVisibilityScope: AnimatedVisibilityScope? = null,
 ) {
     val design = com.raddstream.app.ui.theme.LocalAppDesign.current
+    val directorLabel = stringResource(R.string.detail_director_title)
     val allPrints = (workPrints + seasons.flatMap { it.episodes.flatMap { e -> e.prints } } + seasons.flatMap { it.packedPrints })
     // The dead end's way out: the similar rail is the last item on the
     // page, and the requester is what scrolls it into view from the
@@ -1872,7 +1873,7 @@ internal fun DetailContent(
             cast = cast,
             characters = castPeople.associate { it.name to it.character },
             directors = directors.map { it.name },
-            directorLabel = stringResource(R.string.detail_director_title),
+            directorLabel = directorLabel,
         )
         if (people.isNotEmpty()) {
             item(key = "detail-cast", contentType = "detail-cast") {
