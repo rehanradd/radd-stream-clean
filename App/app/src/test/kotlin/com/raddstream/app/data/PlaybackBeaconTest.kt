@@ -102,7 +102,7 @@ class PlaybackBeaconTest {
         assertEquals(
             setOf(
                 "sid", "stream_id", "band", "br", "bytes", "load_ms",
-                "ttfb_ms", "stalls", "rebuffer_ms", "outcome", "net",
+                "ttfb_ms", "stalls", "rebuffer_ms", "outcome", "net", "http_status",
             ),
             keys,
         )
