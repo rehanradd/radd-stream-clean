@@ -383,16 +383,16 @@ internal fun TopBar(
         // no chrome ever rendered it, so a TV could never be picked
         // from the player. The route-picker button is the platform
         // MediaRouteButton wired by CastButtonFactory; the picker
-        // itself reports "no devices". Gated on castAvailable only:
-        // receiver-less networks still get the button (PL-20).
-        // Lane6: panel cast switches govern the rendered button too
-        // (features.cast + btn_cast icon show), not only the server
-        // chromecast flag inside castAvailable.
+        // itself reports "no devices". Outer gate is castAvailable
+        // (PL-20: receiver-less networks still get the button once
+        // Cast is initialised); Lane6 panel cast switches govern the
+        // rendered button too (features.cast + btn_cast icon show),
+        // not only the server chromecast flag inside castAvailable.
         val design = LocalAppDesign.current
-        if (showToolIcons && state.castAvailable &&
-            design.castShown() && design.icon("btn_cast").show
-        ) {
-            CastRouteButton(targetSize)
+        if (showToolIcons && state.castAvailable) {
+            if (design.castShown() && design.icon("btn_cast").show) {
+                CastRouteButton(targetSize)
+            }
         }
         val qualityLabel = state.qualityChoiceLabel?.takeIf { it.isNotBlank() }
             ?: state.qualityLabel.takeIf { it.isNotBlank() }
