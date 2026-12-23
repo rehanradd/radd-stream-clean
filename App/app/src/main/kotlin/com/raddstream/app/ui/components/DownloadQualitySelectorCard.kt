@@ -121,7 +121,9 @@ fun DownloadQualitySelectorHeader(
             modifier = Modifier
                 .size(width = 40.dp, height = 60.dp)
                 .clip(RaddTokens.Shape.Poster),
-            fallbackLabel = title,
+            // No fallback label: the title sits beside the poster,
+            // painting it again inside the tile would duplicate it.
+            fallbackLabel = null,
         )
         Spacer(Modifier.width(RaddTokens.Space.Md))
         Column(modifier = Modifier.weight(1f)) {
