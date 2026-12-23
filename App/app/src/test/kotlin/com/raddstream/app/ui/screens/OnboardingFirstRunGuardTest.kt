@@ -111,6 +111,42 @@ class OnboardingFirstRunGuardTest {
         assertTrue(main.contains("onDismissRequest = {}"))
     }
 
+    @Test
+    fun analyticsConsentLeavesOnceOnDoubleTapTapBackAndBackTap() {
+        // Same one-exit latch as Disclaimer and Region Done: double
+        // Allow, Allow-then-Don't allow and Don't allow-then-Allow
+        // fire one exit only, so two opposite saves never race. Back
+        // and tapping outside are the Skip exit, so tap-then-Back
+        // cannot save a skip on top of an answer and Back-then-tap
+        // cannot answer after skipping.
+        val dialog = source("$base/ui/screens/AnalyticsConsentDialog.kt")
+        assertTrue(dialog.contains("var exitFired by remember"))
+        assertTrue(dialog.contains("fun leaveOnce(action: () -> Unit)"))
+        assertTrue(dialog.contains("onPrimary = { leaveOnce(onAccept) }"))
+        assertTrue(dialog.contains("onSecondary = { leaveOnce(onDecline) }"))
+        assertTrue(dialog.countOccurrences("leaveOnce(onSkip)") >= 2)
+        assertTrue(dialog.contains("onDismissRequest = { leaveOnce(onSkip) }"))
+        assertFalse(dialog.contains("onDismissRequest = onSkip"))
+        assertFalse(dialog.contains("onPrimary = onAccept"))
+        assertFalse(dialog.contains("onSecondary = onDecline"))
+        assertFalse(dialog.contains("onClick = onSkip"))
+        // Easy words, consent meaning unchanged: one short promise
+        // line, Allow / Don't allow, and one-word Skip like Region.
+        assertTrue(
+            dialog.contains(
+                "We count plays and problems. No name, no list of what you watch.",
+            ),
+        )
+        assertTrue(dialog.contains("primaryLabel = \"Allow\""))
+        assertTrue(dialog.contains("secondaryLabel = \"Don't allow\""))
+        assertTrue(dialog.contains("Text(\"Skip\")"))
+        assertFalse(dialog.contains("Skip for now"))
+        val main = source("$base/MainActivity.kt")
+        assertTrue(main.contains("saveAnalyticsConsent(true)"))
+        assertTrue(main.contains("saveAnalyticsConsent(false)"))
+        assertTrue(main.contains("saveAnalyticsConsentSkipped()"))
+    }
+
     private fun String.countOccurrences(needle: String): Int =
         split(needle).size - 1
 }

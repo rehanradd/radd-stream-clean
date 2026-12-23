@@ -46,29 +46,86 @@ class DialogsMockupTest {
         compose.onNodeWithText("We count plays and problems. No name, no list of what you watch.").assertIsDisplayed()
         compose.onNodeWithText("Allow").assertIsDisplayed()
         compose.onNodeWithText("Don't allow").assertIsDisplayed()
-        compose.onNodeWithText("Skip for now").assertIsDisplayed()
+        compose.onNodeWithText("Skip").assertIsDisplayed()
+        compose.onNodeWithText("Skip for now").assertDoesNotExist()
         compose.onNodeWithText("4K Ultra HD").assertDoesNotExist()
         compose.onNodeWithText("Dolby Atmos").assertDoesNotExist()
         compose.onNodeWithText("Share totals").assertDoesNotExist()
     }
 
+    // One exit only (same latch as Disclaimer and Region Done): the
+    // dialog stays up until the saved answer lands, so fast taps must
+    // not fire two exits. The callbacks here do not remove the dialog,
+    // which is exactly that waiting window. Back and tapping outside
+    // reach the same onSkip as the Skip button (onDismissRequest), so
+    // tap-then-Back and Back-then-tap are the Skip rows below.
     @Test
-    fun consentAllowCallsAcceptAndSkipCallsSkip() {
-        var accepted = false
-        var skipped = false
+    fun consentDoubleAllowThenDeclineAndSkipFiresAllowOnceOnly() {
+        var accepts = 0
+        var declines = 0
+        var skips = 0
         compose.setContent {
             RaddStreamTheme {
                 AnalyticsConsentDialog(
-                    onAccept = { accepted = true },
-                    onDecline = {},
-                    onSkip = { skipped = true },
+                    onAccept = { accepts++ },
+                    onDecline = { declines++ },
+                    onSkip = { skips++ },
                 )
             }
         }
         compose.onNodeWithText("Allow").performClick()
-        assertEquals(true, accepted)
-        compose.onNodeWithText("Skip for now").performClick()
-        assertEquals(true, skipped)
+        compose.onNodeWithText("Allow").performClick()
+        compose.onNodeWithText("Don't allow").performClick()
+        compose.onNodeWithText("Skip").performClick()
+        assertEquals(1, accepts)
+        assertEquals(0, declines)
+        assertEquals(0, skips)
+    }
+
+    @Test
+    fun consentDeclineThenAllowAndSkipFiresDeclineOnceOnly() {
+        var accepts = 0
+        var declines = 0
+        var skips = 0
+        compose.setContent {
+            RaddStreamTheme {
+                AnalyticsConsentDialog(
+                    onAccept = { accepts++ },
+                    onDecline = { declines++ },
+                    onSkip = { skips++ },
+                )
+            }
+        }
+        compose.onNodeWithText("Don't allow").performClick()
+        compose.onNodeWithText("Allow").performClick()
+        compose.onNodeWithText("Don't allow").performClick()
+        compose.onNodeWithText("Skip").performClick()
+        assertEquals(0, accepts)
+        assertEquals(1, declines)
+        assertEquals(0, skips)
+    }
+
+    @Test
+    fun consentSkipThenAllowAndDeclineFiresSkipOnceOnly() {
+        var accepts = 0
+        var declines = 0
+        var skips = 0
+        compose.setContent {
+            RaddStreamTheme {
+                AnalyticsConsentDialog(
+                    onAccept = { accepts++ },
+                    onDecline = { declines++ },
+                    onSkip = { skips++ },
+                )
+            }
+        }
+        compose.onNodeWithText("Skip").performClick()
+        compose.onNodeWithText("Allow").performClick()
+        compose.onNodeWithText("Don't allow").performClick()
+        compose.onNodeWithText("Skip").performClick()
+        assertEquals(0, accepts)
+        assertEquals(0, declines)
+        assertEquals(1, skips)
     }
 
     // ── season line (the whole-season sheet row) ──

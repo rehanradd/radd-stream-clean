@@ -6,6 +6,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.vectorResource
@@ -28,7 +32,7 @@ import com.raddstream.app.ui.components.CenteredMockupDialog
  * turns the counters on, "Don't allow" leaves the app exactly as it was —
  * nothing is counted, nothing is sent, and nothing about the app changes.
  * The choice can be changed later in Settings. B5: there is also a visible
- * "Skip for now" — first open must reach the catalog in one tap, not wait
+ * "Skip" — first open must reach the catalog in one tap, not wait
  * on a question. Skipping answers nothing and counts nothing. Frame-audit
  * O1 (29 Nov 2026): a skip is recorded with its time, so the sheet does
  * NOT ask again on the next launch or warm start — at most once more,
@@ -44,8 +48,22 @@ internal fun AnalyticsConsentDialog(
     onDecline: () -> Unit,
     onSkip: () -> Unit = {},
 ) {
+    // One exit only, whichever tap wins (same latch as Disclaimer and
+    // Region Done): Allow and Don't allow stay on screen until the
+    // saved answer lands, so a double Allow, Allow-then-Don't allow,
+    // or Don't allow-then-Allow used to race two saves and the last
+    // one to land won, not the first tap. Tap-then-Back (Back and
+    // tapping outside are the Skip exit) could also save a skip on
+    // top of an answer, and Skip-then-tap could answer after
+    // skipping. The first tap leaves; every later tap is ignored.
+    var exitFired by remember { mutableStateOf(false) }
+    fun leaveOnce(action: () -> Unit) {
+        if (exitFired) return
+        exitFired = true
+        action()
+    }
     CenteredMockupDialog(
-        onDismissRequest = onSkip,
+        onDismissRequest = { leaveOnce(onSkip) },
         icon = ImageVector.vectorResource(R.drawable.ic_action_bar_chart),
         // The name comes from Brand, never a literal — the drift test
         // scans raw file text, comments included, so even a quoted
@@ -57,20 +75,22 @@ internal fun AnalyticsConsentDialog(
             "name" to Brand.shortName,
         ),
         primaryLabel = "Allow",
-        onPrimary = onAccept,
+        onPrimary = { leaveOnce(onAccept) },
         secondaryLabel = "Don't allow",
-        onSecondary = onDecline,
+        onSecondary = { leaveOnce(onDecline) },
         belowActions = {
             // B5: the visible Skip — one tap reaches the catalog.
+            // One word, same as Region: Don't allow is the lasting
+            // answer, Skip only puts the question off.
             // Frame-audit O1: the skip is recorded with its time, so the
             // question waits at least three days before asking once more
             // — never on the next launch. A skip is not an answer:
             // nothing is counted.
             TextButton(
-                onClick = onSkip,
+                onClick = { leaveOnce(onSkip) },
                 modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
             ) {
-                Text("Skip for now")
+                Text("Skip")
             }
         },
     ) {
