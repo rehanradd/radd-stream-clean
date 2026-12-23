@@ -38,6 +38,10 @@ class RaddTokensTest {
         assertEquals(24.dp, RaddTokens.Space.Xl)
         assertEquals(28.dp, RaddTokens.Space.Step28)
         assertEquals(32.dp, RaddTokens.Space.Xxl)
+        // Downloads spacing lane (stacked on Languages
+        // 62e27ac): the pill-row top clearance the scale
+        // lacked, same pixels.
+        assertEquals(44.dp, RaddTokens.Space.Step44)
         assertEquals(48.dp, RaddTokens.Space.Step48)
         // Detail spacing lane (stacked on 6707ac4): the two top
         // clearances Detail shipped unnamed, same pixels.

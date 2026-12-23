@@ -142,6 +142,17 @@ object RaddTokens {
      * 432 stays ceiling-pinned in
      * SpacingPaddingRatchetTest; player chrome (242)
      * stays mockup-locked and untouched.
+     *
+     * Downloads spacing lane (23 Dec 2026, stacked on
+     * Languages 62e27ac): all 6 DownloadsScreen literals
+     * moved onto this scale at the same pixels, no snap,
+     * scale names only. The one value the scale lacked
+     * -- 44, the pill-row top clearance below the corner
+     * close band -- is named [Step44]. Poster geometry
+     * and the 8dp download percent bar are untouched.
+     * Remainder 426 stays ceiling-pinned in
+     * SpacingPaddingRatchetTest; player chrome (242)
+     * stays mockup-locked and untouched.
      */
     object Space {
         val Xs: Dp = RaddSpacing.xs
@@ -166,6 +177,8 @@ object RaddTokens {
         val Xxl: Dp = RaddSpacing.xxl
         /** The 20dp step the grid skipped: card inner padding, rail insets. */
         val Step20: Dp = 20.dp
+        /** The 44dp step: Downloads pill-row top clearance below the corner close band. */
+        val Step44: Dp = 44.dp
         /** The 48dp step the grid skipped: section breaks, sheet top gaps. */
         val Step48: Dp = 48.dp
         /** The 52dp step: Settings grouped-row divider indent. */

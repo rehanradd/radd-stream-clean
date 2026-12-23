@@ -179,14 +179,30 @@ import java.io.File
  * LanguagesScreen on this stack, so it is untouched
  * here.
  *
+ * Downloads spacing lane (23 Dec 2026, stacked on
+ * Languages 62e27ac): all 6 DownloadsScreen literals
+ * (padding 4, Spacer 2; 44/48/4dp x2) moved onto
+ * RaddTokens.Space at the same pixels, no snap, scale
+ * names only -- no Gutter/RailGap/SectionGap job token
+ * was borrowed. The scale lacked 44 (pill-row top
+ * clearance below the corner close band), named
+ * Step44 and pinned in RaddTokensTest. Player files
+ * and Downloads poster geometry, the 8dp percent bar,
+ * shapes, sizes and height floors are untouched.
+ * TokenDriftRatchetTest does count DownloadsScreen, so
+ * its baseline drops 6 to 2 in the same commit; the 2
+ * left are the 40dp pull-refresh disc and the 72dp
+ * poster height, outside the spacing-call scope.
+ *
  * This ratchet scans every main source: SearchScreen,
  * DetailScreen, CommonUi, VipUpgradeScreen, SeasonScreen,
  * ProfileScreen, SettingsScreen, LiveTvScreen,
  * HelpScreen, DeadLinkScreen, MaintenanceScreen,
- * WatchHistoryScreen and LanguagesScreen must stay at
- * zero raw spacing literals; everywhere else the
- * remaining count is pinned exactly at the
- * inventoried ceiling (432 = other screens 119,
+ * WatchHistoryScreen, LanguagesScreen and
+ * DownloadsScreen must stay at zero raw spacing
+ * literals; everywhere else the remaining count is
+ * pinned exactly at the inventoried ceiling
+ * (426 = other screens 113,
  * player 242 incl.
  * SubtitleOffsetSheet 16, components 53, other 17,
  * theme 1 — RaddMark's 9dp brand-row gap) so it can
@@ -196,8 +212,8 @@ import java.io.File
  * mockup-locked and moves only with its mockup proof.
  * Search, Detail, CommonUi, VipUpgrade, Season, Profile,
  * Settings, LiveTv, Help, DeadLink, Maintenance,
- * WatchHistory and Languages token-ref floors only
- * go up.
+ * WatchHistory, Languages and Downloads token-ref
+ * floors only go up.
  *
  * Plain JUnit4, no Robolectric: reads sources from disk
  * like AlphaOpacityRatchetTest, runs anywhere a JDK +
@@ -321,7 +337,7 @@ class SpacingPaddingRatchetTest {
     }
 
     @Test
-    fun searchDetailCommonUiVipUpgradeSeasonProfileSettingsLiveTvHelpDeadLinkMaintenanceWatchHistoryAndLanguagesSpacingStayOnTokensAndRestOnlyShrinks() {
+    fun searchDetailCommonUiVipUpgradeSeasonProfileSettingsLiveTvHelpDeadLinkMaintenanceWatchHistoryLanguagesAndDownloadsSpacingStayOnTokensAndRestOnlyShrinks() {
         val mainRoot = File(repoRoot, "App/app/src/main")
         val problems = mutableListOf<String>()
         var remaining = 0
@@ -338,6 +354,7 @@ class SpacingPaddingRatchetTest {
         var maintenanceText = ""
         var watchHistoryText = ""
         var languagesText = ""
+        var downloadsText = ""
         mainRoot.walkTopDown()
             .filter { it.isFile && it.extension == "kt" }
             .sortedBy { it.path }
@@ -359,7 +376,8 @@ class SpacingPaddingRatchetTest {
                     rel.endsWith("/ui/screens/DeadLinkScreen.kt") ||
                     rel.endsWith("/ui/screens/MaintenanceScreen.kt") ||
                     rel.endsWith("/ui/screens/WatchHistoryScreen.kt") ||
-                    rel.endsWith("/ui/screens/LanguagesScreen.kt")
+                    rel.endsWith("/ui/screens/LanguagesScreen.kt") ||
+                    rel.endsWith("/ui/screens/DownloadsScreen.kt")
                 ) {
                     when {
                         rel.endsWith("/ui/screens/SearchScreen.kt") ->
@@ -386,7 +404,9 @@ class SpacingPaddingRatchetTest {
                             maintenanceText = text
                         rel.endsWith("/ui/screens/WatchHistoryScreen.kt") ->
                             watchHistoryText = text
-                        else -> languagesText = text
+                        rel.endsWith("/ui/screens/LanguagesScreen.kt") ->
+                            languagesText = text
+                        else -> downloadsText = text
                     }
                     if (hits != 0) {
                         problems += "$rel: $hits raw spacing " +
@@ -400,15 +420,15 @@ class SpacingPaddingRatchetTest {
         // Inventoried remainder after the Search, Detail,
         // CommonUi, VipUpgrade, Season, Profile, Settings,
         // LiveTv, Help, DeadLink, Maintenance,
-        // WatchHistory and Languages fixes (all zero,
-        // locked above): other screens 119, player 242,
-        // components 53, other 17, theme 1.
+        // WatchHistory, Languages and Downloads fixes (all
+        // zero, locked above): other screens 113, player
+        // 242, components 53, other 17, theme 1.
         // Exact pin: new literal fails; a fixing lane lowers
         // this number in the same commit to lock the gain in.
-        if (remaining != 432) {
+        if (remaining != 426) {
             problems += "raw spacing literals outside " +
-                "Search/Detail/CommonUi/VipUpgrade/Season/Profile/Settings/LiveTv/Help/DeadLink/Maintenance/WatchHistory/Languages " +
-                "moved to $remaining (pinned 432) — " +
+                "Search/Detail/CommonUi/VipUpgrade/Season/Profile/Settings/LiveTv/Help/DeadLink/Maintenance/WatchHistory/Languages/Downloads " +
+                "moved to $remaining (pinned 426) — " +
                 "new literals use RaddTokens.Space; fixed " +
                 "literals lower the pin"
         }
@@ -662,6 +682,28 @@ class SpacingPaddingRatchetTest {
             if (refs < floor) {
                 problems += "RaddTokens.Space.$token refs in " +
                     "LanguagesScreen dropped to $refs (floor $floor)"
+            }
+        }
+        // Floors measured at the Downloads fix: the 6
+        // moved sites plus the Space refs Downloads
+        // already carried (Sm 9, Md 7, Micro 6, Xs 6,
+        // Gutter 1, Lg 1, Xxs 1).
+        val downloadsFloors = mapOf(
+            "Micro" to 6,
+            "Xs" to 8,
+            "Xxs" to 1,
+            "Sm" to 9,
+            "Md" to 7,
+            "Lg" to 1,
+            "Step44" to 2,
+            "Step48" to 2,
+            "Gutter" to 1,
+        )
+        for ((token, floor) in downloadsFloors) {
+            val refs = downloadsText.split("RaddTokens.Space.$token").size - 1
+            if (refs < floor) {
+                problems += "RaddTokens.Space.$token refs in " +
+                    "DownloadsScreen dropped to $refs (floor $floor)"
             }
         }
         assertTrue(problems.joinToString("\n"), problems.isEmpty())

@@ -1318,7 +1318,7 @@ internal fun DeviceDownloadRow(
                     item.pauseKind == DeviceDownloadPauseKind.PREPARING)
             if (item.playing || item.canResume || showDownloadNow || showCancel || showRestart || showPauseQueued) {
                 Row(
-                    modifier = Modifier.padding(top = 44.dp),
+                    modifier = Modifier.padding(top = RaddTokens.Space.Step44),
                     horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Xs),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -1393,7 +1393,7 @@ internal fun DeviceDownloadRow(
                     }
                 }
             } else {
-                Spacer(Modifier.size(48.dp))
+                Spacer(Modifier.size(RaddTokens.Space.Step48))
             }
             PressHaptics(playSource)
             PressHaptics(pauseSource)
@@ -1409,7 +1409,7 @@ internal fun DeviceDownloadRow(
         interactionSource = removeSource,
         modifier = Modifier
             .align(Alignment.TopEnd)
-            .padding(4.dp)
+            .padding(RaddTokens.Space.Xs)
             .pressScale(removeSource)
             .semantics {
                 contentDescription = "${deviceRemoveLabel(item.state)} $cleanTitle"
@@ -1891,7 +1891,7 @@ internal fun KeptItemRow(
                 item.state == KeepState.PAUSED
             if (hasPrimaryPill) {
                 Row(
-                    modifier = Modifier.padding(top = 44.dp),
+                    modifier = Modifier.padding(top = RaddTokens.Space.Step44),
                     horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Xs),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -1963,7 +1963,7 @@ internal fun KeptItemRow(
                     }
                 }
             } else {
-                Spacer(Modifier.size(48.dp))
+                Spacer(Modifier.size(RaddTokens.Space.Step48))
             }
             PressHaptics(playSource)
             PressHaptics(pauseSource)
@@ -1981,7 +1981,7 @@ internal fun KeptItemRow(
         interactionSource = cancelSource,
         modifier = Modifier
             .align(Alignment.TopEnd)
-            .padding(4.dp)
+            .padding(RaddTokens.Space.Xs)
             .pressScale(cancelSource)
             .semantics {
                 contentDescription = "${
