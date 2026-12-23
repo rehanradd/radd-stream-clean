@@ -770,6 +770,21 @@ internal fun EpisodeTile(
  * the row); tick the checkbox to pick episodes for one batch download
  * instead — the Download button below opens the quality sheet once,
  * for all of them. No long-press, no tiny download icon on a tile.
+ *
+ * Speech (23 Dec 2026): the row, its painted episode/size
+ * texts, the checkbox and the Saved tick were separate stops
+ * — the checkbox unnamed, the row tap unnamed, saved heard
+ * apart from the episode it belongs to. Now the row is one
+ * plain stop ([episodeDownloadSheetRowSpokenLabel]) with
+ * download tap words only where not saved, the checkbox is
+ * its own named stop with its checked state, and the painted
+ * texts and tick are silent inside the row stop. The batch
+ * button speaks as painted unless the selection holds saved
+ * episodes, which it then names. An empty sheet says no
+ * episodes are available instead of the tap hint. There is
+ * no painted Close button to name — dismiss stays the sheet
+ * gesture and Back. Painting — row shape, surface, texts,
+ * tick, button — is unchanged.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -799,6 +814,16 @@ internal fun EpisodeDownloadSheet(
                 text = stringResource(R.string.detail_download_episode_hint),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+                // Empty sheet (23 Dec 2026): no row can be
+                // tapped, so the hint's tap promise is not
+                // spoken — the honest empty fact is, once.
+                modifier = if (rows.isEmpty()) {
+                    Modifier.semantics {
+                        contentDescription = "No episodes are available to download"
+                    }
+                } else {
+                    Modifier
+                },
             )
             Spacer(Modifier.height(8.dp))
             for (row in rows) {
@@ -809,12 +834,39 @@ internal fun EpisodeDownloadSheet(
                         .heightIn(min = 48.dp)
                         .clip(RoundedCornerShape(12.dp))
                         .background(MaterialTheme.colorScheme.surfaceVariant)
-                        .clickable(onClick = { onDownloadOne(row) }, role = Role.Button),
+                        // One plain stop (23 Dec 2026): episode,
+                        // size and saved once; download tap
+                        // words only where not already saved.
+                        .clickable(
+                            onClickLabel = episodeDownloadSheetRowActionLabel(
+                                episodeNumber = row.episode,
+                                downloaded = row.downloaded,
+                            ),
+                            onClick = { onDownloadOne(row) },
+                            role = Role.Button,
+                        )
+                        .semantics {
+                            contentDescription = episodeDownloadSheetRowSpokenLabel(
+                                episodeNumber = row.episode,
+                                sizeBytes = row.sizeBytes,
+                                downloaded = row.downloaded,
+                            )
+                        },
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Checkbox(
                         checked = selected.contains(key),
                         onCheckedChange = { onToggle(row) },
+                        // Its own stop (23 Dec 2026): a separate
+                        // tap target, named for its episode;
+                        // checked state speaks from the toggle
+                        // itself, never from these words.
+                        modifier = Modifier.semantics {
+                            contentDescription = episodeDownloadSheetSelectSpokenLabel(
+                                episodeNumber = row.episode,
+                                downloaded = row.downloaded,
+                            )
+                        },
                     )
                     Column(
                         modifier = Modifier
@@ -825,22 +877,33 @@ internal fun EpisodeDownloadSheet(
                             text = "Episode ${row.episode}",
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.SemiBold,
+                            // Paint only (23 Dec 2026): the row's
+                            // one stop says the episode once.
+                            modifier = Modifier.clearAndSetSemantics { },
                         )
                         row.sizeBytes?.takeIf { it > 0 }?.let { size ->
                             Text(
                                 text = QualityOption.formatBytes(size),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                // Paint only (23 Dec 2026): the
+                                // row's one stop says the size
+                                // once, as painted.
+                                modifier = Modifier.clearAndSetSemantics { },
                             )
                         }
                     }
                     if (row.downloaded) {
                         Icon(
                             painterResource(R.drawable.ic_action_check),
-                            contentDescription = "Saved",
+                            // Paint only (23 Dec 2026): "saved"
+                            // is in the row's one stop, not a
+                            // tick stop of its own.
+                            contentDescription = null,
                             modifier = Modifier
                                 .padding(end = 16.dp)
-                                .size(18.dp),
+                                .size(18.dp)
+                                .clearAndSetSemantics { },
                             tint = MaterialTheme.colorScheme.primary,
                         )
                     }
@@ -848,20 +911,121 @@ internal fun EpisodeDownloadSheet(
             }
             if (selected.isNotEmpty()) {
                 Spacer(Modifier.height(8.dp))
+                // Saved truth (23 Dec 2026): null where the
+                // painted words are the whole truth; where the
+                // selection holds saved episodes, the button
+                // names them instead of promising fresh
+                // downloads for all.
+                val batchSpoken = episodeDownloadSheetBatchSpokenLabel(
+                    selectedCount = selected.size,
+                    savedSelectedCount = rows.count {
+                        it.downloaded && selected.contains(it.season to it.episode)
+                    },
+                )
                 Button(
                     shape = RaddTokens.Shape.Pill,
                     onClick = onDownloadSelected,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(min = 48.dp),
+                        .heightIn(min = 48.dp)
+                        .then(
+                            if (batchSpoken != null) {
+                                Modifier.semantics {
+                                    contentDescription = batchSpoken
+                                }
+                            } else {
+                                Modifier
+                            },
+                        ),
                 ) {
                     Text(
                         "Download ${selected.size} episode${if (selected.size == 1) "" else "s"}",
+                        // Paint only where the spoken name above
+                        // already says the count once, with the
+                        // saved truth the paint cannot carry.
+                        modifier = if (batchSpoken != null) {
+                            Modifier.clearAndSetSemantics { }
+                        } else {
+                            Modifier
+                        },
                     )
                 }
             }
         }
     }
+}
+
+/**
+ * Episode download sheet row speech (23 Dec 2026), pure: one
+ * plain stop per row — "Episode 3, size 700 MB", "Episode 3,
+ * size not known", "Episode 3, size 700 MB, saved". The painted
+ * size is a bare number with no estimate mark and the row model
+ * carries no size-truth flag, so speech mirrors the painted
+ * size once and upgrades it to neither exact nor about; a
+ * missing size says so plainly instead of staying silent, so
+ * the download choice is never made on a hidden unknown. No
+ * quality, audio or subtitle words ride here — the sheet
+ * paints none and invents none. Selected state is not here:
+ * the checkbox owns it on its own stop.
+ */
+internal fun episodeDownloadSheetRowSpokenLabel(
+    episodeNumber: Int,
+    sizeBytes: Long?,
+    downloaded: Boolean,
+): String = listOfNotNull(
+    "Episode $episodeNumber",
+    sizeBytes?.takeIf { it > 0 }
+        ?.let { "size ${QualityOption.formatBytes(it)}" }
+        ?: "size not known",
+    if (downloaded) "saved" else null,
+).joinToString(", ")
+
+/**
+ * Episode download sheet row tap words (23 Dec 2026), pure:
+ * the row tap is the one-episode download path, so it says
+ * "Download Episode 3" — only where the episode is not
+ * already saved. A saved row keeps its tap (another quality
+ * can still be chosen) but promises no download again; its
+ * stop already says "saved".
+ */
+internal fun episodeDownloadSheetRowActionLabel(
+    episodeNumber: Int,
+    downloaded: Boolean,
+): String? = if (downloaded) null else "Download Episode $episodeNumber"
+
+/**
+ * Episode download sheet checkbox speech (23 Dec 2026), pure:
+ * the checkbox is a separate tap target from the row, so it
+ * is its own stop naming its own action and episode —
+ * "Select Episode 3 for batch download". Checked state is
+ * not in the words: the checkbox's own toggle state speaks
+ * it, exact, so it is never heard twice or gone stale. A
+ * saved episode warns on this stop too, so selecting it
+ * never reads as a download it still needs.
+ */
+internal fun episodeDownloadSheetSelectSpokenLabel(
+    episodeNumber: Int,
+    downloaded: Boolean,
+): String = listOfNotNull(
+    "Select Episode $episodeNumber for batch download",
+    if (downloaded) "already saved" else null,
+).joinToString(", ")
+
+/**
+ * Episode download sheet batch button speech (23 Dec 2026),
+ * pure: null where the painted words already tell the whole
+ * truth ("Download 3 episodes" speaks as painted, one stop).
+ * Where the selection holds episodes already saved, the
+ * button says so — "Download 3 episodes, 1 already saved" —
+ * instead of promising three fresh downloads.
+ */
+internal fun episodeDownloadSheetBatchSpokenLabel(
+    selectedCount: Int,
+    savedSelectedCount: Int,
+): String? {
+    if (selectedCount <= 0 || savedSelectedCount <= 0) return null
+    val episodes = if (selectedCount == 1) "episode" else "episodes"
+    return "Download $selectedCount $episodes, $savedSelectedCount already saved"
 }
 
 /**
