@@ -216,7 +216,8 @@ class VipRemoteConfigTest {
         assertTrue(config.featureFlags.downloads)
         assertTrue(config.featureFlags.pureCinema)
         assertTrue(config.featureFlags.chromecast)
-        assertTrue(config.featureFlags.sharing)
+        // Sharing removed 23 Dec: absent flag defaults off.
+        assertFalse(config.featureFlags.sharing)
         assertTrue(config.featureFlags.search)
         assertFalse(config.ads.hasRewardedInventory)
     }
