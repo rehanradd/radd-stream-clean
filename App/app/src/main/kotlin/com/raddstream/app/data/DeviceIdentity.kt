@@ -70,6 +70,18 @@ object DeviceIdentity {
      * be another device by editing the body.
      */
     suspend fun recipeReportToken(context: Context): String =
+        deviceToken(context)
+
+    /**
+     * Anonymous-account identity header value: the same per-install
+     * random UUID as [recipeReportToken]. The server keys the trial
+     * row by its namespaced hash and ignores the body `device_id`
+     * when this header is present, so another caller cannot squat
+     * this install's trial row by sending its body id first, and
+     * rotating body ids mints nothing. The body id still rides for
+     * old-server compatibility; it is not the identity any more.
+     */
+    suspend fun deviceToken(context: Context): String =
         DeviceTokenStore(context).getOrCreate()
 
     /**

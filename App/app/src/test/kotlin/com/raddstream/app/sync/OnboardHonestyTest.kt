@@ -82,6 +82,22 @@ class OnboardHonestyTest {
                 "would be describing the trial as a credential",
             anonymous.contains("Authorization"),
         )
+        // Token-bound identity: the per-install UUID header is the
+        // trial row key; without it the body device_id is the key
+        // again and any caller can squat or rotate trial rows.
+        assertTrue(
+            "the trial call must carry the X-Device-Token header: $anonymous",
+            anonymous.contains("@Header(\"X-Device-Token\") deviceToken: String?"),
+        )
+        val trialCall = argsOf(repository, ".startDeviceTrial(")
+        assertTrue(
+            "and the repository must pass the token, not null: $trialCall",
+            trialCall.contains("deviceToken, DeviceTrialRequest(deviceId)"),
+        )
+        assertTrue(
+            "the launch hook must wire the real token store",
+            source("RaddStreamApplication.kt").contains("DeviceIdentity.deviceToken(this)"),
+        )
         val link = argsOf(api, "suspend fun linkProfile(")
         assertTrue(
             "profile-link must present the key this server minted",
