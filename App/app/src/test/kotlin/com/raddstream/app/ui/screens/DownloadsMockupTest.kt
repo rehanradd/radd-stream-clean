@@ -350,7 +350,11 @@ class DownloadsMockupTest {
         // Frame-audit D5 (29 Nov 2026): the check lives in the DoneCheck
         // icon — "Downloaded ✓" in words was a second checkmark.
         compose.onNodeWithText("Downloaded").assertIsDisplayed()
-        compose.onNodeWithText("High bitrate").assertIsDisplayed()
+        // Lane3 Netflix pattern: a finished row carries no quality
+        // label — title, episode and size only. Downloading rows keep
+        // it so the copy being fetched is verifiable.
+        compose.onNodeWithText("High bitrate").assertDoesNotExist()
+        compose.onNodeWithText("1080p").assertDoesNotExist()
         compose.onNodeWithText("1.3 GB").assertIsDisplayed()
     }
 

@@ -808,8 +808,10 @@ fun verifiedDownloadOptions(
                 // HLS segment-merge lands a real file: the copy's own
                 // proven size is the honest denominator (approx paint
                 // is the row's job), estimate next, never invented.
-                quality.copySizeBytes ?: quality.sizeBytes
-                    ?: quality.sizeEstimateBytes
+                // Plain sizeBytes is the measured playlist response,
+                // not the merged file — a 5 MB "720p file" is exactly
+                // that false claim, so it never rides an HLS row.
+                quality.copySizeBytes ?: quality.sizeEstimateBytes
                     ?: quality.recipes.firstOrNull {
                         it.recipeId == quality.recipeId
                     }?.sizeBytes

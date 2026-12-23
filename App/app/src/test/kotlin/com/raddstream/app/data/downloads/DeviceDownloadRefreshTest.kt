@@ -623,7 +623,7 @@ class DeviceDownloadRefreshTest {
         )
         val result = repo.enqueue("handle-1", "Doraemon", "720p")
         assertTrue(result is DeviceDownloadResult.Refused)
-        assertTrue((result as DeviceDownloadResult.Refused).message.contains("different file"))
+        assertTrue((result as DeviceDownloadResult.Refused).message.contains("This quality is no longer available"))
         // No row, no service: the refusal happened before anything was stored or started.
         assertTrue(repo.downloads.value.isEmpty())
         assertNull(shadowOf(app).nextStartedService)

@@ -2831,9 +2831,19 @@ internal fun hasUntriedDownloadWave(entity: DeviceDownloadEntity): Boolean {
         entity, entity.errorKind ?: DeviceDownloadErrorKind.TRANSFER_FAILED,
         entity.bytesDownloaded,
     )
+    // The copy that just failed is tried even when failedWaveIds
+    // withholds its exclusion — the only copy is never excluded, but
+    // it is also not an untried wave. Counting it made a single-copy
+    // row look wave-2-ready and resume past the attempt cap.
+    val triedRecipe = entity.recipeId?.takeIf { it.isNotBlank() }
+        ?: plan.recommendedRecipeId?.takeIf { it.isNotBlank() }
+    val triedCopy = entity.copyId
+        ?: plan.recipes.firstOrNull { it.recipeId == triedRecipe }?.copyId
+    val triedRecipes = (recipes + listOfNotNull(triedRecipe)).toSet()
+    val triedCopies = (copies + listOfNotNull(triedCopy)).toSet()
     return plan.recipes.any { recipe ->
-        recipe.recipeId !in recipes &&
-            (recipe.copyId == null || recipe.copyId !in copies)
+        recipe.recipeId !in triedRecipes &&
+            (recipe.copyId == null || recipe.copyId !in triedCopies)
     }
 }
 
