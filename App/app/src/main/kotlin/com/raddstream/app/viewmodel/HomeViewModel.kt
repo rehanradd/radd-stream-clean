@@ -1000,8 +1000,8 @@ class HomeViewModel @Inject constructor(
         playbackActive =
             com.raddstream.app.data.probe.ProbePlaybackGate
                 .isPlaybackActive,
-        downloadActive = probeEnvironment != null &&
-            runCatching { probeEnvironment.isDownloadActive() }
+        downloadActive =
+            runCatching { probeEnvironment?.isDownloadActive() ?: false }
                 .getOrDefault(false),
     )
 
