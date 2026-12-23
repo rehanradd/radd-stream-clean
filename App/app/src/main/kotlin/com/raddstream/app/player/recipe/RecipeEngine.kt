@@ -577,7 +577,9 @@ class RecipeEngine(
                 ),
             )
         }
-        val outputs = HashMap<String, StepOutput>()
+        // Linked: bind order is step order; selectFileUrl prefers
+        // the first fetched playlist (master) over a later variant.
+        val outputs = LinkedHashMap<String, StepOutput>()
         seedOutputs(recipe, band, outputs, forcedSeedBand)
         val headers = HttpHeaders.sanitize(sanitizeRecipeHeaders(recipe.headers))
         val needed = neededOutputs(recipe)
@@ -750,9 +752,55 @@ class RecipeEngine(
                                     )),
                                 url = url, method = method, lastUrl = lastUrl,
                             )
-                            // Lane5: honour server retries hint (clamped
-                            // 0..3) for transient step failures only.
-                            var captured = runStepHttp(
+                            // Pure probe fetch (24 Dec vixsrc/first
+                            // frame): a terminal GET named probe*, or
+                            // a terminal GET of a media URL, whose
+                            // output no later step reads. It only
+                            // proves the stream answers, so it reads
+                            // a small Range slice (8 KiB: enough for
+                            // the #EXTM3U head) with a matching body
+                            // cap even when the CDN ignores Range -
+                            // never the old 2 MiB capped download
+                            // that delayed first frame / burned the
+                            // mint budget on slow phones. A fetch a
+                            // later extract reads stays a full read.
+                            val laterUsesOut = recipe.steps
+                                .drop(index + 1).any { later ->
+                                    later.from?.trim()?.split('.')
+                                        ?.firstOrNull() == out ||
+                                        (listOfNotNull(later.url, later.body) +
+                                            later.fields.orEmpty().values
+                                                .filterNotNull()).any {
+                                            it.contains("\${$out}") ||
+                                                it.contains("{{$out}}")
+                                        }
+                                }
+                            val outLower = out.lowercase()
+                            val probeNamed = outLower == "probe" ||
+                                outLower.startsWith("probe_") ||
+                                outLower.startsWith("probe-") ||
+                                outLower.endsWith("_probe") ||
+                                outLower.endsWith("-probe")
+                            val probeFetch = method == "GET" &&
+                                out !in FILE_URL_ALIASES &&
+                                !laterUsesOut &&
+                                (probeNamed || isMediaUrl(url))
+                            val addedRange = probeFetch &&
+                                headerValue(stepHeaders, "range") == null
+                            val fetchHeaders = if (addedRange) {
+                                stepHeaders + ("Range" to
+                                    "bytes=0-${PROBE_STEP_MAX_BODY_BYTES - 1}")
+                            } else {
+                                stepHeaders
+                            }
+                            val fetchCap = if (probeFetch) {
+                                PROBE_STEP_MAX_BODY_BYTES
+                            } else {
+                                null
+                            }
+                            suspend fun fetchStep(
+                                hdrs: Map<String, String>,
+                            ): StepResult = runStepHttp(
                                 url = url,
                                 method = method,
                                 fields = if (jsonBody != null || rawBody != null) null
@@ -760,13 +808,17 @@ class RecipeEngine(
                                 jsonBody = jsonBody,
                                 rawBody = rawBody,
                                 rawContentType = rawContentType,
-                                headers = stepHeaders,
+                                headers = hdrs,
                                 followRedirects = step.followRedirects ?: true,
                                 expectStatus = step.expectStatus,
                                 stepNo = stepNo,
                                 transport = transport,
                                 allowErrorBody = out !in FILE_URL_ALIASES,
+                                maxBodyBytes = fetchCap,
                             )
+                            // Lane5: honour server retries hint (clamped
+                            // 0..3) for transient step failures only.
+                            var captured = fetchStep(fetchHeaders)
                             var retryAttempt = 0
                             val maxRetries = (step.retries ?: 0).coerceIn(0, 3)
                             while (captured is StepResult.Failed &&
@@ -774,21 +826,15 @@ class RecipeEngine(
                                 isTransientStepFailure(captured.failure)) {
                                 retryAttempt++
                                 delay(300L * retryAttempt)
-                                captured = runStepHttp(
-                                    url = url,
-                                    method = method,
-                                    fields = if (jsonBody != null || rawBody != null) null
-                                        else fields.takeIf { it.isNotEmpty() },
-                                    jsonBody = jsonBody,
-                                    rawBody = rawBody,
-                                    rawContentType = rawContentType,
-                                    headers = stepHeaders,
-                                    followRedirects = step.followRedirects ?: true,
-                                    expectStatus = step.expectStatus,
-                                    stepNo = stepNo,
-                                    transport = transport,
-                                    allowErrorBody = out !in FILE_URL_ALIASES,
-                                )
+                                captured = fetchStep(fetchHeaders)
+                            }
+                            // A host that refuses Range on a playlist
+                            // (416) still gets one capped plain GET:
+                            // the cap, not Range, bounds the read.
+                            if (addedRange && captured is StepResult.Failed &&
+                                captured.failure.httpStatus == 416
+                            ) {
+                                captured = fetchStep(stepHeaders)
                             }
                             when (captured) {
                                 is StepResult.Failed -> failure = captured.failure
@@ -1465,6 +1511,32 @@ class RecipeEngine(
         // copy; scanning pages must not resurrect a different URL
         // out of it (javascript://…/v.mp4 is not a stream).
         if (aliasBound) return null
+        // Fetched-playlist mint (24 Dec team G, vixsrc app 0/30):
+        // the template extracts playlist_url+token+expires and its
+        // final probe GET fetches "<playlist>?token=..&expires=.."
+        // (200, HLS master, segment 206), but no step binds a
+        // file_url alias and the playlist path has no .m3u8 suffix,
+        // so mint failed "no file_url bound" on every proven unit
+        // while the checker (which plays the probe URL directly)
+        // marked them proven. A fetched output whose body IS a
+        // playlist, or whose final URL is a media file, is the
+        // minted stream: return its final URL (token query and
+        // redirects intact). First in step order wins: master
+        // before any variant probe, so audio groups and the
+        // quality ladder survive. A refusal status never mints.
+        for ((name, output) in outputs.entries) {
+            if (name in SEED_NAMES) continue
+            val fetched = output.url?.trim().orEmpty()
+            if (!isHttpUrl(fetched)) continue
+            if (output.status !in 200..206) continue
+            val isPlaylist = output.body.trimStart()
+                .startsWith("#EXTM3U")
+            if (!isPlaylist && !isMediaUrl(fetched)) continue
+            val normalized = normalizeUrl(fetched, lastUrl)
+            if (normalized != null && isHttpUrl(normalized)) {
+                return normalized
+            }
+        }
         // Any other output that IS a media URL (last bound wins by
         // map order is not guaranteed, so prefer media extensions).
         val mediaOutputs = outputs.entries
@@ -1552,6 +1624,7 @@ class RecipeEngine(
         stepNo: Int,
         transport: RecipeTransport,
         allowErrorBody: Boolean = true,
+        maxBodyBytes: Int? = null,
     ): StepResult {
         var currentUrl = url
         var currentMethod = method
@@ -1593,6 +1666,7 @@ class RecipeEngine(
                         jsonBody = currentJsonBody,
                         rawBody = currentRawBody,
                         rawContentType = rawContentType,
+                        maxBodyBytes = maxBodyBytes,
                     ),
                 )
             } catch (e: RecipeTimeoutException) {
@@ -1868,6 +1942,8 @@ class RecipeEngine(
             "sec-ch-ua", "sec-ch-ua-mobile", "sec-ch-ua-platform",
         )
         const val MAX_EXPANDED_STEPS: Int = 64
+        /** Pure probe step read cap / Range slice (see mint loop). */
+        const val PROBE_STEP_MAX_BODY_BYTES: Int = 8192
         val BODY_METHODS: Set<String> = setOf("POST", "PUT", "PATCH", "DELETE")
         val KNOWN_METHODS: Set<String> =
             setOf("GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS")

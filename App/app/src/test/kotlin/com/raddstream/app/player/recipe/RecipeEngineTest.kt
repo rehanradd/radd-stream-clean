@@ -28,8 +28,10 @@ class RecipeEngineTest {
         private val answers: Map<String, RecipeHttpResponse>,
     ) : RecipeTransport {
         val asked = ArrayList<String>()
+        val requests = ArrayList<RecipeHttpRequest>()
         override suspend fun fetch(request: RecipeHttpRequest): RecipeHttpResponse {
             asked += request.url
+            requests += request
             return answers[request.url]
                 ?: RecipeHttpResponse(404, emptyMap(), "not found")
         }
@@ -276,5 +278,237 @@ class RecipeEngineTest {
         val minted = (outcome as RecipeOutcome.Minted).minted
         assertEquals("https://files.example.invalid/v.mp4", minted.fileUrl)
         assertEquals(listOf("https://example.invalid/bridge"), transport.asked)
+    }
+
+    @Test
+    fun `probe playlist without file_url alias mints probe url with token`() = runBlocking {
+        // 24 Dec team G vixsrc shape (app 0/30): extract
+        // playlist_url+token, final probe GET returns the HLS master;
+        // no file_url alias is bound and the playlist path carries
+        // no .m3u8 suffix, so mint failed "no file_url bound" while
+        // the checker played the probe URL directly.
+        val master = "#EXTM3U\n#EXT-X-MEDIA:TYPE=AUDIO,LANGUAGE=\"ita\",DEFAULT=YES\n" +
+            "#EXT-X-STREAM-INF:BANDWIDTH=1\nvariant.m3u8\n"
+        val transport = FakeTransport(
+            mapOf(
+                "https://example.invalid/embed" to ok(
+                    "masterPlaylist url: 'https://cdn.example.invalid/playlist/abc' " +
+                        "'token': 'tok-1' 'expires': '999'",
+                ),
+                "https://cdn.example.invalid/playlist/abc?token=tok-1&expires=999" to ok(master),
+            ),
+        )
+        val outcome = RecipeEngine().mint(
+            recipe(
+                listOf(
+                    WireRecipeStep(type = "get", url = "https://example.invalid/embed", out = "embed"),
+                    WireRecipeStep(
+                        type = "extract", from = "embed.body",
+                        pattern = "masterPlaylist[\\s\\S]*?url:\\s*'([^']+)'",
+                        out = "playlist_url",
+                    ),
+                    WireRecipeStep(
+                        type = "extract", from = "embed.body",
+                        pattern = "'token':\\s*'([^']+)'", out = "token",
+                    ),
+                    WireRecipeStep(
+                        type = "extract", from = "embed.body",
+                        pattern = "'expires':\\s*'(\\d+)'", out = "expires",
+                    ),
+                    WireRecipeStep(
+                        type = "get",
+                        url = "${'$'}{playlist_url}?token=${'$'}{token}&expires=${'$'}{expires}",
+                        out = "probe",
+                    ),
+                ),
+            ),
+            transport,
+        )
+        val minted = (outcome as RecipeOutcome.Minted).minted
+        assertEquals(
+            "https://cdn.example.invalid/playlist/abc?token=tok-1&expires=999",
+            minted.fileUrl,
+        )
+        // Probe is a small Range read, never a 2 MiB download.
+        val probeReq = transport.requests.last()
+        assertEquals("bytes=0-8191", probeReq.headers["Range"])
+        assertEquals(8192, probeReq.maxBodyBytes)
+        // Bridge page fetch stays a full read for the extracts.
+        assertEquals(null, transport.requests.first().maxBodyBytes)
+        assertEquals(null, transport.requests.first().headers["Range"])
+    }
+
+    @Test
+    fun `fetched master wins over later variant probe`() = runBlocking {
+        val transport = FakeTransport(
+            mapOf(
+                "https://cdn.example.invalid/playlist/abc?token=tok-1" to
+                    ok("#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1\nvariant.m3u8\n"),
+                "https://cdn.example.invalid/variant.m3u8?token=tok-1" to
+                    ok("#EXTM3U\n#EXTINF:4,\nseg.ts\n"),
+            ),
+        )
+        val outcome = RecipeEngine().mint(
+            recipe(listOf(
+                WireRecipeStep(
+                    type = "get",
+                    url = "https://cdn.example.invalid/playlist/abc?token=tok-1",
+                    out = "probe",
+                ),
+                WireRecipeStep(
+                    type = "get",
+                    url = "https://cdn.example.invalid/variant.m3u8?token=tok-1",
+                    out = "probe_variant",
+                ),
+            )), transport)
+        val minted = (outcome as RecipeOutcome.Minted).minted
+        assertEquals(
+            "https://cdn.example.invalid/playlist/abc?token=tok-1",
+            minted.fileUrl,
+        )
+    }
+
+    @Test
+    fun `probe media file without file_url alias mints probe url small range`() = runBlocking {
+        val transport = FakeTransport(
+            mapOf(
+                "https://cdn.example.invalid/movie.mp4?token=tok-1" to
+                    RecipeHttpResponse(206, emptyMap(), "ftyp"),
+            ),
+        )
+        val outcome = RecipeEngine().mint(
+            recipe(listOf(
+                WireRecipeStep(
+                    type = "get",
+                    url = "https://cdn.example.invalid/movie.mp4?token=tok-1",
+                    out = "probe",
+                ),
+            )), transport)
+        val minted = (outcome as RecipeOutcome.Minted).minted
+        assertEquals("https://cdn.example.invalid/movie.mp4?token=tok-1", minted.fileUrl)
+        assertEquals("bytes=0-8191", transport.requests.single().headers["Range"])
+        assertEquals(8192, transport.requests.single().maxBodyBytes)
+    }
+
+    @Test
+    fun `probe range refused 416 retries capped without range`() = runBlocking {
+        var probeCalls = 0
+        val transport = object : RecipeTransport {
+            val requests = ArrayList<RecipeHttpRequest>()
+            override suspend fun fetch(request: RecipeHttpRequest): RecipeHttpResponse {
+                requests += request
+                probeCalls++
+                return if (request.headers["Range"] != null) {
+                    RecipeHttpResponse(416, emptyMap(), "range not satisfiable")
+                } else {
+                    ok("#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1\nvariant.m3u8\n")
+                }
+            }
+        }
+        val outcome = RecipeEngine().mint(
+            recipe(listOf(
+                WireRecipeStep(
+                    type = "get",
+                    url = "https://cdn.example.invalid/playlist/abc?token=tok-1",
+                    out = "probe",
+                ),
+            )), transport)
+        val minted = (outcome as RecipeOutcome.Minted).minted
+        assertEquals("https://cdn.example.invalid/playlist/abc?token=tok-1", minted.fileUrl)
+        assertEquals(2, probeCalls)
+        assertEquals(null, transport.requests.last().headers["Range"])
+        assertEquals(8192, transport.requests.last().maxBodyBytes)
+    }
+
+    @Test
+    fun `probe output read by later extract is not range truncated`() = runBlocking {
+        // A fetch whose body feeds an extract is a real fetch, not
+        // a pure probe: the variant line may sit past 8 KiB.
+        val transport = FakeTransport(
+            mapOf(
+                "https://cdn.example.invalid/playlist/abc" to
+                    ok("#EXTM3U\nhttps://cdn.example.invalid/variant.m3u8\n"),
+            ),
+        )
+        val outcome = RecipeEngine().mint(
+            recipe(listOf(
+                WireRecipeStep(
+                    type = "get",
+                    url = "https://cdn.example.invalid/playlist/abc",
+                    out = "probe",
+                ),
+                WireRecipeStep(
+                    type = "extract", from = "probe.body",
+                    pattern = "(https://cdn\\.example\\.invalid/[^\\s]+\\.m3u8)",
+                    out = "file_url",
+                ),
+            )), transport)
+        val minted = (outcome as RecipeOutcome.Minted).minted
+        assertEquals("https://cdn.example.invalid/variant.m3u8", minted.fileUrl)
+        assertEquals(null, transport.requests.single().headers["Range"])
+        assertEquals(null, transport.requests.single().maxBodyBytes)
+    }
+
+    @Test
+    fun `fetched html page without playlist or media still fails`() = runBlocking {
+        val transport = FakeTransport(
+            mapOf(
+                "https://example.invalid/embed" to
+                    ok("<html>player config, no stream here</html>"),
+            ),
+        )
+        val outcome = RecipeEngine().mint(
+            recipe(listOf(
+                WireRecipeStep(
+                    type = "get", url = "https://example.invalid/embed",
+                    out = "probe",
+                ),
+            )), transport)
+        assertTrue(outcome is RecipeOutcome.Failed)
+    }
+
+    @Test
+    fun `playlist body on a 403 refusal does not mint`() = runBlocking {
+        val transport = FakeTransport(
+            mapOf(
+                "https://cdn.example.invalid/playlist/abc" to
+                    RecipeHttpResponse(
+                        403, emptyMap(),
+                        "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1\nvariant.m3u8\n" +
+                            "x".repeat(80),
+                    ),
+            ),
+        )
+        val outcome = RecipeEngine().mint(
+            recipe(listOf(
+                WireRecipeStep(
+                    type = "get",
+                    url = "https://cdn.example.invalid/playlist/abc",
+                    out = "probe",
+                ),
+            )), transport)
+        assertTrue(outcome is RecipeOutcome.Failed)
+    }
+
+    @Test
+    fun `terminal media fetch not named probe is still a small range probe`() = runBlocking {
+        val transport = FakeTransport(
+            mapOf(
+                "https://cdn.example.invalid/movie.mkv?token=tok-1" to
+                    RecipeHttpResponse(206, emptyMap(), "matroska"),
+            ),
+        )
+        val outcome = RecipeEngine().mint(
+            recipe(listOf(
+                WireRecipeStep(
+                    type = "get",
+                    url = "https://cdn.example.invalid/movie.mkv?token=tok-1",
+                    out = "verify",
+                ),
+            )), transport)
+        val minted = (outcome as RecipeOutcome.Minted).minted
+        assertEquals("https://cdn.example.invalid/movie.mkv?token=tok-1", minted.fileUrl)
+        assertEquals("bytes=0-8191", transport.requests.single().headers["Range"])
+        assertEquals(8192, transport.requests.single().maxBodyBytes)
     }
 }
