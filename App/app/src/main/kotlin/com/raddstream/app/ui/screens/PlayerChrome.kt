@@ -470,28 +470,25 @@ internal fun CastRouteButton(targetSize: Dp) {
                 // the launcher (chooser dialog theme/Play Services).
                 // Intercept: show chooser guarded, else plain message.
                 setOnClickListener {
+                    // AppCompat is not on the classpath, so the
+                    // platform chooser dialog crashes on tap. Own
+                    // picker: platform AlertDialog over MediaRouter
+                    // routes, guarded, toast when none.
                     val shown = runCatching {
-                        // LaneA delta: chooser/controller are AppCompat
-                        // dialogs; the platform Material host theme made
-                        // them throw (toast-only cast). Pass the AppCompat
-                        // theme so the picker actually opens, and the
-                        // controller dialog when a session is connected.
-                        val castContext = com.google.android.gms.cast.framework.CastContext
-                            .getSharedInstance(context.applicationContext)
-                        val session = castContext.sessionManager.currentCastSession
-                        val dialog = if (session != null && session.isConnected) {
-                            androidx.mediarouter.app.MediaRouteControllerDialog(
-                                context,
-                                androidx.appcompat.R.style.Theme_AppCompat_NoActionBar,
-                            )
+                        val router = androidx.mediarouter.media.MediaRouter.getInstance(context)
+                        val routes = router.routes.filter { !it.isDefault && !it.isBluetooth }
+                        if (routes.isEmpty()) {
+                            android.widget.Toast.makeText(
+                                context, "No TV found nearby", android.widget.Toast.LENGTH_SHORT,
+                            ).show()
                         } else {
-                            androidx.mediarouter.app.MediaRouteChooserDialog(
-                                context,
-                                androidx.appcompat.R.style.Theme_AppCompat_NoActionBar,
-                            )
+                            android.app.AlertDialog.Builder(context)
+                                .setTitle("Play on TV")
+                                .setItems(routes.map { it.name }.toTypedArray()) { _, which ->
+                                    runCatching { router.selectRoute(routes[which]) }
+                                }
+                                .show()
                         }
-                        dialog.routeSelector = castContext.mergedSelector
-                        dialog.show()
                     }.isSuccess
                     if (!shown) {
                         android.widget.Toast.makeText(
