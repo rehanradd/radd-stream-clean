@@ -99,8 +99,8 @@ class AdCadenceGuardTest {
             "and no ad-break state may survive in the player state the screen reads",
             screen.any { "state.adBreak" in it },
         )
-        // Positive control: the screen still renders a real card that must exist.
-        assertTrue(screen.any { "GiveUpCard" in it })
+        // Positive control: the screen still renders the real failure row that must exist.
+        assertTrue(screen.any { "PlayerFailureActions" in it })
     }
 
     // ── rule 2: nothing unskippable past five seconds ────────────────────────────

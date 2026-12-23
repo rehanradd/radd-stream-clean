@@ -134,19 +134,19 @@ class PlayerPolishFixesTest {
         assertTrue("the delay must be 300 ms", screen.contains("delay(300)"))
     }
 
-    // PL-6 — the give-up card's exits are reachable.
+    // PL-6 — no-card rule: failure is a simple bottom row, never a dialog card.
 
     @Test
-    fun `the give-up card dismisses on back, never on an outside tap`() {
-        // 3718: the dialog window covers the top-bar controls during a
-        // stall, so an outside tap (aimed at Quality/CC/PiP) exited the
-        // player to Detail. Back still exits; outside taps do nothing.
-        assertTrue(notices.contains("dismissOnBackPress = true"))
-        assertTrue(notices.contains("dismissOnClickOutside = false"))
-        // 3797: compact no-scroll card — Keep waiting is a compact
-        // secondary on the card, no footer reserve / scroll cap.
+    fun `player failure is inline retry row never a card`() {
+        assertTrue(notices.contains("fun PlayerFailureActions("))
+        assertTrue(notices.contains("Alignment.BottomCenter"))
+        assertTrue(notices.contains("player_retry"))
+        assertTrue(notices.contains("player_manual_quality"))
+        assertFalse(notices.contains("Dialog("))
+        assertFalse(notices.contains("Surface("))
+        assertFalse(notices.contains("ic_action_warning"))
+        assertFalse(notices.contains("player_giveup"))
         assertFalse(notices.contains("player_keep_waiting"))
-        assertTrue(notices.contains("screenHeightDp - 32"))
     }
 
     // PL-8 — doing nothing does nothing.

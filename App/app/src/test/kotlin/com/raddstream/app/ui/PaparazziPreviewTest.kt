@@ -73,7 +73,7 @@ import com.raddstream.app.ui.screens.MyListEmptyContent
 import com.raddstream.app.ui.screens.MyListLoadedContent
 import com.raddstream.app.ui.screens.MyListRailsErrorCard
 import com.raddstream.app.viewmodel.MyListFilter
-import com.raddstream.app.ui.screens.GiveUpCard
+import com.raddstream.app.ui.screens.PlayerFailureActions
 import com.raddstream.app.ui.screens.TopBar
 import com.raddstream.app.ui.screens.ZoomResetChip
 import com.raddstream.app.ui.screens.SearchContent
@@ -1648,16 +1648,12 @@ class PaparazziPreviewTest {
 
     @Test
     fun playerErrorCard() {
+        // No-card rule: snapshot is the simple bottom Retry +
+        // Change quality row only (golden re-record owed).
         paparazzi.snapshot {
             themed {
-                GiveUpCard(
-                    message = "This copy stopped playing.",
-                    why = com.raddstream.app.player.HandoffWhy.STALLED,
+                PlayerFailureActions(
                     onRetry = {},
-                    onExternal = {},
-                    onDismiss = {},
-                    onBackToDetails = {},
-                    onTryAnother = {},
                     onChangeQuality = {},
                 )
             }

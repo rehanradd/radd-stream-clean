@@ -89,7 +89,6 @@ import com.raddstream.app.player.AspectMode
 import com.raddstream.app.player.CacheAffordance
 import com.raddstream.app.player.initialBrightnessBase
 import com.raddstream.app.player.GestureMapper
-import com.raddstream.app.player.HandoffWhy
 import com.raddstream.app.player.PlayerAuditPolicy
 import com.raddstream.app.player.PlayerCenterFeedback
 import com.raddstream.app.player.PlayerOrientation
@@ -1135,115 +1134,37 @@ private fun PlayerScreenContent(
             }
         }
 
-        // Samsung RTL retest (Issue 7): "Back to details" must dismiss the
-        // card even when the pop itself cannot run yet. Clearing the card's
-        // own state first means the tap is visibly answered at once — the
-        // card is gone whatever the pop does — and the pop then leaves the
-        // player. A tap that only pops leaves the same card on screen
-        // whenever the pop is swallowed, or when the Detail underneath
-        // re-pushes the player on return (its autoplay effect re-fires on
-        // a fresh composition), which reads exactly as "the button did
-        // nothing". Both give-up sources clear here: the handoff card is
-        // store-driven, the deadline card is state-driven.
-        val backToDetails = { vm.dismissGiveUp(); vm.dismissDeadlineGiveUp(); onBackClick() }
-
-        state.giveUp?.takeIf { !state.isPlaying && !state.isBuffering }?.let { (message, why) ->
-            GiveUpCard(
-                message = message,
-                why = why,
+        // No-card rule: silent race/fallback while copies try; only
+        // after all copies truly fail (give-up) or the start deadline
+        // passes with no frame, a simple bottom Retry + Change quality
+        // row. No Dialog/Surface card, no icon/title/message. Back
+        // (system or top arrow) still leaves the player as before.
+        if ((state.giveUp != null || state.deadlineGiveUp) && !state.isPlaying && !state.isBuffering) {
+            PlayerFailureActions(
                 onRetry = { vm.retryCurrentCandidates() },
-                onExternal = { vm.openWithExternalPlayer() },
-                onDismiss = { vm.keepWaitingAfterGiveUp() },
-                onBackToDetails = backToDetails,
-                // NAV-4: an expired shared link gets its own way home.
-                onHomeClick = onHomeClick,
-                // Session 120: the deadline card offered this and the handoff
-                // card did not, so after every candidate failed the viewer
-                // could only retry the same dead ladder. A further print past
-                // max_ranks is still an honest manual hop — tryNextPrint
-                // moves to a different print, never the same URL again.
-                onTryAnother = if (state.canTryAnotherPrint) {
-                    { vm.tryNextPrint() }
-                } else {
-                    null
-                },
-                // REA #4: this title will not play — offer a different one
-                // from the "For you" pool instead of only retrying the dead
-                // ladder. The pick is taken at tap time, never at
-                // composition, so two taps draw two titles.
-                onPlaySomething = if (vm.canPlaySomething) {
-                    { vm.playSomething()?.let(onPlaySomethingClick) }
-                } else {
-                    null
-                },
                 onChangeQuality = if (state.qualitySheetRows.isNotEmpty()) {
                     { vm.changeQualityFromError() }
                 } else {
                     null
                 },
             )
-        } ?: if (state.deadlineGiveUp && !state.isPlaying && !state.isBuffering) {
-            // The 30 s hard deadline (§5 P5): no candidate failed, but none produced a
-            // frame in time. The card is the same one the service shows, with the timeout
-            // reason and the third action the plan promises — try another print now.
-            // Dismissing it keeps waiting with a fresh thirty seconds.
-            GiveUpCard(
-                message = stringResource(R.string.player_start_giveup_message),
-                why = HandoffWhy.START_TIMEOUT,
-                onRetry = { vm.retryCurrentCandidates() },
-                onExternal = { vm.openWithExternalPlayer() },
-                onDismiss = { vm.dismissDeadlineGiveUp() },
-                onBackToDetails = backToDetails,
-                onHomeClick = onHomeClick,
-                onTryAnother = if (state.canTryAnotherPrint) {
-                    { vm.tryNextPrint() }
-                } else {
-                    null
-                },
-                // REA #4: same shuffle as the handoff card above — a title
-                // that never produced a frame still ends in something
-                // playing. The pick is taken at tap time.
-                onPlaySomething = if (vm.canPlaySomething) {
-                    { vm.playSomething()?.let(onPlaySomethingClick) }
-                } else {
-                    null
-                },
-                onChangeQuality = if (state.qualitySheetRows.isNotEmpty()) {
-                    { vm.changeQualityFromError() }
-                } else {
-                    null
-                },
-            )
-        } else {
-            // Neither a give-up nor a deadline expiry is showing.
         }
 
-        // PL-14: the connection-error card and the give-up card are mutually
-        // exclusive — they used to stack on the same failure, two cards saying
-        // the same thing in different words. The give-up card is the one that
-        // stays; the connection error owns only the failures it does not cover.
+        // No-card rule: connection/offline failure gets the same
+        // simple bottom Retry + Change quality row, never a card.
         if (state.connectionError != null && state.giveUp == null && !state.deadlineGiveUp && !state.isPlaying && !state.isBuffering) {
-            state.connectionError?.let { err ->
-                ConnectionErrorCard(err, onRetry = { vm.retryCurrentCandidates() },
-                    onChangeQuality = if (state.qualitySheetRows.isNotEmpty()) {
-                        // 3849 loop: error card stayed up under the
-                        // Quality panel and returned on close. Dismiss
-                        // first, like the give-up card always did.
-                        { vm.changeQualityFromError() }
-                    } else {
-                        null
-                    })
-            }
+            PlayerFailureActions(
+                onRetry = { vm.retryCurrentCandidates() },
+                onChangeQuality = if (state.qualitySheetRows.isNotEmpty()) {
+                    { vm.changeQualityFromError() }
+                } else {
+                    null
+                },
+            )
         }
-
-        // PL-3: an offline start or an offline failure shows an offline card
-        // immediately, with Retry — not just the 30-second deadline card. Waiting
-        // half a minute to be told there is no network is not a wait, it is a lie.
-        // 3849 overlap: offline + connection-error cards both centred
-        // with no plate = text over text. One blocking card only.
         if (state.isOffline && state.giveUp == null && !state.deadlineGiveUp &&
             state.connectionError == null && !state.isPlaying && !state.isBuffering) {
-            OfflineCard(onRetry = { vm.retryCurrentCandidates() })
+            PlayerFailureActions(onRetry = { vm.retryCurrentCandidates() })
         }
 
         // PL-4: a locked player keeps a small time chip visible — position and

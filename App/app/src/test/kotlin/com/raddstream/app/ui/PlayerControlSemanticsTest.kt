@@ -446,28 +446,23 @@ class PlayerControlSemanticsTest {
     }
 
     @Test
-    fun `the thirty-second give-up is its own reason`() {
-        val card = functionBody("fun GiveUpCard(")
-        assertTrue(
-            "the give-up card must know the timeout reason",
-            card.contains("HandoffWhy.START_TIMEOUT"),
-        )
-        assertTrue(
-            "the timeout must have its own title, not the no-candidate one",
-            card.contains("R.string.player_giveup_timeout"),
-        )
+    fun `the thirty-second give-up shows no card`() {
+        // No-card rule: deadline/give-up failure is only the inline
+        // bottom Retry + Change quality row — no timeout title, no
+        // message, no Dialog/Surface card.
+        val row = functionBody("fun PlayerFailureActions(")
         assertFalse(
-            "popup cleanup (26 Nov 2026): the give-up card is title + " +
-                "one-line message only — the per-cause body paragraph is gone",
-            card.contains("R.string.player_giveup_timeout_body"),
+            "the failure row must not show a timeout title",
+            row.contains("R.string.player_giveup_timeout"),
         )
-        assertFalse(
-            "the timeout card must offer another print",
-            card.contains("R.string.player_next_print"),
-        )
+        assertFalse(row.contains("HandoffWhy"))
+        assertFalse(row.contains("Dialog("))
+        assertFalse(row.contains("Surface("))
+        assertTrue(row.contains("R.string.player_retry"))
+        assertTrue(row.contains("R.string.player_manual_quality"))
         assertTrue(
-            "the deadline card must dismiss into a fresh thirty seconds",
-            source.contains("vm.dismissDeadlineGiveUp()"),
+            "the deadline state must still drive the failure row",
+            source.contains("state.deadlineGiveUp"),
         )
     }
 

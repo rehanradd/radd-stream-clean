@@ -15,19 +15,14 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -221,116 +216,6 @@ private fun PostPlayPreviewRow(
                         )
                     }
                 }
-            }
-        }
-    }
-}
-
-@Composable
-// P7 (player fixes, verify-first): the card already had the S4 bones —
-// error icon, plain-words body — and the one breach was the Retry: an
-// outlined button where the error family puts a filled pill. The pill
-// below is the fix; no title was added because the message IS the body
-// (the ViewModel's own sentence), and no second string would say it better.
-// No host/step text ever (mockup): error shows only after all copies fail.
-internal fun ConnectionErrorCard(message: String, onRetry: () -> Unit, onChangeQuality: (() -> Unit)? = null) {
-    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        Column(
-            Modifier.padding(24.dp).widthIn(max = 420.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            Icon(painter = painterResource(R.drawable.ic_action_warning), contentDescription = null, tint = RaddCurrent500, modifier = Modifier.size(40.dp))
-            Spacer(Modifier.height(10.dp))
-            // D-47: the two failure states share one language — the give-up
-            // card's body is left-aligned, so this message is too. The icon
-            // stays centred, as on the give-up card.
-            Text(
-                message,
-                color = Color.White,
-                fontSize = brandSp(14),
-                textAlign = TextAlign.Start,
-                modifier = Modifier.fillMaxWidth(),
-            )
-
-            Spacer(Modifier.height(12.dp))
-Button(
-                onClick = onRetry,
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = RaddCurrent500,
-                    contentColor = Color.Black,
-                ),
-                shape = RoundedCornerShape(28.dp),
-                modifier = Modifier.fillMaxWidth().heightIn(min = MinControlTarget),
-            ) {
-                Text(
-                    stringResource(R.string.player_retry),
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 2,
-                    textAlign = TextAlign.Center,
-                )
-            }
-            onChangeQuality?.let {
-                TextButton(onClick = it, modifier = Modifier.fillMaxWidth().heightIn(min = MinControlTarget)) {
-                    Text(stringResource(R.string.player_manual_quality), color = RaddCurrent500, fontWeight = FontWeight.SemiBold, maxLines = 2, textAlign = TextAlign.Center)
-                }
-            }
-        }
-    }
-}
-
-// P12 (round 2): the stuck-rebuffer card. The bare "Buffering… 42%"
-// plate is honest for a hiccup; past 5 s of stall it is not — the
-// viewer needs to know the connection looks slow, and needs two ways
-// out. Retry re-runs the same rung's candidates; "Play at 480p" drops
-// to the rung this title actually offers. The 480p button is only
-// composed when 480p is offered — on a title without the rung it would
-// show a snackbar and do nothing, which is a button that lies.
-// Video-audit #6 (27 Nov 2026): a live stall gets a third way out —
-// "Browse channels". The player cannot name the next channel (it never
-// sees the Live TV list), so the honest fallback is the way back to the
-// list itself, where the viewer picks another channel instead of
-// retrying the same stalled one. Only composed for live.
-
-
-// PL-3: an offline start or an offline failure shows this immediately, with
-// Retry — not just the 30-second deadline card. Waiting half a minute to be
-// told there is no network is not a wait, it is a lie.
-@Composable
-internal fun OfflineCard(onRetry: () -> Unit) {
-    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        Column(
-            Modifier.padding(24.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            Icon(painter = painterResource(R.drawable.ic_action_wifi_off), contentDescription = null, tint = RaddCurrent500, modifier = Modifier.size(40.dp))
-            Spacer(Modifier.height(10.dp))
-            Text(
-                stringResource(R.string.player_offline_title),
-                color = Color.White,
-                style = MaterialTheme.typography.titleMedium,
-                textAlign = TextAlign.Center,
-            )
-            Spacer(Modifier.height(6.dp))
-            Text(
-                stringResource(R.string.player_offline_body),
-                color = Color.White.copy(alpha = 0.85f),
-                fontSize = brandSp(14),
-                textAlign = TextAlign.Center,
-            )
-            Spacer(Modifier.height(12.dp))
-Button(
-                onClick = onRetry,
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = RaddCurrent500,
-                    contentColor = Color.Black,
-                ),
-                shape = RoundedCornerShape(28.dp),
-                modifier = Modifier.heightIn(min = MinControlTarget),
-            ) {
-                Text(
-                    stringResource(R.string.player_retry),
-                    fontWeight = FontWeight.SemiBold,
-                )
             }
         }
     }

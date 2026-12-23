@@ -77,21 +77,21 @@ class PlayerBackExitTest {
     }
 
     @Test
-    fun `the give-up card still exits on dismiss request`() {
-        // The dialog's own Back and outside-tap path (Session 114): dismiss
-        // must leave the player, never just hide the card — "Close" is the
-        // only button that means keep waiting.
-        assertTrue(
-            "GiveUpCard must keep onDismissRequest = onBackToDetails",
-            source.contains("onDismissRequest = onBackToDetails"),
+    fun `player failure shows no dialog card`() {
+        // No-card rule: no GiveUpCard Dialog to dismiss — failure is
+        // the inline bottom row, and system Back (above) leaves.
+        assertFalse(
+            "GiveUpCard dialog must be gone, not hidden",
+            source.contains("GiveUpCard"),
         )
+        assertFalse(source.contains("onDismissRequest = onBackToDetails"))
+        assertTrue(source.contains("fun PlayerFailureActions("))
     }
 
     @Test
     fun `exactly one screen-level back handler in the player`() {
-        // Two would fight over the press; the dialog's own handler (registered
-        // later, while the card shows) is the only other one allowed, and it
-        // lives inside GiveUpCard's AlertDialog, not here.
+        // Two would fight over the press; no failure dialog registers
+        // another handler any more (no-card rule).
         val count = "BackHandler".toRegex().findAll(source).count()
         assertEquals(
             "PlayerScreen.kt should mention BackHandler exactly twice — " +
@@ -101,112 +101,50 @@ class PlayerBackExitTest {
         )
     }
 
-    /**
-     * Session 120: the give-up card's five actions sat in two side-by-side
-     * Rows inside AlertDialog's single button row, and on a 360 dp phone
-     * "Open with another player" wrapped onto four lines while "Close"
-     * printed over its final letter. The actions stack vertically now, each
-     * full width, so every one is fully visible and tappable.
-     */
-    private val giveUpCardBody: String by lazy {
-        // GiveUpCard widened private -> internal in the APP-10 split
-        // (PlayerNotices.kt), so the marker drops the visibility word.
-        val start = source.indexOf("fun GiveUpCard(")
-        assertTrue("PlayerScreen.kt no longer declares GiveUpCard", start >= 0)
-        val end = source.indexOf("Subtitle overlay", start)
-        assertTrue("PlayerScreen.kt no longer has the subtitle overlay after GiveUpCard", end > start)
+    private val failureRowBody: String by lazy {
+        val start = source.indexOf("fun PlayerFailureActions(")
+        assertTrue("PlayerNotices.kt no longer declares PlayerFailureActions", start >= 0)
+        val end = source.indexOf("\npackage ", start)
+        assertTrue("PlayerNotices.kt is not followed by the next split file", end > start)
         source.substring(start, end)
     }
 
     @Test
-    fun `give-up card stacks its actions vertically`() {
-        assertTrue(
-            "GiveUpCard must lay its actions in a full-width Column, not a Row — " +
-                "five actions in one horizontal row overflow a phone dialog",
-            giveUpCardBody.contains("Column(") && giveUpCardBody.contains("fillMaxWidth()"),
-        )
-        assertFalse(
-            "GiveUpCard must not lay actions out in a Row — that is the layout " +
-                "that wrapped 'Open with another player' onto four lines",
-            giveUpCardBody.contains("Row {"),
-        )
-    }
-
-    /**
-     * Samsung RTL retest (Issue 7): the player forces landscape, so the
-     * dialog is short — six stacked 48dp actions can push "Back to
-     * details" and "Keep waiting" off the bottom edge, where a tap hits
-     * the scrim and does nothing. The stack must scroll inside a cap, so
-     * every action stays reachable on a short screen.
-     *
-     * Screenshot pass 3 (30 Nov 2026): the cap is screen-height-aware
-     * now, not the fixed 216dp — on a ~411dp landscape screen the fixed
-     * cap still overflowed (the pass's screenshot proves "Keep waiting"
-     * clipped), so the cap is computed from the screen height and
-     * clamped to [120dp, 216dp]. The scroll still has a bound.
-     */
-    @Test
-    fun `give-up card actions reachable landscape scroll cap`() {
-        // b3753 exact-copy redesign: compact grid, every action visible,
-        // no scroll stack clipping Change quality in landscape.
-        assertTrue(giveUpCardBody.contains("player_retry"))
-        assertTrue(giveUpCardBody.contains("player_manual_quality"))
-        assertFalse(giveUpCardBody.contains("player_back_to_details"))
-        assertFalse(giveUpCardBody.contains("player_keep_waiting"))
-        // 3797: compact card, no scroll at all — primaries always
-        // visible inside heightIn(max = screen - 32).
-        assertFalse("3797 give-up card must not scroll", giveUpCardBody.contains(".verticalScroll("))
-        assertTrue(giveUpCardBody.contains("screenHeightDp - 32"))
-        assertTrue(giveUpCardBody.contains(".height(40.dp)"))
-    }
-    @Test
-    fun `back to details clears the give-up state before popping`() {
-        assertTrue(
-            "Back to details must dismiss the give-up state before popping — " +
-                "a pop-only tap leaves the card up whenever the pop is swallowed",
-            source.contains("vm.dismissGiveUp(); vm.dismissDeadlineGiveUp(); onBackClick()"),
-        )
+    fun `failure row is a simple bottom row not a card`() {
+        assertTrue(failureRowBody.contains("Row("))
+        assertTrue(failureRowBody.contains("Alignment.BottomCenter"))
+        assertFalse("no Dialog card", failureRowBody.contains("Dialog("))
+        assertFalse("no Surface card look", failureRowBody.contains("Surface("))
+        assertFalse("no warning icon", failureRowBody.contains("ic_action_warning"))
+        assertFalse("no give-up title/message", failureRowBody.contains("player_giveup"))
     }
 
     @Test
-    fun `both give-up cards use the clearing back-to-details`() {
-        // The handoff card and the 30 s deadline card are two call sites
-        // for the same GiveUpCard: both must take the lambda that clears
-        // state first, never the raw pop.
-        val count = "onBackToDetails = backToDetails".toRegex().findAll(source).count()
-        assertEquals(
-            "Both GiveUpCard call sites (handoff + deadline) must use onBackToDetails = backToDetails",
-            2,
-            count,
-        )
-        assertFalse(
-            "No GiveUpCard call site may pass the raw pop as its back-to-details",
-            source.contains("onBackToDetails = onBackClick"),
-        )
-    }
-
-    @Test
-    fun `give-up card offers retry and quality only`() {
+    fun `failure row offers retry and quality only`() {
         listOf(
             "player_retry", "player_manual_quality",
         ).forEach { action ->
-            assertTrue("GiveUpCard must offer $action", giveUpCardBody.contains(action))
+            assertTrue("PlayerFailureActions must offer $action", failureRowBody.contains(action))
         }
+        assertFalse(failureRowBody.contains("player_back_to_details"))
+        assertFalse(failureRowBody.contains("player_keep_waiting"))
+        assertFalse("failure row must not scroll", failureRowBody.contains(".verticalScroll("))
     }
 
     @Test
-    fun `handoff card offers try another print when one exists`() {
-        // Session 120: only the deadline card offered it, so after every
-        // candidate failed the viewer could only retry the same dead ladder.
-        val start = source.indexOf("state.giveUp?.takeIf")
-        assertTrue("PlayerScreen.kt no longer shows the handoff GiveUpCard", start >= 0)
-        val end = source.indexOf("} ?: if (state.deadlineGiveUp && !state.isPlaying && !state.isBuffering)", start)
-        assertTrue("PlayerScreen.kt no longer has the deadline branch after the handoff card", end > start)
-        val handoff = source.substring(start, end)
+    fun `failure row only after give-up or deadline and not while playing`() {
         assertTrue(
-            "the handoff GiveUpCard must offer onTryAnother when canTryAnotherPrint — " +
-                "tryNextPrint moves to a different print, never the same URL again",
-            handoff.contains("onTryAnother"),
+            source.contains(
+                "(state.giveUp != null || state.deadlineGiveUp) && !state.isPlaying && !state.isBuffering",
+            ),
+        )
+        assertTrue(
+            "Retry must keep its callback",
+            source.contains("onRetry = { vm.retryCurrentCandidates() }"),
+        )
+        assertTrue(
+            "Change quality must keep its callback",
+            source.contains("{ vm.changeQualityFromError() }"),
         )
     }
 }
