@@ -18,12 +18,14 @@ class ClientErrorsTest {
     private val fallback = "Something went wrong."
 
     @Test
-    fun `cleartext refusal names the address as the problem, not the network`() {
+    fun `cleartext refusal uses plain words, no address or catalog jargon`() {
         val error = IOException(
             "CLEARTEXT communication to 92.4.95.252 not permitted by network security policy"
         )
         val message = friendlyNetworkError(error, fallback, debugBuild = false)
-        assertTrue(message, message.contains("unsecured address"))
+        assertTrue(message, message.contains("not secure"))
+        assertTrue(message, !message.contains("catalog"))
+        assertTrue(message, !message.contains("https"))
         assertTrue(message, !message.contains("CLEARTEXT"))
     }
 
@@ -35,9 +37,10 @@ class ClientErrorsTest {
     }
 
     @Test
-    fun `refused connection says the catalog may be offline`() {
+    fun `refused connection says movies could not load in plain words`() {
         val message = friendlyNetworkError(ConnectException("Failed to connect /1.2.3.4:80"), fallback)
-        assertTrue(message, message.contains("didn't answer"))
+        assertTrue(message, message.contains("Movies could not load"))
+        assertTrue(message, !message.contains("catalog"))
     }
 
     @Test
@@ -47,14 +50,14 @@ class ClientErrorsTest {
     }
 
     @Test
-    fun `rate limit and catalog trouble are told apart by status code`() {
+    fun `rate limit and load trouble are told apart by status code`() {
         assertTrue(
             friendlyNetworkError(IOException("HTTP 429 Too Many Requests"), fallback)
                 .contains("Give it a minute")
         )
         assertTrue(
             friendlyNetworkError(IOException("HTTP 503 Server Error"), fallback)
-                .contains("having trouble")
+                .contains("could not load right now")
         )
         assertEquals(404, httpStatus("HTTP 404 Not Found"))
         assertEquals(503, httpStatus("HTTP 503 Server Error"))
@@ -73,7 +76,7 @@ class ClientErrorsTest {
         // suffix showed "(HTTP 503 Service Unavailable)" to the viewer.
         val error = IOException("HTTP 503 Service Unavailable")
         val debug = friendlyNetworkError(error, fallback, debugBuild = true)
-        assertEquals("The catalog is having trouble right now.", debug)
+        assertEquals("Movies could not load right now. Try again.", debug)
         assertTrue(debug, !debug.contains("503"))
     }
 

@@ -32,24 +32,23 @@ fun friendlyNetworkError(
     val plain = when {
         // The platform's own refusal, word for word from NetworkPolicyManager.
         raw.contains("CLEARTEXT communication") ->
-            "This connection isn't allowed over an unsecured address. " +
-                "Use an address that starts with https, or keep using the catalog you're on."
+            "This connection is not secure. Check the connection in Settings."
         // Audit Search #3 (Nov 2026): "address" is backend jargon — a
         // viewer has no model of what an address is. Plain words: the
         // catalog could not be reached, and Settings is where the
         // connection lives (the error state offers "Open Settings").
         error is UnknownHostException || raw.contains("Unable to resolve host") ->
-            "We couldn't reach the catalog. Check the connection in Settings."
+            "Movies could not load. Check the connection in Settings."
         error is ConnectException || raw.contains("Failed to connect") ->
-            "The catalog didn't answer. It may be offline — try again in a moment."
+            "Movies could not load. Try again in a moment."
         error is SocketTimeoutException || raw.contains("timeout", ignoreCase = true) ->
-            "The catalog took too long to answer. Try again."
+            "This took too long. Try again."
         httpStatus(raw) == 429 ->
-            "That was a lot of requests at once. Give it a minute."
+            "Too many tries at once. Give it a minute."
         httpStatus(raw) == 404 ->
-            "The catalog doesn't have this page."
+            "This is not here anymore."
         (httpStatus(raw) ?: 0) >= 500 ->
-            "The catalog is having trouble right now."
+            "Movies could not load right now. Try again."
         else -> fallback
     }
     return plain
