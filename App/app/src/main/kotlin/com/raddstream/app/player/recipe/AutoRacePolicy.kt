@@ -41,6 +41,21 @@ object AutoRacePolicy {
      *  Grace only escapes 480/540. */
     const val INSTANT_CROWN_HEIGHT: Int = 720
 
+    /** Grace when a >720p probe finishes first while a 720p
+     *  candidate is still minting: 700ms is shorter than a host
+     *  mint+probe, so 1080p crowned anyway and its moov blacked
+     *  the start (Stranger APK4397). Wait this long for the
+     *  first-frame band; a hung 720p mint still ends here and
+     *  the ready higher band plays. */
+    const val INSTANT_CANDIDATE_GRACE_MS: Long = 2_500L
+
+    fun graceMs(firstReadyHeight: Int, instantCandidatePending: Boolean): Long =
+        if (firstReadyHeight > INSTANT_CROWN_HEIGHT && instantCandidatePending) {
+            INSTANT_CANDIDATE_GRACE_MS
+        } else {
+            HIGHER_BAND_GRACE_MS
+        }
+
     fun shouldCrownImmediately(
         height: Int,
         topHeight: Int,

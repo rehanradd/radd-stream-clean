@@ -156,7 +156,16 @@ class RecipeRunner(
                     ready += candidate to minted
                     if (AutoRacePolicy.shouldCrownImmediately(candidate.height, topHeight, candidates.any { it.height == AutoRacePolicy.INSTANT_CROWN_HEIGHT })) break
                     if (graceDeadlineMs == null) {
-                        graceDeadlineMs = clockMs() + AutoRacePolicy.HIGHER_BAND_GRACE_MS
+                        // Pending = a 720p job still in flight (not
+                        // ready, not failed): give its mint real
+                        // time before a >720p probe winner crowns.
+                        val instantPending = pending.any { job ->
+                            candidates[jobs.indexOf(job)].height ==
+                                AutoRacePolicy.INSTANT_CROWN_HEIGHT
+                        }
+                        graceDeadlineMs = clockMs() + AutoRacePolicy.graceMs(
+                            candidate.height, instantPending,
+                        )
                     }
                 } else if (failure != null) {
                     failures += failure

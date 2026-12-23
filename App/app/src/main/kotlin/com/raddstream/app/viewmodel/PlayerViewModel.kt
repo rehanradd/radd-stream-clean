@@ -3163,6 +3163,8 @@ class PlayerViewModel @Inject constructor(
             return
         }
         val active = _ui.value.activeRendition
+        val previousBand = _ui.value.qualityBand
+        val previousAuto = _ui.value.qualityAuto
         val auto = wantedAuto
         // Frame-audit P2: a manual rung tap is an explicit choice — it
         // clears any "Data Saver capped the start" note, since the viewer
@@ -3187,6 +3189,22 @@ class PlayerViewModel @Inject constructor(
         store.clearRefusedBandFallback()
         applyVideoSizeConstraint(lockedVideoConstraint(auto, rung.band))
         if (rung.streamId == active?.playback?.streamId) {
+            // Black start, same handle, different band: expanded
+            // rungs share one handle, so pinning alone never
+            // replaces the black progressive file already loading
+            // (Stranger manual 720p Loading 50s; the 8s step-down
+            // chain 720->540->480 hit this same branch every time
+            // and never re-minted). No first frame + a real band
+            // change commits: re-mint at the picked band.
+            if (ManualQualityFallbackPolicy.shouldRemintSameHandle(
+                    renderedFirstFrameThisAttempt, previousBand, previousAuto, rung.band, auto,
+                )
+            ) {
+                cancelStagedSwitch()
+                val title = _ui.value.pendingTitle ?: active?.viewerLabel() ?: Brand.name
+                commitQualitySwitch(plan, rung, auto, title)
+                return
+            }
             // Picking the rung already playing also abandons any switch
             // still staging toward another rung — the viewer changed
             // their mind back, so the old picture simply stays.

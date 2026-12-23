@@ -17,6 +17,20 @@ class ManualQualityFallbackPolicyTest {
     @Test fun unknownBandNeverGuesses() {
         assertNull(ManualQualityFallbackPolicy.nextLower("unknown", listOf("720p")))
     }
+    @Test fun blackSameHandleBandChangeRemints() {
+        // Stranger: Auto 1080 black -> manual 720 same handle.
+        assertTrue(ManualQualityFallbackPolicy.shouldRemintSameHandle(
+            false, "1080p", true, "720p", false))
+        // Step-down chain 720 -> 540 same handle, still black.
+        assertTrue(ManualQualityFallbackPolicy.shouldRemintSameHandle(
+            false, "720p", false, "540p", false))
+        // Playing picture: pin only, never reload.
+        assertTrue(!ManualQualityFallbackPolicy.shouldRemintSameHandle(
+            true, "1080p", true, "720p", false))
+        // Same band re-tap while black: existing arm, no re-mint loop.
+        assertTrue(!ManualQualityFallbackPolicy.shouldRemintSameHandle(
+            false, "720p", false, "720p", false))
+    }
     @Test fun shortLimitAndPlainMessage() {
         assertTrue(ManualQualityFallbackPolicy.STEP_DOWN_AFTER_MS in 4_000L..10_000L)
         assertEquals("1080p not available, playing 720p",

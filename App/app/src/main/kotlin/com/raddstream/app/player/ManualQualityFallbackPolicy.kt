@@ -27,6 +27,24 @@ object ManualQualityFallbackPolicy {
     fun nextLower(requested: String?, available: List<String>): String? =
         lowerBandsDescending(requested, available).firstOrNull()
 
+    /**
+     * Expanded rungs share one handle: a band pick on the active
+     * handle only pins a variant, it never replaces a black
+     * progressive file already loading. No first frame + a real
+     * band/Auto change must re-mint at the picked band; a rendered
+     * frame keeps the pin-only switch (no reload disruption).
+     */
+    fun shouldRemintSameHandle(
+        renderedFirstFrame: Boolean,
+        previousBand: String?,
+        previousAuto: Boolean,
+        targetBand: String?,
+        targetAuto: Boolean,
+    ): Boolean =
+        !renderedFirstFrame &&
+            (previousAuto != targetAuto ||
+                !previousBand.equals(targetBand, ignoreCase = true))
+
     fun message(requested: String, actual: String): String =
         "$requested not available, playing $actual"
 }

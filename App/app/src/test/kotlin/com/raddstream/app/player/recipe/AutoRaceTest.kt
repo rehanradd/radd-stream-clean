@@ -144,4 +144,22 @@ class AutoRaceTest {
         assertTrue(AutoRacePolicy.crownScore(720) > AutoRacePolicy.crownScore(1080))
         assertTrue(AutoRacePolicy.crownScore(1080) > AutoRacePolicy.crownScore(540))
     }
+
+    @Test
+    fun graceWaitsForPending720() {
+        // 700ms grace crowned 1080 before the 720 mint finished.
+        assertEquals(
+            AutoRacePolicy.INSTANT_CANDIDATE_GRACE_MS,
+            AutoRacePolicy.graceMs(1080, instantCandidatePending = true),
+        )
+        assertTrue(AutoRacePolicy.INSTANT_CANDIDATE_GRACE_MS > AutoRacePolicy.HIGHER_BAND_GRACE_MS)
+        assertEquals(
+            AutoRacePolicy.HIGHER_BAND_GRACE_MS,
+            AutoRacePolicy.graceMs(1080, instantCandidatePending = false),
+        )
+        assertEquals(
+            AutoRacePolicy.HIGHER_BAND_GRACE_MS,
+            AutoRacePolicy.graceMs(540, instantCandidatePending = true),
+        )
+    }
 }
