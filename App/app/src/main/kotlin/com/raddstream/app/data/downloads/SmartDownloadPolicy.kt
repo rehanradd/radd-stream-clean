@@ -108,9 +108,11 @@ object SmartDownloadPolicy {
     /**
      * An interrupted download the viewer asked for resuming on its
      * own: the schedule never blocks it (the viewer already chose
-     * this download), Wi-Fi-only does when the viewer set it, and
-     * the storage guard still protects the floor with the bytes
-     * still missing, not the whole file.
+     * this download), and Wi-Fi-only blocks only a fresh start —
+     * a resume with bytes already on disk is never deferred, the
+     * rule DownloadService has always applied. The storage guard
+     * still protects the floor with the bytes still missing, not
+     * the whole file.
      */
     fun resumeGate(
         wifiOnly: Boolean,
@@ -119,9 +121,11 @@ object SmartDownloadPolicy {
         freeBytes: Long,
         remainingBytes: Long?,
         floorBytes: Long,
+        alreadyDownloadedBytes: Long = 0L,
     ): SmartGate = when {
         !hasNetwork -> SmartGate.WAIT_OFFLINE
-        wifiOnly && !onWifi -> SmartGate.WAIT_WIFI
+        wifiOnly && !onWifi && alreadyDownloadedBytes <= 0L ->
+            SmartGate.WAIT_WIFI
         !storageGuardAllows(freeBytes, remainingBytes, floorBytes) ->
             SmartGate.WAIT_STORAGE
         else -> SmartGate.ALLOW

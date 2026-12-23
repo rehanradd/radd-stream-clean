@@ -515,12 +515,23 @@ class DownloadService : Service() {
      * Fails closed (defers) when the stored switch cannot be read.
      */
     private suspend fun shouldDeferToWifi(entry: DeviceDownloadEntity): Boolean {
-        if (entry.bytesDownloaded > 0L) return false
+        // Lane C: same rule, one pure gate — a resume with bytes on
+        // disk never defers; a fresh start waits for Wi-Fi while
+        // Wi-Fi-only is on. Storage is guarded at admission, so the
+        // floor here is zero and only the network decides.
         val wifiOnly = runCatching {
             serverSettingsRepository.wifiOnlyDownloads.first()
         }.getOrDefault(true)
-        if (!wifiOnly) return false
-        return connectivityProbe.current() != NetworkClass.WIFI
+        val network = connectivityProbe.current()
+        return SmartDownloadPolicy.resumeGate(
+            wifiOnly = wifiOnly,
+            hasNetwork = network != NetworkClass.NONE,
+            onWifi = network == NetworkClass.WIFI,
+            freeBytes = Long.MAX_VALUE,
+            remainingBytes = null,
+            floorBytes = 0L,
+            alreadyDownloadedBytes = entry.bytesDownloaded,
+        ) != SmartGate.ALLOW
     }
 
     /** Per-title segmented parts: panel budget shared by parallel titles. */

@@ -154,6 +154,16 @@ class SmartDownloadPolicyTest {
                 freeBytes = floor + 50L, remainingBytes = 100L, floorBytes = floor,
             ),
         )
+        // Bytes already on disk: a resume is never Wi-Fi-deferred,
+        // even with Wi-Fi-only on and only mobile data up.
+        assertEquals(
+            SmartGate.ALLOW,
+            SmartDownloadPolicy.resumeGate(
+                wifiOnly = true, hasNetwork = true, onWifi = false,
+                freeBytes = plenty, remainingBytes = 100L, floorBytes = floor,
+                alreadyDownloadedBytes = 1_000L,
+            ),
+        )
     }
 
     // ── Quality memory ────────────────────────────────────────────────
