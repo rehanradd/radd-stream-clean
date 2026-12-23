@@ -10,11 +10,13 @@ import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -64,6 +66,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
@@ -186,7 +189,6 @@ import com.raddstream.app.player.QualityOption
 import com.raddstream.app.ui.theme.RaddTokens
 import com.raddstream.app.ui.theme.PressHaptics
 import com.raddstream.app.ui.theme.RaddMotion
-import com.raddstream.app.ui.theme.RaddSuccess
 import com.raddstream.app.ui.theme.brandSp
 import com.raddstream.app.ui.theme.pressScale
 import com.raddstream.app.ui.theme.rememberArtworkAccent
@@ -3754,7 +3756,7 @@ internal fun DetailQualitySheetContent(
             .navigationBarsPadding()
             .padding(horizontal = RaddTokens.Space.Lg)
             .padding(bottom = RaddTokens.Space.Lg),
-        verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Xxs),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         // Lane A: DOWNLOAD quality mode opens on the poster header
         // (poster + title + one-tap promise); every other mode keeps
@@ -3778,6 +3780,27 @@ internal fun DetailQualitySheetContent(
                 },
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.SemiBold,
+            )
+        }
+        // Cards redesign (24 Dec 2026): one plain line under the title
+        // says what a tap does — no host/recipe words, honest size/time.
+        // Skipped under the download poster header, which already says it.
+        val downloadHeaderShown = sheet.mode == QualitySheetMode.DOWNLOAD &&
+            sheet.batchBands == null &&
+            sheet.nextEpisodeRow == null && sheet.wholeSeasonRow == null
+        if (!downloadHeaderShown) {
+            Text(
+                text = when {
+                    sheet.nextEpisodeRow != null || sheet.wholeSeasonRow != null ->
+                        "One by one · Pause anytime · Resume safe"
+                    sheet.mode == QualitySheetMode.PLAY ->
+                        "Best quality for your net. Tap a card to play."
+                    sheet.mode == QualitySheetMode.DOWNLOAD ->
+                        "Size is honest. Time depends on your net speed."
+                    else -> "Remembered for Play and Download."
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
         // Season scope is the only question: This / Select / Whole.
@@ -3842,14 +3865,23 @@ internal fun DetailQualitySheetContent(
                                 }
                             },
                             enabled = downloadable,
-                            shape = RaddTokens.Shape.Input,
-                            color = MaterialTheme.colorScheme.surfaceVariant,
+                            shape = RoundedCornerShape(14.dp),
+                            color = if (checked) {
+                                MaterialTheme.colorScheme.primaryContainer
+                            } else {
+                                MaterialTheme.colorScheme.surfaceVariant
+                            },
+                            border = if (checked) {
+                                BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary)
+                            } else {
+                                null
+                            },
                         ) {
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .heightIn(min = 48.dp)
-                                    .padding(horizontal = RaddTokens.Space.Md),
+                                    .heightIn(min = 50.dp)
+                                    .padding(horizontal = 14.dp, vertical = 6.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 Checkbox(
@@ -3925,6 +3957,7 @@ internal fun DetailQualitySheetContent(
                         DetailQualitySeriesRow(
                             row = row,
                             onClick = { onSeriesRow(row.kind) },
+                            emphasized = true,
                         )
                     }
                 }
@@ -3994,6 +4027,74 @@ internal fun DetailQualitySheetContent(
     }
 }
 
+/**
+ * Cards redesign (24 Dec 2026): plain data note for a quality card,
+ * derived from the band only — never a size/time number (those come
+ * from the row's measured sizeLine or stay unsaid). Pure.
+ */
+internal fun qualityCardDataNote(band: String, isAuto: Boolean): String = when {
+    isAuto -> "Changes with your net"
+    band.contains("2160") || band.contains("4K", ignoreCase = true) ->
+        "Best picture · uses the most data"
+    band.contains("1080") -> "Best picture · uses more data"
+    band.contains("720") -> "Good picture · good for most phones"
+    band.contains("480") || band.contains("360") -> "Uses less data"
+    else -> "Good for most phones"
+}
+
+/** Small pill on a quality/season card: RECOMMENDED / DATA SAVER. */
+@Composable
+private fun QualityCardBadge(text: String) {
+    Surface(
+        shape = RoundedCornerShape(10.dp),
+        color = MaterialTheme.colorScheme.primary,
+    ) {
+        Text(
+            text = text,
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onPrimary,
+            maxLines = 1,
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+        )
+    }
+}
+
+/** Radio + check for the selected card; dot springs in (140-160ms). */
+@Composable
+private fun QualityCardRadio(selected: Boolean) {
+    val reduceMotion = rememberReduceMotion()
+    val dotScale by animateFloatAsState(
+        targetValue = if (selected) 1f else 0f,
+        animationSpec = if (reduceMotion) snap() else spring(dampingRatio = 0.8f, stiffness = 420f),
+        label = "qualityCardRadio",
+    )
+    Box(
+        modifier = Modifier
+            .size(20.dp)
+            .border(
+                width = 2.dp,
+                color = if (selected) {
+                    MaterialTheme.colorScheme.primary
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                },
+                shape = CircleShape,
+            )
+            .clearAndSetSemantics { },
+        contentAlignment = Alignment.Center,
+    ) {
+        if (dotScale > 0f) {
+            Box(
+                modifier = Modifier
+                    .size(10.dp)
+                    .graphicsLayer { scaleX = dotScale; scaleY = dotScale }
+                    .background(MaterialTheme.colorScheme.primary, CircleShape),
+            )
+        }
+    }
+}
+
 /** One quality row of the detail sheet: plain words, real numbers only. */
 @Composable
 private fun DetailQualityRowView(
@@ -4022,39 +4123,40 @@ private fun DetailQualityRowView(
     // pressScale with the row's own source, so the scale tracks the real
     // press), so a tap answers at once instead of reading dead.
     val rowPressSource = remember { MutableInteractionSource() }
+    // Cards redesign (24 Dec 2026): 62dp card, 16dp radius, selected =
+    // 1.5dp jade border + jade-tint fill, colour eases in 140ms.
+    val cardColor by animateColorAsState(
+        targetValue = if (row.isRecommended) {
+            MaterialTheme.colorScheme.primaryContainer
+        } else {
+            MaterialTheme.colorScheme.surfaceVariant
+        },
+        animationSpec = tween(140),
+        label = "qualityCardColor",
+    )
     Surface(
         onClick = { if (row.isLocked) onLocked() else onClick() },
         enabled = !row.isDead,
         modifier = Modifier.pressScale(rowPressSource, pressedScale = 0.98f),
         interactionSource = rowPressSource,
-        shape = RaddTokens.Shape.Chip,
-        color = if (row.isRecommended) MaterialTheme.colorScheme.primaryContainer
-        else MaterialTheme.colorScheme.surfaceVariant,
+        shape = RoundedCornerShape(16.dp),
+        color = cardColor,
         border = if (row.isRecommended) {
-            BorderStroke(RaddTokens.Border.Hairline, MaterialTheme.colorScheme.primary)
+            BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary)
         } else {
-            null
+            BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
         },
         shadowElevation = if (row.isRecommended) RaddTokens.Elevation.Card else RaddTokens.Elevation.None,
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(min = 48.dp)
-                .padding(horizontal = RaddTokens.Component.DetailQualityRowPaddingHorizontal, vertical = RaddTokens.Space.Xxs),
+                .heightIn(min = 62.dp)
+                .padding(horizontal = 14.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            // The live dot: 8dp of green on the active row only, paint-only
-            // (the row's spoken name already says "Recommended").
-            if (row.isRecommended) {
-                Box(
-                    modifier = Modifier
-                        .size(RaddTokens.Space.Sm)
-                        .background(RaddSuccess, CircleShape)
-                        .clearAndSetSemantics { },
-                )
-                Spacer(Modifier.width(RaddTokens.Space.Md))
-            }
+            QualityCardRadio(selected = row.isRecommended)
+            Spacer(Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
@@ -4071,6 +4173,21 @@ private fun DetailQualityRowView(
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
+                    // Badge names the pick in plain words; skipped when
+                    // the title already says Recommended (no repeat).
+                    val badge = when {
+                        row.isRecommended &&
+                            !row.title.contains("Recommended", ignoreCase = true) ->
+                            "RECOMMENDED"
+                        !row.isRecommended && !row.isAuto &&
+                            (row.band.contains("480") || row.band.contains("360")) ->
+                            "DATA SAVER"
+                        else -> null
+                    }
+                    badge?.let {
+                        Spacer(Modifier.width(RaddTokens.Space.Sm))
+                        QualityCardBadge(it)
+                    }
                 }
                 // Spacious pass (Dec 2026): the four bodySmall lines
                 // (size/data, Best for, copies, download note) — plus
@@ -4081,7 +4198,13 @@ private fun DetailQualityRowView(
                 val details = if (row.isDead) {
                     stringResource(R.string.detail_sheet_no_working_link)
                 } else {
-                    row.detailLine
+                    // Measured size/audio first (unchanged words), then
+                    // the plain data note. Unknown size stays unsaid —
+                    // never invented, row stays tappable.
+                    listOf(row.detailLine, qualityCardDataNote(row.band, row.isAuto))
+                        .filter { it.isNotBlank() }
+                        .distinct()
+                        .joinToString(" · ")
                 }
                 details?.takeIf { it.isNotBlank() }?.let {
                     Text(
@@ -4102,6 +4225,15 @@ private fun DetailQualityRowView(
                 // its check. Same ledger row as the inline row, so the
                 // sheet and the page can never disagree.
                 downloadProgress?.let { DetailQualityProgressView(it) }
+            }
+            if (row.isRecommended) {
+                Spacer(Modifier.width(10.dp))
+                Icon(
+                    painterResource(R.drawable.ic_action_check),
+                    contentDescription = null,
+                    modifier = Modifier.size(20.dp),
+                    tint = MaterialTheme.colorScheme.primary,
+                )
             }
         }
     }
@@ -4161,35 +4293,89 @@ private fun DetailQualityProgressView(progress: DetailDownloadProgress) {
 private fun DetailQualitySeriesRow(
     row: SeriesDownloadRow,
     onClick: () -> Unit,
+    /** Whole-season card: the default choice, jade-tinted + badge. */
+    emphasized: Boolean = false,
 ) {
+    // Cards redesign (24 Dec 2026): season choice cards — whole season
+    // (total size in row.detail, from the same VM line as before) vs
+    // pick-episodes vs this-episode. Callbacks/logic unchanged.
+    val pressSource = remember { MutableInteractionSource() }
     Surface(
         onClick = onClick,
-        shape = RaddTokens.Shape.Card,
-        color = MaterialTheme.colorScheme.surfaceVariant,
+        modifier = Modifier.pressScale(pressSource, pressedScale = 0.98f),
+        interactionSource = pressSource,
+        shape = RoundedCornerShape(16.dp),
+        color = if (emphasized) {
+            MaterialTheme.colorScheme.primaryContainer
+        } else {
+            MaterialTheme.colorScheme.surfaceVariant
+        },
+        border = if (emphasized) {
+            BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary)
+        } else {
+            BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+        },
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(min = 48.dp)
-                .padding(horizontal = RaddTokens.Component.DetailQualityRowPaddingHorizontal, vertical = RaddTokens.Space.Xxs),
+                .heightIn(min = 62.dp)
+                .padding(horizontal = 14.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = row.label,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
+            Box(
+                modifier = Modifier
+                    .size(38.dp)
+                    .background(
+                        if (emphasized) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.surface
+                        },
+                        CircleShape,
+                    )
+                    .clearAndSetSemantics { },
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    painterResource(R.drawable.ic_action_download),
+                    contentDescription = null,
+                    modifier = Modifier.size(19.dp),
+                    tint = if (emphasized) {
+                        MaterialTheme.colorScheme.onPrimary
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
                 )
+            }
+            Spacer(Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = row.label,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    if (emphasized) {
+                        Spacer(Modifier.width(RaddTokens.Space.Sm))
+                        QualityCardBadge("RECOMMENDED")
+                    }
+                }
                 Text(
                     text = row.detail,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
+            Spacer(Modifier.width(8.dp))
             Icon(
-                painterResource(R.drawable.ic_action_download),
+                painterResource(R.drawable.ic_action_chevron_right),
                 contentDescription = null,
-                modifier = Modifier.size(RaddTokens.Icon.Lg),
+                modifier = Modifier.size(20.dp),
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
