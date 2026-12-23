@@ -1487,7 +1487,7 @@ internal fun HomeHeader(
                 coil3.compose.AsyncImage(
                     model = design.headerLogoUrl,
                     contentDescription = null,
-                    modifier = Modifier.size(20.dp),
+                    modifier = Modifier.size(20.dp), // token-exempt: logo cap height, fixed brand geometry
                 )
             } else {
                 RaddStreamMark(

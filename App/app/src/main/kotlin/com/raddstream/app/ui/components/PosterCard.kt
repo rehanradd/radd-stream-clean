@@ -471,15 +471,16 @@ fun PosterCard(
             ),
         verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Xxs),
     ) {
+        val posterAspect =
+            com.raddstream.app.ui.theme.LocalAppDesign.current
+                .posterAspectX100.takeIf { it != 67 }
+                ?.let { it / 100f }
+                ?: if (homeRailStyle) CardGeometry.HOME_POSTER_ASPECT
+                   else CardGeometry.POSTER_ASPECT
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .aspectRatio(
-                    com.raddstream.app.ui.theme.LocalAppDesign.current
-                        .posterAspectX100.takeIf { it != 67 }
-                        ?.let { it / 100f }
-                        ?: if (homeRailStyle) CardGeometry.HOME_POSTER_ASPECT
-                           else CardGeometry.POSTER_ASPECT)
+                .aspectRatio(posterAspect)
                 // SE-4 (round 2): the card radius is the brief's 16dp
                 // (`RaddTokens.Radius.Card`), not the 8dp poster token —
                 // the tile is the card, and the 16–20dp radius is what

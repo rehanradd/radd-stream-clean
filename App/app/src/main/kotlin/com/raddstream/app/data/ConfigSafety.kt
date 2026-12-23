@@ -152,13 +152,15 @@ object CodecPack {
                 tokens.codecPackSizeMb.toLong() * 1024 * 1024
             else -> 0L
         }
-        val verified = present && local.sha256Ok && local.signatureOk &&
-            (expectedBytes <= 0L || local.sizeBytes == expectedBytes)
         val action = when {
             !present -> Action.REQUEST_DOWNLOAD
-            !verified -> Action.REPAIR
+            !local.sha256Ok || !local.signatureOk -> Action.REPAIR
+            // An older verified pack legitimately has a different size
+            // than the new pack: that is an update, not corruption.
             local.installedVersion < tokens.codecPackVersion ->
                 Action.UPDATE
+            expectedBytes > 0L && local.sizeBytes != expectedBytes ->
+                Action.REPAIR
             else -> Action.NONE
         }
         if (action == Action.NONE) return action

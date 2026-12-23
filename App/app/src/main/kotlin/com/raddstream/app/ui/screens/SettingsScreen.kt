@@ -1972,7 +1972,9 @@ internal fun SettingsContent(
                             style = settingsHelperStyle(),
                         )
                         Row {
-                            TextButton(onClick = {
+                            TextButton(
+                                modifier = Modifier.heightIn(min = 48.dp),
+                                onClick = {
                                 com.raddstream.app.work.CodecPackWorker
                                     .deletePack(settingsContext)
                                 android.widget.Toast.makeText(
@@ -1981,7 +1983,9 @@ internal fun SettingsContent(
                                     android.widget.Toast.LENGTH_SHORT,
                                 ).show()
                             }) { Text("Delete") }
-                            TextButton(onClick = {
+                            TextButton(
+                                modifier = Modifier.heightIn(min = 48.dp),
+                                onClick = {
                                 com.raddstream.app.work.CodecPackWorker
                                     .deletePack(settingsContext)
                                 val started = com.raddstream.app.work
