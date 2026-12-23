@@ -79,19 +79,34 @@ import java.io.File
  * TokenDriftRatchetTest does not count SeasonScreen
  * on this stack, so it is untouched here.
  *
+ * Profile spacing lane (23 Dec 2026, stacked on
+ * Season 26178ec): all 23 ProfileScreen literals
+ * (padding 14, spacedBy 5, Spacer 4; 16dp x9, 8dp x5,
+ * 12dp x4, 24dp x2, 2/4/20dp x1) moved onto
+ * RaddTokens.Space at the same pixels, no snap, scale
+ * names only — no Gutter/RailGap/SectionGap job token
+ * was borrowed, and the scale already held every
+ * value, so no Step token was added. Shapes and sizes
+ * in ProfileScreen are untouched. Unlike Season,
+ * TokenDriftRatchetTest does count ProfileScreen, so
+ * its baseline drops 36 to 13 in the same commit; the
+ * 13 left are sizes, shapes and height floors outside
+ * the spacing-call scope.
+ *
  * This ratchet scans every main source: SearchScreen,
- * DetailScreen, CommonUi, VipUpgradeScreen and
- * SeasonScreen must stay at zero raw spacing literals;
- * everywhere else the remaining count is pinned exactly
- * at the inventoried ceiling (532 = other screens 219,
- * player 242 incl. SubtitleOffsetSheet 16, components
- * 53, other 17, theme 1 — RaddMark's 9dp brand-row
- * gap) so it can only move down — a lane that fixes
- * another screen lowers the pin in the same commit,
- * and any new spacing literal anywhere fails. Player
- * chrome is mockup-locked and moves only with its
- * mockup proof. Search, Detail, CommonUi, VipUpgrade
- * and Season token-ref floors only go up.
+ * DetailScreen, CommonUi, VipUpgradeScreen, SeasonScreen
+ * and ProfileScreen must stay at zero raw spacing
+ * literals; everywhere else the remaining count is
+ * pinned exactly at the inventoried ceiling (509 =
+ * other screens 196, player 242 incl.
+ * SubtitleOffsetSheet 16, components 53, other 17,
+ * theme 1 — RaddMark's 9dp brand-row gap) so it can
+ * only move down — a lane that fixes another screen
+ * lowers the pin in the same commit, and any new
+ * spacing literal anywhere fails. Player chrome is
+ * mockup-locked and moves only with its mockup proof.
+ * Search, Detail, CommonUi, VipUpgrade, Season and
+ * Profile token-ref floors only go up.
  *
  * Plain JUnit4, no Robolectric: reads sources from disk
  * like AlphaOpacityRatchetTest, runs anywhere a JDK +
@@ -215,7 +230,7 @@ class SpacingPaddingRatchetTest {
     }
 
     @Test
-    fun searchDetailCommonUiVipUpgradeAndSeasonSpacingStayOnTokensAndRestOnlyShrinks() {
+    fun searchDetailCommonUiVipUpgradeSeasonAndProfileSpacingStayOnTokensAndRestOnlyShrinks() {
         val mainRoot = File(repoRoot, "App/app/src/main")
         val problems = mutableListOf<String>()
         var remaining = 0
@@ -224,6 +239,7 @@ class SpacingPaddingRatchetTest {
         var commonUiText = ""
         var vipUpgradeText = ""
         var seasonText = ""
+        var profileText = ""
         mainRoot.walkTopDown()
             .filter { it.isFile && it.extension == "kt" }
             .sortedBy { it.path }
@@ -237,7 +253,8 @@ class SpacingPaddingRatchetTest {
                     rel.endsWith("/ui/screens/DetailScreen.kt") ||
                     rel.endsWith("/ui/components/CommonUi.kt") ||
                     rel.endsWith("/ui/screens/VipUpgradeScreen.kt") ||
-                    rel.endsWith("/ui/screens/SeasonScreen.kt")
+                    rel.endsWith("/ui/screens/SeasonScreen.kt") ||
+                    rel.endsWith("/ui/screens/ProfileScreen.kt")
                 ) {
                     when {
                         rel.endsWith("/ui/screens/SearchScreen.kt") ->
@@ -248,7 +265,9 @@ class SpacingPaddingRatchetTest {
                             commonUiText = text
                         rel.endsWith("/ui/screens/VipUpgradeScreen.kt") ->
                             vipUpgradeText = text
-                        else -> seasonText = text
+                        rel.endsWith("/ui/screens/SeasonScreen.kt") ->
+                            seasonText = text
+                        else -> profileText = text
                     }
                     if (hits != 0) {
                         problems += "$rel: $hits raw spacing " +
@@ -260,15 +279,15 @@ class SpacingPaddingRatchetTest {
                 }
             }
         // Inventoried remainder after the Search, Detail,
-        // CommonUi, VipUpgrade and Season fixes (all zero,
-        // locked above): other screens 219, player 242,
-        // components 53, other 17, theme 1.
+        // CommonUi, VipUpgrade, Season and Profile fixes
+        // (all zero, locked above): other screens 196,
+        // player 242, components 53, other 17, theme 1.
         // Exact pin: new literal fails; a fixing lane lowers
         // this number in the same commit to lock the gain in.
-        if (remaining != 532) {
+        if (remaining != 509) {
             problems += "raw spacing literals outside " +
-                "Search/Detail/CommonUi/VipUpgrade/Season " +
-                "moved to $remaining (pinned 532) — " +
+                "Search/Detail/CommonUi/VipUpgrade/Season/Profile " +
+                "moved to $remaining (pinned 509) — " +
                 "new literals use RaddTokens.Space; fixed " +
                 "literals lower the pin"
         }
@@ -378,6 +397,24 @@ class SpacingPaddingRatchetTest {
             if (refs < floor) {
                 problems += "RaddTokens.Space.$token refs in " +
                     "SeasonScreen dropped to $refs (floor $floor)"
+            }
+        }
+        // Floors measured at the Profile fix: the 23 moved
+        // sites; Profile carried no Space refs before it.
+        val profileFloors = mapOf(
+            "Micro" to 1,
+            "Xs" to 1,
+            "Sm" to 5,
+            "Md" to 4,
+            "Lg" to 9,
+            "Step20" to 1,
+            "Xl" to 2,
+        )
+        for ((token, floor) in profileFloors) {
+            val refs = profileText.split("RaddTokens.Space.$token").size - 1
+            if (refs < floor) {
+                problems += "RaddTokens.Space.$token refs in " +
+                    "ProfileScreen dropped to $refs (floor $floor)"
             }
         }
         assertTrue(problems.joinToString("\n"), problems.isEmpty())

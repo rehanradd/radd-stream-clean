@@ -47,7 +47,11 @@ import java.io.File
  * then moved Detail 121 -> 16, its 105 literals onto
  * RaddTokens.Space (Step56/Step64 added) — the 16 left
  * sit outside the spacing-call scope (sizes, geometry,
- * helper defaults).
+ * helper defaults); the Profile spacing/padding fix
+ * (stacked on Season 26178ec) then moved Profile
+ * 36 -> 13, its 23 literals onto RaddTokens.Space (see
+ * SpacingPaddingRatchetTest) — the 13 left are sizes,
+ * shapes and height floors, not spacing.
  *
  * Plain JUnit4, no Robolectric: reads sources from disk like
  * HomeSpacingTokenTest, runs anywhere a JDK + junit4 exist.
@@ -69,7 +73,7 @@ class TokenDriftRatchetTest {
         "App/app/src/main/kotlin/com/raddstream/app/ui/screens/SearchScreen.kt" to 38,
         "App/app/src/main/kotlin/com/raddstream/app/ui/screens/DetailScreen.kt" to 16,
         "App/app/src/main/kotlin/com/raddstream/app/ui/screens/DownloadsScreen.kt" to 6,
-        "App/app/src/main/kotlin/com/raddstream/app/ui/screens/ProfileScreen.kt" to 36,
+        "App/app/src/main/kotlin/com/raddstream/app/ui/screens/ProfileScreen.kt" to 13,
     )
 
     private val dpLiteral = Regex("""[0-9]+(?:\.[0-9]+)?\.dp""")

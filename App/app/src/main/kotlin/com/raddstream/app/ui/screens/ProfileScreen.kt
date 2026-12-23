@@ -238,7 +238,7 @@ fun ProfileContent(
                         .fillMaxWidth()
                         .background(MaterialTheme.colorScheme.background)
                         .then(if (isTab) Modifier else Modifier.navigationBarsPadding())
-                        .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 16.dp),
+                        .padding(start = RaddTokens.Space.Lg, end = RaddTokens.Space.Lg, top = RaddTokens.Space.Sm, bottom = RaddTokens.Space.Lg),
                 ) {
                     // ST-2: the tap only opens the confirm dialog.
                     // Outlined, not solid jade: a destructive exit,
@@ -288,8 +288,8 @@ fun ProfileContent(
                 .padding(contentPadding)
                 .imePadding()
                 .verticalScroll(rememberScrollState())
-                .padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 24.dp), // b3753 clear floating bar/sign-out, Kids row never overlapped
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+                .padding(start = RaddTokens.Space.Lg, end = RaddTokens.Space.Lg, top = RaddTokens.Space.Lg, bottom = RaddTokens.Space.Xl), // b3753 clear floating bar/sign-out, Kids row never overlapped
+            verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Lg),
         ) {
             // Rerate 10 (Nov 2026): the profile had no empty/failure renders —
             // loading was a bare text line, a failed load a bare error line
@@ -326,9 +326,9 @@ fun ProfileContent(
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(24.dp))
                             .background(MaterialTheme.colorScheme.surfaceContainer)
-                            .padding(24.dp),
+                            .padding(RaddTokens.Space.Xl),
                         horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Md),
                     ) {
                         Box(
                             modifier = Modifier
@@ -367,7 +367,7 @@ fun ProfileContent(
                     shape = RoundedCornerShape(24.dp),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
-                    Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Column(Modifier.padding(RaddTokens.Space.Step20), verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Md)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             // P0-1: the hub's avatar — the account has no
                             // name or photo, so the mark is a person glyph
@@ -387,12 +387,12 @@ fun ProfileContent(
                                     modifier = Modifier.size(36.dp),
                                 )
                             }
-                            Spacer(Modifier.width(16.dp))
+                            Spacer(Modifier.width(RaddTokens.Space.Lg))
                             // Weighted so a long label wraps inside the
                             // card instead of pushing past its edge.
                             Column(
                                 modifier = Modifier.weight(1f),
-                                verticalArrangement = Arrangement.spacedBy(2.dp),
+                                verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Micro),
                             ) {
                                 Text(
                                     // Free launch: gate OFF means every viewer is
@@ -457,8 +457,8 @@ fun ProfileContent(
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(24.dp))
                     .background(MaterialTheme.colorScheme.surfaceContainer)
-                    .padding(8.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
+                    .padding(RaddTokens.Space.Sm),
+                verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Xs),
             ) {
                 // Audit Q18 (Dec 2026): the Dashboard door is always
                 // there — its stats and Continue Watching are local
@@ -535,7 +535,7 @@ fun ProfileContent(
                     style = MaterialTheme.typography.bodySmall,
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(start = 12.dp, top = 8.dp),
+                    modifier = Modifier.padding(start = RaddTokens.Space.Md, top = RaddTokens.Space.Sm),
                 )
             }
             // Lane6: panel Profile ad placement, fail-closed, never
@@ -589,7 +589,7 @@ private fun ProfileHubRow(
                 onClick()
             }
             .pressScale(pressSource)
-            .padding(horizontal = 12.dp),
+            .padding(horizontal = RaddTokens.Space.Md),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
@@ -606,7 +606,7 @@ private fun ProfileHubRow(
                 modifier = Modifier.size(22.dp),
             )
         }
-        Spacer(Modifier.width(16.dp))
+        Spacer(Modifier.width(RaddTokens.Space.Lg))
         Text(
             label,
             style = MaterialTheme.typography.titleMedium,
@@ -619,7 +619,7 @@ private fun ProfileHubRow(
         )
         if (status != null) {
             Text(status, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
-            Spacer(Modifier.width(8.dp))
+            Spacer(Modifier.width(RaddTokens.Space.Sm))
         }
         if (count != null) {
             Text(
@@ -627,7 +627,7 @@ private fun ProfileHubRow(
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            Spacer(Modifier.width(8.dp))
+            Spacer(Modifier.width(RaddTokens.Space.Sm))
         }
         Icon(
             painter = painterResource(R.drawable.ic_action_chevron_right),
