@@ -133,12 +133,6 @@ fun MaintenanceScreen(
                 Text("Retry", style = MaterialTheme.typography.labelLarge)
             }
         }
-        if (onChangeServer != null) {
-            Spacer(modifier = Modifier.height(8.dp))
-            TextButton(onClick = onChangeServer) {
-                Text("Use a different catalog")
-            }
-        }
         Spacer(modifier = Modifier.height(16.dp))
     }
 }

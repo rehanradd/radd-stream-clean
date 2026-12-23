@@ -176,7 +176,7 @@ class FlowMockupTest {
             RaddStreamTheme { DeadLinkScreen(onHomeClick = { homeClicks++ }) }
         }
         compose.onNodeWithText("This title isn’t available").assertIsDisplayed()
-        compose.onNodeWithText("No working sources. Try a similar title.")
+        compose.onNodeWithText("Try a similar title instead.")
             .assertIsDisplayed()
         compose.onNodeWithText("Go to Home").performClick()
         assertEquals(1, homeClicks)
@@ -201,8 +201,8 @@ class FlowMockupTest {
         compose.onNodeWithText("We'll be back soon.").assertIsDisplayed()
         compose.onNodeWithText("Retry").performClick()
         assertEquals(1, retries)
-        compose.onNodeWithText("Use a different catalog").performClick()
-        assertEquals(1, changes)
+        compose.onNodeWithText("Use a different catalog").assertDoesNotExist()
+        assertEquals(0, changes)
     }
 
     @Test
@@ -236,7 +236,7 @@ class FlowMockupTest {
         }
         compose.onNode(hasText("Welcome to", substring = true)).assertIsDisplayed()
         compose.onNodeWithText("Watch movies, shows and live TV.").assertIsDisplayed()
-        compose.onNodeWithText("Catalog address").assertIsDisplayed()
+        compose.onNodeWithText("Address").assertIsDisplayed()
         compose.onNode(hasSetTextAction()).performTextInput("https://example.com:8080")
         assertEquals("https://example.com:8080", state.serverUrl)
         // One button only: Connect tests the address when the field is open.
@@ -258,12 +258,12 @@ class FlowMockupTest {
         )
         // The address is never printed on first sight: no field, and the
         // one Connect button retries the default catalog.
-        compose.onNodeWithText("Catalog address").assertDoesNotExist()
+        compose.onNodeWithText("Address").assertDoesNotExist()
         compose.onNodeWithText("Connect").assertIsDisplayed()
         compose.onNodeWithText("Connect").performClick()
         assertEquals(1, retried)
-        compose.onNodeWithText("Use your own catalog").performClick()
-        assertEquals(1, revealed)
+        compose.onNodeWithText("Use your own catalog").assertDoesNotExist()
+        assertEquals(0, revealed)
     }
 
     @Test

@@ -659,7 +659,7 @@ fun SearchScreen(
                 }
                 PastedText.YouTube -> {
                     Text(
-                        text = "YouTube links can't play here.",
+                        text = "That can't play here — search for a title instead.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
@@ -672,7 +672,7 @@ fun SearchScreen(
                     // no web page and hands nothing to a browser. Say so
                     // plainly instead of offering an Open button.
                     Text(
-                        text = "Web links can't play here.",
+                        text = "That can't play here — search for a title instead.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),

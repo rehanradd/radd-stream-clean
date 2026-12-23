@@ -895,7 +895,7 @@ class SettingsViewModel @Inject constructor(
 
     /**
      * Settings review (Nov 2026, D6): the field is a door that closes.
-     * Cancel returns to the "Connected to your catalog." summary line, and
+     * Cancel returns to the "Connected." summary line, and
      * a successful Save closes it too — the calm default Audit #51
      * built must survive one tap on Change.
      */
@@ -917,7 +917,7 @@ class SettingsViewModel @Inject constructor(
         val url = _uiState.value.serverUrl.trim()
         if (url.isBlank()) {
             _uiState.update {
-                it.copy(testMessage = "Enter a catalog address first.", testIsError = true)
+                it.copy(testMessage = "Enter an address first.", testIsError = true)
             }
             return
         }
@@ -938,7 +938,7 @@ class SettingsViewModel @Inject constructor(
                         isTesting = false,
                         savedServerUrl = url,
                         serverUrl = if (draftUnchanged) url else it.serverUrl,
-                        testMessage = if (draftUnchanged) "Connected to your catalog." else null,
+                        testMessage = if (draftUnchanged) "Connected." else null,
                         testIsError = false,
                         showServerField = if (draftUnchanged) false else it.showServerField,
                     )
@@ -1519,7 +1519,7 @@ class SettingsViewModel @Inject constructor(
 
         const val REVEAL_WARNING_FALLBACK =
             "This is the only time the account code is shown. Write it down now: anyone who reads it can " +
-                "open your list. Losing it means starting a new list. This catalog is plain HTTP, so " +
+                "open your list. Losing it means starting a new list. This connection is not secure, so " +
                 "account sync is off here and the code is never sent over this connection."
 
         const val REVEAL_WARNING_SECURED =
@@ -1542,11 +1542,11 @@ class SettingsViewModel @Inject constructor(
 
 /** Our own sentence for a refusal. The catalog's `detail` text is never shown, by design. */
 internal fun refusalSentence(reason: Refusal): String = when (reason) {
-    Refusal.NO_SERVER -> "Nothing to sign in to yet — connect to a catalog first."
+    Refusal.NO_SERVER -> "Sign-in isn\x27t available right now — try again later."
     Refusal.WEAK_KEY -> "Enter the 16-character account code from the other device. A mobile number is not a code."
     Refusal.REJECTED -> "That code wasn't recognised. Nothing was changed on this device."
     Refusal.THROTTLED -> "Syncing is paused until you restart the app."
-    Refusal.OFFLINE -> "Couldn't reach the catalog. Nothing was changed on this device."
+    Refusal.OFFLINE -> "Couldn't connect. Nothing was changed on this device."
     Refusal.SIGNED_OUT -> "That code is no longer valid here, so this device is signed out."
 }
 
@@ -1605,7 +1605,7 @@ object AccountCardCopy {
 
     internal const val LINK_TRANSPORT_WARNING_FALLBACK =
         "Nothing you type here is sent on this connection — account features are off until " +
-            "this catalog is reached over HTTPS. Don't use a PIN you use anywhere else."
+            "a secure connection is available. Don't use a PIN you use anywhere else."
 
     internal const val LINK_TRANSPORT_WARNING_SECURED =
         "Don't use a PIN you use anywhere else."
@@ -1638,8 +1638,7 @@ object AccountCardCopy {
 
     /** The escape hatch, in the maintenance notice's own shape. */
     internal const val LINK_WHICH_SERVER =
-        "This goes to the catalog shown in the card above — change it there first if that's not " +
-            "the one you meant."
+        "This is for your account in this app."
 
     internal const val LINK_NAME_LABEL = "A name for this account"
     internal const val LINK_PHONE_LABEL = "Phone number"
@@ -1659,14 +1658,14 @@ object AccountCardCopy {
             "That PIN does not match the one on file, so the profile was not changed. Your account " +
                 "code still works and you are still signed in."
         LinkRefusal.DEAD_KEY ->
-            "This catalog no longer recognises the code on this device, so it is signed out here. " +
+            "Your account code is no longer valid, so this device is signed out here. " +
                 "Nothing was linked."
         LinkRefusal.THROTTLED ->
             "Syncing is paused until you restart the app, so the profile was not saved."
         LinkRefusal.BAD_INPUT ->
-            "That name, number or PIN is not something this catalog will store. Nothing was changed."
+            "That name, number or PIN can\x27t be saved. Nothing was changed."
         LinkRefusal.OFFLINE ->
-            "The catalog could not be reached, so nothing was linked. A number and PIN that were " +
+            "Couldn\x27t connect, so nothing was linked. A number and PIN that were " +
                 "already saved stay saved."
     }
 }

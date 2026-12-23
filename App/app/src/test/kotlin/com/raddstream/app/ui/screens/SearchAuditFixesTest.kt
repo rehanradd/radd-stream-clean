@@ -166,7 +166,7 @@ class SearchAuditFixesTest {
             ),
             onOpenSettings = { settingsOpened = true },
         )
-        compose.onNodeWithText("We couldn't reach the catalog. Check the connection in Settings.")
+        compose.onNodeWithText("We could not connect. Check your internet and try again.")
             .assertIsDisplayed()
         compose.onNodeWithText("address", substring = true).assertDoesNotExist()
         compose.onNodeWithText("Retry").assertIsDisplayed()

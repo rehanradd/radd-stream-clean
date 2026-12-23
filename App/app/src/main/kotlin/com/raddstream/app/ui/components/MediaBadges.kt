@@ -311,7 +311,7 @@ fun LinkHealthChip(
     }
     val desc = buildString {
         append("Link status $healthText")
-        if (ephemeral) append(", link expires soon")
+        if (ephemeral) append(", expires soon")
         if (resumable) append(", resumable download")
     }
     Row(

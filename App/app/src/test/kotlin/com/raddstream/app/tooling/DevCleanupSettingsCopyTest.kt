@@ -105,7 +105,7 @@ class DevCleanupSettingsCopyTest {
     @Test
     fun `every refusal names the fix in plain words and changes nothing`() {
         assertEquals(
-            "Nothing to sign in to yet — connect to a catalog first.",
+            "Sign-in isn't available right now — try again later.",
             refusalSentence(Refusal.NO_SERVER),
         )
         assertEquals(
@@ -121,7 +121,7 @@ class DevCleanupSettingsCopyTest {
             refusalSentence(Refusal.THROTTLED),
         )
         assertEquals(
-            "Couldn't reach the catalog. Nothing was changed on this device.",
+            "Couldn't connect. Nothing was changed on this device.",
             refusalSentence(Refusal.OFFLINE),
         )
         assertEquals(
@@ -198,7 +198,7 @@ class DevCleanupSettingsCopyTest {
         )
         assertTrue(
             AccountCardCopy.LINK_WHICH_SERVER,
-            AccountCardCopy.LINK_WHICH_SERVER.contains("catalog shown in the card above"),
+            AccountCardCopy.LINK_WHICH_SERVER.contains("your account in this app"),
         )
         for (sentence in listOf(
             AccountCardCopy.TRIAL_HONESTY,
@@ -241,9 +241,8 @@ class DevCleanupSettingsCopyTest {
     }
 
     @Test
-    fun `the painted version line carries name and build number`() {
-        // Limrun 3472: version name + build number in the painted line.
-        assertTrue(aboutVersionLine(), aboutVersionLine().startsWith("Version ${Brand.versionName} (${Brand.versionCode})"))
+    fun `the painted version line is brand clean, build behind tap`() {
+        assertTrue(aboutVersionLine(), aboutVersionLine() == "Version ${Brand.versionName}")
         val details = aboutBuildDetailsLine()
         assertTrue(details, details.contains(Brand.versionCode.toString()))
         assertTrue(details, details.endsWith(Brand.schemeName))
@@ -314,9 +313,9 @@ class DevCleanupSettingsCopyTest {
         assertTrue(settingsScreen.contains("About this app."))
         assertTrue(settingsScreen.contains("Saved on this device."))
         assertTrue(settingsScreen.contains("aboutBuildDetailsLine()"))
-        assertTrue(setupScreen.contains("Use your own catalog"))
-        assertTrue(setupScreen.contains("Catalog address"))
-        assertTrue(maintenanceScreen.contains("Use a different catalog"))
+        assertFalse(setupScreen.contains("Use your own catalog"))
+        assertFalse(setupScreen.contains("Catalog address"))
+        assertFalse(maintenanceScreen.contains("Use a different catalog"))
         assertTrue(profileScreen.contains("Last opened:"))
         // Frame-audit e7eb2d58: the signed-out paragraph is an EmptyState
         // now — title + message + an Open Settings button — not the old

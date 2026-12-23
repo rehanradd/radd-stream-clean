@@ -1728,7 +1728,7 @@ class HomeViewModel @Inject constructor(
                     val allFailed = loadable.isNotEmpty() && loadable.all { it.error != null && it.items.isEmpty() }
                     state.copy(
                         isRefreshing = false,
-                        fatal = if (allFailed) "The catalog didn't answer. Try again in a moment." else state.fatal,
+                        fatal = if (allFailed) "Couldn't load right now. Try again in a moment." else state.fatal,
                     )
                 }
                 // The rails just re-dealt the candidate pool, so the
@@ -1809,7 +1809,7 @@ class HomeViewModel @Inject constructor(
                 _uiState.update {
                     it.copy(
                         isRefreshing = false,
-                        fatal = friendlyNetworkError(error, "The catalog didn't answer. Try again in a moment."),
+                        fatal = friendlyNetworkError(error, "Couldn't load right now. Try again in a moment."),
                     )
                 }
             }

@@ -1170,9 +1170,6 @@ internal fun HomeContent(
                     // Settings is four taps away. Offer it where the failure is seen.
                     // Kids: Retry only — server/Settings doors are parent
                     // surfaces (Settings itself is PIN-gated, Setup is not).
-                    secondaryLabel = if (kidsMode) null else "Change address",
-                    secondaryHint = if (kidsMode) null else "Update if the address changed.",
-                    onSecondary = if (kidsMode) null else onSetupServerClick,
                     tertiaryLabel = if (kidsMode) null else "Open Settings",
                     onTertiary = if (kidsMode) null else onOpenSettingsClick,
                 )
@@ -1429,15 +1426,6 @@ internal fun HomeContent(
                                     Text("Browse titles")
                                 }
                                 Spacer(Modifier.height(RaddTokens.Space.Sm))
-                                TextButton(onClick = onSetupServerClick) {
-                                    Text("Change address")
-                                }
-                                Text(
-                                    text = "Update if the address changed.",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    textAlign = TextAlign.Center,
-                                )
                             }
                         },
                     )

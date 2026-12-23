@@ -152,7 +152,7 @@ fun HelpScreen(
                     Text(
                         Brand.copy(
                             "settings_about_body",
-                            "${Brand.shortName} finds movies and shows from public catalogs and plays them in one place.",
+                            "${Brand.shortName} brings movies, shows and live TV together in one place.",
                         ),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurface,

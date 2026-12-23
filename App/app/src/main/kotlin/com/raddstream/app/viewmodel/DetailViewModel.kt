@@ -595,10 +595,10 @@ internal fun deadEndReasonFor(
     loadFailure: ApiOutcome? = null,
 ): String? = when {
     !hasReleases && loadFailure != null && loadFailure != ApiOutcome.NO_DATA -> when (loadFailure) {
-        ApiOutcome.TIMEOUT -> "No versions loaded — the catalog timed out. Try again."
-        ApiOutcome.NETWORK_ERROR -> "No versions loaded — the catalog couldn't be reached. Try again."
-        ApiOutcome.SERVER_ERROR -> "No versions loaded — the catalog is having trouble. Try again."
-        ApiOutcome.SLOW -> "No versions loaded — the catalog was too slow. Try again."
+        ApiOutcome.TIMEOUT -> "Couldn't load this title. Try again."
+        ApiOutcome.NETWORK_ERROR -> "Couldn't load this title. Check your connection and try again."
+        ApiOutcome.SERVER_ERROR -> "Couldn't load this title right now. Try again."
+        ApiOutcome.SLOW -> "This title is taking too long to load. Try again."
         else -> "No versions for this title yet."
     }
     !hasReleases -> "No versions for this title yet."
@@ -1833,7 +1833,7 @@ class DetailViewModel @Inject constructor(
                 val next = primaryNext
                 if (next == null) {
                     playLabel = "Play"
-                    playHint = state.deadEndReason ?: "No working link right now. Try again later."
+                    playHint = state.deadEndReason ?: "This title isn't available right now. Try again later."
                 } else {
                     val (season, episode) = next
                     val episodeLadder = ladderForEpisode(season, episode)
@@ -1872,7 +1872,7 @@ class DetailViewModel @Inject constructor(
         }
         val playEnabled = canPlay || providerOnly
         if (!playEnabled) {
-            playHint = state.deadEndReason ?: "No working link right now. Try again later."
+            playHint = state.deadEndReason ?: "This title isn't available right now. Try again later."
         }
 
         // --- Download ---------------------------------------------------
@@ -2079,7 +2079,7 @@ class DetailViewModel @Inject constructor(
             return
         }
         val layout = state.layout ?: run {
-            _uiState.update { it.copy(actionMessage = "No working link right now. Try again later.") }
+            _uiState.update { it.copy(actionMessage = "This title isn't available right now. Try again later.") }
             return
         }
         if (layout.isSeriesLike) {
@@ -2098,7 +2098,7 @@ class DetailViewModel @Inject constructor(
                 playPrint(pack)
                 return
             }
-            _uiState.update { it.copy(actionMessage = "No working link right now. Try again later.") }
+            _uiState.update { it.copy(actionMessage = "This title isn't available right now. Try again later.") }
             return
         }
         val ladder = state.ladder
@@ -2652,7 +2652,7 @@ class DetailViewModel @Inject constructor(
                     }
                 DeviceResumeOutcome.ResolveFailed ->
                     _uiState.update {
-                        it.copy(actionMessage = "Couldn't reach the server just now — try again.")
+                        it.copy(actionMessage = "Couldn't connect just now — try again.")
                     }
                 DeviceResumeOutcome.Started, DeviceResumeOutcome.NotResumable -> Unit
             }
@@ -3078,7 +3078,7 @@ class DetailViewModel @Inject constructor(
                 if (verified == null || isLocked(verified) || verified.isProviderPage) {
                     deviceDownloads.markPreparingFailed(
                         preparingId,
-                        "No verified copy for this episode yet — try again.",
+                        "This episode isn't available yet — try again later.",
                     )
                     refused++
                     continue
@@ -3163,7 +3163,7 @@ class DetailViewModel @Inject constructor(
                 if (choice.exactBandRefused) {
                     deviceDownloads.markPreparingFailed(
                         preparingId,
-                        "That quality changed on the server — pick a quality and try again.",
+                        "That quality isn't available anymore — pick a quality and try again.",
                     )
                     refused++
                     continue
@@ -3299,7 +3299,7 @@ class DetailViewModel @Inject constructor(
         if (_uiState.value.playStarting) return
         val layout = _uiState.value.layout ?: return
         val next = nextUnwatchedEpisode(layout, _uiState.value.episodeProgress, seasonNumber) ?: run {
-            _uiState.update { it.copy(actionMessage = "No working link right now. Try again later.") }
+            _uiState.update { it.copy(actionMessage = "This title isn't available right now. Try again later.") }
             return
         }
         playEpisodeAtPreferredBand(next.first, next.second)
@@ -3845,7 +3845,7 @@ class DetailViewModel @Inject constructor(
                     _uiState.update {
                         it.copy(
                             isLoading = false,
-                            error = "This title is not available on the connected server.",
+                            error = "This title isn't available right now.",
                             fallbackPost = catalogRepository.cachedPost(postId, workId),
                         )
                     }
@@ -4162,7 +4162,7 @@ class DetailViewModel @Inject constructor(
         MintWarmStore.cancelInFlight(reason = "download")
         if (!downloadsEnabled) {
             lastDownload = null
-            _uiState.update { it.copy(actionMessage = "Keeping files for offline is switched off for this server.") }
+            _uiState.update { it.copy(actionMessage = "Downloads are switched off right now.") }
             return
         }
         if (handle.isBlank()) {
@@ -4316,18 +4316,18 @@ class DetailViewModel @Inject constructor(
                 lastDownload = null
                 deviceDownloads.markPreparingFailed(
                     preparingId,
-                    "That quality changed on the server — pick a quality and try again.",
+                    "That quality isn't available anymore — pick a quality and try again.",
                 )
                 _uiState.update {
                     it.copy(
-                        actionMessage = "That quality changed on the server — " +
+                        actionMessage = "That quality isn\x27t available anymore — " +
                             "not downloading a different quality. Pick a quality and try again.",
                     )
                 }
                 return@launch
             }
             if (choice.primaryResolveFailed) {
-                _uiState.update { it.copy(actionMessage = "Couldn't reach the server just now — try again.") }
+                _uiState.update { it.copy(actionMessage = "Couldn't connect just now — try again.") }
             }
             if (choice.handle != handle) {
                 // A file runner-up was substituted for the playlist primary:
@@ -4768,7 +4768,7 @@ class DetailViewModel @Inject constructor(
         val baseUrl = runCatching { apiProvider.currentBaseUrl() }.getOrNull()
         if (baseUrl == null) {
             lastDownload = null
-            if (!quiet) _uiState.update { it.copy(actionMessage = "Connect to a catalog server before downloading.") }
+            if (!quiet) _uiState.update { it.copy(actionMessage = "Connect to the internet before downloading.") }
             return false
         }
         // Recipe keep: identity is the handle + persisted recipe plan.
@@ -4831,7 +4831,7 @@ class DetailViewModel @Inject constructor(
         val result = try {
             engine.adopt(request)
         } catch (t: Throwable) {
-            KeepResult.Failed(t.message ?: "engine error")
+            KeepResult.Failed("Couldn't save this — try again.")
         }
         when (result) {
             is KeepResult.Stored, is KeepResult.OnlyPlayableInApp -> {
@@ -6969,7 +6969,7 @@ class DetailViewModel @Inject constructor(
                 attemptedBand?.takeIf { it != LadderForScope.AUTO }?.let { add("Quality: $it") }
                 current.error?.let { add("Load error: $it") }
                 if (cleanNote.isNotBlank()) add("Viewer note: $cleanNote")
-                else add("Reported broken stream from detail screen.")
+                else add("Reported a problem from detail screen.")
             }
             val contactSaved = catalogRepository.submitContact(
                 category = if (current.error != null) "bug" else "content",

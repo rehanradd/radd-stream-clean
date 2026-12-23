@@ -210,9 +210,9 @@ class ScreenSnapshotTest {
             Box(Modifier.fillMaxSize()) { MaintenanceScreen(onChangeServer = {}) }
         }
         assertTrue(
-            "the escape hatch a wrongly-flagged deployment depends on is gone",
+            "brand view: no catalog switch for a normal user",
             compose.onAllNodes(hasText("Use a different catalog", substring = true))
-                .fetchSemanticsNodes().isNotEmpty(),
+                .fetchSemanticsNodes().isEmpty(),
         )
         capture("02_maintenance_server_switch")
     }

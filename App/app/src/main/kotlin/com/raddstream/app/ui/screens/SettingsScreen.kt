@@ -715,7 +715,8 @@ internal fun SettingsContent(
     val showAnalytics = settingsQueryMatches(searchQuery, settingsSearchPrivacyKeywords)
     val showProbe = settingsQueryMatches(searchQuery, settingsSearchProbeKeywords)
     val showAbout = settingsQueryMatches(searchQuery, settingsSearchAboutKeywords)
-    val showAdvancedCard = settingsQueryMatches(searchQuery, settingsSearchAdvancedKeywords)
+    // Brand cleanup: catalog/server control is diagnostics, behind the version tap only.
+    val showAdvancedCard = showBuildDetails && settingsQueryMatches(searchQuery, settingsSearchAdvancedKeywords)
     val showPlaybackGroup = showContentPreference || showLanguages || showPlaybackDisplay || showAudio || showPlayer || showKidsLock || showWatchHistory
     val showDownloadsGroup = showOffline && features.downloads
     val showAboutGroup = showHelp || showContact || showDisclaimer || showAnalytics || showProbe || showAbout || showAdvancedCard
@@ -1892,8 +1893,7 @@ internal fun SettingsContent(
                                     state.helperRewardTasks +
                                     " real link checks in a day, get " +
                                     state.helperRewardHours +
-                                    " hours Premium free. Only real checks " +
-                                    "the server accepts count.",
+                                    " hours Premium free. Only real checks count.",
                                 style = settingsHelperStyle(),
                             )
                         }
@@ -2032,7 +2032,7 @@ internal fun SettingsContent(
                             color = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.clickable(
                                 role = Role.Button,
-                                onClickLabel = if (showBuildDetails) "Hide build details" else "Show build details",
+                                onClickLabel = if (showBuildDetails) "Hide details" else "More about this app",
                             ) { showBuildDetails = !showBuildDetails },
                         )
                         // ST5: the brief's line, under the version — the screen's
@@ -2951,15 +2951,10 @@ internal fun audioLevelPercent(level: Float): String =
  * exactly which build it came from. The theme name still lives
  * behind a tap on the line ([aboutBuildDetailsLine]).
  */
-internal fun aboutVersionLine(): String =
-    aboutVersionLine(Brand.versionName, Brand.versionCode, Brand.buildCommit)
+internal fun aboutVersionLine(): String = aboutVersionLine(Brand.versionName)
 
-/** Pure form: commit rides along only when the build actually stamped one. */
-internal fun aboutVersionLine(versionName: String, versionCode: Int, buildCommit: String): String {
-    val commit = buildCommit.trim().takeIf { it.isNotEmpty() && it != "unknown" }
-    return if (commit == null) "Version $versionName ($versionCode)"
-    else "Version $versionName ($versionCode) \u2022 $commit"
-}
+/** Brand view: a normal user sees the version name only — no build number, no commit. */
+internal fun aboutVersionLine(versionName: String): String = "Version $versionName"
 
 /**
  * Limrun 3472: the debug harness (Resolve/Press/Diagnostics) shows
@@ -2974,8 +2969,11 @@ internal fun showDebugHarness(debugBuild: Boolean, buildDetailsShown: Boolean): 
  * The build details behind a tap on the version line: the painted
  * line plus the theme name.
  */
-internal fun aboutBuildDetailsLine(): String =
-    "${aboutVersionLine()} \u2022 ${Brand.schemeName}"
+internal fun aboutBuildDetailsLine(): String {
+    val commit = Brand.buildCommit.trim().takeIf { it.isNotEmpty() && it != "unknown" }
+    val build = if (commit == null) "(${Brand.versionCode})" else "(${Brand.versionCode}) \u2022 $commit"
+    return "${aboutVersionLine()} $build \u2022 ${Brand.schemeName}"
+}
 
 @Composable
 internal fun SwitchRow(

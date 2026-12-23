@@ -29,7 +29,7 @@ class BrowseTitleTest {
 
     @Test
     fun `an unknown type falls back to Catalog`() {
-        assertEquals("Catalog", browseTitleFor(type = "kpop", sort = "trending"))
+        assertEquals("Browse", browseTitleFor(type = "kpop", sort = "trending"))
     }
 
     @Test

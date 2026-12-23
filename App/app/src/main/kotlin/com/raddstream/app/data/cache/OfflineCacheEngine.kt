@@ -131,7 +131,7 @@ class OfflineCacheEngine @Inject constructor(
             is KeepOutcome.NoSpace ->
                 return KeepResult.StorageFull(requiredBytes = outcome.requiredBytes, availableBytes = outcome.availableBytes)
             KeepOutcome.Unavailable ->
-                return KeepResult.Failed("This copy can't be kept on the connected server.")
+                return KeepResult.Failed("This title cannot be downloaded right now.")
             is KeepOutcome.Enqueued, is KeepOutcome.AlreadyKept -> Unit
         }
         // THE PIN. The row now exists — created just now, or already holding the bytes this viewer

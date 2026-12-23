@@ -117,7 +117,7 @@ class DetailDeadEndReasonTest {
     @Test
     fun timedOutLoadSaysSo() {
         assertEquals(
-            "No versions loaded — the catalog timed out. Try again.",
+            "Couldn\x27t load this title. Try again.",
             noReleasesWith(com.raddstream.app.network.ApiOutcome.TIMEOUT),
         )
     }
@@ -125,7 +125,7 @@ class DetailDeadEndReasonTest {
     @Test
     fun unreachableLoadSaysSo() {
         assertEquals(
-            "No versions loaded — the catalog couldn't be reached. Try again.",
+            "Couldn't load this title. Check your connection and try again.",
             noReleasesWith(com.raddstream.app.network.ApiOutcome.NETWORK_ERROR),
         )
     }
@@ -133,7 +133,7 @@ class DetailDeadEndReasonTest {
     @Test
     fun serverTroubleLoadSaysSo() {
         assertEquals(
-            "No versions loaded — the catalog is having trouble. Try again.",
+            "Couldn\x27t load this title right now. Try again.",
             noReleasesWith(com.raddstream.app.network.ApiOutcome.SERVER_ERROR),
         )
     }
@@ -141,7 +141,7 @@ class DetailDeadEndReasonTest {
     @Test
     fun slowLoadSaysSo() {
         assertEquals(
-            "No versions loaded — the catalog was too slow. Try again.",
+            "This title is taking too long to load. Try again.",
             noReleasesWith(com.raddstream.app.network.ApiOutcome.SLOW),
         )
     }

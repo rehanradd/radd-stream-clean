@@ -516,7 +516,7 @@ class VipViewModel @Inject constructor(
                 } else {
                     _uiState.update {
                         it.copy(
-                            statusMessage = "Cancellation pending — will sync with server.",
+                            statusMessage = "Cancellation pending — it will finish when you are online.",
                             cancelMessage = "Cancellation pending",
                         )
                     }
@@ -598,13 +598,13 @@ object VipSubmission {
         )
         is PaymentFiled.Refused -> when (filed.reason) {
             Refusal.OFFLINE, Refusal.NO_SERVER -> Outcome(
-                message = "Could not reach the server, so the reference was kept on this device and " +
+                message = "Could not connect, so the reference was kept on this device and " +
                     "will be sent again when you are online.",
                 keepDraft = true,
                 clearField = true,
             )
             Refusal.REJECTED, Refusal.WEAK_KEY -> Outcome(
-                message = "The server did not accept that reference for the channel you chose. " +
+                message = "That reference wasn\x27t accepted for the channel you chose. " +
                     "Check the transaction ID in your confirmation SMS and send it again.",
                 keepDraft = false,
                 clearField = false,

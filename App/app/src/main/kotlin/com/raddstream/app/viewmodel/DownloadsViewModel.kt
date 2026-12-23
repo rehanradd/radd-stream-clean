@@ -1061,7 +1061,7 @@ class DownloadsViewModel @Inject constructor(
                     }
                 DeviceResumeOutcome.ResolveFailed ->
                     _uiState.update { s ->
-                        s.copy(statusMessage = "Couldn't reach the server just now — try again.")
+                        s.copy(statusMessage = "Couldn't connect just now — try again.")
                     }
                 DeviceResumeOutcome.Started -> Unit
                 // Lane 5 silent dead tap: READY/gone rows answered

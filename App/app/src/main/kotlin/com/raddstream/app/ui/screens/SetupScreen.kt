@@ -194,7 +194,7 @@ internal fun SetupScreenContent(
             OutlinedTextField(
                 value = state.serverUrl,
                 onValueChange = onServerUrlChanged,
-                label = { Text("Catalog address") },
+                label = { Text("Address") },
                 placeholder = { Text("https://catalog.example.com") },
                 singleLine = true,
                 enabled = !state.isChecking,
@@ -262,12 +262,6 @@ internal fun SetupScreenContent(
             }
         }
 
-        if (!state.showUrlField) {
-            Spacer(Modifier.height(8.dp))
-            TextButton(onClick = onRevealUrlField) {
-                Text("Use your own catalog")
-            }
-        }
     }
     }
 }

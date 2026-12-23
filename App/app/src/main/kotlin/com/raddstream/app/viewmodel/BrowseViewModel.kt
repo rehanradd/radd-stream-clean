@@ -46,7 +46,7 @@ internal fun List<Post>.distinctById(): List<Post> = distinctBy { post -> post.i
  *  fails keeps the load error instead of silently switching sources
  *  mid-scroll — that rule lives in [CatalogPagingSource] now. */
 data class BrowseUiState(
-    val title: String = "Catalog",
+    val title: String = "Browse",
     /** The sort the grid is ordered by, as a wire value — the screen's sort chips read this. */
     val sort: String = "trending",
 )
@@ -69,7 +69,7 @@ internal fun browseTitleFor(type: String?, sort: String?): String = when {
         "anime" -> "Anime"
         "complete_season" -> "Complete seasons"
         "ongoing_season" -> "Ongoing seasons"
-        else -> "Catalog"
+        else -> "Browse"
     }
 }
 

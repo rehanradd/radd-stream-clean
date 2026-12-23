@@ -743,7 +743,7 @@ fun PosterCard(
                     )
                 }
             }
-            post.bestQuality?.takeIf { it.isNotBlank() }?.let { q ->
+            post.bestQuality?.let { cleanQualityBadge(it) }?.let { q ->
                 CapabilityChip(text = q, modifier = Modifier.align(Alignment.TopEnd).padding(8.dp)) // token-exempt: badge inset matches rating pill
             }
             if (onToggleMyList != null && !homeRailStyle) {
@@ -1161,3 +1161,7 @@ internal fun posterCandidateUrls(post: Post): List<String> =
         post.backdropList + listOfNotNull(post.heroArtUrl)).distinct()
         .filter { isUsableArtUrl(it) && !isHeroPlaceholderArtUrl(it) }
         .take(MAX_POSTER_CANDIDATES)
+
+/** Brand view: quality badge only — internal proof words never reach Home/Search. */
+internal fun cleanQualityBadge(raw: String): String? =
+    raw.trim().replace(Regex("(?i)\\s*\\bproven\\b"), "").trim().takeIf { it.isNotBlank() }

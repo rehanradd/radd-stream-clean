@@ -564,7 +564,7 @@ fun DetailScreen(
                                     )
                                 }
                                 DropdownMenuItem(
-                                    text = { Text("Report broken stream") },
+                                    text = { Text("Report a problem") },
                                     onClick = {
                                         showMoreMenu = false
                                         showReportDialog = true
@@ -729,7 +729,7 @@ fun DetailScreen(
                                 .heightIn(min = 48.dp)
                                 .testTag("detail_report_broken_button"),
                         ) {
-                            Text("Report broken stream")
+                            Text("Report a problem")
                         }
                         // D6: one honest line about the usual cause — a big
                         // title on a slow connection — so the screen answers
@@ -1840,7 +1840,7 @@ internal fun DetailContent(
                                 onPlay = { onPlayEpisode(selectedSeason.number, episode.numberWithinSeason) },
                                 onDownload = { onDownloadEpisode(selectedSeason.number, episode.numberWithinSeason) },
                                 posterUrl = post.posterUrl,
-                                qualityLabel = if (episodeQualityLabel == null) null else (label ?: "No copy"),
+                                qualityLabel = if (episodeQualityLabel == null) null else (label ?: "Not available"),
                                 onQualityClick = label?.let {
                                     { onEpisodeQualityClick(selectedSeason.number, episode.numberWithinSeason) }
                                 },
@@ -3772,7 +3772,7 @@ internal fun DetailQualitySheetContent(
                     }
                     if (skippedCount > 0) {
                         Text(
-                            "$skippedCount episode${if (skippedCount == 1) "" else "s"} with no copy will be skipped.",
+                            "$skippedCount episode${if (skippedCount == 1) "" else "s"} not available will be skipped.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -3834,7 +3834,7 @@ internal fun DetailQualitySheetContent(
                                     )
                                     if (!downloadable) {
                                         Text(
-                                            "No copy — skipped",
+                                            "Not available — skipped",
                                             style = MaterialTheme.typography.bodySmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         )
@@ -3881,7 +3881,7 @@ internal fun DetailQualitySheetContent(
                                 kind = SeriesDownloadKind.WHOLE_SEASON,
                                 label = "Select episodes",
                                 detail = "${downloadableEpisodes.size} of " +
-                                    "${seasonEpisodes.size} episodes have a copy" +
+                                    "${seasonEpisodes.size} episodes available" +
                                     if (skippedCount > 0) " · $skippedCount skipped" else "",
                             ),
                             onClick = { seriesStep = "select" },
@@ -3900,7 +3900,7 @@ internal fun DetailQualitySheetContent(
             if (sheet.rows.isEmpty()) {
                 EmptyState(
                     title = "No quality options",
-                    message = "No copy is available for this title yet.",
+                    message = "This title isn't available yet.",
                     fillScreen = false,
                 )
             }
@@ -4203,8 +4203,8 @@ internal fun seasonDownloadSummary(
     skipped: Int,
     detail: String?,
 ): String {
-    val counts = "$downloadable episode${if (downloadable == 1) "" else "s"} with a copy" +
-        if (skipped > 0) " · $skipped with no copy will be skipped" else ""
+    val counts = "$downloadable episode${if (downloadable == 1) "" else "s"} available" +
+        if (skipped > 0) " · $skipped not available will be skipped" else ""
     return listOfNotNull(counts, detail?.takeIf { it.isNotBlank() }).joinToString(" · ")
 }
 
@@ -4562,7 +4562,7 @@ internal fun EpisodeListRow(
     // plays here or opens a provider page.
     val playable = episode.prints.any { it.playableHere || it.opensProviderPage }
     val description = when {
-        !playable -> "Episode ${episode.numberWithinSeason}, no playable copy"
+        !playable -> "Episode ${episode.numberWithinSeason}, not available"
         isNext -> "Episode ${episode.numberWithinSeason}, next to watch"
         isWatched -> "Episode ${episode.numberWithinSeason}, watched"
         else -> "Episode ${episode.numberWithinSeason}"
@@ -5053,7 +5053,7 @@ internal fun openInExternalPlayer(context: Context, url: String) {
             setDataAndType(Uri.parse(url), "video/*")
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
-        context.startActivity(Intent.createChooser(intent, "Play stream with…"))
+        context.startActivity(Intent.createChooser(intent, "Play with…"))
     } catch (_: Exception) {
         try {
             context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))

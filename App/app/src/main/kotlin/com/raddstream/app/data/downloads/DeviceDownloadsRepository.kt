@@ -759,7 +759,7 @@ class DeviceDownloadsRepository @Inject constructor(
                     )
                     DeviceResumeOutcome.ResolveFailed, DeviceResumeOutcome.NotResumable ->
                         DeviceDownloadResult.Refused(
-                            "Couldn't reach the server just now — try again.",
+                            "Could not connect just now — try again.",
                         )
                 }
         }
@@ -1025,7 +1025,7 @@ class DeviceDownloadsRepository @Inject constructor(
 
         val baseUrl = runCatching { apiProvider.currentBaseUrl() }.getOrNull()
             ?: return@withContext DeviceDownloadResult.Refused(
-                "Connect to a catalog server before downloading.",
+                "Connect to the internet before downloading.",
             )
         // Reuse-proven-play-link (Dec 2026): a descriptor the caller
         // already fetched for this handle stands in for the ask below —
@@ -1037,7 +1037,7 @@ class DeviceDownloadsRepository @Inject constructor(
         } else runCatching { apiProvider.current().resolveStream(handle, "0") }.getOrNull()
         if (meta == null || !meta.success || meta.streamId == null) {
             return@withContext DeviceDownloadResult.Refused(
-                "The server could not verify this copy just now. Try another version.",
+                "Couldn\x27t check this download just now. Try another quality.",
             )
         }
         // 3 Dec 2026 (inventory 1-2): the descriptor may name a failover
@@ -1054,7 +1054,7 @@ class DeviceDownloadsRepository @Inject constructor(
         // either way — the server substitutes again at serve time.
         if (!meta.substitutionAcceptableFor(handle, band)) {
             return@withContext DeviceDownloadResult.Refused(
-                "This copy is no longer available; the server offered a different file instead. Try another version.",
+                "This quality is no longer available. Try another quality.",
             )
         }
         val mime = videoMime(meta.mimeType, meta.kind)
@@ -1297,18 +1297,18 @@ class DeviceDownloadsRepository @Inject constructor(
         if (recipePlan == null || recipePlanJson == null) {
             val baseUrl = runCatching { apiProvider.currentBaseUrl() }.getOrNull()
                 ?: return@withContext DeviceDownloadResult.Refused(
-                    "Connect to a catalog server before downloading.",
+                    "Connect to the internet before downloading.",
                 )
             val meta = resolvedMeta
                 ?: runCatching { apiProvider.current().resolveStream(handle, "0") }.getOrNull()
             if (meta == null || !meta.success || meta.streamId == null) {
                 return@withContext DeviceDownloadResult.Refused(
-                    "The server could not verify this copy just now. Try another version.",
+                    "Couldn\x27t check this download just now. Try another quality.",
                 )
             }
             if (!meta.substitutionAcceptableFor(handle, band)) {
                 return@withContext DeviceDownloadResult.Refused(
-                    "This copy is no longer available; the server offered a different file instead. Try another version.",
+                    "This quality is no longer available. Try another quality.",
                 )
             }
             if (meta.decrypt?.lowercase() == "aes-ctr") {
@@ -1343,7 +1343,7 @@ class DeviceDownloadsRepository @Inject constructor(
         } else {
             val baseUrl = runCatching { apiProvider.currentBaseUrl() }.getOrNull()
                 ?: return@withContext DeviceDownloadResult.Refused(
-                    "Connect to a catalog server before downloading.",
+                    "Connect to the internet before downloading.",
                 )
             withVipPass(
                 downloadRedirectUrl(baseUrl, handle, printLabel),

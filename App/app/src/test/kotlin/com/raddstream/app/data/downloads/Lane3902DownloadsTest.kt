@@ -133,7 +133,7 @@ class Lane3902DownloadsTest {
         assertEquals("1 episode · Auto · 480p", batchConfirmLine(1, "Auto · 480p", null))
         val summary = seasonDownloadSummary(downloadable = 10, skipped = 2, detail = "≈ 8 GB")
         assertTrue(summary.contains("10 episodes with a copy"))
-        assertTrue(summary.contains("2 with no copy will be skipped"))
+        assertTrue(summary.contains("2 not available will be skipped"))
     }
 
     @Test

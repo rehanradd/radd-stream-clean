@@ -94,7 +94,7 @@ class HelpViewModel @Inject constructor(
                 _reportState.update {
                     it.copy(
                         isSubmitting = false,
-                        message = "No server is connected yet, so there is nowhere to send the report.",
+                        message = "You are offline, so the report can\x27t be sent yet.",
                         messageIsError = true,
                     )
                 }

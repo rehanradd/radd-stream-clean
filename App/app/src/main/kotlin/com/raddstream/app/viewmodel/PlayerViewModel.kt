@@ -2183,7 +2183,7 @@ class PlayerViewModel @Inject constructor(
             renditions = listOf(
                 PlaybackRendition(
                     rank = 1,
-                    print = PrintInfo(label = "Downloaded"),
+                    print = PrintInfo(label = "Saved"),
                     playback = PlaybackInfo(
                         playUrl = clean,
                         streamId = "local",
@@ -2370,7 +2370,7 @@ class PlayerViewModel @Inject constructor(
         ) ?: run {
             hideQualitySheet()
             viewModelScope.launch {
-                _events.emit(PlayerEvent.Message("Host choices are not available for this title"))
+                _events.emit(PlayerEvent.Message("Quality choices are not available for this title"))
             }
             return
         }
@@ -2993,7 +2993,7 @@ class PlayerViewModel @Inject constructor(
             it.copy(
                 qualityRungs = plan.rungs,
                 qualityBand = plan.startBand,
-                qualityAuto = true, // label reads Downloaded, never Auto
+                qualityAuto = true, // saved file: quality label is Auto/actual height, never "Downloaded"
                 dataSaverCappedStart = false,
             )
         }
@@ -7585,7 +7585,7 @@ class PlayerViewModel @Inject constructor(
             _events.emit(
                 PlayerEvent.Message(
                     "Episode $episodeNumber marked at ${(position / 1000L).formatTime()}" +
-                        (if (shared) " (shared with the server)" else if (queued) " (queued for server)" else ""),
+                        (if (shared) " (sent)" else if (queued) " (will send later)" else ""),
                 ),
             )
         }
@@ -7676,7 +7676,7 @@ class PlayerViewModel @Inject constructor(
         }
         if (!downloadsAllowed) {
             viewModelScope.launch {
-                _events.emit(PlayerEvent.Message("Keeping files for offline is switched off for this server"))
+                _events.emit(PlayerEvent.Message("Downloads are switched off right now"))
             }
             return
         }
@@ -7733,7 +7733,7 @@ class PlayerViewModel @Inject constructor(
             val result = try {
                 engine.adopt(request)
             } catch (t: Throwable) {
-                KeepResult.Failed(t.message ?: "engine error")
+                KeepResult.Failed("Couldn't save this — try again.")
             }
             _ui.update { it.copy(keep = keepUiFor(result), keepRequested = result is KeepResult.Stored) }
             _events.emit(PlayerEvent.Message(keepMessage(result)))
@@ -7770,7 +7770,7 @@ class PlayerViewModel @Inject constructor(
         is KeepResult.StorageFull -> "Storage full — free up space and keep again"
         is KeepResult.Interrupted -> "Keep interrupted — will resume"
         is KeepResult.Failed -> "Keep failed: ${result.message}"
-        KeepResult.EngineNotWired -> "Keep engine not available in this build"
+        KeepResult.EngineNotWired -> "Downloads are not available right now"
     }
 
     // ── GiveUp / external handoff helpers for the screen ────────────────────────
@@ -8143,7 +8143,7 @@ data class HandleProbe(
 }
 
 /** The only wording a refused successor may get. No title, no handle, no upstream address. */
-private const val NEXT_UNAVAILABLE = "The next episode is no longer offered by this server."
+private const val NEXT_UNAVAILABLE = "The next episode isn\x27t available."
 
 /**
  * P2-3 (audit B-20): how long a double-tap ripple stays accumulable — a

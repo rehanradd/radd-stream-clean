@@ -772,7 +772,7 @@ private fun VerificationSection(state: VipUiState, viewModel: VipViewModel) {
                     "here and filed the moment you sign in on the Settings tab. The operator " +
                     "attaches a payment to an account, not to a phone."
             } else {
-                "The reference goes to this server's verification queue. Premium turns on once the " +
+                "Your reference is being checked. Premium turns on once the " +
                     "operator confirms the payment — nothing is activated by this app."
             },
             style = MaterialTheme.typography.labelSmall,
@@ -869,7 +869,7 @@ private fun PendingCard(
                 )
             }
             Text(
-                "This reference never reached the server, so it is held on this device and " +
+                "This reference couldn't be sent yet, so it is held on this device and " +
                     "sent again the next time this screen loads with a connection. Removing it " +
                     "does not cancel a transfer you have already made.",
                 style = MaterialTheme.typography.labelSmall,

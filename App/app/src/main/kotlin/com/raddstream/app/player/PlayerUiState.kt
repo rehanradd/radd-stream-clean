@@ -697,9 +697,11 @@ data class PlayerUiState(
         get() {
             // 3718: sanitised — "Auto · ONE PIECE" was the title leaking
             // in as a band; an unknown band is just Auto.
+            // Brand cleanup: a saved file has no "Downloaded" quality —
+            // the label is Auto, then the actual height once known.
             val band = PlayerAuditPolicy.qualityBandLabel(
                 if (qualityAuto) autoQualityBand ?: qualityBand else qualityBand,
-            )
+            )?.takeIf { it != "DOWNLOADED" }
             // Limrun: "HD · playing 360P" with Data Saver on read as
             // two qualities at once. Once Media3 reports the real
             // variant, the label IS that actual band (category) —
@@ -707,7 +709,6 @@ data class PlayerUiState(
             val actual = playingVideoHeight?.takeIf { it > 0 }
                 ?.let { com.raddstream.app.data.QualityCategory.labelForHeight(it)?.uppercase() }
             return when {
-                band == "DOWNLOADED" && activeRendition?.playback?.streamId == "local" -> "Downloaded"
                 qualityAuto && actual != null -> "Auto · $actual"
                 qualityAuto && band != null -> "Auto · $band"
                 qualityAuto -> "Auto"

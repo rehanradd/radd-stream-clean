@@ -314,7 +314,7 @@ class AccountViewModel @Inject constructor(
                         // with no notice.
                         entitlement == null && info == null -> it.copy(
                             isLoading = false,
-                            loadError = "Couldn't reach the catalog — showing what was last read.",
+                            loadError = "Couldn't connect — showing your saved details.",
                         )
                         else -> it.copy(
                             isLoading = false,
@@ -333,7 +333,7 @@ class AccountViewModel @Inject constructor(
                     it.copy(
                         isLoading = false,
                         loadError = if (it.signedIn) {
-                            "Couldn't reach the catalog — showing what was last read."
+                            "Couldn't connect — showing your saved details."
                         } else {
                             null
                         },

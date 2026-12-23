@@ -23,14 +23,14 @@ class ClientErrorsTest {
             "CLEARTEXT communication to 92.4.95.252 not permitted by network security policy"
         )
         val message = friendlyNetworkError(error, fallback, debugBuild = false)
-        assertTrue(message, message.contains("unsecured address"))
+        assertTrue(message, message.contains("not secure enough"))
         assertTrue(message, !message.contains("CLEARTEXT"))
     }
 
     @Test
     fun `unresolved host points at Settings in plain words, never an address`() {
         val message = friendlyNetworkError(UnknownHostException("example.invalid"), fallback)
-        assertTrue(message, message.contains("Check the connection in Settings"))
+        assertTrue(message, message.contains("Check your internet"))
         assertTrue(message, !message.contains("address"))
     }
 
@@ -73,7 +73,7 @@ class ClientErrorsTest {
         // suffix showed "(HTTP 503 Service Unavailable)" to the viewer.
         val error = IOException("HTTP 503 Service Unavailable")
         val debug = friendlyNetworkError(error, fallback, debugBuild = true)
-        assertEquals("The catalog is having trouble right now.", debug)
+        assertEquals("Something went wrong on our side. Try again in a moment.", debug)
         assertTrue(debug, !debug.contains("503"))
     }
 

@@ -167,7 +167,7 @@ class SeasonScreenTest {
                 }
             }
         }
-        compose.onNodeWithText("Dimmed episodes have no playable copy yet.").assertIsDisplayed()
+        compose.onNodeWithText("Dimmed episodes aren\x27t available yet.").assertIsDisplayed()
     }
 
     @Test

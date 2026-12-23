@@ -190,7 +190,7 @@ class HomeAuditFixesTest {
             }
         }
         compose.onNodeWithText("Browse titles").assertExists()
-        compose.onNodeWithText("Change address").assertExists()
+        compose.onNodeWithText("Change address").assertDoesNotExist()
         compose.onNodeWithText("Try a different address").assertDoesNotExist()
         // The taller H6 art pushes the Button below the fold in the test
         // viewport — scroll it into view before clicking (standard
@@ -216,10 +216,10 @@ class HomeAuditFixesTest {
             }
         }
         compose.onNodeWithText("Retry").assertExists()
-        compose.onNodeWithText("Change address").assertExists()
+        compose.onNodeWithText("Change address").assertDoesNotExist()
         compose.onNodeWithText("Try a different address").assertDoesNotExist()
         compose.onNodeWithText("Update if the address changed.")
-            .assertExists()
+            .assertDoesNotExist()
         // S4(c) (2027 Home fix): the third door — the Settings screen,
         // where the server address and everything else lives.
         compose.onNodeWithText("Open Settings").assertExists()

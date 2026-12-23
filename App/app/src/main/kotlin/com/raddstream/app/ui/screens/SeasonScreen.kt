@@ -688,7 +688,7 @@ internal fun EpisodeTile(
 ) {
     val jade = MaterialTheme.colorScheme.primary
     val description = when {
-        !tile.playable -> "Episode ${tile.number}, no playable copy"
+        !tile.playable -> "Episode ${tile.number}, not available"
         tile.isNext -> "Episode ${tile.number}, next to watch"
         tile.watched -> "Episode ${tile.number}, watched"
         else -> "Episode ${tile.number}"

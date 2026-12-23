@@ -36,10 +36,10 @@
     <string name="player_speed_short">%1$s×</string>
     <!-- MX idea #3: the decoder chip — one tap, HW ↔ SW, far right of the top bar. -->
     <string name="player_decoder_hw">HW</string>
-    <string name="player_decoder_title">Decoder</string>
-    <string name="player_decoder_hw_row">HW decoder</string>
-    <string name="player_decoder_hw_plus_row">HW+ decoder</string>
-    <string name="player_decoder_sw_row">SW decoder</string>
+    <string name="player_decoder_title">Video playback</string>
+    <string name="player_decoder_hw_row">Hardware</string>
+    <string name="player_decoder_hw_plus_row">Hardware+</string>
+    <string name="player_decoder_sw_row">Software</string>
     <string name="player_queue">Playing Queue</string>
     <string name="player_queue_now">Now</string>
     <string name="player_queue_next">Next</string>
@@ -50,8 +50,8 @@
     <string name="player_now_playing_count">Now Playing (%1$d)</string>
     <string name="player_episode_label">Episode %1$d</string>
     <string name="player_decoder_sw">SW</string>
-    <string name="player_decoder_switch_to_hardware">Switch to hardware decoding</string>
-    <string name="player_decoder_switch_to_software">Switch to software decoding</string>
+    <string name="player_decoder_switch_to_hardware">Switch to hardware playback</string>
+    <string name="player_decoder_switch_to_software">Switch to software playback</string>
     <string name="player_playback_issue">Playback issue?</string>
     <!-- CL-5: the centre pause control announces this instead of bare "Pause",
          so it does not collide with the bottom-bar pause button. -->
@@ -122,7 +122,7 @@
     <string name="player_offline_body">Check your connection and try again.</string>
     <string name="player_giveup_expired">This is no longer available.</string>
     <string name="player_giveup_gate_refused">This quality needs VIP</string>
-    <string name="player_giveup_rate_limited">The server asked us to slow down</string>
+    <string name="player_giveup_rate_limited">Please wait a moment and try again</string>
     <string name="player_giveup_stalled">Playback paused.</string>
     <string name="player_up_next">Up next</string>
     <string name="player_data_saver">Data Saver</string>
@@ -140,7 +140,7 @@
          never named, so the screen says the title is not available and the
          one action is to browse similar titles from Home. -->
     <string name="dead_link_title">This title isn’t available</string>
-    <string name="dead_link_body">No working sources. Try a similar title.</string>
+    <string name="dead_link_body">Try a similar title instead.</string>
     <string name="dead_link_go_home">Go to Home</string>
     <!-- Dev-cleanup (Nov 2026): a print the server only offers for download
          says so in words, under its own buttons — "copy" is the word the app
@@ -159,7 +159,7 @@
          "Video: Auto", and the sheet only picks a band. -->
     <string name="detail_quality_auto">Auto</string>
     <string name="detail_sheet_choose_quality">Quality</string>
-    <string name="detail_sheet_no_working_link">No working link</string>
+    <string name="detail_sheet_no_working_link">Not available right now</string>
     <string name="detail_download_episode">Download an episode</string>
     <string name="detail_download_episode_hint">Tap episodes to save them at the same quality.</string>
     <string name="detail_size_unknown">Size unknown</string>
@@ -172,7 +172,7 @@
          warning card, the stale-details note, and the dimmed-tiles
          line — all plain words, no invented numbers. -->
     <string name="detail_showing_saved">Showing saved details.</string>
-    <string name="detail_dimmed_no_copy">Dimmed episodes have no playable copy yet.</string>
+    <string name="detail_dimmed_no_copy">Dimmed episodes aren't available yet.</string>
     <!-- R3: notification channel name for the Media3 HLS keep service. -->
     <string name="media_download_channel_name">Media downloads</string>
     <string name="media_download_channel_description">Notifications for videos saved on this device</string>
@@ -447,7 +447,7 @@
     <string name="actor_details_unavailable">Details unavailable.</string>
     <string name="actor_see_all">See all in Search</string>
     <string name="actor_works_error">Couldn\'t load titles. Try again.</string>
-    <string name="actor_works_empty">No titles in this catalog yet.</string>
+    <string name="actor_works_empty">No titles yet.</string>
     <string name="actor_role_actor">Actor</string>
     <string name="actor_role_director">Director</string>
     <string name="detail_director_title">Director</string>
