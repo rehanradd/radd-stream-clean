@@ -8143,7 +8143,7 @@ data class HandleProbe(
 }
 
 /** The only wording a refused successor may get. No title, no handle, no upstream address. */
-private const val NEXT_UNAVAILABLE = "The next episode isn\x27t available."
+private const val NEXT_UNAVAILABLE = "The next episode isn't available."
 
 /**
  * P2-3 (audit B-20): how long a double-tap ripple stays accumulable — a

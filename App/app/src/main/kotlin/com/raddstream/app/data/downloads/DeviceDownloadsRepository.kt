@@ -1037,7 +1037,7 @@ class DeviceDownloadsRepository @Inject constructor(
         } else runCatching { apiProvider.current().resolveStream(handle, "0") }.getOrNull()
         if (meta == null || !meta.success || meta.streamId == null) {
             return@withContext DeviceDownloadResult.Refused(
-                "Couldn\x27t check this download just now. Try another quality.",
+                "Couldn't check this download just now. Try another quality.",
             )
         }
         // 3 Dec 2026 (inventory 1-2): the descriptor may name a failover
@@ -1303,7 +1303,7 @@ class DeviceDownloadsRepository @Inject constructor(
                 ?: runCatching { apiProvider.current().resolveStream(handle, "0") }.getOrNull()
             if (meta == null || !meta.success || meta.streamId == null) {
                 return@withContext DeviceDownloadResult.Refused(
-                    "Couldn\x27t check this download just now. Try another quality.",
+                    "Couldn't check this download just now. Try another quality.",
                 )
             }
             if (!meta.substitutionAcceptableFor(handle, band)) {

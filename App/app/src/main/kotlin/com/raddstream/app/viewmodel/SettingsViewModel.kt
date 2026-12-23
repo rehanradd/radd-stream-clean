@@ -1542,7 +1542,7 @@ class SettingsViewModel @Inject constructor(
 
 /** Our own sentence for a refusal. The catalog's `detail` text is never shown, by design. */
 internal fun refusalSentence(reason: Refusal): String = when (reason) {
-    Refusal.NO_SERVER -> "Sign-in isn\x27t available right now — try again later."
+    Refusal.NO_SERVER -> "Sign-in isn't available right now — try again later."
     Refusal.WEAK_KEY -> "Enter the 16-character account code from the other device. A mobile number is not a code."
     Refusal.REJECTED -> "That code wasn't recognised. Nothing was changed on this device."
     Refusal.THROTTLED -> "Syncing is paused until you restart the app."
@@ -1663,9 +1663,9 @@ object AccountCardCopy {
         LinkRefusal.THROTTLED ->
             "Syncing is paused until you restart the app, so the profile was not saved."
         LinkRefusal.BAD_INPUT ->
-            "That name, number or PIN can\x27t be saved. Nothing was changed."
+            "That name, number or PIN can't be saved. Nothing was changed."
         LinkRefusal.OFFLINE ->
-            "Couldn\x27t connect, so nothing was linked. A number and PIN that were " +
+            "Couldn't connect, so nothing was linked. A number and PIN that were " +
                 "already saved stay saved."
     }
 }

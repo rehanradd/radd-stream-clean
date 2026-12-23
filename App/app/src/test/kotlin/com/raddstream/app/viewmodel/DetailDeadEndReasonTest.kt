@@ -117,7 +117,7 @@ class DetailDeadEndReasonTest {
     @Test
     fun timedOutLoadSaysSo() {
         assertEquals(
-            "Couldn\x27t load this title. Try again.",
+            "Couldn't load this title. Try again.",
             noReleasesWith(com.raddstream.app.network.ApiOutcome.TIMEOUT),
         )
     }
@@ -133,7 +133,7 @@ class DetailDeadEndReasonTest {
     @Test
     fun serverTroubleLoadSaysSo() {
         assertEquals(
-            "Couldn\x27t load this title right now. Try again.",
+            "Couldn't load this title right now. Try again.",
             noReleasesWith(com.raddstream.app.network.ApiOutcome.SERVER_ERROR),
         )
     }

@@ -4320,7 +4320,7 @@ class DetailViewModel @Inject constructor(
                 )
                 _uiState.update {
                     it.copy(
-                        actionMessage = "That quality isn\x27t available anymore — " +
+                        actionMessage = "That quality isn't available anymore — " +
                             "not downloading a different quality. Pick a quality and try again.",
                     )
                 }

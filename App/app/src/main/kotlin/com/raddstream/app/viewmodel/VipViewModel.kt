@@ -604,7 +604,7 @@ object VipSubmission {
                 clearField = true,
             )
             Refusal.REJECTED, Refusal.WEAK_KEY -> Outcome(
-                message = "That reference wasn\x27t accepted for the channel you chose. " +
+                message = "That reference wasn't accepted for the channel you chose. " +
                     "Check the transaction ID in your confirmation SMS and send it again.",
                 keepDraft = false,
                 clearField = false,

@@ -93,11 +93,11 @@ class EmbedWebViewModel @Inject constructor(
                 streamId.isBlank() ->
                     EmbedPage.Refused("This source has no handle, so there is nothing to open.")
                 base.isBlank() ->
-                    EmbedPage.Refused("This isn\x27t available right now.")
+                    EmbedPage.Refused("This isn't available right now.")
                 url == null ->
                     EmbedPage.Refused("This source has no handle, so there is nothing to open.")
                 !isSameOriginAsServer(url, base) ->
-                    EmbedPage.Refused("This isn\x27t available right now.")
+                    EmbedPage.Refused("This isn't available right now.")
                 else -> EmbedPage.Ready(url, headers)
             }
         }
