@@ -1,5 +1,6 @@
 package com.raddstream.app.http
 
+import com.raddstream.app.brand.Brand
 import okhttp3.Request
 import okhttp3.Response
 
@@ -10,27 +11,32 @@ import okhttp3.Response
  * downloader's probe + segment requests, the HLS ahead-buffer's playlist
  * + segment fetches, and the subtitle fetches.
  *
- * [Request.Builder.applyPerItemHeaders] sets each header (replacing any
- * same-named header already on the builder — a per-item `User-Agent`
- * wins over the brand one for that request only), then injects the
- * cookie session's cookies for the request URL when the map carries no
- * `Cookie` of its own. [CookieSessionStore.harvestFrom] feeds a
- * response's `Set-Cookie` back into the session; it never throws.
+ * Header lane (24 Dec 2026), two identity gaps closed:
+ * - Brand User-Agent is the default when neither the builder nor the
+ *   per-item map named one. Before, subtitle/ahead/range fetches sent
+ *   OkHttp's own UA while the player sent Brand/recipe UA — a
+ *   UA-bound host answered one path and refused the other.
+ * - No manual session-Cookie header: it suppresses OkHttp's CookieJar
+ *   across the redirect chain and leaks cross-host. Every client using
+ *   this helper carries [SessionCookieJar], which adds the right
+ *   cookies per hop (redirect target included) and harvests Set-Cookie
+ *   from intermediate 302s. An explicit per-item Cookie still rides.
  */
 fun Request.Builder.applyPerItemHeaders(
     headers: Map<String, String>,
     url: String,
-    cookieSession: CookieSessionStore = CookieSessionStore.shared,
+    @Suppress("UNUSED_PARAMETER") cookieSession: CookieSessionStore = CookieSessionStore.shared,
 ): Request.Builder {
     // G1: a loopback address is this device (the decrypting proxy), never
-    // a hoster — no per-link header and no session cookie rides it.
+    // a hoster — no per-link header ever rides it.
     if (HttpHeaders.isLoopbackUrl(url)) return this
     val clean = HttpHeaders.sanitize(headers)
+    if (clean.keys.none { it.equals("User-Agent", ignoreCase = true) }) {
+        val existing = runCatching { build().header("User-Agent") }.getOrNull()
+        if (existing.isNullOrBlank()) header("User-Agent", Brand.userAgent)
+    }
     for ((name, value) in clean) {
         header(name, value)
-    }
-    if (!HttpHeaders.hasCookie(clean)) {
-        cookieSession.cookiesFor(url)?.let { header("Cookie", it) }
     }
     return this
 }
@@ -39,6 +45,10 @@ fun Request.Builder.applyPerItemHeaders(
 fun CookieSessionStore.harvestFrom(url: String, response: Response) {
     runCatching {
         val setCookie = response.headers("Set-Cookie")
-        if (setCookie.isNotEmpty()) storeFromSetCookie(url, setCookie)
+        if (setCookie.isNotEmpty()) {
+            // Final URL after redirects owns the cookie, not the
+            // address that started the chain.
+            storeFromSetCookie(response.request.url.toString(), setCookie)
+        }
     }
 }

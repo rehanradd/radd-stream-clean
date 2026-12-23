@@ -55,6 +55,7 @@ class ProbeEngine @Inject constructor() : ProbeProber {
      * its own 10 s budgets (the catalog client's 15 s reads and disk
      * cache are the wrong shape for it). No cache, no interceptors. */
     private val client: OkHttpClient = OkHttpClient.Builder()
+        .cookieJar(com.raddstream.app.http.SessionCookieJar.shared)
         .connectTimeout(PROBE_TIMEOUT_SECONDS, TimeUnit.SECONDS)
         .readTimeout(PROBE_TIMEOUT_SECONDS, TimeUnit.SECONDS)
         .writeTimeout(PROBE_TIMEOUT_SECONDS, TimeUnit.SECONDS)

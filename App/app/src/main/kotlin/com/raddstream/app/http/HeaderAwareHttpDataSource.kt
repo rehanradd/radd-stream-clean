@@ -44,41 +44,69 @@ class UrlHeaderRegistry(private val maxEntries: Int = MAX_ENTRIES) {
 
     fun resolve(url: String): Map<String, String> {
         entries[url]?.let { return it }
-        // Segment/variant URLs share the manifest's directory
-        // (.urlset): match same scheme+host+port and the manifest
-        // directory (or a sub-directory of it) so a fresh
-        // DataSource after process restart still sends Referer.
-        // Team C 24 Dec cache poisoning: the old first-entry
-        // same-directory match handed copy A's Referer to copy B
-        // in a shared CDN directory (/videos/), and ignored the
-        // port. Now the LONGEST matching directory wins, and an
-        // ambiguous tie (two copies, different headers, same
-        // directory) resolves to nothing — no headers beats the
-        // wrong copy's identity.
+        // Header lane + Team C (24 Dec 2026): a manifest's legs rarely
+        // share its exact directory — variant/audio/subtitle playlists
+        // sit in sub-directories, segments beside them, scheme upgrades
+        // http->https. Score same-host, same-port entries by shared
+        // directory prefix (exact directory wins biggest, then a
+        // prefix relation, then longest shared prefix of at least two
+        // segments for sibling legs). A tie is two copies claiming one
+        // leg: refuse to guess — the player's active rendition / the
+        // keep's sticky headers are the honest source then, never a
+        // random copy's Referer. Cross-host is never guessed here.
+        // Port is part of identity (Team C cache poisoning), except
+        // the scheme-default pair on an http->https upgrade.
         val target = runCatching { java.net.URI(url) }.getOrNull() ?: return emptyMap()
-        val dir = target.path?.substringBeforeLast('/', "") ?: return emptyMap()
-        if (dir.isEmpty()) return emptyMap()
+        val targetHost = target.host?.lowercase()?.removeSuffix(".") ?: return emptyMap()
+        val targetDir = dirSegments(target.path)
+        var best: Map<String, String>? = null
+        var bestScore = -1
+        var tied = false
         synchronized(entries) {
-            var bestDirLen = -1
-            var best: Map<String, String>? = null
-            var ambiguous = false
             for ((key, headers) in entries) {
                 val k = runCatching { java.net.URI(key) }.getOrNull() ?: continue
-                if (k.scheme != target.scheme || k.host != target.host ||
-                    k.port != target.port
-                ) continue
-                val kDir = k.path?.substringBeforeLast('/', "") ?: continue
-                if (kDir.isEmpty()) continue
-                if (dir != kDir && !dir.startsWith("$kDir/")) continue
+                if (k.host?.lowercase()?.removeSuffix(".") != targetHost) continue
+                if (!samePort(k, target)) continue
+                val keyDir = dirSegments(k.path)
+                val common = commonPrefix(keyDir, targetDir)
+                val prefixRelation = common == minOf(keyDir.size, targetDir.size)
+                val score = when {
+                    keyDir == targetDir -> 1_000 + keyDir.size
+                    prefixRelation && common >= 1 -> 500 + common
+                    common >= 2 -> common
+                    else -> continue
+                }
                 when {
-                    kDir.length > bestDirLen -> {
-                        bestDirLen = kDir.length; best = headers; ambiguous = false
-                    }
-                    kDir.length == bestDirLen && headers != best -> ambiguous = true
+                    score > bestScore -> { best = headers; bestScore = score; tied = false }
+                    score == bestScore && best != headers -> tied = true
                 }
             }
-            return if (ambiguous) emptyMap() else best ?: emptyMap()
         }
+        return if (tied) emptyMap() else best.orEmpty()
+    }
+
+    private fun samePort(a: java.net.URI, b: java.net.URI): Boolean {
+        fun effective(uri: java.net.URI): Int = when {
+            uri.port > 0 -> uri.port
+            uri.scheme?.lowercase() == "https" -> 443
+            else -> 80
+        }
+        val pa = effective(a)
+        val pb = effective(b)
+        if (pa == pb) return true
+        // Scheme upgrade/downgrade on default ports is the same origin
+        // family a redirector produces; a named port never matches.
+        return a.port <= 0 && b.port <= 0 && setOf(pa, pb) == setOf(80, 443)
+    }
+
+    private fun dirSegments(path: String?): List<String> =
+        path.orEmpty().substringBeforeLast('/', "")
+            .split('/').filter { it.isNotEmpty() }
+
+    private fun commonPrefix(a: List<String>, b: List<String>): Int {
+        var n = 0
+        while (n < a.size && n < b.size && a[n] == b[n]) n++
+        return n
     }
 
     fun remove(url: String) {
@@ -118,8 +146,8 @@ class UrlHeaderRegistry(private val maxEntries: Int = MAX_ENTRIES) {
  *    An instance never carries headers across items: Media3 creates a
  *    fresh DataSource per media source / download, and the first open of
  *    a new instance is always its own manifest.
- * 3. When no explicit `Cookie` is present, inject the cookie session's
- *    cookies for the request host (a stream's own `Cookie` always wins).
+ * 3. Session cookies ride OkHttp's CookieJar (per redirect hop, right
+ *    domain), never a baked header here — see [SessionCookieJar].
  * 4. After the open, harvest any `Set-Cookie` the response carried into
  *    the session — a playlist that sets a session cookie is exactly how
  *    its later segments stay authorised. Harvesting never fails the open.
@@ -187,10 +215,14 @@ class HeaderAwareHttpDataSource(
         for (name in lastSetNames) {
             runCatching { delegate.clearRequestProperty(name) }
         }
+        // Header lane (24 Dec 2026): NO manual session-Cookie header.
+        // A baked Cookie header suppresses OkHttp's CookieJar for the
+        // whole redirect chain and rides cross-host to the wrong
+        // domain; the jar (MediaHttpDataSource) adds the right cookies
+        // per hop, including the redirect target host, and harvests
+        // Set-Cookie from intermediate 302s. An explicit per-link
+        // Cookie in [effective] still rides as served.
         val toApply = effective.toMutableMap()
-        if (!HttpHeaders.hasCookie(toApply)) {
-            cookieSession.cookiesFor(dataSpec.uri.toString())?.let { toApply["Cookie"] = it }
-        }
         val applied = mutableSetOf<String>()
         for ((name, value) in toApply) {
             runCatching { delegate.setRequestProperty(name, value) }
@@ -209,7 +241,11 @@ class HeaderAwareHttpDataSource(
                 .firstOrNull { "set-cookie".equals(it.key, ignoreCase = true) }?.value
                 .orEmpty()
             if (setCookie.isNotEmpty()) {
-                cookieSession.storeFromSetCookie(dataSpec.uri.toString(), setCookie)
+                // Store under the FINAL url after redirects, not the
+                // manifest address that started the chain.
+                val finalUrl = runCatching { delegate.uri?.toString() }.getOrNull()
+                    ?: dataSpec.uri.toString()
+                cookieSession.storeFromSetCookie(finalUrl, setCookie)
             }
         }
         return length

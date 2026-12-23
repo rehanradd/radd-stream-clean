@@ -64,6 +64,7 @@ object CacheModule {
     @Provides
     @Singleton
     fun provideCacheOkHttpClient(): OkHttpClient = OkHttpClient.Builder()
+        .cookieJar(com.raddstream.app.http.SessionCookieJar.shared)
         .connectTimeout(20, TimeUnit.SECONDS)
         .readTimeout(120, TimeUnit.SECONDS)
         .followRedirects(true)

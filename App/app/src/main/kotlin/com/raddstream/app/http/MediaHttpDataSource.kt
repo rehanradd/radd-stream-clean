@@ -40,6 +40,7 @@ object MediaHttpDataSource {
             .connectTimeout(CONNECT_TIMEOUT_MS.toLong(), TimeUnit.MILLISECONDS)
             .readTimeout(READ_TIMEOUT_MS.toLong(), TimeUnit.MILLISECONDS)
             .writeTimeout(READ_TIMEOUT_MS.toLong(), TimeUnit.MILLISECONDS)
+            .cookieJar(SessionCookieJar.shared)
             .followRedirects(true)
             .followSslRedirects(true)
             .retryOnConnectionFailure(true)
@@ -51,6 +52,10 @@ object MediaHttpDataSource {
             )
             .build()
     }
+
+    /** The shared client itself, for direct playlist/text fetches that
+     *  must present the player's exact identity (jar, redirects, UA). */
+    fun directClient(): OkHttpClient = client
 
     /** A fresh factory over the shared client, brand UA as the default. */
     fun factory(userAgent: String): HttpDataSource.Factory =

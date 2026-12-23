@@ -1,7 +1,9 @@
 package com.raddstream.app.player.recipe
 
 import com.raddstream.app.brand.Brand
+import com.raddstream.app.http.CookieSessionStore
 import com.raddstream.app.http.HttpHeaders
+import com.raddstream.app.http.UrlHeaderRegistry
 import com.raddstream.app.network.models.WireRecipe
 import java.io.IOException
 import java.net.SocketTimeoutException
@@ -818,6 +820,12 @@ class RecipeEngine(
                 ?: originOf(fileUrl)?.plus("/")
             if (referer != null) outputHeaders["Referer"] = referer
         }
+        // Header lane (24 Dec 2026): register the minted URL with its
+        // identity at mint time, the one place every path (player,
+        // preload, keep, download) passes through. Before, only some
+        // download paths registered, and the player depended solely
+        // on the active-rendition index being already flipped.
+        UrlHeaderRegistry.shared.register(fileUrl, outputHeaders)
         return RecipeOutcome.Minted(
             MintedRecipe(
                 recipe = recipe,
@@ -1261,6 +1269,10 @@ class RecipeEngine(
         allowErrorBody: Boolean = true,
     ): StepResult {
         var currentUrl = url
+        var currentMethod = method
+        var currentFields = fields
+        var currentJsonBody = jsonBody
+        var currentRawBody = rawBody
         var hops = 0
         val visited = HashSet<String>()
         while (true) {
@@ -1272,15 +1284,29 @@ class RecipeEngine(
                     ),
                 )
             }
+            // Header lane (24 Dec 2026): session cookies ride every
+            // step and every redirect hop, per hop host — a bridge
+            // that sets a session cookie then gates the next step (or
+            // the media) on it minted fine and played never. Learned
+            // cookies live only in the in-memory session jar, never
+            // in minted headers (those persist to disk for downloads).
+            val hopHeaders = if (
+                headers.keys.none { it.equals("Cookie", ignoreCase = true) }
+            ) {
+                CookieSessionStore.shared.cookiesFor(currentUrl)
+                    ?.let { headers + ("Cookie" to it) } ?: headers
+            } else {
+                headers
+            }
             val response = try {
                 transport.fetch(
                     RecipeHttpRequest(
                         url = currentUrl,
-                        method = method,
-                        headers = headers,
-                        formFields = fields,
-                        jsonBody = jsonBody,
-                        rawBody = rawBody,
+                        method = currentMethod,
+                        headers = hopHeaders,
+                        formFields = currentFields,
+                        jsonBody = currentJsonBody,
+                        rawBody = currentRawBody,
                         rawContentType = rawContentType,
                     ),
                 )
@@ -1308,6 +1334,15 @@ class RecipeEngine(
                     ),
                 )
             }
+            // Harvest Set-Cookie from EVERY hop, redirects included.
+            runCatching {
+                val setCookie = response.headers.entries
+                    .firstOrNull { "set-cookie".equals(it.key, ignoreCase = true) }
+                    ?.value.orEmpty()
+                if (setCookie.isNotEmpty()) {
+                    CookieSessionStore.shared.storeFromSetCookie(currentUrl, setCookie)
+                }
+            }
             val status = response.status
             if (followRedirects && status in REDIRECT_STATUSES && hops < MAX_REDIRECTS) {
                 val location = response.header("Location")?.trim()
@@ -1322,6 +1357,19 @@ class RecipeEngine(
                                 detail = "redirect target is not http(s)",
                             ),
                         )
+                    }
+                    // Browser/OkHttp redirect shape: 303 always, and
+                    // 301/302 after POST, become GET with no body.
+                    // Re-sending the POST body to the landed page is
+                    // a shape gated bridges refuse.
+                    if (status == 303 ||
+                        ((status == 301 || status == 302) &&
+                            currentMethod.equals("POST", ignoreCase = true))
+                    ) {
+                        currentMethod = "GET"
+                        currentFields = null
+                        currentJsonBody = null
+                        currentRawBody = null
                     }
                     currentUrl = resolved
                     hops++

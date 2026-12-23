@@ -142,6 +142,7 @@ import com.raddstream.app.data.cache.MediaDownloadCache
 import com.raddstream.app.http.CookieSessionStore
 import com.raddstream.app.http.HeaderAwareHttpDataSourceFactory
 import com.raddstream.app.http.MediaHttpDataSource
+import com.raddstream.app.http.UrlHeaderRegistry
 import com.raddstream.app.http.applyPerItemHeaders
 import com.raddstream.app.http.harvestFrom
 import com.raddstream.app.player.subtitle.OverlaySubtitleFile
@@ -3780,7 +3781,9 @@ class PlayerViewModel @Inject constructor(
         // would be the old rung's headers here.
         val headerAwareHttpFactory = HeaderAwareHttpDataSourceFactory(
             delegate = httpFactory,
-            resolver = { headers },
+            resolver = { uri ->
+                headers.ifEmpty { UrlHeaderRegistry.shared.resolve(uri.toString()) }
+            },
         )
         val dataFactory = DefaultDataSource.Factory(
             appContext,
@@ -7533,6 +7536,7 @@ class PlayerViewModel @Inject constructor(
      */
     private val subtitleClient: okhttp3.OkHttpClient by lazy {
         okhttp3.OkHttpClient.Builder()
+            .cookieJar(com.raddstream.app.http.SessionCookieJar.shared)
             .apply { diagnosticsTimingInterceptor()?.let { addInterceptor(it) } }
             .build()
     }

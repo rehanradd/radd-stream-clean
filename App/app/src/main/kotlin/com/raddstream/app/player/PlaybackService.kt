@@ -498,14 +498,21 @@ class PlaybackService : MediaSessionService() {
         val headerAwareHttpFactory = HeaderAwareHttpDataSourceFactory(
             delegate = httpFactory,
             resolver = { uri ->
-                // Active rendition first; the per-URL registry is the
-                // fallback when a load races ahead of the active index
-                // or a hop landed on a rendition with no headers staged
-                // (Lane B: headers must ride EVERY segment/file/range
-                // request, never only the first).
-                store.activeRendition()?.playback?.httpHeaders
-                    ?.takeIf { it.isNotEmpty() }
-                    ?: UrlHeaderRegistry.shared.resolve(uri.toString())
+                // Header lane (24 Dec 2026): registry copy first (a
+                // next-episode/Live leg registered under its own URL
+                // must never wear the stale active copy's Referer),
+                // then the active rendition gated by shape — HLS/DASH
+                // legs on any host, progressive range reopens on its
+                // own host, subtitle legs anywhere. Headers ride
+                // EVERY segment/file/range request, never only first.
+                val active = store.activeRendition()?.playback
+                com.raddstream.app.http.MediaHeaderResolver.resolve(
+                    uri = uri.toString(),
+                    activePlayUrl = active?.playUrl,
+                    activeProtocol = active?.protocol,
+                    activeHeaders = active?.httpHeaders.orEmpty(),
+                    registry = UrlHeaderRegistry.shared,
+                )
             },
         )
         // Local playback: a finished download is a `content://` (MediaStore) or

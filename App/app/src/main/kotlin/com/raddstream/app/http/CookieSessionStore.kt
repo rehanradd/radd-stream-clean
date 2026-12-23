@@ -38,6 +38,8 @@ class CookieSessionStore(
         val expiresAtMillis: Long,
         val secure: Boolean,
         val createdAtMillis: Long,
+        /** True when the cookie named no Domain: exact host only. */
+        val hostOnly: Boolean = false,
     )
 
     /** Keyed `domain + "\u0000" + name`: one value per (domain, name). */
@@ -45,15 +47,53 @@ class CookieSessionStore(
 
     /** The `Cookie` header value for [url], or null when nothing matches. Expired pruned first. */
     fun cookiesFor(url: String): String? {
-        pruneExpired()
-        val uri = parseUri(url) ?: return null
-        val host = uri.host?.lowercase().orEmpty().ifEmpty { return null }
-        val isHttps = uri.scheme?.lowercase() == "https"
-        val matching = cookies.values
-            .filter { it.domainMatches(host) && (!it.secure || isHttps) }
-            .sortedBy { it.createdAtMillis }
+        val matching = cookiesListFor(url)
         if (matching.isEmpty()) return null
-        return matching.joinToString("; ") { "${it.name}=${it.value}" }
+        return matching.joinToString("; ") { "${it.first}=${it.second}" }
+    }
+
+    /** Matching (name, value) pairs for [url]; the OkHttp jar's read half. */
+    fun cookiesListFor(url: String): List<Pair<String, String>> {
+        pruneExpired()
+        val uri = parseUri(url) ?: return emptyList()
+        val host = uri.host?.lowercase().orEmpty().ifEmpty { return emptyList() }
+        val isHttps = uri.scheme?.lowercase() == "https"
+        return cookies.values
+            .filter {
+                (if (it.hostOnly) host == it.domain else it.domainMatches(host)) &&
+                    (!it.secure || isHttps)
+            }
+            .sortedBy { it.createdAtMillis }
+            .map { it.name to it.value }
+    }
+
+    /** Learn one already-parsed cookie (the OkHttp jar's write half). */
+    fun storeParsed(
+        name: String,
+        value: String,
+        domain: String,
+        expiresAtMillis: Long,
+        secure: Boolean,
+        hostOnly: Boolean,
+    ) {
+        val cleanDomain = domain.lowercase().removePrefix(".")
+        if (name.isBlank() || cleanDomain.isBlank()) return
+        val key = "$cleanDomain\u0000$name"
+        if (expiresAtMillis <= nowMillis()) {
+            cookies.remove(key)
+            return
+        }
+        cookies[key] = StoredCookie(
+            name = name,
+            value = value,
+            domain = cleanDomain,
+            expiresAtMillis = expiresAtMillis,
+            secure = secure,
+            createdAtMillis = nowMillis(),
+            hostOnly = hostOnly,
+        )
+        enforceCap()
+        pruneExpired()
     }
 
     /**
@@ -83,6 +123,7 @@ class CookieSessionStore(
                 expiresAtMillis = parsed.expiresAtMillis,
                 secure = parsed.secure,
                 createdAtMillis = now,
+                hostOnly = parsed.domain == null,
             )
             enforceCap()
         }

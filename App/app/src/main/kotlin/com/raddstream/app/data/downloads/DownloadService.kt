@@ -209,6 +209,7 @@ class DownloadService : Service() {
     }
 
     private val client = OkHttpClient.Builder()
+        .cookieJar(com.raddstream.app.http.SessionCookieJar.shared)
         // HLS window (6) + segmented workers (up to 8) share this
         // client: OkHttp's default per-host cap (5) was below both,
         // so fetches queued head-of-line behind the dispatcher.
@@ -1440,12 +1441,13 @@ class DownloadService : Service() {
     }
 
     private fun buildHlsFileRequest(url: String, headers: Map<String, String>, range: LongRange?): Request {
+        // Header lane (24 Dec 2026): sanitised identity + Brand UA
+        // default + jar cookies, same as every other media path.
+        // Raw header replay let a stale Host/Range ride and sent no
+        // session cookie on segment/key legs.
         val builder = Request.Builder()
             .url(url)
-            .header("User-Agent", Brand.userAgent)
-        // Per-stream headers ride after the default UA, so a stream's own User-Agent
-        // wins — the AirFlix rule, and the fix #1 seam's contract.
-        headers.forEach { (name, value) -> builder.header(name, value) }
+            .applyPerItemHeaders(headers, url)
         if (range != null) builder.header("Range", "bytes=${range.first}-${range.last}")
         return builder.build()
     }

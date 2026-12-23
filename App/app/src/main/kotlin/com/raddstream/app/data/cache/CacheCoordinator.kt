@@ -13,8 +13,6 @@ import com.raddstream.app.data.downloads.clampFrozenEstimate
 import com.raddstream.app.data.downloads.manifestTotalBytes
 import com.raddstream.app.data.downloads.actualMintedDownloadBand
 import com.raddstream.app.data.downloads.relabelPrintLabel
-import java.net.HttpURLConnection
-import java.net.URL
 import java.io.File
 import java.util.Collections
 import java.util.concurrent.ConcurrentHashMap
@@ -643,13 +641,25 @@ class CacheCoordinator(
     }
 
     private fun fetchPlaylistText(url: String, headers: Map<String, String>): String? =
+        // Header lane (24 Dec 2026): was HttpURLConnection — no Brand
+        // UA default, no session cookies, cross-protocol redirects
+        // refused, raw unsanitised headers. The player's own OkHttp
+        // identity client presents the same request the player will.
         runCatching {
-            val conn = URL(url).openConnection() as HttpURLConnection
-            conn.connectTimeout = 15_000; conn.readTimeout = 20_000
-            conn.instanceFollowRedirects = true
-            headers.forEach { (k, v) -> conn.setRequestProperty(k, v) }
-            if (conn.responseCode !in 200..299) return@runCatching null
-            conn.inputStream.bufferedReader().use { it.readText() }
+            val request = okhttp3.Request.Builder().url(url)
+                .apply {
+                    com.raddstream.app.http.HttpHeaders.sanitize(headers)
+                        .forEach { (k, v) -> header(k, v) }
+                    if (headers.keys.none { it.equals("User-Agent", true) }) {
+                        header("User-Agent", com.raddstream.app.brand.Brand.userAgent)
+                    }
+                }
+                .build()
+            com.raddstream.app.http.MediaHttpDataSource.directClient()
+                .newCall(request).execute().use { response ->
+                    if (response.code !in 200..299) return@runCatching null
+                    response.body?.string()
+                }
         }.getOrNull()
 
     /** Progressive fallback when the host ignores Range: fetch the whole file sequentially. */

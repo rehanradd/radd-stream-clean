@@ -129,7 +129,7 @@ class HeaderAwareHttpDataSourceTest {
     }
 
     @Test
-    fun `a session cookie is injected only when the stream carries none`() {
+    fun `session cookie rides the jar never a baked property, own cookie wins`() {
         val session = CookieSessionStore(nowMillis = { 1_000L })
         session.storeFromSetCookie("https://cdn.example/", listOf("sess=abc; Max-Age=3600"))
         val withOwn = PlaybackInfo(httpHeaders = mapOf("Cookie" to "mine=1"))
@@ -140,7 +140,10 @@ class HeaderAwareHttpDataSourceTest {
         val withoutOwn = PlaybackInfo(httpHeaders = mapOf("Referer" to "https://example.com/"))
         val (factory, delegate) = factoryFor(withoutOwn, cookieSession = session)
         factory.createDataSource().open(dataSpec("https://cdn.example/seg_000.ts"))
-        assertEquals("sess=abc", delegate.properties["Cookie"])
+        // Header lane (24 Dec 2026): session cookies ride OkHttp's
+        // CookieJar per redirect hop, never a baked request property
+        // (a baked Cookie suppresses the jar and leaks cross-host).
+        assertNull(delegate.properties["Cookie"])
     }
 
     @Test

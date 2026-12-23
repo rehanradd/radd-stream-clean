@@ -1,0 +1,62 @@
+package com.raddstream.app.http
+
+/**
+ * Header lane (24 Dec 2026): which identity rides one player request.
+ *
+ * Order, and why:
+ * 1. The per-URL registry. A leg that belongs to a registered copy
+ *    (minted file URL, keep manifest, next episode, Live channel)
+ *    wears THAT copy's headers — never the stale active rendition's.
+ *    Before, active won for any URI, so a queue/Live leg loading
+ *    before the active index flipped carried the previous title's
+ *    Referer and 403'd.
+ * 2. The active rendition, gated by shape:
+ *    - HLS/DASH (protocol named, or play URL ends .m3u8/.mpd): every
+ *      leg — master, variant, audio, subtitle, segment, key — on ANY
+ *      host. Segment hosts are unknowable in advance; this is the
+ *      whole point of the active fallback.
+ *    - Unknown protocol: same, for the same reason (a redirector
+ *      handle hides the shape until the 302 lands).
+ *    - Progressive: range reopens address the original play URL, so
+ *      same-host requests carry identity; subtitle legs on another
+ *      host still carry it (they belong to this copy); media-shaped
+ *      requests on another host do NOT — that is another copy or a
+ *      Live channel, and this copy's Referer would refuse it.
+ *
+ * Pure Kotlin so every shape is pinned by a unit test.
+ */
+object MediaHeaderResolver {
+
+    private val MEDIA_SUFFIXES = listOf(
+        ".m3u8", ".mpd", ".mp4", ".mkv", ".webm", ".mov", ".ts",
+        ".m4s", ".m4v", ".avi", ".flv", ".mp3", ".m4a", ".aac",
+    )
+
+    fun resolve(
+        uri: String,
+        activePlayUrl: String?,
+        activeProtocol: String?,
+        activeHeaders: Map<String, String>,
+        registry: UrlHeaderRegistry,
+    ): Map<String, String> {
+        val registered = registry.resolve(uri)
+        if (registered.isNotEmpty()) return registered
+        if (activeHeaders.isEmpty()) return emptyMap()
+        val protocol = activeProtocol?.trim()?.lowercase().orEmpty()
+        val playPath = activePlayUrl.orEmpty().substringBefore('?').lowercase()
+        val adaptive = protocol == "hls" || protocol == "dash" ||
+            playPath.endsWith(".m3u8") || playPath.endsWith(".mpd")
+        if (adaptive || protocol.isEmpty()) return activeHeaders
+        // Progressive (or html/other named non-adaptive shape).
+        val uriHost = hostOf(uri)
+        val playHost = activePlayUrl?.let { hostOf(it) }
+        if (uriHost != null && uriHost == playHost) return activeHeaders
+        val uriPath = uri.substringBefore('?').lowercase()
+        val mediaShaped = MEDIA_SUFFIXES.any { uriPath.endsWith(it) }
+        return if (mediaShaped) emptyMap() else activeHeaders
+    }
+
+    private fun hostOf(url: String): String? =
+        runCatching { java.net.URI(url).host }.getOrNull()
+            ?.lowercase()?.removeSuffix(".")
+}
