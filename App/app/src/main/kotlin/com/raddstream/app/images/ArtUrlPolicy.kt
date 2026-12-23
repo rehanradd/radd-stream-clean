@@ -43,6 +43,12 @@ object ArtUrlPolicy {
         // initials even when the endpoint returned a photo (3496:
         // Junko Takeuchi). Mirrors redact.PUBLIC_IMAGE_HOSTS.
         "upload.wikimedia.org",
+        // Lane4: Wikipedia pageimage thumbs live on thumb.wikimedia.org
+        // (the API-picked size); upload.* alone refused every filled
+        // cast photo and the row fell back to initials.
+        "thumb.wikimedia.org",
+        // Lane4: TVmaze keyless cast fill person photos.
+        "static.tvmaze.com",
         "s4.anilist.co",
     )
 

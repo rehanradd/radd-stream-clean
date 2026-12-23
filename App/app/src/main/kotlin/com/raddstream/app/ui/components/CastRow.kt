@@ -73,7 +73,9 @@ fun CastRow(
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text(
             text = title,
-            style = MaterialTheme.typography.titleLarge,
+            // Lane4: Detail fonts smaller — section heads titleMedium,
+            // the artwork/title stay the loud part of the page.
+            style = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.onSurface,
         )
@@ -83,9 +85,16 @@ fun CastRow(
         ) {
             // 3834 Lane C: scraped cast lists repeat names — duplicate
             // LazyRow keys crash, and the same face twice is noise.
-            items(distinctCastNames(cast), key = { it.lowercase() }) { actor ->
+            // Main actor first: the catalog lists cast in billing
+            // order and distinctCastNames preserves it; index 0 is
+            // the lead and renders larger/bolder (see CastPerson).
+            items(
+                distinctCastNames(cast).withIndex().toList(),
+                key = { it.value.lowercase() },
+            ) { (index, actor) ->
                 CastPerson(
                     actor = actor,
+                    isLead = index == 0,
                     photoUrl = castPhotoUrl(photos[actor]),
                     character = characters[actor],
                     onClick = { onActorClick(actor) },
@@ -128,7 +137,7 @@ internal fun castPhotoUrl(raw: String?): String? {
 }
 
 @Composable
-private fun CastPerson(actor: String, photoUrl: String?, character: String? = null, onClick: () -> Unit) {
+private fun CastPerson(actor: String, photoUrl: String?, character: String? = null, isLead: Boolean = false, onClick: () -> Unit) {
     // A photo that definitively fails (dead CDN file, gated host) swaps
     // to initials for this composition — the branded poster fallback
     // inside a 72dp circle read as a broken image, not a person.
@@ -164,11 +173,11 @@ private fun CastPerson(actor: String, photoUrl: String?, character: String? = nu
                 // 3669 flicker: initials -> branded card -> photo.
                 // The loading/error slot IS the initials circle, so a
                 // face crossfades in over its own placeholder.
-                loadingContent = { CastInitials(actor) },
-                errorContent = { CastInitials(actor) },
+                loadingContent = { CastInitials(actor, isLead) },
+                errorContent = { CastInitials(actor, isLead) },
                 loadingDeadlineMs = 8_000,
                 modifier = Modifier
-                    .size(72.dp)
+                    .size((72 + if (isLead) 10 else 0).dp)
                     .clip(CircleShape)
                     .border(
                         width = 1.dp,
@@ -184,11 +193,14 @@ private fun CastPerson(actor: String, photoUrl: String?, character: String? = nu
             // same one for its 120dp circle); "?" only when the name has no
             // letter or digit at all. The name below the circle already says
             // who it is, so the initials carry no semantics of their own.
-            CastInitials(actor)
+            CastInitials(actor, isLead)
         }
         Text(
             text = actor,
-            style = MaterialTheme.typography.bodySmall.copy(fontSize = brandSp(12)),
+            style = MaterialTheme.typography.bodySmall.copy(
+                fontSize = brandSp(12),
+                fontWeight = if (isLead) FontWeight.SemiBold else FontWeight.Normal,
+            ),
             color = MaterialTheme.colorScheme.onSurface,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
@@ -211,10 +223,10 @@ private fun CastPerson(actor: String, photoUrl: String?, character: String? = nu
 
 /** The initials circle: no-photo state and photo loading slot alike. */
 @Composable
-private fun CastInitials(actor: String) {
+private fun CastInitials(actor: String, isLead: Boolean = false) {
     Box(
         modifier = Modifier
-            .size(72.dp)
+            .size((72 + if (isLead) 10 else 0).dp)
             .clip(CircleShape)
             .background(MaterialTheme.colorScheme.surfaceContainer)
             .border(

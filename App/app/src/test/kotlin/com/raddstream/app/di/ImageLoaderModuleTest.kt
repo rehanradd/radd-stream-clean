@@ -49,6 +49,11 @@ class ImageLoaderModuleTest {
         assertTrue(diskCache != null)
         assertEquals(ImageLoaderModule.IMAGE_DISK_CACHE_MAX_BYTES, diskCache!!.maxSize)
         assertEquals(ImageLoaderModule.IMAGE_DISK_CACHE_DIR_NAME, diskCache.directory.name)
+        // Lane4 cache-forever: filesDir (never OS-purged), not cacheDir.
+        assertEquals(
+            context.filesDir.resolve(ImageLoaderModule.IMAGE_DISK_CACHE_DIR_NAME).absolutePath,
+            diskCache.directory.toString(),
+        )
     }
 
     @Test
