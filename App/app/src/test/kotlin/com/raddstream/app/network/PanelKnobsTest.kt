@@ -125,6 +125,51 @@ class PanelKnobsTest {
             PanelControl(adPlacePerson = 1), ads = nestedOn)
             .adPlacements["person"] == true)
     }
+    @Test fun personAdMasterAndPremiumVisibility() {
+        // Person-specific visibility pin: flat ad_place_person is the
+        // placement truth (absent/0 = OFF even if nested says true);
+        // structured ads.enabled is the master; inventory is required;
+        // premium viewers are hidden unless panel show_to_premium.
+        fun tokens(flat: Int?, master: Boolean, nested: Boolean,
+                   showPremium: Boolean = false,
+                   premiumForAll: Boolean = false) =
+            PanelKnobs.designTokens(
+                PanelControl(adPlacePerson = flat),
+                ads = com.raddstream.app.network.models.VipRemoteAds(
+                    enabled = master,
+                    adsterraNativeBannerId = "zone-1",
+                    placements = mapOf("person" to nested),
+                    showToPremium = showPremium),
+                premiumForAll = premiumForAll)
+        // Gson decode: absent = null (OFF), explicit values exact.
+        assertNull(Gson().fromJson("{}", PanelControl::class.java).adPlacePerson)
+        assertEquals(0, Gson().fromJson(
+            "{\"ad_place_person\":0}", PanelControl::class.java).adPlacePerson)
+        assertEquals(1, Gson().fromJson(
+            "{\"ad_place_person\":1}", PanelControl::class.java).adPlacePerson)
+        // Absent/0 + master on + nested true: never visible.
+        assertFalse(tokens(null, master = true, nested = true)
+            .adPlacementVisible("person"))
+        assertFalse(tokens(0, master = true, nested = true)
+            .adPlacementVisible("person"))
+        // Flat 1 + master on (nested false: flat wins): visible to free.
+        val on = tokens(1, master = true, nested = false)
+        assertTrue(on.adPlacements["person"] == true)
+        assertTrue(on.adPlacementVisible("person"))
+        // Flat 1 + master off: placement recorded, never visible.
+        val masterOff = tokens(1, master = false, nested = true)
+        assertTrue(masterOff.adPlacements["person"] == true)
+        assertFalse(masterOff.adPlacementVisible("person"))
+        // Premium hidden unless panel show; premium-for-all the same.
+        assertFalse(on.adPlacementVisible("person", isPremium = true))
+        assertTrue(tokens(1, master = true, nested = false, showPremium = true)
+            .adPlacementVisible("person", isPremium = true))
+        assertFalse(tokens(1, master = true, nested = false,
+            premiumForAll = true).adPlacementVisible("person"))
+        assertTrue(tokens(1, master = true, nested = false,
+            showPremium = true, premiumForAll = true)
+            .adPlacementVisible("person"))
+    }
     @Test fun contractEveryLiveKeyDecodedOrServerOnly() {
         val decoded = PanelControl::class.java.declaredFields.mapNotNull {
             it.getAnnotation(SerializedName::class.java)?.value
