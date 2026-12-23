@@ -365,6 +365,14 @@ data class LadderRung(
      */
     val sizeBytes: Long? = null,
     /**
+     * Same-copy size truth for this rung's handle (23 Dec 2026):
+     * Detail's copy size and exact/estimate word ride the rung so
+     * the player print, preview and Keep paint the same copy the
+     * Detail way. Null = never named for this handle.
+     */
+    val copySizeBytes: Long? = null,
+    val sizeTruth: String? = null,
+    /**
      * 2-button detail (Nov 2026): whether this rung is an HLS playlist
      * stream (plays in this app only) or a direct file (plays in any
      * app). Null when the copy was never probed — the sheet claims

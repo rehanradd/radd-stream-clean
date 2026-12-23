@@ -5587,6 +5587,10 @@ class PlayerViewModel @Inject constructor(
                     // rungs carry them too, or a series episode reached
                     // through "Next" would show neither.
                     sizeBytes = it.sizeBytes,
+                    // Same option, same handle: its size truth rides
+                    // the successor rung for preview/Keep paint.
+                    copySizeBytes = it.copySizeBytes,
+                    sizeTruth = it.sizeTruth,
                     isHls = isHlsOption(it),
                     subtitleTruth = it.subtitleTruth,
                 )
@@ -5789,6 +5793,17 @@ class PlayerViewModel @Inject constructor(
                                 ?.title?.takeIf { it.isNotBlank() }
                                 ?: _ui.value.pendingTitle?.takeIf { it.isNotBlank() }
                                 .orEmpty(),
+                            // Same-copy guard: truth only from the
+                            // prepared rung whose handle IS this seed
+                            // handle; any other copy stays unknown.
+                            copySizeBytes = prepared
+                                ?.takeIf { it.handle == handle }
+                                ?.rungs?.firstOrNull { it.streamId == handle }
+                                ?.copySizeBytes,
+                            sizeTruth = prepared
+                                ?.takeIf { it.handle == handle }
+                                ?.rungs?.firstOrNull { it.streamId == handle }
+                                ?.sizeTruth,
                         ),
                     )
                 }
@@ -7801,6 +7816,12 @@ class PlayerViewModel @Inject constructor(
                 // matched by the Downloads auto-delete sweep, so it is kept.
                 postId = store.currentSyncScope()?.postId ?: 0,
                 scope = currentDownloadScope(),
+                // Same rendition, same copy: the print's size truth
+                // rides the Keep, so the row paints exact at once
+                // when Detail named this copy exact — not estimate
+                // until transport or completion proves it.
+                copySizeBytes = rendition.print.copySizeBytes,
+                sizeTruth = rendition.print.sizeTruth,
             )
             val result = try {
                 engine.adopt(request)

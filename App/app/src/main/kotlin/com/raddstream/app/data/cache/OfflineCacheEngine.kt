@@ -194,6 +194,10 @@ class OfflineCacheEngine @Inject constructor(
             // Resume seed point: fill ahead of where playback
             // starts, not from byte 0.
             startByte = seedStartByte(totalBytes, request.startPositionMs, request.durationMs),
+            // Same-copy size truth rides the preview row, so a
+            // later Keep paints exact/approx the Detail way.
+            copySizeBytes = request.copySizeBytes,
+            sizeTruth = request.sizeTruth,
         )
     }
 

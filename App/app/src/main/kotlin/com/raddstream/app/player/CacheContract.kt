@@ -172,6 +172,16 @@ data class PreviewRequest(
      */
     val startPositionMs: Long = 0L,
     val durationMs: Long = 0L,
+    /**
+     * Same-copy size truth for the seeded copy (23 Dec 2026), the
+     * preview twin of [AdoptRequest.copySizeBytes]: stored on the
+     * preview row so a later Keep paints exact at once when Detail
+     * named this copy exact, and approx while it is an estimate.
+     * Null when the caller never knew for THIS handle — a preview
+     * never borrows another copy's truth.
+     */
+    val copySizeBytes: Long? = null,
+    val sizeTruth: String? = null,
 )
 
 /** Keep outcomes the UI must be able to explain (hostile realities from the task brief). */

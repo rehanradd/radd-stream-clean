@@ -39,6 +39,18 @@ data class PrintInfo(
     @SerializedName("edition") val edition: String? = null,
     @SerializedName("quality_score") val qualityScore: Int = 0,
     @SerializedName("size_bytes") val sizeBytes: Long = 0L,
+    /**
+     * Same-copy size truth for THIS print's copy (23 Dec 2026):
+     * the copy's own size and whether it is exact
+     * (`copy_exact_not_per_band`) or an estimate. Player Keep and
+     * preview carry it to the keep row, so an exact copy paints
+     * exact at once instead of estimate until transport proves
+     * it. Null = never named; nothing is borrowed from a twin.
+     */
+    @SerializedName("copy_size_bytes", alternate = ["copySizeBytes"])
+    val copySizeBytes: Long? = null,
+    @SerializedName("size_truth", alternate = ["sizeTruth"])
+    val sizeTruth: String? = null,
     @SerializedName("watermarked") val watermarked: Boolean = false,
     @SerializedName("official_print") val officialPrint: Boolean = false,
     /** Audio codecs named by the print (e.g. ["dts","eac3"]) — used for device-capability hints. */
@@ -175,6 +187,9 @@ internal fun bundleLadderRungs(bundle: PlaybackBundle): List<LadderRung> =
             label = rendition.playback.label,
             hostName = com.raddstream.app.player.recipe.RecipePlan.cleanHostName(rendition.playback.host),
             sizeBytes = rendition.print.sizeBytes.takeIf { it > 0L },
+            // Same rendition, same copy: its print truth rides its rung.
+            copySizeBytes = rendition.print.copySizeBytes,
+            sizeTruth = rendition.print.sizeTruth,
             isHls = rendition.playback.isHls(),
         )
     }.distinctBy { it.band }
@@ -592,6 +607,11 @@ data class PlaybackBundle(
                         label = title,
                         resolution = rung.band,
                         sizeBytes = rung.sizeBytes ?: 0L,
+                        // Same rung, same copy: Detail's size truth
+                        // for this handle rides into the player print,
+                        // so Keep/preview paint it the Detail way.
+                        copySizeBytes = rung.copySizeBytes,
+                        sizeTruth = rung.sizeTruth,
                     ),
                     playback = PlaybackInfo(
                         playUrl = playUrl,

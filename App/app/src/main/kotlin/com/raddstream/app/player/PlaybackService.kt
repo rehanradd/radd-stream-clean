@@ -2072,6 +2072,10 @@ class PlaybackService : MediaSessionService() {
                         // before and the playhead pump extends it.
                         startPositionMs = maxOf(resumeGuardMs, lastKnownPositionMs),
                         durationMs = player?.duration?.takeIf { it > 0L } ?: 0L,
+                        // Same rendition, same copy: the print's size
+                        // truth rides its preview row.
+                        copySizeBytes = rendition.print.copySizeBytes,
+                        sizeTruth = rendition.print.sizeTruth,
                     ),
                 )
             } catch (cancelled: kotlinx.coroutines.CancellationException) {

@@ -5891,6 +5891,10 @@ class DetailViewModel @Inject constructor(
         // extends it to the full ahead window when Play starts.
         val key = CacheSessionKey(renditionKey = handle, url = url)
         seededPreviewKey = key
+        // Same-copy guard: size truth only from the ladder option
+        // whose handle IS this seed handle; no match stays unknown.
+        val sameCopy = _uiState.value.ladder.options
+            .firstOrNull { it.streamId == handle }
         runCatching {
             engine.seedPreview(
                 PreviewRequest(
@@ -5908,6 +5912,8 @@ class DetailViewModel @Inject constructor(
                     // seeds ahead of that place, not byte 0.
                     startPositionMs = _uiState.value.resume?.positionMs ?: 0L,
                     durationMs = _uiState.value.resume?.durationMs ?: 0L,
+                    copySizeBytes = sameCopy?.copySizeBytes,
+                    sizeTruth = sameCopy?.sizeTruth,
                 ),
             )
         }
@@ -6174,6 +6180,11 @@ class DetailViewModel @Inject constructor(
                     // the format in plain words — never invented, never
                     // guessed. Null size means the row omits it.
                     sizeBytes = it.sizeBytes,
+                    // Same option, same handle: Detail's size truth
+                    // rides the rung into the player print, so player
+                    // preview/Keep paint exact/approx the Detail way.
+                    copySizeBytes = it.copySizeBytes,
+                    sizeTruth = it.sizeTruth,
                     isHls = isHlsOption(it),
                     // G1: the rung's own per-URL headers ride the ladder
                     // into the player.

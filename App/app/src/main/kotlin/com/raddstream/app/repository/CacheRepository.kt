@@ -209,6 +209,9 @@ class CacheRepository @Inject constructor(
         // the coordinator BEFORE the enqueue drive, so the first
         // pass fills ahead of the resume point, not byte 0.
         startByte: Long = 0L,
+        /** Same-copy size truth the player print named; stored on the row. */
+        copySizeBytes: Long? = null,
+        sizeTruth: String? = null,
     ): KeepOutcome {
         if (startByte > 0L) {
             coordinator.primePlayheadByte(
@@ -225,6 +228,8 @@ class CacheRepository @Inject constructor(
             priority = CachePriority.AUTO_PREVIEW,
             mayEvictForAdmission = false,
             firstSeed = firstSeed,
+            copySizeBytes = copySizeBytes,
+            sizeTruth = sizeTruth,
         )
     }
 
