@@ -10,6 +10,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.drawscope.Stroke
+import com.raddstream.app.ui.theme.RaddTokens
 
 /**
  * Gemini 2027 exact-design layer (15 Dec 2026 SVGs): near-black charcoal
@@ -28,21 +29,21 @@ fun AuroraBackground(modifier: Modifier = Modifier) {
             .background(base)
             .background(
                 Brush.radialGradient(
-                    colors = listOf(jade.copy(alpha = 0.20f), jade.copy(alpha = 0f)),
+                    colors = listOf(jade.copy(alpha = RaddTokens.Alpha.AuroraGlow), jade.copy(alpha = RaddTokens.Alpha.Transparent)),
                     center = Offset(90f, 150f),
                     radius = 620f,
                 ),
             )
             .background(
                 Brush.radialGradient(
-                    colors = listOf(jade.copy(alpha = 0.16f), jade.copy(alpha = 0f)),
+                    colors = listOf(jade.copy(alpha = RaddTokens.Alpha.Glow), jade.copy(alpha = RaddTokens.Alpha.Transparent)),
                     center = Offset(950f, 1650f),
                     radius = 620f,
                 ),
             )
             .background(
                 Brush.radialGradient(
-                    colors = listOf(jade.copy(alpha = 0.09f), jade.copy(alpha = 0f)),
+                    colors = listOf(jade.copy(alpha = RaddTokens.Alpha.AuroraGlowFaint), jade.copy(alpha = RaddTokens.Alpha.Transparent)),
                     center = Offset(540f, 900f),
                     radius = 760f,
                 ),
@@ -51,13 +52,13 @@ fun AuroraBackground(modifier: Modifier = Modifier) {
         Canvas(Modifier.fillMaxSize()) {
             val centre = Offset(size.width / 2f, size.height * 0.18f)
             drawCircle(
-                color = jade.copy(alpha = 0.05f),
+                color = jade.copy(alpha = RaddTokens.Alpha.FaintArt),
                 radius = size.width * 0.48f,
                 center = centre,
                 style = Stroke(width = 1.5f),
             )
             drawCircle(
-                color = jade.copy(alpha = 0.03f),
+                color = jade.copy(alpha = RaddTokens.Alpha.AuroraRingFaint),
                 radius = size.width * 0.64f,
                 center = centre,
                 style = Stroke(width = 1.5f),

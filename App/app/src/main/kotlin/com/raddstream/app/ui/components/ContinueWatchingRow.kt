@@ -152,7 +152,7 @@ internal fun ContinueWatchingRow(
                                     ?: "Continue watching progress"
                             },
                         color = MaterialTheme.colorScheme.primary,
-                        trackColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.22f),
+                        trackColor = MaterialTheme.colorScheme.onSurface.copy(alpha = RaddTokens.Alpha.Track),
                         // Batch8: M3's stop dot sits at the track end
                         // whatever the fraction — it read as "full".
                         drawStopIndicator = {},
@@ -258,7 +258,7 @@ internal fun ContinueWatchingCard(
                                 contentDescription = tile.resumeLabel ?: "Continue watching progress"
                             },
                         color = MaterialTheme.colorScheme.primary,
-                        trackColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.22f),
+                        trackColor = MaterialTheme.colorScheme.onSurface.copy(alpha = RaddTokens.Alpha.Track),
                         drawStopIndicator = {},
                     )
                 }

@@ -146,7 +146,7 @@ fun RaddTextSelection(content: @Composable () -> Unit) {
     CompositionLocalProvider(
         LocalTextSelectionColors provides TextSelectionColors(
             handleColor = jade,
-            backgroundColor = jade.copy(alpha = 0.35f),
+            backgroundColor = jade.copy(alpha = RaddTokens.Alpha.Soft),
         ),
         content = content,
     )
@@ -461,7 +461,7 @@ fun ShimmerBox(
             Box(modifier.clearAndSetSemantics { })
             return
         }
-        Box(modifier.clip(shape).background(base.copy(alpha = 0.5f)).clearAndSetSemantics { })
+        Box(modifier.clip(shape).background(base.copy(alpha = RaddTokens.Alpha.SkeletonBase)).clearAndSetSemantics { })
         return
     }
     val highlight = MaterialTheme.colorScheme.onSurfaceVariant
@@ -593,7 +593,7 @@ fun PosterCellSkeleton(
 private const val SHIMMER_PERIOD_MS = 1_400
 
 /** The shimmer band's default strength; the hero skeleton asks for more. */
-private const val SHIMMER_HIGHLIGHT_ALPHA = 0.28f
+private const val SHIMMER_HIGHLIGHT_ALPHA = RaddTokens.Alpha.Shimmer
 
 /**
  * S5: a spinner that appears only for a wait that lasts — the
@@ -1149,7 +1149,7 @@ fun EmptyState(
     // lands on explanation + action, never a ghost card / blank screen.
     val surfaceModifier = Modifier
         .background(MaterialTheme.colorScheme.surfaceContainer, RoundedCornerShape(24.dp))
-        .border(RaddTokens.Border.Hairline, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f), RoundedCornerShape(24.dp))
+        .border(RaddTokens.Border.Hairline, MaterialTheme.colorScheme.primary.copy(alpha = RaddTokens.Alpha.Soft), RoundedCornerShape(24.dp))
         .padding(horizontal = 24.dp, vertical = 24.dp)
     val containerModifier = if (fillScreen) {
         modifier.fillMaxSize().padding(24.dp).then(surfaceModifier)
@@ -1193,7 +1193,7 @@ fun EmptyState(
 fun OfflineBanner(onRetry: () -> Unit, modifier: Modifier = Modifier) {
     Surface(
         modifier = modifier.fillMaxWidth()
-            .border(RaddTokens.Border.Hairline, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f), RaddTokens.Shape.Input)
+            .border(RaddTokens.Border.Hairline, MaterialTheme.colorScheme.primary.copy(alpha = RaddTokens.Alpha.GlassPlate), RaddTokens.Shape.Input)
             .testTag("offlineBanner")
             .semantics { liveRegion = LiveRegionMode.Polite },
         shape = RaddTokens.Shape.Input,

@@ -116,7 +116,7 @@ fun PinPadDialog(
                                 .clip(CircleShape)
                                 .background(
                                     if (index < digits.length) MaterialTheme.colorScheme.primary
-                                    else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f),
+                                    else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = RaddTokens.Alpha.Soft),
                                 ),
                         )
                     }
@@ -158,7 +158,7 @@ fun PinPadDialog(
                                     .clip(CircleShape)
                                     .background(
                                         if (key == null) MaterialTheme.colorScheme.surface
-                                        else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
+                                        else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = RaddTokens.Alpha.KeyFill),
                                     )
                                     .then(
                                         if (key == null || lockedOut) Modifier

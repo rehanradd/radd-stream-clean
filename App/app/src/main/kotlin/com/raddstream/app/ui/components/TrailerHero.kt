@@ -37,6 +37,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.raddstream.app.images.ImageSurface
+import com.raddstream.app.ui.theme.RaddTokens
 import java.net.URI
 
 /**
@@ -185,7 +186,7 @@ fun TrailerHeroSurface(
                     .align(Alignment.TopEnd)
                     .padding(top = 64.dp, end = 16.dp)
                     .clip(CircleShape)
-                    .background(Color.Black.copy(alpha = 0.55f))
+                    .background(Color.Black.copy(alpha = RaddTokens.Alpha.Scrim))
                     .padding(horizontal = 12.dp, vertical = 6.dp),
             )
         } else {

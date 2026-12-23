@@ -173,7 +173,7 @@ private fun CastPerson(actor: String, photoUrl: String?, character: String? = nu
                     .clip(CircleShape)
                     .border(
                         width = RaddTokens.Border.Hairline,
-                        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.35f),
+                        color = MaterialTheme.colorScheme.primary.copy(alpha = RaddTokens.Alpha.Soft),
                         shape = CircleShape,
                     ),
             )
@@ -220,7 +220,7 @@ private fun CastInitials(actor: String) {
             .background(MaterialTheme.colorScheme.surfaceContainer)
             .border(
                 width = RaddTokens.Border.Hairline,
-                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.35f),
+                color = MaterialTheme.colorScheme.primary.copy(alpha = RaddTokens.Alpha.Soft),
                 shape = CircleShape,
             )
             .clearAndSetSemantics { },

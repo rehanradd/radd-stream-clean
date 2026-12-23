@@ -313,6 +313,84 @@ object RaddTokens {
     }
 
     /**
+     * Alpha and opacity — one family for every translucency
+     * (artist lane, 23 Dec 2026, stacked on the elevation
+     * family). Before this, the shared component layer alone
+     * wrote 39 raw alpha literals (0 to 1 across 21 values)
+     * plus three private *_ALPHA constants, and the same job
+     * read differently by file: poster scrim 0.55 against
+     * hero-pill scrim 0.56, tint 0.18 named in CatalogImage
+     * and raw in HeroCarousel/AudioBadgeChips. This bounded
+     * first step moves the whole component layer — poster
+     * surfaces first (PosterCard, HeroCarousel,
+     * CatalogImage, TrailerHero, WelcomePoster,
+     * ContinueWatchingRow), then the shared primitives —
+     * onto these names at the same pixels, no snap: the
+     * 0.56 hero pill keeps its own name until a visual lane
+     * proves it should merge into [Scrim]. Values are
+     * `const val` so the existing *_ALPHA aliases and
+     * default parameters keep compiling unchanged.
+     * Colour stays per surface; this family is strength
+     * only. Screens (129 literals, PlayerSheets 35 of them)
+     * and Color.kt's named paints (9) are inventoried and
+     * ceiling-pinned in AlphaOpacityRatchetTest for the
+     * next lanes; player chrome is mockup-locked and moves
+     * only with its mockup proof.
+     */
+    object Alpha {
+        /** Gradient end: glow fading to nothing. */
+        const val Transparent: Float = 0f
+        /** Aurora outer ring, barely there. */
+        const val AuroraRingFaint: Float = 0.03f
+        /** Faint canvas art: aurora inner ring, welcome arcs. */
+        const val FaintArt: Float = 0.05f
+        /** Aurora centre glow, faintest step. */
+        const val AuroraGlowFaint: Float = 0.09f
+        /** Hero page-pill outline over the scrim. */
+        const val PillStroke: Float = 0.14f
+        /** Secondary artwork glow (hero, aurora). */
+        const val Glow: Float = 0.16f
+        /** Accent tint fill/border: badge, poster accent, glass edge. */
+        const val Tint: Float = 0.18f
+        /** Aurora primary glow. */
+        const val AuroraGlow: Float = 0.20f
+        /** Hero primary glow behind the artwork. */
+        const val HeroGlow: Float = 0.22f
+        /** Progress track under the jade fill. */
+        const val Track: Float = 0.22f
+        /** Skeleton shimmer band, shared default. */
+        const val Shimmer: Float = 0.28f
+        /** Skeleton shimmer band, hero first-load strength. */
+        const val ShimmerHero: Float = 0.30f
+        /** Soft accent/muted fill: selection, rings, empty PIN dot. */
+        const val Soft: Float = 0.35f
+        /** Disabled/locked glyph (Material disabled strength). */
+        const val Disabled: Float = 0.38f
+        /** Glass plate / artwork dim / strong soft border. */
+        const val GlassPlate: Float = 0.45f
+        /** Reduced-motion skeleton base. */
+        const val SkeletonBase: Float = 0.5f
+        /** Poster/trailer scrim under text and chips. */
+        const val Scrim: Float = 0.55f
+        /** Fallback poster mark, small size. */
+        const val FallbackMark: Float = 0.55f
+        /** Hero page-pill scrim (0.56 shipped; see family note). */
+        const val HeroPillScrim: Float = 0.56f
+        /** PIN key fill. */
+        const val KeyFill: Float = 0.6f
+        /** Poster rank numeral text shadow. */
+        const val TextShadowPoster: Float = 0.6f
+        /** Detail hero title text shadow. */
+        const val TextShadowHero: Float = 0.65f
+        /** Near-solid plate disc on a poster. */
+        const val Plate: Float = 0.85f
+        /** Hero inactive page dot. */
+        const val InactiveDot: Float = 0.85f
+        /** Fully opaque arm of a conditional alpha. */
+        const val Opaque: Float = 1f
+    }
+
+    /**
      * Elevation and shadow — one family for every lift and drop
      * shadow (artist lane, 23 Dec 2026, stacked on the
      * border/stroke family). Before this, the 12 explicit
@@ -356,13 +434,13 @@ object RaddTokens {
         object TextShadow {
             /** Poster Top-10 rank numeral over the bottom scrim. */
             val PosterRank: Shadow = Shadow(
-                color = androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.6f),
+                color = androidx.compose.ui.graphics.Color.Black.copy(alpha = Alpha.TextShadowPoster),
                 offset = Offset(2f, 2f),
                 blurRadius = 6f,
             )
             /** Detail hero title/meta over bright backdrops. */
             val HeroTitle: Shadow = Shadow(
-                color = androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.65f),
+                color = androidx.compose.ui.graphics.Color.Black.copy(alpha = Alpha.TextShadowHero),
                 offset = Offset(0f, 2f),
                 blurRadius = 8f,
             )

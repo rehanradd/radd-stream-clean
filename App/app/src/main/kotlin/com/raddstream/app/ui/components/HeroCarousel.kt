@@ -538,8 +538,8 @@ fun HeroCarousel(
                         modifier = Modifier
                             .weight(1f)
                             .clip(RoundedCornerShape(14.dp)) // token-exempt: mockup 16 Dec geometry
-                            .background(Color.Black.copy(alpha = 0.45f))
-                            .border(RaddTokens.Border.Hairline, Color.White.copy(alpha = 0.18f), RoundedCornerShape(14.dp)) // token-exempt: mockup 16 Dec geometry
+                            .background(Color.Black.copy(alpha = RaddTokens.Alpha.GlassPlate))
+                            .border(RaddTokens.Border.Hairline, Color.White.copy(alpha = RaddTokens.Alpha.Tint), RoundedCornerShape(14.dp)) // token-exempt: mockup 16 Dec geometry
                             .clickable { onPostClick(heroPost) }
                             .padding(horizontal = 14.dp, vertical = 10.dp), // token-exempt: mockup 16 Dec geometry
                         verticalArrangement = Arrangement.spacedBy(2.dp), // token-exempt: mockup 16 Dec geometry
@@ -1124,14 +1124,14 @@ private fun HeroAmbientGlow(modifier: Modifier = Modifier) {
         modifier.drawBehind {
             drawRect(
                 Brush.radialGradient(
-                    colors = listOf(jade.copy(alpha = 0.22f), jade.copy(alpha = 0f)),
+                    colors = listOf(jade.copy(alpha = RaddTokens.Alpha.HeroGlow), jade.copy(alpha = RaddTokens.Alpha.Transparent)),
                     center = Offset(size.width * 0.30f, size.height * 0.20f),
                     radius = size.maxDimension * 0.72f,
                 ),
             )
             drawRect(
                 Brush.radialGradient(
-                    colors = listOf(jade.copy(alpha = 0.16f), jade.copy(alpha = 0f)),
+                    colors = listOf(jade.copy(alpha = RaddTokens.Alpha.Glow), jade.copy(alpha = RaddTokens.Alpha.Transparent)),
                     center = Offset(size.width * 0.84f, size.height * 0.66f),
                     radius = size.maxDimension * 0.58f,
                 ),
@@ -1360,13 +1360,13 @@ internal fun HeroIndicator(
                         val top = (size.height - pillHeight) / 2f
                         val corner = CornerRadius(pillHeight / 2f, pillHeight / 2f)
                         drawRoundRect(
-                            color = scheme.scrim.copy(alpha = 0.56f),
+                            color = scheme.scrim.copy(alpha = RaddTokens.Alpha.HeroPillScrim),
                             topLeft = Offset(insetX, top),
                             size = Size(pillWidth, pillHeight),
                             cornerRadius = corner,
                         )
                         drawRoundRect(
-                            color = scheme.onSurface.copy(alpha = 0.14f),
+                            color = scheme.onSurface.copy(alpha = RaddTokens.Alpha.PillStroke),
                             topLeft = Offset(insetX, top),
                             size = Size(pillWidth, pillHeight),
                             cornerRadius = corner,
@@ -1392,7 +1392,7 @@ internal fun HeroIndicator(
                 label = "heroDotWidth",
             )
             val dotColor by animateColorAsState(
-                targetValue = if (active) RaddEmerald else scheme.onSurface.copy(alpha = 0.85f),
+                targetValue = if (active) RaddEmerald else scheme.onSurface.copy(alpha = RaddTokens.Alpha.InactiveDot),
                 animationSpec = if (reduceMotion) snap() else RaddMotion.defaultEffects(),
                 label = "heroDotColor",
             )
@@ -1507,7 +1507,7 @@ private const val HERO_ADVANCE_TICK_MS = 500L
 
 /** The skeleton's shimmer band runs stronger than the shared default
  *  (ShimmerBox), so the first-load hero reads as loading, not blank grey. */
-private const val HERO_SKELETON_SHIMMER_ALPHA = 0.30f
+private const val HERO_SKELETON_SHIMMER_ALPHA = RaddTokens.Alpha.ShimmerHero
 
 /**
  * The page dot's hit box: 48dp square, the WCAG 2.2 AA minimum in both directions.

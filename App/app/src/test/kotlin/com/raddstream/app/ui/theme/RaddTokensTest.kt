@@ -54,6 +54,40 @@ class RaddTokensTest {
     }
 
     @Test
+    fun alphaFamilyIsTheShippedComponentStrengths() {
+        // Artist alpha/opacity lane (23 Dec 2026): the shared
+        // component layer's 39 raw literals named at the same
+        // pixels, poster surfaces first — poster scrim 0.55,
+        // hero-pill scrim 0.56 kept separate until a visual
+        // lane merges them, tint 0.18, disabled 0.38. No snap.
+        assertEquals(0f, RaddTokens.Alpha.Transparent, 0.0001f)
+        assertEquals(0.03f, RaddTokens.Alpha.AuroraRingFaint, 0.0001f)
+        assertEquals(0.05f, RaddTokens.Alpha.FaintArt, 0.0001f)
+        assertEquals(0.09f, RaddTokens.Alpha.AuroraGlowFaint, 0.0001f)
+        assertEquals(0.14f, RaddTokens.Alpha.PillStroke, 0.0001f)
+        assertEquals(0.16f, RaddTokens.Alpha.Glow, 0.0001f)
+        assertEquals(0.18f, RaddTokens.Alpha.Tint, 0.0001f)
+        assertEquals(0.20f, RaddTokens.Alpha.AuroraGlow, 0.0001f)
+        assertEquals(0.22f, RaddTokens.Alpha.HeroGlow, 0.0001f)
+        assertEquals(0.22f, RaddTokens.Alpha.Track, 0.0001f)
+        assertEquals(0.28f, RaddTokens.Alpha.Shimmer, 0.0001f)
+        assertEquals(0.30f, RaddTokens.Alpha.ShimmerHero, 0.0001f)
+        assertEquals(0.35f, RaddTokens.Alpha.Soft, 0.0001f)
+        assertEquals(0.38f, RaddTokens.Alpha.Disabled, 0.0001f)
+        assertEquals(0.45f, RaddTokens.Alpha.GlassPlate, 0.0001f)
+        assertEquals(0.5f, RaddTokens.Alpha.SkeletonBase, 0.0001f)
+        assertEquals(0.55f, RaddTokens.Alpha.Scrim, 0.0001f)
+        assertEquals(0.55f, RaddTokens.Alpha.FallbackMark, 0.0001f)
+        assertEquals(0.56f, RaddTokens.Alpha.HeroPillScrim, 0.0001f)
+        assertEquals(0.6f, RaddTokens.Alpha.KeyFill, 0.0001f)
+        assertEquals(0.6f, RaddTokens.Alpha.TextShadowPoster, 0.0001f)
+        assertEquals(0.65f, RaddTokens.Alpha.TextShadowHero, 0.0001f)
+        assertEquals(0.85f, RaddTokens.Alpha.Plate, 0.0001f)
+        assertEquals(0.85f, RaddTokens.Alpha.InactiveDot, 0.0001f)
+        assertEquals(1f, RaddTokens.Alpha.Opaque, 0.0001f)
+    }
+
+    @Test
     fun elevationScaleIsTheShippedLiftFamily() {
         // Artist lane (23 Dec 2026): the scale the screens
         // actually shipped, named. The old aspirational

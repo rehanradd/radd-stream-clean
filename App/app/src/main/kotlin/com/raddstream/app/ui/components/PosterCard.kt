@@ -605,7 +605,7 @@ fun PosterCard(
                         Brush.verticalGradient(
                             colors = listOf(
                                 androidx.compose.ui.graphics.Color.Transparent,
-                                MaterialTheme.colorScheme.scrim.copy(alpha = 0.55f),
+                                MaterialTheme.colorScheme.scrim.copy(alpha = RaddTokens.Alpha.Scrim),
                             )
                         )
                     )
@@ -627,7 +627,7 @@ fun PosterCard(
                         .align(Alignment.BottomCenter)
                         .fillMaxWidth()
                         .height(RaddTokens.ProgressBar.Poster)
-                        .background(MaterialTheme.colorScheme.scrim.copy(alpha = 0.55f)),
+                        .background(MaterialTheme.colorScheme.scrim.copy(alpha = RaddTokens.Alpha.Scrim)),
                 ) {
                     // My List review (Nov 2026): the bar is jade, not grey —
                     // the same primary Home's Continue Watching rail paints,
@@ -820,7 +820,7 @@ fun PosterCard(
                     modifier = Modifier
                         .size(48.dp) // token-exempt: on-poster button size, fixed component geometry
                         .background(
-                            MaterialTheme.colorScheme.surface.copy(alpha = 0.85f),
+                            MaterialTheme.colorScheme.surface.copy(alpha = RaddTokens.Alpha.Plate),
                             CircleShape,
                         ),
                 ) {

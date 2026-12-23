@@ -15,6 +15,7 @@ import com.raddstream.app.ui.theme.RaddHealthOkLight
 import com.raddstream.app.ui.theme.RaddSuccess
 import com.raddstream.app.ui.theme.RaddTideIndigo
 import com.raddstream.app.ui.theme.RaddTideLight
+import com.raddstream.app.ui.theme.RaddTokens
 import com.raddstream.app.ui.theme.RaddWarning
 import com.raddstream.app.ui.theme.RaddWarningLight
 
@@ -184,4 +185,4 @@ private fun TileAudioBadge.accent(): Color {
 }
 
 @Composable
-private fun TileAudioBadge.tint(): Color = accent().copy(alpha = 0.18f)
+private fun TileAudioBadge.tint(): Color = accent().copy(alpha = RaddTokens.Alpha.Tint)

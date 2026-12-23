@@ -68,6 +68,7 @@ import com.raddstream.app.ui.theme.RaddHeroPlaceholderLow
 import com.raddstream.app.ui.theme.RaddPlaceholderHigh
 import com.raddstream.app.ui.theme.RaddPlaceholderLow
 import com.raddstream.app.ui.theme.RaddStreamMark
+import com.raddstream.app.ui.theme.RaddTokens
 import dagger.hilt.EntryPoint
 import dagger.hilt.InstallIn
 import dagger.hilt.android.EntryPointAccessors
@@ -632,7 +633,7 @@ fun CatalogImage(
                             // IS the blur", so make it bilinear.
                             filterQuality = FilterQuality.High,
                         )
-                        drawRect(Color.Black.copy(alpha = 0.45f))
+                        drawRect(Color.Black.copy(alpha = RaddTokens.Alpha.GlassPlate))
                     }
                 } else Modifier
             ),
@@ -690,7 +691,7 @@ fun CatalogImage(
                 if (accentTint != null) {
                     Box(
                         Modifier.fillMaxSize()
-                            .background(accentTint.copy(alpha = ACCENT_TINT_ALPHA)),
+                            .background(accentTint.copy(alpha = RaddTokens.Alpha.Tint)),
                     )
                 }
                 ShimmerBox(Modifier.fillMaxSize(), bandOnly = true)
@@ -817,7 +818,7 @@ internal fun CatalogImageErrorSlot(
  * colour, lifted to clear 4.5:1 by [rememberArtworkAccent], at a low
  * alpha so the slot reads as a tint, not a solid.
  */
-internal const val ACCENT_TINT_ALPHA = 0.18f
+internal const val ACCENT_TINT_ALPHA = RaddTokens.Alpha.Tint
 
 /**
  * Auto-retries for a failed catalog image: the first load plus
@@ -1110,7 +1111,7 @@ fun ImageFallbackCard(
             RaddStreamMark(
                 diameter = if (tone == FallbackTone.Hero || large) 48.dp else 40.dp,
                 color = MaterialTheme.colorScheme.primary.copy(
-                    alpha = if (tone == FallbackTone.Hero || large) 1f else 0.55f,
+                    alpha = if (tone == FallbackTone.Hero || large) RaddTokens.Alpha.Opaque else RaddTokens.Alpha.FallbackMark,
                 ),
             )
             // Session 121 (P-15): the label is the title itself, never punctuation.

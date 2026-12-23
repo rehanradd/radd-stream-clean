@@ -56,7 +56,7 @@ fun WelcomePoster(modifier: Modifier = Modifier) {
             val cx = size.width / 2f
             val cy = size.height / 2f
             val base = min(size.width, size.height)
-            val arcColor = Color.White.copy(alpha = 0.05f)
+            val arcColor = Color.White.copy(alpha = RaddTokens.Alpha.FaintArt)
             val stroke = RaddTokens.Border.Emphasis.toPx()
             val rOuter = base * 0.44f
             drawArc(

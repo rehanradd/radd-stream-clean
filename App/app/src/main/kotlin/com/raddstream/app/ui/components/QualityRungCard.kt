@@ -234,7 +234,7 @@ private fun RungRow(
                     painter = painterResource(R.drawable.ic_action_download),
                     contentDescription = "Download ${option.title}",
                     tint = if (isLocked) {
-                        MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.38f)
+                        MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = RaddTokens.Alpha.Disabled)
                     } else {
                         MaterialTheme.colorScheme.onSurfaceVariant
                     },
