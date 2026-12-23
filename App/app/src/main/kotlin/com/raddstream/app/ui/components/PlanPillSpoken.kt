@@ -34,7 +34,9 @@ internal fun planPillSpokenLine(painted: String): String = when {
 /**
  * Recommended marker spoken line (23 Dec 2026): the quality sheet's
  * green dot and the batch row's star paint "this is the recommended
- * pick" but said nothing. The marker now speaks the one plain word
+ * pick" but said nothing. The batch row has no caller today (see
+ * DetailQualityBatchRow), so its star half is dormant; the sheet
+ * dot half is live. The marker now speaks the one plain word
  * "Recommended" — unless the painted title beside it already says
  * it (the DOWNLOAD sheet's "Auto · Recommended" row), so the word
  * is heard exactly once. Painting is unchanged everywhere this is

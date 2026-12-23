@@ -83,8 +83,12 @@ class VipQualityGateTest {
         assertTrue(VipQualityGate.isPremiumLabel("HD 720 print", "480p"))
 
         assertEquals(
-            "720p, 1080p and 4K sources are part of VIP. Upgrade to unlock them.",
+            "720p, 1080p and 4K picture quality is on the VIP plan.",
             VipQualityGate.lockedMessage("480p"),
+        )
+        assertEquals(
+            "4K and 1080p picture quality is on the VIP plan.",
+            VipQualityGate.LOCKED_MESSAGE,
         )
         assertEquals(
             VipQualityGate.LOCKED_MESSAGE,
@@ -92,9 +96,31 @@ class VipQualityGateTest {
         )
         // A cap the server never sends reads as the shipped one (480p).
         assertEquals(
-            "720p, 1080p and 4K sources are part of VIP. Upgrade to unlock them.",
+            "720p, 1080p and 4K picture quality is on the VIP plan.",
             VipQualityGate.lockedMessage("4K"),
         )
+    }
+
+    @Test
+    fun `tap upsell speaks plain vip plan with no overclaim`() {
+        // 23 Dec 2026: the tap answer used to say "Upgrade to unlock
+        // them." It now names the same bands and the plain plan,
+        // for every cap the gate can be asked about.
+        for (cap in listOf("480p", "720p", "4K", "")) {
+            val message = VipQualityGate.lockedMessage(cap)
+            val plain = message.lowercase()
+            assertTrue(message, plain.contains("vip plan"))
+            assertTrue(message, plain.contains("picture quality"))
+            assertTrue(message, plain.contains("1080p"))
+            assertTrue(message, plain.contains("4k"))
+            assertFalse(message, plain.contains("upgrade"))
+            assertFalse(message, plain.contains("unlock"))
+            assertFalse(message, plain.contains("locked"))
+            assertFalse(message, plain.contains("included"))
+        }
+        // The 720p band is named only under the 480p-cap wording.
+        assertTrue(VipQualityGate.lockedMessage("480p").contains("720p"))
+        assertFalse(VipQualityGate.lockedMessage("720p").contains("720p"))
     }
 
     @Test

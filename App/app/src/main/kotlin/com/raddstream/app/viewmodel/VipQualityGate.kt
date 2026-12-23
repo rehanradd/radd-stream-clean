@@ -17,8 +17,13 @@ import java.util.Locale
  */
 object VipQualityGate {
 
-    /** The sentence the detail screen shows when a tap hits a locked rung. */
-    const val LOCKED_MESSAGE = "4K and 1080p sources are part of VIP. Upgrade to unlock them."
+    /**
+     * The sentence shown when a tap hits a rung on the VIP plan
+     * (23 Dec 2026): plain plan words only — no "upgrade",
+     * "unlock", "locked" or "included" claim. Same tap path and
+     * same message surface as before; only the words changed.
+     */
+    const val LOCKED_MESSAGE = "4K and 1080p picture quality is on the VIP plan."
 
     private val PREMIUM_BANDS = setOf("2160p", "4k", "uhd", "1080p", "fullhd", "fhd")
     private val PREMIUM_LABEL_HINTS = listOf("2160", "1080", "4k", "uhd", "full hd", "fullhd", "fhd")
@@ -28,13 +33,14 @@ object VipQualityGate {
     private val CAP_480P_LABEL_HINTS = listOf("720")
 
     /**
-     * The sentence for a locked rung under this free cap. The shipped cap is
+     * The sentence for a VIP-plan rung under this free cap. The shipped cap is
      * 480p, so the 720p wording is the only other one — a cap the server
-     * never sends reads as 480p, the standing launch default.
+     * never sends reads as 480p, the standing launch default. The bands
+     * named are the same as before; only the plan words are plain.
      */
     fun lockedMessage(freeQualityCap: String): String =
         if (freeQualityCap != "720p") {
-            "720p, 1080p and 4K sources are part of VIP. Upgrade to unlock them."
+            "720p, 1080p and 4K picture quality is on the VIP plan."
         } else {
             LOCKED_MESSAGE
         }

@@ -28,6 +28,12 @@ import java.io.File
  * plan" with its painted band cleared from the spoken tree.
  * Painting unchanged everywhere.
  *
+ * Upsell lane (same day): the tap answer in VipQualityGate still
+ * said "Upgrade to unlock them" — now plain VIP plan words (see
+ * VipQualityGateTest). The batch row star fix above has no
+ * caller: direct batch removed its sheet, so that half is
+ * dormant and guarded below, not user-visible.
+ *
  * Source pins plus the pure helper. JVM only, no Android runtime.
  */
 class PlanPillSpokenTest {
@@ -52,6 +58,9 @@ class PlanPillSpokenTest {
     }
     private val rungCard by lazy {
         source("App/app/src/main/kotlin/com/raddstream/app/ui/components/QualityRungCard.kt")
+    }
+    private val detailViewModel by lazy {
+        source("App/app/src/main/kotlin/com/raddstream/app/viewmodel/DetailViewModel.kt")
     }
 
     @Test
@@ -261,5 +270,29 @@ class PlanPillSpokenTest {
         // Heard once: the painted band is cleared from the spoken
         // tree because the chip line already carries it.
         assertTrue(selector.contains("Modifier.clearAndSetSemantics { }"))
+    }
+
+    @Test
+    fun batchRowStarIsDormantWithNoCallerUntilExactPathReturns() {
+        // Audited 23 Dec 2026: DetailQualityBatchRow is defined
+        // once and called nowhere. Its star spoken fix is dormant,
+        // not user-visible. If a caller returns, this guard fails
+        // first so painting + spoken words are re-checked then.
+        assertEquals(
+            1,
+            Regex("""DetailQualityBatchRow\(""").findAll(detailScreen).count(),
+        )
+        assertTrue(detailScreen.contains("Dead row, audited 23 Dec 2026"))
+        // The live path is direct batch: scope pick, then start at
+        // the remembered/default quality — no batch quality sheet,
+        // and nothing ever sets batchBands.
+        assertFalse(detailViewModel.contains("batchBands ="))
+        assertTrue(detailViewModel.contains("Direct batch:"))
+        assertTrue(detailViewModel.contains("startBatchDownload(band, targets)"))
+        assertTrue(
+            detailScreen.contains(
+                "onSelectEpisodes = viewModel::openBatchDownloadSheet,",
+            ),
+        )
     }
 }

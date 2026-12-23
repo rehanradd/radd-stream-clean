@@ -4440,7 +4440,22 @@ internal fun seasonDownloadSummary(
     return listOfNotNull(counts, detail?.takeIf { it.isNotBlank() }).joinToString(" · ")
 }
 
-/** One band row of a batch sheet: the band every ticked episode shares. */
+/**
+ * One band row of a batch sheet: the band every ticked episode shares.
+ *
+ * Dead row, audited 23 Dec 2026: this composable has no caller.
+ * Select-episodes and whole-season both go through
+ * DetailViewModel.openBatchDownloadSheet, which now starts the
+ * direct batch at the remembered/default quality with no quality
+ * or confirm sheet after the scope pick, and nothing sets
+ * QualitySheetState.batchBands. Wiring this row back would
+ * resurrect that removed sheet, so it stays unwired on purpose:
+ * its star's spoken "Recommended" fix is dormant, not
+ * user-visible, until an exact caller returns. A guard test
+ * (PlanPillSpokenTest) fails if a caller or a batchBands
+ * assignment appears, so that return re-checks painting and
+ * spoken words first. Painting here is unchanged.
+ */
 @Composable
 private fun DetailQualityBatchRow(
     band: String,
