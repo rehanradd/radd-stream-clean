@@ -135,7 +135,7 @@ object StartDeadline {
      * prove the load is arriving; a truly hung load transfers
      * nothing and still fails over on the old schedule.
      */
-    const val MIN_PROGRESS_BYTES: Long = 1L
+    const val MIN_PROGRESS_BYTES: Long = 32L * 1024L
 
     /** Rung-stall extensions for a byte-progressing load: 6 s x
      *  (1 + 7) = 48 s ceiling, inside the 60 s give-up. */

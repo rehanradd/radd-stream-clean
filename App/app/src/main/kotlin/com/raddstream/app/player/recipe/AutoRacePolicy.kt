@@ -34,6 +34,13 @@ object AutoRacePolicy {
      *  become ready before it wins. Near = inside this window. */
     const val HIGHER_BAND_GRACE_MS: Long = 700L
 
+    /** First playable wins: 720p+ crowns at once, grace only
+     *  escapes 480/540 (1080 moov makes first frame slowest). */
+    const val INSTANT_CROWN_HEIGHT: Int = 720
+
+    fun shouldCrownImmediately(height: Int, topHeight: Int): Boolean =
+        height >= INSTANT_CROWN_HEIGHT || height >= topHeight
+
     data class Candidate(
         val recipe: WireRecipe,
         val band: String,

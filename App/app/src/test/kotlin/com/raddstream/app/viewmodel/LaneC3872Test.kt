@@ -37,7 +37,7 @@ class LaneC3872Test {
             downloadOnlyBands = emptyList(),
         )
         val rows = sheetRowsFor(ladder, QualitySheetMode.BROWSE, true, "2160p")
-        assertEquals("Auto · 720p", rows.first().title)
+        assertEquals("Auto · up to 720p", rows.first().title)
         assertEquals(
             listOf("1440p", "1080p", "720p", "540p", "360p"),
             rows.filter { !it.isAuto }.map { it.band },

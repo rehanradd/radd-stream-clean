@@ -153,7 +153,7 @@ class RecipeRunner(
                 val (minted, failure) = result
                 if (minted != null) {
                     ready += candidate to minted
-                    if (candidate.height >= topHeight) break
+                    if (AutoRacePolicy.shouldCrownImmediately(candidate.height, topHeight)) break
                     if (graceDeadlineMs == null) {
                         graceDeadlineMs = clockMs() + AutoRacePolicy.HIGHER_BAND_GRACE_MS
                     }
@@ -475,7 +475,7 @@ class RecipeRunner(
         var sentRange = true
         repeat(5) {
             val headers = if (sentRange) {
-                minted.headers + ("Range" to if (deep) "bytes=0-524287" else "bytes=0-65535")
+                minted.headers + ("Range" to "bytes=0-65535")
             } else minted.headers
             val response = try {
                 transport.fetch(RecipeHttpRequest(url = url, headers = headers, maxBodyBytes = if (deep) DEEP_PROBE_MAX_BODY_BYTES else PROBE_MAX_BODY_BYTES))
@@ -605,7 +605,7 @@ class RecipeRunner(
         val sResp = try {
             transport.fetch(RecipeHttpRequest(
                 url = segUrl,
-                headers = minted.headers + ("Range" to if (deep) "bytes=0-262143" else "bytes=0-8191"),
+                headers = minted.headers + ("Range" to "bytes=0-8191"),
                 maxBodyBytes = PROBE_MAX_BODY_BYTES))
         } catch (e: CancellationException) { throw e }
         catch (e: Exception) {
@@ -662,7 +662,7 @@ class RecipeRunner(
         val asResp = try {
             transport.fetch(RecipeHttpRequest(
                 url = audioSegUrl,
-                headers = minted.headers + ("Range" to if (deep) "bytes=0-262143" else "bytes=0-8191"),
+                headers = minted.headers + ("Range" to "bytes=0-8191"),
                 maxBodyBytes = PROBE_MAX_BODY_BYTES))
         } catch (e: CancellationException) { throw e }
         catch (e: Exception) {
@@ -868,4 +868,4 @@ fun timeoutForRecipe(recipe: WireRecipe): Long {
 }
 
 /** Deep Auto probe: 512 KiB progressive head, playable-bytes race. */
-const val DEEP_PROBE_MAX_BODY_BYTES: Int = 512 * 1024
+const val DEEP_PROBE_MAX_BODY_BYTES: Int = 128 * 1024

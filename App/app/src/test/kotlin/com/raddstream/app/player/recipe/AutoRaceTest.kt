@@ -130,4 +130,13 @@ class AutoRaceTest {
         assertEquals(1, candidates.size)
         assertEquals("720p", candidates.first().band)
     }
+
+    @Test
+    fun `720 crowns immediately 540 waits grace`() {
+        assertTrue(AutoRacePolicy.shouldCrownImmediately(720, 1080))
+        assertTrue(AutoRacePolicy.shouldCrownImmediately(1080, 1080))
+        assertTrue(!AutoRacePolicy.shouldCrownImmediately(540, 1080))
+        assertTrue(!AutoRacePolicy.shouldCrownImmediately(480, 720))
+        assertTrue(AutoRacePolicy.shouldCrownImmediately(540, 540))
+    }
 }

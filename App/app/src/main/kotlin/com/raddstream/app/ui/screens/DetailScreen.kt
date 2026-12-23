@@ -4177,7 +4177,7 @@ internal fun batchQualityOptions(
     } ?: bands.first()
     val options = ArrayList<BatchQualityOption>()
     options += BatchQualityOption(
-        label = "Auto · ${com.raddstream.app.viewmodel.shortBandLabel(recommended)}",
+        label = "Auto · up to ${com.raddstream.app.viewmodel.shortBandLabel(recommended)}",
         band = recommended,
         sizeBytes = sizes[recommended]
             ?: sizes.entries.firstOrNull { it.key.equals(recommended, true) }?.value,

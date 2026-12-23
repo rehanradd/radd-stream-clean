@@ -317,7 +317,7 @@ fun sheetRowsFor(
             // "Auto" beside a lone 720p row read as a second mystery copy.
             title = ladder.autoOption?.band
                 ?.takeIf { bandHeight(it) > 0 }
-                ?.let { "Auto · ${shortBandLabel(it)}" } ?: "Auto",
+                ?.let { "Auto · up to ${shortBandLabel(it)}" } ?: "Auto",
             sizeLine = ladder.autoOption?.sizeLine,
             dataPerHour = null,
             bestFor = null,
