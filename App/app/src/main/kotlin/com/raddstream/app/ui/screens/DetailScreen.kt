@@ -145,7 +145,6 @@ import com.raddstream.app.network.models.parseCastNames
 import com.raddstream.app.ui.components.NotificationPermissionAsk
 import com.raddstream.app.ui.components.shouldAskNotificationPermission
 import com.raddstream.app.ui.components.CapabilityChip
-import com.raddstream.app.ui.components.cleanQualityBadge
 import com.raddstream.app.ui.components.CastRow
 import com.raddstream.app.ui.components.EmptyState
 import com.raddstream.app.ui.components.CatalogImage
@@ -2562,11 +2561,18 @@ internal fun detailYearOrDateLabel(
 }
 
 internal fun detailMetaParts(post: PostDetail, seasonCount: Int, matchPercent: Int? = null, quality: String? = null, seasonLabel: String? = null): List<String> =
+    // Poster-first cap (23 Dec 2026): at most four hero facts —
+    // "97% Match · ★8.6 · 2024 · 2 seasons". Match/rating only when
+    // real, then year/date, then ONE scope fact: runtime for a movie
+    // OR season count for a series. No type word (the page, Play
+    // label and seasons section already say it) and no qualityMax
+    // (quality lives in the Video row). [quality] stays in the
+    // signature for callers but never paints here.
     listOfNotNull(
-        // REA #2 (Netflix, Nov 2026): the Match % leads the line — "97%
-        // Match · 2023 · Series" — and only when a row scored this title.
-        // Null means no score: the line is exactly as before. What the
-        // % means lives in the Details block ("How we compute Match %").
+        // REA #2 (Netflix, Nov 2026): the Match % leads the line and
+        // only when a row scored this title. Null means no score.
+        // What the % means lives in the Details block
+        // ("How we compute Match %").
         matchPercent?.let { "$it% Match" },
         // Spacious pass (Dec 2026): the ★ rating folds into this line —
         // "★7.4 · 2026 · 1h 42m" — so the title block keeps one row
@@ -2577,19 +2583,13 @@ internal fun detailMetaParts(post: PostDetail, seasonCount: Int, matchPercent: I
         // the guarded choke point — the old inline `takeIf { it > 0 }`
         // let an impossible year straight onto the header.
         detailYearOrDateLabel(post.title, post.year, post.releaseDate, post.yearLabel),
-        // Detail review (Nov 2026, P1): "Movie" adds nothing — the page
-        // IS a movie. Any other type word stays: a series is named by
-        // its type here and counted by its seasons below.
-        post.typeLabel?.takeIf { it != "Movie" } ?: if (post.isAnimated == true) "Animation" else null,
         // P1-8: a runtime next to a season count is wrong — a series
         // has no single runtime — so only a movie (no seasons) paints
-        // one. Language is NOT in this line: it lives in the Details
-        // block's Languages row, where a viewer goes to change it.
+        // one, and a series paints its season count instead. Language
+        // is NOT in this line: it lives in the Details block's
+        // Languages row, where a viewer goes to change it.
         if (seasonCount == 0) formatRuntimeMinutes(post.runtimeMinutes) else null,
         if (seasonCount > 0) seasonLabel ?: "$seasonCount ${if (seasonCount == 1) "season" else "seasons"}" else null,
-        // User words only: "1080p", never server truth jargon
-        // ("1080p proven" — Limrun). Strip it even if embedded.
-        post.qualityMax?.let { cleanQualityBadge(it) },
     )
 
 /**

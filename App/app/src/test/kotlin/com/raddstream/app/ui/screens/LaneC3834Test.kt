@@ -55,14 +55,14 @@ class LaneC3834Test {
     }
 
     @Test
-    fun detailMetaShowsDateAndAnimationWhenPresent() {
+    fun detailMetaShowsDateAndDropsTypeWord() {
         val post = PostDetail(
             id = 1, title = "Bandaa", year = 2026, releaseDate = "2026-11-12",
             contentType = "movie", isAnimated = true, runtimeMinutes = 90,
         )
         val meta = detailMetaParts(post, seasonCount = 0)
         assertTrue(meta.contains("12 Nov 2026"))
-        assertTrue(meta.contains("Animation"))
+        assertTrue(!meta.contains("Animation")) // poster-first cap: no type word in hero
         assertTrue(!meta.contains("2026"))
     }
 

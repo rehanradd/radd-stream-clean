@@ -9,15 +9,15 @@ import org.junit.Test
 /**
  * Detail review (Nov 2026, P1): the hero's meta line is built once
  * ([detailMetaParts]) and shared by the full-bleed overlay and the
- * no-backdrop poster header. "Movie" adds nothing — the page IS a
- * movie — while a series keeps its type word and its season count.
+ * no-backdrop poster header.
  *
- * P1-8 (Nov 2026): the meta convention changed — a series is
- * "Series · N Seasons" (no runtime, no resolution: resolution
- * belongs in the quality row only), a movie keeps its runtime.
- * Language is NOT in this line: it lives in the Details block's
- * Languages row, where a viewer goes to change it. Quality never
- * paints here any more, whatever the caller passes.
+ * Poster-first cap (23 Dec 2026): at most four facts — Match % if
+ * real, ★ rating if real, year/date, and one scope fact (runtime
+ * for a movie OR season count for a series), e.g.
+ * "97% Match · ★8.6 · 2024 · 2 seasons". No type word and no
+ * qualityMax: quality lives in the Video row, seasons in their
+ * section, and Play already names S/E. Language is NOT in this
+ * line either: it lives in the Details block's Languages row.
  */
 class DetailMetaPartsTest {
 
@@ -49,9 +49,9 @@ class DetailMetaPartsTest {
     }
 
     @Test
-    fun seriesKeepsTypeAndSeasonCount() {
+    fun seriesDropsTypeWordKeepsSeasonCount() {
         assertEquals(
-            listOf("2021", "Series", "2 seasons"),
+            listOf("2021", "2 seasons"),
             detailMetaParts(
                 post(contentType = "series", year = 2021, language = "Spanish"),
                 seasonCount = 2,
@@ -79,7 +79,7 @@ class DetailMetaPartsTest {
         // "Series · Multi · 1 season". S2 dropped language from the
         // line outright, so the marker cannot paint here either.
         assertEquals(
-            listOf("Series", "1 season"),
+            listOf("1 season"),
             detailMetaParts(
                 post(contentType = "series", language = "Multi"),
                 seasonCount = 1,
@@ -202,9 +202,9 @@ class DetailMetaPartsTest {
     fun seriesDropsRuntimeAndQuality() {
         // P1-8: a series has no single runtime, and resolution belongs
         // in the quality row only — so a series with a runtime and a
-        // picked band still reads "97% Match · 2021 · Series · 2 seasons".
+        // picked band still reads "97% Match · 2021 · 2 seasons".
         assertEquals(
-            listOf("97% Match", "2021", "Series", "2 seasons"),
+            listOf("97% Match", "2021", "2 seasons"),
             detailMetaParts(
                 post(contentType = "series", year = 2021, runtimeMinutes = 45),
                 seasonCount = 2,
@@ -213,6 +213,27 @@ class DetailMetaPartsTest {
             ),
         )
     }
-    @Test fun qualityMaxTruthShownInMeta() { val post = PostDetail(id = 6006, title = "The Rookie", qualityMax = "1080p", qualityMaxTruth = "proven"); assertTrue(detailMetaParts(post, seasonCount = 8).contains("1080p"))
-        assertTrue(detailMetaParts(post, seasonCount = 8).none { it.contains("proven") }) }
+    @Test fun qualityMaxNotInHeroAndNoProvenWord() {
+        // Poster-first cap: qualityMax stays in the Video row, never
+        // the hero — and server truth jargon never paints either.
+        val post = PostDetail(id = 6006, title = "The Rookie", qualityMax = "1080p", qualityMaxTruth = "proven")
+        val meta = detailMetaParts(post, seasonCount = 8)
+        assertEquals(listOf("8 seasons"), meta)
+        assertTrue(meta.none { it.contains("1080p") })
+        assertTrue(meta.none { it.contains("proven") })
+    }
+
+    @Test fun heroMetaCapsAtFourFacts() {
+        // Max example: every real fact present, type + qualityMax
+        // still dropped — "97% Match · ★8.6 · 2024 · 2 seasons".
+        val post = PostDetail(
+            id = 6007, title = "Example", contentType = "series",
+            year = 2024, runtimeMinutes = 45, imdbRating = "8.6",
+            qualityMax = "1080p", qualityMaxTruth = "proven",
+        )
+        assertEquals(
+            listOf("97% Match", "★8.6", "2024", "2 seasons"),
+            detailMetaParts(post, seasonCount = 2, matchPercent = 97, quality = "1080p"),
+        )
+    }
 }
