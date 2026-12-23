@@ -22,8 +22,11 @@ class ManualStepDownWiringTest {
             .substringBefore("private fun commitQualitySwitch")
         assertTrue(!arm.contains("if (band.isNullOrBlank() || _ui.value.qualityAuto) return"))
         assertTrue(arm.contains("shouldStepDown("))
-        assertTrue(arm.contains("slowMessage(band, lower)"))
-        assertTrue(arm.contains("fromStepDown = true"))
+        // Toast waits for the actual minted band at commit: the arm
+        // timer only names the requested band it stepped down from.
+        assertTrue(!arm.contains("slowMessage(band, lower)"))
+        assertTrue(arm.contains("stepDownFromBand = band"))
+        assertTrue(src.contains("emitQualityToast(auto, actualBand"))
     }
     @Test fun qualitySwitchResetsFirstFrameFlag() {
         val src = vm()

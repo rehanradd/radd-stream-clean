@@ -1,6 +1,7 @@
 package com.raddstream.app.player
 
 import com.raddstream.app.player.audio.AudioEnhancementSettings
+import com.raddstream.app.network.models.WireRecipe
 import com.raddstream.app.player.recipe.RecipePlan
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -73,13 +74,34 @@ class PlayerSessionStore(
     private val _lastStartError = MutableStateFlow<String?>(null)
     val lastStartError: StateFlow<String?> = _lastStartError.asStateFlow()
 
+    /**
+     * The closed beacon class of that start error (http_status /
+     * parse / decode / drm / network / timeout / unknown) plus its
+     * HTTP status when one arrived. The give-up link report carries
+     * the class in its failureClass field: ranking strikes on the
+     * class, and a free-text summary alone left every black start
+     * outside the host column. Class + status only, never a URL.
+     */
+    private val _lastStartErrorClass = MutableStateFlow<String?>(null)
+    val lastStartErrorClass: StateFlow<String?> = _lastStartErrorClass.asStateFlow()
+    private val _lastStartHttpStatus = MutableStateFlow(0)
+    val lastStartHttpStatus: StateFlow<Int> = _lastStartHttpStatus.asStateFlow()
+
     /** Keep one start error for the give-up report; blank clears. */
-    fun recordStartError(summary: String?) {
-        _lastStartError.value = summary?.takeIf { it.isNotBlank() }
+    fun recordStartError(summary: String?, errorClass: String? = null, httpStatus: Int = 0) {
+        val clean = summary?.takeIf { it.isNotBlank() }
+        _lastStartError.value = clean
+        _lastStartErrorClass.value = clean?.let {
+            errorClass?.trim()?.takeIf { c -> c.isNotEmpty() }
+        }
+        _lastStartHttpStatus.value =
+            if (clean != null && httpStatus in 100..599) httpStatus else 0
     }
 
     fun clearStartError() {
         _lastStartError.value = null
+        _lastStartErrorClass.value = null
+        _lastStartHttpStatus.value = 0
     }
 
     /**
@@ -584,6 +606,9 @@ class PlayerSessionStore(
 
         /** A handful of open titles is all the staging a back-navigation ever needs. */
         const val MAX_STAGED_FAILOVERS = 24
+
+        /** A minted copy that shows no frame inside this window never played. */
+        const val PENDING_PLAYED_TTL_MS: Long = 10 * 60 * 1000L
         const val MAX_STAGED_LADDER_HANDLES = 192
 
         /**
@@ -807,6 +832,70 @@ class PlayerSessionStore(
 
     /** Read without consuming: re-opening the same key still gets its plan. */
     fun peekRecipePlan(key: String): RecipePlan? = stagedRecipePlans[key]
+
+    /**
+     * A recipe `played` report waiting for its first frame.
+     *
+     * FLAW (24 Dec 2026): every mint site reported `played` at mint
+     * time, before Media3 had shown one frame. A copy that minted
+     * and then sat black (Stranger Things: mint ok, picture never
+     * landed) banked a played vote and ranking kept serving it
+     * first — the report poisoned the very ranking it feeds.
+     *
+     * Now the mint only STAGES the report under the handle that
+     * will load it; the player consumes it on the rendered first
+     * frame (or the audio-only/cast proven start) and only then
+     * sends `played`. No frame, no report: a failure clears it, a
+     * hop to another handle leaves it keyed to the dead handle,
+     * and [PENDING_PLAYED_TTL_MS] expires it so a later re-open
+     * can never inherit a stale vote. Same discipline as
+     * [stageRecipePlan]: in memory only, capped, newest per handle.
+     */
+    data class PendingPlayedReport(
+        val plan: RecipePlan,
+        val recipe: WireRecipe,
+        /** Band the mint actually asked for; the report names this band. */
+        val mintedBand: String?,
+        val stagedAtMs: Long,
+    )
+
+    private val stagedPendingPlayed = LinkedHashMap<String, PendingPlayedReport>()
+
+    fun stagePendingPlayedReport(
+        handle: String,
+        plan: RecipePlan,
+        recipe: WireRecipe,
+        mintedBand: String? = null,
+        nowMs: Long = System.currentTimeMillis(),
+    ) {
+        if (handle.isBlank()) return
+        stagedPendingPlayed.remove(handle)
+        stagedPendingPlayed[handle] = PendingPlayedReport(plan, recipe, mintedBand, nowMs)
+        while (stagedPendingPlayed.size > MAX_STAGED_FAILOVERS) {
+            stagedPendingPlayed.remove(stagedPendingPlayed.keys.first())
+        }
+    }
+
+    /**
+     * Take the pending report for [handle] exactly once, or null
+     * when none was staged, another handle is playing, or the mint
+     * is too old to be the frame that just landed.
+     */
+    fun consumePendingPlayedReport(
+        handle: String?,
+        nowMs: Long = System.currentTimeMillis(),
+    ): PendingPlayedReport? {
+        val key = handle?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+        val pending = stagedPendingPlayed.remove(key) ?: return null
+        if (nowMs - pending.stagedAtMs > PENDING_PLAYED_TTL_MS) return null
+        return pending
+    }
+
+    /** No frame will come for this handle: its vote must never land. */
+    fun clearPendingPlayedReport(handle: String?) {
+        val key = handle?.trim()?.takeIf { it.isNotEmpty() } ?: return
+        stagedPendingPlayed.remove(key)
+    }
 
     /**
      * 3941 flaw 1: a downloaded file's separate audio/subtitle

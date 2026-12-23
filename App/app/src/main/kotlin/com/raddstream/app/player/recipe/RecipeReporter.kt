@@ -17,7 +17,7 @@ import kotlinx.coroutines.launch
  * call itself is swallowed: the server's demotion is best-effort, and
  * a dead report must never become a viewer-facing error.
  *
- * `played` is reported by the caller when playback actually starts;
+ * `played` is reported by the caller only after a real first frame;
  * `expired` when a minted URL dies mid-play/download. `failed` and
  * `stale` are reported by the runner as attempts happen.
  */

@@ -53,6 +53,23 @@ object ManualQualityFallbackPolicy {
         "$requested is slow. Playing $actual."
 
     /**
+     * The band a toast may name: the band the mint ACTUALLY asked
+     * for, never the rung the viewer wished for. A 720p pick whose
+     * mint landed a 540p variant (or a step-down whose lower mint
+     * landed lower still) used to toast the wish while a different
+     * band loaded. Null/blank mint truth falls back to the rung
+     * band the plan was built for — never a guess beyond that.
+     */
+    fun actualBand(mintedBand: String?, fallbackBand: String): String =
+        mintedBand?.trim()?.takeIf { it.isNotEmpty() } ?: fallbackBand
+
+    /** Step-down toast naming the actual minted band. */
+    fun stepDownMessage(requested: String, mintedBand: String?, fallbackBand: String, slow: Boolean): String {
+        val actual = actualBand(mintedBand, fallbackBand)
+        return if (slow) slowMessage(requested, actual) else message(requested, actual)
+    }
+
+    /**
      * Fire-time decision for the 8 s no-first-frame step-down.
      * Auto never steps here (its ceiling/winner lock owns Auto);
      * a rendered frame or a moving picture means the pick worked

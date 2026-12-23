@@ -974,6 +974,9 @@ class PlayerViewModel @Inject constructor(
     private val playerListener = object : Player.Listener {
         override fun onRenderedFirstFrame() {
             renderedFirstFrameThisAttempt = true
+            // The frame is the proof: only now may the staged recipe
+            // `played` report leave the phone (mint alone never does).
+            reportRecipePlayedAfterFrame()
             manualQualityStepDownJob?.cancel(); manualQualityStepDownJob = null; manualQualityStepDownBand = null
             // A rendered frame is the only honest "this copy works":
             // the auto-wave round budget re-arms here, never on
@@ -1873,6 +1876,7 @@ class PlayerViewModel @Inject constructor(
                             // still black, so duration alone never counts. Best-effort
                             // and silent; a failed report is dropped, never shown.
                             reportLinkPlayedOnce(elapsed)
+                            reportRecipePlayedAfterFrame()
                         } else {
                             _ui.update {
                                 it.copy(
@@ -2021,18 +2025,77 @@ class PlayerViewModel @Inject constructor(
      */
     private fun reportLinkFailedOnce(elapsedMs: Long) {
         val handle = currentReportHandle() ?: return
+        // No frame came: the staged recipe vote for this handle dies
+        // here, it must never land on a later re-open.
+        store.clearPendingPlayedReport(handle)
         // Session 155 (S2): the give-up report carries the exact Media3
         // start error when the service recorded one, so the server names
         // why the file never produced a frame. Without it the report only
         // says the start timed out, which is the symptom, not the cause.
         val startError = store.lastStartError.value?.takeIf { it.isNotBlank() }
+        // The closed beacon class rides failureClass — ranking strikes
+        // on the class. No recorded player error means the load simply
+        // hung past the deadline: that class is timeout, honestly.
+        val failureClass = store.lastStartErrorClass.value
+            ?.takeIf { it.isNotBlank() } ?: "timeout"
         viewModelScope.launch {
             catalogRepository.reportLink(
                 handle = handle,
                 event = "failed",
                 latencyMs = elapsedMs.toInt().coerceAtLeast(0),
                 error = startError ?: "Playback did not start",
+                failureClass = failureClass,
             )
+        }
+    }
+
+    /**
+     * Send the staged recipe `played` report — called ONLY from a
+     * rendered first frame or the audio-only/cast proven start.
+     * Consume-once per handle in the store, so the ticker and the
+     * frame callback can both call it and exactly one report (or
+     * none, when the frame belongs to another copy) ever leaves.
+     * The report names the minted band, not the wished rung.
+     */
+    private fun reportRecipePlayedAfterFrame() {
+        val handle = currentReportHandle() ?: return
+        val pending = store.consumePendingPlayedReport(handle) ?: return
+        viewModelScope.launch {
+            recipeRunner().reportPlayed(
+                pending.plan.copy(band = pending.mintedBand ?: pending.plan.band),
+                pending.recipe,
+            )
+        }
+    }
+
+    /**
+     * One quality toast naming the ACTUAL band that loaded (minted
+     * band when a mint happened, rung band on the handle path) —
+     * never the wish. A step-down / not-offered step speaks exactly
+     * once per requested->actual step; a plain pick names its band.
+     */
+    private fun emitQualityToast(
+        auto: Boolean,
+        actualBand: String,
+        stepDownFromBand: String?,
+        unavailableFromBand: String?,
+        fromStepDown: Boolean,
+    ) {
+        val requested = unavailableFromBand ?: stepDownFromBand
+        if (requested != null) {
+            if (manualStepDownToasts.tryShow(requested, actualBand)) {
+                val text = ManualQualityFallbackPolicy.stepDownMessage(
+                    requested, actualBand, actualBand,
+                    slow = stepDownFromBand != null,
+                )
+                viewModelScope.launch { _events.emit(PlayerEvent.Message(text)) }
+            }
+            return
+        }
+        if (!fromStepDown) {
+            val label = if (auto) "Auto"
+                else PlayerAuditPolicy.qualityBandLabel(actualBand) ?: "current version"
+            viewModelScope.launch { _events.emit(PlayerEvent.Message("Quality: $label")) }
         }
     }
 
@@ -2370,7 +2433,6 @@ class PlayerViewModel @Inject constructor(
                 return@launch
             }
             applyMintedRecipe(request.plan, minted, request.index, request.positionMs)
-            runner.reportPlayed(request.plan, minted.recipe)
         }
     }
 
@@ -2424,6 +2486,10 @@ class PlayerViewModel @Inject constructor(
             store.stageRecipePlan(handle, updatedPlan)
             store.stageHeaders(handle, minted.headers)
             store.stageTracks(handle, mintedSubtitles)
+            // Mint is not play: stage the vote, frame sends it.
+            store.stagePendingPlayedReport(
+                handle, updatedPlan, minted.recipe, mintedBand = minted.band,
+            )
         }
         // New copy = new subtitle truth: re-arm the English-default
         // and bundle-overlay policies instead of letting the old
@@ -2499,7 +2565,6 @@ class PlayerViewModel @Inject constructor(
                 _ui.update { it.copy(qualityAuto = false, dataSaverCappedStart = false) }
             }
             applyMintedRecipe(plan, minted, index, positionMs, manual = true)
-            runner.reportPlayed(plan, minted.recipe)
         }
     }
 
@@ -3190,7 +3255,12 @@ class PlayerViewModel @Inject constructor(
      * ours, and the ladder plus that rung's runner-ups are re-staged under it first so a CDN
      * that refuses still hops silently instead of showing an error.
      */
-    fun selectQualityBand(band: String?, fromStepDown: Boolean = false) {
+    fun selectQualityBand(
+        band: String?,
+        fromStepDown: Boolean = false,
+        stepDownFromBand: String? = null,
+        unavailableFromBand: String? = null,
+    ) {
         val plan = ladderPlan
         if (plan == null) {
             // Never a silent dead tap: close the sheet so the message
@@ -3226,17 +3296,17 @@ class PlayerViewModel @Inject constructor(
         }
         var rung = plan.rungs.firstOrNull { it.band.equals(targetBand, ignoreCase = true) }
             ?: plan.rungs.firstOrNull { sameBand(it.band, targetBand) }
+        var unavailableFrom = unavailableFromBand
         if (rung == null && !wantedAuto && targetBand != null) {
             // Wish vs need: chosen quality not offered -> highest lower
             // available plays at once with a small message, never stuck.
+            // The message waits for the actual loaded band (mint truth)
+            // at commit — naming the planned lower here lied whenever
+            // the mint landed a different variant.
             val lower = ManualQualityFallbackPolicy.nextLower(targetBand, plan.rungs.map { it.band })
             if (lower != null) {
                 rung = plan.rungs.firstOrNull { it.band.equals(lower, ignoreCase = true) }
-                if (rung != null && manualStepDownToasts.tryShow(targetBand, rung.band)) {
-                    viewModelScope.launch {
-                        _events.emit(PlayerEvent.Message(ManualQualityFallbackPolicy.message(targetBand, rung.band)))
-                    }
-                }
+                if (rung != null) unavailableFrom = targetBand
             }
         }
         if (rung == null) {
@@ -3299,7 +3369,7 @@ class PlayerViewModel @Inject constructor(
             ) {
                 cancelStagedSwitch()
                 val title = _ui.value.pendingTitle ?: active?.viewerLabel() ?: Brand.name
-                commitQualitySwitch(plan, rung, auto, title, fromStepDown)
+                commitQualitySwitch(plan, rung, auto, title, fromStepDown, stepDownFromBand, unavailableFrom)
                 return
             }
             // Picking the rung already playing also abandons any switch
@@ -3312,10 +3382,8 @@ class PlayerViewModel @Inject constructor(
             stageQualityPick(plan, rung, auto)
             // Visible feedback for the already-playing pick too — a
             // sheet that just closes reads as a tap that did nothing.
-            if (!fromStepDown) {
-                val label = if (auto) "Auto" else PlayerAuditPolicy.qualityBandLabel(rung.band) ?: rung.band
-                viewModelScope.launch { _events.emit(PlayerEvent.Message("Quality: $label")) }
-            }
+            // The rung band IS the actual band here (already loading).
+            emitQualityToast(auto, rung.band, stepDownFromBand, unavailableFrom, fromStepDown)
             return
         }
 
@@ -3344,10 +3412,10 @@ class PlayerViewModel @Inject constructor(
             )
         if (!stage) {
             cancelStagedSwitch()
-            commitQualitySwitch(plan, rung, auto, title, fromStepDown)
+            commitQualitySwitch(plan, rung, auto, title, fromStepDown, stepDownFromBand, unavailableFrom)
             return
         }
-        stageQualitySwitch(plan, rung, auto, title, active!!, fromStepDown)
+        stageQualitySwitch(plan, rung, auto, title, active!!, fromStepDown, stepDownFromBand, unavailableFrom)
     }
 
     /**
@@ -3445,11 +3513,10 @@ class PlayerViewModel @Inject constructor(
             ) return@launch
             lower ?: return@launch
             manualQualityStepDownBand = null
-            if (manualStepDownToasts.tryShow(band, lower)) {
-                _events.emit(PlayerEvent.Message(
-                    ManualQualityFallbackPolicy.slowMessage(band, lower)))
-            }
-            selectQualityBand(lower, fromStepDown = true)
+            // No toast yet: the mint may land a band lower than the
+            // planned step. Commit speaks once, naming the actual
+            // minted band (emitQualityToast), never the wish.
+            selectQualityBand(lower, fromStepDown = true, stepDownFromBand = band)
         }
     }
 
@@ -3466,6 +3533,8 @@ class PlayerViewModel @Inject constructor(
         auto: Boolean,
         title: String,
         fromStepDown: Boolean = false,
+        stepDownFromBand: String? = null,
+        unavailableFromBand: String? = null,
     ) {
         // Lane C1: the new band has shown no frame yet. The old
         // attempt's rendered frame kept this true across a quality
@@ -3521,12 +3590,6 @@ class PlayerViewModel @Inject constructor(
         // sent a seek-back-then-switch retry forward again.
         bankSwitchPosition(rung.streamId, positionMs)
         if (!auto) armManualQualityStepDown(rung.band) else { manualQualityStepDownJob?.cancel(); manualQualityStepDownBand = null }
-        // Step-down already spoke once ("720p is slow..."); a second
-        // "Quality: 540p" toast would double it.
-        if (!fromStepDown) {
-            val label = if (auto) "Auto" else PlayerAuditPolicy.qualityBandLabel(rung.band) ?: "current version"
-            viewModelScope.launch { _events.emit(PlayerEvent.Message("Quality: $label")) }
-        }
         // Recipe direct key: startStreamHandle would reload the SAME
         // minted URL (old band) under the new label — Stranger Things
         // manual 720p kept loading the black 1080p file while the
@@ -3535,6 +3598,13 @@ class PlayerViewModel @Inject constructor(
         val bandPlan = store.peekRecipePlan(rung.streamId)
             ?.takeIf { store.peekDirectUrl(rung.streamId) != null }
             ?.let { it.forBand(rung.band) ?: it.carriedAcrossQualitySwitch(rung.band) }
+        // Toast truth: with no mint, the rung band is what loads and
+        // the toast may name it now. With a mint, the toast waits
+        // for the minted band below — naming the rung here claimed
+        // a quality that had not loaded yet (and sometimes never did).
+        if (bandPlan == null) {
+            emitQualityToast(auto, rung.band, stepDownFromBand, unavailableFromBand, fromStepDown)
+        }
         // APK4414: forBand null (no recipe truth-covers the tapped
         // band) used to reload the SAME direct 1080 URL under the
         // new label — every quality tap black. Carried plan mints
@@ -3549,8 +3619,13 @@ class PlayerViewModel @Inject constructor(
                 )
                 val minted = (attempt as? RecipeRunner.MintAttempt.Minted)?.minted
                 if (minted != null && (auto || manualVideoBand == rung.band)) {
+                    val actualBand = ManualQualityFallbackPolicy.actualBand(minted.band, rung.band)
+                    if (!auto && actualBand != rung.band) {
+                        manualVideoBand = actualBand
+                        armManualQualityStepDown(actualBand)
+                    }
                     applyMintedRecipe(bandPlan, minted, index, positionMs, manual = !auto)
-                    runner.reportPlayed(bandPlan, minted.recipe)
+                    emitQualityToast(auto, actualBand, stepDownFromBand, unavailableFromBand, fromStepDown)
                 } else if (!auto) {
                     // No working recipe/host at chosen band: try each
                     // lower band now, small message on the one that plays.
@@ -3558,16 +3633,21 @@ class PlayerViewModel @Inject constructor(
                     for (lower in ManualQualityFallbackPolicy.lowerBandsDescending(rung.band, ladderPlan?.rungs.orEmpty().map { it.band })) {
                         val lowerPlan = bandPlan.forBand(lower) ?: continue
                         val lowerMinted = (runner.mintForPlay(lowerPlan) as? RecipeRunner.MintAttempt.Minted)?.minted ?: continue
-                        manualVideoBand = lower
-                        _ui.update { it.copy(qualityBand = lower, qualityAuto = false) }
-                        // Fallback, not a viewer choice: remembered
-                        // default stays; toast exactly once per step.
-                        if (manualStepDownToasts.tryShow(rung.band, lower)) {
-                            _events.emit(PlayerEvent.Message(ManualQualityFallbackPolicy.message(rung.band, lower)))
-                        }
-                        armManualQualityStepDown(lower)
+                        // Actual minted band owns label, pin, next step
+                        // and toast — the planned lower is only a wish
+                        // until the mint answers.
+                        val actualBand = ManualQualityFallbackPolicy.actualBand(lowerMinted.band, lower)
+                        manualVideoBand = actualBand
+                        _ui.update { it.copy(qualityBand = actualBand, qualityAuto = false) }
+                        armManualQualityStepDown(actualBand)
                         applyMintedRecipe(lowerPlan, lowerMinted, index, positionMs, manual = true)
-                        runner.reportPlayed(lowerPlan, lowerMinted.recipe)
+                        emitQualityToast(
+                            auto = false,
+                            actualBand = actualBand,
+                            stepDownFromBand = stepDownFromBand,
+                            unavailableFromBand = unavailableFromBand ?: rung.band,
+                            fromStepDown = fromStepDown,
+                        )
                         playedLower = true
                         break
                     }
@@ -3594,6 +3674,8 @@ class PlayerViewModel @Inject constructor(
         title: String,
         active: PlaybackRendition,
         fromStepDown: Boolean = false,
+        stepDownFromBand: String? = null,
+        unavailableFromBand: String? = null,
     ) {
         cancelStagedSwitch()
         val generation = ++stagedGeneration
@@ -3644,7 +3726,7 @@ class PlayerViewModel @Inject constructor(
                     // flow owns this moment, not a quality reload of the
                     // finished file at its end position.
                     if (controller?.playbackState != Player.STATE_ENDED) {
-                        commitQualitySwitch(plan, rung, auto, title, fromStepDown)
+                        commitQualitySwitch(plan, rung, auto, title, fromStepDown, stepDownFromBand, unavailableFromBand)
                     }
                 }
             } catch (cancelled: CancellationException) {
@@ -3655,7 +3737,7 @@ class PlayerViewModel @Inject constructor(
                 if (generation == stagedGeneration) {
                     Log.d("PlayerViewModel", "staged quality switch fell back: ${t.javaClass.simpleName}")
                     clearStagedSwitch()
-                    commitQualitySwitch(plan, rung, auto, title, fromStepDown)
+                    commitQualitySwitch(plan, rung, auto, title, fromStepDown, stepDownFromBand, unavailableFromBand)
                 }
             }
         }
@@ -5328,7 +5410,9 @@ class PlayerViewModel @Inject constructor(
                         lockedWinner = ladder.auto && manualBand == null && minted.band != null,
                     )
                 }
-                runner.reportPlayed(finalPlan, minted.recipe)
+                store.stagePendingPlayedReport(
+                    key, finalPlan, minted.recipe, mintedBand = minted.band,
+                )
                 startStreamHandle(
                     key,
                     _ui.value.pendingTitle ?: title,
@@ -6367,7 +6451,9 @@ class PlayerViewModel @Inject constructor(
                                 minted.band != null,
                         )
                     }
-                    runner.reportPlayed(finalPlan, minted.recipe)
+                    store.stagePendingPlayedReport(
+                        key, finalPlan, minted.recipe, mintedBand = minted.band,
+                    )
                     startStreamHandle(key, prepared.title, startOverrideMs = startOverrideMs)
                     return
                 }

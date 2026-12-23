@@ -1084,8 +1084,10 @@ class RecipeRunner(
 
     /**
      * Report a play that started on a minted recipe (spec §3 `played`).
-     * Called by the play launcher, not by the mint walk — a mint that
-     * never reaches the player is not a play. Fire-and-forget.
+     * Called ONLY after a rendered first frame (or the audio-only /
+     * cast proven start) consumed the pending report the mint staged
+     * — a mint that sat black is not a play and must never bank a
+     * played vote into ranking. Fire-and-forget.
      */
     fun reportPlayed(plan: RecipePlan, recipe: WireRecipe) {
         reporter?.reportPlayed(plan, recipe)

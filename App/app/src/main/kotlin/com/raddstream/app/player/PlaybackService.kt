@@ -2914,7 +2914,9 @@ class PlaybackService : MediaSessionService() {
             val beforeFirstFrame = StartDeadline.beforeFirstFrame(
                 firstFrameSeen, player?.playbackState ?: Player.STATE_IDLE,
             )
-            if (beforeFirstFrame) store.recordStartError(rawSummary)
+            if (beforeFirstFrame) store.recordStartError(
+                rawSummary, beaconErrorCode(error), httpStatusOf(error),
+            )
             // Fallback lane: parse failure before first frame may
             // be poisoned cached bytes. Evict this URI from the
             // playback cache so silent fallback/retry reads

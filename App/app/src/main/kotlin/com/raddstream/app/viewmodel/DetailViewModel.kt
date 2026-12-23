@@ -6876,11 +6876,18 @@ class DetailViewModel @Inject constructor(
         }
         stageBundleLadder(scopeLadder, print, directKey = key, winnerBand = minted.band)
         advancePlayResolve(PlayResolveStage.STARTING_PLAYBACK)
+        // First-frame truth: the mint stages the `played` report
+        // under the direct key; the player sends it only when a
+        // frame actually renders. An external player shows no
+        // frame here, so its pending report simply expires —
+        // never a played vote for a picture nobody saw.
+        PlayerSessionStore.Instance.stagePendingPlayedReport(
+            key, plan, minted.recipe, mintedBand = minted.band,
+        )
         viewModelScope.launch {
             if (external) _navEvents.emit(DetailNavigationEvent.OpenExternal(key, minted.fileUrl))
             else _navEvents.emit(DetailNavigationEvent.PlayStream(key, title))
         }
-        runner.reportPlayed(plan, minted.recipe)
         return true
     }
 
