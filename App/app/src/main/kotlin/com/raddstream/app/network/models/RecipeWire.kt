@@ -400,11 +400,29 @@ data class WireRecipe(
         )
     }
 
-    /** Fallback tier: correct 0, unknown/absent 1, wrong 2. */
-    fun durationTier(): Int = when (durationVerdict?.trim()?.lowercase()) {
-        "correct" -> 0
-        "wrong" -> 2
-        else -> 1
+    /**
+     * Fallback tier: correct 0, unknown/absent 1, wrong 2.
+     * Team C (APK4480 Animal western frame): the verdict label alone
+     * let a 3298s copy race a 12060s title as "unknown" when the
+     * label was absent, and a wrong "correct" label promoted it.
+     * Source truth wins: a measured duration grossly off the
+     * expected runtime (>25% and >180s — credits/intro trims never
+     * reach that) is tier 2 whatever the label says. Unknown
+     * duration or unknown expected stays tier 1, never punished.
+     * Naruto 1417/1440 and Wednesday 3574/3600 stay correct.
+     */
+    fun durationTier(): Int {
+        val measured = durationS?.takeIf { it > 0 }
+        val expected = expectedRuntimeS?.takeIf { it > 0 }
+        if (measured != null && expected != null) {
+            val diff = kotlin.math.abs(measured - expected)
+            if (diff > 180 && diff * 4 > expected) return 2
+        }
+        return when (durationVerdict?.trim()?.lowercase()) {
+            "correct" -> 0
+            "wrong" -> 2
+            else -> 1
+        }
     }
 
     /**

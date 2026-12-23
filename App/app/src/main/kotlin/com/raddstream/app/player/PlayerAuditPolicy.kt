@@ -140,6 +140,15 @@ object PlayerAuditPolicy {
      * it still covers the playhead — once position passes it, the
      * runtime was wrong for this print and --:-- is the honest answer.
      */
+    /**
+     * Team C (APK4480 Animal -54:49): remaining is duration-position
+     * clamped at 0 — a wrong/short copy or a far seek must never
+     * paint a negative remaining. Unknown duration reads 0 here;
+     * the chrome paints --:-- for that case itself.
+     */
+    fun remainingMs(durationMs: Long, positionMs: Long): Long =
+        if (durationMs > 0L) (durationMs - positionMs.coerceAtLeast(0L)).coerceAtLeast(0L) else 0L
+
     fun displayDurationMs(mediaMs: Long, catalogMs: Long, positionMs: Long): Long = when {
         mediaMs > 0L -> mediaMs
         // 3745 far seek: position past catalog runtime must not blank

@@ -1868,6 +1868,10 @@ fun RaddStreamNavGraph(
                     // does. Back from that Detail never drops the viewer
                     // back into the failed player.
                     onPlaySomethingClick = { post ->
+                        // Team C: seed cached poster/title/Play like
+                        // every other post entry — this path skipped
+                        // prefetch and Detail opened skeleton-blank.
+                        posterPrefetchViewModel.prefetch(post)
                         val route = if (post.workId != null) {
                             Screen.Detail.createRouteForWork(post.workId)
                         } else {

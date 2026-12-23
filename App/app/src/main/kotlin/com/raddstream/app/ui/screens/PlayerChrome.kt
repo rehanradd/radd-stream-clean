@@ -942,7 +942,7 @@ internal fun BottomControls(
                         onActivity = onActivity,
                     )
                     Text(
-                        if (state.displayDurationMs > 0) "-" + (state.displayDurationMs - state.positionMs).coerceAtLeast(0).formatTime() else "--:--",
+                        if (state.displayDurationMs > 0) "-" + com.raddstream.app.player.PlayerAuditPolicy.remainingMs(state.displayDurationMs, state.positionMs).formatTime() else "--:--",
                         color = PlayerOnVideo.text,
                         style = MaterialTheme.typography.labelSmall.copy(fontSize = brandSp(12)),
                         maxLines = 1, softWrap = false, textAlign = TextAlign.End,

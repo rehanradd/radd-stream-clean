@@ -302,8 +302,17 @@ internal fun mergeCastPhotos(
     credited: Map<String, String?>,
 ): Map<String, String?> {
     val merged = LinkedHashMap(resolved)
+    // Team C: resolved keys come from the person lookup, credited
+    // keys from the detail wire — a case/space mismatch ("ranbir
+    // kapoor" vs "Ranbir Kapoor") left the credited photo orphaned
+    // under a key the row never reads, so a known face stayed
+    // initials. Match case-insensitively; the credited spelling
+    // (the rows own name) wins as the key.
     credited.forEach { (name, photo) ->
-        if (!photo.isNullOrBlank() || merged[name].isNullOrBlank()) {
+        val existingKey = merged.keys.firstOrNull { it.trim().equals(name.trim(), ignoreCase = true) }
+        val existing = existingKey?.let { merged[it] }
+        if (!photo.isNullOrBlank() || existing.isNullOrBlank()) {
+            if (existingKey != null && existingKey != name) merged.remove(existingKey)
             merged[name] = photo
         }
     }

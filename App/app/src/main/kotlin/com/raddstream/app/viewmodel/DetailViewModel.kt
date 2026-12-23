@@ -945,10 +945,16 @@ internal fun detailPlayIntent(
     playEnabled: Boolean,
     kidsBlocked: Boolean,
     hasError: Boolean,
+    resumeLoaded: Boolean = true,
 ): DetailPlayIntent = when {
     kidsBlocked || hasError -> DetailPlayIntent.DEAD_END
-    hasLayout && playEnabled -> DetailPlayIntent.FIRE_NOW
-    !hasLayout && isLoading -> DetailPlayIntent.QUEUE_UNTIL_READY
+    // Team C (APK4480 first tap dead, second +10s): a tap with a
+    // layout but resume still unanswered fired at once (S1E1 over a
+    // resume) or, with playEnabled not yet published, fell through
+    // DEAD_END and played anyway. Queue once until layout+resume+
+    // playability all answer; publishPrimaryActions fires it once.
+    hasLayout && playEnabled && resumeLoaded -> DetailPlayIntent.FIRE_NOW
+    isLoading || !resumeLoaded -> DetailPlayIntent.QUEUE_UNTIL_READY
     else -> DetailPlayIntent.DEAD_END
 }
 
@@ -2221,6 +2227,7 @@ class DetailViewModel @Inject constructor(
             playEnabled = state.playEnabled,
             kidsBlocked = state.kidsBlocked,
             hasError = state.error != null && state.post == null,
+            resumeLoaded = state.resumeLoaded,
         )) {
             DetailPlayIntent.QUEUE_UNTIL_READY -> {
                 _uiState.update { it.copy(playPending = true) }
@@ -3859,13 +3866,13 @@ class DetailViewModel @Inject constructor(
         // before any suspend read — the async kids read below previously
         // left frame one skeleton-only even with the row in cache.
         val knownKids = settingsRepository.knownKidsMode
-        val syncOptimistic = if (knownKids != null) {
-            catalogRepository.cachedPost(postId, workId)
-                ?.let(::optimisticDetailFromPost)
-                ?.takeIf { !knownKids || KidsLock.isKidAppropriate(it) }
-        } else {
-            null
-        }
+        // Team C: kids mode not yet known must not blank frame one
+        // for a kid-appropriate row — it is safe to paint whether
+        // kids mode turns out on or off. A non-appropriate row with
+        // unknown kids state still waits for the async read (no leak).
+        val syncOptimistic = catalogRepository.cachedPost(postId, workId)
+            ?.let(::optimisticDetailFromPost)
+            ?.takeIf { knownKids == false || KidsLock.isKidAppropriate(it) }
         _uiState.update {
             it.copy(
                 playStarting = false, playProgress = null, playStage = null, qualitySheet = null,
@@ -3907,7 +3914,8 @@ class DetailViewModel @Inject constructor(
             _uiState.update {
                 it.copy(
                     isLoading = true, error = null, fallbackPost = null,
-                    optimisticDetail = optimistic,
+                    // Never erase a painted header with a cache miss.
+                    optimisticDetail = optimistic ?: it.optimisticDetail,
                     // MX #7: a reload after the mode turned off clears the
                     // block — the title is loading again, not still refused.
                     kidsBlocked = false,

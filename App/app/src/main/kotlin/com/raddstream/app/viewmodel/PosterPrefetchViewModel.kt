@@ -75,13 +75,18 @@ class PosterPrefetchViewModel @Inject constructor(
     fun prefetch(post: Post) {
         val key = post.workId?.takeIf { it > 0 }?.let { "w$it" } ?: "p${post.id}"
         val nowMs = System.currentTimeMillis()
+        // Team C (APK4480 Detail blank ~6s): seed the optimistic
+        // header BEFORE the prewarm dedupe return — a title warmed
+        // on focus/hover, then tapped after the post cache cleared,
+        // hit the dedupe and Detail first frame was skeleton-only
+        // with no title/Play. Remembering is cheap and idempotent;
+        // only the network/art warm dedupes.
+        catalogRepository.rememberPost(post)
         if (!shouldPrewarmDetail(lastPrewarmMs[key], nowMs)) return
         if (lastPrewarmMs.size > 128) lastPrewarmMs.clear()
         lastPrewarmMs[key] = nowMs
-        // b3745: seed optimistic header synchronously (CW/MyList/HomeCache
-        // rows never passed a list fetch) and warm Detail ART, not just
-        // JSON — backdrop at Hero FIT parity, else poster at DetailPoster.
-        catalogRepository.rememberPost(post)
+        // b3745: warm Detail ART, not just JSON — backdrop at Hero
+        // FIT parity, else poster at DetailPoster.
         val audio = detailWarmAudio(userRegion)
         viewModelScope.launch {
             catalogRepository.prefetchDetailFor(post, audio = audio, warm = true)
