@@ -131,7 +131,7 @@ class B3634LaneBTest {
             freeQualityCap = "720p",
         )
         assertEquals("Saves in app for offline", rows.first().downloadNote)
-        assertNull(rows.first().sizeLine)
+        assertEquals("Size not known", rows.first().sizeLine)
     }
 
     @Test

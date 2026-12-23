@@ -37,6 +37,10 @@ data class QualityOption(
     val sizeBytes: Long?,
     val copySizeBytes: Long? = null,
     val sizeTruth: String? = null,
+    /** Backend HLS estimate (bandwidth x duration), never exact. Only
+     * shown when no exact [sizeBytes] is known, and then as ~size. */
+    val sizeEstimateBytes: Long? = null,
+    val sizeIsEstimate: Boolean? = null,
     /** Same-band runner-ups, handles only — the silent failover ladder. */
     val backupHandles: List<String>,
     val playsHere: Boolean,
@@ -102,7 +106,18 @@ data class QualityOption(
      * for a video file (a redirect or landing page, not the file — a 3.05 GB film once
      * arrived as 513 bytes and rendered as "≈ 513 B"). A real video is never under 1 MB.
      */
-    val sizeLine: String? get() = when (sizeTruth) { "copy_exact_not_per_band" -> plausibleSizeLine(copySizeBytes ?: sizeBytes)?.let { "Copy size $it" }; "unknown_or_estimate" -> null; else -> plausibleSizeLine(sizeBytes) }
+    val sizeLine: String
+        get() = sizeLabel(
+            exactBytes = if (sizeTruth == "copy_exact_not_per_band") {
+                sizeBytes ?: copySizeBytes
+            } else {
+                sizeBytes
+            },
+            estimateBytes = sizeEstimateBytes,
+            isEstimate = sizeIsEstimate == true ||
+                sizeTruth?.startsWith("estimate") == true ||
+                sizeTruth == "unknown_or_estimate",
+        )
 
     /** The row's sentence: size (or honest unknown), then what the app can do. */
     /** Host of this copy when the server named one (recipe first, then
@@ -119,7 +134,7 @@ data class QualityOption(
 
     val detailLine: String
         get() = listOfNotNull(
-            sizeLine?.let { if (it.startsWith("Copy size")) it else "≈ $it" },
+            sizeLine,
             when {
                 playsHere -> PLAYABLE_HERE
                 isProviderPage -> PROVIDER_PAGE_ONLY
@@ -156,6 +171,28 @@ data class QualityOption(
          */
         fun plausibleSizeLine(sizeBytes: Long?): String? =
             sizeBytes?.takeIf { it >= 1_000_000 }?.let { formatBytes(it) }
+
+        /** Simple words when no size is known — never a fake number. */
+        const val SIZE_NOT_KNOWN = "Size not known"
+
+        /**
+         * One size rule for Detail, Play and Download rows of the same
+         * copy: exact size plain, estimate as ~size, unknown in simple
+         * words. No extra labels. Exact always wins over an estimate
+         * riding beside it; an estimate flag with only [exactBytes]
+         * present (old merged wire) still renders as ~size.
+         */
+        fun sizeLabel(
+            exactBytes: Long?,
+            estimateBytes: Long?,
+            isEstimate: Boolean,
+        ): String {
+            plausibleSizeLine(exactBytes)?.let {
+                return if (isEstimate && estimateBytes == null) "~$it" else it
+            }
+            plausibleSizeLine(estimateBytes)?.let { return "~$it" }
+            return SIZE_NOT_KNOWN
+        }
     }
 }
 
@@ -543,8 +580,15 @@ object QualityLadder {
             // per-episode), winner link measured size as fallback.
             // A sub-1MB "size" is a manifest or landing page, not the
             // video file — no size claim beats a false one.
-            (sizeBytes ?: sizeEstimateBytes ?: winner?.fileSizeBytes)
-                ?.takeIf { it >= 1_000_000 }, winner?.copySizeBytes, winner?.sizeTruth,
+            // Exact and estimate stay apart: merging them here made
+            // every estimate render as a plain exact size.
+            (sizeBytes ?: winner?.fileSizeBytes)
+                ?.takeIf { it >= 1_000_000 },
+            winner?.copySizeBytes,
+            sizeTruth ?: winner?.sizeTruth,
+            (sizeEstimateBytes ?: winner?.sizeEstimateBytes)
+                ?.takeIf { it >= 1_000_000 },
+            sizeIsEstimate ?: winner?.sizeIsEstimate,
             backupHandles = backupHandles.orEmpty().filter { it.isNotBlank() },
             playsHere = (playable && winner?.playable == true &&
                 winner?.isDead != true) ||

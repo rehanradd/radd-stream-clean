@@ -1310,9 +1310,9 @@ internal fun sidecarLine(fileNames: List<String>): String? {
     return "$what · saved with this download in the app"
 }
 
-/** 3902: ≈ before an approximate frozen total, plain exact total. Pure. */
+/** ~size for an approximate frozen total, plain exact total. Pure. */
 internal fun totalSizeLabel(bytesTotal: Long, totalApprox: Boolean): String =
-    (if (totalApprox) "≈ " else "") + formatMiB(bytesTotal)
+    (if (totalApprox) "~" else "") + formatMiB(bytesTotal)
 
 internal fun bytesSavedLine(
     bytesDownloaded: Long,

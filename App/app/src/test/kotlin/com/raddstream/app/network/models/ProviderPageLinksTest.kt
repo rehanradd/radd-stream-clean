@@ -264,7 +264,7 @@ class ProviderPageLinksTest {
         assertFalse(option.playsHere)
         assertTrue(option.isProviderPage)
         assertFalse("a page is not a file to keep", option.downloadOnly)
-        assertEquals(PROVIDER_PAGE_ONLY, option.detailLine)
+        assertEquals("Size not known · $PROVIDER_PAGE_ONLY", option.detailLine)
     }
 
     /**
@@ -285,6 +285,6 @@ class ProviderPageLinksTest {
         val option = rung("download", playable = false)
         assertFalse(option.isProviderPage)
         assertTrue(option.downloadOnly)
-        assertEquals(QualityOption.KEEPS_ONLY, option.detailLine)
+        assertEquals("Size not known · ${QualityOption.KEEPS_ONLY}", option.detailLine)
     }
 }

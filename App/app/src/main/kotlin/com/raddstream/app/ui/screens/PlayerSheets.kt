@@ -393,9 +393,8 @@ internal fun QualitySheet(state: PlayerUiState, vm: PlayerViewModel) {
                         // 3849: rung + host, so Change quality shows which
                         // host each copy is on.
                         title = label,
-                        // Honest size only when known; omit otherwise.
-                        sizeText = rung.sizeBytes?.takeIf { it >= 1_000_000 }
-                            ?.let { QualityOption.formatBytes(it) },
+                        // Same copy, same size words as Detail/Download.
+                        sizeText = rung.sizeLine,
                         // Check marks the ACTUAL playing band when known
                         // (HD picked + 360p playing + Data Saver on must
                         // not check HD); fall back to the pick pre-frame.

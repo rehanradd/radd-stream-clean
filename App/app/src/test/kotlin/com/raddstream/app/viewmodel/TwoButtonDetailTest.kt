@@ -168,14 +168,14 @@ class TwoButtonDetailTest {
             val rows = sheetRowsFor(hosted, mode, premiumAccess = true, freeQualityCap = "720p")
             val bands = rows.map { it.band }
             assertTrue(bands.containsAll(listOf("1080p", "720p", "480p")))
-            assertEquals("≈ 1.1 GB", rows.first { it.band == "1080p" }.detailLine)
-            assertEquals("", rows.first { it.band == "720p" }.detailLine)
-            assertEquals("≈ 400 MB", rows.first { it.band == "480p" }.detailLine)
+            assertEquals("1.1 GB", rows.first { it.band == "1080p" }.detailLine)
+            assertEquals("Size not known", rows.first { it.band == "720p" }.detailLine)
+            assertEquals("400 MB", rows.first { it.band == "480p" }.detailLine)
         }
         val browse = sheetRowsFor(hosted, QualitySheetMode.BROWSE, premiumAccess = true, freeQualityCap = "720p")
         assertEquals(listOf("auto", "1080p", "720p", "480p"), browse.map { it.band })
         // Auto names the copy Auto actually plays (720p streamwish).
-        assertEquals("", browse.first().detailLine)
+        assertEquals("Size not known", browse.first().detailLine)
     }
 
     @Test
@@ -192,8 +192,8 @@ class TwoButtonDetailTest {
         )
         val row = sheetRowsFor(twins, QualitySheetMode.DOWNLOAD, premiumAccess = true, freeQualityCap = "720p")
             .first { it.band == "720p" }
-        assertNull(row.sizeLine)
-        assertEquals("", row.detailLine)
+        assertEquals("Size not known", row.sizeLine)
+        assertEquals("Size not known", row.detailLine)
     }
 
     @Test
@@ -249,7 +249,7 @@ class TwoButtonDetailTest {
         // so the row says so — "Size shows once downloading" — instead of
         // a blank where the size should be. Nothing is invented: no size
         // is guessed, the line just states when it appears.
-        assertNull(rows.first { it.band == "720p" }.sizeLine)
+        assertEquals("Size not known", rows.first { it.band == "720p" }.sizeLine)
         // No data/hour on a download row.
         assertTrue(rows.all { it.dataPerHour == null })
     }

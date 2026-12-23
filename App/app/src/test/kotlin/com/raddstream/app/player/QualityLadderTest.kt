@@ -230,9 +230,9 @@ class QualityLadderTest {
     @Test
     fun `sizes are ours to read and absent when the server never measured one`() {
         val hd = QualityLadder.from(ladder).options.first { it.band == "1080p" }
-        assertEquals("≈ 1.4 GB", hd.detailLine.substringBefore(" · "))
+        assertEquals("1.4 GB", hd.detailLine.substringBefore(" · "))
         val unknown = QualityLadder.from(ladder.copy(tiers = listOf(tier("720p", "HD", link("h", size = null)))))
-        assertEquals(PLAYABLE_HERE, unknown.options.single().detailLine)
+        assertEquals("Size not known · $PLAYABLE_HERE", unknown.options.single().detailLine)
         assertEquals("1 KB", QualityOption.formatBytes(1024))
         assertEquals("1.1 GB", QualityOption.formatBytes(1024L * 1024 * 1024))
     }
@@ -253,7 +253,7 @@ class QualityLadderTest {
         ).options.single()
         assertEquals(134_956_405L, episode.sizeBytes)
         assertEquals(listOf("English"), episode.subtitleLanguages)
-        assertTrue(episode.detailLine.startsWith("≈ 135 MB"))
+        assertTrue(episode.detailLine.startsWith("135 MB"))
     }
 
     @Test
@@ -264,8 +264,8 @@ class QualityLadderTest {
         val tiny = QualityLadder.from(
             ladder.copy(tiers = listOf(tier("1080p", "Full HD", link("h", size = 513))))
         ).options.single()
-        assertNull(tiny.sizeLine)
-        assertEquals(PLAYABLE_HERE, tiny.detailLine)
+        assertEquals("Size not known", tiny.sizeLine)
+        assertEquals("Size not known · $PLAYABLE_HERE", tiny.detailLine)
         // The boundary: exactly 1 MB is a real (if tiny) file and still shows.
         val edge = QualityLadder.from(
             ladder.copy(tiers = listOf(tier("1080p", "Full HD", link("h", size = 1_000_000))))

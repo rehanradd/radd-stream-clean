@@ -48,7 +48,7 @@ class Lane3902DownloadsTest {
 
     @Test
     fun `approx total paints with approx mark exact does not`() {
-        assertTrue(totalSizeLabel(900_000_000L, totalApprox = true).startsWith("≈ "))
+        assertTrue(totalSizeLabel(900_000_000L, totalApprox = true).startsWith("~"))
         assertFalse(totalSizeLabel(900_000_000L, totalApprox = false).startsWith("≈"))
         assertTrue(
             DownloadService.downloadNotificationText(100L, 900L, 0L, null, totalApprox = true)

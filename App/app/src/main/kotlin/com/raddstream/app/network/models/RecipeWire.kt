@@ -105,6 +105,9 @@ data class WireQualityOption(
     val resumable: Boolean? = null,
     @SerializedName("size_bytes") val sizeBytes: Long? = null,
     @SerializedName("size_estimate_bytes") val sizeEstimateBytes: Long? = null,
+    @SerializedName("size_is_estimate") val sizeIsEstimate: Boolean? = null,
+    @SerializedName("size_estimate_source") val sizeEstimateSource: String? = null,
+    @SerializedName("size_truth") val sizeTruth: String? = null,
     @SerializedName("audio_tracks") val audioTracks: List<WireTrack> = emptyList(),
     @SerializedName("subtitle_tracks") val subtitleTracks: List<WireTrack> = emptyList(),
     @SerializedName("audio_languages") val audioLanguages: List<String> = emptyList(),
@@ -201,6 +204,12 @@ data class WireRecipe(
     val sizeBytes: Long? = null,
     @SerializedName("size_estimate_bytes")
     val sizeEstimateBytes: Long? = null,
+    @SerializedName("size_is_estimate")
+    val sizeIsEstimate: Boolean? = null,
+    @SerializedName("size_estimate_source")
+    val sizeEstimateSource: String? = null,
+    @SerializedName("size_truth")
+    val sizeTruth: String? = null,
     /**
      * Server mint truth for `${band}` substitution: the exact tier
      * label this recipe must mint (user category 480p -> host tier

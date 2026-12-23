@@ -806,6 +806,9 @@ data class SourceDetail(
     @SerializedName("size_truth") val sizeTruth: String? = null,
     @SerializedName("size_is_per_band") val sizeIsPerBand: Boolean? = null,
     @SerializedName("size_scope") val sizeScope: String? = null,
+    @SerializedName("size_estimate_bytes") val sizeEstimateBytes: Long? = null,
+    @SerializedName("size_is_estimate") val sizeIsEstimate: Boolean? = null,
+    @SerializedName("size_estimate_source") val sizeEstimateSource: String? = null,
     @SerializedName("mime_type")
     val mimeType: String? = null,
     @SerializedName("rank_score")

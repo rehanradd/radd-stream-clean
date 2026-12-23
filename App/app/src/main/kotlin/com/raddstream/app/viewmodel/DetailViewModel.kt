@@ -1943,8 +1943,7 @@ class DetailViewModel @Inject constructor(
         } else if (resolvedBand != LadderForScope.AUTO) {
             val picked = chips.firstOrNull { it.band == resolvedBand }
             // Frame-audit D1: the size is the plausible one only.
-            val size = picked?.option?.sizeBytes
-                ?.let { QualityOption.plausibleSizeLine(it)?.let { line -> " · $line" } }.orEmpty()
+            val size = picked?.option?.sizeLine?.let { " · $it" }.orEmpty()
             "Download · $resolvedBand$size"
         } else {
             "Download"
@@ -2821,7 +2820,7 @@ class DetailViewModel @Inject constructor(
                         // band (proven there); still unknown = say what
                         // tap does, never bare "Size unknown".
                         detail = "S${next.first} E${next.second} · ${bandDisplayName(it.band)}" +
-                            " · ${QualityOption.plausibleSizeLine(it.sizeBytes ?: selectorLadder().options.firstOrNull { o -> sameBand(o.band, it.band) }?.sizeBytes)?.let { line -> "≈ $line" } ?: "tap to choose quality"}",
+                            " · ${it.sizeLine.takeIf { line -> line != QualityOption.SIZE_NOT_KNOWN } ?: selectorLadder().options.firstOrNull { o -> sameBand(o.band, it.band) }?.sizeLine ?: QualityOption.SIZE_NOT_KNOWN}",
                     )
                 }
             }
