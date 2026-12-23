@@ -46,6 +46,12 @@ class PanelKnobsTest {
         assertEquals(4, PanelKnobs.downloadPartsMax(c, 16))
         assertEquals("720p", PanelKnobs.downloadDefaultQuality(c, "720p"))
     }
+    @Test fun downloadDefaultQualityKeeps2160AndNormalises() {
+        // Lane9: 2160p is a real band; it must not silently drop to 480p.
+        assertEquals("2160p", PanelKnobs.downloadDefaultQuality(PanelControl(downloadDefaultQuality = "2160p")))
+        assertEquals("720p", PanelKnobs.downloadDefaultQuality(PanelControl(downloadDefaultQuality = " 720P ")))
+        assertEquals("480p", PanelKnobs.downloadDefaultQuality(PanelControl(downloadDefaultQuality = "bogus")))
+    }
     @Test fun clampsAndKillSwitches() {
         val c = PanelControl(killSwitchDownload = 1, killSwitchPlay = 1, searchMinChars = 99, adDailyCap = -5, speedMax = 999, raceHosts = 99)
         assertFalse(PanelKnobs.downloadsEnabled(c)); assertFalse(PanelKnobs.playEnabled(c))

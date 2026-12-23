@@ -303,8 +303,13 @@ object PanelKnobs {
     fun downloadChunkMb(c: PanelControl) = (c.downloadChunkMb ?: 4).coerceIn(1, 16)
     fun maxParallelDownloads(c: PanelControl, userPick: Int? = null) = minOf(userPick ?: Int.MAX_VALUE, (c.maxParallelDownloads ?: 2).coerceIn(1, 4)).coerceAtLeast(1)
     fun downloadDefaultQuality(c: PanelControl, userPick: String? = null): String {
-        val pick = userPick?.takeIf { it.isNotBlank() } ?: c.downloadDefaultQuality?.takeIf { it.isNotBlank() } ?: "480p"
-        return if (pick in setOf("480p", "720p", "1080p")) pick else "480p"
+        // Lane9: panel truth — a 2160p panel pick (a real Resolution
+        // band) silently became 480p, and "720P"/" 720p " did too.
+        // Normalise case/space and accept every band the catalog has.
+        val pick = (userPick?.takeIf { it.isNotBlank() }
+            ?: c.downloadDefaultQuality?.takeIf { it.isNotBlank() }
+            ?: "480p").trim().lowercase()
+        return if (pick in setOf("480p", "720p", "1080p", "2160p")) pick else "480p"
     }
 
     fun searchMinChars(c: PanelControl) = (c.searchMinChars ?: 1).coerceIn(1, 5)
