@@ -16,6 +16,7 @@ import androidx.media3.datasource.cache.ContentMetadataMutations
 import androidx.media3.datasource.cache.LeastRecentlyUsedCacheEvictor
 import androidx.media3.datasource.cache.SimpleCache
 import java.io.File
+import java.io.FileOutputStream
 
 /**
  * C-6 (8 Dec 2026): the persistent playback cache — streamed (non-kept)
@@ -136,22 +137,31 @@ object PlaybackCache {
         if (isManifestUri(uri)) return false
         return runCatching {
             val cache = get(context.applicationContext)
-            val spec = DataSpec.Builder()
-                .setUri(uri)
-                // CacheDataSource normally stamps the key
-                // before the sink opens; a direct head write
-                // must stamp the same key itself or the sink
-                // refuses the span (CI51466105748 test).
-                .setKey(uriString)
-                .setPosition(0L)
-                .setLength(bytes.size.toLong())
-                .build()
-            val sink = CacheDataSink(cache, CacheDataSink.DEFAULT_FRAGMENT_SIZE)
+            // CacheDataSink alone refuses: startFile/commitFile
+            // must hold a hole span from startReadWrite (the
+            // step CacheDataSource does before its sink opens;
+            // CI51467332952 head write returned false without
+            // it). Non-blocking: a span another writer holds
+            // means the head is already being fetched.
+            val span = cache.startReadWriteNonBlocking(
+                uriString, 0L, bytes.size.toLong(),
+            ) ?: return@runCatching false
+            if (span.isCached) {
+                // Head already on disk (at least this span).
+                return@runCatching span.length >= bytes.size
+            }
+            var committed = false
             try {
-                sink.open(spec)
-                sink.write(bytes, 0, bytes.size)
+                val file = cache.startFile(
+                    uriString, 0L, bytes.size.toLong(),
+                )
+                FileOutputStream(file).use { it.write(bytes) }
+                cache.commitFile(file, bytes.size.toLong())
+                committed = true
             } finally {
-                sink.close()
+                if (!committed) {
+                    runCatching { cache.releaseHoleSpan(span) }
+                }
             }
             if (totalBytes != null && totalBytes >= bytes.size) {
                 runCatching {
