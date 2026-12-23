@@ -76,17 +76,43 @@ fun directVideoIsHls(url: String): Boolean = try {
     false
 }
 
-/** Protocol truth for a minted/direct URL: server word first, URL second. */
+/** Protocol truth for a minted/direct URL: server word first, URL second.
+ * Aliases match the recipe wire ("manifest"/"m3u8" = HLS, "mkv" =
+ * progressive) — an alias read as unknown fell to the URL guess and a
+ * minted master on an extensionless address was declared progressive. */
 fun directVideoProtocol(url: String, declared: String?): String =
     when (declared?.trim()?.lowercase()) {
-        "hls", "progressive", "dash" -> declared.trim().lowercase()
+        "hls", "m3u8", "manifest", "apple_hls",
+        "application/vnd.apple.mpegurl", "application/x-mpegurl" -> "hls"
+        "dash", "mpd", "mpeg_dash", "application/dash+xml" -> "dash"
+        "progressive", "file", "direct", "mp4", "mkv", "webm", "mov" -> "progressive"
         else -> if (directVideoIsHls(url)) "hls" else "progressive"
     }
 
-/** The reader Media3 needs: a manifest mime for playlists, plain mp4 otherwise. */
+/**
+ * The mime truth for a minted/direct URL: manifest mime for playlists,
+ * the container's own mime for progressive files. A minted MKV was
+ * declared "video/mp4" — the player sniffs bytes so it played, but
+ * download/cast classification believed the label. Extensionless
+ * progressive keeps mp4 as the least-wrong label (sniffing decides).
+ */
 fun directVideoMime(url: String, declaredProtocol: String? = null): String =
     when (directVideoProtocol(url, declaredProtocol)) {
         "hls" -> "application/vnd.apple.mpegurl"
         "dash" -> "application/dash+xml"
-        else -> "video/mp4"
+        else -> {
+            val path = try {
+                URI(url).path?.lowercase().orEmpty()
+            } catch (_: Exception) {
+                ""
+            }
+            when {
+                path.endsWith(".mkv") -> "video/x-matroska"
+                path.endsWith(".webm") -> "video/webm"
+                path.endsWith(".mov") -> "video/quicktime"
+                path.endsWith(".ts") || path.endsWith(".m2ts") -> "video/mp2t"
+                path.endsWith(".avi") -> "video/x-msvideo"
+                else -> "video/mp4"
+            }
+        }
     }

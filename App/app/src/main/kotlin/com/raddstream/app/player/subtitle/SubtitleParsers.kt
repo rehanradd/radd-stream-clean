@@ -72,9 +72,20 @@ object SubtitleParser {
      * [AssParser], which keeps the file's colours, weights and placement as overlay spans.
      * This is the one dispatch for external files — the player never guesses a format twice.
      */
-    fun parseOverlay(content: String, format: SubtitleFormat): OverlaySubtitleFile = when (format) {
-        SubtitleFormat.Ass -> AssParser.parse(content)
+    fun parseOverlay(content: String, format: SubtitleFormat): OverlaySubtitleFile = when {
+        format == SubtitleFormat.Ass -> AssParser.parse(content)
+        // Unknown-format sidecar: sniff the bytes. ASS bytes parsed as
+        // SRT gave zero cues (subtitle silently missing); a BOM before
+        // WEBVTT did the same. Sniffing here is what makes the
+        // unknown-format overlay route honest.
+        format == SubtitleFormat.Unknown && looksLikeAss(content) ->
+            AssParser.parse(content)
         else -> parse(content, format)
+    }
+
+    private fun looksLikeAss(content: String): Boolean {
+        val head = content.trimStart('\uFEFF', ' ', '\t', '\r', '\n')
+        return head.startsWith("[Script Info]") || head.contains("[Events]")
     }
 
     fun parse(content: String, format: SubtitleFormat): SubtitleFile = when (format) {
@@ -82,7 +93,9 @@ object SubtitleParser {
         SubtitleFormat.WebVtt -> parseWebVtt(content)
         // ASS has its own model (styled runs, placement) — parseOverlay is its entry point.
         SubtitleFormat.Ass -> throw IllegalArgumentException("ASS files are parsed by AssParser — use parseOverlay")
-        SubtitleFormat.Unknown -> if (content.trimStart().startsWith("WEBVTT")) {
+        SubtitleFormat.Unknown -> if (
+            content.trimStart('\uFEFF', ' ', '\t', '\r', '\n').startsWith("WEBVTT")
+        ) {
             parseWebVtt(content)
         } else {
             parseSrt(content)

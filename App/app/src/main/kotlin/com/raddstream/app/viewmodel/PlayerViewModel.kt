@@ -6985,14 +6985,14 @@ class PlayerViewModel @Inject constructor(
         // language and let a manual English pick fall back to Urdu.
         val preferred = (manualAudioLanguage ?: state.preferredAudioLanguage)
             ?.takeIf { it.isNotBlank() }
-        applyPreferredAudioLanguageToSelector(preferred)
-        if (preferred == null) return
-        if (controller == null) return
         val fallback = if (manualAudioLanguage != null) {
             LanguageDefaults.fallbackFor(preferred)
         } else {
             state.preferredAudioFallback
         }
+        applyPreferredAudioLanguageToSelector(preferred, fallback)
+        if (preferred == null) return
+        if (controller == null) return
         val picked = AudioTrackPolicy.pickPreferredForced(
             state.audioTrackRows(),
             preferred,
@@ -7027,12 +7027,24 @@ class PlayerViewModel @Inject constructor(
      * is untouched: the builder copies it, and an override outranks a
      * preference on the item it was set for.
      */
-    private fun applyPreferredAudioLanguageToSelector(preference: String?) {
+    private fun applyPreferredAudioLanguageToSelector(
+        preference: String?,
+        fallback: String? = null,
+    ) {
         val c = controller ?: return
-        val tag = AudioTrackPolicy.preferredAudioLanguageTag(preference)
-        if (c.trackSelectionParameters.preferredAudioLanguages == listOfNotNull(tag)) return
+        // Tracks lane: the ORDERED list (Hindi > Urdu, Urdu > Hindi)
+        // reaches Media3, so a separate-audio HLS master whose only
+        // Desi rendition is the pair language starts on that leg —
+        // the singular tag started the wrong audio leg (often another
+        // host) and only corrected after the tracks report.
+        val tags = AudioTrackPolicy.preferredAudioLanguageTags(
+            preference,
+            // No standing preference = no pair fallback either.
+            fallback.takeIf { preference != null },
+        )
+        if (c.trackSelectionParameters.preferredAudioLanguages == tags) return
         c.trackSelectionParameters = c.trackSelectionParameters.buildUpon()
-            .setPreferredAudioLanguage(tag)
+            .setPreferredAudioLanguages(tags)
             .build()
     }
 

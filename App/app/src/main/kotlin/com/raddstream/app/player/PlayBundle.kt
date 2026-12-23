@@ -137,31 +137,69 @@ data class PlaybackInfo(
     @SerializedName("host") val host: String? = null,
 ) {
     fun playabilityOrUnknown(): Playability = Playability.fromWire(playabilityWire)
-    fun isHls(): Boolean =
-        // Protocol/mime aliases (m3u8, manifest, vnd.apple.mpegurl)
-        // are the same reader; a ".m3u8" inside a query token of a
-        // progressive file is not. Path extension only.
-        com.raddstream.app.network.models.WireRecipe
-            .normalizeProtocol(protocol) == "hls" ||
-            com.raddstream.app.network.models.WireRecipe
-                .normalizeProtocol(mimeType) == "hls" ||
-            playUrlPathEndsWith(".m3u8")
-
-    private fun playUrlPathEndsWith(suffix: String): Boolean =
-        playUrl?.substringBefore('?')?.substringBefore('#')
-            ?.lowercase()?.endsWith(suffix) == true
-
     /**
-     * The same question for the other manifest protocol. Mirrors [isHls] exactly — the server's
-     * `protocol` word first, the address as corroboration second — because a rank can carry one
-     * and not the other, and either alone is enough to know what reader the bytes need.
+     * HLS truth from every word the wire carries (24 Dec 2026 tracks
+     * lane): protocol aliases the recipe wire already normalises
+     * ("manifest", "m3u8", "apple_hls"), the container word, the mime
+     * word, and the minted master.txt/playlist.txt shape. Before this,
+     * a rank with protocol="manifest" or container="m3u8" and an
+     * extensionless redirector address was opened by the progressive
+     * reader and blacked on `#EXTM3U`. The address check is PATH-only:
+     * ".m3u8" inside a query token of an .mp4 is not a manifest.
+     * An explicit progressive word/container outvotes address noise.
      */
-    fun isDash(): Boolean =
-        com.raddstream.app.network.models.WireRecipe
-            .normalizeProtocol(protocol) == "dash" ||
-            com.raddstream.app.network.models.WireRecipe
-                .normalizeProtocol(mimeType) == "dash" ||
-            playUrlPathEndsWith(".mpd")
+    fun isHls(): Boolean {
+        val proto = protocol?.trim()?.lowercase()
+        if (proto in HLS_PROTOCOL_WORDS) return true
+        if (proto in PROGRESSIVE_PROTOCOL_WORDS) return false
+        val cont = container?.trim()?.lowercase()?.removePrefix(".")
+        if (cont in HLS_CONTAINER_WORDS) return true
+        if (cont in PROGRESSIVE_CONTAINER_WORDS) return false
+        val mime = mimeType?.trim()?.lowercase()?.substringBefore(';')?.trim()
+        if (mime in HLS_MIME_WORDS) return true
+        val path = playUrl?.trim()?.lowercase()
+            ?.substringBefore('#')?.substringBefore('?').orEmpty()
+        return path.endsWith(".m3u8") || path.endsWith("/master.txt") ||
+            path.endsWith("/playlist.txt")
+    }
+
+    /** The same question for DASH — mirrors [isHls] word for word. */
+    fun isDash(): Boolean {
+        val proto = protocol?.trim()?.lowercase()
+        if (proto in DASH_PROTOCOL_WORDS) return true
+        if (proto in PROGRESSIVE_PROTOCOL_WORDS || proto in HLS_PROTOCOL_WORDS) return false
+        val cont = container?.trim()?.lowercase()?.removePrefix(".")
+        if (cont in DASH_CONTAINER_WORDS) return true
+        if (cont in PROGRESSIVE_CONTAINER_WORDS || cont in HLS_CONTAINER_WORDS) return false
+        val mime = mimeType?.trim()?.lowercase()?.substringBefore(';')?.trim()
+        if (mime in DASH_MIME_WORDS) return true
+        val path = playUrl?.trim()?.lowercase()
+            ?.substringBefore('#')?.substringBefore('?').orEmpty()
+        return path.endsWith(".mpd")
+    }
+
+    private companion object {
+        val HLS_PROTOCOL_WORDS = setOf(
+            "hls", "m3u8", "manifest", "apple_hls",
+            "application/vnd.apple.mpegurl", "application/x-mpegurl",
+        )
+        val DASH_PROTOCOL_WORDS = setOf(
+            "dash", "mpd", "mpeg_dash", "application/dash+xml",
+        )
+        val PROGRESSIVE_PROTOCOL_WORDS = setOf(
+            "progressive", "file", "direct", "mp4", "mkv", "webm", "mov",
+        )
+        val HLS_CONTAINER_WORDS = setOf("hls", "m3u8")
+        val DASH_CONTAINER_WORDS = setOf("dash", "mpd")
+        val PROGRESSIVE_CONTAINER_WORDS = setOf(
+            "mp4", "m4v", "mkv", "webm", "mov", "avi", "ts", "m2ts", "matroska",
+        )
+        val HLS_MIME_WORDS = setOf(
+            "application/x-mpegurl", "application/vnd.apple.mpegurl",
+            "application/vnd.mpegurl", "application/mpegurl", "audio/mpegurl",
+        )
+        val DASH_MIME_WORDS = setOf("application/dash+xml", "application/mpd")
+    }
 
     /** URL rot guard: expires_at is epoch **seconds** in the wire contract. */
     fun isExpired(nowEpochMillis: Long): Boolean =

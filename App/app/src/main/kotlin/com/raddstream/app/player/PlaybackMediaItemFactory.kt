@@ -265,6 +265,34 @@ object PlaybackMediaItemFactory {
         normalizedSubtitleFormat(format) in setOf("srt", "vtt", "ass")
 
     /**
+     * The format a subtitle sidecar effectively is: the declared word
+     * first, the URL's own extension second. Tracks are often unknown
+     * (format missing) while the file name still says .srt — reading
+     * only the declared word sent that sidecar to Media3's native
+     * merged leg, where one dead fetch errors the whole
+     * MergingMediaSource and black-blocks a proven video.
+     */
+    fun effectiveSubtitleFormat(format: String?, url: String?): String? {
+        normalizedSubtitleFormat(format)?.let { return it }
+        val path = url?.trim()?.lowercase()
+            ?.substringBefore('#')?.substringBefore('?').orEmpty()
+        val ext = path.substringAfterLast('.', "")
+        return normalizedSubtitleFormat(ext)
+    }
+
+    /**
+     * Overlay or native for one sidecar (24 Dec 2026 tracks lane):
+     * known overlay formats and UNKNOWN formats ride the overlay —
+     * the overlay parser sniffs WEBVTT/ASS/SRT bytes and a failed
+     * fetch is isolated there, so the subtitle leg can never
+     * black-block the video leg. Only a known exotic format
+     * (TTML family) rides Media3 natively, and even that leg is
+     * droppable on failure (LegFailurePolicy).
+     */
+    fun isOverlaySubtitle(format: String?, url: String?): Boolean =
+        effectiveSubtitleFormat(format, url) != "ttml"
+
+    /**
      * Bundle subtitle tracks (Gap A3) as the externals [build] takes: the
      * label is the track's language, the format hint is the server's
      * format, and the render path follows the same rule as a user-picked
@@ -293,8 +321,8 @@ object PlaybackMediaItemFactory {
             ExternalSubtitle(
                 url = url,
                 label = AudioTrackMatcher.displayableLanguageTag(track.language) ?: "Subtitles",
-                formatHint = track.format.orEmpty(),
-                customRendered = isCustomRenderable(track.format),
+                formatHint = effectiveSubtitleFormat(track.format, url) ?: track.format.orEmpty(),
+                customRendered = isOverlaySubtitle(track.format, url),
                 // G7: the declared language, canonicalised so "hi", "hin"
                 // and "Hindi" all arrive at Media3 as the same tag.
                 language = AudioTrackMatcher.canonicalLanguageCode(track.language),

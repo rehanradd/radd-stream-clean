@@ -303,6 +303,17 @@ class PlaybackService : MediaSessionService() {
     private var lastLoadedWasLocalCopy = false
 
     /**
+     * Tracks lane (24 Dec 2026): native subtitle URLs staged on the
+     * current load, and whether that leg was already dropped once.
+     * A player error naming one of these URLs is a subtitle-leg
+     * failure, not a copy failure — reload the same copy without
+     * the leg (see LegFailurePolicy) instead of hopping away from
+     * a proven video. Reset by every fresh (non-drop) load.
+     */
+    private var lastNativeSubtitleUrls: Set<String> = emptySet()
+    private var nativeSubtitleLegDropped = false
+
+    /**
      * MX #9 — the Cast transfer manager, or null when this device cannot
      * initialise Cast (no Play Services). Built in [onCreate]; the session
      * callbacks below are the only entries that touch it.
@@ -1241,6 +1252,7 @@ class PlaybackService : MediaSessionService() {
         countAsAttempt: Boolean = true,
         isLocalCopy: Boolean = false,
         isSeekReload: Boolean = false,
+        dropNativeSubtitles: Boolean = false,
     ) {
         // A fresh load supersedes any hop still waiting out its backoff —
         // the hop's copy is no longer the next load. (A hop's own load is
@@ -1319,16 +1331,34 @@ class PlaybackService : MediaSessionService() {
         } else {
             rendition
         }
-        val item = PlaybackMediaItemFactory.build(
-            effectiveRendition, bundle.target, titleHint,
-            externalSubtitles = PlaybackMediaItemFactory.externalsFromTracks(rendition.tracks) +
+        val stagedExternals =
+            PlaybackMediaItemFactory.externalsFromTracks(rendition.tracks) +
                 // 3941 flaw 1: downloaded subtitle sidecars ride the
                 // item as native SubtitleConfigurations, so offline
                 // CC is selectable; audio sidecars merge in the
                 // media-source factory. Staged under the local URI.
                 offlineSubtitleExternals(
                     offlineSidecarsFor(effectiveRendition.playback.playUrl),
-                ),
+                )
+        // Tracks lane: remember the native leg's URLs so its failure
+        // can be told from a video/audio failure; a drop reload
+        // stages no native leg and keeps the once-only latch set.
+        if (dropNativeSubtitles) {
+            lastNativeSubtitleUrls = emptySet()
+        } else {
+            lastNativeSubtitleUrls = stagedExternals
+                .filterNot { it.customRendered }
+                .map { it.url }
+                .toSet()
+            nativeSubtitleLegDropped = false
+        }
+        val item = PlaybackMediaItemFactory.build(
+            effectiveRendition, bundle.target, titleHint,
+            externalSubtitles = if (dropNativeSubtitles) {
+                stagedExternals.filter { it.customRendered }
+            } else {
+                stagedExternals
+            },
         )
         // Session 159 (S5): remember what this load actually is — the
         // failover entries below need to know whether the attempt that
@@ -1473,6 +1503,30 @@ class PlaybackService : MediaSessionService() {
             ) {
                 beaconRecorder.noteWatchdogTimeout()
                 return@launch
+            }
+            // Tracks lane: a native subtitle leg failure must not
+            // black-block or abandon the proven video — drop the leg
+            // and reload the SAME copy once at the same position.
+            // Only an error naming a staged subtitle URL qualifies;
+            // video/audio failures fall through to failover below.
+            if (LegFailurePolicy.shouldDropNativeSubtitles(
+                    errorUriOf(error),
+                    lastNativeSubtitleUrls,
+                    nativeSubtitleLegDropped,
+                )
+            ) {
+                nativeSubtitleLegDropped = true
+                val active = store.activeRendition()
+                if (active != null) {
+                    pendingResumeMs = lastKnownPositionMs
+                    loadRenditionOf(
+                        bundle, active,
+                        countAsAttempt = false,
+                        isLocalCopy = lastLoadedWasLocalCopy,
+                        dropNativeSubtitles = true,
+                    )
+                    return
+                }
             }
             val machine = failover ?: return@launch
             val decision = machine.onFailure(
@@ -1949,6 +2003,18 @@ class PlaybackService : MediaSessionService() {
      */
     private fun beaconErrorCode(error: PlaybackException): String =
         PlaybackErrorClass.of(error.errorCode, httpStatusOf(error))
+
+    /** Request URI buried in the cause chain, null when none arrived. */
+    private fun errorUriOf(error: PlaybackException): String? {
+        var cause: Throwable? = error.cause
+        while (cause != null) {
+            if (cause is androidx.media3.datasource.HttpDataSource.HttpDataSourceException) {
+                return cause.dataSpec.uri.toString()
+            }
+            cause = cause.cause
+        }
+        return null
+    }
 
     /** HTTP status buried in the cause chain, 0 when none arrived. */
     private fun httpStatusOf(error: PlaybackException): Int {

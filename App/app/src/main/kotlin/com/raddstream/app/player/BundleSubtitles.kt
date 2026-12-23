@@ -41,13 +41,19 @@ data class BundleSubtitleOption(
 fun bundleSubtitleOptions(tracks: TracksInfo): List<BundleSubtitleOption> {
     val rows = tracks.subtitles.mapIndexedNotNull { index, track ->
         val url = track.url?.takeIf { it.isNotBlank() } ?: return@mapIndexedNotNull null
-        if (!PlaybackMediaItemFactory.isCustomRenderable(track.format)) return@mapIndexedNotNull null
+        // Unknown format (tracks unknown) still gets an overlay row:
+        // the parser sniffs the bytes, and no row meant the English
+        // default could never pick a sidecar the server did send.
+        if (!PlaybackMediaItemFactory.isOverlaySubtitle(track.format, url)) {
+            return@mapIndexedNotNull null
+        }
         index to BundleSubtitleOption(
             id = "bundle-sub-$index",
             language = track.language,
             label = AudioTrackMatcher.displayableLanguageTag(track.language) ?: "Subtitles",
             url = url,
-            formatHint = track.format.orEmpty(),
+            formatHint = PlaybackMediaItemFactory.effectiveSubtitleFormat(track.format, url)
+                ?: track.format.orEmpty(),
         )
     }
     // 3507: English x4 dedupe — one row per language. The survivor is
