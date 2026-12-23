@@ -43,6 +43,7 @@ class RecipeReporterTest {
     private class CapturingApi(
         val captured: MutableList<Pair<String, WireRecipeReport>>,
         var fail: Boolean = false,
+        val tokens: MutableList<String?> = ArrayList(),
     ) {
         val api: RaddStreamApi = Proxy.newProxyInstance(
             javaClass.classLoader,
@@ -51,7 +52,8 @@ class RecipeReporterTest {
             val continuation = args!!.last() as Continuation<Any?>
             when (method.name) {
                 "reportRecipe" -> {
-                    captured += (args[0] as String) to (args[1] as WireRecipeReport)
+                    tokens += args[1] as String?
+                    captured += (args[0] as String) to (args[2] as WireRecipeReport)
                     if (fail) continuation.resumeWithException(RuntimeException("boom"))
                     else continuation.resume(Response.success(Unit))
                 }
@@ -99,6 +101,30 @@ class RecipeReporterTest {
         assertEquals(listOf("played", "stale"), capturing.captured.map { it.second.outcome })
         assertTrue(capturing.captured[0].second.mintedOk)
         assertTrue(!capturing.captured[1].second.mintedOk)
+    }
+
+    @Test
+    fun `report carries the device token header, legacy null still sends`() = runTest {
+        val capturing = CapturingApi(ArrayList())
+        val bound = RecipeReporter(
+            capturing.api, this, "d_abc", "3381",
+            deviceToken = { "123e4567-e89b-12d3-a456-426614174000" },
+        )
+        bound.reportPlayed(plan(), recipe())
+        // No token provider (old wiring): still sends, server caps it.
+        RecipeReporter(capturing.api, this, "d_abc", "3381")
+            .reportPlayed(plan(), recipe())
+        // Token fetch failure must not drop or crash the report.
+        RecipeReporter(
+            capturing.api, this, "d_abc", "3381",
+            deviceToken = { error("store unavailable") },
+        ).reportPlayed(plan(), recipe())
+        advanceUntilIdle()
+        assertEquals(
+            listOf("123e4567-e89b-12d3-a456-426614174000", null, null),
+            capturing.tokens,
+        )
+        assertEquals(3, capturing.captured.size)
     }
 
     @Test

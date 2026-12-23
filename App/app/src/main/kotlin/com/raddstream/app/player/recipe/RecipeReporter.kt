@@ -10,8 +10,10 @@ import kotlinx.coroutines.launch
  * Hybrid recipe engine — failure/play reports (spec §3).
  *
  * Fire-and-forget: a report never blocks playback, never throws, and
- * never carries a raw URL, header, or token — ids and error classes
- * only, so a report can never leak a secret. Any failure of the report
+ * never carries a raw URL or secret in the body — ids and error
+ * classes only. Identity rides the X-Device-Token header (the same
+ * per-install UUID the prober uses; server stores only its hash and
+ * ignores body device ids). Any failure of the report
  * call itself is swallowed: the server's demotion is best-effort, and
  * a dead report must never become a viewer-facing error.
  *
@@ -26,6 +28,13 @@ class RecipeReporter(
     private val deviceId: String?,
     /** Build number, e.g. "3381" — for correlating engine-version bugs. */
     private val appVersion: String,
+    /**
+     * Per-install device token for the X-Device-Token header, fetched
+     * inside the fire-and-forget launch so minting/reading it never
+     * blocks playback. Null/failure = legacy report: the server
+     * stages it capped per IP and never auto-applies it.
+     */
+    private val deviceToken: suspend () -> String? = { null },
 ) {
 
     fun reportFailed(plan: RecipePlan, recipe: WireRecipe, failure: RecipeFailure, elapsedMs: Long) {
@@ -98,6 +107,8 @@ class RecipeReporter(
             runCatching {
                 api.reportRecipe(
                     url = endpoint,
+                    deviceToken = runCatching { deviceToken() }
+                        .getOrNull()?.takeIf { it.isNotBlank() },
                     body = WireRecipeReport(
                         deviceId = id,
                         appVersion = appVersion,

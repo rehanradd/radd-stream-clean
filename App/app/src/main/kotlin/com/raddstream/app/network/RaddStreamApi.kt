@@ -610,6 +610,10 @@ interface RaddStreamApi {
     @POST
     suspend fun reportRecipe(
         @Url url: String,
+        // Token-bound identity: per-install UUID header, server stores
+        // only its hash and ignores body device ids. Null = old/legacy
+        // fallback (server stages it capped per IP, never auto-applies).
+        @Header("X-Device-Token") deviceToken: String?,
         @Body body: WireRecipeReport,
     ): Response<Unit>
 

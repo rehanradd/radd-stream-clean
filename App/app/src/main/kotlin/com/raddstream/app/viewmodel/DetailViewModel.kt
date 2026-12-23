@@ -6517,6 +6517,7 @@ class DetailViewModel @Inject constructor(
             scope = viewModelScope,
             deviceId = DeviceIdentity.recipeReportDeviceId(appContext),
             appVersion = Brand.versionCode.toString(),
+            deviceToken = { DeviceIdentity.recipeReportToken(appContext) },
         )
         return RecipeRunner(reporter = reporter)
     }
