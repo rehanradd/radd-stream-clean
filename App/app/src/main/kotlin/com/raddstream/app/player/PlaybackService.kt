@@ -15,8 +15,11 @@ import androidx.media3.common.Player
 import androidx.media3.common.TrackGroup
 import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.datasource.DataSource
+import androidx.media3.datasource.DataSpec
 import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.DefaultHttpDataSource
+import androidx.media3.datasource.TransferListener
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
@@ -197,6 +200,17 @@ class PlaybackService : MediaSessionService() {
      */
     private var rungStallJob: Job? = null
     private var rungStallGeneration = 0
+
+    /**
+     * Bytes the player's data sources have transferred (network
+     * and cache). The start timers read the delta in their window
+     * as the progressing signal for loads whose buffered duration
+     * is still 0 — a progressive MP4 fetching its moov box
+     * buffers no samples until the box lands, so buffered alone
+     * read a healthy Stranger Things load as stalled and killed
+     * every copy at 6-9 s. See [StartDeadline.isProgressing].
+     */
+    private val mediaBytesTransferred = java.util.concurrent.atomic.AtomicLong(0L)
 
     /**
      * A delayed failover hop (3 Dec 2026, inventory 1-5): hops wait — the
@@ -522,7 +536,40 @@ class PlaybackService : MediaSessionService() {
                 PlaybackCache.cachingFactory(this, headerAwareHttpFactory),
             ),
         )
-        dataUsageListener?.let { dataFactory.setTransferListener(it) }
+        // One listener slot, two jobs: count transferred bytes for
+        // the start timers' progress signal, and keep the Data
+        // Saver network counting exactly as before.
+        dataFactory.setTransferListener(object : TransferListener {
+            override fun onTransferInitializing(
+                source: DataSource, dataSpec: DataSpec, isNetwork: Boolean,
+            ) {
+                dataUsageListener?.onTransferInitializing(source, dataSpec, isNetwork)
+            }
+
+            override fun onTransferStart(
+                source: DataSource, dataSpec: DataSpec, isNetwork: Boolean,
+            ) {
+                dataUsageListener?.onTransferStart(source, dataSpec, isNetwork)
+            }
+
+            override fun onBytesTransferred(
+                source: DataSource, dataSpec: DataSpec,
+                isNetwork: Boolean, bytesTransferred: Int,
+            ) {
+                if (bytesTransferred > 0) {
+                    mediaBytesTransferred.addAndGet(bytesTransferred.toLong())
+                }
+                dataUsageListener?.onBytesTransferred(
+                    source, dataSpec, isNetwork, bytesTransferred,
+                )
+            }
+
+            override fun onTransferEnd(
+                source: DataSource, dataSpec: DataSpec, isNetwork: Boolean,
+            ) {
+                dataUsageListener?.onTransferEnd(source, dataSpec, isNetwork)
+            }
+        })
 
         // TextRenderer is the one renderer we replace: it is final and knows no
         // subtitle offset, so its decoder gets a wrapper that holds each cue block back by
@@ -1379,6 +1426,7 @@ class PlaybackService : MediaSessionService() {
             // remaining playing time instead of an instant failover.
             var budget = PlayingTimeBudget(StartDeadline.START_WATCHDOG_MS)
             var extensionsUsed = 0
+            var bytesAtWindowStart = mediaBytesTransferred.get()
             while (true) {
                 while (generation == watchdogGeneration && budget.remainingMs > 0L) {
                     delay(250L)
@@ -1388,13 +1436,18 @@ class PlaybackService : MediaSessionService() {
                 if (store.castIsCasting.value) return@launch
                 val exoNow = player ?: return@launch
                 if (!StartDeadline.shouldFailStartWatchdog(exoNow.playWhenReady, firstFrameSeen)) return@launch
-                // Progressing load (bytes buffered, frame pending):
-                // extend instead of killing a copy that is arriving.
+                // Progressing load (media buffered, or bytes still
+                // flowing through the moov/manifest phase where
+                // buffered duration is 0): extend instead of
+                // killing a copy that is arriving.
+                val bytesNow = mediaBytesTransferred.get()
                 val extension = StartDeadline.watchdogExtensionMs(
                     exoNow.totalBufferedDuration, extensionsUsed,
+                    bytesNow - bytesAtWindowStart,
                 )
                 if (extension <= 0L) break
                 extensionsUsed++
+                bytesAtWindowStart = bytesNow
                 budget = PlayingTimeBudget(extension)
             }
             val exo = player ?: return@launch
@@ -1432,21 +1485,40 @@ class PlaybackService : MediaSessionService() {
         rungStallJob?.cancel()
         val stallGeneration = ++rungStallGeneration
         rungStallJob = scope.launch {
-            val budget = PlayingTimeBudget(StartDeadline.PER_RUNG_STALL_MS)
-            while (stallGeneration == rungStallGeneration && budget.remainingMs > 0L) {
-                delay(250L)
-                budget.tick(250L, player?.playWhenReady == true)
-            }
-            if (stallGeneration != rungStallGeneration) return@launch
-            if (store.castIsCasting.value) return@launch
-            val exo = player ?: return@launch
-            if (!StartDeadline.shouldAbandonRung(
-                    StartDeadline.PER_RUNG_STALL_MS,
-                    firstFrameSeen,
-                    exo.totalBufferedDuration,
-                    exo.playWhenReady,
+            var budget = PlayingTimeBudget(StartDeadline.PER_RUNG_STALL_MS)
+            var extensionsUsed = 0
+            var bytesAtWindowStart = mediaBytesTransferred.get()
+            while (true) {
+                while (stallGeneration == rungStallGeneration && budget.remainingMs > 0L) {
+                    delay(250L)
+                    budget.tick(250L, player?.playWhenReady == true)
+                }
+                if (stallGeneration != rungStallGeneration) return@launch
+                if (store.castIsCasting.value) return@launch
+                val exoNow = player ?: return@launch
+                if (!StartDeadline.shouldAbandonRung(
+                        StartDeadline.PER_RUNG_STALL_MS,
+                        firstFrameSeen,
+                        exoNow.totalBufferedDuration,
+                        exoNow.playWhenReady,
+                    )
+                ) return@launch
+                // Buffered duration is 0 but bytes are flowing
+                // (moov/manifest phase): the rung is arriving,
+                // not stalled. Extend, bounded; a load with no
+                // byte progress is abandoned exactly as before.
+                val bytesNow = mediaBytesTransferred.get()
+                val extension = StartDeadline.rungExtensionMs(
+                    exoNow.totalBufferedDuration,
+                    bytesNow - bytesAtWindowStart,
+                    extensionsUsed,
                 )
-            ) return@launch
+                if (extension <= 0L) break
+                extensionsUsed++
+                bytesAtWindowStart = bytesNow
+                budget = PlayingTimeBudget(extension)
+            }
+            player ?: return@launch
             // 3864: rung stall = try next host/band first.
             if (!lastLoadedWasLocalCopy &&
                 tryRefusedBandFallback(bundle, "rung stalled", preferNextRecipe = true)

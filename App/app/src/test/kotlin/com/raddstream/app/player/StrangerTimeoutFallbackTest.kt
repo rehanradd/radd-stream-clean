@@ -4,8 +4,10 @@ import com.raddstream.app.network.models.WireRecipe
 import com.raddstream.app.network.models.WireRecipeStep
 import com.raddstream.app.player.recipe.DEFAULT_PER_RECIPE_TIMEOUT_MS
 import com.raddstream.app.player.recipe.PROBE_MAX_BODY_BYTES
+import com.raddstream.app.player.recipe.audioRenditionUri
 import com.raddstream.app.player.recipe.timeoutForRecipe
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -62,5 +64,51 @@ class StrangerTimeoutFallbackTest {
                 1_000L, StartDeadline.MAX_WATCHDOG_EXTENSIONS,
             ),
         )
+    }
+
+    @Test
+    fun `byte progress extends start timers while buffered is zero`() {
+        // Progressive MP4 moov phase: buffered duration 0, bytes
+        // flowing. Both timers must extend, bounded.
+        val flowing = StartDeadline.MIN_PROGRESS_BYTES
+        assertEquals(
+            StartDeadline.START_WATCHDOG_MS,
+            StartDeadline.watchdogExtensionMs(0L, 0, flowing),
+        )
+        assertEquals(
+            StartDeadline.PER_RUNG_STALL_MS,
+            StartDeadline.rungExtensionMs(0L, flowing, 0),
+        )
+        // No byte progress: old fast failover, no extension.
+        assertEquals(0L, StartDeadline.watchdogExtensionMs(0L, 0, 0L))
+        assertEquals(0L, StartDeadline.rungExtensionMs(0L, 0L, 0))
+        assertEquals(
+            0L,
+            StartDeadline.rungExtensionMs(
+                0L, flowing, StartDeadline.MAX_RUNG_EXTENSIONS,
+            ),
+        )
+        // Trickle below the floor is not progress.
+        assertEquals(
+            0L,
+            StartDeadline.rungExtensionMs(
+                0L, StartDeadline.MIN_PROGRESS_BYTES - 1, 0,
+            ),
+        )
+    }
+
+    @Test
+    fun `hls audio rendition uri is found for probe`() {
+        val master = """
+            #EXTM3U
+            #EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="audio",NAME="Hindi",DEFAULT=YES,URI="https://a.example/audio/index.m3u8"
+            #EXT-X-STREAM-INF:BANDWIDTH=910000,AUDIO="audio"
+            index_854x480.m3u8
+        """.trimIndent()
+        assertEquals(
+            "https://a.example/audio/index.m3u8",
+            audioRenditionUri(master),
+        )
+        assertNull(audioRenditionUri("#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1\nv.m3u8\n"))
     }
 }

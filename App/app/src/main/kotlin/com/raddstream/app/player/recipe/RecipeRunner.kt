@@ -500,11 +500,67 @@ class RecipeRunner(
             )
         }
         // 416 = segment exists, Range past its end: ready.
-        return if (sResp.status == 200 || sResp.status == 206 ||
-            sResp.status == 416) null
+        if (sResp.status != 200 && sResp.status != 206 && sResp.status != 416) {
+            return RecipeFailure(
+                RecipeErrorClass.HTTP_STATUS, 0, httpStatus = sResp.status,
+                detail = "probe segment HTTP ${sResp.status}",
+            )
+        }
+        // Separate audio rendition (vidara shape): the player
+        // must fetch its playlist + segments from another host
+        // before the first frame. Probing only the video variant
+        // crowned copies whose audio leg was dead on this device,
+        // and the load then stalled black. Probe it too; a copy
+        // with no separate audio rendition skips this.
+        val audioUri = audioRenditionUri(masterBody) ?: return null
+        val audioUrl = resolveProbeUrl(masterUrl, audioUri)
+            ?: return RecipeFailure(
+                RecipeErrorClass.INVALID_RECIPE, 0,
+                detail = "probe audio malformed",
+            )
+        val aResp = try {
+            transport.fetch(RecipeHttpRequest(
+                url = audioUrl, headers = minted.headers,
+                maxBodyBytes = PROBE_MAX_BODY_BYTES))
+        } catch (e: CancellationException) { throw e }
+        catch (e: Exception) {
+            return RecipeFailure(
+                RecipeErrorClass.NETWORK, 0,
+                detail = "probe audio failed: ${e.javaClass.simpleName}",
+            )
+        }
+        if (aResp.status !in 200..299) {
+            return RecipeFailure(
+                RecipeErrorClass.HTTP_STATUS, 0, httpStatus = aResp.status,
+                detail = "probe audio HTTP ${aResp.status}",
+            )
+        }
+        if (!aResp.body.contains("#EXTM3U")) return null // direct media
+        val audioSegment = aResp.body.lineSequence()
+            .map { it.trim() }.firstOrNull { it.isNotEmpty() && !it.startsWith("#") }
+            ?: return null
+        val audioSegUrl = resolveProbeUrl(audioUrl, audioSegment)
+            ?: return RecipeFailure(
+                RecipeErrorClass.INVALID_RECIPE, 0,
+                detail = "probe audio segment malformed",
+            )
+        val asResp = try {
+            transport.fetch(RecipeHttpRequest(
+                url = audioSegUrl,
+                headers = minted.headers + ("Range" to "bytes=0-8191"),
+                maxBodyBytes = PROBE_MAX_BODY_BYTES))
+        } catch (e: CancellationException) { throw e }
+        catch (e: Exception) {
+            return RecipeFailure(
+                RecipeErrorClass.NETWORK, 0,
+                detail = "probe audio segment failed: ${e.javaClass.simpleName}",
+            )
+        }
+        return if (asResp.status == 200 || asResp.status == 206 ||
+            asResp.status == 416) null
         else RecipeFailure(
-            RecipeErrorClass.HTTP_STATUS, 0, httpStatus = sResp.status,
-            detail = "probe segment HTTP ${sResp.status}",
+            RecipeErrorClass.HTTP_STATUS, 0, httpStatus = asResp.status,
+            detail = "probe audio segment HTTP ${asResp.status}",
         )
     }
 
@@ -625,6 +681,24 @@ internal fun lowestVariantUri(masterBody: String): String? {
     }
     return best?.second
         ?: lines.firstOrNull { it.isNotEmpty() && !it.startsWith("#") }
+}
+
+/**
+ * First separate-audio rendition URI in an HLS master
+ * (`#EXT-X-MEDIA:TYPE=AUDIO,...,URI="..."`), or null when the
+ * audio is muxed into the variants. The player fetches this
+ * playlist before the first frame, so the probe must too.
+ */
+internal fun audioRenditionUri(masterBody: String): String? {
+    for (line in masterBody.lineSequence()) {
+        val trimmed = line.trim()
+        if (!trimmed.startsWith("#EXT-X-MEDIA:")) continue
+        if (!trimmed.contains("TYPE=AUDIO")) continue
+        val uri = Regex("""URI="([^"]+)"""").find(trimmed)
+            ?.groupValues?.get(1)?.trim()
+        if (!uri.isNullOrEmpty()) return uri
+    }
+    return null
 }
 
 /**

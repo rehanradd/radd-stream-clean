@@ -119,11 +119,57 @@ object StartDeadline {
      * [MAX_WATCHDOG_EXTENSIONS]; a load with nothing buffered
      * still fails over at 9 s exactly as before.
      */
-    const val MAX_WATCHDOG_EXTENSIONS: Int = 3
+    const val MAX_WATCHDOG_EXTENSIONS: Int = 5
 
-    fun watchdogExtensionMs(bufferedMs: Long, extensionsUsed: Int): Long =
-        if (bufferedMs > 0L && extensionsUsed < MAX_WATCHDOG_EXTENSIONS) {
+    /**
+     * Byte progress is the other progressing signal, and for a
+     * progressive MP4 it is the ONLY one before the first frame:
+     * `totalBufferedDuration` stays 0 while the extractor is still
+     * fetching the moov box (Stranger Things S1E1: moov alone is
+     * ~5 MB at 1080p, ~4.3 MB at 720p/540p, before one sample can
+     * buffer). The 6 s rung stall and 9 s watchdog read that as
+     * "nothing buffered", killed every copy mid-moov, and each
+     * hop re-paid mint + load until the 60 s give-up card — while
+     * the same copy downloaded fine, because download has no
+     * start watchdog. Bytes actually transferred in the window
+     * prove the load is arriving; a truly hung load transfers
+     * nothing and still fails over on the old schedule.
+     */
+    const val MIN_PROGRESS_BYTES: Long = 64L * 1024L
+
+    /** Rung-stall extensions for a byte-progressing load: 6 s x
+     *  (1 + 7) = 48 s ceiling, inside the 60 s give-up. */
+    const val MAX_RUNG_EXTENSIONS: Int = 7
+
+    fun isProgressing(bufferedMs: Long, bytesTransferredInWindow: Long): Boolean =
+        bufferedMs > 0L || bytesTransferredInWindow >= MIN_PROGRESS_BYTES
+
+    fun watchdogExtensionMs(
+        bufferedMs: Long,
+        extensionsUsed: Int,
+        bytesTransferredInWindow: Long = 0L,
+    ): Long =
+        if (isProgressing(bufferedMs, bytesTransferredInWindow) &&
+            extensionsUsed < MAX_WATCHDOG_EXTENSIONS
+        ) {
             START_WATCHDOG_MS
+        } else 0L
+
+    /**
+     * One more rung budget for a load whose bytes are flowing but
+     * whose buffered duration is still 0 (moov/manifest phase).
+     * Bounded by [MAX_RUNG_EXTENSIONS]; no byte progress, no
+     * extension — the rung is abandoned exactly as before.
+     */
+    fun rungExtensionMs(
+        bufferedMs: Long,
+        bytesTransferredInWindow: Long,
+        extensionsUsed: Int,
+    ): Long =
+        if (isProgressing(bufferedMs, bytesTransferredInWindow) &&
+            extensionsUsed < MAX_RUNG_EXTENSIONS
+        ) {
+            PER_RUNG_STALL_MS
         } else 0L
 
     /**
