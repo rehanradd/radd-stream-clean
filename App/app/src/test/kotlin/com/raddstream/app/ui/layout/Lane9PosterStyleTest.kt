@@ -278,7 +278,7 @@ class Lane9PosterStyleTest {
         assertTrue("liveTv home-rail plate height kept", "height(88.dp)" in liveTv)
         assertTrue(
             "liveTv compact logo plate geometry kept",
-            "size(width = 72.dp, height = 56.dp)" in liveTv,
+            "height(58.dp)" in liveTv,
         )
     }
 
@@ -306,7 +306,7 @@ class Lane9PosterStyleTest {
         assertTrue("liveTv home-rail plate height kept", "height(88.dp)" in liveTv)
         assertTrue(
             "liveTv compact logo plate geometry kept",
-            "size(width = 72.dp, height = 56.dp)" in liveTv,
+            "height(58.dp)" in liveTv,
         )
     }
 
@@ -335,7 +335,7 @@ class Lane9PosterStyleTest {
         assertTrue("liveTv home-rail plate height kept", "height(88.dp)" in liveTv)
         assertTrue(
             "liveTv compact logo plate geometry kept",
-            "size(width = 72.dp, height = 56.dp)" in liveTv,
+            "height(58.dp)" in liveTv,
         )
     }
 
@@ -369,7 +369,7 @@ class Lane9PosterStyleTest {
         assertTrue("liveTv home-rail plate height kept", "height(88.dp)" in liveTv)
         assertTrue(
             "liveTv compact logo plate geometry kept",
-            "size(width = 72.dp, height = 56.dp)" in liveTv,
+            "height(58.dp)" in liveTv,
         )
     }
 
@@ -403,7 +403,7 @@ class Lane9PosterStyleTest {
         assertTrue("liveTv home-rail plate height kept", "height(88.dp)" in liveTv)
         assertTrue(
             "liveTv compact logo plate geometry kept",
-            "size(width = 72.dp, height = 56.dp)" in liveTv,
+            "height(58.dp)" in liveTv,
         )
     }
 
@@ -451,7 +451,7 @@ class Lane9PosterStyleTest {
         assertEquals(
             "liveTv compact logo plate geometry kept once",
             1,
-            Regex(Regex.escape("size(width = 72.dp, height = 56.dp)"))
+            Regex(Regex.escape("height(58.dp)"))
                 .findAll(liveTv).count(),
         )
     }

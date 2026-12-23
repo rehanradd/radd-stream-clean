@@ -21,7 +21,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
@@ -555,10 +554,10 @@ internal fun LiveTvChannelGrid(
         // Owner POV 23 Dec: logo-first compact grid. 673 channels in
         // tall rows = endless scroll; 3 logo cards per row, tiny name.
         LazyVerticalGrid(
-            columns = GridCells.Adaptive(minSize = 104.dp),
+            columns = com.raddstream.app.ui.components.CatalogGridColumns,
             state = gridState,
             modifier = Modifier.fillMaxSize().testTag("liveTv_grid"),
-            contentPadding = PaddingValues(top = RaddTokens.Space.Sm, bottom = RaddTokens.Space.Xl, start = RaddTokens.Space.Md, end = RaddTokens.Space.Md),
+            contentPadding = PaddingValues(top = RaddTokens.Space.Sm, bottom = RaddTokens.Space.Xl, start = RaddTokens.Space.Lg, end = RaddTokens.Space.Lg),
             verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm),
             horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm),
         ) {
@@ -999,7 +998,7 @@ internal fun LiveTvChannelCard(
         ) {
             Box(
                 modifier = Modifier
-                    .fillMaxWidth().height(58.dp)
+                    .fillMaxWidth().height(58.dp) // token-exempt: compact logo plate geometry
                     .clip(RaddTokens.Shape.Input)
                     .background(androidx.compose.ui.graphics.Color.White.copy(alpha = 0.92f)),
                 contentAlignment = Alignment.Center,
@@ -1032,11 +1031,12 @@ internal fun LiveTvChannelCard(
                 color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.heightIn(min = 30.dp).clearAndSetSemantics { },
+                modifier = Modifier.heightIn(min = 30.dp) // token-exempt: two-line tiny name reserve.clearAndSetSemantics { },
             )
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(
-                    Modifier.size(6.dp).background(
+                    Modifier.size(6.dp) // token-exempt: LIVE dot
+                        .background(
                         if (isDead) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.primary,
                         CircleShape,
                     ),
@@ -1047,18 +1047,19 @@ internal fun LiveTvChannelCard(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f).padding(start = 4.dp).testTag("liveTv_channelMeta").clearAndSetSemantics { },
+                    modifier = Modifier.weight(1f).padding(start = 4.dp).testTag("liveTv_channelMeta"),
                 )
                 IconButton(
                     onClick = onFavoriteClick,
-                    modifier = Modifier.size(36.dp).testTag("liveTv_favorite_${channel.id}")
+                    modifier = Modifier.size(36.dp) // token-exempt: small star target
+                        .testTag("liveTv_favorite_${channel.id}")
                         .semantics { contentDescription = if (isFavorite) "Unstar ${channel.name}" else "Star ${channel.name}" },
                 ) {
                     Icon(
                         painter = painterResource(if (isFavorite) R.drawable.ic_action_star_filled else R.drawable.ic_action_star),
                         contentDescription = "Star filled",
                         tint = if (isFavorite) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(16.dp),
+                        modifier = Modifier.size(16.dp), // token-exempt: small star
                     )
                 }
             }
