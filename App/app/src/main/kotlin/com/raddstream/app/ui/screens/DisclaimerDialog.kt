@@ -126,7 +126,7 @@ internal fun DisclaimerDialog(
                     // the full text can scroll without pushing the buttons
                     // off the screen.
                     .let { if (expanded) it.fillMaxHeight(0.85f) else it }
-                    .padding(20.dp),
+                    .padding(RaddTokens.Space.Step20),
             ) {
                 // D-2: one dialog title style everywhere — display family,
                 // semibold, 20sp.
@@ -155,10 +155,10 @@ internal fun DisclaimerDialog(
                             modifier = Modifier.size(26.dp),
                         )
                     }
-                    Spacer(Modifier.size(12.dp))
+                    Spacer(Modifier.size(RaddTokens.Space.Md))
                     RaddDialogTitle("Disclaimer")
                 }
-                Spacer(Modifier.height(12.dp))
+                Spacer(Modifier.height(RaddTokens.Space.Md))
                 if (!expanded) {
                     // The summary, not the terms: what the viewer is
                     // agreeing to, in two lines. The full text is one tap
@@ -171,8 +171,8 @@ internal fun DisclaimerDialog(
                             .verticalScroll(rememberScrollState())
                             .clip(RoundedCornerShape(20.dp))
                             .background(MaterialTheme.colorScheme.surfaceContainer)
-                            .padding(14.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                            .padding(RaddTokens.Space.Step14),
+                        verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Step10),
                     ) {
                         Text(
                             // BrandDriftTest: the brand name is never a
@@ -203,7 +203,7 @@ internal fun DisclaimerDialog(
                             )
                         }
                     }
-                    Spacer(Modifier.height(8.dp))
+                    Spacer(Modifier.height(RaddTokens.Space.Sm))
                     TextButton(
                         onClick = { expanded = true },
                         modifier = Modifier.testTag("disclaimer_read_full"),
@@ -223,7 +223,7 @@ internal fun DisclaimerDialog(
                         modifier = Modifier
                             .weight(1f, fill = true)
                             .verticalScroll(scrollState),
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Md),
                     ) {
                         // F13 (Batch B): the text arrives as one block from the
                         // panel, and a wall of it is not read — each line break
@@ -287,7 +287,7 @@ internal fun DisclaimerDialog(
                     // dialog that scrolls without saying so hides its own terms.
                     if (scrollState.canScrollForward) {
                         Row(
-                            modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                            modifier = Modifier.fillMaxWidth().padding(top = RaddTokens.Space.Sm),
                             horizontalArrangement = Arrangement.Center,
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
@@ -304,7 +304,7 @@ internal fun DisclaimerDialog(
                             )
                         }
                     }
-                    Spacer(Modifier.height(8.dp))
+                    Spacer(Modifier.height(RaddTokens.Space.Sm))
                     TextButton(
                         onClick = { expanded = false },
                         modifier = Modifier.testTag("disclaimer_show_less"),
@@ -312,7 +312,7 @@ internal fun DisclaimerDialog(
                         Text("Show less")
                     }
                 }
-                Spacer(Modifier.height(16.dp))
+                Spacer(Modifier.height(RaddTokens.Space.Lg))
                 // F13 (Batch B): on first run the Decline is its own line
                 // under the Accept button — the choice to walk away is
                 // unmissable, not a small word beside the big button. On a
@@ -335,7 +335,7 @@ internal fun DisclaimerDialog(
                         ) {
                             Text(confirmLabel)
                         }
-                        Spacer(Modifier.height(8.dp))
+                        Spacer(Modifier.height(RaddTokens.Space.Sm))
                         androidx.compose.material3.OutlinedButton(
                             onClick = onDecline ?: {},
                             shape = RaddTokens.Shape.Pill,
