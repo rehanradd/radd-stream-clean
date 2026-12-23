@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -270,6 +271,9 @@ fun CenteredMockupDialog(
 ) {
     Dialog(onDismissRequest = onDismissRequest) {
         Surface(
+            // Tablet cap (23 Dec 2026): 420dp house precedent
+            // (ResumeChip); phone width unchanged (fills dialog).
+            modifier = Modifier.widthIn(max = 420.dp).fillMaxWidth(),
             shape = RoundedCornerShape(28.dp),
             color = MaterialTheme.colorScheme.surfaceContainerHigh,
         ) {
