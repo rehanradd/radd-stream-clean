@@ -153,8 +153,12 @@ class MintWarmStoreTest {
         )
     }
 
-    private class FakeTransport(private val bodies: Map<String, String>) : RecipeTransport {
+    private class FakeTransport(
+        private val bodies: Map<String, String>,
+        private val delayMs: Long = 0L,
+    ) : RecipeTransport {
         override suspend fun fetch(request: RecipeHttpRequest): RecipeHttpResponse {
+            if (delayMs > 0L) delay(delayMs)
             if (request.url.startsWith("https://files.example.invalid/")) {
                 return RecipeHttpResponse(206, emptyMap(), "x")
             }
@@ -209,7 +213,20 @@ class MintWarmStoreTest {
     fun `cancel in flight keeps the excepted print and drops the rest`() = runBlocking {
         val keep = MintWarmStore.startOrJoin(7103, plan(releaseId = 7103L), MintWarmSource.HOME, runner())!!
         val dropPlan = plan(releaseId = 7104L)
-        MintWarmStore.startOrJoin(7104, dropPlan, MintWarmSource.HOME, runner())
+        // Slow transport: the drop race is deterministically
+        // still in flight at cancel time. A fast fake race could
+        // finish first, and finished winners stay by design —
+        // that timing flake failed CI370.
+        val slowRunner = RecipeRunner(
+            transport = FakeTransport(
+                mapOf(
+                    "https://example.invalid/bridge-a" to
+                        """<a href="https://files.example.invalid/one.mp4">""",
+                ),
+                delayMs = 5_000L,
+            ),
+        )
+        MintWarmStore.startOrJoin(7104, dropPlan, MintWarmSource.HOME, slowRunner)
         MintWarmStore.cancelInFlight(exceptReleaseId = 7103, reason = "playback")
         assertNull(MintWarmStore.peek(7104))
         assertSame(keep, MintWarmStore.peek(7103))
