@@ -273,7 +273,7 @@ fun CenteredMockupDialog(
         Surface(
             // Tablet cap (23 Dec 2026): 420dp house precedent
             // (ResumeChip); phone width unchanged (fills dialog).
-            modifier = Modifier.widthIn(max = 420.dp).fillMaxWidth(),
+            modifier = Modifier.widthIn(max = RaddTokens.Component.DialogMaxWidth).fillMaxWidth(),
             shape = RoundedCornerShape(28.dp),
             color = MaterialTheme.colorScheme.surfaceContainerHigh,
         ) {

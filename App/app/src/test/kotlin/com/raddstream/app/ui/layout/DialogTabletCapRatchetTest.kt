@@ -112,7 +112,7 @@ class DialogTabletCapRatchetTest {
             when {
                 uncapped > allowed -> problems +=
                     "$path: $uncapped uncapped raw Dialog site(s), baseline $allowed — " +
-                        "add widthIn(max = 420.dp) (ResumeChip precedent) " +
+                        add widthIn(max = RaddTokens.Component.DialogMaxWidth) " +
                         "instead of growing the baseline"
                 uncapped < allowed -> problems +=
                     "$path: uncapped raw Dialogs dropped to $uncapped " +
@@ -183,5 +183,13 @@ class DialogTabletCapRatchetTest {
             "landscape player panel lost its widthIn(max = 320.dp) tablet cap",
             playerSheet.contains("widthIn(max = 320.dp)"),
         )
+    }
+
+    @Test
+    fun castFaceStaysBigOnTokens() {
+        val cast = code(File(mainRoot, "kotlin/com/raddstream/app/ui/components/CastRow.kt"))
+        assertTrue(cast.contains("CardGeometry.CAST_PHOTO_DIAMETER_DP"))
+        assertTrue(cast.contains("CardGeometry.CAST_CARD_WIDTH_DP"))
+        assertTrue(cast.contains("CardGeometry.CAST_LEAD_BONUS_DP"))
     }
 }

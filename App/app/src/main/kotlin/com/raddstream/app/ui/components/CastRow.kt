@@ -177,7 +177,7 @@ private fun CastPerson(actor: String, photoUrl: String?, character: String? = nu
                 errorContent = { CastInitials(actor, isLead) },
                 loadingDeadlineMs = 8_000,
                 modifier = Modifier
-                    .size((CardGeometry.CAST_PHOTO_DIAMETER_DP + if (isLead) 10 else 0).dp)
+                    .size((CardGeometry.CAST_PHOTO_DIAMETER_DP + if (isLead) CardGeometry.CAST_LEAD_BONUS_DP else 0).dp)
                     .clip(CircleShape)
                     .border(
                         width = RaddTokens.Border.Hairline,
@@ -226,7 +226,7 @@ private fun CastPerson(actor: String, photoUrl: String?, character: String? = nu
 private fun CastInitials(actor: String, isLead: Boolean = false) {
     Box(
         modifier = Modifier
-            .size((CardGeometry.CAST_PHOTO_DIAMETER_DP + if (isLead) 10 else 0).dp)
+            .size((CardGeometry.CAST_PHOTO_DIAMETER_DP + if (isLead) CardGeometry.CAST_LEAD_BONUS_DP else 0).dp)
             .clip(CircleShape)
             .background(MaterialTheme.colorScheme.surfaceContainer)
             .border(

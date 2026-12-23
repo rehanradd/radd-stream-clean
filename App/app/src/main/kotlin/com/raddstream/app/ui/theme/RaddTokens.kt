@@ -255,6 +255,10 @@ object RaddTokens {
         val DetailSeasonSelectorPaddingVertical: Dp = 10.dp
         /** Audio/language row vertical padding. */
         val DetailAudioLanguageRowPaddingVertical: Dp = 10.dp
+        /** Raw dialog cap on tablet (R0044): phone fills, tablet stops. */
+        val DialogMaxWidth: Dp = 420.dp
+        /** Long-text dialog cap (R0044), matching Material3 AlertDialog. */
+        val DialogWideMaxWidth: Dp = 560.dp
     }
 
     /**

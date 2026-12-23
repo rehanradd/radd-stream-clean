@@ -88,6 +88,12 @@ class RaddTokensTest {
     }
 
     @Test
+    fun dialogCapsAreComponentTokens() {
+        assertEquals(420.dp, RaddTokens.Component.DialogMaxWidth)
+        assertEquals(560.dp, RaddTokens.Component.DialogWideMaxWidth)
+    }
+
+    @Test
     fun motionKeepsOnlyThePressScale() {
         // Session 154 (T-1): the duration/easing/spring duplicates were
         // deleted — they were unused and their values did not match the

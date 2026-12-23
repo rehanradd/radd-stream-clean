@@ -3385,7 +3385,7 @@ internal fun ContactDialog(
     Dialog(onDismissRequest = onDismiss) {
         Surface(
             // Tablet cap (23 Dec 2026): 420dp house precedent.
-            modifier = Modifier.widthIn(max = 420.dp).fillMaxWidth(),
+            modifier = Modifier.widthIn(max = RaddTokens.Component.DialogMaxWidth).fillMaxWidth(),
             shape = MaterialTheme.shapes.extraLarge,
             color = MaterialTheme.colorScheme.surface,
             tonalElevation = RaddTokens.Elevation.Dialog,

@@ -62,6 +62,9 @@ object CardGeometry {
      */
     const val CAST_PHOTO_DIAMETER_DP: Int = 88
 
+    /** Lead cast face bonus (R0130): first face 98dp, still inside 112dp tile. */
+    const val CAST_LEAD_BONUS_DP: Int = 10
+
     /**
      * Home rail card width by window width (mockup 16 Dec 2026).
      * Home is the shop window: 148dp on a 360dp phone (two full cards
