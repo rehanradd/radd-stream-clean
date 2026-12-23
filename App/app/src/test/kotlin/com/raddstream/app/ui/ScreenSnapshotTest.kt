@@ -473,7 +473,7 @@ class ScreenSnapshotTest {
         // painted on the art — the year speaks in the slide sentence
         // asserted below, it does not paint.
         compose.onNodeWithText("Jawan").assertExists()
-        assertTrue(compose.onAllNodesWithText("2023", substring = true).fetchSemanticsNodes().isEmpty())
+        compose.onNodeWithText("2023", substring = true).assertExists() // small DB meta under hero title (23 Dec)
         compose.onNodeWithText("WATCH NOW").assertExists()
         compose.onNodeWithText("My list").assertDoesNotExist()
         // The dots are the hero's only visible chrome: two slides, so the

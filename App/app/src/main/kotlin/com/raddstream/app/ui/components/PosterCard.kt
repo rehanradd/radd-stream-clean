@@ -892,9 +892,10 @@ fun PosterCard(
                 // match/year/type. Poster stays hero, text supports.
                 val tileMeta = if (homeRailStyle) homePosterMetaLine(post)
                     else posterMetaLine(post, matchPercent, tileBadges)
-                if (tileMeta.isNotBlank()) {
+                // Slot always reserved: rows stay equal with/without meta.
+                run {
                     Text(
-                        text = tileMeta,
+                        text = tileMeta.ifBlank { " " },
                         color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
                         style = MaterialTheme.typography.labelSmall,
                         maxLines = 1,

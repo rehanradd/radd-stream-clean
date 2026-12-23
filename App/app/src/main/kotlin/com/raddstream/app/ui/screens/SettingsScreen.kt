@@ -191,7 +191,7 @@ internal const val DisabledButtonContentAlpha = 0.65f
 internal val settingsGroupTitleStyle = TextStyle(
     fontFamily = RaddTextFamily,
     fontWeight = FontWeight.Bold,
-    fontSize = brandSp(15),
+    fontSize = brandSp(14),
     lineHeight = brandSp(20),
 )
 
@@ -199,7 +199,7 @@ internal val settingsGroupTitleStyle = TextStyle(
 internal val settingsRowTitleStyle = TextStyle(
     fontFamily = RaddTextFamily,
     fontWeight = FontWeight.SemiBold,
-    fontSize = brandSp(15),
+    fontSize = brandSp(14),
     lineHeight = brandSp(20),
 )
 
