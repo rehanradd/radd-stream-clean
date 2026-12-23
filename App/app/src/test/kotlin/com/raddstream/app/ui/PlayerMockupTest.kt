@@ -184,7 +184,9 @@ class PlayerMockupTest {
         compose.setContent {
             RaddStreamTheme {
                 TopBar(
-                    state = vodBase(),
+                    // Team B: Auto paint caps 720, so the 1080P pin is a
+                    // manual pick, which paints its band honestly.
+                    state = vodBase().copy(qualityAuto = false),
                     onBack = {},
                 )
             }
@@ -202,7 +204,7 @@ class PlayerMockupTest {
         compose.setContent {
             RaddStreamTheme {
                 TopBar(
-                    state = vodBase().copy(decoderMode = DecoderMode.SOFTWARE),
+                    state = vodBase().copy(qualityAuto = false, decoderMode = DecoderMode.SOFTWARE),
                     onBack = {},
                 )
             }
