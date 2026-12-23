@@ -152,7 +152,7 @@ fun HelpScreen(
                     Text(
                         Brand.copy(
                             "settings_about_body",
-                            "${Brand.shortName} brings movies, shows and live TV together in one place.",
+                            "Movies, shows and live TV, all in one place.",
                         ),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurface,
@@ -220,7 +220,7 @@ internal fun HelpContent(
         }
         HelpRow(
             icon = ImageVector.vectorResource(R.drawable.ic_action_help_outline),
-            label = "Frequently asked questions",
+            label = "Common questions",
             onClick = onFaqToggle,
             expanded = faqExpanded,
             testTag = "help_row_faq",
@@ -231,11 +231,11 @@ internal fun HelpContent(
             // answers that depend on the server, so they are built from the
             // state the ViewModel read at open — never hardcoded.
             val watchBody = if (gateOn) {
-                "Tap a title, then Play. Free viewers play up to 720p. 1080p and 4K need Premium. " +
-                    "A title keeps playing where you left it — find it again under Continue watching on Home."
+                "Tap a movie or show, then Play. Free plays up to 720p. 1080p and 4K need Premium. " +
+                    "It starts again where you stopped. Find it in Continue watching on Home."
             } else {
-                "Tap a title, then Play. All available qualities and downloads are free right now — no Premium needed. " +
-                    "A title keeps playing where you left it — find it again under Continue watching on Home."
+                "Tap a movie or show, then Play. Every quality and every download is free right now — no Premium needed. " +
+                    "It starts again where you stopped. Find it in Continue watching on Home."
             }
             val vipBody = buildString {
                 val priceParts = listOfNotNull(
@@ -243,11 +243,11 @@ internal fun HelpContent(
                     yearlyPkr.takeIf { it > 0 }?.let { "PKR ${"%,d".format(it)} a year" },
                 )
                 if (priceParts.isNotEmpty()) {
-                    append("Premium is ${priceParts.joinToString(" or ")}, paid by JazzCash, EasyPaisa or Raast. ")
+                    append("Premium is ${priceParts.joinToString(" or ")}. Pay by JazzCash, EasyPaisa or Raast. ")
                 } else {
-                    append("Premium is a monthly or yearly membership, paid by JazzCash, EasyPaisa or Raast. ")
+                    append("Premium is paid every month or every year. Pay by JazzCash, EasyPaisa or Raast. ")
                 }
-                append("See Premium for the plans and how to pay.")
+                append("Open Premium to see prices and how to pay.")
             }
             HelpSection(
                 title = "Watch",
@@ -255,8 +255,8 @@ internal fun HelpContent(
             )
             HelpSection(
                 title = "Download",
-                body = "Tap Download on a title to save it on this phone and watch it offline. " +
-                    "Downloads are direct files — nothing extra is installed.",
+                body = "Tap Download to save it on this phone. " +
+                    "Watch it later without internet.",
             )
             if (gateOn) {
                 HelpSection(
@@ -269,8 +269,8 @@ internal fun HelpContent(
                 // Settings review (Nov 2026, D2): the in-app contact form
                 // is gone — Settings' Contact card opens the email dialog —
                 // so the directions name the real path, not a removed door.
-                body = "Tap Write to us in Settings — it opens your email app, addressed to the team. " +
-                    "To ask for a title to be taken down, write to us the same way.",
+                body = "Tap Write to us in Settings. Your email app will open. " +
+                    "To ask us to remove a movie or show, write to us the same way.",
             )
         }
         HelpRow(

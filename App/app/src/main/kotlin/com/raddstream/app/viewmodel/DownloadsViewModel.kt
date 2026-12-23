@@ -25,6 +25,7 @@ import com.raddstream.app.data.downloads.DownloadScope
 import com.raddstream.app.data.downloads.DownloadSpeed
 import com.raddstream.app.data.downloads.SmartDownloadsRunner
 import com.raddstream.app.data.downloads.isUnknownQualityLabel
+import com.raddstream.app.data.downloads.normalizeSavedQualityLabel
 import com.raddstream.app.data.local.WatchHistoryDao
 import com.raddstream.app.data.local.WatchHistoryEntity
 import com.raddstream.app.repository.CacheRepository
@@ -62,14 +63,21 @@ internal fun displayDownloadTitle(title: String, printLabel: String): String {
     if (clean.isEmpty()) return "Untitled download"
     if (clean.equals("Video", ignoreCase = true)) return "Untitled download"
     if (clean.equals(printLabel.trim(), ignoreCase = true)) return "Untitled download"
+    // An old row can carry the old words in its title while its label
+    // already reads in today's words (or the other way round) — the
+    // same label in either wording is still not a title.
+    if (normalizeSavedQualityLabel(clean)
+            .equals(normalizeSavedQualityLabel(printLabel.trim()), ignoreCase = true)
+    ) return "Untitled download"
     if (QUALITY_ONLY_TITLE.matches(clean)) return "Untitled download"
     return clean
 }
 
-/** A whole title that is only a quality word ("720p HD", "Standard quality", "4K", "Standard"). */
+/** A whole title that is only a quality word ("720p HD", "Standard quality", "4K", "Data saver"). */
 internal val QUALITY_ONLY_TITLE: Regex = Regex(
     "^(?:\\d{3,4}p(?:\\s+(?:HD|HDR|SDR|UHD|FHD))?|(?:HD|SD|FHD|UHD|4K|8K)|" +
-        "(?:Standard|High|Medium|Low|Best|Original)(?:\\s+quality)?|quality)$",
+        "(?:Standard|High|Medium|Low|Best|Original|Normal)(?:\\s+(?:quality|bitrate))?|" +
+        "Data saver|Save data|quality)$",
     RegexOption.IGNORE_CASE,
 )
 
@@ -188,7 +196,10 @@ data class KeptItem(
      * and paints once.
      */
     internal fun shownPrintLabel(displayTitle: String = title): String? =
-        printLabel.takeIf { it.isNotBlank() && it != displayTitle && !isUnknownQualityLabel(it) }
+        normalizeSavedQualityLabel(printLabel).takeIf {
+            it.isNotBlank() && it != displayTitle &&
+                it != normalizeSavedQualityLabel(displayTitle) && !isUnknownQualityLabel(it)
+        }
 
     /**
      * The row's spoken print label. The title rides along so two keeps that
@@ -959,13 +970,13 @@ class DownloadsViewModel @Inject constructor(
             val result = runCatching { smartDownloads.runCatchUp() }.getOrNull() ?: return@launch
             val message = when {
                 result.enqueuedTitles.size == 1 ->
-                    "Smart Downloads started downloading ${result.enqueuedTitles.first()}."
+                    "Auto next episode started saving ${result.enqueuedTitles.first()}."
                 result.enqueuedTitles.size > 1 ->
-                    "Smart Downloads started downloading ${result.enqueuedTitles.size} episodes."
+                    "Auto next episode started saving ${result.enqueuedTitles.size} episodes."
                 result.skippedNoWifi ->
-                    "Smart Downloads needs Wi-Fi — the next episode will download when you're back on Wi-Fi."
+                    "Auto next episode needs Wi-Fi — the next episode will save when you're back on Wi-Fi."
                 result.skippedLowSpace ->
-                    "Smart Downloads paused — not enough free space on this phone."
+                    "Auto next episode paused — not enough free space on this phone."
                 // REA #5: the budget stopped at least one episode — the
                 // pass still fetched what fit, so this line only shows
                 // when nothing was enqueued at all.
@@ -1014,9 +1025,9 @@ class DownloadsViewModel @Inject constructor(
                     statusMessage = if (restored == swept.size) {
                         if (restored == 1) "Downloading ${swept.first().title} again." else "Downloading ${restored} titles again."
                     } else if (restored > 0) {
-                        "Downloading $restored of ${swept.size} titles again — the rest could not be re-queued."
+                        "Downloading $restored of ${swept.size} titles again — the rest could not be started again."
                     } else {
-                        "Could not re-queue those downloads."
+                        "Could not start those downloads again."
                     },
                 )
             }
@@ -1026,7 +1037,7 @@ class DownloadsViewModel @Inject constructor(
     fun retry(item: KeptItem) {
         val taskId = item.id.toLongOrNull()
         if (taskId == null) {
-            _uiState.update { s -> s.copy(statusMessage = "Could not resume that download.") }
+            _uiState.update { s -> s.copy(statusMessage = "Could not continue that download.") }
             return
         }
         viewModelScope.launch {
@@ -1036,12 +1047,12 @@ class DownloadsViewModel @Inject constructor(
             // that: no visible state, no message).
             if (ConnectivityProbe.current(context) == NetworkClass.NONE) {
                 _uiState.update { s ->
-                    s.copy(statusMessage = "No connection — check Wi-Fi/mobile data and retry.")
+                    s.copy(statusMessage = "No internet — check Wi-Fi or mobile data and try again.")
                 }
                 return@launch
             }
             runCatching { cacheRepository.resume(taskId) }
-                .onFailure { _uiState.update { s -> s.copy(statusMessage = "Could not resume that download.") } }
+                .onFailure { _uiState.update { s -> s.copy(statusMessage = "Could not continue that download.") } }
         }
     }
 
@@ -1078,7 +1089,7 @@ class DownloadsViewModel @Inject constructor(
         viewModelScope.launch {
             if (ConnectivityProbe.current(context) == NetworkClass.NONE) {
                 _uiState.update { s ->
-                    s.copy(statusMessage = "No connection — check Wi-Fi/mobile data and retry.")
+                    s.copy(statusMessage = "No internet — check Wi-Fi or mobile data and try again.")
                 }
                 return@launch
             }
@@ -1113,7 +1124,7 @@ class DownloadsViewModel @Inject constructor(
     fun downloadNow(item: DeviceDownload) {
         if (ConnectivityProbe.current(context) == NetworkClass.NONE) {
             _uiState.update { s ->
-                s.copy(statusMessage = "No connection — check Wi-Fi/mobile data and retry.")
+                s.copy(statusMessage = "No internet — check Wi-Fi or mobile data and try again.")
             }
             return
         }
@@ -1180,7 +1191,7 @@ class DownloadsViewModel @Inject constructor(
                         statusMessage = if (ok is KeepOutcome.Enqueued || ok is KeepOutcome.AlreadyKept) {
                             "Downloading ${keep.title} again."
                         } else {
-                            "Could not re-queue that download."
+                            "Could not start that download again."
                         },
                     )
                 }
@@ -1193,7 +1204,7 @@ class DownloadsViewModel @Inject constructor(
                 statusMessage = if (title != null) {
                     "Downloading $title again."
                 } else {
-                    "Could not re-queue that download."
+                    "Could not start that download again."
                 },
             )
         }
@@ -1246,8 +1257,10 @@ class DownloadsViewModel @Inject constructor(
             // and "Saved file" is a status, not a name either. Old rows whose
             // title was never stored fall back to the print label, then to
             // an honest untitled.
-            title = task.title.ifBlank { cached?.let { it.cleanTitle ?: it.title }?.takeIf { it.isNotBlank() } ?: task.printLabel.ifBlank { "Untitled download" } },
-            printLabel = task.printLabel.ifBlank { task.band.orEmpty() },
+            title = task.title.ifBlank { cached?.let { it.cleanTitle ?: it.title }?.takeIf { it.isNotBlank() } ?: normalizeSavedQualityLabel(task.printLabel).ifBlank { "Untitled download" } },
+            // Read path: old saved rows read in today's simple words;
+            // the stored task row is untouched.
+            printLabel = normalizeSavedQualityLabel(task.printLabel.ifBlank { task.band.orEmpty() }),
             bytesDownloaded = task.downloadedBytes,
             bytesTotal = task.totalSizeBytes,
             state = state,
@@ -1322,7 +1335,7 @@ class DownloadsViewModel @Inject constructor(
 
     /** The row said Play and nothing behind it is playable any more — say so instead of idling. */
     fun reportUnplayable() {
-        _uiState.update { it.copy(statusMessage = "That download is no longer stored on this device. Refresh, then retry it.") }
+        _uiState.update { it.copy(statusMessage = "That download is no longer on this phone. Refresh, then try again.") }
     }
 
     /** The retention window's own expiry for a finished ephemeral keep; null for a permanent one. */
@@ -1365,9 +1378,9 @@ fun watchedPostIds(rows: List<WatchHistoryEntity>): Set<Int> =
  * leaking an internal token onto the screen.
  */
 internal fun failureReasonFor(lastError: String?): String? = when (lastError) {
-    "ephemeral_dead" -> "The source stopped responding."
+    "ephemeral_dead" -> "This copy stopped. Try another copy."
     "no_fresh_url" -> "This download expired. Try again from the title page."
-    "transient" -> "A network error interrupted the download."
+    "transient" -> "Internet stopped the download."
     "sequential_failed" -> "The download could not be completed."
     else -> null
 }
@@ -1382,13 +1395,13 @@ internal fun failureReasonFor(lastError: String?): String? = when (lastError) {
  * painting `failureReason` verbatim.
  */
 internal fun deviceFailureReasonFor(errorKind: String?): String? = when (errorKind) {
-    "link_expired" -> "This version is no longer available. Try again from the title page."
-    "host_refused" -> "This download couldn't start. Try another version."
+    "link_expired" -> "This copy is no longer available. Try again from the title page."
+    "host_refused" -> "This download could not start. Try another copy."
     "rate_limited" -> "Too many requests at once. Wait a minute, then retry."
-    "transfer_failed" -> "The connection dropped. Retry to resume where it stopped."
+    "transfer_failed" -> "Internet stopped. Tap Retry to continue where it stopped."
     "incomplete_file" -> "The download stopped before it finished."
-    "save_failed" -> "Could not save the file on this device. Check storage and retry."
-    "file_missing" -> "The saved file is missing on this device. Retry to download it again."
+    "save_failed" -> "Could not save on this phone. Check phone space and try again."
+    "file_missing" -> "The saved file is missing on this phone. Tap Retry to download it again."
     // HLS-to-file (9 Dec 2026): the playlist is live, not finished — only a finished
     // video can be saved as a file. A retry re-checks the playlist; a stream that has
     // since finished saves then.

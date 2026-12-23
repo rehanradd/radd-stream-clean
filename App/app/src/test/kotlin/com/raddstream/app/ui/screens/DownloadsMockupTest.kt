@@ -140,7 +140,8 @@ class DownloadsMockupTest {
         // lives on the bytes line ("45% · 450 MB / 1.0 GB") now, so the
         // meta line carries no standalone size node on a downloading row.
         compose.onNodeWithText("1080p").assertIsDisplayed()
-        compose.onNodeWithText("High bitrate").assertIsDisplayed()
+        compose.onNodeWithText("High").assertIsDisplayed() // old saved label, simple words
+        compose.onNodeWithText("High bitrate").assertDoesNotExist()
         compose.onNodeWithText("1.0 GB").assertDoesNotExist()
     }
 
@@ -168,7 +169,7 @@ class DownloadsMockupTest {
         // the bytes are already there (Phase 4, Downloads #1). Two lines
         // now: the bytes line, then the speed line.
         compose.onNodeWithText("45% · 450 MB / 1.0 GB").assertIsDisplayed()
-        compose.onNodeWithText("calculating…").assertIsDisplayed()
+        compose.onNodeWithText("checking…").assertIsDisplayed()
     }
 
     @Test
@@ -216,7 +217,7 @@ class DownloadsMockupTest {
         // words "size unknown" (9 Dec 2026, G6), never "X / unknown
         // size" as a fraction (Phase 4, Downloads #1). Two lines now.
         compose.onNodeWithText("450 MB · size unknown").assertIsDisplayed()
-        compose.onNodeWithText("calculating…").assertIsDisplayed()
+        compose.onNodeWithText("checking…").assertIsDisplayed()
     }
 
     @Test
@@ -267,7 +268,7 @@ class DownloadsMockupTest {
                 )
             }
         }
-        compose.onNodeWithText("Failed — resume or retry").assertIsDisplayed()
+        compose.onNodeWithText("Stopped — tap Continue or Retry").assertIsDisplayed()
         compose.onNodeWithText("100 MB of 1.0 GB · 10%").assertIsDisplayed()
         compose.onNodeWithText("The download stopped before it finished.").assertIsDisplayed()
     }
@@ -291,7 +292,7 @@ class DownloadsMockupTest {
             }
         }
         // Phase 4 (Downloads #7): waiting, not downloading at 0%.
-        compose.onNodeWithText("Queued").assertIsDisplayed()
+        compose.onNodeWithText("Waiting").assertIsDisplayed()
         compose.onAllNodes(hasText("0%")).assertCountEquals(0)
         compose.onAllNodes(hasText("Downloading")).assertCountEquals(0)
     }
@@ -315,7 +316,7 @@ class DownloadsMockupTest {
                 )
             }
         }
-        compose.onNodeWithText("Queued · #2 in queue").assertIsDisplayed()
+        compose.onNodeWithText("Waiting · number 2").assertIsDisplayed()
     }
 
     @Test
@@ -406,7 +407,7 @@ class DownloadsMockupTest {
         // never a guessed number — the same rule as the device row. Two
         // lines now: the bytes line, then the speed line.
         compose.onNodeWithText("45% · 450 MB / 1.0 GB").assertIsDisplayed()
-        compose.onNodeWithText("calculating…").assertIsDisplayed()
+        compose.onNodeWithText("checking…").assertIsDisplayed()
         compose.onNode(hasContentDescription("Pause Echoes of Silence")).assertIsDisplayed()
         compose.onNode(hasContentDescription("Cancel Echoes of Silence")).assertIsDisplayed()
         compose.onNode(hasContentDescription("Play Echoes of Silence")).assertDoesNotExist()
@@ -482,7 +483,7 @@ class DownloadsMockupTest {
                         title = "Fall",
                         printLabel = "1080p · High bitrate",
                         state = KeepState.FAILED,
-                        failureReason = "The source stopped responding.",
+                        failureReason = "This copy stopped. Try another copy.",
                     ),
                     onPlay = {},
                     onCancel = { cancelled = true },
@@ -567,7 +568,7 @@ class DownloadsMockupTest {
             }
         }
         compose.onNodeWithText("Paused").assertIsDisplayed()
-        compose.onNodeWithText("Resume").assertIsDisplayed()
+        compose.onNodeWithText("Continue").assertIsDisplayed()
         compose.onNode(hasContentDescription("Cancel Echoes of Silence")).assertIsDisplayed()
         compose.onNode(hasContentDescription("Play Echoes of Silence")).assertDoesNotExist()
     }
@@ -597,7 +598,7 @@ class DownloadsMockupTest {
         // only, no speed/ETA and never "calculating…" for a download
         // that cannot move.
         compose.onNodeWithText("45% · 450 MB / 1.0 GB").assertIsDisplayed()
-        compose.onNodeWithText("calculating…").assertDoesNotExist()
+        compose.onNodeWithText("checking…").assertDoesNotExist()
     }
 
     @Test
@@ -617,7 +618,7 @@ class DownloadsMockupTest {
                 )
             }
         }
-        compose.onNodeWithText("Queued").assertIsDisplayed()
+        compose.onNodeWithText("Waiting").assertIsDisplayed()
     }
 
     @Test
@@ -642,7 +643,7 @@ class DownloadsMockupTest {
                 )
             }
         }
-        compose.onNodeWithText("Queued").assertIsDisplayed()
+        compose.onNodeWithText("Waiting").assertIsDisplayed()
         compose.onNodeWithText("300 MB of 1.3 GB · 23%").assertIsDisplayed()
         compose.onAllNodes(hasText("23%", substring = true)).assertCountEquals(1)
     }
@@ -669,7 +670,7 @@ class DownloadsMockupTest {
                 )
             }
         }
-        compose.onNodeWithText("Partial — retry to finish").assertIsDisplayed()
+        compose.onNodeWithText("Half saved — tap Retry to finish").assertIsDisplayed()
         compose.onNodeWithText("450 MB of 1.0 GB · 45%").assertIsDisplayed()
         compose.onAllNodes(hasText("45%", substring = true)).assertCountEquals(1)
     }
@@ -697,7 +698,7 @@ class DownloadsMockupTest {
                 )
             }
         }
-        compose.onNodeWithText("Expires in 42 min").assertIsDisplayed()
+        compose.onNodeWithText("Ends in 42 min").assertIsDisplayed()
     }
 
     @Test
@@ -710,7 +711,7 @@ class DownloadsMockupTest {
                         title = "Fall",
                         printLabel = "1080p · High bitrate",
                         state = KeepState.FAILED,
-                        failureReason = "The source stopped responding.",
+                        failureReason = "This copy stopped. Try another copy.",
                     ),
                     onPlay = {},
                     onCancel = {},
@@ -719,7 +720,7 @@ class DownloadsMockupTest {
             }
         }
         compose.onNodeWithText("Failed — retry").assertIsDisplayed()
-        compose.onNodeWithText("The source stopped responding.").assertIsDisplayed()
+        compose.onNodeWithText("This copy stopped. Try another copy.").assertIsDisplayed()
         compose.onNodeWithText("Retry").assertIsDisplayed()
     }
 
@@ -747,7 +748,7 @@ class DownloadsMockupTest {
                 )
             }
         }
-        compose.onNodeWithText("Failed — resume or retry").assertIsDisplayed()
+        compose.onNodeWithText("Stopped — tap Continue or Retry").assertIsDisplayed()
         compose.onNodeWithText("The download stopped before it finished.").assertIsDisplayed()
     }
 
@@ -804,7 +805,7 @@ class DownloadsMockupTest {
             bytesTotal = 1_000_000_000L,
         )
         assertEquals("45% · 450 MB / 1.0 GB", deviceProgressBytesLine(calculating))
-        assertEquals("calculating…", deviceProgressSpeedLine(calculating))
+        assertEquals("checking…", deviceProgressSpeedLine(calculating))
         // D11: no movement past the stall window says so — "calculating…"
         // is only the first seconds, never minutes of no movement.
         val stalled = deviceFile(
@@ -817,7 +818,7 @@ class DownloadsMockupTest {
             stalled = true,
         )
         assertEquals("45% · 450 MB / 1.0 GB", deviceProgressBytesLine(stalled))
-        assertEquals("Stalled — check connection", deviceProgressSpeedLine(stalled))
+        assertEquals("Stopped — check internet", deviceProgressSpeedLine(stalled))
         val starting = deviceFile(
             id = "d9",
             title = "Echoes of Silence",
@@ -825,7 +826,7 @@ class DownloadsMockupTest {
             state = DeviceDownloadState.DOWNLOADING,
         )
         assertEquals("Starting…", deviceProgressBytesLine(starting))
-        assertEquals("calculating speed…", deviceProgressSpeedLine(starting))
+        assertEquals("checking speed…", deviceProgressSpeedLine(starting))
         val unknownTotal = deviceFile(
             id = "d10",
             title = "Echoes of Silence",
@@ -835,7 +836,7 @@ class DownloadsMockupTest {
             bytesTotal = 0L,
         )
         assertEquals("450 MB · size unknown", deviceProgressBytesLine(unknownTotal))
-        assertEquals("calculating…", deviceProgressSpeedLine(unknownTotal))
+        assertEquals("checking…", deviceProgressSpeedLine(unknownTotal))
     }
 
     @Test
@@ -918,7 +919,7 @@ class DownloadsMockupTest {
             bytesTotal = 1_000_000_000L,
         )
         assertEquals("45% · 450 MB / 1.0 GB", keepProgressBytesLine(calculating))
-        assertEquals("calculating…", keepProgressSpeedLine(calculating))
+        assertEquals("checking…", keepProgressSpeedLine(calculating))
         // D11: the keep side follows the same stall rule as the device side.
         val stalled = keep(
             id = "8s",
@@ -930,7 +931,7 @@ class DownloadsMockupTest {
             stalled = true,
         )
         assertEquals("45% · 450 MB / 1.0 GB", keepProgressBytesLine(stalled))
-        assertEquals("Stalled — check connection", keepProgressSpeedLine(stalled))
+        assertEquals("Stopped — check internet", keepProgressSpeedLine(stalled))
         // P1-13: a NO_SPACE row is stalled, not moving — percent + bytes
         // only, no speed/ETA segment (and never "calculating…").
         val noSpace = keep(
@@ -1095,7 +1096,7 @@ class DownloadsMockupTest {
                 StorageCard(storage = null)
             }
         }
-        compose.onNodeWithText("Storage unavailable.").assertIsDisplayed()
+        compose.onNodeWithText("Phone space not available.").assertIsDisplayed()
         compose.onNodeWithText("HOW TO FREE SPACE").assertDoesNotExist()
     }
 
@@ -1136,7 +1137,8 @@ class DownloadsMockupTest {
             }
         }
         compose.onNodeWithText("1080p").assertIsDisplayed()
-        compose.onNodeWithText("High bitrate").assertIsDisplayed()
+        compose.onNodeWithText("High").assertIsDisplayed() // old saved label, simple words
+        compose.onNodeWithText("High bitrate").assertDoesNotExist()
         compose.onNodeWithText("1.0 GB").assertDoesNotExist()
         compose.onAllNodes(hasText("1080p…")).assertCountEquals(0)
     }
@@ -1163,7 +1165,7 @@ class DownloadsMockupTest {
             }
         }
         compose.onNodeWithText("45% · 450 MB / 1.0 GB").assertIsDisplayed()
-        compose.onNodeWithText("Stalled — check connection").assertIsDisplayed()
+        compose.onNodeWithText("Stopped — check internet").assertIsDisplayed()
     }
 
     @Test
@@ -1187,7 +1189,7 @@ class DownloadsMockupTest {
             }
         }
         compose.onNodeWithText("45% · 450 MB / 1.0 GB").assertIsDisplayed()
-        compose.onNodeWithText("Stalled — check connection").assertIsDisplayed()
+        compose.onNodeWithText("Stopped — check internet").assertIsDisplayed()
     }
 
     @Test
@@ -1228,7 +1230,7 @@ class DownloadsMockupTest {
                         title = "Fall",
                         printLabel = "1080p · High bitrate",
                         state = KeepState.FAILED,
-                        failureReason = "The source stopped responding.",
+                        failureReason = "This copy stopped. Try another copy.",
                         attempt = 3,
                     ),
                     onPlay = {},

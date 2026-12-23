@@ -297,7 +297,7 @@ class PlayerSessionStore(
 
     /** MX #9 — the banner that says playback is back on this phone. */
     fun announceCastEnded() {
-        _settledBanner.value = "Back on this device"
+        _settledBanner.value = "Back on this phone"
     }
 
     /**
@@ -316,10 +316,10 @@ class PlayerSessionStore(
      */
     fun announceCastRefused(reason: CastRefusalReason) {
         _settledBanner.value = when (reason) {
-            CastRefusalReason.NOT_ALLOWED -> "Casting is not available while locked"
-            CastRefusalReason.NO_SESSION -> "No Cast device found"
-            CastRefusalReason.NO_PLAY_URL -> "This title cannot be cast"
-            CastRefusalReason.EXPIRED_LINK -> "This link expired — try playing it again"
+            CastRefusalReason.NOT_ALLOWED -> "TV play is not available while locked"
+            CastRefusalReason.NO_SESSION -> "No TV found"
+            CastRefusalReason.NO_PLAY_URL -> "This title cannot play on TV"
+            CastRefusalReason.EXPIRED_LINK -> "This copy is too old — tap Play again"
         }
     }
 

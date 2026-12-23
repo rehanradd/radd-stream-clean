@@ -246,7 +246,7 @@ class FlowMockupTest {
         assertEquals(1, tested)
         // Not connected yet: Continue stays disabled, offline stays offered.
         compose.onNodeWithText("Continue").assertIsNotEnabled()
-        compose.onNodeWithText("Continue offline — saved titles only").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Continue without internet — saved videos only").performScrollTo().assertIsDisplayed()
     }
 
     @Test
@@ -278,6 +278,6 @@ class FlowMockupTest {
         )
         compose.onNodeWithText("Continue").assertIsEnabled().performClick()
         assertEquals(1, connected)
-        compose.onNodeWithText("Continue offline — saved titles only").assertDoesNotExist()
+        compose.onNodeWithText("Continue without internet — saved videos only").assertDoesNotExist()
     }
 }

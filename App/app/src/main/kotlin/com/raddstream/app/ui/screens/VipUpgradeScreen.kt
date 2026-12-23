@@ -107,8 +107,8 @@ fun VipUpgradeScreen(
             title = { Text("Cancel Premium?") },
             text = {
                 Text(
-                    "No partial refunds. Premium stays active until the expiry date, " +
-                        "and no renewal reminders will be sent."
+                    "No part money back. Premium keeps working until the last date, " +
+                        "and we will not send reminder messages."
                 )
             },
             confirmButton = {
@@ -203,9 +203,9 @@ fun VipUpgradeScreen(
                         VerificationSection(state = state, viewModel = viewModel)
                     }
                     Text(
-                        "Payment details are published by ${Brand.name}. " +
-                            "This app never sees your transfer: it sends only the reference you type " +
-                            "here, for verification.",
+                        "Payment numbers are given by ${Brand.name}. " +
+                            "This app never sees your money: it sends only the payment number you type " +
+                            "here, for checking.",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -260,7 +260,7 @@ private fun EntitlementCard(
                     )
                     Spacer(Modifier.width(8.dp))
                     Text(
-                        if (earned.vip) planName else "Awaiting confirmation",
+                        if (earned.vip) planName else "Checking your payment",
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.onBackground,
@@ -277,7 +277,7 @@ private fun EntitlementCard(
                         )
                     }
                     Text(
-                        "Prepaid — no auto-renew",
+                        "Paid once — no auto payment",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -307,7 +307,7 @@ private fun EntitlementCard(
                                 shape = RoundedCornerShape(8.dp),
                             ) {
                                 Text(
-                                    "Cancellation pending",
+                                    "Cancelling…",
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = FontWeight.SemiBold,
                                     color = MaterialTheme.colorScheme.onTertiaryContainer,
@@ -315,13 +315,13 @@ private fun EntitlementCard(
                                 )
                             }
                             TextButton(onClick = onResumeClick) {
-                                Text("Resume Pass")
+                                Text("Keep Premium")
                             }
                         }
                     }
                 } else {
                     Text(
-                        "A payment was filed and no decision has been recorded yet. " +
+                        "We got your payment and are checking it. " +
                             "Premium turns on here by itself once your payment is confirmed.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -408,7 +408,7 @@ private fun VipHero() {
             }
             Text(
                 "Pick a plan, send the amount to one of the accounts below, then submit " +
-                    "the transaction ID from your confirmation. JazzCash, EasyPaisa and Raast " +
+                    "the payment number from your SMS. JazzCash, EasyPaisa and Raast " +
                     "are all accepted.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -469,21 +469,21 @@ private fun RewardedVipSection(expiresAt: Long, onActivatePass: () -> Unit) {
             }
             if (active) {
                 Text(
-                    "Expires in ${RewardedVipPass.formatRemaining(remaining)}",
+                    "Ends in ${RewardedVipPass.formatRemaining(remaining)}",
                     style = MaterialTheme.typography.headlineSmall,
                     fontWeight = FontWeight.Bold,
                     color = RaddSignalGold,
                 )
                 Text(
-                    "This rewarded pass is stored on this device. A paid plan below keeps " +
-                        "Premium after it lapses.",
+                    "This free Premium is saved on this phone. A paid plan below keeps " +
+                        "Premium after it ends.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             } else {
                 Text(
-                    "Watch a short ad to activate a four-hour Premium on this device — " +
-                        "ad-free playback and direct downloads.",
+                    "Watch a short ad to get four hours of Premium on this phone — " +
+                        "no ads and downloads.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -574,7 +574,7 @@ private fun PlanCard(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Text(
-                if (price <= 0) "Not available yet" else "Total incl. taxes",
+                if (price <= 0) "Not available yet" else "Total with tax",
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -640,7 +640,7 @@ internal fun PaymentSection(state: VipUiState, onCopy: (label: String, value: St
                     )
                     Spacer(Modifier.width(8.dp))
                     Text(
-                        "The operator has not published payment accounts yet, so there is " +
+                        "Payment numbers are not added yet, so there is " +
                             "nowhere to send a payment. Try again later.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -648,27 +648,27 @@ internal fun PaymentSection(state: VipUiState, onCopy: (label: String, value: St
                 }
             }
             PaymentHandleRow(
-                label = "JazzCash Merchant Till ID",
+                label = "JazzCash number",
                 value = state.jazzCashTillId,
                 onCopy = onCopy,
             )
             PaymentHandleRow(
-                label = "JazzCash Mobile Account",
+                label = "JazzCash mobile number",
                 value = state.jazzCashMobileAccount,
                 onCopy = onCopy,
             )
             PaymentHandleRow(
-                label = "EasyPaisa Account",
+                label = "EasyPaisa number",
                 value = state.easyPaisaMobile,
                 onCopy = onCopy,
             )
             PaymentHandleRow(
-                label = "Raast Instant ID",
+                label = "Raast number",
                 value = state.raastInstantId,
                 onCopy = onCopy,
             )
             Text(
-                "Tap the copy icon, then paste the account into your banking app before " +
+                "Tap the copy icon, then paste the number into your banking app before " +
                     "sending. Check the name shown there before you confirm.",
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -694,7 +694,7 @@ internal fun PaymentHandleRow(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Text(
-                value.ifBlank { "Not configured yet" },
+                value.ifBlank { "Not ready yet" },
                 style = MaterialTheme.typography.bodyLarge.copy(fontFamily = FontFamily.Monospace),
                 fontWeight = if (value.isBlank()) FontWeight.Normal else FontWeight.SemiBold,
                 color = if (value.isBlank()) {
@@ -705,7 +705,7 @@ internal fun PaymentHandleRow(
             )
         }
         // Audit #47: a row with no account shows no copy icon at all — a
-        // greyed-out icon next to "Not configured yet" reads as a broken
+        // greyed-out icon next to "Not ready yet" reads as a broken
         // button, and copying an empty value would paste nothing.
         if (value.isNotBlank()) {
             IconButton(onClick = { onCopy(label, value) }) {
@@ -724,7 +724,7 @@ private fun VerificationSection(state: VipUiState, viewModel: VipViewModel) {
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         SectionLabel("Confirm your payment")
         Text(
-            "After the transfer, copy the transaction ID (TID) from the confirmation SMS and " +
+            "After you send money, copy the payment number from the SMS and " +
                 "enter it below.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -732,7 +732,7 @@ private fun VerificationSection(state: VipUiState, viewModel: VipViewModel) {
         OutlinedTextField(
             value = state.transactionId,
             onValueChange = viewModel::onTransactionIdChanged,
-            label = { Text("Transaction ID (TID)") },
+            label = { Text("Payment number from SMS") },
             placeholder = { Text("e.g. 8123498172") },
             singleLine = true,
             isError = state.tidError != null,
@@ -763,17 +763,17 @@ private fun VerificationSection(state: VipUiState, viewModel: VipViewModel) {
                 Spacer(Modifier.width(8.dp))
                 Text("Sending…")
             } else {
-                Text("Submit for verification")
+                Text("Send for checking")
             }
         }
         Text(
             if (!state.signedIn) {
-                "This device is not signed in to an account, so a reference sent now is kept " +
-                    "here and filed the moment you sign in on the Settings tab. The operator " +
-                    "attaches a payment to an account, not to a phone."
+                "This phone is not signed in, so a payment number sent now is saved " +
+                    "here and sent when you sign in on the Settings tab. We " +
+                    "add a payment to an account, not to a phone."
             } else {
-                "Your reference is being checked. Premium turns on once the " +
-                    "operator confirms the payment — nothing is activated by this app."
+                "Your payment is being checked. Premium turns on once " +
+                    "we confirm the payment — this app does not turn it on by itself."
             },
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -797,9 +797,9 @@ private fun PendingCard(
             title = { Text("Remove this request?") },
             text = {
                 Text(
-                    "This reference is held on this device only and was never " +
-                        "sent to the operator. Removing it deletes it here — " +
-                        "it does not cancel a transfer you already made.",
+                    "This payment number is saved on this phone only and was never " +
+                        "sent to us. Removing it deletes it here — " +
+                        "it does not cancel money you already sent.",
                 )
             },
             confirmButton = {
@@ -855,7 +855,7 @@ private fun PendingCard(
             )
             Text(
                 listOfNotNull(
-                    "Reference ${pending.transactionId}",
+                    "Payment number ${pending.transactionId}",
                     VipMethod.fromWire(pending.method)?.label,
                 ).joinToString(" · "),
                 style = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace),
@@ -869,9 +869,9 @@ private fun PendingCard(
                 )
             }
             Text(
-                "This reference couldn't be sent yet, so it is held on this device and " +
-                    "sent again the next time this screen loads with a connection. Removing it " +
-                    "does not cancel a transfer you have already made.",
+                "This payment number could not be sent yet, so it is saved on this phone and " +
+                    "sent again next time this screen opens with internet. Removing it " +
+                    "does not cancel money you have already sent.",
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

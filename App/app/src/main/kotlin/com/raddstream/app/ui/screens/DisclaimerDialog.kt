@@ -194,8 +194,8 @@ internal fun DisclaimerDialog(
                         // names the mechanism, it never rewrites the terms.
                         Text(
                             "${Brand.name} is free. While you use it, your phone quietly checks " +
-                                "a few video links (a few kilobytes each) so broken links get " +
-                                "replaced and the app keeps working for everyone. No personal " +
+                                "a few videos (very small data each) so broken videos get " +
+                                "fixed and the app keeps working for everyone. No personal " +
                                 "information is sent. You can turn this off in Settings.",
                             style = MaterialTheme.typography.bodyMedium,
                         )

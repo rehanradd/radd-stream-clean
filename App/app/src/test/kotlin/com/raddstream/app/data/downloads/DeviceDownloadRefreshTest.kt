@@ -488,7 +488,7 @@ class DeviceDownloadRefreshTest {
         val id = seed("handle-1")
         repo.markFailed(id, 100_000_000L, 1_000_000_000L, "HTTP 404", errorKind = "link_expired")
         assertEquals(
-            "This version is no longer available. Try again from the title page.",
+            "This copy is no longer available. Try again from the title page.",
             repo.downloads.value.first { it.id == id }.failureReason,
         )
         repo.markFailed(

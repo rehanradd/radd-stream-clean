@@ -5,6 +5,7 @@ import com.raddstream.app.data.downloads.DeviceDownload
 import com.raddstream.app.data.downloads.DeviceDownloadPauseKind
 import com.raddstream.app.data.downloads.DeviceDownloadState
 import com.raddstream.app.data.downloads.DownloadScope
+import com.raddstream.app.data.downloads.normalizeSavedQualityLabel
 import com.raddstream.app.network.models.OptionGroup
 import com.raddstream.app.network.models.VerifiedDownloadQuality
 import com.raddstream.app.player.DataSaver
@@ -1483,7 +1484,10 @@ fun detailDownloadProgressFor(row: DeviceDownload): DetailDownloadProgress =
     DetailDownloadProgress(
         id = row.id,
         handle = row.handle,
-        label = row.printLabel.ifBlank { row.title },
+        // Paint path: an old saved label reads in today's simple words
+        // ("480p · Data saver" -> "480p · Save data") even if the row
+        // reached Detail without the read-path pass.
+        label = normalizeSavedQualityLabel(row.printLabel).ifBlank { row.title },
         state = row.state,
         progress = row.progress.takeIf { row.bytesTotal > 0 },
         percent = row.percent,
@@ -1613,11 +1617,11 @@ fun detailDownloadActionFor(
 /** The state word the inline row and the sheet rung paint. */
 fun detailDownloadStateLabel(progress: DetailDownloadProgress): String = when (progress.state) {
     DeviceDownloadState.DOWNLOADING -> "Downloading"
-    DeviceDownloadState.QUEUED -> "Queued"
+    DeviceDownloadState.QUEUED -> "Waiting"
     DeviceDownloadState.PAUSED ->
         if (progress.pauseKind == DeviceDownloadPauseKind.PREPARING) "Preparing…" else "Paused"
-    DeviceDownloadState.FAILED -> "Download failed"
-    DeviceDownloadState.PARTIAL -> "Partially saved"
+    DeviceDownloadState.FAILED -> "Download stopped"
+    DeviceDownloadState.PARTIAL -> "Half saved"
     DeviceDownloadState.READY -> "Downloaded"
 }
 
@@ -1630,7 +1634,7 @@ fun detailDownloadStateLabel(progress: DetailDownloadProgress): String = when (p
  */
 fun downloadMorphTextFor(progress: DetailDownloadProgress): String = when (progress.state) {
     DeviceDownloadState.DOWNLOADING -> progress.percent?.let { "$it%" } ?: "Downloading"
-    DeviceDownloadState.QUEUED -> "Queued"
+    DeviceDownloadState.QUEUED -> "Waiting"
     DeviceDownloadState.PAUSED ->
         if (progress.pauseKind == DeviceDownloadPauseKind.PREPARING) "Preparing…" else "Paused"
     DeviceDownloadState.FAILED,

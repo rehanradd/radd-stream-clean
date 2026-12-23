@@ -103,7 +103,7 @@ class Lane3902DownloadsTest {
 
     @Test
     fun `settings text matches toggle state`() {
-        assertTrue(dataSaverSubtitle(on = true).startsWith("On: Auto starts at 480p"))
+        assertTrue(dataSaverSubtitle(on = true).startsWith("On: Auto starts in low quality"))
         assertTrue(dataSaverSubtitle(on = false).startsWith("Off:"))
         assertTrue(autoplayNextSubtitle(on = true).startsWith("On:"))
         assertTrue(autoplayNextSubtitle(on = false).startsWith("Off:"))

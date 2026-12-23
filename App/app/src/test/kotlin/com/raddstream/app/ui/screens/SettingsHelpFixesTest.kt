@@ -53,16 +53,16 @@ class SettingsHelpFixesTest {
     @Test
     fun `watch answer caps free viewers at 720p while the gate is on`() {
         help(gateOn = true)
-        compose.onNodeWithText("Free viewers play up to 720p.", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("Free plays up to 720p.", substring = true).assertIsDisplayed()
         compose.onNodeWithText("Every title plays up to 4K, free", substring = true).assertDoesNotExist()
     }
 
     @Test
     fun `watch answer plays everything free while the gate is off`() {
         help(gateOn = false)
-        compose.onNodeWithText("All available qualities and downloads are free right now", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("Every quality and every download is free right now", substring = true).assertIsDisplayed()
         compose.onNodeWithText("Every title plays up to 4K, free", substring = true).assertDoesNotExist()
-        compose.onNodeWithText("Free viewers play up to 720p.", substring = true).assertDoesNotExist()
+        compose.onNodeWithText("Free plays up to 720p.", substring = true).assertDoesNotExist()
     }
 
     @Test
@@ -75,7 +75,7 @@ class SettingsHelpFixesTest {
     @Test
     fun `vip answer drops the numbers when no price is published`() {
         help(monthlyPkr = 0, yearlyPkr = 0)
-        compose.onNodeWithText("monthly or yearly membership", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("paid every month or every year", substring = true).assertIsDisplayed()
         compose.onNodeWithText("PKR", substring = true).assertDoesNotExist()
     }
 

@@ -72,15 +72,15 @@ class RegionChoicesTest {
     @Test
     fun `the preference line states exactly what one write stores`() {
         assertEquals(
-            "Prefers Hindi audio with English subtitles",
+            "Hindi sound first, English subtitles",
             RegionChoices.byId(UserRegion.DESI_DUBS).preferenceLine(),
         )
         assertEquals(
-            "Keeps original audio, prefers English subtitles",
+            "Original sound, English subtitles first",
             RegionChoices.byId(UserRegion.EAST_ASIAN).preferenceLine(),
         )
         assertEquals(
-            "Prefers English audio",
+            "English sound first",
             RegionChoices.byId(UserRegion.INTERNATIONAL).preferenceLine(),
         )
     }
@@ -88,15 +88,15 @@ class RegionChoicesTest {
     @Test
     fun `the card pill states the same promise as the settings line, in one short line`() {
         assertEquals(
-            "Hindi audio · English subtitles",
+            "Hindi sound · English subtitles",
             RegionChoices.byId(UserRegion.DESI_DUBS).preferencePill(),
         )
         assertEquals(
-            "Original audio · English subtitles",
+            "Original sound · English subtitles",
             RegionChoices.byId(UserRegion.EAST_ASIAN).preferencePill(),
         )
         assertEquals(
-            "English audio",
+            "English sound",
             RegionChoices.byId(UserRegion.INTERNATIONAL).preferencePill(),
         )
     }

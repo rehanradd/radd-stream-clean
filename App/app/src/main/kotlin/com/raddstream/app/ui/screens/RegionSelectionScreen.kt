@@ -100,7 +100,7 @@ fun RegionSelectionScreen(
                     containerColor = androidx.compose.ui.graphics.Color.Transparent,
                     scrolledContainerColor = androidx.compose.ui.graphics.Color.Transparent,
                 ),
-                title = { Text("Content preference") },
+                title = { Text("What you watch") },
                 navigationIcon = {
                     IconButton(onClick = { viewModel.onBack(onContinue) }) {
                         Icon(painterResource(R.drawable.ic_action_arrow_left), contentDescription = "Back")
@@ -165,7 +165,7 @@ internal fun RegionContent(
                 color = MaterialTheme.colorScheme.onSurface,
             )
             Text(
-                text = "Pick one to shape your Home. You can change it anytime in Settings.",
+                text = "Pick one. We will show more like this on Home. You can change it anytime in Settings.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -340,7 +340,7 @@ internal fun RegionChoiceCard(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 val hint = listOfNotNull(
-                    choice.audioLanguage?.let { "$it audio" },
+                    choice.audioLanguage?.let { "$it sound" },
                     choice.subtitleLanguage?.let { "$it subtitles" },
                 ).joinToString(" · ")
                 if (hint.isNotEmpty()) {

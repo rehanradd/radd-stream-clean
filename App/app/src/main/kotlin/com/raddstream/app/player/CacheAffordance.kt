@@ -101,17 +101,17 @@ object CacheAffordance {
                 // cut it mid-word — "Keep interrupted — will res...". The
                 // byte count already rides on the Keep chip; the toast
                 // only needs the outcome, in 30 characters.
-                "Keep interrupted — will resume",
+                "Saving stopped — will continue",
             )
             CacheState.STORAGE_FULL -> KeepUiState.Blocked(
                 CacheState.STORAGE_FULL,
-                "Storage full — free space to keep this file",
+                "Phone full — free space to save",
             )
             CacheState.EXPIRED -> KeepUiState.Blocked(
                 CacheState.EXPIRED,
                 "Preview expired (auto-deleted after TTL)",
             )
-            CacheState.FAILED -> KeepUiState.Blocked(CacheState.FAILED, "Cache engine failed")
+            CacheState.FAILED -> KeepUiState.Blocked(CacheState.FAILED, "Saving stopped")
         }
     }
 

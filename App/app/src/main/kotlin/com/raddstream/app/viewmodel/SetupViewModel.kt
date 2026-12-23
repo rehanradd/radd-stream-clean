@@ -121,7 +121,7 @@ class SetupViewModel @Inject constructor(
                     it.copy(
                         isChecking = false,
                         isConnected = false,
-                        message = friendlyNetworkError(error, "Could not connect — check your connection and try again.", debugBuild = false),
+                        message = friendlyNetworkError(error, "Could not connect. Check your internet and try again.", debugBuild = false),
                         messageIsError = true,
                     )
                 }
