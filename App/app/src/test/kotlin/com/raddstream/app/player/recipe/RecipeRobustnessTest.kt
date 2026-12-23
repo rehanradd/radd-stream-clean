@@ -366,9 +366,14 @@ class RecipeRobustnessTest {
     }
 
     @Test
-    fun `unknown protocol and band copy races in first tier`() {
+    fun `unknown protocol copy is forced fallback tier not dropped`() {
+        // Band mismatch + unknown protocol: not a tier-1 cover, but
+        // the runner tier-2 fallback still plays it (see
+        // no-quality forced fallback test). Unknown band covers.
         val recipe = bridgeRecipe("u", 1, band = "1080p", protocol = null)
-        assertTrue(plan(recipe, band = "480p").coversBand(recipe, "480p"))
+        assertFalse(plan(recipe, band = "480p").coversBand(recipe, "480p"))
+        val noBand = bridgeRecipe("n", 1, band = null, protocol = null)
+        assertTrue(plan(noBand, band = "480p").coversBand(noBand, "480p"))
         val progressive = bridgeRecipe("p", 1, band = "1080p", protocol = "progressive")
         assertFalse(plan(progressive, band = "480p").coversBand(progressive, "480p"))
     }

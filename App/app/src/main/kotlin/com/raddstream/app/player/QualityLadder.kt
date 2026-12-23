@@ -493,7 +493,8 @@ object QualityLadder {
             // No-quality copy: honest unknown, never a guessed tier
             // and never hidden — it still plays as fallback.
             "", "unknown", "unspecified", "none", "auto" ->
-                titleFromLabel(title) ?: "Quality unknown"
+                titleFromLabel(title) ?: title.trim()
+                    .ifBlank { "Quality unknown" }
             else -> titleFromLabel(title) ?: title.trim()
                 .ifBlank { "Quality unknown" }
         }

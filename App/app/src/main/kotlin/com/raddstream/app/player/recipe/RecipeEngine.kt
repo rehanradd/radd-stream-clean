@@ -644,6 +644,21 @@ class RecipeEngine(
             step.from?.trim()?.split('.')?.firstOrNull()
                 ?.takeIf { it.isNotEmpty() }?.let { needed += it }
         }
+        // The final step's output feeds the stream scan, and when
+        // no step binds file_url directly every fetch output is a
+        // scan source — their failures are real copy failures
+        // (http_status), not optional-step skips.
+        recipe.steps.lastOrNull()?.out?.trim()
+            ?.takeIf { it.isNotEmpty() }?.let { needed += it }
+        val bindsFileUrl = recipe.steps.any {
+            it.out?.trim() in FILE_URL_ALIASES
+        }
+        if (!bindsFileUrl) {
+            for (step in recipe.steps) {
+                step.out?.trim()?.takeIf { it.isNotEmpty() }
+                    ?.let { needed += it }
+            }
+        }
         return needed
     }
 
@@ -779,8 +794,17 @@ class RecipeEngine(
         }
         // Pattern missing/bad/found nothing: a media URL sitting in
         // the page is the stream in the overwhelmingly common shape.
-        return GENERIC_MEDIA_URL.find(source)?.value
-            ?: GENERIC_PROTOCOL_RELATIVE_MEDIA.find(source)?.value
+        GENERIC_MEDIA_URL.find(source)?.value?.let { return it }
+        GENERIC_PROTOCOL_RELATIVE_MEDIA.find(source)?.value?.let { return it }
+        // Relative media path as the whole source (spaces allowed;
+        // normalisation encodes them and resolves the host).
+        val trimmed = source.trim().trim('"', '\'', '<', '>')
+        if (trimmed.length in 1..2048 && !trimmed.contains('\n') &&
+            !trimmed.contains('<') &&
+            MEDIA_SUFFIXES.any { suffix ->
+                trimmed.substringBefore('?').lowercase().endsWith(suffix)
+            }) return trimmed
+        return null
     }
 
     /** Decode with alias + auto-detect; unknown never executes code. */
@@ -879,12 +903,18 @@ class RecipeEngine(
      *  or a media URL inside a captured page. Unknown quality/size/
      *  tracks never block this — only a stream link is needed. */
     private fun selectFileUrl(outputs: Map<String, StepOutput>, lastUrl: String?): String? {
+        var aliasBound = false
         for (alias in FILE_URL_ALIASES) {
             val raw = outputs[alias]?.body?.trim().orEmpty()
             if (raw.isEmpty()) continue
+            aliasBound = true
             val normalized = normalizeUrl(unescapeExtracted(raw), lastUrl)
             if (normalized != null && isHttpUrl(normalized)) return normalized
         }
+        // An explicitly bound but malformed stream URL fails this
+        // copy; scanning pages must not resurrect a different URL
+        // out of it (javascript://…/v.mp4 is not a stream).
+        if (aliasBound) return null
         // Any other output that IS a media URL (last bound wins by
         // map order is not guaranteed, so prefer media extensions).
         val mediaOutputs = outputs.entries
@@ -1251,7 +1281,7 @@ class RecipeEngine(
             RegexOption.IGNORE_CASE,
         )
         val GENERIC_PROTOCOL_RELATIVE_MEDIA: Regex = Regex(
-            """//[^\s"'<>\\]+?\.(?:m3u8|mpd|mp4|mkv|webm|mov|ts)(?:\?[^\s"'<>\\]*)?""",
+            """(?<![A-Za-z0-9:])//[^\s"'<>\\]+?\.(?:m3u8|mpd|mp4|mkv|webm|mov|ts)(?:\?[^\s"'<>\\]*)?""",
             RegexOption.IGNORE_CASE,
         )
 

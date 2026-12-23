@@ -213,12 +213,12 @@ data class RecipePlan(
         if (recipe.qualityOptions.orEmpty().any {
                 it.band != null && sameBandHeight(it.band, wanted)
             }) return true
-        // Unknown protocol/band truth is NOT proven-progressive:
-        // incomplete info must never filter the only copy out.
-        // The mint seeds the wanted band; the host/probe decides.
+        // Unknown protocol with a proven band mismatch is not a
+        // tier-1 cover (quality honesty / switch narrowing), but
+        // the runner still tries it as forced tier-2 fallback when
+        // quality copies fail — never skipped forever.
         val protocol = WireRecipe.normalizeProtocol(recipe.protocol)
-            ?: return true
-        if (protocol == "progressive") return false
+        if (protocol == null || protocol == "progressive") return false
         // HLS/DASH master adapts DOWN inside itself, never up: a
         // 480p master cannot serve a 720p rung. Unknown heights
         // (band words we cannot read) still race.
