@@ -724,11 +724,14 @@ fun PosterCard(
             // toggle stays: it is the only way to save from a rail card
             // (the empty-state copy promises it), so it rides as one
             // small disc at the poster's bottom-end with its exact
-            // spoken label, never label clutter.
-            if (onToggleMyList != null && !homeRailStyle) {
+            // spoken label, never label clutter. Remove (My List grid)
+            // wins if both are passed, so no tile shows two remove taps.
+            if (onRemove == null && onToggleMyList != null && !homeRailStyle) {
                 IconButton(
                     onClick = onToggleMyList,
-                    modifier = Modifier.size(48.dp).align(Alignment.BottomEnd),
+                    modifier = Modifier
+                        .size(RaddTokens.Touch.MinTarget)
+                        .align(Alignment.BottomEnd),
                 ) {
                     Box(
                         modifier = Modifier
@@ -762,6 +765,18 @@ fun PosterCard(
                         )
                     }
                 }
+            }
+            // The downloaded badge is the one functional label that
+            // stays on the art — "on this device" must read at a glance,
+            // and the spoken sentence already says it; poster-first
+            // dropped the painting, not the fact. Small pill,
+            // top-start, clear of the toggle disc.
+            if (isDownloaded) {
+                DownloadedBadge(
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .padding(RaddTokens.Space.Sm),
+                )
             }
         }
 

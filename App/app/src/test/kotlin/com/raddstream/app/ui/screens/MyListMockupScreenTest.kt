@@ -263,18 +263,14 @@ class MyListMockupScreenTest {
         compose.onNodeWithText("McLintock!", useUnmergedTree = true).assertIsDisplayed()
     }
 
-    // UI/UX audit Library #2 (Nov 2026): the 3-up rail's caption is one
-    // line, so "Salaar: Part 1 – Ceasefire" truncated mid-word to
-    // "Salaar: Part 1 – …". The rail passes titleMaxLines = 2 now, so its
-    // cards stand one title line taller than the same tiles at one line.
-    // The painted texts are cleared from semantics (one spoken sentence
-    // per tile), so this pins geometry, not words — the PosterCard search
-    // grid test pins its two-line slot the same way. The comparison row
-    // reproduces the rail's geometry exactly (same width, padding and
-    // spacing, compact meta on both sides), so the only height difference
-    // is the title slot.
+    // Poster-first (23 Dec 2026): the poster identifies the title; the
+    // painted title is one small secondary line and rail/grid tiles of
+    // the same width stand uniform. The painted texts are cleared from
+    // semantics (one spoken sentence per tile), so this pins geometry,
+    // not words. The comparison row reproduces the rail's geometry
+    // exactly (same width, padding and spacing).
     @Test
-    fun popularRowTitlesGetTwoLines() {
+    fun popularRowTitlesAreOneLineUniform() {
         val railTitles = listOf("Alpha One", "Alpha Two", "Alpha Three")
         val gridTitles = listOf("Beta One", "Beta Two", "Beta Three")
         compose.setContent {
@@ -304,7 +300,11 @@ class MyListMockupScreenTest {
                 .fetchSemanticsNode().boundsInRoot.height
         val rail = heightFor("Alpha One")
         val grid = heightFor("Beta One")
-        assertTrue("rail card ($rail px) is not taller than the one-line card ($grid px)", rail > grid)
+        // Poster-first: the poster identifies the title and the painted
+        // title is one small secondary line, so rail and grid tiles of
+        // the same width stand the same height (ci241 CI measured both
+        // 173px; the old taller-rail pin is pre-poster-first geometry).
+        assertTrue("rail card ($rail px) and grid card ($grid px) heights differ", rail == grid)
     }
 
     // ── My List review fixes (Nov 2026) ──────────────────────────────
@@ -582,8 +582,11 @@ class MyListMockupScreenTest {
         // window, so the second tile starts below the fold — scroll
         // the grid to it; its spoken label still says "downloaded".
         compose.mainClock.advanceTimeBy(1000)
-        compose.onNodeWithTag(MyListGridTag).performScrollToIndex(1)
-        compose.onNodeWithContentDescription("Dune, 2024 · Movie, downloaded").assertIsDisplayed()
+        // Scroll the tile itself into view: scrollToIndex(1) left it
+        // composed but not displayed in ci241 CI; performScrollTo on
+        // the node is the lane2c-proven shape.
+        compose.onNodeWithContentDescription("Dune, 2024 · Movie, downloaded")
+            .performScrollTo().assertIsDisplayed()
     }
 
     @Test
