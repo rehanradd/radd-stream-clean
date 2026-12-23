@@ -8,6 +8,7 @@ import com.raddstream.app.data.probe.ProbeEnvironment
 import com.raddstream.app.network.models.Post
 import com.raddstream.app.network.models.PostDetail
 import com.raddstream.app.player.PipModeState
+import com.raddstream.app.player.recipe.GiantsPreloadPolicy
 import com.raddstream.app.player.recipe.MintWarmSource
 import com.raddstream.app.player.recipe.MintWarmStore
 import com.raddstream.app.player.recipe.PrewarmGateInput
@@ -118,6 +119,10 @@ class MintWarmStarter @Inject constructor(
             if (level == PrewarmLevel.NONE) return null
             val region = runCatching { settingsRepository.userRegion.first() }
                 .getOrDefault(UserRegion.DEFAULT)
+            // Connection seed: once per process, DNS/TCP/pool warm
+            // on the shared client before the detail call, so the
+            // first prefetch never pays a cold connection.
+            catalogRepository.warmConnectionIfNeeded()
             val resolvedDetail = detail ?: catalogRepository.prefetchDetailFor(
                 post,
                 audio = detailWarmAudio(region),
@@ -208,11 +213,12 @@ class MintWarmStarter @Inject constructor(
             // a band Play would refuse.
             autoRace = !defaultSet,
             // Data Saver mobile caps Auto at 480 category (600)
-            // like Detail; Wi-Fi keeps the 720 ceiling.
+            // like Detail; otherwise the Giants start-band cap
+            // (720 premium / 720 free cap, else 600).
             autoMaxHeight = if (connectivityProbe.isMetered() &&
                 runCatching { settingsRepository.dataSaver.first() }
                     .getOrDefault(true)) 600
-                else if (premium || freeCap == "720p") 720 else 600,
+                else GiantsPreloadPolicy.startBandCapHeight(premium, freeCap),
         )
     }
 }

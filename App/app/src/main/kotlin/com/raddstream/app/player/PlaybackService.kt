@@ -49,6 +49,7 @@ import com.raddstream.app.diagnostics.DiagnosticsSeverity
 import com.raddstream.app.diagnostics.PostHealthOutcome
 import com.raddstream.app.player.audio.DelayAudioProcessor
 import com.raddstream.app.player.audio.EnhancementAudioProcessor
+import com.raddstream.app.player.recipe.GiantsPreloadPolicy
 import dagger.hilt.android.EntryPointAccessors
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -696,6 +697,16 @@ class PlaybackService : MediaSessionService() {
             .setSeekForwardIncrementMs(MX_SKIP_MS)
             .setAudioAttributes(AudioAttributes.DEFAULT, /* handleAudioFocus= */ true)
             .build()
+        // Giants instant lane: Media3 playlist-next preload, five
+        // seconds of the next item, started only when nothing is
+        // loading for the current item — it never steals current
+        // playback bandwidth, and with today's single item it is a
+        // no-op until a playlist (next episode) exists.
+        exo.setPreloadConfiguration(
+            ExoPlayer.PreloadConfiguration(
+                GiantsPreloadPolicy.PRELOAD_NEXT_DURATION_US,
+            ),
+        )
         // Screen-off playback (MX "keep playing with screen off") — no sensor needed.
         exo.setWakeMode(C.WAKE_MODE_NETWORK)
         // Seeking snaps to the nearest sync frame instead of decoding forward from the previous

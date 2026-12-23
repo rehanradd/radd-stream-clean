@@ -1,5 +1,6 @@
 package com.raddstream.app.viewmodel
 
+import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.paging.Pager
@@ -30,7 +31,11 @@ import com.raddstream.app.sync.SyncAccountRepository
 import com.raddstream.app.ui.components.UserWords
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.delay
@@ -49,6 +54,8 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlin.random.Random
 
 /**
@@ -650,18 +657,46 @@ class SearchViewModel @Inject constructor(
     /** Predictive prewarm pass for the current query/discovery. */
     private var prewarmJob: Job? = null
     private var prewarmKey: String = ""
+    /** Giants lane: local-results top-title detail seed pass. */
+    private var localPrewarmJob: Job? = null
+    private var localPrewarmKey: String = ""
+
+    /**
+     * Giants instant lane: a stale speculation pass dies the
+     * moment its reason does — query edited, Kids flipped on, or
+     * the network dropped — not only when the next results land.
+     * In-flight Search mint races are swept with it (offscreen
+     * cancel); a completed warm stays on the shelf for its TTL.
+     */
+    private fun cancelSearchPrewarm(reason: String) {
+        prewarmJob?.cancel()
+        prewarmJob = null
+        prewarmKey = ""
+        localPrewarmJob?.cancel()
+        localPrewarmJob = null
+        localPrewarmKey = ""
+        com.raddstream.app.player.recipe.MintWarmStore.cancelSource(
+            com.raddstream.app.player.recipe.MintWarmSource.SEARCH,
+            reason = reason,
+        )
+    }
 
     /**
      * Predictive prewarm (24 Dec): while the viewer types / reads
      * results, warm detail + best+2 mint for the top-ranked
      * visible titles so the tap opens Detail with Play ready.
-     * A new query cancels the stale pass and its in-flight Search
-     * races (offscreen sweep); one title at a time, gate inside
-     * the starter (busy/Data Saver/Battery Saver/panel/metered).
+     * Giants lane shape: the pass is capped and parallel by
+     * [com.raddstream.app.player.recipe.GiantsPreloadPolicy]
+     * (Wi-Fi 12 titles / 3 parallel, mobile 6 / 2 small seed,
+     * detail-only 4 / 2) instead of warming every detail-budget
+     * title serially and minting past the mint budget. Exact-title
+     * and popularity signals rank inside the pass; the gate inside
+     * the starter (busy/Data Saver/Battery Saver/panel/metered/
+     * offline) still decides whether anything is spent.
      */
     fun prewarmSearchResults(posts: List<Post>, queryKey: String) {
         val starter = mintWarmStarter ?: return
-        if (posts.isEmpty() || _uiState.value.kidsMode) return
+        if (posts.isEmpty() || _uiState.value.kidsMode || _uiState.value.isOffline) return
         val key = queryKey + "|" + posts.take(6).joinToString(",") { prewarmKeyOf(it) }
         if (key == prewarmKey) return
         prewarmKey = key
@@ -671,12 +706,11 @@ class SearchViewModel @Inject constructor(
             reason = "query-change",
         )
         prewarmJob = viewModelScope.launch {
+            val startedAtMs = System.currentTimeMillis()
             val level = starter.gate()
-            val detailBudget = com.raddstream.app.player.recipe
-                .prewarmDetailBudget(starter.onWifi(), level)
-            val mintBudget = com.raddstream.app.player.recipe
-                .prewarmMintBudget(starter.onWifi(), level)
-            if (detailBudget <= 0) return@launch
+            val plan = com.raddstream.app.player.recipe.GiantsPreloadPolicy
+                .searchPassPlan(starter.onWifi(), level)
+            if (plan.titles <= 0 || plan.concurrency <= 0) return@launch
             val candidates = posts.mapIndexed { index, post ->
                 com.raddstream.app.player.recipe.PrewarmCandidate(
                     key = prewarmKeyOf(post),
@@ -684,28 +718,104 @@ class SearchViewModel @Inject constructor(
                         .PrewarmSurface.SEARCH,
                     rowIndex = index / 3, colIndex = index % 3,
                     posterSizeClass = if (index < 3) 2 else 1,
+                    exactMatch = com.raddstream.app.player.recipe
+                        .GiantsPreloadPolicy.exactTitleMatch(
+                            queryKey, post.title, post.displayTitle,
+                        ),
+                    popularity = (post.sourceCount ?: 0) +
+                        (post.releaseCount ?: 0),
                 )
             }
             val byKey = posts.associateBy { prewarmKeyOf(it) }
             val ranked = com.raddstream.app.player.recipe
-                .rankPrewarmCandidates(candidates, detailBudget)
+                .rankPrewarmCandidates(candidates, plan.titles)
                 .mapNotNull { byKey[it.key] }
-            for ((index, post) in ranked.withIndex()) {
-                if (!isActive) break
-                val entry = starter.warmPost(
-                    post, null,
-                    com.raddstream.app.player.recipe.MintWarmSource.SEARCH,
-                    intent = false,
-                )
-                // One mint race at a time beyond the top title:
-                // await before warming the next, Detail/press can
-                // still join the running race live.
-                if (index < mintBudget && entry != null) {
-                    runCatching { entry.deferred.await() }
-                }
+            // Bounded parallel: detail + mint race for at most
+            // plan.concurrency titles at once; awaiting the race
+            // inside the permit is what makes the bound real.
+            // Detail/press can still join a running race live.
+            val permits = Semaphore(plan.concurrency)
+            coroutineScope {
+                ranked.map { post ->
+                    async {
+                        permits.withPermit {
+                            if (!isActive) return@withPermit
+                            val entry = starter.warmPost(
+                                post, null,
+                                com.raddstream.app.player.recipe
+                                    .MintWarmSource.SEARCH,
+                                intent = false,
+                            )
+                            try {
+                                entry?.deferred?.await()
+                            } catch (cancelled: CancellationException) {
+                                throw cancelled
+                            } catch (_: Exception) {
+                                // A failed warm race is silence; the
+                                // tap races exactly as before.
+                            }
+                        }
+                    }
+                }.awaitAll()
             }
+            Log.i(
+                "GiantsPrewarm",
+                "surface=search titles=" + ranked.size +
+                    " concurrency=" + plan.concurrency +
+                    " seedBudgetBytes=" + plan.seedBudgetBytes +
+                    " ms=" + (System.currentTimeMillis() - startedAtMs),
+            )
         }
     }
+
+    /**
+     * Giants instant lane, local half: the instant FTS rows land
+     * before the server page, but a local row carries no id, so
+     * only the top row is resolved (the same cached resolve a tap
+     * makes) and its detail seeded — one small JSON, no mint race
+     * to duplicate when the server pass lands and mints with the
+     * detail already cached. Kids/offline/busy spend nothing: the
+     * starter gate is read before the resolve call, and a query
+     * edit cancels the pass.
+     */
+    private fun prewarmLocalTop(results: List<LocalSearchResult>, query: String) {
+        val starter = mintWarmStarter ?: return
+        val top = results.firstOrNull() ?: return
+        if (_uiState.value.kidsMode || _uiState.value.isOffline) return
+        val key = query + "|" + top.title + "|" + (top.year ?: 0)
+        if (key == localPrewarmKey) return
+        localPrewarmKey = key
+        localPrewarmJob?.cancel()
+        localPrewarmJob = viewModelScope.launch {
+            val startedAtMs = System.currentTimeMillis()
+            if (starter.gate() ==
+                com.raddstream.app.player.recipe.PrewarmLevel.NONE
+            ) return@launch
+            if (query != _uiState.value.query.trim()) return@launch
+            val post = resolveLocalTitle(top) ?: return@launch
+            if (!isActive || query != _uiState.value.query.trim() ||
+                _uiState.value.kidsMode
+            ) return@launch
+            catalogRepository.rememberPost(post)
+            val region = runCatching {
+                settingsRepository.userRegion.first()
+            }.getOrDefault(com.raddstream.app.data.UserRegion.DEFAULT)
+            catalogRepository.prefetchDetailFor(
+                post,
+                audio = detailWarmAudio(region),
+                warm = true,
+            )
+            Log.i(
+                "GiantsPrewarm",
+                "surface=search-local titles=1 concurrency=1" +
+                    " seedBudgetBytes=" +
+                    com.raddstream.app.player.recipe.GiantsPreloadPolicy
+                        .DETAIL_SEED_BYTES_PER_TITLE +
+                    " ms=" + (System.currentTimeMillis() - startedAtMs),
+            )
+        }
+    }
+
     private var suggestJob: Job? = null
     private var localSearchJob: Job? = null
 
@@ -778,7 +888,15 @@ class SearchViewModel @Inject constructor(
                                     qualities = params.filters.quality.wireValue?.let { listOf(it) },
                                     languages = params.filters.language.wireValue?.let { listOf(it) },
                                 ).also { page ->
-                                    page?.posts?.let { prewarmSearchResults(it, params.query) }
+                                    // First page only: an append page
+                                    // warming itself would cancel the
+                                    // first page's races (offscreen
+                                    // sweep) for titles nobody sees yet.
+                                    if (cursor == null) {
+                                        page?.posts?.let {
+                                            prewarmSearchResults(it, params.query)
+                                        }
+                                    }
                                 }
                             }
                         },
@@ -795,7 +913,9 @@ class SearchViewModel @Inject constructor(
                                 page = page,
                                 limit = limit,
                             ).also { response ->
-                                prewarmSearchResults(response.results, params.query)
+                                if (page == 1) {
+                                    prewarmSearchResults(response.results, params.query)
+                                }
                             }
                         },
                         onPageMeta = { meta -> onPageMeta(params, generation, meta) },
@@ -852,6 +972,9 @@ class SearchViewModel @Inject constructor(
         connectivityProbe?.let { probe ->
             viewModelScope.launch {
                 probe.observe().collect { networkClass ->
+                    if (networkClass == NetworkClass.NONE) {
+                        cancelSearchPrewarm("offline")
+                    }
                     _uiState.update { it.copy(isOffline = networkClass == NetworkClass.NONE) }
                 }
             }
@@ -884,6 +1007,7 @@ class SearchViewModel @Inject constructor(
                     searchJob?.cancel()
                     suggestJob?.cancel()
                     localSearchJob?.cancel()
+                    cancelSearchPrewarm("kids")
                     searchParams.value = null
                     lastCompletedSearch = null
                     hasFirstPageResults = false
@@ -990,6 +1114,7 @@ class SearchViewModel @Inject constructor(
         } else {
             _uiState.value.filters.type
         }
+        if (query != _uiState.value.query) cancelSearchPrewarm("query-change")
         _uiState.update { it.copy(query = query, filters = it.filters.copy(type = type)) }
         // Single debounce: the field already waited out its pause before
         // notifying (SEARCH_FIELD_DEBOUNCE_MS), so search + suggest fire
@@ -1612,6 +1737,9 @@ class SearchViewModel @Inject constructor(
                     ),
                 )
             }
+            // Giants lane: instant rows landed — seed the top
+            // title's detail before the server page arrives.
+            prewarmLocalTop(results, query)
         }
     }
 

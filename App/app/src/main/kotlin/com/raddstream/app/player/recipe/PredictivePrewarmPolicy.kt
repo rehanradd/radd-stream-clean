@@ -39,6 +39,10 @@ data class PrewarmCandidate(
     val languageMatch: Boolean = false,
     /** Explicit intent: press-down / focus / hover / long-press. */
     val intent: Boolean = false,
+    /** Search exact-title match: the typed query IS this title. */
+    val exactMatch: Boolean = false,
+    /** Source/release popularity; a near-tie break, never a rank override. */
+    val popularity: Int = 0,
 )
 
 /** Probability score; higher warms first. Pure and total. */
@@ -53,6 +57,8 @@ internal fun prewarmScore(c: PrewarmCandidate): Int {
         PrewarmSurface.HOME -> 1_500
         PrewarmSurface.DETAIL_SIMILAR -> 1_000
     }
+    if (c.exactMatch) score += 2_500
+    score += c.popularity.coerceIn(0, 1_000) / 20
     if (c.isTrending) score += 600
     if (c.languageMatch) score += 500
     score += c.posterSizeClass.coerceIn(0, 3) * 300
