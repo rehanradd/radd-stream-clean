@@ -1031,6 +1031,20 @@ class DetailViewModel @Inject constructor(
     }
 
     /**
+     * Every face in the one cast row: credited cast, directors, and
+     * the scraped cast string. Resolving only the scraped string left
+     * credited-only people (and every director) on initials forever
+     * when the detail wire carried people but no cast text.
+     */
+    private fun detailPeopleNames(detail: PostDetail): List<String> =
+        (detail.castPeople.orEmpty().map { it.name } +
+            detail.directorPeople.orEmpty().map { it.name } +
+            parseCastNames(detail.castNames))
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .distinctBy { it.lowercase() }
+
+    /**
      * P2 cast (Nov 2026): the cast row's photos, resolved once per
      * detail load. Each name fetches concurrently (the repository
      * caches per process, so a re-open costs nothing); a per-name
@@ -3803,7 +3817,7 @@ class DetailViewModel @Inject constructor(
                     }
                     // P2 cast (Nov 2026): the cast row's photos, resolved
                     // once per detail load (see loadCastPhotos).
-                    loadCastPhotos(parseCastNames(detail.castNames))
+                    loadCastPhotos(detailPeopleNames(detail))
                     // The catalog answer is ungated; what the viewer may SEE is decided here,
                     // from the entitlement the repository already holds.
                     publishViewerContent()
@@ -5141,7 +5155,7 @@ class DetailViewModel @Inject constructor(
             }
             // Launch fix (13 Dec 2026): cast that only arrived via the
             // live fill never got its photos loaded — initials forever.
-            loadCastPhotos(parseCastNames(patched.castNames))
+            loadCastPhotos(detailPeopleNames(patched))
         }
     }
 

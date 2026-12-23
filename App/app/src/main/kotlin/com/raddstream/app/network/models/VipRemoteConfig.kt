@@ -282,6 +282,7 @@ data class PanelControl(
     @SerializedName("ad_place_live_tv") val adPlaceLiveTv: Int? = null,
     @SerializedName("ad_place_my_list") val adPlaceMyList: Int? = null,
     @SerializedName("ad_place_profile") val adPlaceProfile: Int? = null,
+    @SerializedName("ad_place_person") val adPlacePerson: Int? = null,
     @SerializedName("ad_place_app_open") val adPlaceAppOpen: Int? = null,
     @SerializedName("ad_place_rewarded_vip") val adPlaceRewardedVip: Int? = null,
     @SerializedName("ad_home_rails_every") val adHomeRailsEvery: Int? = null,

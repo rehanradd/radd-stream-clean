@@ -43,12 +43,15 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.raddstream.app.R
 import com.raddstream.app.network.models.Post
+import com.raddstream.app.ui.components.AdPlacements
 import com.raddstream.app.ui.components.CatalogImage
+import com.raddstream.app.ui.components.PanelAdCard
 import com.raddstream.app.ui.components.PosterCard
 import com.raddstream.app.ui.components.PosterRailSkeleton
 import com.raddstream.app.ui.components.ShimmerBox
 import com.raddstream.app.ui.components.castPhotoUrl
 import com.raddstream.app.ui.components.channelMonogram
+import com.raddstream.app.ui.theme.LocalAppDesign
 import com.raddstream.app.ui.theme.RaddTokens
 import com.raddstream.app.viewmodel.ActorUiState
 import com.raddstream.app.viewmodel.ActorViewModel
@@ -105,6 +108,7 @@ internal fun ActorContent(
 ) {
     val displayName = state.canonicalName?.takeIf { it.isNotBlank() }
         ?: state.rawName
+    val design = LocalAppDesign.current
     Scaffold(
         topBar = {
             TopAppBar(
@@ -160,6 +164,8 @@ internal fun ActorContent(
                     val birthLine = listOfNotNull(
                         state.person?.birthday?.takeIf { it.isNotBlank() },
                         state.person?.placeOfBirth?.takeIf { it.isNotBlank() },
+                        state.person?.deathday?.takeIf { it.isNotBlank() }
+                            ?.let { "Died $it" },
                     ).joinToString(" · ").takeIf { it.isNotEmpty() }
                     state.person?.knownForDepartment?.takeIf { it.isNotBlank() }?.let { dept ->
                         Text(
@@ -219,6 +225,18 @@ internal fun ActorContent(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
+                }
+            }
+
+            // Owner (23 Dec 2026): the person page is a real screen a
+            // viewer chooses to open, so it carries ONE panel ad slot —
+            // after the biography, before the titles, never over the
+            // photo/name and never a pop-up. Panel-ready and fail-closed:
+            // master + person placement + inventory must all be on, and
+            // premium viewers see nothing unless the panel says so.
+            if (design.adPlacementVisible(AdPlacements.PERSON)) {
+                item(key = "person-ad") {
+                    PanelAdCard(placement = AdPlacements.PERSON)
                 }
             }
 

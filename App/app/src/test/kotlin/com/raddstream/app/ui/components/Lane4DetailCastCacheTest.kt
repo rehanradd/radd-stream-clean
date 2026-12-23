@@ -41,6 +41,32 @@ class Lane4DetailCastCacheTest {
     }
 
     @Test
+    fun `directors join the same row after main cast`() {
+        val (people, roles) = mergeCastAndDirectors(
+            cast = listOf("Lead Actor", "Second Actor"),
+            characters = mapOf("Lead Actor" to "Hero"),
+            directors = listOf("lead actor", "Director One"),
+            directorLabel = "Director",
+        )
+        assertEquals(listOf("Lead Actor", "Second Actor", "Director One"), people)
+        assertEquals("Hero · Director", roles["Lead Actor"])
+        assertEquals("Director", roles["Director One"])
+    }
+
+    @Test
+    fun `null credited photo never erases a resolved photo`() {
+        val merged = mergeCastPhotos(
+            resolved = mapOf("Lead" to "https://image.tmdb.org/t/p/w185/lead.jpg"),
+            credited = mapOf(
+                "Lead" to null,
+                "Director" to "https://image.tmdb.org/t/p/w185/dir.jpg",
+            ),
+        )
+        assertEquals("https://image.tmdb.org/t/p/w185/lead.jpg", merged["Lead"])
+        assertEquals("https://image.tmdb.org/t/p/w185/dir.jpg", merged["Director"])
+    }
+
+    @Test
     fun `cast order keeps main actor first and dedupes`() {
         assertEquals(
             listOf("Lead Actor", "Second", "Third"),

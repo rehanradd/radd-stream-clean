@@ -196,12 +196,17 @@ class ActorPaparazziTest {
                         "Kajol",
                         "Aamir Khan",
                         "Deepika Padukone",
+                        "Atlee Kumar",
                     ),
                     photos = mapOf(
                         "Shah Rukh Khan" to "https://image.tmdb.org/t/p/w185/abc123.jpg",
                         "Kajol" to null,
                     ),
                     onActorClick = {},
+                    characters = mapOf(
+                        "Shah Rukh Khan" to "Azad",
+                        "Atlee Kumar" to "Director",
+                    ),
                 )
             }
         }

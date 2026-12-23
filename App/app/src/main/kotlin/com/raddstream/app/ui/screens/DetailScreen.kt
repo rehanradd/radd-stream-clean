@@ -146,6 +146,8 @@ import com.raddstream.app.ui.components.shouldAskNotificationPermission
 import com.raddstream.app.ui.components.CapabilityChip
 import com.raddstream.app.ui.components.cleanQualityBadge
 import com.raddstream.app.ui.components.CastRow
+import com.raddstream.app.ui.components.mergeCastAndDirectors
+import com.raddstream.app.ui.components.mergeCastPhotos
 import com.raddstream.app.ui.components.EmptyState
 import com.raddstream.app.ui.components.CatalogImage
 import com.raddstream.app.ui.components.FallbackTone
@@ -1861,8 +1863,18 @@ internal fun DetailContent(
         // sends them; the scraped cast string is the fallback. A tap
         // opens the person page for cast and director alike.
         val castPeople = post.castPeople.orEmpty().filter { it.name.isNotBlank() }
+        val directors = post.directorPeople.orEmpty().filter { it.name.isNotBlank() }
         val cast = castPeople.map { it.name }.ifEmpty { parseCastNames(post.castNames) }
-        if (cast.isNotEmpty()) {
+        // Owner (23 Dec 2026): ONE compact photo-first row — main
+        // actors first, directors in the same row after them, never a
+        // separate Director row. A tap opens the full person page.
+        val (people, peopleRoles) = mergeCastAndDirectors(
+            cast = cast,
+            characters = castPeople.associate { it.name to it.character },
+            directors = directors.map { it.name },
+            directorLabel = stringResource(R.string.detail_director_title),
+        )
+        if (people.isNotEmpty()) {
             item(key = "detail-cast", contentType = "detail-cast") {
                 DetailEntrance(
                     index = 6,
@@ -1871,25 +1883,16 @@ internal fun DetailContent(
                 ) {
                     Box(pageSides) {
                         CastRow(
-                            cast = cast,
-                            photos = castPhotos + castPeople.associate { it.name to it.photoUrl },
+                            cast = people,
+                            photos = mergeCastPhotos(
+                                resolved = castPhotos,
+                                credited = (castPeople + directors)
+                                    .associate { it.name to it.photoUrl },
+                            ),
                             onActorClick = onActorClick,
-                            characters = castPeople.associate { it.name to it.character },
+                            characters = peopleRoles,
                         )
                     }
-                }
-            }
-        }
-        val directors = post.directorPeople.orEmpty().filter { it.name.isNotBlank() }
-        if (directors.isNotEmpty()) {
-            item(key = "detail-director", contentType = "detail-director") {
-                Box(pageSides) {
-                    CastRow(
-                        cast = directors.map { it.name },
-                        photos = directors.associate { it.name to it.photoUrl },
-                        onActorClick = onActorClick,
-                        title = stringResource(R.string.detail_director_title),
-                    )
                 }
             }
         }

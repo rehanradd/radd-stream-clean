@@ -51,19 +51,23 @@ object CardGeometry {
      */
     const val RAIL_CARD_WIDTH_DP: Int = 100
 
-    /** Cast tile width: names clipped at rail width on Limrun 20 Dec. */
-    const val CAST_CARD_WIDTH_DP: Int = 112
+    /**
+     * Cast tile width (owner, 23 Dec 2026): compact 72dp. The face is
+     * the identity; the name is only a tiny hint under it and the full
+     * name/bio live on the person page a tap opens. 72dp still keeps a
+     * comfortable tap target and shows about five people on a phone.
+     */
+    const val CAST_CARD_WIDTH_DP: Int = 72
 
     /**
-     * Cast face diameter (Lane9 artist, 23 Dec 2026): 88dp inside the
-     * 112dp tile leaves a 12dp margin each side. The old 72dp face left
-     * 20dp of dead tile each side and faces read as small coins.
+     * Cast face diameter: 64dp inside the 72dp tile — photo-first, so
+     * the face fills the tile instead of floating in dead margin.
      * Photo and initials circle read this one number, never two copies.
      */
-    const val CAST_PHOTO_DIAMETER_DP: Int = 88
+    const val CAST_PHOTO_DIAMETER_DP: Int = 64
 
-    /** Lead cast face bonus (R0130): first face 98dp, still inside 112dp tile. */
-    const val CAST_LEAD_BONUS_DP: Int = 10
+    /** Lead cast face bonus: first face 68dp, still inside 72dp tile. */
+    const val CAST_LEAD_BONUS_DP: Int = 4
 
     /**
      * Home rail card width by window width (mockup 16 Dec 2026).

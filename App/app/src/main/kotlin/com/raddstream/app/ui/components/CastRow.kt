@@ -38,9 +38,12 @@ import com.raddstream.app.ui.theme.RaddTokens
 import com.raddstream.app.ui.theme.brandSp
 
 /**
- * The cast row: one tappable person per actor, in the order the catalog
- * lists them. A horizontal [LazyRow] of circular photos (72dp, Coil via
- * [CatalogImage], 88dp face in the 112dp tile) with the name below. Tap opens the
+ * The cast row: one tappable person per actor, main actors first in
+ * billing order, directors in the same row after the cast. A horizontal
+ * [LazyRow] of circular photos (64dp face in a compact 72dp tile, Coil
+ * via [CatalogImage]) with only a tiny one-line name hint below — the
+ * face is the identity, the full name and biography live on the person
+ * page. Tap opens the
  * Actor screen. A photo that is missing — no TMDb match, or no profile
  * photo — shows an initials circle, never a wrong photo: [photos] maps
  * a name to its TMDb photo URL, and a name absent from the map, or
@@ -80,7 +83,7 @@ fun CastRow(
             color = MaterialTheme.colorScheme.onSurface,
         )
         LazyRow(
-            horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Lg),
+            horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm),
             contentPadding = PaddingValues(start = 2.dp, end = 16.dp),
         ) {
             // 3834 Lane C: scraped cast lists repeat names — duplicate
@@ -144,17 +147,17 @@ private fun CastPerson(actor: String, photoUrl: String?, character: String? = nu
     var photoFailed by remember(actor, photoUrl) { mutableStateOf(false) }
     Column(
         modifier = Modifier
-            .width(CardGeometry.CAST_CARD_WIDTH_DP.dp) // Limrun 20 Dec: cast names clipped at 100dp
+            .width(CardGeometry.CAST_CARD_WIDTH_DP.dp)
             .clip(RaddTokens.Shape.Group)
             .clickable(onClick = onClick, role = Role.Button)
             // The whole item is one button named for the actor; the
             // photo and the name underneath are not separate nodes.
             .semantics(mergeDescendants = true) {
-                contentDescription = actor
+                contentDescription = listOfNotNull(actor, character?.trim()?.takeIf { it.isNotEmpty() }).joinToString(", ")
             }
             .padding(vertical = RaddTokens.Space.Xs),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm),
+        verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Xs),
     ) {
         if (photoUrl != null && !photoFailed) {
             // A real URL only — a null photo never reaches CatalogImage
@@ -198,19 +201,19 @@ private fun CastPerson(actor: String, photoUrl: String?, character: String? = nu
         Text(
             text = actor,
             style = MaterialTheme.typography.bodySmall.copy(
-                fontSize = brandSp(12),
+                fontSize = brandSp(10),
                 fontWeight = if (isLead) FontWeight.SemiBold else FontWeight.Normal,
             ),
             color = MaterialTheme.colorScheme.onSurface,
-            maxLines = 2,
+            maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             textAlign = TextAlign.Center,
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 2.dp),
         )
         character?.trim()?.takeIf { it.isNotEmpty() }?.let { role ->
             Text(
                 text = role,
-                style = MaterialTheme.typography.bodySmall.copy(fontSize = brandSp(11)),
+                style = MaterialTheme.typography.bodySmall.copy(fontSize = brandSp(9)),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -250,4 +253,53 @@ private fun CastInitials(actor: String, isLead: Boolean = false) {
 internal fun distinctCastNames(cast: List<String>): List<String> {
     val seen = mutableSetOf<String>()
     return cast.map { it.trim() }.filter { it.isNotEmpty() && seen.add(it.lowercase()) }
+}
+
+/**
+ * One row, main actors first, directors after them in the SAME row
+ * (owner, 23 Dec 2026 — no separate Director row). A person credited
+ * as both keeps their cast place and gains the director word on their
+ * role line instead of appearing twice. Pure.
+ */
+internal fun mergeCastAndDirectors(
+    cast: List<String>,
+    characters: Map<String, String?>,
+    directors: List<String>,
+    directorLabel: String,
+): Pair<List<String>, Map<String, String?>> {
+    val names = distinctCastNames(cast)
+    val roles = LinkedHashMap<String, String?>()
+    names.forEach { roles[it] = characters[it]?.trim()?.takeIf { r -> r.isNotEmpty() } }
+    val byLower = names.associateBy { it.lowercase() }
+    val ordered = names.toMutableList()
+    distinctCastNames(directors).forEach { director ->
+        val existing = byLower[director.lowercase()]
+        if (existing == null) {
+            ordered += director
+            roles[director] = directorLabel
+        } else {
+            roles[existing] = listOfNotNull(roles[existing], directorLabel)
+                .distinct().joinToString(" · ")
+        }
+    }
+    return ordered to roles
+}
+
+/**
+ * Photo truth merge: a credited photo from the detail wire wins, but a
+ * null/blank credited photo must never erase a photo the person lookup
+ * already resolved. The old `resolved + credited` map merge did exactly
+ * that, so faces the server knew stayed initials. Pure.
+ */
+internal fun mergeCastPhotos(
+    resolved: Map<String, String?>,
+    credited: Map<String, String?>,
+): Map<String, String?> {
+    val merged = LinkedHashMap(resolved)
+    credited.forEach { (name, photo) ->
+        if (!photo.isNullOrBlank() || merged[name].isNullOrBlank()) {
+            merged[name] = photo
+        }
+    }
+    return merged
 }

@@ -25,7 +25,7 @@ import com.raddstream.app.ui.theme.RaddTokens
 /**
  * Lane 4 (23 Dec 2026): panel ad-card rendering.
  *
- * The 18 panel placements (`/admin/ads-premium`, served as
+ * The 19 panel placements (`/admin/ads-premium`, served as
  * `ads{placements}` + flat `control.ad_place_*`). Every placement is
  * OFF by default and stays off until the panel master switch, that
  * placement, and a configured network inventory are all on — see
@@ -51,6 +51,7 @@ object AdPlacements {
     const val LIVE_TV = "live_tv"
     const val MY_LIST = "my_list"
     const val PROFILE = "profile"
+    const val PERSON = "person"
     const val APP_OPEN = "app_open"
     const val REWARDED_VIP = "rewarded_vip"
 
@@ -58,7 +59,7 @@ object AdPlacements {
         HOME_SLIDER_BELOW, HOME_RAILS, CONTINUE_WATCHING, POSTER_GRID,
         SEARCH_RESULTS, BROWSE_GRID, DETAIL, DETAIL_RELATED,
         PLAYER_PREROLL, PLAYER_PAUSE, PLAYER_MIDROLL, NEXT_EPISODE,
-        DOWNLOADS, LIVE_TV, MY_LIST, PROFILE, APP_OPEN, REWARDED_VIP,
+        DOWNLOADS, LIVE_TV, MY_LIST, PROFILE, PERSON, APP_OPEN, REWARDED_VIP,
     )
 
     /** Card placements rendered by [PanelAdCard]; player/app-open/
@@ -67,7 +68,7 @@ object AdPlacements {
     val CARD_PLACEMENTS: Set<String> = setOf(
         HOME_SLIDER_BELOW, HOME_RAILS, CONTINUE_WATCHING, POSTER_GRID,
         SEARCH_RESULTS, BROWSE_GRID, DETAIL, DETAIL_RELATED,
-        DOWNLOADS, LIVE_TV, MY_LIST, PROFILE,
+        DOWNLOADS, LIVE_TV, MY_LIST, PROFILE, PERSON,
     )
 
     fun label(placement: String): String = when (placement) {
@@ -83,6 +84,7 @@ object AdPlacements {
         LIVE_TV -> "Live TV"
         MY_LIST -> "My List"
         PROFILE -> "Profile"
+        PERSON -> "Person page"
         else -> "Sponsored"
     }
 }
