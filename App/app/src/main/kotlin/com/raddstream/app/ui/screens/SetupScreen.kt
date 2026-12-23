@@ -108,7 +108,7 @@ internal fun SetupScreenContent(
             .verticalScroll(rememberScrollState())
             .imePadding()
             .navigationBarsPadding()
-            .padding(horizontal = 28.dp),
+            .padding(horizontal = RaddTokens.Space.Step28),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
@@ -142,22 +142,22 @@ internal fun SetupScreenContent(
                 )
             }
         }
-        Spacer(Modifier.height(10.dp))
+        Spacer(Modifier.height(RaddTokens.Space.Step10))
         Text(
             text = "Welcome to ${Brand.name}",
             style = MaterialTheme.typography.headlineSmall,
             fontWeight = FontWeight.Bold,
             textAlign = TextAlign.Center,
         )
-        Spacer(Modifier.height(10.dp))
+        Spacer(Modifier.height(RaddTokens.Space.Step10))
         Text(
             text = "Watch movies, shows and live TV.",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,
         )
-        Spacer(Modifier.height(8.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Spacer(Modifier.height(RaddTokens.Space.Sm))
+        Row(horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm)) {
             listOf(
                 R.drawable.ic_action_film to "Movies",
                 R.drawable.ic_action_tv to "Shows",
@@ -167,9 +167,9 @@ internal fun SetupScreenContent(
                     modifier = Modifier
                         .clip(RoundedCornerShape(999.dp))
                         .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                        .padding(horizontal = 12.dp, vertical = 7.dp),
+                        .padding(horizontal = RaddTokens.Space.Md, vertical = RaddTokens.Space.Step7),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Xxs),
                 ) {
                     Icon(
                         painter = painterResource(icon),
@@ -185,7 +185,7 @@ internal fun SetupScreenContent(
                 }
             }
         }
-        Spacer(Modifier.height(10.dp))
+        Spacer(Modifier.height(RaddTokens.Space.Step10))
 
         // The address is never printed on first sight: Connect tests the
         // shipped catalog without displaying it, and the field below opens
@@ -207,7 +207,7 @@ internal fun SetupScreenContent(
         }
 
         state.message?.let { message ->
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(RaddTokens.Space.Md))
             Text(
                 text = message,
                 color = if (state.messageIsError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
@@ -216,7 +216,7 @@ internal fun SetupScreenContent(
             )
         }
 
-        Spacer(Modifier.height(14.dp))
+        Spacer(Modifier.height(RaddTokens.Space.Step14))
         // One Connect, not a Connect plus a Test: Connect already tests —
         // the shipped catalog when the field is hidden, the typed address
         // when it is open — so a second button would test the same thing
@@ -236,7 +236,7 @@ internal fun SetupScreenContent(
             }
         }
 
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(RaddTokens.Space.Md))
         Button(
             shape = RaddTokens.Shape.Pill,
             onClick = onContinue,
@@ -254,7 +254,7 @@ internal fun SetupScreenContent(
         // answer, Home still opens — saved titles and the retry there — with
         // no address to type and no dead end.
         if (!state.isConnected) {
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(RaddTokens.Space.Sm))
             // Offline means saved titles only: no region question now —
             // the launch gate still asks on a later launch if unanswered.
             TextButton(onClick = { onConnected(false) }) {

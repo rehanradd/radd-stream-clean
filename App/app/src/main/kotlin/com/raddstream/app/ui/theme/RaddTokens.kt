@@ -221,6 +221,17 @@ object RaddTokens {
      * stays mockup-locked and untouched, and browse
      * logic, poster-first grid, text and jade are
      * untouched.
+     *
+     * Setup spacing lane (23 Dec 2026, stacked on
+     * Browse 4502972): all 13 SetupScreen literals
+     * moved onto this scale at the same pixels, no
+     * snap, scale names only. The one value the scale
+     * lacked -- 7, the welcome-chip vertical padding
+     * -- is named [Step7]. Remainder 347 stays
+     * ceiling-pinned in SpacingPaddingRatchetTest;
+     * player chrome (242) stays mockup-locked and
+     * untouched, and setup logic, text and jade are
+     * untouched.
      */
     object Space {
         val Xs: Dp = RaddSpacing.xs
@@ -230,6 +241,8 @@ object RaddTokens {
         val Micro: Dp = 2.dp
         /** Half-step 3dp: VIP plan badge vertical padding. */
         val Step3: Dp = 3.dp
+        /** Half-step 7dp: Setup welcome-chip vertical padding. */
+        val Step7: Dp = 7.dp
         val Sm: Dp = RaddSpacing.sm
         /** Half-step 10dp: compact row vertical padding (Search live row). */
         val Step10: Dp = 10.dp
