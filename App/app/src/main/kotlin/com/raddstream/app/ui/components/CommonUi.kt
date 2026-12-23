@@ -556,20 +556,11 @@ private fun PosterCellTextSkeleton() {
         val lineHeight = MaterialTheme.typography.labelSmall.lineHeight
         if (lineHeight != TextUnit.Unspecified) lineHeight.value.sp.toDp() else 16.dp
     }
-    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        SkeletonBox(
-            Modifier.fillMaxWidth().height(titleSlotHeight * 2),
-            shape = RoundedCornerShape(8.dp),
-        )
-        SkeletonBox(
-            Modifier.width(80.dp).height(detailsHeight),
-            shape = RoundedCornerShape(8.dp),
-        )
-        SkeletonBox(
-            Modifier.width(96.dp).height(24.dp),
-            shape = RoundedCornerShape(8.dp),
-        )
-    }
+    // Poster-first: one small title bar only.
+    SkeletonBox(
+        Modifier.fillMaxWidth(0.7f).height(titleSlotHeight),
+        shape = RoundedCornerShape(8.dp),
+    )
 }
 
 /**
@@ -599,17 +590,7 @@ fun PosterCellSkeleton(
                 // b3745: poster radius is 16, skeleton default was 12.
                 shape = RoundedCornerShape(16.dp),
             )
-            if (showRatingPill) {
-                // The rating pill's placeholder, top-left like the
-                // real pill, so the pill does not pop in on load.
-                SkeletonBox(
-                    Modifier
-                        .align(Alignment.TopStart)
-                        .padding(RaddTokens.Space.Sm)
-                        .size(width = 52.dp, height = 22.dp),
-                    shape = RoundedCornerShape(8.dp),
-                )
-            }
+            // Poster-first: no rating pill placeholder.
         }
         PosterCellTextSkeleton()
     }
@@ -678,7 +659,8 @@ fun rememberDelayedVisible(
  * P0-6 (2027 Home fix): 120dp gave two columns on a phone (328dp / 120dp = 2.7 → 2); 100dp
  * gives three (328dp / 100dp = 3.2 → 3), the 2027 streaming norm for poster-only grids.
  */
-val CatalogGridColumns: GridCells = GridCells.Adaptive(minSize = 100.dp)
+// Poster-first: min 148dp = 2 big posters on a 360dp phone.
+val CatalogGridColumns: GridCells = GridCells.Adaptive(minSize = 148.dp)
 
 /**
  * The loading stand-in for a poster grid: the same [CatalogGridColumns], the same gutters and

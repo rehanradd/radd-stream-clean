@@ -117,8 +117,6 @@ internal fun SearchResultRow(
     val posterUrl = posterCandidates.getOrNull(posterIndex)
     // The meta line is the full one — year · ★ rating · type — not the
     // compact card line: the row has room, and the rating is the point.
-    val metaLine = searchResultMetaLine(post)
-    val detailLine = searchResultDetailLine(post)
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -191,9 +189,9 @@ internal fun SearchResultRow(
             }
             Text(
                 text = displayTitle,
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurface,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Medium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
                 onTextLayout = { layout ->
@@ -217,46 +215,7 @@ internal fun SearchResultRow(
                     }
                 },
             )
-            if (metaLine.isNotBlank()) {
-                Text(
-                    text = metaLine,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            if (detailLine.isNotBlank()) {
-                var displayDetailLine by remember(detailLine) { mutableStateOf(detailLine) }
-                Text(
-                    text = displayDetailLine,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    onTextLayout = { layout ->
-                        // Screenshot pass 3 (30 Nov 2026): the "genre
-                        // chips" the pass saw cut off ("Th…") are this
-                        // detail line (genres + language, one line, an
-                        // ellipsis) — not chips. Same visible-end trim
-                        // as the title: a cut backs off to the previous
-                        // word boundary, so a genre never reads cut
-                        // mid-word.
-                        if (layout.lineCount > 0 &&
-                            (
-                                layout.isLineEllipsized(0) ||
-                                    layout.getLineEnd(0, visibleEnd = true) < displayDetailLine.length
-                            )
-                        ) {
-                            val trimmed = UserWords.trimToWordBoundary(
-                                displayDetailLine,
-                                layout.getLineEnd(0, visibleEnd = true),
-                            )
-                            if (trimmed != displayDetailLine) displayDetailLine = trimmed
-                        }
-                    },
-                )
-            }
+            // Poster-first: no year/rating/genre lines under the title.
         }
     }
 }

@@ -2044,7 +2044,8 @@ internal const val SearchDiscoverySkeletonTag = "search-discovery-skeleton"
  * poster at two sizes on one screen. Pure, so a test can pin it without a
  * composition.
  */
-internal fun searchPosterCardWidthDp(screenWidthDp: Int): Int = (screenWidthDp - 56) / 3
+// Poster-first (23 Dec 2026): 2 big posters per row, not 3 small ones.
+internal fun searchPosterCardWidthDp(screenWidthDp: Int): Int = (screenWidthDp - 44) / 2
 
 /**
  * Search review (Nov 2026), fix 4: the discovery page's loading stand-in —
@@ -2130,7 +2131,7 @@ internal fun SearchDiscoverySkeleton(modifier: Modifier = Modifier) {
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                repeat(3) {
+                repeat(2) {
                     PosterCellSkeleton(Modifier.width(cardWidthDp.dp))
                 }
             }
@@ -2244,7 +2245,7 @@ internal fun SearchDiscoveryContent(
                 titleStyle = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
             )
             Spacer(Modifier.height(8.dp))
-            state.visibleRecommended.chunked(3).forEach { trio ->
+            state.visibleRecommended.chunked(2).forEach { trio ->
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -2254,7 +2255,7 @@ internal fun SearchDiscoveryContent(
                     }
                     // An incomplete last row keeps the grid's columns —
                     // spacers hold the width the missing cards would take.
-                    repeat(3 - trio.size) { Spacer(Modifier.width(cardWidthDp.dp)) }
+                    repeat(2 - trio.size) { Spacer(Modifier.width(cardWidthDp.dp)) }
                 }
                 Spacer(Modifier.height(12.dp))
             }

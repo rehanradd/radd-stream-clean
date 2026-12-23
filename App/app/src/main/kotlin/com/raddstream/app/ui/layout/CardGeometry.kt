@@ -67,10 +67,10 @@ object CardGeometry {
     fun homeRailCardWidthDp(screenWidthDp: Int): Int = when {
         // Mockup 16 Dec: bigger Recently posters — 136dp phone (2 full
         // + peek at 360), narrower phones step down, tablets step up.
-        screenWidthDp >= 840 -> 160
-        screenWidthDp >= 600 -> 148
-        screenWidthDp >= 360 -> 136
-        else -> 124
+        screenWidthDp >= 840 -> 176
+        screenWidthDp >= 600 -> 160
+        screenWidthDp >= 360 -> 148
+        else -> 132
     }
 
     /** Home rail side margin: unified 16dp grid (Gemini Home review 13 Dec 2026). */
@@ -84,7 +84,7 @@ object CardGeometry {
      * the poster's height plus its padding — the title, remaining label and
      * progress bar sit beside it, vertically centred.
      */
-    const val CONTINUE_WATCHING_ROW_THUMB_WIDTH_DP: Int = 56 // 3745 compact Continue
+    const val CONTINUE_WATCHING_ROW_THUMB_WIDTH_DP: Int = 72 // 3745 compact Continue
 
     /**
      * Search result rows (refined direction, Nov 2026): the rich row's thumb
@@ -94,10 +94,10 @@ object CardGeometry {
      * height plus its padding — the title, rating and more info sit beside
      * it, top-aligned.
      */
-    const val SEARCH_RESULT_ROW_THUMB_WIDTH_DP: Int = 112
+    const val SEARCH_RESULT_ROW_THUMB_WIDTH_DP: Int = 136
 
     /** The detail header's poster column: the same ratio, a fixed column instead of a rail cell. */
-    const val DETAIL_POSTER_WIDTH_DP: Int = 100
+    const val DETAIL_POSTER_WIDTH_DP: Int = 140
 
     /** The wide art band above a season's episode list: the work's art cropped wide. */
     const val SEASON_ART_ASPECT: Float = 3.2f

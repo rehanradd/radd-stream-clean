@@ -313,8 +313,6 @@ fun PosterCard(
     // Audit 3-13: the meta line also reads the badges — a dub badge naming
     // the first language drops it from the line, so the pill says it once.
     val tileBadges = TileAudioBadges.forPost(post)
-    val details = if (homeRailStyle) homePosterMetaLine(post) else posterMetaLine(post, matchPercent, tileBadges)
-    val showDetails = details.isNotBlank()
     // The spoken sentence keeps the old shape — "2024 · Movie" — and the
     // rating arrives once, as "rating 8.6 out of 10" below, so a screen
     // reader never hears the number twice.
@@ -350,20 +348,9 @@ fun PosterCard(
     // Video audit (Nov 2026): the title rides labelMedium (12sp), not
     // titleSmall (14sp) — smaller text so more content fits, per the
     // owner's direction; the slot height follows the same style.
-    val titleStyle = if (homeRailStyle) {
-        // 3791: 14sp semibold; 3797: long titles shrink a step
-        // instead of truncating mid-name on the 136dp card.
-        MaterialTheme.typography.titleSmall.copy(
-            fontWeight = FontWeight.SemiBold,
-            fontSize = brandSp(when {
-                title.length > 26 -> 12
-                title.length > 19 -> 13
-                else -> 14
-            }),
-        )
-    } else {
-        MaterialTheme.typography.labelMedium
-    }
+    // Poster-first (23 Dec 2026): poster identifies the title; the
+    // painted title is one small secondary line under it, never bold.
+    val titleStyle = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium)
     val titleLineHeight = titleStyle.lineHeight
     val titleSlotHeight = with(LocalDensity.current) {
         // TextUnit has no isSpecified in this Compose version — Unspecified
@@ -612,7 +599,7 @@ fun PosterCard(
 
             // Bottom scrim: a poster's lower edge is whatever the artwork happens to be, and
             // the progress bar below has to stay visible against it.
-            Box(
+            if (progressFraction != null || (rank != null && rank in 1..10)) Box(
                 Modifier
                     .fillMaxWidth()
                     .align(Alignment.BottomCenter)
@@ -694,17 +681,7 @@ fun PosterCard(
             // overrides the lane-A removal): the rating pill is BACK
             // on the big home-rail poster, top-left — "star 8.2" on a
             // dark plate. Only the home-rail card carries it, and
-            run { // UI audit 18 Dec: rating pill on every card style, not only home rails
-                UserWords.displayRating(post.imdbRating)?.let { rating ->
-                    RatingBadge(
-                        rating = rating,
-                        modifier = Modifier
-                            .align(Alignment.TopStart)
-                            .padding(8.dp), // token-exempt: mockup 16 Dec geometry
-                    )
-                }
-            }
-
+            // Poster-first: no rating pill on the art.
             // Video audit issue 30 (Nov 2026): the NEW pill is gone — the
             // year-only rule put it on everything, including a 1997
             // title, so it meant nothing. Do not re-add a recency badge
@@ -743,47 +720,7 @@ fun PosterCard(
                     )
                 }
             }
-            post.bestQuality?.let { cleanQualityBadge(it) }?.let { q ->
-                CapabilityChip(text = q, modifier = Modifier.align(Alignment.TopEnd).padding(8.dp)) // token-exempt: badge inset matches rating pill
-            }
-            if (onToggleMyList != null && !homeRailStyle) {
-                IconButton(
-                    onClick = onToggleMyList,
-                    modifier = Modifier.size(48.dp).align(Alignment.BottomEnd),
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(32.dp) // token-exempt: saved-check disc, fixed component geometry
-                            .background(
-                                if (isInMyList) {
-                                    MaterialTheme.colorScheme.primary
-                                } else {
-                                    // Dark plate so the plus reads on bright art.
-                                    MaterialTheme.colorScheme.scrim.copy(alpha = 0.55f)
-                                },
-                                CircleShape,
-                            ),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            painter = painterResource(
-                                if (isInMyList) R.drawable.ic_action_check else R.drawable.ic_action_add
-                            ),
-                            contentDescription = if (isInMyList) {
-                                "Remove $title from My List"
-                            } else {
-                                "Save $title to My List"
-                            },
-                            tint = if (isInMyList) {
-                                MaterialTheme.colorScheme.onPrimary
-                            } else {
-                                androidx.compose.ui.graphics.Color.White
-                            },
-                            modifier = Modifier.size(20.dp), // token-exempt: icon size, not spacing
-                        )
-                    }
-                }
-            }
+            // Poster-first: no quality chip, no plus button on the art.
         }
 
         // The text row: the title, details, badges and progress are paint
@@ -829,10 +766,10 @@ fun PosterCard(
                 }
                 Text(
                     text = displayTitle,
-                    color = MaterialTheme.colorScheme.onSurface,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     style = titleStyle,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = titleMaxLines,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     onTextLayout = { result ->
                         val lastLine = result.lineCount - 1
@@ -859,91 +796,10 @@ fun PosterCard(
                     // the Search grid's two-line titles collapse the same
                     // way at 1.3x). The min keeps rails uniform; the lines
                     // measure their natural height above it.
-                    modifier = Modifier.heightIn(min = titleSlotHeight * titleMaxLines),
+                    modifier = Modifier.heightIn(min = titleSlotHeight),
                 )
-                if (showDetails) {
-                    // Video audit, refined direction (Nov 2026): the meta
-                    // line is one short word — the language, or "97%
-                    // Match · Hindi" — so there is nothing width-aware to
-                    // drop any more and no BoxWithConstraints: the line
-                    // paints exactly as [posterMetaLine] computed it.
-                    var displayDetails by remember(details) { mutableStateOf(details) }
-                    Text(
-                        text = displayDetails,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        style = MaterialTheme.typography.labelSmall,
-                        // F7 (Batch B): one line, not two — a second line
-                        // was the other half of the uneven card heights.
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        onTextLayout = { result ->
-                            // Screenshot pass 3 (30 Nov 2026): the same
-                            // visible-end trigger as the title above — a
-                            // meta line whose visible end sits before the
-                            // string's end is a cut, whatever the
-                            // ellipsized flag says.
-                            if (result.lineCount > 0 &&
-                                (
-                                    result.isLineEllipsized(0) ||
-                                        result.getLineEnd(0, visibleEnd = true) < displayDetails.length
-                                )
-                            ) {
-                                val trimmed = trimMetaLineToWordBoundary(
-                                    displayDetails,
-                                    result.getLineEnd(0, visibleEnd = true),
-                                )
-                                if (trimmed != displayDetails) displayDetails = trimmed
-                            }
-                        },
-                    )
-                }
-                // P1-3 (B-10): the badge slot collapses when the tile has
-                // no badges — the old always-24 dp slot bought uniform
-                // card heights with permanent empty space on every
-                // unbadged tile. An AnimatedVisibility holds the slot
-                // open only while a badge is on it (or while the caller
-                // reserved it — see reserveBadgeSlot), so a badge that
-                // lands late (a download finishing) grows the tile
-                // instead of popping in over the rail's clip edge, and
-                // an unbadged tile is 24 dp tighter. Under reduced
-                // motion the change is instant, never animated.
-                // L2 (round 2): the badge slot — the download badge rides
-                // here, ahead of the audio badges, so it never competes
-                // with the heart or the play button on the poster (max one
-                // badge per card on the art). Overlaying these badges on
-                // the art would break that rule, so the slot collapses
-                // instead of moving.
-                AnimatedVisibility(
-                    visible = !homeRailStyle && (isDownloaded || tileBadges.isNotEmpty() || reserveBadgeSlot),
-                    enter = fadeIn(
-                        animationSpec = if (rememberReduceMotion()) snap() else RaddMotion.defaultEffects(),
-                    ) + if (rememberReduceMotion()) {
-                        EnterTransition.None
-                    } else {
-                        expandVertically(animationSpec = RaddMotion.defaultSpatial())
-                    },
-                    exit = fadeOut(
-                        animationSpec = if (rememberReduceMotion()) snap() else RaddMotion.defaultEffects(),
-                    ) + if (rememberReduceMotion()) {
-                        ExitTransition.None
-                    } else {
-                        shrinkVertically(animationSpec = RaddMotion.defaultSpatial())
-                    },
-                ) {
-                    Row(
-                        Modifier.fillMaxWidth().height(24.dp), // token-exempt: badge-slot height, fixed component geometry
-                        horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Micro),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        if (isDownloaded) {
-                            DownloadedBadge()
-                        }
-                        // Dub status decides whether this title is watchable at all for a
-                        // Hindi/Urdu-first viewer, so it is said on the tile, not after a tap.
-                        AudioBadgeChipRow(badges = tileBadges)
-                    }
-                }
-
+                // Poster-first: no meta line under the title.
+                // Poster-first: no badge row under the poster.
                 progressLabel?.let { label ->
                     // Round 3 (Library): the painted line is the compact
                     // form at large font scale (see

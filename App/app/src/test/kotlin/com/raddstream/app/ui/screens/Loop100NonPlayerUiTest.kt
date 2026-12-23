@@ -58,7 +58,7 @@ class Loop100NonPlayerUiTest {
         assertTrue(hero.contains("heroPageForSlideKey"))
         val card = source(main + "ui/components/PosterCard.kt")
         assertTrue(card.contains("fitWideArt = false"))
-        assertTrue(card.contains("rating pill on every card style"))
+        assertTrue(card.contains("Poster-first: no rating pill on the art"))
         assertTrue(card.contains("isPlaceholderHeroArt(it)"))
     }
 

@@ -520,7 +520,6 @@ fun HeroCarousel(
         val heroPost = heroClickPost(pressedHeroPost, dominantPost)
         if (heroPost != null) {
             val heroName = heroTitle(heroPost)
-            val heroMeta = heroMetaLine(heroPost)
             // Mockup 16 Dec: bright art, NO gradient/bottom bar. Separate
             // glass title box left + emerald WATCH NOW right, bottom row.
             // Glass takes remaining width (weight) so the button never
@@ -534,7 +533,7 @@ fun HeroCarousel(
                 verticalAlignment = Alignment.Bottom,
                 horizontalArrangement = Arrangement.spacedBy(12.dp), // token-exempt: mockup 16 Dec geometry
             ) {
-                if (heroName.isNotBlank() || heroMeta.isNotBlank()) {
+                if (heroName.isNotBlank()) {
                     Column(
                         modifier = Modifier
                             .weight(1f)
@@ -547,31 +546,15 @@ fun HeroCarousel(
                     ) {
                         if (heroName.isNotBlank()) {
                             Text(
-                                text = heroName.uppercase(),
+                                text = heroName,
                                 color = Color.White,
-                                fontSize = brandSp(
-                                    when {
-                                        heroName.length > 30 -> 12
-                                        heroName.length > 22 -> 14
-                                        heroName.length > 16 -> 16
-                                        else -> 22
-                                    },
-                                ),
-                                fontWeight = FontWeight.ExtraBold,
+                                fontSize = brandSp(14),
+                                fontWeight = FontWeight.SemiBold,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
                         }
-                        if (heroMeta.isNotBlank()) {
-                            Text(
-                                text = heroMeta,
-                                color = Color.White.copy(alpha = 0.85f),
-                                fontSize = brandSp(12),
-                                fontWeight = FontWeight.Medium,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
+                        // Poster-first: no meta line on the art.
                     }
                 } else {
                     Spacer(Modifier.weight(1f))
