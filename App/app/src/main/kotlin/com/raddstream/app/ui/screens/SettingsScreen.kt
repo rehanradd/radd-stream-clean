@@ -39,7 +39,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
@@ -2274,7 +2273,7 @@ internal fun SettingsContent(
                             .clearAndSetSemantics { },
                     ) { }
                     Surface(
-                        shape = RoundedCornerShape(RaddTokens.Radius.Card),
+                        shape = RaddTokens.Shape.Card, // offline card family
                         color = MaterialTheme.colorScheme.surfaceContainerHighest,
                         modifier = Modifier
                             .fillMaxWidth()
@@ -2342,7 +2341,7 @@ private fun SettingsGroupHeader(
         Box(
             modifier = Modifier
                 .size(34.dp)
-                .clip(RoundedCornerShape(10.dp))
+                .clip(RaddTokens.Shape.Input) // group icon tile family, was 10dp drift
                 .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)),
             contentAlignment = Alignment.Center,
         ) {
@@ -2461,7 +2460,7 @@ private fun SettingsIconTile(@DrawableRes iconRes: Int, size: androidx.compose.u
     Box(
         modifier = Modifier
             .size(size)
-            .clip(RoundedCornerShape(12.dp))
+            .clip(RaddTokens.Shape.Input) // row icon tile family
             .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.13f)),
         contentAlignment = Alignment.Center,
     ) {
@@ -3414,7 +3413,7 @@ internal fun ContactDialog(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
+                        .clip(RaddTokens.Shape.Input) // contact pill family, exact radius kept
                         .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f))
                         .clickable(
                             role = Role.Button,

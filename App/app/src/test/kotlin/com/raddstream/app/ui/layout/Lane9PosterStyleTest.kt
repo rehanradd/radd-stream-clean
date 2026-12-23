@@ -85,4 +85,28 @@ class Lane9PosterStyleTest {
         assertTrue("profile rows are concentric Card corners", "RaddTokens.Shape.Card" in profile)
         assertTrue("settings groups use the Group family", "RaddTokens.Shape.Group" in settings)
     }
+
+    @Test
+    fun settingsShapesShareOneFamilyAndKeepTileGeometry() {
+        val settings = uiSource("screens/SettingsScreen.kt")
+        // Settings had 3 numeric shape literals and no zero guard. Site
+        // map: row icon tile and contact pill 12 to Input exact; the
+        // 34dp group-header tile 10 had no exact token, so it joins the
+        // same icon-tile Input family instead of staying a lone drift
+        // radius. The offline card wrapper joins Shape.Card exact.
+        val numericShape = Regex("""RoundedCornerShape\(\s*\d""")
+        assertFalse("settings numeric shape literal is back", numericShape.containsMatchIn(settings))
+        assertFalse("settings shape import is back", "RoundedCornerShape" in settings)
+        assertTrue("settings icon tiles are Input corners", "RaddTokens.Shape.Input" in settings)
+        assertTrue("settings groups keep the Group family", "RaddTokens.Shape.Group" in settings)
+        assertTrue("settings rows keep the Card family", "RaddTokens.Shape.Card" in settings)
+        assertTrue("settings buttons keep the Pill family", "RaddTokens.Shape.Pill" in settings)
+        // Tile geometry preserved: 34dp group tile, 40dp row tile
+        // (40 + 12 gap keeps the divider 52dp start exact).
+        assertTrue("settings group tile geometry kept", "size(34.dp)" in settings)
+        assertTrue(
+            "settings row tile geometry kept",
+            "size: androidx.compose.ui.unit.Dp = 40.dp" in settings,
+        )
+    }
 }

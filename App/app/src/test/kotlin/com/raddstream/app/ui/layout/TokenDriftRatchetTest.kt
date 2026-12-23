@@ -47,6 +47,7 @@ class TokenDriftRatchetTest {
         "App/app/src/main/kotlin/com/raddstream/app/ui/screens/DetailScreen.kt" to 163,
         "App/app/src/main/kotlin/com/raddstream/app/ui/screens/DownloadsScreen.kt" to 20,
         "App/app/src/main/kotlin/com/raddstream/app/ui/screens/ProfileScreen.kt" to 31,
+        "App/app/src/main/kotlin/com/raddstream/app/ui/screens/SettingsScreen.kt" to 56,
     )
 
     private val dpLiteral = Regex("""[0-9]+(?:\.[0-9]+)?\.dp""")
