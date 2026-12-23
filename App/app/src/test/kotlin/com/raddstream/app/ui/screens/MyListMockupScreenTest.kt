@@ -288,6 +288,8 @@ class MyListMockupScreenTest {
                             PosterCard(
                                 post = tile,
                                 onClick = {},
+                                // Poster-first one secondary line.
+                                titleMaxLines = 1,
                                 modifier = Modifier.weight(1f),
                             )
                         }
@@ -305,6 +307,46 @@ class MyListMockupScreenTest {
         // the same width stand the same height (ci241 CI measured both
         // 173px; the old taller-rail pin is pre-poster-first geometry).
         assertTrue("rail card ($rail px) and grid card ($grid px) heights differ", rail == grid)
+    }
+
+    // ci241 (2031f18) companion proof, kept by integrator: with titles
+    // long enough to need the rail's second line (PopularRow passes
+    // titleMaxLines = 2), the rail card stands taller than the same
+    // tile pinned to one line — short titles above stay uniform.
+    @Test
+    fun popularRowLongTitlesGetTwoLines() {
+        val railTitles = listOf("Alpha One Two Three", "Alpha Two Three Four", "Alpha Three Four Five")
+        val gridTitles = listOf("Beta One Two Three", "Beta Two Three Four", "Beta Three Four Five")
+        compose.setContent {
+            RaddStreamTheme {
+                Column(Modifier.width(390.dp).height(900.dp)) {
+                    PopularRow(
+                        popular = railTitles.mapIndexed { i, title -> post(i + 1, title) },
+                        onPostClick = {},
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        gridTitles.mapIndexed { i, title -> post(i + 11, title) }.forEach { tile ->
+                            PosterCard(
+                                post = tile,
+                                onClick = {},
+                                // Poster-first one secondary line.
+                                titleMaxLines = 1,
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        fun heightFor(title: String): Float =
+            compose.onNode(hasContentDescription(title, substring = true))
+                .fetchSemanticsNode().boundsInRoot.height
+        val rail = heightFor("Alpha One Two Three")
+        val grid = heightFor("Beta One Two Three")
+        assertTrue("rail card ($rail px) is not taller than the one-line card ($grid px)", rail > grid)
     }
 
     // ── My List review fixes (Nov 2026) ──────────────────────────────
@@ -582,9 +624,12 @@ class MyListMockupScreenTest {
         // window, so the second tile starts below the fold — scroll
         // the grid to it; its spoken label still says "downloaded".
         compose.mainClock.advanceTimeBy(1000)
-        // Scroll the tile itself into view: scrollToIndex(1) left it
-        // composed but not displayed in ci241 CI; performScrollTo on
-        // the node is the lane2c-proven shape.
+        // Compose the tile, settle its staggered entrance (2031f18),
+        // then scroll the tile itself into view: scrollToIndex(1)
+        // alone left it composed but not displayed in ci241 CI;
+        // performScrollTo on the node is the lane2c-proven shape.
+        compose.onNodeWithTag(MyListGridTag).performScrollToIndex(1)
+        compose.mainClock.advanceTimeBy(1000)
         compose.onNodeWithContentDescription("Dune, 2024 · Movie, downloaded")
             .performScrollTo().assertIsDisplayed()
     }

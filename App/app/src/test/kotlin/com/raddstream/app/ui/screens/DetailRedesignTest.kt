@@ -233,11 +233,15 @@ class DetailRedesignTest {
         // (the genres test's pattern): hero(0), actions(1), quality(2),
         // synopsis(3), seasons header(4), dropdown(5), episode(6).
         // Optional items above (panel ad / download progress) shift the
-        // dropdown index, so walk the list until it composes.
+        // dropdown index, so walk the list until it composes (ff7e6dc);
+        // the dropdown rides DetailEntrance (300ms stagger), so settle
+        // each step or its content is not composed yet (2031f18).
         for (i in 4..9) {
             compose.onNodeWithTag(DetailContentListTag).performScrollToIndex(i)
+            compose.mainClock.advanceTimeBy(400)
             if (compose.onAllNodesWithText("Season 1 · 1 episode").fetchSemanticsNodes().isNotEmpty()) break
         }
+        compose.mainClock.advanceTimeBy(1000)
         // The first season's episode is listed inline, under the dropdown.
         compose.onNodeWithText("Season 1 · 1 episode").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("Hindi audio · English subtitles").performScrollTo().assertIsDisplayed()
