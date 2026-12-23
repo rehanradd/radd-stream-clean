@@ -233,6 +233,9 @@ class DetailRedesignTest {
         // (the genres test's pattern): hero(0), actions(1), quality(2),
         // synopsis(3), seasons header(4), dropdown(5), episode(6).
         compose.onNodeWithTag(DetailContentListTag).performScrollToIndex(5)
+        // The dropdown rides DetailEntrance (300ms stagger): settle it
+        // or its content is not composed yet.
+        compose.mainClock.advanceTimeBy(1000)
         // The first season's episode is listed inline, under the dropdown.
         compose.onNodeWithText("Season 1 · 1 episode").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("Hindi audio · English subtitles").performScrollTo().assertIsDisplayed()
