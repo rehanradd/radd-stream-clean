@@ -243,7 +243,14 @@ class RecipeWaveTest {
                 },
             )
         }
-        delay(200)
+        // Mint retry tiers take their own time before the wave
+        // fetch starts: wait for the fetch, then cancel inside it.
+        var waitedMs = 0
+        while (fetches == 0 && waitedMs < 15_000) {
+            delay(25)
+            waitedMs += 25
+        }
+        assertEquals(1, fetches)
         job.cancel()
         val cancelled = try {
             job.await(); false
