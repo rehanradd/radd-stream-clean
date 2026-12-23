@@ -56,6 +56,36 @@ class StartDeadlineTest {
     }
 
     @Test
+    fun `ready alone never proves a start, rendered frame does`() {
+        // Lane4b: READY (even READY+playing, which the old ticker
+        // arm accepted) is not a proven start for a video copy.
+        assertFalse(StartDeadline.provenStart(
+            renderedFirstFrame = false, Player.STATE_READY))
+        assertFalse(StartDeadline.provenStart(
+            renderedFirstFrame = false, Player.STATE_BUFFERING))
+        assertTrue(StartDeadline.provenStart(
+            renderedFirstFrame = true, Player.STATE_READY))
+        assertTrue(StartDeadline.provenStart(
+            renderedFirstFrame = true, Player.STATE_BUFFERING))
+    }
+
+    @Test
+    fun `audio only and cast keep the ready exception only`() {
+        assertTrue(StartDeadline.provenStart(
+            renderedFirstFrame = false, Player.STATE_READY,
+            knownAudioOnly = true))
+        assertTrue(StartDeadline.provenStart(
+            renderedFirstFrame = false, Player.STATE_READY,
+            casting = true))
+        assertFalse(StartDeadline.provenStart(
+            renderedFirstFrame = false, Player.STATE_BUFFERING,
+            knownAudioOnly = true))
+        assertFalse(StartDeadline.provenStart(
+            renderedFirstFrame = false, Player.STATE_IDLE,
+            casting = true))
+    }
+
+    @Test
     fun `idle after an error does not rewind the phase`() {
         // P0-2: ExoPlayer drops to IDLE on error; a copy that rendered
         // and died mid-play is after-first-frame, whatever state says.

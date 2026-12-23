@@ -228,6 +228,40 @@ class ConfigCodecSafetyTest {
         assertEquals("a".repeat(64), back.configSignature)
     }
 
+    @Test fun globalTestDeviceFlagNeverMakesEveryoneDeveloper() {
+        // Lane4b: config_test_device rides the same body to every
+        // phone; honouring it bypassed rollout for all installs.
+        val flat = com.raddstream.app.network.PanelKnobs.designTokens(
+            com.raddstream.app.network.models.PanelControl(
+                configTestDevice = 1, configRolloutPct = 0),
+            installKey = "install-1",
+        )
+        assertFalse(flat.configTestDevice)
+        assertEquals(ConfigSafety.Decision.IGNORE_ROLLOUT,
+            ConfigSafety.decide(flat, installKey = "install-1"))
+        // Hash-verified developer device still gets it first.
+        val dev = com.raddstream.app.network.PanelKnobs.designTokens(
+            com.raddstream.app.network.models.PanelControl(
+                configTestDevice = 1),
+            safety = com.raddstream.app.network.models.VipConfigSafety(
+                rolloutPct = 0,
+                testDeviceHashes = listOf("c476f8731b681410")),
+            installKey = "owner-phone",
+        )
+        assertTrue(dev.configTestDevice)
+        assertEquals(ConfigSafety.Decision.APPLY_NEXT_COLD_START,
+            ConfigSafety.decide(dev, installKey = "owner-phone"))
+        // test_devices_first off: even a hashed device waits.
+        val held = com.raddstream.app.network.PanelKnobs.designTokens(
+            com.raddstream.app.network.models.PanelControl(),
+            safety = com.raddstream.app.network.models.VipConfigSafety(
+                rolloutPct = 0, testDevicesFirst = false,
+                testDeviceHashes = listOf("c476f8731b681410")),
+            installKey = "owner-phone",
+        )
+        assertFalse(held.configTestDevice)
+    }
+
     @Test fun brandingRoundTrip() {
         val t = AppDesignTokens(appName = "MyApp", tagline = "Watch",
             welcomeText = "Welcome", codecPackEnabled = true,

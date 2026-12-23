@@ -38,6 +38,35 @@ class MintWarmStoreTest {
     }
 
     @Test
+    fun `home warm busy is pip or playback or download`() {
+        assertFalse(homeWarmBusy(false, false, false))
+        assertTrue(homeWarmBusy(true, false, false))
+        assertTrue(homeWarmBusy(false, true, false))
+        assertTrue(homeWarmBusy(false, false, true))
+        // Busy blocks the gate even on Wi-Fi unmetered.
+        assertFalse(homeMintWarmAllowed(
+            onWifi = true, metered = false,
+            playbackOrDownloadBusy = homeWarmBusy(false, true, false),
+        ))
+    }
+
+    @Test
+    fun `home mint warm cooldown blocks refresh spam`() {
+        assertTrue(homeMintWarmCooldownElapsed(null, 1_000L))
+        assertFalse(homeMintWarmCooldownElapsed(1_000L, 1_000L))
+        assertFalse(homeMintWarmCooldownElapsed(
+            1_000L, 1_000L + HOME_MINT_WARM_COOLDOWN_MS - 1))
+        assertTrue(homeMintWarmCooldownElapsed(
+            1_000L, 1_000L + HOME_MINT_WARM_COOLDOWN_MS))
+        // Backwards clock never earns a pass.
+        assertFalse(homeMintWarmCooldownElapsed(2_000L, 1_000L))
+        assertFalse(homeMintWarmAllowed(
+            onWifi = true, metered = false,
+            playbackOrDownloadBusy = false, cooldownElapsed = false,
+        ))
+    }
+
+    @Test
     fun `warm key caps at best plus two and names band`() {
         assertEquals(
             mintWarmKey(7, "720P", listOf("a", "b", "c")),

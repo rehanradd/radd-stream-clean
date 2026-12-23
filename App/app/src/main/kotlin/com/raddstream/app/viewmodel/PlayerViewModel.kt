@@ -954,6 +954,16 @@ class PlayerViewModel @Inject constructor(
             // the give-up wave loop never reached its cap.
             moreRecipeRounds = 0
             if (_ui.value.autoWavePending) _ui.update { it.copy(autoWavePending = false) }
+            // Lane4b: every start-success arm/clear lives here, on
+            // the rendered frame — never on STATE_READY. A black
+            // READY copy used to re-arm the rate-limit retry (loop)
+            // and clear the give-up/deadline/connection notices
+            // while the picture never landed. Audio-only/cast
+            // READY is handled in the ticker via
+            // StartDeadline.provenStart.
+            rateLimitAutoRetryUsed = false
+            if (_ui.value.giveUp != null) dismissGiveUp()
+            _ui.update { it.copy(deadlineGiveUp = false, connectionError = null) }
         }
 
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
@@ -1002,18 +1012,13 @@ class PlayerViewModel @Inject constructor(
                 )
             }
             updateBufferingFlag()
-            // PL-14: a frame landed — the start succeeded, so the next
-            // rate-limit refusal earns its own automatic retry. Gated on
-            // no give-up showing, so a READY during the 5 s wait cannot
-            // re-arm the flag and loop the retry.
+            // Lane4b: READY arms/clears nothing. It only marks the
+            // load as having reached READY for the ENDED guard
+            // below; start-success arms and notice clears wait for
+            // the rendered first frame (onRenderedFirstFrame) or
+            // the ticker's provenStart audio-only/cast exception.
             if (playbackState == Player.STATE_READY) {
                 sawReadyThisLoad = true
-                // Stale-card guard (3624 live): a give-up/deadline/error
-                // card from a failed attempt must never overlay playing
-                // video. READY proves a copy works — clear every notice.
-                rateLimitAutoRetryUsed = false
-                if (_ui.value.giveUp != null) dismissGiveUp()
-                _ui.update { it.copy(deadlineGiveUp = false, connectionError = null) }
             }
             if (playbackState == Player.STATE_ENDED && sawReadyThisLoad) {
                 rememberResume()
@@ -1357,7 +1362,7 @@ class PlayerViewModel @Inject constructor(
                 // manual Retry meanwhile, and a manual Retry, a dismiss,
                 // or a new load cancels the pending one (see
                 // [retryCurrentCandidates] and [dismissGiveUp]). The flag
-                // re-arms only when a frame lands (STATE_READY, below),
+                // re-arms only when a frame renders (below),
                 // so a retry that fails again cannot loop.
                 if (pair?.second == HandoffWhy.RATE_LIMITED) {
                     // Build3641: ONE rate-limit retry layer only. The
@@ -1438,7 +1443,7 @@ class PlayerViewModel @Inject constructor(
      * per failed start — the first tap must never end in a dead end. The
      * flag arms the retry and the job is the pending 5 s wait; both are
      * cancelled by a manual Retry, a dismiss, or a new load, and the flag
-     * re-arms only when a frame lands (STATE_READY), so a retry that
+     * re-arms only when a frame renders, so a retry that
      * fails again cannot loop.
      */
     private var rateLimitAutoRetryUsed: Boolean = false
@@ -1767,13 +1772,42 @@ class PlayerViewModel @Inject constructor(
                     val attemptAt = startAttemptAtMs
                     if (attemptAt != null) {
                         val elapsed = SystemClock.elapsedRealtime() - attemptAt
-                        // P0-2: rendered frame, not READY. The READY+playing
-                        // arm only covers a controller that never forwards
-                        // the rendered callback; the service watchdog (pure
-                        // rendered) still rescues a black READY copy.
-                        val firstFrame = renderedFirstFrameThisAttempt ||
-                            (c.playbackState == Player.STATE_READY && c.isPlaying)
+                        // Lane4b/P0-2: rendered frame, not READY —
+                        // READY+isPlaying included. A black copy can
+                        // sit READY with audio advancing; that arm
+                        // disarmed the deadline and reported the
+                        // link played. Only known audio-only (tracks
+                        // known, no selected video) and casting keep
+                        // the READY exception: no local frame will
+                        // ever render for them.
+                        val trackGroups = c.currentTracks.groups
+                        val knownAudioOnly = trackGroups.isNotEmpty() &&
+                            trackGroups.none { group ->
+                                group.type ==
+                                    androidx.media3.common.C
+                                        .TRACK_TYPE_VIDEO &&
+                                    (0 until group.length).any {
+                                        group.isTrackSelected(it)
+                                    }
+                            }
+                        val firstFrame = StartDeadline.provenStart(
+                            renderedFirstFrame =
+                                renderedFirstFrameThisAttempt,
+                            playbackState = c.playbackState,
+                            knownAudioOnly = knownAudioOnly,
+                            casting = store.castIsCasting.value,
+                        )
                         if (firstFrame) {
+                            // Lane4b: proven start arms/clears here
+                            // too — the audio-only/cast READY path
+                            // never fires onRenderedFirstFrame.
+                            rateLimitAutoRetryUsed = false
+                            if (_ui.value.giveUp != null) dismissGiveUp()
+                            if (_ui.value.connectionError != null) {
+                                _ui.update {
+                                    it.copy(connectionError = null)
+                                }
+                            }
                             startAttemptAtMs = null
                             // P-3: the request instant is spent — a stale one
                             // would keep the notice's elapsed line growing

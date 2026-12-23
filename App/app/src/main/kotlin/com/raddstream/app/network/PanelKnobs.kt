@@ -653,10 +653,15 @@ object PanelKnobs {
                 ?: c.configVersion ?: 0).coerceIn(0, 1_000_000),
             configRolloutPct = (safety?.rolloutPct
                 ?: c.configRolloutPct ?: 100).coerceIn(0, 100),
-            configTestDevice = c.configTestDevice == 1 ||
-                ((safety?.testDevicesFirst ?: true) &&
-                    com.raddstream.app.data.ConfigSafety.isTestDevice(
-                        installKey, safety?.testDeviceHashes ?: emptyList())),
+            // Lane4b: developer/test-device truth is the per-device
+            // hash match only. The flat config_test_device flag rides
+            // the same body to every phone, so honouring it made
+            // every install a test device and bypassed rollout for
+            // all; it is ignored. The staged copy then carries a
+            // hash-verified flag into cold-start promotion.
+            configTestDevice = (safety?.testDevicesFirst ?: true) &&
+                com.raddstream.app.data.ConfigSafety.isTestDevice(
+                    installKey, safety?.testDeviceHashes ?: emptyList()),
             configKillSwitch = safety?.killSwitch
                 ?: (c.configKillSwitch == 1),
             configSignature = safety?.signatureSha256?.trim()

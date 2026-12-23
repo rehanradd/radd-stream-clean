@@ -42,13 +42,39 @@ internal const val MINT_WARM_MAX_RECIPES: Int = 3
 internal const val MINT_WARM_INFLIGHT_MAX_MS: Long = 60_000L
 /** Shelf cap: browsing Detail after Detail must not leak runners. */
 internal const val MINT_WARM_MAX_ENTRIES: Int = 16
+/** Lane4b: one Home mint-warm pass per cooldown. A winner stays
+ *  fresh 90 s; re-racing on every Home refresh inside 2 min only
+ *  re-spends host bandwidth, and an all-failed pass hammered the
+ *  same best+2 hosts on each reload. */
+internal const val HOME_MINT_WARM_COOLDOWN_MS: Long = 120_000L
 
-/** Pure gate: Home speculation runs on Wi-Fi/unmetered only, never busy. */
+/** Lane4b busy truth: PiP, real playback (playing/buffering) or a
+ *  download in flight each own the bandwidth. PiP alone missed
+ *  background playback and auto-resumed/smart downloads. */
+internal fun homeWarmBusy(
+    inPip: Boolean,
+    playbackActive: Boolean,
+    downloadActive: Boolean,
+): Boolean = inPip || playbackActive || downloadActive
+
+/** Lane4b cooldown: no pass yet, or the last pass is old enough.
+ *  A backwards clock waits — speculation never wins a tie. */
+internal fun homeMintWarmCooldownElapsed(
+    lastPassAtMs: Long?,
+    nowMs: Long,
+): Boolean = lastPassAtMs == null ||
+    (nowMs >= lastPassAtMs &&
+        nowMs - lastPassAtMs >= HOME_MINT_WARM_COOLDOWN_MS)
+
+/** Pure gate: Home speculation runs on Wi-Fi/unmetered only, never
+ *  busy, and only once per [HOME_MINT_WARM_COOLDOWN_MS]. */
 internal fun homeMintWarmAllowed(
     onWifi: Boolean,
     metered: Boolean,
     playbackOrDownloadBusy: Boolean,
-): Boolean = onWifi && !metered && !playbackOrDownloadBusy
+    cooldownElapsed: Boolean = true,
+): Boolean = onWifi && !metered && !playbackOrDownloadBusy &&
+    cooldownElapsed
 
 /** Identity of one warm race: same print, band and best+2 recipe ids. */
 internal fun mintWarmKey(releaseId: Int, band: String?, recipeIds: List<String?>): String =
