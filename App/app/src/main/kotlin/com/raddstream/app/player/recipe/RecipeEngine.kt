@@ -270,6 +270,18 @@ internal fun mintBandFor(recipe: WireRecipe, wanted: String?): String? {
     // mint fail "unbound variable" at step 2 for rank 1+2. Seed the
     // wanted rung itself; host 404s honestly if that tier is absent
     // and silent fallback moves to the next copy.
+    // Lane10b root cause: a seed band (seed_unproven / all-seed
+    // options) is only a starting guess. Returning it here made
+    // every band-seed retry re-mint the same 720p tier, so the
+    // 540p/1080p retry never actually asked the host. The wanted
+    // retry tier wins over a seed band; proven truth above wins.
+    val seedOnly = recipe.bandTruth == "seed_unproven" ||
+        recipe.bandTruth == "registry_claimed_unproven" ||
+        (recipe.qualityOptions.orEmpty().isNotEmpty() &&
+            recipe.qualityOptions.orEmpty().all {
+                it.seedOnly == true || it.qualityTruth == "seed_unproven"
+            })
+    if (wantedClean != null && seedOnly) return wantedClean
     return clean(recipe.band) ?: wantedClean
 }
 
