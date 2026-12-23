@@ -59,6 +59,7 @@ class SearchNoResultsTest {
 
     private fun setNoResults(
         state: SearchUiState,
+        pagingData: PagingData<Post>? = null,
         onQueryChanged: (String) -> Unit = {},
         onResetFilters: () -> Unit = {},
         onRunSuggestion: (String) -> Unit = {},
@@ -66,7 +67,7 @@ class SearchNoResultsTest {
         onSeeAllTrending: () -> Unit = {},
     ) {
         val flow = MutableStateFlow(
-            PagingData.empty<Post>(
+            pagingData ?: PagingData.empty<Post>(
                 sourceLoadStates = LoadStates(refresh = idle, prepend = idle, append = idle),
             ),
         )
@@ -155,6 +156,38 @@ class SearchNoResultsTest {
         compose.onNodeWithText("Did you mean avengers?").assertIsDisplayed()
         compose.onNodeWithTag(NoResultsDidYouMeanTag).performClick()
         assertEquals("avengers", ran)
+    }
+
+    @Test
+    fun filteredEmptyWithMorePagesKeepsPagingNotNoMatches() {
+        // Flow-never-stop pin: rows are loaded but the client filters
+        // emptied the groups, and the next page is still out — that is
+        // not a "No matches" verdict yet, so the no-results state must
+        // not paint (the skeleton owns this window). The sibling tests
+        // above pin the other side: zero loaded rows is a true empty
+        // answer and No matches shows at once, even though the append
+        // state has not reached the end of pagination.
+        // refresh endOfPaginationReached = true stops the static
+        // PagingData auto-appending over the fixture Loading (the
+        // SearchPagingTest appendLoading mechanism).
+        setNoResults(
+            state = SearchUiState(
+                query = "jwan",
+                hasSearched = true,
+                filters = SearchFilters(type = "movie", language = LanguageFilter.HINDI),
+            ),
+            pagingData = PagingData.from(
+                data = listOf(samplePost(1, "Filtered Out")),
+                sourceLoadStates = LoadStates(
+                    refresh = LoadState.NotLoading(endOfPaginationReached = true),
+                    prepend = idle,
+                    append = LoadState.Loading,
+                ),
+            ),
+        )
+        compose.waitForIdle()
+        compose.onNodeWithText("No matches").assertDoesNotExist()
+        compose.onNodeWithTag(NoResultsTag).assertDoesNotExist()
     }
 
     @Test

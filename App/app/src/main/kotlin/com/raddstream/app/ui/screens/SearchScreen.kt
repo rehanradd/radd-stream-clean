@@ -2876,16 +2876,23 @@ internal fun SearchContent(
         // Audit #36: "No matches" only after a completed search returns zero
         // rows — never while a search is still in flight (the skeleton owns
         // that window), and never before the first search.
-        // Flow-never-stop: client filters emptied page 1 but
+        // Flow-never-stop: client filters emptied the loaded rows but
         // more pages may match — keep paging, never false
-        // "No matches" before end of pagination.
+        // "No matches" before end of pagination. Only when rows are
+        // actually loaded, though: zero rows after a completed search
+        // is a true empty answer, and there is no last row to touch to
+        // trigger an append, so a skeleton there strands forever and
+        // hides No matches / did-you-mean / trending (1cb4bd7: 4
+        // SearchNoResults tests + 3 search goldens red). Append
+        // Loading counts too — the next page is already out, so the
+        // empty groups are not yet a verdict.
         groups.isEmpty() && state.hasSearched && !isRefreshing &&
-            appendState is LoadState.NotLoading &&
-            !appendState.endOfPaginationReached -> {
+            pagingItems.itemCount > 0 &&
+            (appendState is LoadState.Loading ||
+                (appendState is LoadState.NotLoading &&
+                    !appendState.endOfPaginationReached)) -> {
             LaunchedEffect(pagingItems.itemCount) {
-                if (pagingItems.itemCount > 0) {
-                    runCatching { pagingItems[pagingItems.itemCount - 1] }
-                }
+                runCatching { pagingItems[pagingItems.itemCount - 1] }
             }
             SearchResultsSkeleton()
         }
