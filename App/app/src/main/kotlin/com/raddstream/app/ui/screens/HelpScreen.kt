@@ -320,7 +320,7 @@ private fun HelpRow(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(min = 56.dp)
+                    .heightIn(min = RaddTokens.Size.RowMinHeight)
                     // Same Card owner as the Surface above: ripple clip
                     // and card corner can never drift apart.
                     .clip(RaddTokens.Shape.Card)
@@ -331,7 +331,7 @@ private fun HelpRow(
             ) {
                 Box(
                     modifier = Modifier
-                        .size(40.dp)
+                        .size(RaddTokens.Size.IconTile)
                         // Icon tile: Input family, the 12dp tier (exact).
                         .clip(RaddTokens.Shape.Input)
                         .background(MaterialTheme.colorScheme.surfaceVariant),
@@ -341,7 +341,7 @@ private fun HelpRow(
                         imageVector = icon,
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(24.dp),
+                        modifier = Modifier.size(RaddTokens.Size.Icon),
                     )
                 }
                 Text(

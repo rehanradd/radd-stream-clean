@@ -111,7 +111,7 @@ class Lane9PosterStyleTest {
     }
 
     @Test
-    fun helpSpacingUsesSpaceTokensWithOnlyRawSizesLeft() {
+    fun helpSpacingAndSizesUseTokensWithOnlyDialogTargetLeft() {
         val help = uiSource("screens/HelpScreen.kt")
         // Designer Help drift remainder (23 Dec 2026): the ten exact
         // spacing literals moved onto Space tokens, same values.
@@ -134,13 +134,22 @@ class Lane9PosterStyleTest {
                 Regex("""RaddTokens\.Space\.$token\b""").findAll(help).count(),
             )
         }
-        // Only raw sizes remain, in source order: the sanctioned
-        // 48dp dialog touch target, then row min height, icon tile
-        // and icon — no exact semantic token for those three yet.
-        // Any spacing literal coming back breaks this list.
+        // Designer Help size pass (23 Dec 2026): row min height,
+        // icon tile and icon moved onto true Size tokens, exact
+        // 56/40/24dp — not borrowed spacing steps.
+        for (token in listOf("RowMinHeight", "IconTile", "Icon")) {
+            assertEquals(
+                "help Size.$token count drifted",
+                1,
+                Regex("""RaddTokens\.Size\.$token\b""").findAll(help).count(),
+            )
+        }
+        // Only raw literal left: the sanctioned 48dp About-dialog
+        // Close touch target (TokenDrift exempts 48.dp by value).
+        // Any spacing/size literal coming back breaks this list.
         assertEquals(
-            "help raw .dp literals are not only the known sizes",
-            listOf("48.dp", "56.dp", "40.dp", "24.dp"),
+            "help raw .dp literals are not only the dialog target",
+            listOf("48.dp"),
             Regex("""[0-9]+(?:\.[0-9]+)?\.dp""").findAll(help).map { it.value }.toList(),
         )
     }
