@@ -291,7 +291,7 @@ object AudioTrackMatcher {
         val lower = text.lowercase()
         val found = LinkedHashSet<String>()
         for ((code, name) in CODE_TO_NAME) {
-            if (lower.contains(name.lowercase())) found.add(code)
+            if (matchesToken(text, name)) found.add(code)
         }
         for (token in Regex("[a-z]+").findAll(lower).map { it.value }) {
             val code = TWO_TO_THREE[token] ?: VARIANT_TO_CANONICAL[token]
@@ -378,9 +378,13 @@ object AudioTrackMatcher {
         val lower = text.lowercase()
         val nameLower = request.name.lowercase()
         if (lower.contains("non-$nameLower") || lower.contains("non $nameLower") ||
-            lower.contains("no $nameLower") || lower.contains("without $nameLower")
+            lower.contains("no $nameLower") || lower.contains("no-$nameLower") ||
+            lower.contains("without $nameLower") || lower.contains("$nameLower-free") ||
+            lower.contains("$nameLower free")
         ) return false
-        if (text.contains(request.name, ignoreCase = true)) return true
+        // Lane10: word-boundary name match — "Englishman" is not an
+        // English track claim.
+        if (matchesToken(text, request.name)) return true
         val short = TWO_TO_THREE.entries.firstOrNull { it.value == code }?.key
         return listOf(code, short).filterNotNull().any { matchesToken(text, it) }
     }
@@ -404,6 +408,11 @@ object AudioTrackMatcher {
         // (insertunit's 9-track case), then Portuguese, German, Arabic, Turkish.
         "ru" to "rus", "uk" to "ukr", "pt" to "por", "de" to "deu", "ar" to "ara",
         "tr" to "tur",
+        // Lane10: catalog South-Asian + common dub codes that fell
+        // through as unknown (subtitle matcher shares this table).
+        "or" to "ori", "as" to "asm", "ne" to "nep", "si" to "sin",
+        "ps" to "pus", "fa" to "fas", "id" to "ind", "vi" to "vie",
+        "th" to "tha", "it" to "ita", "fil" to "fil",
     )
 
     /** 639-2/B and retired forms still emitted by old muxers. */
@@ -428,6 +437,10 @@ object AudioTrackMatcher {
         // B1 (9 Dec 2026): matches the TWO_TO_THREE additions above.
         "rus" to "Russian", "ukr" to "Ukrainian", "por" to "Portuguese",
         "deu" to "German", "ara" to "Arabic", "tur" to "Turkish",
+        "ori" to "Odia", "asm" to "Assamese", "nep" to "Nepali",
+        "sin" to "Sinhala", "pus" to "Pashto", "fas" to "Persian",
+        "ind" to "Indonesian", "vie" to "Vietnamese", "tha" to "Thai",
+        "ita" to "Italian", "fil" to "Filipino",
     )
 
     private val NAME_TO_CODE = CODE_TO_NAME.entries.associate { it.value.lowercase() to it.key }

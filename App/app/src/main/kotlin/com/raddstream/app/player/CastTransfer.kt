@@ -81,5 +81,9 @@ fun castResumePosition(positionMs: Long, durationMs: Long): Long {
     val pos = positionMs.coerceAtLeast(0L)
     if (durationMs <= 0L) return pos
     if (pos >= durationMs) return 0L
+    // Lane10: a sub-second clip (trailer sting) clamped to 0 and
+    // restarted on every cast hop; only reserve the last second
+    // when the clip is long enough to have one to spare.
+    if (durationMs <= 1_000L) return pos
     return pos.coerceAtMost(durationMs - 1_000L).coerceAtLeast(0L)
 }

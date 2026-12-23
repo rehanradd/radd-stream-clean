@@ -144,7 +144,7 @@ object ResumeGuard {
         hasNextPrint: Boolean,
         hopsUsed: Int,
     ): Boolean {
-        if (targetMs <= 0L || !hasNextPrint || hopsUsed >= MAX_SEEK_HOPS) return false
+        if (targetMs < 0L || !hasNextPrint || hopsUsed >= MAX_SEEK_HOPS) return false
         if (pendingSinceMs <= 0L || nowMs < pendingSinceMs) return false
         if (kotlin.math.abs(positionMs - targetMs) <= 5_000L) return false
         val windowMs = if (seekable) 5_000L else 3_000L
@@ -170,7 +170,8 @@ object ResumeGuard {
         seekable: Boolean,
         buffering: Boolean,
     ): Boolean {
-        if (targetMs <= 0L || pendingSinceMs <= 0L || nowMs < pendingSinceMs) return false
+        // Lane10: target 0 = seek-to-start, a real seek that can fail.
+        if (targetMs < 0L || pendingSinceMs <= 0L || nowMs < pendingSinceMs) return false
         if (buffering) return nowMs - pendingSinceMs >= 12_000L
         if (kotlin.math.abs(positionMs - targetMs) <= 5_000L) return false
         return nowMs - pendingSinceMs >= if (seekable) 5_000L else 3_000L
@@ -191,8 +192,11 @@ object ResumeGuard {
         guardMs: Long,
         ready: Boolean,
     ): Long {
-        if (guardMs > 0L && !ready) return guardMs
-        if (pendingSeekTargetMs > 0L && pendingSeekSinceMs > 0L &&
+        // Lane10: guard already reached -> measured owns display even
+        // while re-buffering; seek-to-start (target 0) is a real seek,
+        // not "no seek", so display must not keep the old playhead.
+        if (guardMs > 0L && !ready && isPending(positionMs, guardMs)) return guardMs
+        if (pendingSeekTargetMs >= 0L && pendingSeekSinceMs > 0L &&
             nowMs - pendingSeekSinceMs in 0..12_000L &&
             kotlin.math.abs(positionMs - pendingSeekTargetMs) > TOLERANCE_MS
         ) return pendingSeekTargetMs
