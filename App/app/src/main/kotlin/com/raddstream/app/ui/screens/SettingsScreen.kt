@@ -125,6 +125,7 @@ import com.raddstream.app.data.RemoteFeatures
 import com.raddstream.app.data.downloads.DOWNLOADS_FOR_YOU_CAP_OPTIONS_GB
 import com.raddstream.app.network.models.DEFAULT_DISCLAIMER_EMAIL
 import com.raddstream.app.player.AudioBoost
+import com.raddstream.app.player.PlayerSessionStore
 import com.raddstream.app.player.AudioBoostUi
 import com.raddstream.app.player.QualityOption
 import com.raddstream.app.share.LanShareStatus
@@ -2063,6 +2064,19 @@ internal fun SettingsContent(
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
+                                // Lane B (24 Dec 2026): last playback
+                                // failure class, behind the version tap
+                                // only — never host/recipe words for a
+                                // normal user.
+                                lastPlaybackDiagnosticLine(
+                                    PlayerSessionStore.Instance.lastStartError.value,
+                                )?.let { diagnostic ->
+                                    Text(
+                                        diagnostic,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
                                 // 23 Dec: the debug doors were wired in
                                 // NavGraph and passed here but never
                                 // rendered. They live behind the version
@@ -2988,6 +3002,21 @@ internal fun aboutBuildDetailsLine(
         commit?.let { "Commit $it" },
         schemeName.takeIf { it.isNotBlank() },
     ).joinToString(" \u2022 ")
+}
+
+/**
+ * Lane B (24 Dec 2026): the version-tap playback diagnostic — closed
+ * failure class (+ HTTP status) only, extracted from the start-error
+ * summary. No URL, host, title or recipe word can ride this line.
+ * Null when no start failure is recorded this session.
+ */
+internal fun lastPlaybackDiagnosticLine(startErrorSummary: String?): String? {
+    val tokens = startErrorSummary?.trim()?.split(Regex("\\s+")).orEmpty()
+    val errorClass = tokens.firstOrNull()?.takeIf {
+        it in setOf("network", "timeout", "http_status", "parse", "decode", "drm", "unknown")
+    } ?: return null
+    val status = tokens.getOrNull(1)?.toIntOrNull()?.takeIf { it in 100..599 }
+    return if (status != null) "Last play: $errorClass $status" else "Last play: $errorClass"
 }
 
 @Composable

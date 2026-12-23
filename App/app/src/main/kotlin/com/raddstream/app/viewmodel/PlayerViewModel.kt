@@ -23,7 +23,6 @@ import androidx.media3.common.VideoSize
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.common.MediaItem
 import androidx.media3.datasource.DefaultDataSource
-import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
@@ -91,8 +90,6 @@ import com.raddstream.app.player.PlaybackMediaItemFactory
 import com.raddstream.app.player.PlaybackRendition
 import com.raddstream.app.player.PlayTarget
 import com.raddstream.app.player.PlayerOrientation
-import com.raddstream.app.player.MEDIA_CONNECT_TIMEOUT_MS
-import com.raddstream.app.player.MEDIA_READ_TIMEOUT_MS
 import com.raddstream.app.player.PlaybackCache
 import com.raddstream.app.player.PlayerAuditPolicy
 import com.raddstream.app.player.PlayerSessionStore
@@ -144,6 +141,7 @@ import com.raddstream.app.player.subtitle.OverlayCue
 import com.raddstream.app.data.cache.MediaDownloadCache
 import com.raddstream.app.http.CookieSessionStore
 import com.raddstream.app.http.HeaderAwareHttpDataSourceFactory
+import com.raddstream.app.http.MediaHttpDataSource
 import com.raddstream.app.http.applyPerItemHeaders
 import com.raddstream.app.http.harvestFrom
 import com.raddstream.app.player.subtitle.OverlaySubtitleFile
@@ -3693,11 +3691,10 @@ class PlayerViewModel @Inject constructor(
 
     /** One loader build — the service player's data stack, minus everything audible/visible. */
     private fun buildPreloadPlayer(headers: Map<String, String>): ExoPlayer {
-        val httpFactory = DefaultHttpDataSource.Factory()
-            .setUserAgent(Brand.userAgent)
-            .setAllowCrossProtocolRedirects(true)
-            .setConnectTimeoutMs(MEDIA_CONNECT_TIMEOUT_MS)
-            .setReadTimeoutMs(MEDIA_READ_TIMEOUT_MS)
+        // Lane B (24 Dec 2026): same OkHttp transport as the service
+        // player — a preload that proves a rung must present the same
+        // request the player will (see MediaHttpDataSource).
+        val httpFactory = MediaHttpDataSource.factory(Brand.userAgent)
         // The TARGET rung's headers, resolved for every request this
         // loader makes (manifest + segments) — never the active
         // rendition's, which is what the service factory reads and

@@ -102,7 +102,7 @@ class StrangerTimeoutFallbackTest {
         // passed. Flowing bytes now extend up to the bound, then
         // hop; trickle still hops at once (pinned above).
         val flowing = StartDeadline.MIN_PROGRESS_BYTES
-        assertEquals(4, StartDeadline.MAX_RUNG_EXTENSIONS)
+        assertEquals(9, StartDeadline.MAX_RUNG_EXTENSIONS)
         assertEquals(
             StartDeadline.PER_RUNG_STALL_MS,
             StartDeadline.rungExtensionMs(0L, flowing, 1),
@@ -117,7 +117,7 @@ class StrangerTimeoutFallbackTest {
                 0L, flowing, StartDeadline.MAX_RUNG_EXTENSIONS,
             ),
         )
-        assertEquals(2, StartDeadline.MAX_WATCHDOG_EXTENSIONS)
+        assertEquals(6, StartDeadline.MAX_WATCHDOG_EXTENSIONS)
     }
 
     @Test

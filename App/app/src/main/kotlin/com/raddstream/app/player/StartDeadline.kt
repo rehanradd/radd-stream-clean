@@ -119,7 +119,7 @@ object StartDeadline {
      * [MAX_WATCHDOG_EXTENSIONS]; a load with nothing buffered
      * still fails over at 9 s exactly as before.
      */
-    const val MAX_WATCHDOG_EXTENSIONS: Int = 2
+    const val MAX_WATCHDOG_EXTENSIONS: Int = 6
 
     /**
      * Byte progress is the other progressing signal, and for a
@@ -135,15 +135,17 @@ object StartDeadline {
      * prove the load is arriving; a truly hung load transfers
      * nothing and still fails over on the old schedule.
      */
-    const val MIN_PROGRESS_BYTES: Long = 512L * 1024L
+    const val MIN_PROGRESS_BYTES: Long = 64L * 1024L
 
     /** Rung-stall extensions for a byte-progressing load: 6 s x
-     *  (1 + 4) = 30 s ceiling for a slow moov to land, then hop;
-     *  inside the 90 s give-up. One extension (12 s total) killed
-     *  Stranger copies mid-moov on the Limrun link while the same
-     *  copy downloaded fine. Trickle below the byte floor still
-     *  hops on the old schedule. */
-    const val MAX_RUNG_EXTENSIONS: Int = 4
+     *  (1 + 9) = 60 s ceiling for a slow moov to land, then hop;
+     *  inside the 90 s give-up. Lane B (24 Dec 2026): the old
+     *  512 KiB/window floor + 30 s ceiling read a slow-but-arriving
+     *  moov (4.3-4.95 MB) as hung on the Limrun link and hopped
+     *  copies until the give-up card, while the same copy downloaded
+     *  fine (download has no start watchdog). 64 KiB in a window is
+     *  real flow, not silence; a silent load still hops at 6 s. */
+    const val MAX_RUNG_EXTENSIONS: Int = 9
 
     fun isProgressing(bufferedMs: Long, bytesTransferredInWindow: Long): Boolean =
         // LaneA delta: buffered>0 alone is a black READY copy (audio

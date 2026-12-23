@@ -796,14 +796,29 @@ class RecipeEngine(
                 ),
             )
         }
-        // Final media headers: output_headers only, plus a Referer
-        // default (origin of the last bridge page) when the recipe
-        // named none — hotlink gates are the commonest incomplete-
-        // info failure. Step/recipe token headers never leak here.
+        // Final media headers: output_headers win, plus the recipe's
+        // IDENTITY headers (User-Agent / Referer / Origin / Accept /
+        // Accept-Language) where output named none, plus a Referer
+        // default (origin of the last bridge page) — hotlink gates are
+        // the commonest incomplete-info failure. Lane B (24 Dec 2026,
+        // APK4423 streaming black, download PASS): the backend sends
+        // no output_headers, so output-only meant the player presented
+        // the brand UA while mint steps and the downloader (which reads
+        // recipe.headers directly) presented the recipe browser UA the
+        // mint was bound to — same copy, two identities, media refused
+        // for the player only. Identity headers are not secrets; step
+        // headers and x-* extras still never leak here.
         val outputHeaders = LinkedHashMap(
             HttpHeaders.sanitize(sanitizeRecipeHeaders(recipe.outputHeaders))
                 .filterKeys { it.trim().lowercase() != "content-type" },
         )
+        for ((name, value) in headers) {
+            if (name.trim().lowercase() in IDENTITY_HEADER_NAMES &&
+                headerValue(outputHeaders, name) == null
+            ) {
+                outputHeaders[name] = value
+            }
+        }
         if (headerValue(outputHeaders, "referer") == null) {
             val referer = headerValue(headers, "referer")
                 ?: lastUrl?.let { originOf(it)?.plus("/") }
@@ -1500,6 +1515,11 @@ class RecipeEngine(
         const val MAX_FIELDS: Int = 32
         const val MAX_FIELD_VALUE_CHARS: Int = 8_192
         const val MAX_PATTERN_CHARS: Int = 2_048
+        /** Recipe identity headers that ride to the final media request
+         *  when output_headers named none (Lane B, 24 Dec 2026). */
+        val IDENTITY_HEADER_NAMES: Set<String> = setOf(
+            "user-agent", "referer", "origin", "accept", "accept-language",
+        )
         val BODY_METHODS: Set<String> = setOf("POST", "PUT", "PATCH", "DELETE")
         val KNOWN_METHODS: Set<String> =
             setOf("GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS")

@@ -4,7 +4,6 @@ import android.content.Context
 import androidx.annotation.OptIn
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DataSource
-import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.datasource.cache.CacheDataSource
 import androidx.media3.datasource.cache.NoOpCacheEvictor
 import androidx.media3.datasource.cache.SimpleCache
@@ -12,6 +11,7 @@ import androidx.media3.database.StandaloneDatabaseProvider
 import androidx.media3.exoplayer.offline.DownloadManager
 import com.raddstream.app.brand.Brand
 import com.raddstream.app.http.HeaderAwareHttpDataSourceFactory
+import com.raddstream.app.http.MediaHttpDataSource
 import com.raddstream.app.http.UrlHeaderRegistry
 import com.raddstream.app.player.PlaybackCache
 import java.io.File
@@ -77,17 +77,22 @@ object MediaDownloadCache {
             .setCache(cache)
             .setUpstreamDataSourceFactory(upstream)
             .setCacheWriteDataSinkFactory(null)
+            // Lane B (24 Dec 2026): the inner playback cache already
+            // ignores cache errors; this outer read-only layer did not,
+            // so one poisoned/corrupt download-store span could fail
+            // every stream load of that handle while Live (never in
+            // this store) played. A cache must never be the reason a
+            // title does not play: fall through to the network.
+            .setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR)
     }
 
     private fun create(appContext: Context): Holder {
         val cacheDir = File(appContext.filesDir, CACHE_DIR_NAME)
         val databaseProvider = StandaloneDatabaseProvider(appContext)
         val cache = SimpleCache(cacheDir, NoOpCacheEvictor(), databaseProvider)
-        val httpFactory = DefaultHttpDataSource.Factory()
-            .setUserAgent(Brand.userAgent)
-            .setAllowCrossProtocolRedirects(true)
-            .setConnectTimeoutMs(MEDIA_CONNECT_TIMEOUT_MS)
-            .setReadTimeoutMs(MEDIA_READ_TIMEOUT_MS)
+        // Lane B (24 Dec 2026): same OkHttp transport as player/mint/
+        // download — see MediaHttpDataSource (15 s / 60 s budgets there).
+        val httpFactory = MediaHttpDataSource.factory(Brand.userAgent)
         // G1 (9 Dec 2026): the keep manager's HTTP factory carries the
         // per-URL headers registered for each keep's manifest URL (see
         // HlsKeepDownloader.enqueue) onto the manifest and — via the
@@ -121,12 +126,7 @@ object MediaDownloadCache {
         return Holder(cache, downloadManager)
     }
 
-    // Screenshot pass 3 (30 Nov 2026): 60 s, not 30 s. The keep engine
-    // fetches through the same /api/v1/download redirector resolve as
-    // the player, and a cold resolve took 47.16 s live (One Piece S1E1)
-    // — the old 30 s read timeout fired while the 302 was still being
-    // minted, so a keep failed its first fetch and sat paused/failed.
-    // Same measured ceiling as the player's MEDIA_READ_TIMEOUT_MS.
-    private const val MEDIA_CONNECT_TIMEOUT_MS = 15_000
-    private const val MEDIA_READ_TIMEOUT_MS = 60_000
+    // Screenshot pass 3 (30 Nov 2026): 60 s read budget, not 30 s — a
+    // cold resolve took 47.16 s live. The budget now lives in
+    // MediaHttpDataSource, shared with the player.
 }

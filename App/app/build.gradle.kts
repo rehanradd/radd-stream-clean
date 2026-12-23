@@ -728,6 +728,9 @@ dependencies {
     coreLibraryDesugaring(libs.desugar.jdk.libs)
     implementation(libs.media3.exoplayer.dash)
     implementation(libs.media3.datasource)
+    // Lane B (24 Dec 2026): player HTTP = OkHttp, same transport as
+    // mint/probe/download (see MediaHttpDataSource).
+    implementation(libs.media3.datasource.okhttp)
     implementation(libs.media3.ui)
     implementation(libs.media3.session)
 

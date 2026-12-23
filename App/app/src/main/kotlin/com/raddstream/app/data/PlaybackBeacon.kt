@@ -104,10 +104,13 @@ object PlaybackBeaconOutcomes {
     const val ABANDONED = "abandoned"
 }
 
-/** The closed error classes a beacon may carry. Only network/timeout blame the host. */
+/** The closed error classes a beacon may carry. Network/timeout/http_status
+ *  are the host-owned refusals; parse/decode/drm never blame the host. */
 object PlaybackBeaconErrors {
     const val NETWORK = "network"
     const val TIMEOUT = "timeout"
+    const val HTTP_STATUS = "http_status"
+    const val PARSE = "parse"
     const val DECODE = "decode"
     const val DRM = "drm"
     const val UNKNOWN = "unknown"

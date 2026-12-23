@@ -18,7 +18,6 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DataSpec
 import androidx.media3.datasource.DefaultDataSource
-import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.datasource.TransferListener
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.DefaultRenderersFactory
@@ -36,7 +35,6 @@ import androidx.media3.exoplayer.upstream.DefaultBandwidthMeter
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
 import com.raddstream.app.brand.Brand
-import com.raddstream.app.data.PlaybackBeaconErrors
 import com.raddstream.app.data.PlaybackBeacons
 import com.raddstream.app.data.Telemetry
 import com.raddstream.app.data.downloads.DeviceDownloadsRepository
@@ -44,6 +42,8 @@ import com.raddstream.app.data.probe.ProbePlaybackGate
 import com.raddstream.app.data.cache.ConnectivityProbe
 import com.raddstream.app.data.cache.MediaDownloadCache
 import com.raddstream.app.http.HeaderAwareHttpDataSourceFactory
+import com.raddstream.app.http.MediaHttpDataSource
+import com.raddstream.app.http.UrlHeaderRegistry
 import com.raddstream.app.diagnostics.DiagnosticsBus
 import com.raddstream.app.diagnostics.DiagnosticsSeverity
 import com.raddstream.app.diagnostics.PostHealthOutcome
@@ -481,11 +481,11 @@ class PlaybackService : MediaSessionService() {
         // still being minted. The 50 s stall watchdog fires first on a
         // silent stall; these timeouts are the backstop that turns a hung
         // socket into a player error the failover machine can act on.
-        val httpFactory = DefaultHttpDataSource.Factory()
-            .setUserAgent(Brand.userAgent)
-            .setAllowCrossProtocolRedirects(true)
-            .setConnectTimeoutMs(MEDIA_CONNECT_TIMEOUT_MS)
-            .setReadTimeoutMs(MEDIA_READ_TIMEOUT_MS)
+        // Lane B (24 Dec 2026): OkHttp transport, the same stack mint /
+        // probe / download prove copies on — see MediaHttpDataSource.
+        // Cross-protocol redirects and the 15 s / 60 s budgets ride the
+        // shared client there.
+        val httpFactory = MediaHttpDataSource.factory(Brand.userAgent)
         // G1 (9 Dec 2026): the per-URL headers the server served for the
         // rendition now playing ride every request this factory makes —
         // manifest, segments, and the follow-up request after our
@@ -497,7 +497,16 @@ class PlaybackService : MediaSessionService() {
         // headers for resolves to empty, exactly as before.
         val headerAwareHttpFactory = HeaderAwareHttpDataSourceFactory(
             delegate = httpFactory,
-            resolver = { store.activeRendition()?.playback?.httpHeaders.orEmpty() },
+            resolver = { uri ->
+                // Active rendition first; the per-URL registry is the
+                // fallback when a load races ahead of the active index
+                // or a hop landed on a rendition with no headers staged
+                // (Lane B: headers must ride EVERY segment/file/range
+                // request, never only the first).
+                store.activeRendition()?.playback?.httpHeaders
+                    ?.takeIf { it.isNotEmpty() }
+                    ?: UrlHeaderRegistry.shared.resolve(uri.toString())
+            },
         )
         // Local playback: a finished download is a `content://` (MediaStore) or
         // `file://` URI, not an HTTP address. Handing DefaultHttpDataSource a
@@ -1925,19 +1934,25 @@ class PlaybackService : MediaSessionService() {
     }
 
     /**
-     * The beacon's closed error class for a player failure. Only the two IO
-     * codes are mapped — a network failure and a network timeout are the
-     * ones the host owns. Everything else reads "unknown": the failover
-     * machine already translates the exact code into human words for the
-     * viewer, and the beacon must not invent a decode/drm split it cannot
-     * prove from the code alone. The server counts "unknown" failures
-     * outside the host's column, so an unmapped code never blames a host it
-     * cannot name.
+     * The beacon's closed error class for a player failure (Lane B,
+     * 24 Dec 2026): http_status/parse/decode/drm now name themselves
+     * instead of collapsing to "unknown" — an upstream 403 on a segment
+     * was invisible to ranking. Class only, never URL/host/title; the
+     * HTTP status rides the start-error summary for the link report.
      */
-    private fun beaconErrorCode(error: PlaybackException): String = when (error.errorCode) {
-        PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED -> PlaybackBeaconErrors.NETWORK
-        PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT -> PlaybackBeaconErrors.TIMEOUT
-        else -> PlaybackBeaconErrors.UNKNOWN
+    private fun beaconErrorCode(error: PlaybackException): String =
+        PlaybackErrorClass.of(error.errorCode, httpStatusOf(error))
+
+    /** HTTP status buried in the cause chain, 0 when none arrived. */
+    private fun httpStatusOf(error: PlaybackException): Int {
+        var cause: Throwable? = error.cause
+        while (cause != null) {
+            if (cause is androidx.media3.datasource.HttpDataSource.InvalidResponseCodeException) {
+                return cause.responseCode
+            }
+            cause = cause.cause
+        }
+        return 0
     }
 
     // ── Auto quality: measured throughput → the next rung of the staged ladder ────
@@ -2964,7 +2979,14 @@ class PlaybackService : MediaSessionService() {
             val detail = scrubPlayerErrorDetail(
                 e.message?.substringBefore('\n').orEmpty(),
             ).take(90)
-            return "$causeName $detail".trim()
+            // Lane B: closed class + HTTP status lead the summary, so
+            // diagnostics (version tap) and the server link report name
+            // the failure shape without any URL/host/title.
+            val diagnostic = PlaybackErrorClass.diagnosticLine(
+                PlaybackErrorClass.of(e.errorCode, httpStatusOf(e)),
+                httpStatusOf(e),
+            )
+            return "$diagnostic $causeName $detail".trim()
         }
     }
 
