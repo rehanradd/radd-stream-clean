@@ -30,3 +30,35 @@ internal fun planPillSpokenLine(painted: String): String = when {
     }
     else -> painted
 }
+
+/**
+ * Recommended marker spoken line (23 Dec 2026): the quality sheet's
+ * green dot and the batch row's star paint "this is the recommended
+ * pick" but said nothing. The marker now speaks the one plain word
+ * "Recommended" — unless the painted title beside it already says
+ * it (the DOWNLOAD sheet's "Auto · Recommended" row), so the word
+ * is heard exactly once. Painting is unchanged everywhere this is
+ * used. Pure so the once-only rule is testable without a device.
+ */
+internal fun recommendedMarkerSpokenLine(paintedTitle: String): String? =
+    if (Regex("""\bRecommended\b""", RegexOption.IGNORE_CASE).containsMatchIn(paintedTitle)) {
+        null
+    } else {
+        "Recommended"
+    }
+
+/**
+ * Quality selector chip spoken line (23 Dec 2026): the chip paints a
+ * lock glyph plus the top band this viewer may not take ("4K"), and
+ * used to speak jargon ("Upgrade to unlock 4K"). It now speaks the
+ * painted band and the plain plan, in the same words as the sheet's
+ * lock glyph: "4K picture quality, VIP plan" — no "upgrade",
+ * "unlock", "locked" or "included" claim, and no band or cap is
+ * invented here (a blank painted band speaks the plan only).
+ * Painting is unchanged. Pure so the wording is testable.
+ */
+internal fun qualityPlanChipSpokenLine(paintedBand: String): String {
+    val band = paintedBand.trim()
+    val plan = planPillSpokenLine("VIP")
+    return if (band.isEmpty()) plan else "$band picture quality, $plan"
+}

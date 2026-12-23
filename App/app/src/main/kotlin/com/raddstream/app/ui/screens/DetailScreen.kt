@@ -165,6 +165,8 @@ import com.raddstream.app.ui.components.posterCandidateUrls
 import com.raddstream.app.ui.components.MediaRail
 import com.raddstream.app.ui.components.Pill
 import com.raddstream.app.ui.components.planPillSpokenLine
+import com.raddstream.app.ui.components.qualityPlanChipSpokenLine
+import com.raddstream.app.ui.components.recommendedMarkerSpokenLine
 import com.raddstream.app.ui.components.AdPlacements
 import com.raddstream.app.ui.components.PanelAdCard
 import com.raddstream.app.ui.components.PosterCard
@@ -3761,16 +3763,21 @@ internal fun DetailQualitySelector(
                 // The single upsell on this page: a lock + the top
                 // locked band, in the primary colour so it reads as an
                 // action, not a muted label. The tap answers with the
-                // upsell line; it never changes the pick. The full
-                // sentence is the spoken name, so TalkBack hears what
-                // the tap unlocks.
+                // upsell line; it never changes the pick. Spoken only,
+                // painting unchanged: plain band + plan words ("4K
+                // picture quality, VIP plan"), never the old jargon,
+                // and the painted band below leaves the spoken tree
+                // so it is heard once, inside this line.
                 Surface(
                     onClick = onLockedQualityBand,
                     shape = CircleShape,
                     color = MaterialTheme.colorScheme.primaryContainer,
                     modifier = Modifier
                         .heightIn(min = 48.dp)
-                        .semantics { contentDescription = "Upgrade to unlock ${upgradeBandShortName(band)}" },
+                        .semantics {
+                            contentDescription =
+                                qualityPlanChipSpokenLine(upgradeBandShortName(band))
+                        },
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
@@ -3788,6 +3795,9 @@ internal fun DetailQualitySelector(
                             style = MaterialTheme.typography.bodySmall,
                             fontWeight = FontWeight.SemiBold,
                             color = MaterialTheme.colorScheme.onPrimaryContainer,
+                            // Heard once: the chip's spoken line above
+                            // already carries this band.
+                            modifier = Modifier.clearAndSetSemantics { },
                         )
                     }
                 }
@@ -4197,14 +4207,22 @@ private fun DetailQualityRowView(
                 .padding(horizontal = 14.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            // The live dot: 8dp of green on the active row only, paint-only
-            // (the row's spoken name already says "Recommended").
+            // The live dot: 8dp of green on the active row only.
+            // Spoken only, painting unchanged: the dot says the one
+            // plain word "Recommended" — most row titles do not
+            // ("Auto · 720p", "720p"), so it was silent before. When
+            // the title already says it ("Auto · Recommended" in
+            // DOWNLOAD) the marker stays silent, heard once.
             if (row.isRecommended) {
                 Box(
                     modifier = Modifier
                         .size(8.dp)
                         .background(RaddSuccess, CircleShape)
-                        .clearAndSetSemantics { },
+                        .clearAndSetSemantics {
+                            recommendedMarkerSpokenLine(row.title)?.let {
+                                contentDescription = it
+                            }
+                        },
                 )
                 Spacer(Modifier.width(12.dp))
             }
@@ -4446,8 +4464,10 @@ private fun DetailQualityBatchRow(
         ) {
             Column(modifier = Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
+                    val paintedLabel =
+                        label ?: com.raddstream.app.viewmodel.shortBandLabel(band)
                     Text(
-                        text = label ?: com.raddstream.app.viewmodel.shortBandLabel(band),
+                        text = paintedLabel,
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.SemiBold,
                     )
@@ -4457,6 +4477,16 @@ private fun DetailQualityBatchRow(
                             text = "★",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.primary,
+                            // Spoken only, painting unchanged: the
+                            // star says "Recommended" (the glyph
+                            // itself leaves the spoken tree), unless
+                            // the painted label already says it —
+                            // heard once either way.
+                            modifier = Modifier.clearAndSetSemantics {
+                                recommendedMarkerSpokenLine(paintedLabel)?.let {
+                                    contentDescription = it
+                                }
+                            },
                         )
                     }
                 }

@@ -151,7 +151,7 @@ class DetailQualitySelectorTest {
         )
         compose.onNodeWithText("SD").assertDoesNotExist()
         compose.onNodeWithText("4K Ultra HD").assertDoesNotExist()
-        compose.onNodeWithContentDescription("Upgrade to unlock 4K").assertDoesNotExist()
+        compose.onNodeWithContentDescription("4K picture quality, VIP plan").assertDoesNotExist()
         compose.onNodeWithText("720p HD").assertDoesNotExist()
     }
 
@@ -160,9 +160,11 @@ class DetailQualitySelectorTest {
         content(lockedQualityBands = setOf("1080p"))
         // The locked band is still on the page — as the one upgrade
         // chip, never as a greyed chip. The lock icon carries no
-        // text; the chip's spoken name is what this test pins, and
-        // the old "— Upgrade" label is gone.
-        compose.onNodeWithContentDescription("Upgrade to unlock 1080p").assertIsDisplayed()
+        // text; the chip's spoken name is what this test pins, in
+        // plain band + plan words (23 Dec: the old jargon spoken
+        // name is gone), and the old "— Upgrade" label is gone.
+        compose.onNodeWithContentDescription("1080p picture quality, VIP plan").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Upgrade to unlock 1080p").assertDoesNotExist()
         compose.onNodeWithText("1080p — Upgrade").assertDoesNotExist()
         compose.onNodeWithText("1080p Full HD").assertDoesNotExist()
     }
@@ -175,8 +177,8 @@ class DetailQualitySelectorTest {
         )
         // One chip, naming the highest locked band — not one per
         // locked band.
-        compose.onNodeWithContentDescription("Upgrade to unlock 4K").assertIsDisplayed()
-        compose.onNodeWithContentDescription("Upgrade to unlock 1080p").assertDoesNotExist()
+        compose.onNodeWithContentDescription("4K picture quality, VIP plan").assertIsDisplayed()
+        compose.onNodeWithContentDescription("1080p picture quality, VIP plan").assertDoesNotExist()
     }
 
     @Test
@@ -197,7 +199,7 @@ class DetailQualitySelectorTest {
             onLockedQualityBand = { upsold = true },
             onPlayPrimary = { played = true },
         )
-        compose.onNodeWithContentDescription("Upgrade to unlock 1080p").performClick()
+        compose.onNodeWithContentDescription("1080p picture quality, VIP plan").performClick()
         assertEquals(true, upsold)
         assertEquals(false, played)
     }
@@ -205,7 +207,7 @@ class DetailQualitySelectorTest {
     @Test
     fun upgradeAffordanceIs48dp() {
         content(lockedQualityBands = setOf("1080p"))
-        compose.onNodeWithContentDescription("Upgrade to unlock 1080p")
+        compose.onNodeWithContentDescription("1080p picture quality, VIP plan")
             .assertHeightIsAtLeast(48.dp)
     }
 

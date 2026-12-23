@@ -2,6 +2,7 @@ package com.raddstream.app.ui.components
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
@@ -18,6 +19,14 @@ import java.io.File
  * A Standard rung is never called free (gate off / VIP viewer /
  * unknown cap would make that a guess), and an unlocked sheet row
  * gets no plan word for the same reason.
+ *
+ * Next lane (same day): the sheet's Recommended dot and the batch
+ * row's star were paint-only silent, and the selector chip spoke
+ * jargon ("Upgrade to unlock 4K"). The markers now speak the one
+ * plain word "Recommended" unless the painted title already says
+ * it (heard once), and the chip speaks "4K picture quality, VIP
+ * plan" with its painted band cleared from the spoken tree.
+ * Painting unchanged everywhere.
  *
  * Source pins plus the pure helper. JVM only, no Android runtime.
  */
@@ -138,5 +147,119 @@ class PlanPillSpokenTest {
         // No plan word is invented for unlocked rows.
         assertFalse(row.contains("planPillSpokenLine(\"Free"))
         assertFalse(row.contains("planPillSpokenLine(\"Standard\")"))
+    }
+
+    @Test
+    fun recommendedMarkerSpeaksPlainWordOnce() {
+        // Titles that do not say it: the marker speaks it.
+        assertEquals("Recommended", recommendedMarkerSpokenLine("Auto · 720p"))
+        assertEquals("Recommended", recommendedMarkerSpokenLine("720p"))
+        assertEquals("Recommended", recommendedMarkerSpokenLine("Auto · 1080p"))
+        // A title that already says it: the marker stays silent, so
+        // the word is heard exactly once.
+        assertNull(recommendedMarkerSpokenLine("Auto · Recommended"))
+        assertNull(recommendedMarkerSpokenLine("recommended"))
+    }
+
+    @Test
+    fun selectorChipSpeaksPlainBandAndPlanWithoutJargon() {
+        assertEquals("4K picture quality, VIP plan", qualityPlanChipSpokenLine("4K"))
+        assertEquals(
+            "1080p picture quality, VIP plan",
+            qualityPlanChipSpokenLine("1080p"),
+        )
+        for (band in listOf("4K", "1080p", "720p")) {
+            val spoken = qualityPlanChipSpokenLine(band).lowercase()
+            assertFalse(spoken.contains("upgrade"))
+            assertFalse(spoken.contains("unlock"))
+            assertFalse(spoken.contains("locked"))
+            assertFalse(spoken.contains("included"))
+            assertFalse(spoken.contains("free"))
+        }
+        // No band or cap is invented for a blank painted band.
+        assertEquals("VIP plan", qualityPlanChipSpokenLine(""))
+        assertEquals("VIP plan", qualityPlanChipSpokenLine("  "))
+    }
+
+    private fun slice(startMarker: String, endMarker: String): String {
+        val start = detailScreen.indexOf(startMarker)
+        assertTrue("$startMarker must exist", start >= 0)
+        val end = detailScreen.indexOf(endMarker, start)
+        assertTrue("$endMarker must follow $startMarker", end > start)
+        return detailScreen.substring(start, end)
+    }
+
+    @Test
+    fun sheetDotAndBatchStarSpeakRecommendedPaintingUnchanged() {
+        val row = slice(
+            "private fun DetailQualityRowView(",
+            "private fun DetailQualitySeriesRow(",
+        )
+        // Painting unchanged: same 8dp green dot, same title text.
+        assertTrue(row.contains(".size(8.dp)"))
+        assertTrue(row.contains(".background(RaddSuccess, CircleShape)"))
+        assertTrue(row.contains("text = row.title,"))
+        // The dot speaks Recommended once, only on the marked row,
+        // and stays silent when the title already says it.
+        assertTrue(row.contains("if (row.isRecommended) {"))
+        assertEquals(
+            1,
+            Regex("""recommendedMarkerSpokenLine\(row\.title\)""")
+                .findAll(row).count(),
+        )
+        assertFalse(row.contains("already says \"Recommended\""))
+
+        val batch = slice(
+            "private fun DetailQualityBatchRow(",
+            "/** Short visible Play label:",
+        )
+        // Painting unchanged: same star glyph, style and colour,
+        // same painted label words.
+        assertTrue(batch.contains("text = \"★\","))
+        assertTrue(batch.contains("style = MaterialTheme.typography.labelSmall,"))
+        assertTrue(batch.contains("color = MaterialTheme.colorScheme.primary,"))
+        assertTrue(
+            batch.contains(
+                "label ?: com.raddstream.app.viewmodel.shortBandLabel(band)",
+            ),
+        )
+        // The star speaks Recommended once, only when marked; the
+        // glyph itself leaves the spoken tree.
+        assertTrue(batch.contains("if (isRecommended) {"))
+        assertEquals(
+            1,
+            Regex("""recommendedMarkerSpokenLine\(paintedLabel\)""")
+                .findAll(batch).count(),
+        )
+        assertTrue(batch.contains("Modifier.clearAndSetSemantics {"))
+    }
+
+    @Test
+    fun selectorChipPaintingUnchangedSpokenOnceInPlainWords() {
+        val selector = slice(
+            "internal fun DetailQualitySelector(",
+            "/** P1-6: the short band name",
+        )
+        // Painting unchanged: same lock glyph/size/tint, same
+        // painted band text/style/colour, same chip shape/colour.
+        assertTrue(selector.contains("painterResource(R.drawable.ic_action_lock)"))
+        assertTrue(selector.contains("text = upgradeBandShortName(band),"))
+        assertTrue(selector.contains("shape = CircleShape,"))
+        assertTrue(
+            selector.contains(
+                "color = MaterialTheme.colorScheme.primaryContainer,",
+            ),
+        )
+        // Plain band + plan spoken line, wired once; jargon gone.
+        assertEquals(
+            1,
+            Regex(
+                """qualityPlanChipSpokenLine\(upgradeBandShortName\(band\)\)""",
+            ).findAll(selector).count(),
+        )
+        assertFalse(detailScreen.contains("Upgrade to unlock"))
+        // Heard once: the painted band is cleared from the spoken
+        // tree because the chip line already carries it.
+        assertTrue(selector.contains("Modifier.clearAndSetSemantics { }"))
     }
 }
