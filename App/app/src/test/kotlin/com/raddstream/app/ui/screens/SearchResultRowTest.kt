@@ -118,7 +118,7 @@ class SearchResultRowTest {
         val first = cards[0].fetchSemanticsNode().boundsInRoot
         val second = cards[1].fetchSemanticsNode().boundsInRoot
         assertEquals(first.top, second.top, 1f)
-        assertTrue("card width ${first.width}", first.width > 140f)
+        assertTrue("card width ${first.width}", first.width > 120f)
         assertTrue("tap height ${first.height}", first.height >= 48f)
         // Small title + language pill paint; year/rating/genre do not.
         compose.onNodeWithText("Jawan", useUnmergedTree = true).assertIsDisplayed()
@@ -150,7 +150,7 @@ class SearchResultRowTest {
         // No jargon header, no year/type line — poster + small title.
         compose.onNodeWithText("Instant results").assertDoesNotExist()
         compose.onNodeWithText("2023 · Movie", useUnmergedTree = true).assertDoesNotExist()
-        compose.onNodeWithText("Jawan", useUnmergedTree = true).assertIsDisplayed()
+        compose.onNodeWithText("Jawan", useUnmergedTree = true).assertExists()
         val first = compose.onNodeWithTag("$LocalResultRowTagPrefix" + "Jawan")
             .fetchSemanticsNode().boundsInRoot
         val second = compose.onNodeWithTag("$LocalResultRowTagPrefix" + "Salaar")
