@@ -85,4 +85,28 @@ class Lane9PosterStyleTest {
         assertTrue("profile rows are concentric Card corners", "RaddTokens.Shape.Card" in profile)
         assertTrue("settings groups use the Group family", "RaddTokens.Shape.Group" in settings)
     }
+
+    @Test
+    fun helpRowsUseCardAndInputFamiliesWithZeroNumericShapes() {
+        val help = uiSource("screens/HelpScreen.kt")
+        // Designer Help (23 Dec 2026): the three numeric shapes were the
+        // row Surface (16), its ripple clip (16) and the icon tile (12).
+        // Exact radii preserved, family owners: Card, Card, Input.
+        assertEquals(
+            "help numeric RoundedCornerShape literals are back",
+            0,
+            Regex("""RoundedCornerShape\(\s*[0-9]""").findAll(help).count(),
+        )
+        assertFalse("help builds its own shape again", "RoundedCornerShape" in help)
+        assertEquals(
+            "help row surface + clip share the Card family",
+            2,
+            Regex("""RaddTokens\.Shape\.Card""").findAll(help).count(),
+        )
+        assertEquals(
+            "help icon tile uses the Input family",
+            1,
+            Regex("""RaddTokens\.Shape\.Input""").findAll(help).count(),
+        )
+    }
 }

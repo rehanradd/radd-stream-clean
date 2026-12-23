@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -48,6 +47,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import com.raddstream.app.R
 import com.raddstream.app.brand.Brand
 import com.raddstream.app.ui.components.RaddDialogTitle
+import com.raddstream.app.ui.theme.RaddTokens
 import com.raddstream.app.viewmodel.HelpViewModel
 
 /**
@@ -311,7 +311,8 @@ private fun HelpRow(
     content: @Composable (() -> Unit)? = null,
 ) {
     Surface(
-        shape = RoundedCornerShape(16.dp),
+        // Designer Help: standalone row card, Card family (16dp exact).
+        shape = RaddTokens.Shape.Card,
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
         modifier = Modifier.fillMaxWidth(),
     ) {
@@ -320,7 +321,9 @@ private fun HelpRow(
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(min = 56.dp)
-                    .clip(RoundedCornerShape(16.dp))
+                    // Same Card owner as the Surface above: ripple clip
+                    // and card corner can never drift apart.
+                    .clip(RaddTokens.Shape.Card)
                     .clickable { onClick() }
                     .testTag(testTag)
                     .padding(horizontal = 16.dp, vertical = 12.dp),
@@ -329,7 +332,8 @@ private fun HelpRow(
                 Box(
                     modifier = Modifier
                         .size(40.dp)
-                        .clip(RoundedCornerShape(12.dp))
+                        // Icon tile: Input family, the 12dp tier (exact).
+                        .clip(RaddTokens.Shape.Input)
                         .background(MaterialTheme.colorScheme.surfaceVariant),
                     contentAlignment = Alignment.Center,
                 ) {
