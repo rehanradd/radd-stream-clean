@@ -1567,8 +1567,6 @@ internal fun FilterRail(
             state = listState,
             contentPadding = PaddingValues(start = 0.dp, end = RaddTokens.Space.Lg, top = RaddTokens.Space.Xs, bottom = RaddTokens.Space.Xs),
             verticalAlignment = Alignment.CenterVertically,
-            rowTestTag = FilterRailRowTag,
-            fadeTestTag = FilterRailFadeTag,
         ) {
             items(railTypeChips.drop(1)) { (label, value) ->
                 val selected = effectiveType == value
@@ -1600,6 +1598,8 @@ internal fun FilterRail(
         modifier = Modifier.bleedEndByGutter(),
         contentPadding = PaddingValues(start = 0.dp, end = RaddTokens.Space.Lg, top = RaddTokens.Space.Xs, bottom = RaddTokens.Space.Xs),
         verticalAlignment = Alignment.CenterVertically,
+        rowTestTag = FilterRailRowTag,
+        fadeTestTag = FilterRailFadeTag,
     ) {
         item {
             FilterFacetChip(

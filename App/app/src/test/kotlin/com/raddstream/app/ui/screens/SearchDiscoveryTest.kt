@@ -115,11 +115,11 @@ class SearchDiscoveryTest {
         // unclipped layout position, so the order holds at any scroll.
         val continueWatchingTop = compose.onNodeWithText("Continue watching").fetchSemanticsNode().positionInRoot.y
         val trendingTop = compose.onNodeWithText("Trending now").fetchSemanticsNode().positionInRoot.y
-        val forYouTop = compose.onNodeWithText("For you").fetchSemanticsNode().positionInRoot.y
         val recentsTop = compose.onNodeWithText("Recent searches").fetchSemanticsNode().positionInRoot.y
         assertTrue("Continue watching must sit above Trending now", continueWatchingTop < trendingTop)
-        assertTrue("Trending now must sit above For you", trendingTop < forYouTop)
         assertTrue("Recent searches must lead discovery", recentsTop < continueWatchingTop)
+        // The lazy grid does not compose "For you" below the fold at
+        // rest; scrolling to it proves it sits after Trending.
 
         // "For you" sits below the fold in the short
         // Robolectric window — scroll it into view before asserting it is

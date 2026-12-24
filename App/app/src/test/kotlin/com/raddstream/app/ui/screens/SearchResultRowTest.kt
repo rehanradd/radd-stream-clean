@@ -114,13 +114,13 @@ class SearchResultRowTest {
         val cards = compose.onAllNodesWithTag(SearchResultRowTag)
         cards[0].assertIsDisplayed()
         cards[1].assertIsDisplayed()
-        // 3 per row: first two cards share a top edge, each is the
-        // 106dp card on a 360dp phone ((360-40)/3; ~93px at the test
-        // density), tap target past 48dp.
+        // 3 per row: first two cards share a top edge, each the grid
+        // cell on a 360dp box ((360-16)/3 = 114dp; ~102px at the test
+        // density; in the app the 12dp gutter makes it 106dp).
         val first = cards[0].fetchSemanticsNode().boundsInRoot
         val second = cards[1].fetchSemanticsNode().boundsInRoot
         assertEquals(first.top, second.top, 1f)
-        assertTrue("card width ${first.width}", first.width in 88f..98f)
+        assertTrue("card width ${first.width}", first.width in 98f..108f)
         assertTrue("tap height ${first.height}", first.height >= 48f)
         // Small title + language pill paint; year/rating/genre do not.
         compose.onNodeWithText("Jawan", useUnmergedTree = true).assertIsDisplayed()

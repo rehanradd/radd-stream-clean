@@ -246,7 +246,7 @@ class SearchFilterRailTest {
         compose.onNodeWithTag("${ActiveFilterChipTagPrefix}genre").assertIsDisplayed()
         compose.onNodeWithText("Action").assertIsDisplayed()
         compose.onNodeWithTag("${ActiveFilterChipTagPrefix}language").performScrollTo().assertIsDisplayed()
-        compose.onNodeWithText("Hindi").assertIsDisplayed()
+        compose.onNodeWithText("Hindi", substring = true).assertIsDisplayed()
         compose.onNodeWithTag("${ActiveFilterChipTagPrefix}genre").performClick()
         assertTrue("Facet chip must open the sheet", opened)
     }

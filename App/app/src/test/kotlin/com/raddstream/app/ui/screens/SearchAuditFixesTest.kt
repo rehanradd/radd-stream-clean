@@ -301,7 +301,7 @@ class SearchAuditFixesTest {
         var selected: String? = null
         setFilterSheet(onSelectType = { selected = it })
         val switch = compose.onNodeWithContentDescription("Complete series only")
-        switch.assertIsOff()
+        switch.performScrollTo().assertIsOff()
         switch.performClick()
         assertEquals("complete_season", selected)
     }
@@ -309,9 +309,11 @@ class SearchAuditFixesTest {
     @Test
     fun completeSeriesOnKeepsSeriesChipSelected() {
         setFilterSheet(state = SearchUiState(filters = SearchFilters(type = "complete_season")))
-        compose.onNodeWithContentDescription("Complete series only").assertIsOn()
-        compose.onNodeWithText("Series").assertIsSelected()
-        // No fifth chip in the Type grid any more — the lone wrapped row is gone.
+        compose.onNodeWithContentDescription("Complete series only").performScrollTo().assertIsOn()
+        // Type lives on the filter bar, not in the sheet (one system);
+        // the rail reads Series selected for complete_season via
+        // effectiveTypeChip, pinned in the ViewModel tests.
+        compose.onNodeWithText("Series").assertDoesNotExist()
         compose.onNodeWithText("Complete series").assertDoesNotExist()
     }
 

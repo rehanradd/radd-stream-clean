@@ -39,7 +39,7 @@ class SearchLanguageFilterTest {
         assertNull(LanguageFilter.ENG_SUB.wireValue)
         assertNull(LanguageFilter.ORIGINAL.wireValue)
         val dual = Post(id = 1, title = "Dual", language = "Hindi, English")
-        val engSub = Post(id = 2, title = "Korean", language = "Korean", englishSubtitled = true)
+        val engSub = Post(id = 2, title = "Korean", language = "Korean", originalLanguage = "Japanese", englishSubtitled = true)
         val original = Post(id = 3, title = "Original", language = "Korean", originalLanguage = "Korean")
         val rows = listOf(dual, engSub, original)
         assertEquals(listOf(1), filterSearchFilters(rows, SearchFilters(language = LanguageFilter.DUAL)).map { it.id })

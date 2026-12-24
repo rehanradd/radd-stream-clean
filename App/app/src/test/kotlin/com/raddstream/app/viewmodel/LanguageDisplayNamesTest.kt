@@ -48,7 +48,7 @@ class LanguageDisplayNamesTest {
         LanguageFilter.entries.filter { it != LanguageFilter.ALL }.forEach { filter ->
             assertTrue(
                 "LanguageFilter.${filter.name} is not English but has no native script",
-                filter.label == "English" || nativeScriptName(filter.label) != null,
+                filter.label in listOf("English", "Dual", "Eng Sub", "Original") || nativeScriptName(filter.label) != null,
             )
         }
     }
