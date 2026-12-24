@@ -34,6 +34,7 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.gestures.animateScrollBy
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -103,6 +104,7 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -1514,7 +1516,24 @@ internal fun FilterRail(
     val filtersA11y = if (doorFilterCount > 0) "Filters, $doorFilterCount active" else "Filters"
     val haptics = LocalHapticFeedback.current
     val chipTick: () -> Unit = { haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove) }
-    Column(modifier = Modifier.fillMaxWidth()) {
+    var swipeDragX by remember { mutableStateOf(0f) }
+    Column(
+        modifier = Modifier.fillMaxWidth().pointerInput(effectiveType) {
+            detectHorizontalDragGestures(
+                onDragStart = { swipeDragX = 0f },
+                onDragEnd = {
+                    val idx = railTypeChips.indexOfFirst { it.second == effectiveType }.coerceAtLeast(0)
+                    val next = when {
+                        swipeDragX < -64f -> (idx + 1).coerceAtMost(railTypeChips.lastIndex)
+                        swipeDragX > 64f -> (idx - 1).coerceAtLeast(0)
+                        else -> idx
+                    }
+                    if (next != idx) { chipTick(); onSelectType(railTypeChips[next].second) }
+                },
+                onHorizontalDrag = { _, amount -> swipeDragX += amount },
+            )
+        },
+    ) {
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm),
