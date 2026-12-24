@@ -1169,7 +1169,13 @@ class DetailViewModel @Inject constructor(
         )
 
     val sharedElementKey: String
-        get() = if (workId >= 0) "poster-$workId" else "poster-$postId"
+        // Must spell the source card key exactly (sharedPosterKey):
+        // season and card language included, or a Season 2 / Malayalam
+        // poster has no element to morph from -- and duplicate keys
+        // on the source side blanked the Malayalam poster (APK4673).
+        get() = (if (workId >= 0) "poster-$workId" else "poster-$postId") +
+            (requestedOpenSeason?.let { "-season-$it" } ?: "") +
+            (requestedOpenAudio?.let { "-lang-$it" } ?: "")
 
     /** The v1 post id the favorite/resume/adoption calls may use — 0 until the v2 bridge resolves. */
     private var resolvedPostId: Int = postId

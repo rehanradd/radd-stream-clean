@@ -69,6 +69,7 @@ import androidx.compose.ui.unit.sp
 import com.raddstream.app.R
 import com.raddstream.app.network.models.Post
 import com.raddstream.app.network.models.WireText
+import com.raddstream.app.network.models.cardLanguageEffective
 import com.raddstream.app.network.models.isSeasonResult
 import com.raddstream.app.network.models.isUsableArtUrl
 import com.raddstream.app.network.models.openSeasonEffective
@@ -127,8 +128,14 @@ internal fun sharedPosterKey(post: Post): String =
     // Season cards of one show share the poster but are separate
     // results; one shared-element key for all of them would collide
     // in the Search grid, so a season card keys by its season too.
+    // Language posters are the same trap (APK4673 Pushpa: Hindi,
+    // Telugu and Malayalam cards, one id, one key -- the shared
+    // transition kept one element and the Malayalam poster painted
+    // blank while its URL was live). The card language is part of
+    // the key, exactly as in the grid cell key and listKey.
     "poster-${post.workId ?: post.id}" +
-        (post.openSeasonEffective?.let { "-season-$it" } ?: "")
+        (post.openSeasonEffective?.let { "-season-$it" } ?: "") +
+        (post.cardLanguageEffective?.let { "-lang-$it" } ?: "")
 
 /**
  * Round 6 (motion): the shared-element modifier for a work's artwork.

@@ -9,6 +9,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import com.raddstream.app.network.models.Post
+import com.raddstream.app.network.models.cardLanguageEffective
+import com.raddstream.app.network.models.openSeasonEffective
 
 // ═════════════════════════════════════════════════════════════════════════════
 //  ROUND 6 MOTION INFRA — shared-element keys + MotionScheme accessors
@@ -33,7 +35,13 @@ fun posterSharedElementKey(workId: Long?, postId: Int): String =
 
 /** The poster key for a list [Post] — its work id when present, else its post id. */
 fun posterSharedElementKey(post: Post): String =
-    posterSharedElementKey(post.workId, post.id)
+    // Season/language cards of one work are separate results with
+    // one id; the key carries both or duplicate shared elements
+    // blank a poster (APK4673 Pushpa Malayalam). Matches
+    // sharedPosterKey in PosterCard.kt.
+    posterSharedElementKey(post.workId, post.id) +
+        (post.openSeasonEffective?.let { "-season-$it" } ?: "") +
+        (post.cardLanguageEffective?.let { "-lang-$it" } ?: "")
 
 /**
  * The poster key from a Detail route's arguments: the route's work id when
