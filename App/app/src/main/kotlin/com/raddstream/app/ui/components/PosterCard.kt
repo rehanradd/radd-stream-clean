@@ -300,6 +300,13 @@ fun PosterCard(
      * dark-glass pill on the art; unknown truth paints nothing.
      */
     showLanguageBadge: Boolean = true,
+    /**
+     * MovieBox Filter/Search grid (24 Dec 2026): poster speaks first —
+     * language pill top-start, season pill bottom-start, honest rating
+     * pill bottom-end, white two-line title below. Only Search/Browse
+     * grids pass true; rails keep the settled card exactly.
+     */
+    gridStyle: Boolean = false,
 ) {
     // Rail-title cleanup (Nov 2026): the tile paints the same clean title
     // Detail and the hero paint ([UserWords.detailTitle] — the server's
@@ -865,6 +872,24 @@ fun PosterCard(
                         .padding(start = RaddTokens.Space.Sm, top = if (isDownloaded) RaddTokens.Space.Xl else RaddTokens.Space.Sm),
                 )
             }
+            if (gridStyle) {
+                post.imdbRating?.let { UserWords.displayRating(it) }?.let { rating ->
+                    Text(
+                        text = "\u2605 $rating",
+                        color = androidx.compose.ui.graphics.Color(0xFFFFC94D),
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .padding(end = RaddTokens.Space.Sm, bottom = RaddTokens.Space.Sm)
+                            .clip(RaddTokens.Shape.Pill)
+                            .background(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.82f))
+                            .padding(horizontal = RaddTokens.Space.Sm, vertical = RaddTokens.Space.Micro)
+                            .clearAndSetSemantics { },
+                    )
+                }
+            }
             // The downloaded badge is the one functional label that
             // stays on the art — "on this device" must read at a glance,
             // and the spoken sentence already says it; poster-first
@@ -922,9 +947,9 @@ fun PosterCard(
                 }
                 Text(
                     text = displayTitle,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = if (gridStyle) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
                     style = titleStyle,
-                    fontWeight = FontWeight.Medium,
+                    fontWeight = if (gridStyle) FontWeight.SemiBold else FontWeight.Medium,
                     maxLines = titleMaxLines.coerceAtLeast(1),
                     // The slot is laid out, not just reserved: minLines
                     // keeps a two-line title two lines tall even when

@@ -2074,7 +2074,7 @@ internal const val SearchDiscoverySkeletonTag = "search-discovery-skeleton"
  * composition.
  */
 // Mobile scale (owner, 23 Dec 2026): 3 posters per row, Netflix size.
-internal fun searchPosterCardWidthDp(screenWidthDp: Int): Int = (screenWidthDp - 40) / 3
+internal fun searchPosterCardWidthDp(screenWidthDp: Int): Int = (screenWidthDp - 48) / 3
 
 /**
  * Search review (Nov 2026), fix 4: the discovery page's loading stand-in —
@@ -2280,7 +2280,7 @@ internal fun SearchDiscoveryContent(
                     horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Md),
                 ) {
                     trio.forEach { post ->
-                        PosterCard(post = post, onClick = { onPostClick(post) }, modifier = Modifier.width(cardWidthDp.dp), showLanguageBadge = true)
+                        PosterCard(post = post, onClick = { onPostClick(post) }, modifier = Modifier.width(cardWidthDp.dp), titleMaxLines = 2, showLanguageBadge = true, gridStyle = true)
                     }
                     // An incomplete last row keeps the grid's columns —
                     // spacers hold the width the missing cards would take.
@@ -3121,7 +3121,7 @@ internal fun SearchContent(
                             ) {
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Md),
+                                    horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm),
                                 ) {
                                     pair.forEach { post ->
                                         PosterCard(
@@ -3132,8 +3132,9 @@ internal fun SearchContent(
                                                 .testTag(SearchResultRowTag),
                                             // Screens sprint: 3-up grid,
                                             // one-line title, small meta.
-                                            titleMaxLines = 1,
+                                            titleMaxLines = 2,
                                             showLanguageBadge = true,
+                                            gridStyle = true,
                                             sharedTransitionScope = sharedTransitionScope,
                                             animatedVisibilityScope = animatedVisibilityScope,
                                         )

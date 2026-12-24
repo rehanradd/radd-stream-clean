@@ -258,8 +258,8 @@ internal fun BrowsePosterGrid(
         columns = CatalogGridColumns,
         modifier = modifier,
         contentPadding = PaddingValues(top = 8.dp, bottom = 32.dp, start = 16.dp, end = 16.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         // Lane6: panel browse/poster grid ad placements (fail-closed
         // in adPlacementVisible; item only exists when visible).
@@ -284,7 +284,7 @@ internal fun BrowsePosterGrid(
             if (post == null) {
                 PosterCellSkeleton(Modifier.testTag("browsePlaceholderSkeleton"))
             } else {
-                PosterCard(post = post, onClick = { onPostClick(post) })
+                PosterCard(post = post, onClick = { onPostClick(post) }, titleMaxLines = 2, showLanguageBadge = true, gridStyle = true)
             }
         }
         val appendState = pagingItems.loadState.append
