@@ -1,5 +1,8 @@
 package com.raddstream.app.ui.screens
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -12,8 +15,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -25,6 +30,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -114,9 +120,20 @@ internal fun ActorContent(
     val adViewer = com.raddstream.app.ui.theme.LocalAdViewer.current
     var showAllWorks by remember { mutableStateOf(false) }
     val shownWorks = if (showAllWorks) state.visibleWorks else state.visibleWorks.take(12)
+    val listState = rememberLazyListState()
+    // MovieBox actor page: hero collapses into a compact bar
+    // (back + small avatar + name) once the portrait scrolls away.
+    val showCompactHeader by remember {
+        derivedStateOf {
+            listState.firstVisibleItemIndex > 0 ||
+                listState.firstVisibleItemScrollOffset > 320
+        }
+    }
     Scaffold { padding ->
+      Box(Modifier.padding(padding).fillMaxSize()) {
         LazyColumn(
-            modifier = Modifier.padding(padding),
+            state = listState,
+            modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(bottom = 16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
@@ -143,7 +160,7 @@ internal fun ActorContent(
                 // leaving a gap; an outage says the details are
                 // unavailable — the works below still load either way.
                 Column(
-                    modifier = Modifier.padding(horizontal = 16.dp).offset(y = (-16).dp).background(MaterialTheme.colorScheme.surface, RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp)).padding(16.dp),
+                    modifier = Modifier.fillMaxWidth().offset(y = (-16).dp).background(MaterialTheme.colorScheme.background, RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp)).padding(horizontal = 16.dp, vertical = 16.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                 Text("Info", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
@@ -328,6 +345,62 @@ internal fun ActorContent(
                 )
             }
         }
+        AnimatedVisibility(
+            visible = showCompactHeader,
+            enter = fadeIn(),
+            exit = fadeOut(),
+            modifier = Modifier.align(Alignment.TopCenter),
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(MaterialTheme.colorScheme.background.copy(alpha = 0.96f))
+                    .padding(horizontal = 8.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                IconButton(onClick = onBackClick, modifier = Modifier.size(48.dp)) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_action_arrow_left),
+                        contentDescription = "Back",
+                        tint = MaterialTheme.colorScheme.onSurface,
+                    )
+                }
+                val avatarUrl = castPhotoUrl(state.person?.photoUrl)
+                if (avatarUrl != null) {
+                    CatalogImage(
+                        url = avatarUrl,
+                        contentDescription = null,
+                        fallbackLabel = null,
+                        alignment = Alignment.TopCenter,
+                        modifier = Modifier.size(32.dp).clip(CircleShape),
+                    )
+                } else {
+                    Box(
+                        Modifier.size(32.dp).clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.surfaceContainer),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            channelMonogram(displayName) ?: "?",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                    }
+                }
+                Text(
+                    displayName,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+            }
+        }
+      }
     }
 }
 

@@ -2018,6 +2018,24 @@ internal fun DetailContent(
                             ),
                             onActorClick = onActorClick,
                             characters = peopleRoles,
+                            // MovieBox More-details sheet: same title,
+                            // poster, meta and synopsis already on this
+                            // page — no second fetch, no invented facts.
+                            moreDetailsTitle = UserWords.detailTitle(
+                                displayTitle = post.displayTitleWire,
+                                cleanTitle = post.cleanTitle,
+                                title = post.title,
+                                year = post.year,
+                                contentType = post.contentType,
+                                languages = emptyList(),
+                            ),
+                            moreDetailsPosterUrl = post.posterUrl,
+                            moreDetailsMeta = listOfNotNull(
+                                post.imdbRating?.takeIf { it.isNotBlank() }?.let { "\u2605 $it" },
+                                post.year?.toString(),
+                                post.genres?.takeIf { it.isNotBlank() },
+                            ).joinToString(" | ").takeIf { it.isNotBlank() },
+                            moreDetailsSynopsis = synopsis,
                         )
                     }
                 }

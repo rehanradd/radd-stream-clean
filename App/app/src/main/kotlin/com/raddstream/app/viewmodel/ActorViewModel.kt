@@ -8,6 +8,7 @@ import com.raddstream.app.R
 import com.raddstream.app.network.models.Person
 import com.raddstream.app.network.models.PersonWork
 import com.raddstream.app.network.models.Post
+import com.raddstream.app.network.models.listKey
 import com.raddstream.app.data.ServerSettingsRepository
 import com.raddstream.app.repository.CatalogRepository
 import com.raddstream.app.ui.navigation.Screen
@@ -70,7 +71,13 @@ data class ActorUiState(
     /** Kids: an actor's filmography is a catalog list like any other —
      *  only kid-appropriate works paint (cast tap must not leak adult). */
     val visibleWorks: List<Post>
-        get() = if (!kidsMode) works else works.filter { KidsLock.isKidAppropriate(it) }
+        get() {
+            // Filmography honesty (MovieBox flaw rejected): the same
+            // work once — language/season variants and duplicate
+            // search rows never inflate the count or repeat posters.
+            val deduped = works.distinctBy { if (it.id > 0) "id:${it.id}" else it.listKey }
+            return if (!kidsMode) deduped else deduped.filter { KidsLock.isKidAppropriate(it) }
+        }
 }
 
 /**

@@ -7,15 +7,28 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -31,7 +44,10 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.raddstream.app.R
 import com.raddstream.app.images.ImageSurface
 import com.raddstream.app.ui.layout.CardGeometry
 import com.raddstream.app.ui.theme.RaddTokens
@@ -63,6 +79,7 @@ import com.raddstream.app.ui.theme.brandSp
  * Extracted from DetailScreen (where it was the private `CastSection`
  * of `FilterChip`s) so Paparazzi can render it directly.
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun CastRow(
     cast: List<String>,
@@ -72,16 +89,36 @@ fun CastRow(
     characters: Map<String, String?> = emptyMap(),
     /** 3902: section word — "Cast" or "Director". */
     title: String = "Cast",
+    /** MovieBox More-details sheet data; null keeps the plain row. */
+    moreDetailsTitle: String? = null,
+    moreDetailsPosterUrl: String? = null,
+    moreDetailsMeta: String? = null,
+    moreDetailsSynopsis: String? = null,
 ) {
+    val people = distinctCastNames(cast)
+    var showMoreDetails by remember { mutableStateOf(false) }
     Column(verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Md)) {
-        Text(
-            text = title,
-            // Lane4: Detail fonts smaller — section heads titleMedium,
-            // the artwork/title stay the loud part of the page.
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.onSurface,
-        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = title,
+                // Lane4: Detail fonts smaller — section heads titleMedium,
+                // the artwork/title stay the loud part of the page.
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.weight(1f),
+            )
+            if (!moreDetailsTitle.isNullOrBlank()) {
+                TextButton(
+                    onClick = { showMoreDetails = true },
+                    modifier = Modifier.heightIn(min = 48.dp),
+                    contentPadding = PaddingValues(horizontal = 8.dp),
+                ) { Text("More details \u203a") }
+            }
+        }
         LazyRow(
             horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm),
             contentPadding = PaddingValues(start = 2.dp, end = 16.dp),
@@ -92,7 +129,7 @@ fun CastRow(
             // order and distinctCastNames preserves it; index 0 is
             // the lead and renders larger/bolder (see CastPerson).
             items(
-                distinctCastNames(cast).withIndex().toList(),
+                people.withIndex().toList(),
                 key = { it.value.lowercase() },
             ) { (index, actor) ->
                 CastPerson(
@@ -103,6 +140,197 @@ fun CastRow(
                     onClick = { onActorClick(actor) },
                 )
             }
+        }
+    }
+    if (showMoreDetails && !moreDetailsTitle.isNullOrBlank()) {
+        ModalBottomSheet(
+            onDismissRequest = { showMoreDetails = false },
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+            containerColor = MaterialTheme.colorScheme.background,
+            dragHandle = null,
+        ) {
+            MoreDetailsCastSheet(
+                title = moreDetailsTitle,
+                posterUrl = moreDetailsPosterUrl,
+                meta = moreDetailsMeta,
+                synopsis = moreDetailsSynopsis,
+                people = people,
+                photos = photos,
+                characters = characters,
+                onClose = { showMoreDetails = false },
+                onActorClick = { actor ->
+                    showMoreDetails = false
+                    onActorClick(actor)
+                },
+            )
+        }
+    }
+}
+
+/**
+ * MovieBox More-details sheet (24 Dec frames): small poster + title +
+ * meta, Info synopsis, then Starring (honest deduped count) as a
+ * 4-column photo grid — photo 3:4 radius 4, name 11sp, character
+ * 10sp grey. The compact Detail row stays owner-settled; this sheet
+ * is the full cast door. No ads, no duplicate person.
+ */
+@Composable
+private fun MoreDetailsCastSheet(
+    title: String,
+    posterUrl: String?,
+    meta: String?,
+    synopsis: String?,
+    people: List<String>,
+    photos: Map<String, String?>,
+    characters: Map<String, String?>,
+    onClose: () -> Unit,
+    onActorClick: (String) -> Unit,
+) {
+    LazyColumn(
+        modifier = Modifier.fillMaxWidth().fillMaxHeight(0.72f),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        item {
+            Row(
+                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    "More details",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.weight(1f),
+                )
+                IconButton(onClick = onClose, modifier = Modifier.size(48.dp)) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_action_close),
+                        contentDescription = "Close more details",
+                        tint = MaterialTheme.colorScheme.onSurface,
+                    )
+                }
+            }
+        }
+        item {
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                CatalogImage(
+                    url = posterUrl,
+                    contentDescription = title,
+                    fallbackLabel = title,
+                    modifier = Modifier.width(54.dp).height(80.dp).clip(RoundedCornerShape(4.dp)),
+                )
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(
+                        title,
+                        style = MaterialTheme.typography.titleMedium.copy(fontSize = brandSp(15)),
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    meta?.takeIf { it.isNotBlank() }?.let {
+                        Text(
+                            it,
+                            style = MaterialTheme.typography.bodySmall.copy(fontSize = brandSp(11)),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+            }
+        }
+        synopsis?.takeIf { it.isNotBlank() }?.let { info ->
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        "Info",
+                        style = MaterialTheme.typography.titleMedium.copy(fontSize = brandSp(15)),
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    Text(
+                        info,
+                        style = MaterialTheme.typography.bodyMedium.copy(
+                            fontSize = brandSp(13),
+                            lineHeight = 18.sp,
+                        ),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        }
+        item {
+            Text(
+                "Starring (${people.size})",
+                style = MaterialTheme.typography.titleMedium.copy(fontSize = brandSp(15)),
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+        }
+        items(people.chunked(4), key = { row -> row.joinToString("|") { it.lowercase() } }) { row ->
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                row.forEach { actor ->
+                    CastGridPerson(
+                        actor = actor,
+                        photoUrl = castPhotoUrl(photos[actor]),
+                        character = characters[actor],
+                        onClick = { onActorClick(actor) },
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+                repeat(4 - row.size) { Box(Modifier.weight(1f)) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CastGridPerson(
+    actor: String,
+    photoUrl: String?,
+    character: String?,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(4.dp))
+            .clickable(onClick = onClick, role = Role.Button)
+            .semantics(mergeDescendants = true) {
+                contentDescription = listOfNotNull(
+                    actor,
+                    character?.trim()?.takeIf { it.isNotEmpty() },
+                ).joinToString(", ")
+            },
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        CastPhoto(
+            actor = actor,
+            photoUrl = photoUrl,
+            isLead = false,
+            modifier = Modifier.fillMaxWidth().aspectRatio(0.75f),
+        )
+        Text(
+            actor,
+            style = MaterialTheme.typography.bodySmall.copy(fontSize = brandSp(11)),
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 2,
+            minLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
+        character?.trim()?.takeIf { it.isNotEmpty() }?.let { role ->
+            Text(
+                role,
+                style = MaterialTheme.typography.bodySmall.copy(fontSize = brandSp(10)),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
     }
 }
@@ -141,18 +369,12 @@ internal fun castPhotoUrl(raw: String?): String? {
 
 @Composable
 private fun CastPerson(actor: String, photoUrl: String?, character: String? = null, isLead: Boolean = false, onClick: () -> Unit) {
-    // A photo that definitively fails (dead CDN file, gated host) swaps
-    // to initials for this composition — the branded poster fallback
-    // inside the face circle read as a broken image, not a person.
-    var photoFailed by remember(actor, photoUrl) { mutableStateOf(false) }
     Column(
         modifier = Modifier
             .width(CardGeometry.CAST_CARD_WIDTH_DP.dp)
             .heightIn(min = 148.dp) // token-exempt: cast tile geometry
             .clip(RaddTokens.Shape.Group)
             .clickable(onClick = onClick, role = Role.Button)
-            // The whole item is one button named for the actor; the
-            // photo and the name underneath are not separate nodes.
             .semantics(mergeDescendants = true) {
                 contentDescription = listOfNotNull(actor, character?.trim()?.takeIf { it.isNotEmpty() }).joinToString(", ")
             }
@@ -160,49 +382,14 @@ private fun CastPerson(actor: String, photoUrl: String?, character: String? = nu
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Xs),
     ) {
-        if (photoUrl != null && !photoFailed) {
-            // A real URL only — a null photo never reaches CatalogImage
-            // (it would paint the branded fallback card, which reads as
-            // "this person has artwork" rather than "no photo"). The
-            // content description is null because the merged parent
-            // semantics already names the actor. Top-centre crop: the
-            // face is in the top half of a profile portrait.
-            CatalogImage(
-                url = photoUrl,
-                contentDescription = null,
-                surface = ImageSurface.Thumb,
-                fallbackLabel = null,
-                alignment = Alignment.TopCenter,
-                onLoadFailed = { photoFailed = true },
-                // 3669 flicker: initials -> branded card -> photo.
-                // The loading/error slot IS the initials circle, so a
-                // face crossfades in over its own placeholder.
-                loadingContent = { CastInitials(actor, isLead) },
-                errorContent = { CastInitials(actor, isLead) },
-                loadingDeadlineMs = 8_000,
-                modifier = Modifier
-                    // MovieBox benchmark: photo-first cast tile (3:4
-                    // portrait, poster radius), face fills the tile
-                    // instead of a small circle in empty space.
-                    .width((CardGeometry.CAST_PHOTO_DIAMETER_DP + if (isLead) CardGeometry.CAST_LEAD_BONUS_DP else 0).dp)
-                    .height(((CardGeometry.CAST_PHOTO_DIAMETER_DP + if (isLead) CardGeometry.CAST_LEAD_BONUS_DP else 0) * 4 / 3).dp)
-                    .clip(RaddTokens.Shape.Poster)
-                    .border(
-                        width = RaddTokens.Border.Hairline,
-                        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.35f),
-                        shape = RaddTokens.Shape.Poster,
-                    ),
-            )
-        } else {
-            // Audit Q10 (Dec 2026): a person's initials in the circle read as
-            // a person; the brand mark read as a missing image. Data carries
-            // no cast photos, so this branch is the common case, not the edge.
-            // channelMonogram is the shared derivation (ActorScreen uses the
-            // same one for its 120dp circle); "?" only when the name has no
-            // letter or digit at all. The name below the circle already says
-            // who it is, so the initials carry no semantics of their own.
-            CastInitials(actor, isLead)
-        }
+        CastPhoto(
+            actor = actor,
+            photoUrl = photoUrl,
+            isLead = isLead,
+            modifier = Modifier
+                .width((CardGeometry.CAST_PHOTO_DIAMETER_DP + if (isLead) CardGeometry.CAST_LEAD_BONUS_DP else 0).dp)
+                .height(((CardGeometry.CAST_PHOTO_DIAMETER_DP + if (isLead) CardGeometry.CAST_LEAD_BONUS_DP else 0) * 4 / 3).dp),
+        )
         Text(
             text = actor,
             style = MaterialTheme.typography.bodySmall.copy(
@@ -210,41 +397,70 @@ private fun CastPerson(actor: String, photoUrl: String?, character: String? = nu
                 fontWeight = if (isLead) FontWeight.SemiBold else FontWeight.Normal,
             ),
             color = MaterialTheme.colorScheme.onSurface,
-            maxLines = 2, // LaneA: full name, never cut mid-name
+            maxLines = 2,
             minLines = 2,
             overflow = TextOverflow.Ellipsis,
             textAlign = TextAlign.Center,
             modifier = Modifier.fillMaxWidth().padding(horizontal = 2.dp),
         )
         Box(modifier = Modifier.height(16.dp), contentAlignment = Alignment.Center) {
-        character?.trim()?.takeIf { it.isNotEmpty() }?.let { role ->
-            Text(
-                text = role,
-                style = MaterialTheme.typography.bodySmall.copy(fontSize = brandSp(10)),
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.fillMaxWidth(),
-            )
+            character?.trim()?.takeIf { it.isNotEmpty() }?.let { role ->
+                Text(
+                    text = role,
+                    style = MaterialTheme.typography.bodySmall.copy(fontSize = brandSp(10)),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
         }
-        }
+    }
+}
+
+/**
+ * Shared cast photo: real face top-crop, initials while loading and
+ * on failure, never a wrong photo or branded fallback card.
+ */
+@Composable
+private fun CastPhoto(actor: String, photoUrl: String?, isLead: Boolean, modifier: Modifier = Modifier) {
+    var photoFailed by remember(actor, photoUrl) { mutableStateOf(false) }
+    if (photoUrl != null && !photoFailed) {
+        CatalogImage(
+            url = photoUrl,
+            contentDescription = null,
+            surface = ImageSurface.Thumb,
+            fallbackLabel = null,
+            alignment = Alignment.TopCenter,
+            onLoadFailed = { photoFailed = true },
+            loadingContent = { CastInitials(actor, isLead, Modifier.fillMaxSize()) },
+            errorContent = { CastInitials(actor, isLead, Modifier.fillMaxSize()) },
+            loadingDeadlineMs = 8_000,
+            modifier = modifier
+                .clip(RoundedCornerShape(4.dp))
+                .border(
+                    width = RaddTokens.Border.Hairline,
+                    color = MaterialTheme.colorScheme.primary.copy(alpha = 0.35f),
+                    shape = RoundedCornerShape(4.dp),
+                ),
+        )
+    } else {
+        CastInitials(actor, isLead, modifier)
     }
 }
 
 /** The initials circle: no-photo state and photo loading slot alike. */
 @Composable
-private fun CastInitials(actor: String, isLead: Boolean = false) {
+private fun CastInitials(actor: String, isLead: Boolean = false, modifier: Modifier = Modifier) {
     Box(
-        modifier = Modifier
-            .width((CardGeometry.CAST_PHOTO_DIAMETER_DP + if (isLead) CardGeometry.CAST_LEAD_BONUS_DP else 0).dp)
-            .height(((CardGeometry.CAST_PHOTO_DIAMETER_DP + if (isLead) CardGeometry.CAST_LEAD_BONUS_DP else 0) * 4 / 3).dp)
-            .clip(RaddTokens.Shape.Poster)
+        modifier = modifier
+            .clip(RoundedCornerShape(4.dp))
             .background(MaterialTheme.colorScheme.surfaceContainer)
             .border(
                 width = RaddTokens.Border.Hairline,
                 color = MaterialTheme.colorScheme.primary.copy(alpha = 0.35f),
-                shape = RaddTokens.Shape.Poster,
+                shape = RoundedCornerShape(4.dp),
             )
             .clearAndSetSemantics { },
         contentAlignment = Alignment.Center,

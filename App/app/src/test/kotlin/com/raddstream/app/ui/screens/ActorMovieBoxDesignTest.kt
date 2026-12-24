@@ -1,6 +1,9 @@
 package com.raddstream.app.ui.screens
 
+import com.raddstream.app.network.models.Post
+import com.raddstream.app.viewmodel.ActorUiState
 import java.io.File
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -14,5 +17,28 @@ class ActorMovieBoxDesignTest {
         assertTrue(actor.contains("Text(\"Info\""))
         assertTrue(actor.contains("Filmography (${'$'}{state.visibleWorks.size})"))
         assertTrue(actor.contains("Show More"))
+        // Collapsing compact header: back + avatar + name on scroll.
+        assertTrue(actor.contains("showCompactHeader"))
+        assertTrue(actor.contains("rememberLazyListState"))
+    }
+    @Test fun moreDetailsSheetStarringGrid() {
+        val cast = src("app/src/main/kotlin/com/raddstream/app/ui/components/CastRow.kt")
+        val detail = src("app/src/main/kotlin/com/raddstream/app/ui/screens/DetailScreen.kt")
+        assertTrue(cast.contains("MoreDetailsCastSheet"))
+        assertTrue(cast.contains("Starring (${'$'}{people.size})"))
+        assertTrue(cast.contains("people.chunked(4)"))
+        assertTrue(cast.contains("aspectRatio(0.75f)"))
+        assertTrue(detail.contains("moreDetailsTitle = UserWords.detailTitle("))
+        assertTrue(detail.contains("moreDetailsSynopsis = synopsis"))
+    }
+    @Test fun filmographyDedupesSameWork() {
+        val state = ActorUiState(
+            works = listOf(
+                Post(id = 7, title = "Dracula 2000", year = 2000),
+                Post(id = 7, title = "Dracula 2000 [Hindi]", year = 2000),
+                Post(id = 8, title = "Skincare", year = 2024),
+            ),
+        )
+        assertEquals(listOf(7, 8), state.visibleWorks.map { it.id })
     }
 }
