@@ -62,6 +62,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
@@ -324,7 +325,7 @@ internal fun RaddBottomBar(
     Surface(
         color = RaddMockupBottomBar,
         shape = RectangleShape,
-        shadowElevation = 0.dp,
+        shadowElevation = RaddTokens.Elevation.None,
         modifier = Modifier.fillMaxWidth().then(modifier),
     ) {
         // Flat 52dp exact at normal font: NavTabHeight is the
@@ -423,8 +424,8 @@ internal fun RowScope.BottomNavTab(
                 // test suites measure the one 28x2.5dp top bar.
                 Box(
                     Modifier
-                        .width(28.dp)
-                        .height(2.5.dp)
+                        .width(28.dp) // token-exempt: mockup top indicator
+                        .height(2.5.dp) // token-exempt: mockup top indicator
                         .testTag(BottomNavIndicatorTag),
                 )
             }
@@ -486,7 +487,18 @@ internal fun RowScope.BottomNavTab(
             // here the guard is the floor, and the ellipsis stays as the
             // last resort below it.
             val fontScale = LocalDensity.current.fontScale
-            val labelStyle = MaterialTheme.typography.labelSmall // 5 tabs: smaller label so Downloads fits at large font
+            val labelStyle = MaterialTheme.typography.labelSmall.copy(
+                // Trim font padding to the 14sp line box: untrimmed,
+                // padding past the line box made tab content 58dp and
+                // heightIn(min = NavTabHeight) grew the flat bar past
+                // the exact 52dp mockup at normal font. Trimmed, normal
+                // font is exactly 52dp and large font still grows via
+                // heightIn(min) instead of clipping.
+                lineHeightStyle = LineHeightStyle(
+                    alignment = LineHeightStyle.Alignment.Center,
+                    trim = LineHeightStyle.Trim.Both,
+                ),
+            ) // 5 tabs: smaller label so Downloads fits at large font
             var labelFontSize by remember(label, fontScale) {
                 // 5 tabs at large font: start pre-shrunk (the onTextLayout
                 // steps alone settle too late for a snapshot / first frame,

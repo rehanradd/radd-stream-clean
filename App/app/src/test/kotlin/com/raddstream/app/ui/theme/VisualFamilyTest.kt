@@ -73,10 +73,22 @@ class VisualFamilyTest {
         // Mockup flow (557a73a8): flat 52dp bar pinned to the bottom
         // edge, square corners, no float/shadow pill.
         val nav = read("$mainKt/ui/navigation/NavGraph.kt")
-        assertTrue(nav.contains("shadowElevation = RaddTokens.Elevation.None"))
-        assertTrue(nav.contains("shape = RectangleShape"))
-        assertFalse(nav.contains("shadowElevation = RaddTokens.Space"))
-        assertFalse(nav.contains("RaddTokens.Shape.FloatingBar"))
+        assertTrue(
+            "flat bar shadowElevation must read RaddTokens.Elevation.None",
+            nav.contains("shadowElevation = RaddTokens.Elevation.None"),
+        )
+        assertTrue(
+            "flat bar shape must stay RectangleShape",
+            nav.contains("shape = RectangleShape"),
+        )
+        assertFalse(
+            "flat bar shadowElevation must not borrow a Space token",
+            nav.contains("shadowElevation = RaddTokens.Space"),
+        )
+        assertFalse(
+            "flat bar must not use the FloatingBar shape",
+            nav.contains("RaddTokens.Shape.FloatingBar"),
+        )
     }
 
     @Test

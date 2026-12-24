@@ -35,16 +35,21 @@ class HomeV4ExactTest {
     @get:Rule
     val compose = createComposeRule()
 
-    private fun post(id: Int, title: String, type: String = "movie") = Post(
+    private fun post(id: Int, title: String, type: String = "movie"): Post {
+        // 3487: hero rows need real art - fake network art fails
+        // offline and drops slides (poster fill + backdrop), leaving
+        // one slide and no heroNextPeek. Each fixture title carries
+        // its own bundled poster + backdrop pair, decoded offline.
+        val art = listOf("3831", "3907", "3507", "6340")[(id - 1).coerceIn(0, 3)]
+        return Post(
         id = id, title = title, cleanTitle = title, year = 2025,
-        contentType = type, posterUrl = "https://example.com/p$id.jpg",
-        // 3487: hero rows need real art - a fake network backdrop
-        // fails offline and drops the first slide (Dhurandhar), so
-        // the bundled seed backdrop decodes in the test instead.
-        backdropUrls = "file:///android_asset/bundled_posters/b3831.webp",
+        contentType = type,
+        posterUrl = "file:///android_asset/bundled_posters/p$art.webp",
+        backdropUrls = "file:///android_asset/bundled_posters/b$art.webp",
         imdbRating = "8.4", genres = "Action", industry = "Bollywood",
         language = "Hindi",
-    )
+        )
+    }
 
     @Test
     fun mockupTabsOrderAndSwipe() {
@@ -139,7 +144,7 @@ class HomeV4ExactTest {
         }
         // Peek first: clicking header/chips scrolls the lazy feed
         // and the hero item leaves the composed viewport.
-        compose.onNodeWithTag("heroNextPeek").assertExists()
+        compose.onNodeWithTag("heroNextPeek", useUnmergedTree = true).assertExists()
         compose.onNodeWithTag(HomeLogoTag).assertIsDisplayed()
         compose.onNodeWithText("R").assertIsDisplayed()
         compose.onNodeWithText("Search").assertIsDisplayed()
