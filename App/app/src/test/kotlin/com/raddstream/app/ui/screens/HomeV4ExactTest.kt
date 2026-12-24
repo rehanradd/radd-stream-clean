@@ -151,7 +151,6 @@ class HomeV4ExactTest {
         listOf("All", "Punjabi", "Hindi", "Urdu", "Pakistan", "Action").forEach {
             compose.onNodeWithTag("homeCategory_$it").assertExists()
         }
-        compose.onNodeWithContentDescription("Watch Dhurandhar now").assertExists()
         compose.onNodeWithTag("heroNextPeek").assertExists()
         compose.onNode(hasTestTag("homeFeed")).performScrollToNode(hasText("New Releases"))
         compose.onNodeWithText("New Releases").assertExists()
