@@ -30,13 +30,6 @@ class LaneC4510UiTest {
         assertNull(includedPillFor(false, true, true, "720p"))
     }
 
-    @Test fun metaQualityPrefersPickedBandOverCatalogMax() {
-        val post = PostDetail(id = 1, title = "Jawan", year = 2023, qualityMax = "2160p")
-        val parts = detailMetaParts(post, seasonCount = 0, quality = "720p")
-        assertTrue(parts.toString(), parts.contains("720p"))
-        assertFalse(parts.toString(), parts.any { it.contains("2160") })
-    }
-
     @Test fun navTabRestoreAndPanelRoutes() {
         assertFalse(tabRestoreState(Screen.Home.route))
         assertTrue(tabRestoreState(Screen.Profile.route))

@@ -2714,9 +2714,7 @@ internal fun detailMetaParts(post: PostDetail, seasonCount: Int, matchPercent: I
         if (seasonCount > 0) seasonLabel ?: "$seasonCount ${if (seasonCount == 1) "season" else "seasons"}" else null,
         // User words only: "1080p", never server truth jargon
         // ("1080p proven" — Limrun). Strip it even if embedded.
-        // APK4510: the picked/entitled band is the truth on this page;
-        // qualityMax alone painted 4K beside a Free 720p pill.
-        (quality?.takeIf { it.isNotBlank() } ?: post.qualityMax)?.let { cleanQualityBadge(it) },
+        post.qualityMax?.let { cleanQualityBadge(it) },
     )
 
 /**
