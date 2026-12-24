@@ -552,7 +552,11 @@ fun PosterCard(
                         ?.let { androidx.compose.foundation.shape.RoundedCornerShape(it.dp) }
                         ?: if (homeRailStyle) androidx.compose.foundation.shape.RoundedCornerShape(10.dp) // token-exempt: MovieBox poster radius
                         else RaddTokens.Shape.Poster)
-                .background(MaterialTheme.colorScheme.surfaceVariant)
+                // APK4625: poster slot floor is the dark branded
+                // placeholder tone in every theme — a light
+                // surfaceVariant read as a blank white thumbnail
+                // on first load (Live/New rails).
+                .background(com.raddstream.app.ui.theme.RaddPlaceholderLow)
                 .then(
                     if (isFocused) {
                         Modifier.border(

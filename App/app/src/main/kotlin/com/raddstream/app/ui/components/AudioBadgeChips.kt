@@ -124,7 +124,13 @@ object TileAudioBadges {
         // even when the server row carries no audio list yet.
         val knownHindiDub = post.hindiDubbed == true || listOf(post.title, post.displayTitle)
             .any { it?.contains("hindi dubbed", ignoreCase = true) == true }
-        return if (knownHindiDub && "hindi" !in langs) langs + "hindi" else langs
+        val withDub = if (knownHindiDub && "hindi" !in langs) langs + "hindi" else langs
+        // APK4625: rows with no audio list still prove their
+        // original language (Urdu original -> "Urdu" pill, Korean
+        // original + English subs -> "Korean Eng Sub"). One
+        // language only, so Dual is never invented.
+        if (withDub.isNotEmpty()) return withDub
+        return listOfNotNull(normalizeLanguage(post.originalLanguage))
     }
 
     /** Original language truth: explicit server field first, then industry, then country. */

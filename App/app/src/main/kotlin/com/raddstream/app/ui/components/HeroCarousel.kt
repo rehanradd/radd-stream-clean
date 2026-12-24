@@ -10,8 +10,6 @@ import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.animation.animateColorAsState
@@ -603,14 +601,22 @@ fun HeroCarousel(
                         targetState = heroPost,
                         contentKey = { heroSlideKey(it) },
                         transitionSpec = {
+                            // APK4625 ghost titles: the old 420ms
+                            // fade+slide-in over a 250ms fade+slide-out
+                            // painted Frisco and Avengers on top of
+                            // each other mid-swipe. Sequential now:
+                            // old title leaves fast, new title fades
+                            // in only after it is gone. No slide.
                             if (reduceMotion) {
                                 fadeIn(tween(RaddMotion.FadeWhenReduced)) togetherWith
                                     fadeOut(tween(RaddMotion.FadeWhenReduced))
                             } else {
-                                (fadeIn(tween(HERO_SLIDE_MS)) +
-                                    slideInVertically(tween(HERO_SLIDE_MS)) { it / 4 }) togetherWith
-                                    (fadeOut(tween(RaddMotion.DurationDefault)) +
-                                        slideOutVertically(tween(RaddMotion.DurationDefault)) { -it / 4 })
+                                fadeIn(
+                                    tween(
+                                        HERO_TITLE_ENTER_MS,
+                                        delayMillis = HERO_TITLE_EXIT_MS,
+                                    ),
+                                ) togetherWith fadeOut(tween(HERO_TITLE_EXIT_MS))
                             }
                         },
                         modifier = Modifier.weight(1f),
@@ -1580,6 +1586,10 @@ internal const val HERO_PARALLAX_SCALE = 1.08f
 /** MovieBox slide travel: one smooth ~420ms decelerate, no spring
  *  overshoot bouncing the poster past its settle point. */
 internal const val HERO_SLIDE_MS = 420
+
+/** Hero title swap: exit fully before enter starts (no ghost overlap). */
+internal const val HERO_TITLE_EXIT_MS = 90
+internal const val HERO_TITLE_ENTER_MS = 160
 internal fun heroSlideSpec() =
     tween<Float>(HERO_SLIDE_MS, easing = RaddMotion.EmphasizedDecelerate)
 

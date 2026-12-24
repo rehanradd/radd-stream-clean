@@ -415,6 +415,7 @@ fun HomeScreen(
             onRemoveFromContinueWatching = { viewModel.removeFromContinueWatching(it) },
             onDismissTrialNote = viewModel::dismissTrialNote,
             onVisibleRows = viewModel::prewarmHomeVisibleRows,
+            onLanguageFilter = viewModel::ensureLanguagePool,
             sharedTransitionScope = sharedTransitionScope,
             animatedVisibilityScope = animatedVisibilityScope,
         )
@@ -543,6 +544,8 @@ internal fun HomeContent(
     onDismissTrialNote: () -> Unit = {},
     /** Predictive queue: visible rail + neighbours warm. */
     onVisibleRows: (List<HomeSection>, Int) -> Unit = { _, _ -> },
+    /** Named-language chip: fetch that language's real titles (Urdu pool). */
+    onLanguageFilter: (HomeFilter) -> Unit = {},
     /**
      * Round 6 (motion): the shared-element scopes — see [HomeScreen].
      * Both null by default; dormant until infra wires them.
@@ -616,6 +619,9 @@ internal fun HomeContent(
     // index landed mid-rail with half-clipped cards. Reset to top.
     var filterSeen by remember { mutableStateOf<HomeFilter?>(null) }
     LaunchedEffect(filter) {
+        // APK4625: Hindi/Urdu/Punjabi chips ask the server for that
+        // language; loaded rails alone held zero Urdu titles.
+        onLanguageFilter(filter)
         if (filterSeen != null && filterSeen != filter) listState.scrollToItem(0)
         filterSeen = filter
     }
@@ -659,7 +665,25 @@ internal fun HomeContent(
         state.visibleSections, design.hiddenSections,
         design.sectionOrderOverride,
     ) { com.raddstream.app.data.panelSectionId(it.key, it.type) }
-    val shownRows = visibleHomeRows(panelRows, visibleContinueWatching.isNotEmpty())
+    // Language pool rail rides first while its chip is on: hero and
+    // rails then both speak that language, and its loading state
+    // keeps "No Urdu here yet" from painting over a live fetch.
+    val languageWire = com.raddstream.app.viewmodel.homeLanguageWireValue(filter)
+    val languagePoolSection = languageWire?.let { wire ->
+        val pool = state.languagePools[wire]
+        val loading = wire in state.languagePoolLoading
+        if (pool == null && !loading) null else HomeSection(
+            key = "language:$wire",
+            title = filter.label,
+            type = null,
+            items = pool.orEmpty(),
+            loading = loading && pool.isNullOrEmpty(),
+        )
+    }
+    val shownRows = visibleHomeRows(
+        listOfNotNull(languagePoolSection) + panelRows,
+        visibleContinueWatching.isNotEmpty(),
+    )
     // The banner rides the first rail that actually has rows, so it is real
     // catalog data and not a hand-picked fake "featured" set — except a
     // stale panel hero loses the slot to "Recently added" ([selectHeroSection]):

@@ -1434,13 +1434,13 @@ class SearchViewModel @Inject constructor(
     fun selectNetwork(network: NetworkFilter) {
         if (_uiState.value.filters.network == network) return
         _uiState.update { it.copy(filters = it.filters.copy(network = network)) }
-        scheduleSearch()
+        scheduleSearch(immediate = true) // APK4625: a pill tap answers at once, no debounce wait
     }
 
     fun selectIndustry(industry: IndustryFilter) {
         if (_uiState.value.filters.industry == industry) return
         _uiState.update { it.copy(filters = it.filters.copy(industry = industry)) }
-        scheduleSearch()
+        scheduleSearch(immediate = true) // APK4625: a pill tap answers at once, no debounce wait
     }
 
     fun selectGenre(genre: GenreFilter) {
@@ -1449,25 +1449,25 @@ class SearchViewModel @Inject constructor(
         if (_uiState.value.kidsMode && genre !in KidsSafeGenreFilters) return
         if (_uiState.value.filters.genre == genre) return
         _uiState.update { it.copy(filters = it.filters.copy(genre = genre)) }
-        scheduleSearch()
+        scheduleSearch(immediate = true) // APK4625: a pill tap answers at once, no debounce wait
     }
 
     fun selectQuality(quality: QualityFilter) {
         if (_uiState.value.filters.quality == quality) return
         _uiState.update { it.copy(filters = it.filters.copy(quality = quality)) }
-        scheduleSearch()
+        scheduleSearch(immediate = true) // APK4625: a pill tap answers at once, no debounce wait
     }
 
     fun selectLanguage(language: LanguageFilter) {
         if (_uiState.value.filters.language == language) return
         _uiState.update { it.copy(filters = it.filters.copy(language = language)) }
-        scheduleSearch()
+        scheduleSearch(immediate = true) // APK4625: a pill tap answers at once, no debounce wait
     }
 
     fun setIncludedOnly(includedOnly: Boolean) {
         if (_uiState.value.filters.includedOnly == includedOnly) return
         _uiState.update { it.copy(filters = it.filters.copy(includedOnly = includedOnly)) }
-        scheduleSearch()
+        scheduleSearch(immediate = true) // APK4625: a pill tap answers at once, no debounce wait
     }
 
     fun setSort(sort: SearchSort) {
@@ -1475,7 +1475,7 @@ class SearchViewModel @Inject constructor(
         _uiState.update { it.copy(sort = sort) }
         // Sort is a server ordering, so re-fetch instead of reordering only the
         // rows this device happens to hold.
-        scheduleSearch()
+        scheduleSearch(immediate = true) // APK4625: a pill tap answers at once, no debounce wait
     }
 
     fun setYearRange(from: Int?, to: Int?) {
@@ -2167,7 +2167,20 @@ internal fun typeOrder(label: String): Int = when (label) {
  * its sort untouched. Pure, so the order is unit-pinned.
  */
 internal fun searchExactRank(post: Post, query: String): Int {
-    val needle = normalizeDedupTitle(query)
+    // APK4625 Season-2 relevance: "Money Heist Season 2" ranked
+    // every Money Heist card 4 (title != full query), so the
+    // Newest sort floated unrelated newer shows above the asked
+    // season. Rank against the title part of a season query; a
+    // bare "Season 2" keeps its literal meaning (Open Season 2).
+    val season = com.raddstream.app.network.models.querySeasonNumber(query)
+    val titleQuery = if (season != null) {
+        query.replace(Regex("(?i)\\bseason\\s*0*\\d{1,2}\\b"), " ")
+            .replace(Regex("(?i)(?<![a-z])s0*\\d{1,2}(?![0-9])"), " ")
+            .trim()
+    } else {
+        query
+    }
+    val needle = normalizeDedupTitle(titleQuery.ifBlank { query })
     if (needle.isEmpty()) return 4
     // 3685: dirty titles ("Jawan (2023) Hindi Movie") never exact-
     // matched the raw displayTitle. Rank the cleaned painted title

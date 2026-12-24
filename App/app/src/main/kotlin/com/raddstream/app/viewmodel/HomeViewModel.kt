@@ -260,7 +260,95 @@ internal fun audioLanguagesOf(post: Post): List<String> {
         .normalizedLanguages(com.raddstream.app.network.models.WireText.listOf(post.language))
     val knownHindiDub = post.hindiDubbed == true || listOf(post.title, post.displayTitle)
         .any { it?.contains("hindi dubbed", ignoreCase = true) == true }
-    return if (knownHindiDub && "hindi" !in langs) langs + "hindi" else langs
+    val withDub = if (knownHindiDub && "hindi" !in langs) langs + "hindi" else langs
+    // APK4625 Urdu flaw: the server language filter answers from
+    // original_language too (language=urdu -> 11 proven titles), but
+    // those rows carry language=null / languages=[] — reading only
+    // the audio list made every Urdu original invisible to the Urdu
+    // chip ("No titles") and badgeless. When no audio list is known,
+    // the original language is the one audio fact the row proves
+    // (never Dual: one language, not two).
+    if (withDub.isNotEmpty()) return withDub
+    val original = com.raddstream.app.network.models.WireText
+        .normalizeLanguage(post.originalLanguage)
+    return listOfNotNull(original)
+}
+
+/** Server `language=` value for a named-language Home chip, else null. */
+internal fun homeLanguageWireValue(filter: HomeFilter): String? = when (filter) {
+    HomeFilter.HindiDubbed -> "hindi"
+    HomeFilter.Urdu -> "urdu"
+    HomeFilter.Punjabi -> "punjabi"
+    else -> null
+}
+
+/**
+ * APK4625 preference ranking: the first-run region card promised
+ * International = Hollywood/world, East Asian = K-Drama/C-Drama/
+ * Anime, Desi = Bollywood/Hindi — but Home ignored the choice, so
+ * International landed on a Desi-heavy feed with an Indian hero.
+ * Region changes ranking only, never hides a title: preferred
+ * origin first, neutral next, the other region's origin last.
+ * Pure over the row's own original language / industry / country /
+ * known audio; unknown metadata is neutral, never demoted.
+ */
+internal fun homeRegionRank(post: Post, regionId: String): Int {
+    val original = WireText.normalizeLanguage(post.originalLanguage)
+    val industry = post.industry?.lowercase().orEmpty()
+    val country = post.country?.lowercase().orEmpty()
+    val audio = audioLanguagesOf(post)
+    val desi = original in setOf("hindi", "urdu", "punjabi", "tamil", "telugu", "malayalam", "kannada", "bengali", "marathi") ||
+        listOf("bollywood", "pakistani", "lollywood", "pollywood", "south indian", "tollywood", "kollywood", "mollywood", "sandalwood", "indian").any { it in industry } ||
+        country in setOf("in", "india", "pk", "pakistan")
+    val eastAsian = original in setOf("korean", "japanese", "chinese", "cantonese", "thai", "indonesian", "malay", "vietnamese", "filipino", "tagalog") ||
+        listOf("k-drama", "c-drama", "anime", "korean", "japanese", "chinese").any { it in industry } ||
+        post.isAnimated == true && (original == "japanese" || "japan" in country) ||
+        listOf("japan", "korea", "china", "taiwan", "hong kong", "thailand").any { it in country }
+    val international = original == "english" ||
+        listOf("hollywood", "wwe", "american").any { it in industry } ||
+        country in setOf("us", "usa", "united states", "gb", "uk", "united kingdom", "ca", "canada", "au", "australia")
+    return when (UserRegion.normalize(regionId)) {
+        UserRegion.INTERNATIONAL -> when {
+            international -> 0
+            desi -> 2
+            else -> 1
+        }
+        UserRegion.EAST_ASIAN -> when {
+            eastAsian -> 0
+            desi -> 2
+            else -> 1
+        }
+        else -> when {
+            desi || "hindi" in audio || "urdu" in audio -> 0
+            else -> 1
+        }
+    }
+}
+
+/**
+ * Apply [homeRegionRank] to Home rails: generic/panel rails re-rank
+ * their titles (hero rides the first rail, so the hero follows the
+ * choice); dedicated Desi regional rails keep their own order but
+ * move behind the generic rails for International/East Asian —
+ * present, never hidden. Desi keeps today's exact order.
+ */
+internal fun regionRankedHomeSections(
+    sections: List<HomeSection>,
+    regionId: String,
+): List<HomeSection> {
+    val region = UserRegion.normalize(regionId)
+    if (region == UserRegion.DESI_DUBS) return sections
+    val regionalKeys = setOf("pakistani", "bollywood", "south_indian")
+    val ranked = sections.map { section ->
+        if (section.key in regionalKeys || section.items.size < 2) {
+            section
+        } else {
+            val sorted = section.items.sortedBy { homeRegionRank(it, region) }
+            if (sorted == section.items) section else section.copy(items = sorted)
+        }
+    }
+    return ranked.filterNot { it.key in regionalKeys } +
+        ranked.filter { it.key in regionalKeys }
 }
 
 internal fun isLanguagePost(post: Post, language: String): Boolean =
@@ -656,6 +744,16 @@ data class HomeUiState(
      * does not render. Appended last so no positional construction breaks.
      */
     val savedPosts: List<Post> = emptyList(),
+    /** First-run region choice; ranks Home, never hides (APK4625). */
+    val regionId: String = UserRegion.DEFAULT,
+    /**
+     * Named-language chip pools fetched from the server
+     * (`language=urdu` etc.), keyed by wire value. The loaded rails
+     * alone held zero Urdu titles, so the chip read "No titles"
+     * while the catalog proves 11 — the pool is the chip's truth.
+     */
+    val languagePools: Map<String, List<Post>> = emptyMap(),
+    val languagePoolLoading: Set<String> = emptySet(),
 ) {
     /**
      * MX #7 — Kids Lock: the rails a kid sees. Each rail keeps only
@@ -675,6 +773,7 @@ data class HomeUiState(
                 if (kidItems == section.items) section else section.copy(items = kidItems)
             })
             .filter { !it.hidden && (it.visible || it.loading || it.error != null) }
+            .let { regionRankedHomeSections(it, regionId) }
 
     /** MX #7 — Kids Lock: Continue Watching with only the rows a kid may see. */
     val visibleContinueWatching: List<ResumeTile>
@@ -1133,6 +1232,7 @@ class HomeViewModel @Inject constructor(
         observeDownloadsForYou()
         observeTrialNote()
         observeKidsMode()
+        observeRegion()
         observePanelControl()
         _uiState.update { it.copy(sections = withRegionalSections(initialHomeSections())) }
         // Feel-instant S8: warm the connection at Home first paint, once
@@ -1525,6 +1625,48 @@ class HomeViewModel @Inject constructor(
         viewModelScope.launch {
             settingsRepository.panelControl.collect { panel ->
                 _uiState.update { it.copy(railCards = panel.railCards) }
+            }
+        }
+    }
+
+    /** Region choice ranks Home live; a Settings change re-ranks at once. */
+    private fun observeRegion() {
+        viewModelScope.launch {
+            settingsRepository.userRegion.collect { region ->
+                val clean = UserRegion.normalize(region)
+                if (_uiState.value.regionId != clean) {
+                    _uiState.update { it.copy(regionId = clean) }
+                }
+            }
+        }
+    }
+
+    /**
+     * Named-language chip (Hindi/Urdu/Punjabi): fetch that language
+     * from the server once, so the chip shows the catalog's real
+     * titles instead of only what the generic rails happened to
+     * load. Dual/Eng Sub/Original are badge truth over loaded rows
+     * and need no pool. A failed fetch leaves the local filter as
+     * the honest fallback; the next tap retries.
+     */
+    fun ensureLanguagePool(filter: HomeFilter) {
+        val wire = homeLanguageWireValue(filter) ?: return
+        val state = _uiState.value
+        if (wire in state.languagePools || wire in state.languagePoolLoading) return
+        _uiState.update { it.copy(languagePoolLoading = it.languagePoolLoading + wire) }
+        viewModelScope.launch {
+            val posts = runCatching {
+                catalogRepository.getPosts(language = wire, page = 1, limit = 24).results
+            }.getOrNull()
+            _uiState.update { current ->
+                current.copy(
+                    languagePoolLoading = current.languagePoolLoading - wire,
+                    languagePools = if (posts != null) {
+                        current.languagePools + (wire to posts)
+                    } else {
+                        current.languagePools
+                    },
+                )
             }
         }
     }

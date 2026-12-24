@@ -1122,7 +1122,16 @@ internal fun LiveTvChannelCard(
                             spotColor = glow.copy(alpha = LIVE_TV_GLOW_ALPHA),
                         )
                         .clip(RaddTokens.Shape.Input) // logo plate family, exact radius kept
-                        .background(androidx.compose.ui.graphics.Color.White.copy(alpha = 0.92f)) // batch4 dark-logo plate
+                        // APK4625: white plate only once the logo has
+                        // landed (dark logos need it); before that a
+                        // blank white box read as a broken thumbnail.
+                        .background(
+                            if (logoBitmap != null) {
+                                androidx.compose.ui.graphics.Color.White.copy(alpha = 0.92f)
+                            } else {
+                                MaterialTheme.colorScheme.surfaceContainerHigh
+                            },
+                        )
                         .background(
                             Brush.radialGradient(
                                 colors = listOf(
@@ -1191,6 +1200,9 @@ internal fun LiveTvChannelCard(
             }
             return@Card
         }
+        // APK4625: white plate only after the logo lands; first
+        // load is the dark branded monogram, never blank white.
+        var gridLogoBitmap by remember(channel.id) { mutableStateOf<Bitmap?>(null) }
         Column(
             modifier = Modifier.fillMaxWidth().padding(RaddTokens.Space.Sm),
             verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Xs),
@@ -1199,15 +1211,24 @@ internal fun LiveTvChannelCard(
                 modifier = Modifier
                     .fillMaxWidth().height(64.dp) // token-exempt: compact logo plate geometry
                     .clip(RaddTokens.Shape.Input)
-                    // Glossy white plate: bright top, soft bottom —
-                    // logos sit on shine, not flat grey-white.
+                    // Glossy white plate once loaded: bright top,
+                    // soft bottom — dark logos sit on shine.
                     .background(
-                        Brush.verticalGradient(
-                            listOf(
-                                Color.White,
-                                Color.White.copy(alpha = 0.88f),
-                            ),
-                        ),
+                        if (gridLogoBitmap != null) {
+                            Brush.verticalGradient(
+                                listOf(
+                                    Color.White,
+                                    Color.White.copy(alpha = 0.88f),
+                                ),
+                            )
+                        } else {
+                            Brush.verticalGradient(
+                                listOf(
+                                    MaterialTheme.colorScheme.surfaceContainerHigh,
+                                    MaterialTheme.colorScheme.surfaceContainer,
+                                ),
+                            )
+                        },
                     )
                     .border(RaddTokens.Border.Hairline, Color.White.copy(alpha = 0.5f), RaddTokens.Shape.Input),
                 contentAlignment = Alignment.Center,
@@ -1230,6 +1251,7 @@ internal fun LiveTvChannelCard(
                             modifier = Modifier.fillMaxSize(),
                         )
                     },
+                    onBitmap = { gridLogoBitmap = it },
                     modifier = Modifier.fillMaxSize().padding(RaddTokens.Space.Xs),
                 )
                 // Shiny LIVE pill on the logo plate (Tamasha-style):
