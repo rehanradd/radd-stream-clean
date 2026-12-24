@@ -1734,8 +1734,8 @@ internal fun RecentsList(
             recents.forEach { recent ->
                 Row(
                     modifier = Modifier
-                        .heightIn(min = 32.dp)
-                        .clip(RoundedCornerShape(6.dp))
+                        .heightIn(min = RaddTokens.Component.ChipMinHeight)
+                        .clip(RaddTokens.Shape.Chip)
                         .background(MaterialTheme.colorScheme.surfaceVariant)
                         .testTag("$RecentRowTagPrefix$recent")
                         .clickable { onRunRecent(recent) }
@@ -1755,7 +1755,7 @@ internal fun RecentsList(
                         contentDescription = "Remove $recent",
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier
-                            .size(14.dp)
+                            .size(RaddTokens.Icon.Micro)
                             .testTag("$RemoveRecentTagPrefix$recent")
                             .clickable { onRemoveRecent(recent) },
                     )
@@ -2044,8 +2044,8 @@ internal fun HotListTabs(series: Boolean, onSelect: (Boolean) -> Unit, onSeeAllT
                 Box(
                     Modifier
                         .padding(top = RaddTokens.Space.Xs)
-                        .width(28.dp)
-                        .height(2.dp)
+                        .width(RaddTokens.Component.HotTabUnderlineWidth)
+                        .height(RaddTokens.Component.HotTabUnderlineHeight)
                         .background(
                             if (series == isSeries) MaterialTheme.colorScheme.onSurface
                             else Color.Transparent,
@@ -2143,7 +2143,7 @@ internal fun SearchDiscoveryContent(
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier
-                                    .clip(RoundedCornerShape(6.dp))
+                                    .clip(RaddTokens.Shape.Chip)
                                     .background(MaterialTheme.colorScheme.surfaceVariant)
                                     .testTag("everyone-searching:${post.id}")
                                     .clickable { onRunQuery(post.displayTitle) }
