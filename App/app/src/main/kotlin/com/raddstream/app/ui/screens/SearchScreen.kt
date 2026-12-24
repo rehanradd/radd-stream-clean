@@ -1787,7 +1787,6 @@ internal fun LocalSearchResults(
     // 3-column poster grid as real results and Browse — no hand-chunked
     // rows, same cell geometry, white two-line title. The poster is
     // the answer; year/type still speak for TalkBack.
-    var hotSeriesTab by remember { mutableStateOf(false) }
     LazyVerticalGrid(
         columns = CatalogGridColumns,
         modifier = modifier.fillMaxSize(),
@@ -2077,6 +2076,7 @@ internal fun SearchDiscoveryContent(
     // poster grid — recents, continue watching and the hot list ride
     // as full-width rows inside it, "For you" is real grid cells.
     // No hand-chunked rows, no nested scroll column.
+    var hotSeriesTab by remember { mutableStateOf(false) }
     if (state.discoveryLoading && state.visibleContinueWatching.isEmpty() && state.visibleTrending.isEmpty() && state.visibleRecents.isEmpty() && state.visibleRecommended.isEmpty()) {
         SearchDiscoverySkeleton(modifier)
         return
