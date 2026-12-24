@@ -119,6 +119,11 @@ class HeroCarouselTest {
         assertEquals(1, heroNextPagerPage(0, 6))
         assertEquals(0, heroSlideIndexForPage(6, 6))
         assertEquals(5, heroSlideIndexForPage(5, 6))
+        // Stale out-of-range pages clamp to the last slide, never wrap
+        // modulo onto an unrelated title; duplicate page plays slide 0.
+        assertEquals(5, heroSlideIndexForPage(9, 6))
+        assertEquals(0, heroSlideIndexForPage(-2, 6))
+        assertEquals(0, heroPlayPage(currentPage = 6, targetPage = 6, isScrolling = true, count = 6))
         assertEquals("a-loop", heroPagerKey(listOf("a", "b"), 2))
         assertEquals("b", heroPagerKey(listOf("a", "b"), 1))
     }

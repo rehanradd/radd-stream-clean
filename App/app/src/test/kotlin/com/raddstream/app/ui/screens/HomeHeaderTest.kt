@@ -310,8 +310,10 @@ class HomeHeaderTest {
         // Title") and the finder needs exactly one node.
         val slideBounds = compose.onNodeWithContentDescription("Hero Title, rating", substring = true)
             .fetchSemanticsNode().boundsInRoot
-        with(compose.density) {
-            assertTrue("hero art is not edge-to-edge", slideBounds.left.toDp() == 0.dp)
-        }
+        // Parallax overscales the art past both edges on purpose, so
+        // full-bleed truth is coverage: no gap at either screen edge.
+        val rootWidth = compose.onRoot().fetchSemanticsNode().boundsInRoot.width
+        assertTrue("hero art leaves a left gap", slideBounds.left <= 0f)
+        assertTrue("hero art leaves a right gap", slideBounds.right >= rootWidth)
     }
 }

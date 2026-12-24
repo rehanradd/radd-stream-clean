@@ -71,6 +71,7 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.vectorResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
@@ -490,6 +491,16 @@ fun HeroCarousel(
         ) { page ->
             val post = slides.getOrNull(heroSlideIndexForPage(page, slides.size)) ?: return@HorizontalPager
             val pageOffset = pagerState.getOffsetDistanceInPages(page)
+            // The loop duplicate is a decorative copy of slide 0:
+            // clear its semantics so the title is announced once
+            // (real slide 0); pointer tap still works, and settling
+            // on the duplicate snaps straight to page 0.
+            val isLoopDuplicate = slides.size > 1 && page == slides.size
+            Box(
+                Modifier.fillMaxSize().then(
+                    if (isLoopDuplicate) Modifier.clearAndSetSemantics { } else Modifier,
+                ),
+            ) {
             HeroSlide(
                 modifier = Modifier.graphicsLayer {
                     if (!reduceMotion) {
@@ -524,6 +535,7 @@ fun HeroCarousel(
                 sharedTransitionScope = sharedTransitionScope,
                 animatedVisibilityScope = animatedVisibilityScope,
             )
+            }
         }
 
         // Visual overhaul (13 Dec 2026): title/meta/actions ride a
@@ -800,8 +812,11 @@ internal fun heroPlayPage(
     // Batch3: title must match dominant art; target flips at scroll start
     // while art is still split previous/next, so bind settled page only.
     val page = currentPage
-    // The duplicate loop page (page == count) is slide 0 again.
-    return ((page % count) + count) % count
+    // The duplicate loop page (page == count) is slide 0 again. Any
+    // other out-of-range page is stale (the list shrank under a
+    // restored pager): clamp to the last slide, never wrap modulo
+    // onto an unrelated title.
+    return if (page == count) 0 else page.coerceIn(0, count - 1)
 }
 
 /**
@@ -1522,9 +1537,13 @@ internal fun nextHeroPage(currentPage: Int, pageCount: Int): Int =
 internal fun heroPagerPageCount(slideCount: Int): Int =
     if (slideCount > 1) slideCount + 1 else slideCount.coerceAtLeast(0)
 
-/** Slide index a pager page shows; the duplicate page maps to 0. Pure. */
-internal fun heroSlideIndexForPage(page: Int, slideCount: Int): Int =
-    if (slideCount <= 0) 0 else ((page % slideCount) + slideCount) % slideCount
+/** Slide index a pager page shows; the duplicate page maps to 0 and
+ *  a stale out-of-range page clamps to the last slide. Pure. */
+internal fun heroSlideIndexForPage(page: Int, slideCount: Int): Int = when {
+    slideCount <= 0 -> 0
+    page == slideCount -> 0
+    else -> page.coerceIn(0, slideCount - 1)
+}
 
 /** Auto-advance target in pager pages: always one page FORWARD, onto
  *  the duplicate first slide after the last real slide. Pure. */
