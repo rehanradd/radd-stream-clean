@@ -38,6 +38,12 @@ class HeroIndicatorTest {
         compose.onNodeWithContentDescription("Banner 1 of 4").assertIsNotSelected()
         compose.onNodeWithContentDescription("Banner 3 of 4").performClick()
         assertEquals(2, selectedIndex)
+        // Edge dots: centre taps must not be stolen by the overlapping
+        // neighbour box on either side.
+        compose.onNodeWithContentDescription("Banner 4 of 4").performClick()
+        assertEquals(3, selectedIndex)
+        compose.onNodeWithContentDescription("Banner 1 of 4").performClick()
+        assertEquals(0, selectedIndex)
 
         val nodes = compose.onAllNodes(hasClickAction()).fetchSemanticsNodes()
         with(compose.density) {

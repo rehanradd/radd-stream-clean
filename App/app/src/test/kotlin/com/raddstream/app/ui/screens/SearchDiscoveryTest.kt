@@ -206,18 +206,25 @@ class SearchDiscoveryTest {
     @Test
     fun tappingRecentRowRunsIt() {
         var clickedQuery: String? = null
-        setDiscovery(onRunQuery = { clickedQuery = it })
+        var removed: String? = null
+        setDiscovery(
+            onRunQuery = { clickedQuery = it },
+            onRemoveRecent = { removed = it },
+        )
 
         // Recent chips lead discovery at the top, already composed and
         // visible. No scroll first: performScrollTo on the lazy grid
         // shifts the already-visible first item and the tap lands on
         // nothing (CI 51502955725: query stayed null). The label is
-        // its own clickable now, sibling of the remove-x, so its tag
-        // tap runs the search (nested clickables merged and the tap
-        // resolved to neither: CI 51505198838, 51507758848).
+        // its own clickable now, sibling of the remove-x (nested
+        // clickables merged and the centre tap resolved to neither:
+        // CI 51505198838, 51507758848). Touch the label quarter like
+        // a user, well clear of the x, and prove remove did not fire.
+        compose.onNodeWithTag("${RecentRowTagPrefix}Classic Cinema").assertIsDisplayed()
         compose.onNodeWithTag("${RecentRowTagPrefix}Classic Cinema")
-            .assertIsDisplayed().performClick()
+            .performTouchInput { click(Offset(center.x * 0.5f, center.y)) }
         assertEquals("Classic Cinema", clickedQuery)
+        assertEquals(null, removed)
     }
 
     @Test

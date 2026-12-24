@@ -22,6 +22,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -75,6 +76,9 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -1430,8 +1434,25 @@ internal fun HeroIndicator(
     if (count <= 1) return
     val scheme = MaterialTheme.colorScheme
     val reduceMotion = rememberReduceMotion()
+    val latestOnSelect by rememberUpdatedState(onSelect)
     Row(
         modifier = modifier
+            // Overlapping 48dp boxes: a centre tap on one dot lands on
+            // the next dot's left edge, so per-dot clickable stole the
+            // neighbour (CI 51507758848: Banner 3 tap selected 3, not
+            // 2). The row owns touch and dispatches to the nearest dot
+            // centre; each dot keeps its semantics onClick for
+            // accessibility. Painted geometry/span unchanged.
+            .pointerInput(count) {
+                detectTapGestures { offset ->
+                    val stepPx = DOT_TOUCH_WIDTH.toPx() / 2f
+                    val firstCentrePx = DOT_TOUCH_WIDTH.toPx() / 2f
+                    val index = ((offset.x - firstCentrePx) / stepPx)
+                        .let { kotlin.math.round(it).toInt() }
+                        .coerceIn(0, count - 1)
+                    latestOnSelect(index)
+                }
+            }
             .then(
                 if (background) {
                     Modifier.drawBehind {
@@ -1485,12 +1506,15 @@ internal fun HeroIndicator(
             Box(
                 modifier = Modifier
                     .size(width = DOT_TOUCH_WIDTH, height = DOT_TOUCH_HEIGHT)
-                    .clickable(onClickLabel = "Show banner ${index + 1} of $count") { onSelect(index) }
                     .semantics {
                         contentDescription = titles.getOrNull(index)?.let { title ->
                             "Slide ${index + 1} of $count, $title"
                         } ?: "Banner ${index + 1} of $count"
                         selected = active
+                        role = Role.Button
+                        onClick(label = "Show banner ${index + 1} of $count") {
+                            latestOnSelect(index); true
+                        }
                     },
                 contentAlignment = Alignment.Center,
             ) {
