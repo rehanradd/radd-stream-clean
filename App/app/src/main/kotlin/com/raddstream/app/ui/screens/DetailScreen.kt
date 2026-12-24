@@ -1839,7 +1839,7 @@ internal fun DetailContent(
                 ?: seasons.minByOrNull { it.number }
             if (rowsSeason != null && rowsSeason.episodes.isNotEmpty()) {
                 val selectedSeason = rowsSeason
-                    items(
+                items(
                         selectedSeason.episodes,
                         key = { "episode-${selectedSeason.number}-${it.numberWithinSeason}" },
                     ) { episode ->
