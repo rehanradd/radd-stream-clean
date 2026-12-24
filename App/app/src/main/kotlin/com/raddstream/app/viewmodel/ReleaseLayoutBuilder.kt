@@ -574,9 +574,9 @@ object ReleaseLayoutBuilder {
                 packedPrints = orderPrints(packed, region),
                 artworkUrl = publishedPosters[seasonNum]
                     ?: artworkAt(pool, seasonIndex),
-                totalEpisodes = guideBySeason[seasonNum]?.episodeCount
-                    ?.takeIf { it > 0 }
-                    ?: guideEpisodes[seasonNum]?.size,
+                totalEpisodes = guideBySeason[seasonNum]?.let { guide ->
+                    maxOf(guide.episodeCount, guideEpisodes[seasonNum]?.size ?: 0)
+                },
                 packOnly = guideBySeason[seasonNum]?.packOnly ?: false,
             )
         }

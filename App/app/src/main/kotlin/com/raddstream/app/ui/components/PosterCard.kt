@@ -599,7 +599,7 @@ fun PosterCard(
                     // monogram ("IO", "IC") reads as content that is not
                     // there. (Audit #9's initials-only rule is superseded
                     // by this: the mark alone is the placeholder.)
-                    label = title,
+                    label = null,
                     bottomClearance = rankClearance,
                 )
             } else {
@@ -620,7 +620,7 @@ fun PosterCard(
                     // normally-shaped poster still centre-crops to fill.
                     slotAspect = if (homeRailStyle) CardGeometry.HOME_POSTER_ASPECT else CardGeometry.POSTER_ASPECT, // lane5: home slot is 0.68, not 2:3
                     fitWideArt = false, // 3769: 2:3 poster slot crop-fills, no letterbox bars
-                    fallbackLabel = title,
+                    fallbackLabel = null,
                     fallbackBottomClearance = rankClearance,
                     onBitmap = { bitmap ->
                         posterBitmap = bitmap

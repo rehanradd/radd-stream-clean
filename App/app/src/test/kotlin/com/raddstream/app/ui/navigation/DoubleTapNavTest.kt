@@ -92,11 +92,11 @@ class DoubleTapNavTest {
         val end = source.indexOf("@OptIn", start)
         assertTrue("navigateToPost body not found", end > start)
         val body = source.substring(start, end)
+        // APK4503: same title single-top, different Detail pushes
+        // (More Like tap was dead when singleTop reused the entry).
         assertTrue(
-            "navigateToPost must navigate with launchSingleTop = true — " +
-                "a double-tap on a poster stacks two identical Detail " +
-                "screens (Session 157, speed audit P0-1)",
-            body.contains("launchSingleTop = true"),
+            "navigateToPost must gate launchSingleTop on shouldSingleTopDetail",
+            body.contains("launchSingleTop = shouldSingleTopDetail("),
         )
     }
 
