@@ -8,15 +8,18 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.raddstream.app.ui.theme.RaddTokens
+import com.raddstream.app.data.UserRegion
 import com.raddstream.app.network.models.Post
 import com.raddstream.app.network.models.WireText
+import com.raddstream.app.network.models.cardLanguageEffective
+import com.raddstream.app.ui.theme.RaddTokens
 
 /**
  * The audio fact a browser needs before tapping: is this the Hindi or Urdu dub, or the
@@ -33,8 +36,6 @@ enum class TileAudioBadge(val label: String, val a11y: String) {
     HINDI("Hindi", "Hindi audio"),
     URDU("Urdu", "Urdu audio"),
     PUNJABI("Punjabi", "Punjabi audio"),
-    DUAL_AUDIO("Dual", "Dual audio"),
-    ORIGINAL_AUDIO("Original", "Original audio"),
     ONLY_SUB("Eng Sub", "English subtitles, no Hindi, Urdu or Punjabi dub"),
     SUBTITLED("Eng Sub", "English subtitles available");
 
@@ -45,10 +46,31 @@ enum class TileAudioBadge(val label: String, val a11y: String) {
             HINDI_DUBBED, HINDI -> lang == "hindi"
             URDU_DUBBED, URDU -> lang == "urdu"
             PUNJABI_DUBBED, PUNJABI -> lang == "punjabi"
-            DUAL_AUDIO, ONLY_SUB, SUBTITLED, ORIGINAL_AUDIO -> false
+            ONLY_SUB, SUBTITLED -> false
         }
     }
 }
+
+/**
+ * Whose ears the poster badge answers for: the viewer's region
+ * plus their explicit Settings/Languages audio pick when one is
+ * stored. Provided once by NavGraph from the settings store, so
+ * Home, Search, hero and Detail-similar posters all name the
+ * same language for the same row. The default is the shipped
+ * Desi region with no explicit pick (previews, tests, and any
+ * surface composed outside the graph).
+ */
+data class CardAudioPreference(
+    val regionId: String = UserRegion.DEFAULT,
+    val explicitAudioLanguage: String? = null,
+) {
+    companion object {
+        val DEFAULT = CardAudioPreference()
+    }
+}
+
+/** The badge preference in force for every poster under the graph. */
+val LocalCardAudioPreference = compositionLocalOf { CardAudioPreference.DEFAULT }
 
 /**
  * The tile-level rules, kept out of the composable so they can be argued with in a JVM test.
@@ -119,7 +141,12 @@ object TileAudioBadges {
     fun normalizeLanguage(raw: String?): String? = WireText.normalizeLanguage(raw)
 
     fun audioLanguages(post: Post): List<String> {
-        val langs = WireText.normalizedLanguages(WireText.listOf(post.language))
+        // Both wire shapes: the joined `language` string and the
+        // `languages` list (v2, and v1 when sent). One shape alone
+        // must still badge from the tracks actually carried.
+        val langs = WireText.normalizedLanguages(
+            WireText.listOf(post.language) + post.languages.orEmpty(),
+        )
         // Owner 24 Dec: a known dubbed title must show Hindi badge
         // even when the server row carries no audio list yet.
         val knownHindiDub = post.hindiDubbed == true || listOf(post.title, post.displayTitle)
@@ -128,7 +155,7 @@ object TileAudioBadges {
         // APK4625: rows with no audio list still prove their
         // original language (Urdu original -> "Urdu" pill, Korean
         // original + English subs -> "Korean Eng Sub"). One
-        // language only, so Dual is never invented.
+        // language only, so a second track is never invented.
         if (withDub.isNotEmpty()) return withDub
         return listOfNotNull(normalizeLanguage(post.originalLanguage))
     }
@@ -151,51 +178,95 @@ object TileAudioBadges {
         else -> if (dubbed) TileAudioBadge.PUNJABI_DUBBED else TileAudioBadge.PUNJABI
     }
 
-    fun forPost(post: Post): List<TileAudioBadge> {
-        val langs = audioLanguages(post)
+    /** Ordered preference for [post] under [preference] (explicit pick, then region). */
+    fun preferredLanguages(
+        post: Post,
+        preference: CardAudioPreference = CardAudioPreference.DEFAULT,
+    ): List<String> = WireText.orderedCardAudioLanguages(
+        regionId = preference.regionId,
+        explicitAudioLanguage = preference.explicitAudioLanguage,
+        originalLanguages = originalLanguages(post),
+    )
+
+    /**
+     * The one audio language this card promises [preference]'s
+     * viewer, canonical, or null when the row proves none of
+     * card/preferred/original. This is also the audio a tap
+     * should open with when the server sent no open_audio.
+     */
+    fun chosenLanguage(
+        post: Post,
+        preference: CardAudioPreference = CardAudioPreference.DEFAULT,
+    ): String? = WireText.chooseCardAudioLanguage(
+        audioLanguages = audioLanguages(post),
+        originalLanguages = originalLanguages(post),
+        preferredLanguages = preferredLanguages(post, preference),
+        cardLanguage = post.cardLanguageEffective,
+    )
+
+    /**
+     * The enum half of the pill: only the Desi words and the
+     * Eng Sub words have enum entries. A chosen English/Tamil/
+     * Korean/Chinese card paints through [labelForPost] alone
+     * (the chip row prefers the label), so an empty list here
+     * never means "no pill" — [labelForPost] decides that.
+     * There is deliberately no Dual/Original entry: the poster
+     * names one real language or stays quiet.
+     */
+    fun forPost(
+        post: Post,
+        preference: CardAudioPreference = CardAudioPreference.DEFAULT,
+    ): List<TileAudioBadge> {
+        val chosen = chosenLanguage(post, preference)
         val originals = originalLanguages(post)
-        val desi = DESI.firstOrNull { it in langs }
         val badge = when {
-            desi != null && originals.isNotEmpty() && desi !in originals ->
-                if (langs.size >= 2) TileAudioBadge.DUAL_AUDIO else desiBadge(desi, dubbed = true)
-            desi != null && desi in originals ->
-                if (langs.size >= 2) TileAudioBadge.DUAL_AUDIO else desiBadge(desi, dubbed = false)
-            // Desi audio present but original unknown: still useful,
-            // never call it a dub we cannot prove.
-            desi != null ->
-                if (langs.size >= 2) TileAudioBadge.DUAL_AUDIO else desiBadge(desi, dubbed = false)
-            langs.isNotEmpty() && post.subtitled == true &&
-                post.englishSubtitled != false -> TileAudioBadge.ONLY_SUB
-            langs.isNotEmpty() -> TileAudioBadge.ORIGINAL_AUDIO
-            post.subtitled == true -> TileAudioBadge.SUBTITLED
+            chosen != null && chosen in DESI ->
+                desiBadge(chosen, dubbed = originals.isNotEmpty() && chosen !in originals)
+            chosen == null && post.englishSubtitled == true -> TileAudioBadge.ONLY_SUB
+            chosen == null && post.subtitled == true &&
+                post.englishSubtitled != false -> TileAudioBadge.SUBTITLED
             else -> null
         }
         return listOfNotNull(badge).take(MAX_ON_TILE)
     }
 
     /**
-     * Painted pill words: Hindi/Punjabi/Urdu, Dual, Eng Sub, Korean
-     * Eng Sub — never a raw Telugu/English name. Null here lets the
-     * chip paint its Original badge for plain original audio. A
-     * generic subtitled row with no english_subtitled verdict yet
-     * still earns Eng Sub (catalog subtitles are English); an
-     * explicit false never does.
+     * Painted pill words (owner correction 24 Dec, APK4648
+     * still showed Dual): never Dual, never Original. The
+     * preferred/region language actually present, else the
+     * original by name ("English", "Korean Eng Sub", "Tamil"),
+     * else "Eng Sub", else no pill. A separate language poster
+     * names its own card language when the tracks carry it.
      */
-    fun labelForPost(post: Post): String? = WireText.cardBadgeLabel(
+    fun labelForPost(
+        post: Post,
+        preference: CardAudioPreference = CardAudioPreference.DEFAULT,
+    ): String? = WireText.cardBadgeLabel(
         audioLanguages = audioLanguages(post),
         englishSubtitled = post.englishSubtitled ?: post.subtitled,
         originalLanguages = originalLanguages(post),
+        preferredLanguages = preferredLanguages(post, preference),
+        cardLanguage = post.cardLanguageEffective,
     )
 
-    fun a11yForPost(post: Post): String? {
-        val badge = forPost(post).firstOrNull() ?: return null
-        val label = labelForPost(post) ?: return badge.a11y
-        return if (post.subtitled == true &&
+    fun a11yForPost(
+        post: Post,
+        preference: CardAudioPreference = CardAudioPreference.DEFAULT,
+    ): String? {
+        val label = labelForPost(post, preference) ?: return null
+        val badge = forPost(post, preference).firstOrNull()
+        val base = badge?.a11y ?: when {
+            label == "Eng Sub" -> "English subtitles available"
+            label.endsWith(" Eng Sub") ->
+                "${label.removeSuffix(" Eng Sub")} audio, English subtitles"
+            else -> "$label audio"
+        }
+        return if (post.subtitled == true && !label.contains("Eng Sub") &&
             badge != TileAudioBadge.ONLY_SUB && badge != TileAudioBadge.SUBTITLED
         ) {
-            "${badge.a11y}, subtitles available"
+            "$base, subtitles available"
         } else {
-            badge.a11y
+            base
         }
     }
 }

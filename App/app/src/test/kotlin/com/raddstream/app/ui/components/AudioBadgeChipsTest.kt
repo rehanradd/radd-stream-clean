@@ -39,7 +39,7 @@ class AudioBadgeChipsTest {
     @Test
     fun `card chip labels follow owner scenarios`() {
         assertEquals(
-            listOf("Hindi", "Urdu", "Punjabi", "Hindi", "Urdu", "Punjabi", "Dual", "Original", "Eng Sub", "Eng Sub"),
+            listOf("Hindi", "Urdu", "Punjabi", "Hindi", "Urdu", "Punjabi", "Eng Sub", "Eng Sub"),
             TileAudioBadge.entries.map { it.label },
         )
     }
@@ -49,17 +49,18 @@ class AudioBadgeChipsTest {
         val known = Post(id = 9, title = "Money Heist (Hindi Dubbed)", language = null)
         assertEquals("Hindi", TileAudioBadges.labelForPost(known))
         val knownDual = Post(id = 10, title = "Squid Game Hindi Dubbed", language = "Korean")
-        assertEquals("Dual", TileAudioBadges.labelForPost(knownDual))
+        // Never Dual: the Desi viewer hears Hindi first, poster says Hindi.
+        assertEquals("Hindi", TileAudioBadges.labelForPost(knownDual))
     }
 
     @Test
-    fun `naruto variants read Dual never Japanese`() {
+    fun `naruto variants read Hindi never Dual never Japanese`() {
         val naruto = post(
             country = "Japan", originalLanguage = "Japanese", subtitled = true,
             language = "English, english-(net), Hindi, hindi-(org), Japanese, japanese-(net)",
         )
-        assertEquals(listOf(TileAudioBadge.DUAL_AUDIO), TileAudioBadges.forPost(naruto))
-        assertEquals("Dual", TileAudioBadges.labelForPost(naruto))
+        assertEquals(listOf(TileAudioBadge.HINDI_DUBBED), TileAudioBadges.forPost(naruto))
+        assertEquals("Hindi", TileAudioBadges.labelForPost(naruto))
     }
 
     @Test
@@ -68,34 +69,33 @@ class AudioBadgeChipsTest {
             post(country = "Spain", originalLanguage = "Spanish", language = "Hindi", subtitled = true)))
         assertEquals("Korean Eng Sub", TileAudioBadges.labelForPost(
             post(country = "South Korea", originalLanguage = "Korean", language = "Korean", subtitled = true, englishSubtitled = true)))
-        assertEquals("Eng Sub", TileAudioBadges.labelForPost(
+        assertEquals("English", TileAudioBadges.labelForPost(
             post(industry = "Hollywood", language = "English", subtitled = true, englishSubtitled = true)))
         assertEquals("Thai Eng Sub", TileAudioBadges.labelForPost(
             post(language = "Thai", subtitled = true, englishSubtitled = true)))
         assertEquals("Malayalam Eng Sub", TileAudioBadges.labelForPost(
             post(language = "Malayalam", subtitled = true, englishSubtitled = true)))
-        // Non-English subtitle only: no Eng Sub claim, no raw pill;
-        // the tile badge speaks Original instead.
+        // Non-English subtitle only, original unknown: no Eng Sub
+        // claim and no pill at all — never Dual, never Original.
         assertEquals(null, TileAudioBadges.labelForPost(
             post(language = "Korean", subtitled = true, englishSubtitled = false)))
-        assertEquals(listOf(TileAudioBadge.ORIGINAL_AUDIO), TileAudioBadges.forPost(
+        assertEquals(emptyList<TileAudioBadge>(), TileAudioBadges.forPost(
             post(language = "Korean", subtitled = true, englishSubtitled = false)))
-        // Raw Telugu/English pills are gone: plain original audio
-        // badges Original, never its raw language name.
-        assertEquals(null, TileAudioBadges.labelForPost(
+        // Original by direct name: English original reads English.
+        assertEquals("English", TileAudioBadges.labelForPost(
             post(industry = "Hollywood", language = "English")))
-        assertEquals(listOf(TileAudioBadge.ORIGINAL_AUDIO), TileAudioBadges.forPost(
+        assertEquals(emptyList<TileAudioBadge>(), TileAudioBadges.forPost(
             post(industry = "Hollywood", language = "English")))
         assertEquals("Punjabi", TileAudioBadges.labelForPost(
             post(industry = "Hollywood", language = "Punjabi")))
         assertEquals("Urdu", TileAudioBadges.labelForPost(
             post(language = "Urdu")))
-        assertEquals(null, TileAudioBadges.labelForPost(
+        assertEquals("Telugu", TileAudioBadges.labelForPost(
             post(industry = "Tollywood", language = "Telugu")))
         assertEquals("Telugu Eng Sub", TileAudioBadges.labelForPost(
             post(industry = "Tollywood", language = "Telugu", subtitled = true)))
-        // Dual stays one short word even with English subtitles.
-        assertEquals("Dual", TileAudioBadges.labelForPost(
+        // Two tracks still name one language: Hindi for Desi.
+        assertEquals("Hindi", TileAudioBadges.labelForPost(
             post(language = "English, Hindi", subtitled = true, englishSubtitled = true)))
         assertEquals(null, TileAudioBadges.labelForPost(post(language = "Unknown")))
     }
@@ -103,7 +103,7 @@ class AudioBadgeChipsTest {
     @Test
     fun `a hindi track on a japanese work is called dubbed`() {
         assertEquals(
-            listOf(TileAudioBadge.DUAL_AUDIO),
+            listOf(TileAudioBadge.HINDI_DUBBED),
             TileAudioBadges.forPost(post(industry = "Anime", language = "Hindi + Japanese")),
         )
     }
@@ -117,7 +117,7 @@ class AudioBadgeChipsTest {
     @Test
     fun `the dubbed-south-indian industry reads the way it is spelled`() {
         assertEquals(
-            listOf(TileAudioBadge.DUAL_AUDIO),
+            listOf(TileAudioBadge.HINDI_DUBBED),
             TileAudioBadges.forPost(
                 post(industry = "South Indian (Hindi Dubbed)", language = "Hindi + Telugu"),
             ),
@@ -127,7 +127,7 @@ class AudioBadgeChipsTest {
     @Test
     fun `the hindi track of a telugu original is the dub, the telugu one is not`() {
         assertEquals(
-            listOf(TileAudioBadge.DUAL_AUDIO),
+            listOf(TileAudioBadge.HINDI_DUBBED),
             TileAudioBadges.forPost(post(industry = "Tollywood (Telugu)", language = "Telugu + Hindi")),
         )
     }
@@ -135,7 +135,7 @@ class AudioBadgeChipsTest {
     @Test
     fun `an urdu track on an english work is the urdu dub`() {
         assertEquals(
-            listOf(TileAudioBadge.DUAL_AUDIO),
+            listOf(TileAudioBadge.URDU_DUBBED),
             TileAudioBadges.forPost(post(industry = "Hollywood", language = "English + Urdu")),
         )
     }
@@ -143,20 +143,20 @@ class AudioBadgeChipsTest {
     @Test
     fun `no industry means no guess about what was original`() {
         assertEquals(
-            listOf(TileAudioBadge.DUAL_AUDIO),
+            listOf(TileAudioBadge.HINDI),
             TileAudioBadges.forPost(post(language = "Hindi + Japanese", subtitled = true)),
         )
     }
 
     @Test
-    fun `single-language audio is not dual audio`() {
-        assertEquals(listOf(TileAudioBadge.ORIGINAL_AUDIO), TileAudioBadges.forPost(post(industry = "Hollywood", language = "English")))
+    fun `single-language english original reads English`() {
+        assertEquals("English", TileAudioBadges.labelForPost(post(industry = "Hollywood", language = "English")))
     }
 
     @Test
-    fun `three languages is still one dual-audio chip`() {
+    fun `three languages still name one language`() {
         assertEquals(
-            listOf(TileAudioBadge.DUAL_AUDIO),
+            listOf(TileAudioBadge.HINDI),
             TileAudioBadges.forPost(post(industry = "Bollywood", language = "Hindi + Tamil + Telugu")),
         )
     }
@@ -164,25 +164,25 @@ class AudioBadgeChipsTest {
     @Test
     fun `the subtitle chip follows the server and silence is not a no`() {
         assertEquals(
-            listOf(TileAudioBadge.ONLY_SUB),
-            TileAudioBadges.forPost(post(industry = "K-Drama", language = "Korean", subtitled = true)),
+            "Korean Eng Sub",
+            TileAudioBadges.labelForPost(post(industry = "K-Drama", language = "Korean", subtitled = true)),
         )
-        // Owner badge truth: original audio still badges Original;
+        // Owner badge truth: original by direct name;
         // silence about subtitles never mints Eng Sub.
         assertEquals(
-            listOf(TileAudioBadge.ORIGINAL_AUDIO),
-            TileAudioBadges.forPost(post(industry = "K-Drama", language = "Korean", subtitled = false)),
+            "Korean",
+            TileAudioBadges.labelForPost(post(industry = "K-Drama", language = "Korean", subtitled = false)),
         )
         assertEquals(
-            listOf(TileAudioBadge.ORIGINAL_AUDIO),
-            TileAudioBadges.forPost(post(industry = "K-Drama", language = "Korean", subtitled = null)),
+            "Korean",
+            TileAudioBadges.labelForPost(post(industry = "K-Drama", language = "Korean", subtitled = null)),
         )
     }
 
     @Test
     fun `one chip is the cap and dub status outranks the rest`() {
         assertEquals(
-            listOf(TileAudioBadge.DUAL_AUDIO),
+            listOf(TileAudioBadge.HINDI_DUBBED),
             TileAudioBadges.forPost(
                 post(industry = "K-Drama", language = "Korean + Hindi", subtitled = true),
             ),
@@ -193,7 +193,7 @@ class AudioBadgeChipsTest {
     @Test
     fun `a language code on the wire counts as the same language`() {
         assertEquals(
-            listOf(TileAudioBadge.DUAL_AUDIO),
+            listOf(TileAudioBadge.HINDI_DUBBED),
             TileAudioBadges.forPost(post(industry = "Kollywood (Tamil)", language = "tam, hin")),
         )
     }
@@ -217,7 +217,7 @@ class AudioBadgeChipsTest {
     @Test
     fun `code plus name and multi placeholder are not dual audio`() {
         // 3677 fake badge: "Hindi, hin" is one language; "Multi" is a
-        // marker, not a language. Neither mints Dual Audio.
+        // marker, not a language. Neither invents a second track.
         assertEquals(
             listOf(TileAudioBadge.HINDI),
             TileAudioBadges.forPost(post(industry = "Bollywood", language = "Hindi, hin")),
@@ -227,7 +227,7 @@ class AudioBadgeChipsTest {
             TileAudioBadges.forPost(post(industry = "Bollywood", language = "Multi + Hindi")),
         )
         assertEquals(
-            listOf(TileAudioBadge.DUAL_AUDIO),
+            listOf(TileAudioBadge.HINDI),
             TileAudioBadges.forPost(post(industry = "Bollywood", language = "Hindi + English")),
         )
     }
@@ -259,8 +259,8 @@ class AudioBadgeChipsTest {
         assertTrue(isNewReleaseYear(kesariya.year, currentYear))
         assertEquals(listOf(TileAudioBadge.HINDI_DUBBED), TileAudioBadges.forPost(kesariya))
         assertFalse(isNewReleaseYear(penguin.year, currentYear))
-        assertEquals(listOf(TileAudioBadge.ORIGINAL_AUDIO), TileAudioBadges.forPost(penguin))
+        assertEquals("English", TileAudioBadges.labelForPost(penguin))
         assertFalse(isNewReleaseYear(genV.year, currentYear))
-        assertEquals(listOf(TileAudioBadge.ORIGINAL_AUDIO), TileAudioBadges.forPost(genV))
+        assertEquals("English", TileAudioBadges.labelForPost(genV))
     }
 }

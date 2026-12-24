@@ -257,7 +257,10 @@ internal fun isHindiDubbedPost(post: Post): Boolean =
 /** Language chip predicates read the same truth as the card badge. */
 internal fun audioLanguagesOf(post: Post): List<String> {
     val langs = com.raddstream.app.network.models.WireText
-        .normalizedLanguages(com.raddstream.app.network.models.WireText.listOf(post.language))
+        .normalizedLanguages(
+            com.raddstream.app.network.models.WireText.listOf(post.language) +
+                post.languages.orEmpty(),
+        )
     val knownHindiDub = post.hindiDubbed == true || listOf(post.title, post.displayTitle)
         .any { it?.contains("hindi dubbed", ignoreCase = true) == true }
     val withDub = if (knownHindiDub && "hindi" !in langs) langs + "hindi" else langs

@@ -82,7 +82,7 @@ class PosterCardTitleCleanupTest {
                 language = "English",
             )
         )
-        assertTileSays("No Hard Feelings, 2023 · Movie, Original audio")
+        assertTileSays("No Hard Feelings, 2023 · Movie")
     }
 
     @Test
@@ -97,7 +97,7 @@ class PosterCardTitleCleanupTest {
                 language = "English",
             )
         )
-        assertTileSays("No Hard Feelings, 2023 · Movie, Original audio")
+        assertTileSays("No Hard Feelings, 2023 · Movie")
     }
 
     @Test
@@ -169,7 +169,7 @@ class PosterCardTitleCleanupTest {
                 language = "English",
             )
         )
-        assertTileSays("The English Patient, 1996 · Movie, Original audio")
+        assertTileSays("The English Patient, 1996 · Movie")
     }
 
     @Test
@@ -183,6 +183,6 @@ class PosterCardTitleCleanupTest {
                 language = "English",
             )
         )
-        assertTileSays("1917, 2019 · Movie, Original audio")
+        assertTileSays("1917, 2019 · Movie")
     }
 }

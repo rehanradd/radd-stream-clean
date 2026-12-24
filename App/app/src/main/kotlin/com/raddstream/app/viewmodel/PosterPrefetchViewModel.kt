@@ -12,6 +12,7 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import com.raddstream.app.data.ServerSettingsRepository
 import com.raddstream.app.data.UserRegion
 import com.raddstream.app.network.models.Post
+import com.raddstream.app.network.models.openAudioEffective
 import com.raddstream.app.repository.CatalogRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
@@ -75,7 +76,11 @@ class PosterPrefetchViewModel @Inject constructor(
     private val lastPrewarmMs = java.util.concurrent.ConcurrentHashMap<String, Long>()
 
     fun prefetch(post: Post) {
-        val key = post.workId?.takeIf { it > 0 }?.let { "w$it" } ?: "p${post.id}"
+        // Language posters share one id: the card language is
+        // part of the warm identity, or a Tamil press inside the
+        // Hindi window would skip its own detail warm.
+        val baseKey = post.workId?.takeIf { it > 0 }?.let { "w$it" } ?: "p${post.id}"
+        val key = baseKey + ":" + (post.openAudioEffective ?: "")
         val nowMs = System.currentTimeMillis()
         // Team C (APK4480 Detail blank ~6s): seed the optimistic
         // header BEFORE the prewarm dedupe return — a title warmed
@@ -89,7 +94,7 @@ class PosterPrefetchViewModel @Inject constructor(
         lastPrewarmMs[key] = nowMs
         // b3745: warm Detail ART, not just JSON — backdrop at Hero
         // FIT parity, else poster at DetailPoster.
-        val audio = detailWarmAudio(userRegion)
+        val audio = detailWarmAudio(userRegion, post.openAudioEffective)
         viewModelScope.launch {
             val detail = catalogRepository.prefetchDetailFor(
                 post, audio = audio, warm = true,

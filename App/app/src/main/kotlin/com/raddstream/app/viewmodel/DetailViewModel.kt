@@ -239,6 +239,13 @@ data class DetailUiState(
      * [UserRegion.DEFAULT] until DataStore answers.
      */
     val region: String = UserRegion.DEFAULT,
+    /**
+     * Language poster session audio ("tamil"), from the route
+     * arg the tapped card carried. Null on an ordinary open.
+     * Session-only — it steers this Detail's warm/detail audio
+     * and is never written over the stored preference.
+     */
+    val openAudioLanguage: String? = null,
     /** The ladder is always the whole work's now: the per-episode quality
      * cards left with the episode rows (detail redesign, Nov 2026), and a
      * series picks its picture in the player. The per-episode ladder for
@@ -969,6 +976,13 @@ internal fun optimisticDetailFromPost(post: Post): PostDetail = PostDetail(
     industry = post.industry,
     country = post.country,
     language = post.language,
+    languages = post.languages,
+    originalLanguage = post.originalLanguage,
+    hindiDubbed = post.hindiDubbed,
+    cardLanguage = post.cardLanguage,
+    openAudio = post.openAudio,
+    englishSubtitled = post.englishSubtitled,
+    subtitled = post.subtitled,
     workRef = post.workRef,
     trailerUrl = post.trailerUrl,
 )
@@ -1095,6 +1109,17 @@ class DetailViewModel @Inject constructor(
             ?: (savedStateHandle[Screen.Detail.ARG_OPEN_SEASON] as? String)?.toIntOrNull())
             ?.takeIf { it > 0 }
 
+    /**
+     * Language poster: the audio the tapped card promised,
+     * canonical ("tamil"), or null for an ordinary open. Read
+     * like the other nav arguments; an unreadable word is no
+     * forced audio, never a guess.
+     */
+    private val requestedOpenAudio: String? =
+        com.raddstream.app.network.models.WireText.normalizeLanguage(
+            savedStateHandle[Screen.Detail.ARG_OPEN_AUDIO] as? String,
+        )
+
     val sharedElementKey: String
         get() = if (workId >= 0) "poster-$workId" else "poster-$postId"
 
@@ -1116,6 +1141,7 @@ class DetailViewModel @Inject constructor(
         DetailUiState(
             episodeRowSeason = requestedOpenSeason,
             seasonIdentity = requestedOpenSeason,
+            openAudioLanguage = requestedOpenAudio,
         ),
     )
     val uiState = _uiState.asStateFlow()
@@ -4146,7 +4172,7 @@ class DetailViewModel @Inject constructor(
                     // audio word, so the warmed auto tier could be a different
                     // audio than the ladder Play presses. Name the preferred
                     // audio here too, exactly as the v1 path does.
-                    when (val res = catalogRepository.fetchWorkDetailV2(workId, audio = detailWarmAudio(userRegion))) {
+                    when (val res = catalogRepository.fetchWorkDetailV2(workId, audio = detailWarmAudio(userRegion, requestedOpenAudio))) {
                         is V2DetailResult.Found -> res.detail
                         V2DetailResult.Unavailable -> null
                         is V2DetailResult.TransientFailure -> throw res.error
@@ -4159,7 +4185,7 @@ class DetailViewModel @Inject constructor(
                     catalogRepository.getPostDetail(
                         postId,
                         warm = true,
-                        audio = detailWarmAudio(userRegion),
+                        audio = detailWarmAudio(userRegion, requestedOpenAudio),
                     )
                 }
                 if (detail != null) return detail
@@ -5728,7 +5754,7 @@ class DetailViewModel @Inject constructor(
                 catalogRepository.updateCachedDetail(
                     patched,
                     workId = workId.takeIf { it >= 0 },
-                    audio = detailWarmAudio(userRegion),
+                    audio = detailWarmAudio(userRegion, requestedOpenAudio),
                 )
             }
             // Launch fix (13 Dec 2026): cast that only arrived via the

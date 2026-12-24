@@ -122,6 +122,12 @@ data class WireBrowseItem(
     val englishSubtitled: Boolean? = null,
     @SerializedName("hindi_dubbed")
     val hindiDubbed: Boolean? = null,
+    /** Separate language poster: this card's language; null = single card. */
+    @SerializedName(value = "card_language", alternate = ["cardLanguage"])
+    val cardLanguage: String? = null,
+    /** Audio Detail opens with for this card; null = viewer preference. */
+    @SerializedName(value = "open_audio", alternate = ["openAudio", "open_audio_language"])
+    val openAudio: String? = null,
     @SerializedName("poster_url")
     val posterUrl: String? = null,
     @SerializedName("backdrop_url")
@@ -205,7 +211,10 @@ data class WireBrowseItem(
         // All audio languages, not only the first: first-only made
         // Naruto read English/Japanese and hid the Hindi dub.
         language = languages.filterNotNull().joinToString(", ").takeIf { it.isNotBlank() },
+        languages = languages,
         originalLanguage = originalLanguage,
+        cardLanguage = cardLanguage,
+        openAudio = openAudio,
         subtitled = subtitled,
         englishSubtitled = englishSubtitled,
         hindiDubbed = hindiDubbed,
@@ -274,6 +283,12 @@ data class WireDetailWork(
     val subtitled: Boolean? = null,
     @SerializedName("english_subtitled")
     val englishSubtitled: Boolean? = null,
+    @SerializedName("hindi_dubbed")
+    val hindiDubbed: Boolean? = null,
+    @SerializedName(value = "card_language", alternate = ["cardLanguage"])
+    val cardLanguage: String? = null,
+    @SerializedName(value = "open_audio", alternate = ["openAudio", "open_audio_language"])
+    val openAudio: String? = null,
     val rating: String? = null,
     @SerializedName("runtime_minutes")
     val runtimeMinutes: Int? = null,
@@ -767,7 +782,11 @@ data class WireWorkDetailResponse(
             country = detailWork.country,
             language = detailWork.languages.filterNotNull().joinToString(", ")
                 .takeIf { it.isNotBlank() },
+            languages = detailWork.languages,
             originalLanguage = detailWork.originalLanguage,
+            hindiDubbed = detailWork.hindiDubbed,
+            cardLanguage = detailWork.cardLanguage,
+            openAudio = detailWork.openAudio,
             subtitled = detailWork.subtitled,
             englishSubtitled = detailWork.englishSubtitled,
             releases = releases,

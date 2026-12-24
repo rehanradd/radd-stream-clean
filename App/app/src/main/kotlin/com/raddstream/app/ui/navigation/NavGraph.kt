@@ -85,11 +85,14 @@ import com.raddstream.app.data.RemoteFeatures
 import com.raddstream.app.diagnostics.DiagnosticsBus
 import com.raddstream.app.network.models.PanelTheme
 import com.raddstream.app.network.models.Post
+import com.raddstream.app.network.models.openAudioEffective
 import com.raddstream.app.network.models.openSeasonEffective
 import com.raddstream.app.player.PlayerSessionStore
 import com.raddstream.app.resolve.PressTestScreen
 import com.raddstream.app.resolve.ResolveTestScreen
+import com.raddstream.app.ui.components.CardAudioPreference
 import com.raddstream.app.ui.components.KidsForgotPinDialog
+import com.raddstream.app.ui.components.LocalCardAudioPreference
 import com.raddstream.app.ui.components.LocalPosterPressPrefetch
 import com.raddstream.app.ui.components.PinPadDialog
 import com.raddstream.app.ui.components.rememberReduceMotion
@@ -598,10 +601,18 @@ private fun NavHostController.navigateToPost(
     // Season-search: a season card opens Detail AS that season;
     // a family card forces nothing and Detail's rail decides.
     val openSeason = post.openSeasonEffective ?: 0
+    // Language poster: the tapped card's audio rides the route,
+    // so a Tamil poster opens Detail as Tamil even for a Desi
+    // viewer. Empty on an ordinary card (viewer preference).
+    val openAudio = post.openAudioEffective.orEmpty()
     val route = if (post.workId != null) {
-        Screen.Detail.createRouteForWork(post.workId, autoplay = autoplay, openSeason = openSeason)
+        Screen.Detail.createRouteForWork(
+            post.workId, autoplay = autoplay, openSeason = openSeason, openAudio = openAudio,
+        )
     } else {
-        Screen.Detail.createRoute(post.id, autoplay = autoplay, openSeason = openSeason)
+        Screen.Detail.createRoute(
+            post.id, autoplay = autoplay, openSeason = openSeason, openAudio = openAudio,
+        )
     }
     // Session 157 (S4): one tap, one detail. A double-tap on a poster must
     // not stack two identical detail entries — the second entry's ViewModel
@@ -619,6 +630,7 @@ private fun NavHostController.navigateToPost(
     val current = currentBackStackEntry
     val currentPostId = current?.arguments?.getInt(Screen.Detail.ARG_POST_ID) ?: 0
     val currentWorkId = current?.arguments?.getLong(Screen.Detail.ARG_WORK_ID) ?: -1L
+    val currentOpenAudio = current?.arguments?.getString(Screen.Detail.ARG_OPEN_AUDIO).orEmpty()
     navigate(route) {
         launchSingleTop = shouldSingleTopDetail(
             currentRoute = current?.destination?.route,
@@ -626,7 +638,7 @@ private fun NavHostController.navigateToPost(
             currentWorkId = currentWorkId,
             targetPostId = post.id,
             targetWorkId = post.workId ?: -1L,
-        )
+        ) && currentOpenAudio == openAudio
     }
 }
 
@@ -723,6 +735,8 @@ fun RaddStreamNavGraph(
      *  app it was — the flag changes nothing. */
     kidsMode: Boolean = false,
     onboardingOverlayVisible: Boolean = false,
+    /** Region + explicit audio pick the poster badges answer for. */
+    cardAudioPreference: CardAudioPreference = CardAudioPreference.DEFAULT,
     kidsLockViewModel: KidsLockViewModel = hiltViewModel(),
     posterPrefetchViewModel: PosterPrefetchViewModel = hiltViewModel(),
 ) {
@@ -1037,6 +1051,7 @@ fun RaddStreamNavGraph(
         }
         CompositionLocalProvider(
             LocalPosterPressPrefetch provides posterPressPrefetch,
+            LocalCardAudioPreference provides cardAudioPreference,
         ) {
         SharedTransitionLayout {
             val sharedTransitionScope = this
@@ -1720,6 +1735,12 @@ fun RaddStreamNavGraph(
                     navArgument(Screen.Detail.ARG_OPEN_SEASON) {
                         type = NavType.IntType
                         defaultValue = 0
+                    },
+                    // Language poster: "" keeps every existing detail
+                    // link opening with the viewer's own preference.
+                    navArgument(Screen.Detail.ARG_OPEN_AUDIO) {
+                        type = NavType.StringType
+                        defaultValue = ""
                     },
                 ),
                 deepLinks = listOf(

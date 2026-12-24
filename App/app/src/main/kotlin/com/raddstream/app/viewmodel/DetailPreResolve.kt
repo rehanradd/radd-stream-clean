@@ -20,6 +20,18 @@ internal fun detailWarmAudio(region: String): String? =
     RegionChoices.byId(region).audioLanguage
 
 /**
+ * Language poster: the tapped card's audio outranks the region
+ * word for THIS Detail session — a Tamil poster warms/opens as
+ * Tamil even for a Desi viewer. Canonical display spelling
+ * ("Tamil"), matching the region words the server already
+ * reads; an unreadable card word falls back to the region.
+ * Session-only: nothing here writes the stored preference.
+ */
+internal fun detailWarmAudio(region: String, openAudio: String?): String? =
+    com.raddstream.app.network.models.WireText.languageDisplayName(openAudio)
+        ?: detailWarmAudio(region)
+
+/**
  * Gap A2 — pre-resolve the top link on detail open, so pressing Play does not
  * pay the `playV2` round trip first.
  *

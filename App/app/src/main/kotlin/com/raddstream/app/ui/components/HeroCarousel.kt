@@ -641,7 +641,7 @@ fun HeroCarousel(
                         }
                         // DB detail, small: rating/year/language/genre
                         // under the title, poster stays hero.
-                        val heroMeta = heroMetaLine(shownPost)
+                        val heroMeta = heroMetaLine(shownPost, preference = LocalCardAudioPreference.current)
                         if (heroMeta.isNotBlank()) {
                             Text(
                                 text = heroMeta,
@@ -1012,14 +1012,18 @@ internal fun heroGenres(post: Post): List<String> =
 /** Hero meta: only facts that exist — rating, plausible year, one real
  *  genre, Hindi when the row itself says Hindi. Missing/wrong/raw
  *  metadata is hidden, never guessed or junk. */
-internal fun heroMetaLine(post: Post, runtimeMinutes: Int? = null): String {
+internal fun heroMetaLine(
+    post: Post,
+    runtimeMinutes: Int? = null,
+    preference: CardAudioPreference = CardAudioPreference.DEFAULT,
+): String {
     // Mockup meta: year · language · genre · duration — only proven
     // facts. Post carries no runtime, so duration paints only when a
     // caller actually knows it; never guessed, never junk tokens.
-    // Owner badge truth (24 Dec): hero meta speaks the same words as
-    // the card pill — Hindi/Urdu/Punjabi/Dual/Korean Eng Sub/Original —
-    // never a raw Telugu/Japanese/English original-language name.
-    val language = TileAudioBadges.labelForPost(post)
+    // Owner badge truth (24 Dec correction): hero meta speaks the
+    // same words as the card pill — one real language name for
+    // this viewer, never Dual and never Original.
+    val language = TileAudioBadges.labelForPost(post, preference)
     val genre = heroGenres(post).firstOrNull()
     val duration = runtimeMinutes?.takeIf { it > 0 }?.let { mins ->
         if (mins >= 60) "${mins / 60}h ${mins % 60}m" else "${mins}m"

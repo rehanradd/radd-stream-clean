@@ -152,7 +152,7 @@ sealed class Screen(val route: String) {
         fun createRoute(type: String?, sort: String? = null): String =
             "browse/${type ?: "all"}?sort=${sort ?: ""}"
     }
-    object Detail : Screen("detail/{postId}?autoplay={autoplay}&workId={workId}&openSeason={openSeason}") {
+    object Detail : Screen("detail/{postId}?autoplay={autoplay}&workId={workId}&openSeason={openSeason}&openAudio={openAudio}") {
         const val ARG_POST_ID = "postId"
         const val ARG_AUTOPLAY = "autoplay"
         /**
@@ -164,16 +164,39 @@ sealed class Screen(val route: String) {
          */
         const val ARG_OPEN_SEASON = "openSeason"
         /**
+         * Language poster (24 Dec 2026): the audio this card
+         * promised ("tamil"), so Detail opens in that language
+         * for this session. Empty = the viewer's own
+         * region/explicit preference decides, as before.
+         */
+        const val ARG_OPEN_AUDIO = "openAudio"
+        /**
          * Phase 7 (M1): the v2 work id, when the row came from a v2 list. A v2 row
          * has no v1 post id — its `id` is the negative work-id sentinel — so the
          * detail route carries the work id in its own argument and `postId`
          * stays 0. A v1 row passes no workId and the route behaves as before.
          */
         const val ARG_WORK_ID = "workId"
-        fun createRoute(postId: Int, autoplay: Boolean = false, openSeason: Int = 0): String =
-            "detail/$postId?autoplay=$autoplay&workId=-1&openSeason=$openSeason"
-        fun createRouteForWork(workId: Long, autoplay: Boolean = false, openSeason: Int = 0): String =
-            "detail/0?autoplay=$autoplay&workId=$workId&openSeason=$openSeason"
+        fun createRoute(
+            postId: Int,
+            autoplay: Boolean = false,
+            openSeason: Int = 0,
+            openAudio: String = "",
+        ): String =
+            "detail/$postId?autoplay=$autoplay&workId=-1&openSeason=$openSeason" +
+                openAudioSuffix(openAudio)
+        fun createRouteForWork(
+            workId: Long,
+            autoplay: Boolean = false,
+            openSeason: Int = 0,
+            openAudio: String = "",
+        ): String =
+            "detail/0?autoplay=$autoplay&workId=$workId&openSeason=$openSeason" +
+                openAudioSuffix(openAudio)
+
+        /** Empty audio keeps the exact legacy route string. */
+        private fun openAudioSuffix(openAudio: String): String =
+            if (openAudio.isBlank()) "" else "&openAudio=${encodeRouteArg(openAudio)}"
     }
     /**
      * Detail redesign (Nov 2026): one season's episodes, as plain

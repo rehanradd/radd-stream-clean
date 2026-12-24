@@ -140,34 +140,103 @@ object WireText {
     fun normalizedLanguages(values: Iterable<String?>): List<String> =
         values.mapNotNull(::normalizeLanguage).distinct()
 
+    /** Display name for a canonical language ("hindi" -> "Hindi"). */
+    fun languageDisplayName(canonical: String?): String? =
+        normalizeLanguage(canonical)?.replaceFirstChar { it.uppercase() }
+
     /**
-     * Card badge words, owner all scenarios 24 Dec. Subtitles are
-     * English: the badge is audio language + Eng Sub, e.g. "Korean
-     * Eng Sub", "Thai Eng Sub", "Malayalam Eng Sub" — never a
-     * Korean-subtitle meaning. Hindi/Urdu/Punjabi audio = that word,
-     * two audio languages = "Dual", non-desi audio with no English
-     * subtitles = no pill here (the tile's Original badge speaks;
-     * a raw "Telugu"/"English" pill told this audience nothing),
-     * unknown audio + English subtitles = "Eng Sub", unknown
-     * everything = no badge. A non-English subtitle never earns
-     * the Eng Sub words.
+     * Ordered audio preference for a poster badge (24 Dec 2026,
+     * owner correction: "Dual" confuses — the poster names ONE
+     * language, the one this viewer will actually hear first).
+     * An explicit Settings/Languages pick leads when it names a
+     * real language; an explicit "Player default" is a no-stance
+     * pick, so only the original may lead. Otherwise the region
+     * order: Desi Hindi -> Urdu -> Punjabi, International
+     * English, East Asian original first then Chinese -> Korean
+     * -> Japanese. The original-language fallback itself is
+     * applied by [chooseCardAudioLanguage] after this list.
+     */
+    fun orderedCardAudioLanguages(
+        regionId: String?,
+        explicitAudioLanguage: String?,
+        originalLanguages: Iterable<String?> = emptyList(),
+    ): List<String> {
+        val originals = normalizedLanguages(originalLanguages)
+        val explicitRaw = explicitAudioLanguage?.trim().orEmpty()
+        if (explicitRaw.equals("player default", ignoreCase = true)) return originals
+        val explicit = normalizeLanguage(explicitRaw)
+        val regionOrder = when (regionId?.trim()?.lowercase()) {
+            "international" -> listOf("english")
+            "east_asian" -> originals + listOf("chinese", "korean", "japanese")
+            else -> listOf("hindi", "urdu", "punjabi")
+        }
+        return (listOfNotNull(explicit) + regionOrder).distinct()
+    }
+
+    /**
+     * The one audio language a card promises, canonical, or null
+     * when the row proves none of preferred/original. A server
+     * [cardLanguage] (separate Hindi/Tamil/English poster for one
+     * title) leads, but only when the known audio list actually
+     * carries it — a card word the tracks contradict is never
+     * painted; with no audio list known the server's card word
+     * is the assertion it sent. Then the ordered preference,
+     * then the original. Never a count word.
+     */
+    fun chooseCardAudioLanguage(
+        audioLanguages: Iterable<String?>,
+        originalLanguages: Iterable<String?> = emptyList(),
+        preferredLanguages: Iterable<String?> = listOf("hindi", "urdu", "punjabi"),
+        cardLanguage: String? = null,
+    ): String? {
+        val audio = normalizedLanguages(audioLanguages)
+        val card = normalizeLanguage(cardLanguage)
+        if (card != null && (audio.isEmpty() || card in audio)) return card
+        val preferred = normalizedLanguages(preferredLanguages)
+        preferred.firstOrNull { it in audio }?.let { return it }
+        return normalizedLanguages(originalLanguages).firstOrNull { it in audio }
+    }
+
+    /**
+     * Card badge words, owner correction 24 Dec: never "Dual".
+     * The badge names the chosen audio language actually present
+     * (preferred/region first, else original — see
+     * [chooseCardAudioLanguage]): "Hindi", "Urdu", "Punjabi",
+     * "English", "Tamil", "Chinese". A non-preferred original
+     * with proven English subtitles keeps the subtitle fact:
+     * "Korean Eng Sub", "Thai Eng Sub" (subtitles are English,
+     * never a Korean-subtitle meaning). No chosen language but
+     * proven English subtitles = "Eng Sub"; nothing proven =
+     * no badge. A non-English subtitle never earns Eng Sub.
      */
     fun cardBadgeLabel(
         audioLanguages: Iterable<String?>,
         englishSubtitled: Boolean?,
         originalLanguages: Iterable<String?> = emptyList(),
+        preferredLanguages: Iterable<String?> = listOf("hindi", "urdu", "punjabi"),
+        cardLanguage: String? = null,
     ): String? {
-        val audio = normalizedLanguages(audioLanguages)
         val engSub = englishSubtitled == true
-        if (audio.size >= 2) return "Dual"
-        val only = audio.firstOrNull()
-            ?: return if (engSub) "Eng Sub" else null
-        if (only in setOf("hindi", "urdu", "punjabi")) {
-            return only.replaceFirstChar { it.uppercase() }
+        val chosen = chooseCardAudioLanguage(
+            audioLanguages, originalLanguages, preferredLanguages, cardLanguage,
+        ) ?: run {
+            // No preferred/original proof, but English subtitles
+            // are proven and the audio is known: name that audio
+            // ("Chinese Eng Sub", "Thai Eng Sub") instead of a
+            // bare Eng Sub. English audio itself reads Eng Sub.
+            // No subtitles proven = no badge, never a guess.
+            if (!engSub) return null
+            val first = normalizedLanguages(audioLanguages).firstOrNull()
+                ?: return "Eng Sub"
+            if (first == "english") return "Eng Sub"
+            return languageDisplayName(first)?.plus(" Eng Sub") ?: "Eng Sub"
         }
-        if (!engSub) return null
-        if (only == "english") return "Eng Sub"
-        return only.replaceFirstChar { it.uppercase() } + " Eng Sub"
+        val name = languageDisplayName(chosen) ?: return if (engSub) "Eng Sub" else null
+        val preferred = normalizedLanguages(preferredLanguages)
+        val card = normalizeLanguage(cardLanguage)
+        val plain = chosen in setOf("hindi", "urdu", "punjabi", "english") ||
+            chosen in preferred || chosen == card
+        return if (engSub && !plain) "$name Eng Sub" else name
     }
 
     /** Detail words: "Hindi dubbed", "Dual audio · Hindi", "Subtitles only". */

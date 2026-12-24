@@ -295,9 +295,10 @@ fun PosterCard(
     sharedTransitionScope: SharedTransitionScope? = null,
     animatedVisibilityScope: AnimatedVisibilityScope? = null,
     /**
-     * Dub/Sub badge (24 Dec 2026, owner): every card answers the
-     * audience question — Hindi/Urdu/Punjabi dub, Dual, or Only Sub —
-     * never a raw Japanese/Telugu/English language name. One small
+     * Language badge (24 Dec 2026, owner correction): every card
+     * names ONE real language — the viewer's preferred/region
+     * audio actually present, else the original by name, else
+     * Eng Sub. Never Dual, never Original. One small
      * dark-glass pill on the art; unknown truth paints nothing.
      */
     showLanguageBadge: Boolean = true,
@@ -338,7 +339,11 @@ fun PosterCard(
     // is paint-only, so a screen reader hears each tile once.
     // Audit 3-13: the meta line also reads the badges — a dub badge naming
     // the first language drops it from the line, so the pill says it once.
-    val tileBadges = TileAudioBadges.forPost(post)
+    // The badge answers for this viewer (region + explicit pick),
+    // provided once by NavGraph — Home/Search/Detail-similar all
+    // name the same language for the same row.
+    val cardAudioPreference = LocalCardAudioPreference.current
+    val tileBadges = TileAudioBadges.forPost(post, cardAudioPreference)
     // The spoken sentence keeps the old shape — "2024 · Movie" — and the
     // rating arrives once, as "rating 8.6 out of 10" below, so a screen
     // reader never hears the number twice.
@@ -354,7 +359,7 @@ fun PosterCard(
             append(", rating ").append(rating).append(" out of 10")
         }
         if (showLanguageBadge) {
-            TileAudioBadges.a11yForPost(post)?.let { append(", ").append(it) }
+            TileAudioBadges.a11yForPost(post, cardAudioPreference)?.let { append(", ").append(it) }
         }
         // Season-search: the spoken sentence names the season, so a
         // screen reader hears five different cards, not one title
@@ -881,7 +886,7 @@ fun PosterCard(
                     text = label,
                     color = androidx.compose.ui.graphics.Color.White,
                     // Same 10sp family as the language badge: season
-                    // must not shout louder than Hindi/Dual on one card.
+                    // must not shout louder than the language pill on one card.
                     style = MaterialTheme.typography.labelSmall.copy(fontSize = brandSp(10), lineHeight = brandSp(12)),
                     fontWeight = FontWeight.Bold,
                     maxLines = 1,
@@ -906,7 +911,7 @@ fun PosterCard(
             if (showLanguageBadge) {
                 AudioBadgeChipRow(
                     badges = tileBadges,
-                    label = TileAudioBadges.labelForPost(post),
+                    label = TileAudioBadges.labelForPost(post, cardAudioPreference),
                     modifier = Modifier
                         .align(Alignment.TopEnd)
                         .padding(end = RaddTokens.Space.Sm, top = RaddTokens.Space.Sm),
@@ -1154,7 +1159,7 @@ internal fun progressLabelForFontScale(label: String, fontScale: Float): String 
  * The match percent still paints ("97% Match"), and a dub badge naming
  * a DIFFERENT language leaves the line alone (an Urdu dub of a Hindi
  * original: the pill says Urdu, the line says Hindi — two facts, not one).
- * A Dual Audio or Subtitled badge names no language, so the line stays.
+ * An Eng Sub badge names no audio language, so the line stays.
  */
 /** Mockup subtitle: year · language, genre fallback, type last resort. */
 internal fun homePosterMetaLine(post: Post): String {
@@ -1274,9 +1279,12 @@ internal fun cleanQualityBadge(raw: String): String? =
     raw.trim().replace(Regex("(?i)\\s*\\b(proven|verified)\\b"), "").trim().takeIf { it.isNotBlank() }
 
 /**
- * Card pill words, owner exact: "Hindi", "Dual", or "Sub".
- * or null when the row proves none of it. Never a raw language name.
+ * Card pill words, owner correction: one real language name
+ * ("Hindi", "Tamil", "English", "Korean Eng Sub"), "Eng Sub",
+ * or null when the row proves none of it. Never Dual.
  * Pure, so a test can pin it without a composition.
  */
-internal fun posterLanguageBadge(post: Post): String? =
-    TileAudioBadges.labelForPost(post)
+internal fun posterLanguageBadge(
+    post: Post,
+    preference: CardAudioPreference = CardAudioPreference.DEFAULT,
+): String? = TileAudioBadges.labelForPost(post, preference)

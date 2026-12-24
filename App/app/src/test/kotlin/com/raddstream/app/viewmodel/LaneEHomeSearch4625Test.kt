@@ -79,17 +79,18 @@ class LaneEHomeSearch4625Test {
         assertEquals("urdu", homeLanguageWireValue(HomeFilter.Urdu))
         assertEquals("punjabi", homeLanguageWireValue(HomeFilter.Punjabi))
         assertEquals(null, homeLanguageWireValue(HomeFilter.Dual))
-        // Badge truth stays: Hindi original Hindi, Korean+sub named,
-        // two real audios Dual, English alone no pill.
+        // Badge truth: Hindi original Hindi, Korean+sub named,
+        // two real audios name Hindi for Desi, English original
+        // reads English. Never Dual.
         assertEquals("Hindi", TileAudioBadges.labelForPost(callMeBae))
         assertEquals("Korean Eng Sub", TileAudioBadges.labelForPost(squid))
         assertEquals(
-            "Dual",
+            "Hindi",
             TileAudioBadges.labelForPost(
                 avengers.copy(language = "English, Hindi"),
             ),
         )
-        assertEquals(null, TileAudioBadges.labelForPost(avengers))
+        assertEquals("English", TileAudioBadges.labelForPost(avengers))
     }
 
     @Test

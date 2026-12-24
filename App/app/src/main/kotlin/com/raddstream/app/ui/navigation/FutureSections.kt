@@ -73,7 +73,7 @@ data class ShortDramaItem(
     val episodeCount: Int? = null,
     /** Typical episode length in seconds, when the source states it. */
     val episodeSeconds: Int? = null,
-    /** Card badge truth, same words as everywhere: Hindi / Dual / Eng Sub. */
+    /** Card badge truth, same words as everywhere: one language name / Eng Sub. */
     val languageBadge: String? = null,
 ) {
     /** "24 episodes · 2 min each" from real numbers only; blank when unknown. */

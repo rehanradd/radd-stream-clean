@@ -226,9 +226,31 @@ data class Post(
     val country: String? = null,
     /** Audio languages actually carried, joined; never the original alone. */
     val language: String? = null,
+    /**
+     * Audio languages actually carried, as a list (v2 `languages`,
+     * and the v1 row when the server sends it). [language] is the
+     * joined twin; readers merge both, so a row carrying only one
+     * shape still badges from real tracks. Null = not sent.
+     */
+    val languages: List<String?>? = null,
     /** Language the work was made in; null = unknown, never guessed. */
-    @SerializedName("original_language")
+    @SerializedName(value = "original_language", alternate = ["original", "originalLanguage"])
     val originalLanguage: String? = null,
+    /**
+     * This card's own language when one title is filed as separate
+     * language posters (Hindi / Tamil / English / Chinese cards,
+     * same id). Null on an ordinary single card. The badge names
+     * it only when [languages]/[language] actually carry it.
+     */
+    @SerializedName(value = "card_language", alternate = ["cardLanguage"])
+    val cardLanguage: String? = null,
+    /**
+     * The audio Detail must open with for this card (the language
+     * poster the viewer tapped). Null = no forced audio; Detail
+     * then follows the viewer's region/explicit preference.
+     */
+    @SerializedName(value = "open_audio", alternate = ["openAudio", "open_audio_language"])
+    val openAudio: String? = null,
     /**
      * Whether at least one print of this work claims subtitles, as the server's own
      * release-label grammar answered it (`viewer._subtitled_posts`). Subtitles are a
@@ -624,8 +646,19 @@ data class PostDetail(
     val industry: String? = null,
     val country: String? = null,
     val language: String? = null,
-    @SerializedName("original_language")
+    /** Audio languages carried, list twin of [language]; null = not sent. */
+    val languages: List<String?>? = null,
+    @SerializedName(value = "original_language", alternate = ["original", "originalLanguage"])
     val originalLanguage: String? = null,
+    /** Known Hindi dub claim (catalog), badge only; not proven track. */
+    @SerializedName("hindi_dubbed")
+    val hindiDubbed: Boolean? = null,
+    /** This card's language (separate language posters); see Post.cardLanguage. */
+    @SerializedName(value = "card_language", alternate = ["cardLanguage"])
+    val cardLanguage: String? = null,
+    /** Audio Detail opens with for this card; see Post.openAudio. */
+    @SerializedName(value = "open_audio", alternate = ["openAudio", "open_audio_language"])
+    val openAudio: String? = null,
     val subtitled: Boolean? = null,
     @SerializedName("english_subtitled")
     val englishSubtitled: Boolean? = null,

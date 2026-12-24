@@ -139,18 +139,46 @@ val Post.seasonFamilyKey: String
         ?: workRef?.trim()?.takeIf { it.isNotEmpty() }?.let { "work:${it.lowercase()}" }
         ?: "post:${workId ?: id}"
 
-/** Lazy-list identity: work/post + season. Season cards share one id, so id alone collides/crashes. */
+/**
+ * This card's language, canonical ("tamil"), or null on an
+ * ordinary single card. [Post.cardLanguage] is the card word;
+ * [Post.openAudio] is the tap target — either names the card
+ * when the other is absent, card word first.
+ */
+val Post.cardLanguageEffective: String?
+    get() = WireText.normalizeLanguage(cardLanguage)
+        ?: WireText.normalizeLanguage(openAudio)
+
+/** Audio Detail must open with for this card, canonical, or null. */
+val Post.openAudioEffective: String?
+    get() = WireText.normalizeLanguage(openAudio)
+        ?: WireText.normalizeLanguage(cardLanguage)
+
+/**
+ * Lazy-list identity: work/post + season + card language.
+ * Season cards share one id, and separate language posters
+ * (Hindi/Tamil/English) share one id too, so id alone
+ * collides/crashes — the language is part of the cell.
+ */
 val Post.listKey: String
     get() {
         val base = workId?.takeIf { it > 0 }?.let { "work:$it" }
             ?: id.takeIf { it != 0 }?.let { "post:$it" }
             ?: seasonFamilyKey
-        return base + ":season:" + (openSeasonEffective?.toString() ?: "title")
+        return base + ":season:" + (openSeasonEffective?.toString() ?: "title") +
+            ":lang:" + (cardLanguageEffective ?: "")
     }
 
-/** Dedupe identity: family + season. Two seasons of one show are two results, never twins. */
+/**
+ * Dedupe identity: family + season + card language. Two
+ * seasons of one show are two results, never twins; the same
+ * season filed as a Hindi poster and a Tamil poster is two
+ * results too (id + cardLanguage), never one collapsed card.
+ */
 val Post.seasonCardKey: String
-    get() = seasonFamilyKey + ":season:" + (openSeasonEffective?.toString() ?: "title")
+    get() = seasonFamilyKey + ":season:" +
+        (openSeasonEffective?.toString() ?: "title") +
+        ":lang:" + (cardLanguageEffective ?: "")
 
 private fun Post.asSeasonCard(option: SeasonOption, firstSeason: Int?): Post = copy(
     resultKind = "season",

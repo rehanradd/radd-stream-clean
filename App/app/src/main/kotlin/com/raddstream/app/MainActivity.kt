@@ -40,6 +40,7 @@ import com.raddstream.app.data.AdViewerState
 import com.raddstream.app.data.RemoteConfigWatcher
 import com.raddstream.app.data.RemoteFeatures
 import com.raddstream.app.data.ServerSettingsRepository
+import com.raddstream.app.data.UserRegion
 import com.raddstream.app.data.Telemetry
 import com.raddstream.app.data.cache.ConnectivityProbe
 import com.raddstream.app.data.cache.NetworkClass
@@ -47,6 +48,7 @@ import com.raddstream.app.network.models.PanelDisclaimer
 import com.raddstream.app.network.models.PanelTheme
 import com.raddstream.app.player.DataSaver
 import com.raddstream.app.player.PipModeState
+import com.raddstream.app.ui.components.CardAudioPreference
 import com.raddstream.app.ui.navigation.DeepLink
 import com.raddstream.app.ui.navigation.DeepLinks
 import com.raddstream.app.ui.navigation.LocalVideoOpen
@@ -360,6 +362,29 @@ class MainActivity : ComponentActivity() {
             }
             val kidsModeActive by kidsModePreference.collectAsState(initial = null)
 
+            // Poster-badge ears (24 Dec 2026): region + the explicit
+            // Settings/Languages audio pick, combined so a poster
+            // never paints a half-old pair. Seeded Desi/no-pick —
+            // the shipped default — until DataStore answers; a torn
+            // store keeps that default instead of killing launch.
+            val cardAudioPreferenceFlow: Flow<CardAudioPreference> =
+                remember(serverSettingsRepository) {
+                    combine(
+                        serverSettingsRepository.userRegion,
+                        serverSettingsRepository.preferredAudioLanguage,
+                    ) { region, explicit ->
+                        CardAudioPreference(
+                            regionId = region,
+                            explicitAudioLanguage = explicit,
+                        )
+                    }.catch {
+                        emit(CardAudioPreference(regionId = UserRegion.DEFAULT))
+                    }
+                }
+            val cardAudioPreference by cardAudioPreferenceFlow.collectAsState(
+                initial = CardAudioPreference.DEFAULT,
+            )
+
             // The operator's disclaimer, mirrored into DataStore by RemoteConfigWatcher,
             // and the version this install has already accepted. The stored value is
             // the panel value; `effective()` resolves the shipped default when the
@@ -555,6 +580,7 @@ class MainActivity : ComponentActivity() {
                             theme = operatorTheme,
                             design = panelControlState.design,
                             autoplayPreviews = autoplayPreviewsEffective,
+                            cardAudioPreference = cardAudioPreference,
                             kidsMode = kidsModeActive == true,
                         onboardingOverlayVisible = disclaimerUnsettled,
                             openRequest = pendingLocalOpen,

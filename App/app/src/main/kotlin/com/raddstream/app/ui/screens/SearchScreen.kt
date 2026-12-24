@@ -145,6 +145,7 @@ import com.raddstream.app.R
 import com.raddstream.app.images.ImageSurface
 import com.raddstream.app.network.friendlyNetworkError
 import com.raddstream.app.network.models.LiveTvChannel
+import com.raddstream.app.network.models.cardLanguageEffective
 import com.raddstream.app.network.models.Post
 import com.raddstream.app.network.models.listKey
 import com.raddstream.app.network.models.currentCalendarYear
@@ -3037,11 +3038,13 @@ internal fun SearchContent(
                         group.items,
                         key = { post ->
                             group.typeKey + "-" + post.id +
-                                (post.openSeasonEffective?.let { season -> "s$season" } ?: "")
+                                (post.openSeasonEffective?.let { season -> "s$season" } ?: "") +
+                                "-lang-" + (post.cardLanguageEffective ?: "")
                         },
                     ) { post ->
                         val cellKey = group.typeKey + "-" + post.id +
-                            (post.openSeasonEffective?.let { season -> "s$season" } ?: "")
+                            (post.openSeasonEffective?.let { season -> "s$season" } ?: "") +
+                            "-lang-" + (post.cardLanguageEffective ?: "")
                         SearchStaggeredFade(
                             delayMillis = searchEntranceDelayMs(group.items.indexOf(post)),
                             enterId = cellKey,

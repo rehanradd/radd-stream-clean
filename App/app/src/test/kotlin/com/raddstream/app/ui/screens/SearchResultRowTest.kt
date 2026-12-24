@@ -67,9 +67,9 @@ class SearchResultRowTest {
     fun `card badge follows all language scenarios`() {
         assertEquals("Hindi", posterLanguageBadge(samplePost(1, "Jawan")))
         assertEquals("Hindi", posterLanguageBadge(samplePost(1, "Jawan", language = "hin")))
-        assertEquals("Dual", posterLanguageBadge(samplePost(1, "Jawan", language = "Urdu + Hindi")))
-        // No raw Telugu pill: plain original audio paints Original
-        // on the tile, so the pill words here are honestly null.
+        // Never Dual: Desi order Hindi before Urdu names Hindi.
+        assertEquals("Hindi", posterLanguageBadge(samplePost(1, "Jawan", language = "Urdu + Hindi")))
+        // Telugu audio, original unknown, no Eng Sub proof: no pill.
         assertNull(posterLanguageBadge(samplePost(1, "Salaar", language = "Telugu")))
         assertNull(posterLanguageBadge(samplePost(1, "Jawan", language = "Unknown")))
         assertNull(posterLanguageBadge(samplePost(1, "Jawan", language = null)))

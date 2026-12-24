@@ -20,6 +20,7 @@ import com.raddstream.app.network.models.Post
 import com.raddstream.app.network.models.SuggestItem
 import com.raddstream.app.network.models.WireText
 import com.raddstream.app.network.models.WorkType
+import com.raddstream.app.network.models.cardLanguageEffective
 import com.raddstream.app.network.models.expandSearchSeasonCards
 import com.raddstream.app.network.models.isSeasonResult
 import com.raddstream.app.network.models.orderSeasonFamilies
@@ -2087,15 +2088,19 @@ internal fun dedupeDiscoveryRails(
     trending: List<Post>,
     recommended: List<Post>,
 ): Pair<List<Post>, List<Post>> {
+    // Language posters share one work: id + cardLanguage is the
+    // identity, so a Hindi poster and a Tamil poster both show.
     val keyOf: (Post) -> String = { post ->
-        UserWords.workKey(post.workRef, post.displayTitle, post.year)
+        UserWords.workKey(post.workRef, post.displayTitle, post.year) +
+            ":lang:" + (post.cardLanguageEffective ?: "")
     }
     // Revyl 3407 (11 Dec 2026): the live twins carry DIFFERENT work
     // refs, so the ref key alone never matched them and "For you" showed
     // the same poster twice. The title + year key is the second lock —
     // same title + year collapses whatever the refs say.
     val keyOf2: (Post) -> String = { post ->
-        UserWords.titleYearKey(post.displayTitle, post.year)
+        UserWords.titleYearKey(post.displayTitle, post.year) +
+            ":lang:" + (post.cardLanguageEffective ?: "")
     }
     val (keptTrending, seen) = UserWords.dedupeAcrossRails(
         trending, emptySet(), keyOf = keyOf, prefer = UserWords::preferCompletePost,
@@ -2383,7 +2388,11 @@ internal fun groupSearchResults(
                     // is never dropped as a twin of Season 1.
                     val ref = post.workRef?.trim()?.lowercase()
                     ref.isNullOrBlank() || seenWorkRefs.add(
-                        if (post.isSeasonResult) post.seasonCardKey else ref,
+                        if (post.isSeasonResult) {
+                            post.seasonCardKey
+                        } else {
+                            ref + ":lang:" + (post.cardLanguageEffective ?: "")
+                        },
                     )
                 })
             }.filter { it.items.isNotEmpty() }
@@ -2459,7 +2468,7 @@ internal fun dedupeSearchGroupItems(posts: List<Post>): List<Post> {
     // Same normalized title within [NEAR_YEAR_DUPLICATE_WINDOW] years
     // collapses to the first (highest-sources) row; a remake decades
     // apart (Dune 1984 / 2021) still shows both.
-    val seenTitleYears = mutableListOf<Pair<String, Int?>>()
+    val seenTitleYears = mutableListOf<Triple<String, Int?, String>>()
     return posts.filter { post ->
         val title = UserWords.detailTitle(
             displayTitle = post.displayTitleWire,
@@ -2474,25 +2483,36 @@ internal fun dedupeSearchGroupItems(posts: List<Post>): List<Post> {
         // or Season 2..5 collapse into Season 1 here — the exact
         // flaw the owner reported.
         val seasonSuffix = if (post.isSeasonResult) ":${post.seasonCardKey}" else ""
-        val workKey = UserWords.workKey(post.workRef, title, post.year) + seasonSuffix
-        val titleKey = UserWords.titleYearKey(title, post.year) + seasonSuffix
+        // Language posters: same id/title, different card
+        // language = different results (Hindi poster + Tamil
+        // poster). The language rides both identity keys, and
+        // the near-year twin rule below compares it too.
+        val languageSuffix = ":lang:" + (post.cardLanguageEffective ?: "")
+        val workKey = UserWords.workKey(post.workRef, title, post.year) +
+            seasonSuffix + languageSuffix
+        val titleKey = UserWords.titleYearKey(title, post.year) +
+            seasonSuffix + languageSuffix
         // Freshness before adding (Revyl 3407 lesson): when the two
         // keys coincide (ref-less row) the second add must not read as
         // a duplicate of itself.
         val normalizedTitle = normalizeDedupTitle(title)
         // Season years sit 1-2 years apart by nature (S1 2008,
         // S2 2009) — the near-year twin rule must never eat them.
-        val nearYearTwin = !post.isSeasonResult && seenTitleYears.any { (seenTitle, seenYear) ->
-            seenTitle == normalizedTitle && seenYear != null && post.year != null &&
-                kotlin.math.abs(seenYear - post.year) <= NEAR_YEAR_DUPLICATE_WINDOW
-        }
+        val nearYearTwin = !post.isSeasonResult &&
+            seenTitleYears.any { (seenTitle, seenYear, seenLanguage) ->
+                seenTitle == normalizedTitle && seenYear != null && post.year != null &&
+                    seenLanguage == (post.cardLanguageEffective ?: "") &&
+                    kotlin.math.abs(seenYear - post.year) <= NEAR_YEAR_DUPLICATE_WINDOW
+            }
         val fresh = workKey !in seen && titleKey !in seen && !nearYearTwin &&
             (!post.isSeasonResult || post.seasonCardKey !in seenSeasonCards)
         if (fresh) {
             seen += workKey
             seen += titleKey
             if (!post.isSeasonResult) {
-                seenTitleYears += normalizedTitle to post.year
+                seenTitleYears += Triple(
+                    normalizedTitle, post.year, post.cardLanguageEffective ?: "",
+                )
             } else {
                 seenSeasonCards += post.seasonCardKey
             }
@@ -2509,12 +2529,15 @@ internal const val NEAR_YEAR_DUPLICATE_WINDOW = 2
  * of the exact same work title within a category rail.
  */
 internal fun postTitleDedupKey(post: Post): String {
+    // id + cardLanguage: language posters of one title are
+    // separate results, never one collapsed card.
+    val language = ":lang:" + (post.cardLanguageEffective ?: "")
     val work = post.workRef?.trim()?.lowercase()
     if (!work.isNullOrBlank()) {
-        return "work:$work"
+        return "work:$work$language"
     }
     val raw = post.cleanTitle?.takeIf { it.isNotBlank() } ?: post.title
     val norm = normalizeDedupTitle(raw)
     val yr = post.year?.toString().orEmpty()
-    return "title:$norm:$yr"
+    return "title:$norm:$yr$language"
 }
