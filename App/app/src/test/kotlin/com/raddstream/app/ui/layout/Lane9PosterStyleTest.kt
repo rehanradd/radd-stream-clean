@@ -404,9 +404,11 @@ class Lane9PosterStyleTest {
         // Mockup flow (557a73a8): name centred inside the exact
         // 82x52 plate, no name row below it — the old Space.Xs
         // top-padding row is gone, not re-tokenised.
+        // Pin the real code tag, not the comment: uiSource strips
+        // comments, so a comment-only pin can never pass.
         assertTrue(
             "liveTv channel-card name inside 82x52 plate, no row below",
-            "Name inside 82x52 plate; no row below" in liveTv,
+            "liveChannelNameInsidePlate" in liveTv,
         )
         assertFalse(
             "liveTv channel-card name row below plate is back",

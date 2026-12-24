@@ -1450,6 +1450,7 @@ internal fun LiveTvChannelCard(
                             .padding(start = 6.dp, end = 6.dp, top = 14.dp) // token-exempt: Home v4 Live centred name
                             .background(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.35f), RaddTokens.Shape.Xs)
                             .padding(horizontal = RaddTokens.Space.Xs, vertical = RaddTokens.Space.Hairline)
+                            .testTag("liveChannelNameInsidePlate")
                             .clearAndSetSemantics { },
                     )
                     // Home v4 mockup: LIVE pill inside art top-left.

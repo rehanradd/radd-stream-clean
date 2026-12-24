@@ -741,6 +741,7 @@ fun HeroCarousel(
                                 .height(38.dp) // token-exempt: Home v4 mockup strip height
                                 .clip(RoundedCornerShape(7.dp)) // token-exempt: Home v4 mockup strip radius
                                 .background(RaddMockupHeroStrip)
+                                .testTag("heroNextPeek")
                                 .clickable {
                                     lastChangeMs = SystemClock.uptimeMillis()
                                     scrollScope.launch {
@@ -750,8 +751,7 @@ fun HeroCarousel(
                                         )
                                     }
                                 }
-                                .padding(start = 8.dp, top = 6.dp) // token-exempt: Home v4 mockup peek geometry
-                                .testTag("heroNextPeek"),
+                                .padding(start = 8.dp, top = 6.dp), // token-exempt: Home v4 mockup peek geometry
                         ) {
                             Text(
                                 text = heroTitle(nextPost),
