@@ -739,7 +739,7 @@ fun SearchScreen(
                         // right edge — the row needs the same end padding the rail gets.
                         contentPadding = PaddingValues(start = 0.dp, end = RaddTokens.Space.Lg, top = RaddTokens.Space.Xs, bottom = RaddTokens.Space.Xs),
                     ) {
-                        itemsIndexed(state.visibleSuggestions, key = { _, it -> it.listKey }) { index, suggestion ->
+                        itemsIndexed(state.visibleSuggestions, key = { _, it -> it.id }) { index, suggestion ->
                             // Round 6 (motion): the suggestion chips stagger
                             // in on focus, on the expressive spatial spec —
                             // they animate in when the field gains focus and
