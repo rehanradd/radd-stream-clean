@@ -11,10 +11,13 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.SoftwareKeyboardController
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.hasScrollAction
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
-import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
 import androidx.paging.PagingData
 import androidx.paging.compose.collectAsLazyPagingItems
 import com.raddstream.app.network.models.Post
@@ -118,9 +121,12 @@ class SearchExitKeyboardTest {
         }
 
         compose.onNodeWithContentDescription("Search titles or people").performClick().assertIsFocused()
-        // PosterCard merges its semantics, so the caption text lives only
-        // in the unmerged tree (CI 48733600854: merged finder found none).
-        compose.onNodeWithText("Peaky Blinders", useUnmergedTree = true).performClick()
+        // "Peaky Blinders" now appears twice by design: the Everyone
+        // chip (runs the query) and the ranked hot row (opens the
+        // title). Tap the hot row's own tag, scrolled into
+        // composition first (CI 51502955725: text finder found 2).
+        compose.onNode(hasScrollAction()).performScrollToNode(hasTestTag("${HotSearchRowTagPrefix}7"))
+        compose.onNodeWithTag("${HotSearchRowTagPrefix}7").performClick()
 
         assertEquals(7, clicked?.id)
         assertTrue("opening a title must hide the keyboard", keyboard.hidden)

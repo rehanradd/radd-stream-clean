@@ -101,9 +101,10 @@ class SearchCrashGuardTest {
         val guarded = viewModelSource
             .split("runCatching { settingsRepository.save").size - 1
         assertEquals(
-            "all four persist launches (recordRecent, removeRecent, " +
-                "saveCurrentFilters, removeSavedFilter) must be runCatching-guarded",
-            4, guarded,
+            "all five persist launches (clearRecents, recordRecent, " +
+                "removeRecent, saveCurrentFilters, removeSavedFilter) " +
+                "must be runCatching-guarded",
+            5, guarded,
         )
     }
 

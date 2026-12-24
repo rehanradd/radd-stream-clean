@@ -3,12 +3,12 @@ package com.raddstream.app.ui.screens
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.junit4.createComposeRule
-import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.hasScrollAction
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTouchInput
@@ -26,10 +26,10 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
 /**
- * 3856: "Recent searches" leads discovery (submitted searches only,
- * visible at once, not buried under the fold), then "Continue watching",
- * "Trending now" rail, "For you" 3-column grid. The old "Trending searches" chips and "Browse by genre" are gone,
- * and recents are rows with a clock icon and a ×, not chips.
+ * MovieBox discovery (24 Dec 2026): "Recent" chips + Clear lead,
+ * then "Continue watching", flame "Everyone is searching" chips,
+ * Movie/Series hot tabs over ranked rows, "For you" 3-column grid.
+ * The old "Trending searches" and "Browse by genre" sections are gone.
  *
  * Runs on the JVM under Robolectric because this project has no emulator
  * image. Requires an x86_64 runner (robolectric/robolectric#9166).
@@ -100,7 +100,12 @@ class SearchDiscoveryTest {
         setDiscovery(continueWatching = listOf(sampleTile(9, "Dune Two")))
 
         compose.onNodeWithText("Continue watching").assertIsDisplayed()
-        compose.onNodeWithText("Movie").assertIsDisplayed()
+        // MovieBox order pushes the hot tabs below the Everyone chips,
+        // past the short Robolectric fold: they exist at rest, and the
+        // position checks below pin their place without scrolling.
+        compose.onNodeWithText("Everyone is searching", substring = true).assertExists()
+        compose.onNodeWithText("Movie").assertExists()
+        compose.onNodeWithText("Series").assertExists()
         // "For you" and "Recent searches" sit below the fold in the short
         // Robolectric window — the P1-12 Continue Watching section added
         // ~3 rows above them — so their displayed-assertions come after
@@ -119,9 +124,11 @@ class SearchDiscoveryTest {
         // failed on the clip, not on the layout). positionInRoot is the
         // unclipped layout position, so the order holds at any scroll.
         val continueWatchingTop = compose.onNodeWithText("Continue watching").fetchSemanticsNode().positionInRoot.y
+        val everyoneTop = compose.onNodeWithText("Everyone is searching", substring = true).fetchSemanticsNode().positionInRoot.y
         val trendingTop = compose.onNodeWithText("Movie").fetchSemanticsNode().positionInRoot.y
         val recentsTop = compose.onNodeWithText("Recent").fetchSemanticsNode().positionInRoot.y
-        assertTrue("Continue watching must sit above Trending now", continueWatchingTop < trendingTop)
+        assertTrue("Continue watching must sit above Everyone is searching", continueWatchingTop < everyoneTop)
+        assertTrue("Everyone chips must sit above the Movie/Series hot tabs", everyoneTop < trendingTop)
         assertTrue("Recent searches must lead discovery", recentsTop < continueWatchingTop)
         // The lazy grid does not compose "For you" below the fold at
         // rest; scrolling to it proves it sits after Trending.
@@ -185,7 +192,11 @@ class SearchDiscoveryTest {
         var clicked: Post? = null
         setDiscovery(onPostClick = { clicked = it })
 
-        compose.onAllNodesWithText("Dune", useUnmergedTree = true)[0].performClick()
+        // "Dune" now appears twice by design: the Everyone chip (runs
+        // the query) and the ranked hot row (opens the title). Tap the
+        // hot row's own tag, scrolled into composition first.
+        compose.onNode(hasScrollAction()).performScrollToNode(hasTestTag("${HotSearchRowTagPrefix}1"))
+        compose.onNodeWithTag("${HotSearchRowTagPrefix}1").performClick()
         assertEquals(1, clicked?.id)
     }
 
@@ -194,13 +205,13 @@ class SearchDiscoveryTest {
         var clickedQuery: String? = null
         setDiscovery(onRunQuery = { clickedQuery = it })
 
-        // The row sits below the fold in the short Robolectric window, and
-        // on Android performClick is a real tap at the node's centre — a
-        // tap below the fold lands on nothing and fails silently. Scroll
-        // first, then tap the row's own tag (the clickable owner, not its
-        // child text).
+        // Recent chips lead discovery at the top, already composed and
+        // visible; tap the chip's own tag (the clickable owner, not its
+        // child text). No scroll first: performScrollTo on the lazy
+        // grid shifts the already-visible first item and the tap lands
+        // on nothing (CI 51502955725: query stayed null).
         compose.onNodeWithTag("${RecentRowTagPrefix}Classic Cinema")
-            .performScrollTo().performClick()
+            .performClick()
         assertEquals("Classic Cinema", clickedQuery)
     }
 
@@ -304,9 +315,11 @@ class SearchDiscoveryTest {
         // The two "See all" buttons share their text, so the test taps
         // the tags, not the text — the text alone is ambiguous.
         compose.onNodeWithTag(SeeAllTrendingTag).assertIsDisplayed()
-        // "For you" sits below the fold in the short
-        // Robolectric window — scroll first, the way the order test does.
-        compose.onNodeWithTag(SeeAllRecommendedTag).performScrollTo().assertIsDisplayed()
+        // "For you" sits below the fold and the lazy grid has not
+        // composed it, so performScrollTo cannot find its See all;
+        // scroll the grid to the tag, the way the order test does.
+        compose.onNode(hasScrollAction()).performScrollToNode(hasTestTag(SeeAllRecommendedTag))
+        compose.onNodeWithTag(SeeAllRecommendedTag).assertIsDisplayed()
     }
 
     @Test
@@ -323,7 +336,8 @@ class SearchDiscoveryTest {
         var called = false
         setDiscovery(onSeeAllRecommended = { called = true })
 
-        compose.onNodeWithTag(SeeAllRecommendedTag).performScrollTo().performClick()
+        compose.onNode(hasScrollAction()).performScrollToNode(hasTestTag(SeeAllRecommendedTag))
+        compose.onNodeWithTag(SeeAllRecommendedTag).performClick()
         assertTrue(called)
     }
 
