@@ -1438,14 +1438,14 @@ internal fun LiveTvChannelCard(
                     // 82x52 card (logo art behind/better), name below too.
                     Text(
                         text = channel.name,
-                        fontSize = com.raddstream.app.ui.theme.brandSp(10.5f),
-                        lineHeight = com.raddstream.app.ui.theme.brandSp(12f),
+                        fontSize = com.raddstream.app.ui.theme.brandSp(11),
+                        lineHeight = com.raddstream.app.ui.theme.brandSp(12),
                         fontWeight = FontWeight.Bold,
                         color = androidx.compose.ui.graphics.Color.White,
                         maxLines = 1,
                         overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                         modifier = Modifier.align(Alignment.Center)
-                            .padding(horizontal = 6.dp, top = 14.dp) // token-exempt: Home v4 Live centred name
+                            .padding(start = 6.dp, end = 6.dp, top = 14.dp) // token-exempt: Home v4 Live centred name
                             .background(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.35f), androidx.compose.foundation.shape.RoundedCornerShape(4.dp))
                             .padding(horizontal = 4.dp, vertical = 1.dp)
                             .clearAndSetSemantics { },
