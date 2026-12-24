@@ -27,7 +27,7 @@ class ActorMovieBoxDesignTest {
         assertTrue(cast.contains("MoreDetailsCastSheet"))
         assertTrue(cast.contains("Starring (${'$'}{people.size})"))
         assertTrue(cast.contains("people.chunked(4)"))
-        assertTrue(cast.contains("aspectRatio(0.75f)"))
+        assertTrue(cast.contains("aspectRatio(CardGeometry.PERSON_PHOTO_ASPECT)"))
         assertTrue(detail.contains("moreDetailsTitle = UserWords.detailTitle("))
         assertTrue(detail.contains("moreDetailsSynopsis = synopsis"))
     }

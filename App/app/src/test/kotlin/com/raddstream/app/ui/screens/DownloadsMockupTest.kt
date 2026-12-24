@@ -490,10 +490,12 @@ class DownloadsMockupTest {
                 )
             }
         }
-        // Premium twice by design: the big state word + the upgrade
-        // button. "Premium only" and any Retry paint zero; the tap
-        // target is named by its content description.
-        compose.onAllNodes(hasText("Premium")).assertCountEquals(2)
+        // Status says "Needs Premium" once, button says "Premium" once
+        // (label fix 69cd97b1 ended the duplicated Premium/Premium).
+        // "Premium only" and any Retry paint zero; the tap target is
+        // named by its content description.
+        compose.onAllNodes(hasText("Needs Premium")).assertCountEquals(1)
+        compose.onAllNodes(hasText("Premium")).assertCountEquals(1)
         compose.onAllNodes(hasText("Premium only")).assertCountEquals(0)
         compose.onAllNodes(hasText("Retry")).assertCountEquals(0)
         compose.onNode(hasContentDescription("Retry Salaar")).assertDoesNotExist()
