@@ -5,15 +5,12 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.test.core.app.ApplicationProvider
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
-import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
-import androidx.compose.ui.test.printToString
 import com.raddstream.app.network.models.Post
 import com.raddstream.app.ui.components.heroHeightDp
 import com.raddstream.app.ui.components.heroStripMetaLine
@@ -45,7 +42,10 @@ class HomeV4ExactTest {
         // offline and drops slides (poster fill + backdrop), leaving
         // one slide and no heroNextPeek. Each fixture title carries
         // its own bundled poster + backdrop pair, decoded offline.
-        val art = listOf("3831", "3907", "3507", "6340")[(id - 1).coerceIn(0, 3)]
+        // Tree proof (CI 51689631404): the 3831 pair dropped as
+        // failed/placeholder art, leaving one slide and no peek;
+        // the 3907 pair survived. Hero titles share that pair.
+        val art = listOf("3907", "3907", "3507", "6340")[(id - 1).coerceIn(0, 3)]
         return Post(
         id = id, title = title, cleanTitle = title, year = 2025,
         contentType = type,
@@ -157,13 +157,7 @@ class HomeV4ExactTest {
         }
         // Peek first: clicking header/chips scrolls the lazy feed
         // and the hero item leaves the composed viewport.
-        val peekCount = compose.onAllNodesWithTag("heroNextPeek", useUnmergedTree = true)
-            .fetchSemanticsNodes().size
-        assertTrue(
-            "heroNextPeek count= tree=" +
-                compose.onRoot(useUnmergedTree = true).printToString(),
-            peekCount == 1,
-        )
+        compose.onNodeWithTag("heroNextPeek", useUnmergedTree = true).assertExists()
         compose.onNodeWithTag(HomeLogoTag).assertIsDisplayed()
         compose.onNodeWithText("R").assertIsDisplayed()
         compose.onNodeWithText("Search").assertIsDisplayed()
