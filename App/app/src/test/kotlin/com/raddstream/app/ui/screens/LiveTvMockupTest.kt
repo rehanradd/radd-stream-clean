@@ -349,6 +349,23 @@ class LiveTvMockupTest {
     }
 
     @Test
+    fun selectedRowShowsLiveNowAndUnselectedShowsChevronMeta() {
+        // Approved mockup (owner, 24 Dec 2026): playing row reads
+        // "Category • Live Now"; other rows "Category • Language".
+        compose.setContent {
+            RaddStreamTheme {
+                LiveTvChannelGrid(
+                    channels = listOf(channel("Geo News"), channel("Hum TV").copy(id = 2, streamId = "stream-2")),
+                    onChannelClick = {},
+                    selectedChannelId = 1,
+                )
+            }
+        }
+        compose.onNodeWithText("News • Live Now").assertIsDisplayed()
+        compose.onNodeWithText("News • Urdu").assertIsDisplayed()
+    }
+
+    @Test
     fun backToTopAppearsAfterScrollingAndReturnsToTheFirstRow() {
         // Live TV review D8: a 759-item grid needs a way home that is not
         // the thumb. The grid is extracted (LiveTvChannelGrid) so the

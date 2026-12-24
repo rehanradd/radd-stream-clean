@@ -22,11 +22,10 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -101,7 +100,6 @@ import com.raddstream.app.network.models.WireText
 import com.raddstream.app.player.PlaybackMediaItemFactory
 import com.raddstream.app.player.preloadLoadControl
 import com.raddstream.app.ui.components.AdPlacements
-import com.raddstream.app.ui.components.CatalogGridColumns
 import com.raddstream.app.ui.components.CatalogImage
 import com.raddstream.app.ui.components.PanelAdCard
 import com.raddstream.app.ui.components.EmptyState
@@ -281,7 +279,7 @@ internal fun LiveTvContent(
         containerColor = MaterialTheme.colorScheme.background,
         snackbarHost = { RaddSnackbarHost(snackbarHostState) },
         topBar = {
-            TopAppBar(
+            if (inlineChannel == null) TopAppBar(
                 // CL-7, same as Settings: the title says "Live TV" and so does
                 // its nav tab — the title is paint, not a second announcement.
                 // Live TV review (Nov 2026): a bolder display weight — the
@@ -490,12 +488,34 @@ internal fun LiveTvContent(
                 // the section's own header, so it reads at the same weight
                 // as the category row above it.
                 if (visibleChannels.isNotEmpty()) {
-                    LiveTvChannelCountHeading(
-                        visible = visibleChannels.size,
-                        total = state.channels.size,
-                        filtered = state.query.isNotBlank() || state.selectedCategory != null ||
-                            state.showFavoritesOnly,
-                    )
+                    // Approved mockup (owner, 24 Dec 2026): "All Channels"
+                    // left, jade "See All" right — See All clears every
+                    // filter back to the full list.
+                    Row(
+                        modifier = Modifier.fillMaxWidth()
+                            .padding(horizontal = RaddTokens.Space.Lg, vertical = RaddTokens.Space.Xs),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            "All Channels",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.weight(1f)
+                                .testTag("liveTv_channelCount")
+                                .semantics { heading() },
+                        )
+                        TextButton(onClick = {
+                            liveQueryEpoch++; onQueryChanged("")
+                            onCategorySelected(null); onFavouritesSelected(false)
+                        }) {
+                            Text(
+                                "See All",
+                                color = MaterialTheme.colorScheme.primary,
+                                fontWeight = FontWeight.Bold,
+                            )
+                        }
+                    }
                 }
                 // MovieBox swipe tabs (owner, 24 Dec 2026): a left/right
                 // swipe across the channel area moves one chip — My List,
@@ -601,6 +621,7 @@ internal fun LiveTvContent(
                 } else {
                     LiveTvChannelGrid(
                         channels = visibleChannels,
+                        selectedChannelId = inlineChannel?.id,
                         // E2 slice 1: the star state rides with the card,
                         // and the tap writes Room through the ViewModel.
                         favoriteChannelIds = state.favoriteChannelIds,
@@ -668,65 +689,57 @@ internal fun LiveTvChannelGrid(
     channels: List<LiveTvChannel>,
     onChannelClick: (LiveTvChannel) -> Unit,
     modifier: Modifier = Modifier,
-    /** Starred channel ids — a card draws its star filled when its id is in here. */
+    /** Starred channel ids — a row draws its star filled when its id is in here. */
     favoriteChannelIds: Set<Int> = emptySet(),
-    /** NV-3 (Dec 2026): learned-dead channel ids — a card marks itself unavailable. */
+    /** NV-3 (Dec 2026): learned-dead channel ids — a row marks itself unavailable. */
     deadChannelIds: Set<Int> = emptySet(),
-    /** The star tap — never the card tap: starring must not play the channel. */
+    /** The star tap — never the row tap: starring must not play the channel. */
     onFavoriteClick: (LiveTvChannel) -> Unit = {},
+    /** Approved mockup (owner, 24 Dec 2026): the playing channel's row is
+     *  the jade-tinted selected row with equalizer + LIVE pill. */
+    selectedChannelId: Int? = null,
 ) {
-    val gridState = rememberLazyGridState()
+    val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
-    // Video audit issue 10 (Nov 2026): warm the grid's logos the moment
-    // the channel list is known — a logo that 429s on the wsrv proxy used
-    // to arrive ~10 s late, after the grid had already painted its
-    // fallback. The prefetch bypasses the proxy, like the tile itself.
+    // Video audit issue 10 (Nov 2026): warm the logos the moment the
+    // channel list is known. The prefetch bypasses the proxy, like the
+    // tile itself.
     val prefetchContext = LocalContext.current
     LaunchedEffect(channels) {
         val urls = liveTvLogoPrefetchUrls(channels)
-        // Speed audit S-7 (Dec 2026): logos warm at the logo plate's
-        // size (16:9), the size the tile itself requests.
         if (urls.isNotEmpty()) prefetchPosterArt(prefetchContext, urls, bypassResizeProxy = true, surface = ImageSurface.Still)
     }
     val showBackToTop by remember {
         derivedStateOf {
-            gridState.firstVisibleItemIndex > 0 || gridState.firstVisibleItemScrollOffset > 0
+            listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0
         }
     }
     Box(modifier = modifier.fillMaxSize()) {
-        // Video-audit #24/#36 (Nov 2026): the columns are the shared
-        // [CatalogGridColumns] rule — [CatalogGridRuleTest] owns the one
-        // column rule, and a Live-TV-local adaptive rule is a
-        // second answer to how many posters fit. Readability comes from
-        // the card, not the column count: two-line names at 12sp read
-        // "Al Jazeera" / "English" where one line cut to "Al Jazeer…",
-        // and the meta is one short line ("News · Urdu").
-        // Visual overhaul: compact full-width rows, not huge dark
-        // grid cards — logo left, name+meta, LIVE dot, small star.
+        // Approved mockup (owner, 24 Dec 2026): full-width channel rows,
+        // not grid cards — logo left, name + category/language, chevron
+        // right; the playing row is jade-tinted with a left jade bar,
+        // equalizer and LIVE pill. One tap switches the inline player.
         val adDesign = com.raddstream.app.ui.theme.LocalAppDesign.current
         val adViewer = com.raddstream.app.ui.theme.LocalAdViewer.current
-        // Owner POV 23 Dec: logo-first compact grid. 673 channels in
-        // tall rows = endless scroll; 3 logo cards per row, tiny name.
-        LazyVerticalGrid(
-            columns = CatalogGridColumns,
-            state = gridState,
+        LazyColumn(
+            state = listState,
             modifier = Modifier.fillMaxSize().testTag("liveTv_grid"),
             contentPadding = PaddingValues(top = RaddTokens.Space.Sm, bottom = RaddTokens.Space.Xl, start = RaddTokens.Space.Lg, end = RaddTokens.Space.Lg),
-            verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm),
-            horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm),
+            verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Xs),
         ) {
             if (adDesign.adPlacementVisible(AdPlacements.LIVE_TV, adViewer)) {
-                item(key = "liveTvAd", contentType = "panel-ad", span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) {
+                item(key = "liveTvAd", contentType = "panel-ad") {
                     PanelAdCard(AdPlacements.LIVE_TV, adViewer)
                 }
             }
             items(channels, key = { "${it.id}|${it.streamId}|${it.name}|${it.language}" }, contentType = { "channel" }) { channel ->
-                LiveTvChannelCard(
+                LiveTvChannelRow(
                     channel = channel,
-                    onClick = { onChannelClick(channel) },
+                    selected = channel.id == selectedChannelId,
                     isFavorite = channel.id in favoriteChannelIds,
                     isDead = channel.id in deadChannelIds,
                     onFavoriteClick = { onFavoriteClick(channel) },
+                    onClick = { onChannelClick(channel) },
                 )
             }
         }
@@ -734,7 +747,7 @@ internal fun LiveTvChannelGrid(
             val reduceMotion = rememberReduceMotion()
             IconButton(
                 onClick = { scope.launch {
-                    if (reduceMotion) gridState.scrollToItem(0) else gridState.animateScrollToItem(0)
+                    if (reduceMotion) listState.scrollToItem(0) else listState.animateScrollToItem(0)
                 } },
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
@@ -745,6 +758,203 @@ internal fun LiveTvChannelGrid(
             ) {
                 Icon(painterResource(R.drawable.ic_action_keyboard_arrow_up), contentDescription = "Keyboard arrow up")
             }
+        }
+    }
+}
+
+/** Glossy white logo plate (mockup): dark logos sit on shine; before the
+ *  logo lands it is the dark branded monogram, never blank white. */
+@Composable
+internal fun LiveTvLogoPlate(channel: LiveTvChannel, modifier: Modifier = Modifier) {
+    var bitmap by remember(channel.id) { mutableStateOf<Bitmap?>(null) }
+    Box(
+        modifier = modifier
+            .clip(RaddTokens.Shape.Input)
+            .background(
+                if (bitmap != null) Brush.verticalGradient(
+                    listOf(Color.White, Color.White.copy(alpha = 0.88f)),
+                ) else Brush.verticalGradient(
+                    listOf(
+                        MaterialTheme.colorScheme.surfaceContainerHigh,
+                        MaterialTheme.colorScheme.surfaceContainer,
+                    ),
+                ),
+            )
+            .border(RaddTokens.Border.Hairline, Color.White.copy(alpha = 0.5f), RaddTokens.Shape.Input),
+        contentAlignment = Alignment.Center,
+    ) {
+        CatalogImage(
+            url = channel.logoUrl,
+            contentDescription = channel.name,
+            surface = ImageSurface.Still,
+            fallbackLabel = channel.name,
+            allowAnyHost = true,
+            bypassResizeProxy = true,
+            contentScale = ContentScale.Fit,
+            fallbackLarge = true,
+            monogram = channelMonogram(channel.name),
+            loadingContent = {
+                com.raddstream.app.ui.components.ImageFallbackCard(
+                    label = null,
+                    monogram = channelMonogram(channel.name),
+                    large = true,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            },
+            onBitmap = { bitmap = it },
+            modifier = Modifier.fillMaxSize().padding(RaddTokens.Space.Xxs),
+        )
+    }
+}
+
+/** Jade LIVE pill (brand rule: jade, never the mockup's red). Dead = OFF. */
+@Composable
+internal fun LiveTvLivePill(isDead: Boolean = false) {
+    Box(
+        modifier = Modifier
+            .then(
+                if (isDead) Modifier.background(
+                    MaterialTheme.colorScheme.surfaceVariant, RaddTokens.Shape.Pill,
+                ) else Modifier.shinyJadeBackground(RaddTokens.Shape.Pill),
+            )
+            .padding(horizontal = RaddTokens.Component.LiveBadgePaddingHorizontal, vertical = RaddTokens.Component.LiveBadgePaddingVertical)
+            .clearAndSetSemantics { },
+    ) {
+        Text(
+            text = if (isDead) "OFF" else "● LIVE",
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.ExtraBold,
+            color = if (isDead) MaterialTheme.colorScheme.onSurfaceVariant
+            else MaterialTheme.colorScheme.onPrimary,
+            maxLines = 1,
+        )
+    }
+}
+
+/** Mockup selected-row equalizer: three jade bars, paint only. */
+@Composable
+internal fun LiveTvEqualizer() {
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(2.dp), // token-exempt: equalizer geometry
+        verticalAlignment = Alignment.Bottom,
+        modifier = Modifier.clearAndSetSemantics { },
+    ) {
+        listOf(8.dp, 14.dp, 10.dp).forEach { barHeight -> // token-exempt: equalizer geometry
+            Box(
+                Modifier.width(3.dp).height(barHeight) // token-exempt: equalizer geometry
+                    .clip(RaddTokens.Shape.Pill)
+                    .background(MaterialTheme.colorScheme.primary),
+            )
+        }
+    }
+}
+
+/**
+ * Approved-mockup channel row (owner, 24 Dec 2026): logo plate, name,
+ * "Category • Language", star (existing favourite door), chevron; the
+ * playing row swaps chevron for equalizer + LIVE pill on a jade tint
+ * with a left jade bar. One spoken sentence per row, as the card had.
+ */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+internal fun LiveTvChannelRow(
+    channel: LiveTvChannel,
+    onClick: () -> Unit,
+    selected: Boolean = false,
+    isFavorite: Boolean = false,
+    isDead: Boolean = false,
+    onFavoriteClick: () -> Unit = {},
+) {
+    val metaLine = channelMetaLine(channel)
+    val a11y = listOfNotNull(
+        "${channel.name}, ${if (isDead) "unavailable" else "live"}",
+        "starred".takeIf { isFavorite },
+        "now playing".takeIf { selected },
+        metaLine.takeIf { it.isNotBlank() },
+    ).joinToString(" · ")
+    Row(
+        modifier = Modifier.fillMaxWidth()
+            .alpha(if (isDead) 0.6f else 1f)
+            .clip(RaddTokens.Shape.Card)
+            .background(
+                if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
+                else Color.Transparent,
+            )
+            .semantics { contentDescription = a11y }
+            .combinedClickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = ripple(),
+                onClick = onClick,
+                onLongClick = onFavoriteClick,
+            )
+            .padding(horizontal = RaddTokens.Space.Sm, vertical = RaddTokens.Space.Sm),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Md),
+    ) {
+        if (selected) {
+            Box(
+                Modifier.width(3.dp).height(44.dp) // token-exempt: selected bar geometry
+                    .clip(RaddTokens.Shape.Pill)
+                    .background(MaterialTheme.colorScheme.primary)
+                    .clearAndSetSemantics { },
+            )
+        }
+        LiveTvLogoPlate(channel, Modifier.size(width = 56.dp, height = 40.dp)) // token-exempt: mockup logo plate
+        Column(Modifier.weight(1f)) {
+            Text(
+                text = channel.name,
+                style = MaterialTheme.typography.bodyLarge,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.clearAndSetSemantics { },
+            )
+            val sub = when {
+                isDead -> stringResource(R.string.live_tv_channel_unavailable)
+                selected -> listOf(categoryLabel(channel.category), "Live Now")
+                    .filter { it.isNotBlank() }.joinToString(" • ")
+                else -> channelShortMetaLine(channel).replace(" · ", " • ")
+            }
+            if (sub.isNotBlank()) {
+                Text(
+                    text = sub,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.testTag("liveTv_channelMeta"),
+                )
+            }
+        }
+        IconButton(
+            onClick = onFavoriteClick,
+            modifier = Modifier.size(40.dp) // token-exempt: compact row star
+                .testTag("liveTv_favorite_${channel.id}")
+                .semantics { contentDescription = if (isFavorite) "Unstar ${channel.name}" else "Star ${channel.name}" },
+        ) {
+            Icon(
+                painter = painterResource(if (isFavorite) R.drawable.ic_action_star_filled else R.drawable.ic_action_star),
+                contentDescription = null,
+                tint = if (isFavorite) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(RaddTokens.Icon.Sm),
+            )
+        }
+        if (selected) {
+            Column(
+                horizontalAlignment = Alignment.End,
+                verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Xxs),
+            ) {
+                LiveTvEqualizer()
+                LiveTvLivePill(isDead)
+            }
+        } else {
+            Icon(
+                painterResource(R.drawable.ic_action_chevron_right),
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(RaddTokens.Icon.Sm).clearAndSetSemantics { },
+            )
         }
     }
 }
@@ -1481,44 +1691,67 @@ internal fun LiveTvInlinePlayer(
                     TextButton(onClick = { retryTick++ }) { Text("Retry") }
                 }
             }
-            Box(
-                Modifier.align(Alignment.TopStart).padding(RaddTokens.Space.Sm)
-                    .shinyJadeBackground(RaddTokens.Shape.Pill)
-                    .padding(horizontal = RaddTokens.Space.Sm, vertical = RaddTokens.Component.LivePillPaddingVertical)
+            // Approved mockup (owner, 24 Dec 2026): "Live TV" white title
+            // over the video top-left; bottom bar is LIVE + dot + line +
+            // fullscreen icon. No close/fullscreen pill clutter.
+            Text(
+                "Live TV",
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.ExtraBold,
+                color = Color.White,
+                modifier = Modifier.align(Alignment.TopStart)
+                    .statusBarsPadding()
+                    .padding(horizontal = RaddTokens.Space.Lg, vertical = RaddTokens.Space.Sm)
                     .clearAndSetSemantics { },
+            )
+            Row(
+                modifier = Modifier.align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .background(
+                        Brush.verticalGradient(
+                            listOf(Color.Transparent, Color.Black.copy(alpha = 0.55f)),
+                        ),
+                    )
+                    .padding(horizontal = RaddTokens.Space.Lg, vertical = RaddTokens.Space.Xs),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm),
             ) {
                 Text(
-                    "● LIVE",
-                    style = MaterialTheme.typography.labelSmall,
+                    "LIVE",
+                    style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.ExtraBold,
-                    color = MaterialTheme.colorScheme.onPrimary,
-                    maxLines = 1,
+                    color = Color.White,
+                    modifier = Modifier.clearAndSetSemantics { },
                 )
-            }
-            IconButton(
-                onClick = onClose,
-                modifier = Modifier.align(Alignment.TopEnd).padding(RaddTokens.Space.Xs)
-                    .background(Color.Black.copy(alpha = 0.45f), CircleShape)
-                    .semantics { contentDescription = "Close inline player" },
-            ) {
-                Icon(painterResource(R.drawable.ic_action_close), contentDescription = null, tint = Color.White)
-            }
-            IconButton(
-                onClick = onFullscreen,
-                modifier = Modifier.align(Alignment.BottomEnd).padding(RaddTokens.Space.Xs)
-                    .background(Color.Black.copy(alpha = 0.45f), CircleShape)
-                    .testTag("liveTv_inlineFullscreen")
-                    .semantics { contentDescription = "Fullscreen" },
-            ) {
-                Icon(painterResource(R.drawable.ic_player_fullscreen), contentDescription = null, tint = Color.White)
+                Box(
+                    Modifier.size(7.dp) // token-exempt: LIVE dot
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.primary)
+                        .clearAndSetSemantics { },
+                )
+                Box(
+                    Modifier.weight(1f).height(2.dp) // token-exempt: live line
+                        .clip(RaddTokens.Shape.Pill)
+                        .background(Color.White.copy(alpha = 0.45f))
+                        .clearAndSetSemantics { },
+                )
+                IconButton(
+                    onClick = onFullscreen,
+                    modifier = Modifier.size(40.dp) // token-exempt: compact fullscreen
+                        .testTag("liveTv_inlineFullscreen")
+                        .semantics { contentDescription = "Watch ${channel.name} fullscreen" },
+                ) {
+                    Icon(painterResource(R.drawable.ic_player_fullscreen), contentDescription = null, tint = Color.White)
+                }
             }
         }
         Row(
-            Modifier.fillMaxWidth().padding(horizontal = RaddTokens.Space.Lg, vertical = RaddTokens.Space.Sm),
+            Modifier.fillMaxWidth().padding(horizontal = RaddTokens.Space.Lg, vertical = RaddTokens.Space.Md),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm),
+            horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Md),
         ) {
-            Column(Modifier.weight(1f)) {
+            LiveTvLogoPlate(channel, Modifier.size(width = 72.dp, height = 48.dp)) // token-exempt: mockup info logo
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Xxs)) {
                 Text(
                     channel.name,
                     style = MaterialTheme.typography.titleMedium,
@@ -1529,16 +1762,15 @@ internal fun LiveTvInlinePlayer(
                     modifier = Modifier.testTag("liveTv_inlineName"),
                 )
                 val meta = channelMetaLine(channel)
-                if (meta.isNotBlank()) {
-                    Text(
-                        meta,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.testTag("liveTv_inlineMeta"),
-                    )
-                }
+                Text(
+                    if (meta.isBlank()) "Live" else "Live • ${meta.replace(" · ", " • ")}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.testTag("liveTv_inlineMeta"),
+                )
+                LiveTvLivePill()
             }
             IconButton(
                 onClick = onFavoriteClick,
@@ -1549,21 +1781,6 @@ internal fun LiveTvInlinePlayer(
                     painterResource(if (isFavorite) R.drawable.ic_action_star_filled else R.drawable.ic_action_star),
                     contentDescription = null,
                     tint = if (isFavorite) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            Box(
-                Modifier.shinyJadeBackground(RaddTokens.Shape.Pill)
-                    .clickable { onFullscreen() }
-                    .padding(horizontal = RaddTokens.Component.LiveFullscreenPillPaddingHorizontal, vertical = RaddTokens.Component.LiveFullscreenPillPaddingVertical)
-                    .testTag("liveTv_inlineFullscreenPill")
-                    .semantics { contentDescription = "Watch ${channel.name} fullscreen" },
-            ) {
-                Text(
-                    "Fullscreen",
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.ExtraBold,
-                    color = MaterialTheme.colorScheme.onPrimary,
-                    maxLines = 1,
                 )
             }
         }
