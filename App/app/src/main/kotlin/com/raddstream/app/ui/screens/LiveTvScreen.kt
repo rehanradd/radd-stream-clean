@@ -206,6 +206,18 @@ fun LiveTvScreen(
     // once, as soon as the list knows it. Keyed on the handle only, so
     // later list refreshes never restart or hijack the playing channel.
     var initialConsumed by remember { mutableStateOf<String?>(null) }
+    // Mockup Live TV: video playing at top on open — first live
+    // channel auto-plays inline once (live-inline panel ON only).
+    var autoFirstConsumed by remember { mutableStateOf(false) }
+    LaunchedEffect(state.channels) {
+        if (autoFirstConsumed || inlineChannel != null) return@LaunchedEffect
+        if (!initialStreamId.isNullOrBlank()) return@LaunchedEffect
+        if (!design.featureShown("live_inline")) return@LaunchedEffect
+        val first = state.channels.firstOrNull { it.id !in state.deadChannelIds }
+            ?: return@LaunchedEffect
+        autoFirstConsumed = true
+        openChannel(first)
+    }
     LaunchedEffect(initialStreamId, state.channels) {
         val wanted = initialStreamId?.takeIf { it.isNotBlank() } ?: return@LaunchedEffect
         if (initialConsumed == wanted) return@LaunchedEffect
@@ -459,6 +471,10 @@ internal fun LiveTvContent(
                 // only dismisses the keyboard.
                 val visibleChannels = state.visibleChannels // Revyl 3424: filter 759 once per recomposition
                 var liveQueryEpoch by remember { mutableStateOf(0L) }
+                var showLiveTools by remember { mutableStateOf(false) }
+                // Mockup Live TV first screen: video, identity,
+                // All Channels rows. Search/category open via See All.
+                if (showLiveTools) {
                 SearchField(
                     query = state.query,
                     queryEpoch = liveQueryEpoch,
@@ -481,6 +497,7 @@ internal fun LiveTvContent(
                     query = state.query,
                     onQueryCleared = { liveQueryEpoch++; onQueryChanged("") },
                 )
+                }
                 // Live TV review D7: the biggest list in the app says how
                 // big it is — "759 channels" unfiltered, "12 of 759
                 // channels" once a filter cuts it. A4-F2: a section
@@ -508,9 +525,10 @@ internal fun LiveTvContent(
                         TextButton(onClick = {
                             liveQueryEpoch++; onQueryChanged("")
                             onCategorySelected(null); onFavouritesSelected(false)
+                            showLiveTools = !showLiveTools
                         }) {
                             Text(
-                                "See All",
+                                if (showLiveTools) "Hide" else "See All",
                                 color = MaterialTheme.colorScheme.primary,
                                 fontWeight = FontWeight.Bold,
                             )

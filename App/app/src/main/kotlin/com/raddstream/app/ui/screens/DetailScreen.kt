@@ -1709,7 +1709,8 @@ internal fun DetailContent(
                     item(key = "detail-episode-chips", contentType = "episode-chips") {
                         EpisodeQuickChips(
                             episodes = selectedSeason.episodes.map { it.numberWithinSeason },
-                            nextEpisode = nextEpisode?.takeIf { it.first == selectedSeason.number }?.second,
+                            nextEpisode = nextEpisode?.takeIf { it.first == selectedSeason.number }?.second
+                                ?: selectedSeason.episodes.firstOrNull()?.numberWithinSeason,
                             onPlayEpisode = { ep -> onPlayEpisode(selectedSeason.number, ep) },
                             showHeader = false,
                         )
@@ -2163,7 +2164,7 @@ private fun heroSharedElementModifier(
 
 /** MovieBox benchmark: chip label, zero-padded like the reference. */
 internal fun episodeChipLabel(episode: Int): String =
-    episode.toString().padStart(2, '0')
+    episode.toString()
 
 /**
  * MovieBox benchmark (24 Dec 2026): horizontal episode number chips.

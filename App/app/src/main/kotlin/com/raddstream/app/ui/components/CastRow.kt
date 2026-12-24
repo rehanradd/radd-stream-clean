@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -373,7 +374,7 @@ private fun CastPerson(actor: String, photoUrl: String?, character: String? = nu
     Column(
         modifier = Modifier
             .width(CardGeometry.CAST_CARD_WIDTH_DP.dp)
-            .heightIn(min = 148.dp) // token-exempt: cast tile geometry
+            .heightIn(min = 112.dp) // token-exempt: mockup cast circle tile
             .clip(RaddTokens.Shape.Group)
             .clickable(onClick = onClick, role = Role.Button)
             .semantics(mergeDescendants = true) {
@@ -389,7 +390,7 @@ private fun CastPerson(actor: String, photoUrl: String?, character: String? = nu
             isLead = isLead,
             modifier = Modifier
                 .width((CardGeometry.CAST_PHOTO_DIAMETER_DP + if (isLead) CardGeometry.CAST_LEAD_BONUS_DP else 0).dp)
-                .height(((CardGeometry.CAST_PHOTO_DIAMETER_DP + if (isLead) CardGeometry.CAST_LEAD_BONUS_DP else 0) * 4 / 3).dp),
+                .height((CardGeometry.CAST_PHOTO_DIAMETER_DP + if (isLead) CardGeometry.CAST_LEAD_BONUS_DP else 0).dp),
         )
         Text(
             text = actor,
@@ -439,11 +440,11 @@ private fun CastPhoto(actor: String, photoUrl: String?, isLead: Boolean, modifie
             errorContent = { CastInitials(actor, isLead, Modifier.fillMaxSize()) },
             loadingDeadlineMs = 8_000,
             modifier = modifier
-                .clip(RoundedCornerShape(4.dp))
+                .clip(CircleShape)
                 .border(
                     width = RaddTokens.Border.Hairline,
                     color = MaterialTheme.colorScheme.primary.copy(alpha = 0.35f),
-                    shape = RoundedCornerShape(4.dp),
+                    shape = CircleShape,
                 ),
         )
     } else {
@@ -456,12 +457,12 @@ private fun CastPhoto(actor: String, photoUrl: String?, isLead: Boolean, modifie
 private fun CastInitials(actor: String, isLead: Boolean = false, modifier: Modifier = Modifier) {
     Box(
         modifier = modifier
-            .clip(RoundedCornerShape(4.dp))
+            .clip(CircleShape)
             .background(MaterialTheme.colorScheme.surfaceContainer)
             .border(
                 width = RaddTokens.Border.Hairline,
                 color = MaterialTheme.colorScheme.primary.copy(alpha = 0.35f),
-                shape = RoundedCornerShape(4.dp),
+                shape = CircleShape,
             )
             .clearAndSetSemantics { },
         contentAlignment = Alignment.Center,
