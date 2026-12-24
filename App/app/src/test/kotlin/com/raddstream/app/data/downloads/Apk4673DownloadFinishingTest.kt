@@ -252,8 +252,12 @@ class Apk4673DownloadFinishingTest {
             headers: Map<String, String>,
             range: LongRange?,
         ): HlsFileBytesFetch =
-            bytes[url]?.let { HlsFileBytesFetch(it, 200) }
-                ?: HlsFileBytesFetch(ByteArray(0), 404)
+            bytes[url]?.let { full ->
+                if (range == null) HlsFileBytesFetch(full, 200)
+                else HlsFileBytesFetch(
+                    full.copyOfRange(range.first.toInt(), (range.last + 1).toInt()), 206,
+                )
+            } ?: HlsFileBytesFetch(ByteArray(0), 404)
     }
 
     @Test
@@ -292,6 +296,7 @@ class Apk4673DownloadFinishingTest {
                 sidecarStem = "Title",
                 sidecarProvider = HlsSidecarSinkProvider { _, _ -> MemorySink() },
             ) {}
+        assertTrue("outcome=$outcome", outcome is HlsFileOutcome.Complete)
         val complete = outcome as HlsFileOutcome.Complete
         assertEquals("VVVV", sink.text())
         assertEquals(1, complete.sidecars.size)

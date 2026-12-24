@@ -1639,9 +1639,9 @@ internal fun HomeHeader(
             }
             Spacer(Modifier.width(RaddTokens.Space.Sm))
             val wordmark = design.headerTitle.ifBlank { design.appName.ifBlank { Brand.name } }
-            if (wordmark == "Radd Stream") {
-                Text("Radd ", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold, color = MaterialTheme.colorScheme.onBackground, maxLines = 1)
-                Text("Stream", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold, color = MaterialTheme.colorScheme.primary, maxLines = 1)
+            if (wordmark == Brand.name && wordmark.contains(" ")) {
+                Text(wordmark.substringBefore(" ") + " ", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold, color = MaterialTheme.colorScheme.onBackground, maxLines = 1)
+                Text(wordmark.substringAfter(" "), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold, color = MaterialTheme.colorScheme.primary, maxLines = 1)
             } else {
                 Text(wordmark, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold, color = MaterialTheme.colorScheme.onBackground, maxLines = 1)
             }
