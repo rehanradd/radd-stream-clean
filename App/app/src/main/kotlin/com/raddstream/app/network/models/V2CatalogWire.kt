@@ -482,6 +482,12 @@ data class WireDetailLink(
     @SerializedName("can_download_proven") val canDownloadProven: Boolean? = null,
     @SerializedName("copy_size_bytes") val copySizeBytes: Long? = null,
     @SerializedName("size_truth") val sizeTruth: String? = null,
+    /** 24 Dec APK4634: this copy's labelled size estimate (top
+     * band) + per-band estimates, so the download sheet prices
+     * every band/season total before play/prepare. Approx only. */
+    @SerializedName("size_estimate_bytes") val sizeEstimateBytes: Long? = null,
+    @SerializedName("size_estimates_by_band")
+    val sizeEstimatesByBand: Map<String, Long>? = null,
 ) {
     /**
      * A v1-shaped [SourceDetail]: the detail screen, the player and the
@@ -902,6 +908,13 @@ internal fun buildOptionGroups(prints: List<WireDetailPrint>, baseUrl: String): 
                 backupHandles = ordered.drop(1).mapNotNull { (_, link) -> link.streamId },
                 audioLanguages = winner?.first?.audio?.languages?.filterNotNull().orEmpty(),
                 sizeBytes = winner?.first?.sizeBytes ?: winner?.first?.sizePerEpisodeBytes ?: winner?.second?.sizeBytes,
+                // Same copy, this band's estimate (never a twin's):
+                // by-band map first, top-band estimate only when
+                // this tier IS the print's band.
+                sizeEstimateBytes = winner?.second?.sizeEstimatesByBand
+                    ?.entries?.firstOrNull { it.key.equals(band, true) }?.value
+                    ?: winner?.second?.sizeEstimateBytes
+                        ?.takeIf { winner.first.band().equals(band, true) },
                 subtitleLanguages = winner?.first?.subtitles?.languages?.filterNotNull().orEmpty(),
             )
         }

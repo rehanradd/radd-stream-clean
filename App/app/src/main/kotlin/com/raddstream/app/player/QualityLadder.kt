@@ -102,7 +102,12 @@ data class QualityOption(
      * for a video file (a redirect or landing page, not the file — a 3.05 GB film once
      * arrived as 513 bytes and rendered as "≈ 513 B"). A real video is never under 1 MB.
      */
-    val sizeLine: String? get() = when (sizeTruth) { "copy_exact_not_per_band" -> plausibleSizeLine(copySizeBytes ?: sizeBytes)?.let { "Copy size $it" }; "unknown_or_estimate" -> null; else -> plausibleSizeLine(sizeBytes) }
+    // 24 Dec APK4634: unknown_or_estimate with a size present IS
+    // the labelled estimate (band-guide/bitrate) riding sizeBytes;
+    // returning null hid every such size ("Size shown while
+    // saving" on Dhurandhar/Stranger S3). Approx paint is the
+    // caller's job; no size at all still reads unknown.
+    val sizeLine: String? get() = when (sizeTruth) { "copy_exact_not_per_band" -> plausibleSizeLine(copySizeBytes ?: sizeBytes)?.let { "Copy size $it" }; else -> plausibleSizeLine(sizeBytes) }
 
     /** The row's sentence: size (or honest unknown), then what the app can do. */
     /** Host of this copy when the server named one (recipe first, then
@@ -611,7 +616,11 @@ object QualityLadder {
             // A sub-1MB "size" is a manifest or landing page, not the
             // video file — no size claim beats a false one.
             (sizeBytes ?: sizeEstimateBytes ?: winner?.fileSizeBytes)
-                ?.takeIf { it >= 1_000_000 }, winner?.copySizeBytes, winner?.sizeTruth,
+                ?.takeIf { it >= 1_000_000 },
+            // Tier truth first: recipe tiers have no winner link,
+            // so winner-only truth dropped copy/estimate labels.
+            copySizeBytes ?: winner?.copySizeBytes,
+            sizeTruth ?: winner?.sizeTruth,
             backupHandles = backupHandles.orEmpty().filter { it.isNotBlank() },
             playsHere = (playable && winner?.playable == true &&
                 winner?.isDead != true) ||

@@ -71,8 +71,8 @@ data class LadderLink(
     @SerializedName("link_status") val linkStatus: String? = null,
     @SerializedName("host_status") val hostStatus: String? = null,
     @SerializedName("registry_enabled") val registryEnabled: Boolean? = null,
-    val copySizeBytes: Long? = null,
-    val sizeTruth: String? = null,
+    @SerializedName("copy_size_bytes") val copySizeBytes: Long? = null,
+    @SerializedName("size_truth") val sizeTruth: String? = null,
     @SerializedName("hosts_enabled") val hostsEnabled: Boolean? = null,
     @SerializedName("serving_conflict") val servingConflict: Boolean? = null,
     @SerializedName("can_download_proven") val canDownloadProven: Boolean? = null,
@@ -120,6 +120,12 @@ data class LadderTier(
     /** 3856: bitrate x runtime estimate, shown with ≈, never exact. */
     @SerializedName("size_estimate_bytes")
     val sizeEstimateBytes: Long? = null,
+    /** Tier-level copy size + truth (24 Dec): recipe tiers carry
+     * these with link=null; unread, the row lost its size label. */
+    @SerializedName("copy_size_bytes")
+    val copySizeBytes: Long? = null,
+    @SerializedName("size_truth")
+    val sizeTruth: String? = null,
     /** The winner print's subtitle languages (`["English"]`). */
     @SerializedName("subtitle_languages")
     val subtitleLanguages: List<String> = emptyList(),
