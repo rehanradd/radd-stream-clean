@@ -61,12 +61,7 @@ object RaddTokens {
         val Xs: Dp = 4.dp
         /** Logo 10dp tier (exact Search value, 23 Dec; main Search logo tile snapped to Thumb). */
         val Logo: Dp = 10.dp
-        /**
-         * Posters: 16 (brief's 16-20dp card radius, round 2 - was 8dp.
-         * The 10dp/12dp the plan called unresolved was the token (8dp)
-         * against the Material medium shape (12dp); the brief decides
-         * it: 16dp, the same radius as [Card].)
-         */
+        /** Posters: 8dp shipped value (MovieBox frame audit 24 Dec: their poster radius ~5dp; 8dp keeps Radd soft premium edge, comment now matches value). */
         val Poster: Dp = 8.dp
         /** Thumbnails: 6-8. */
         val Thumb: Dp = 8.dp

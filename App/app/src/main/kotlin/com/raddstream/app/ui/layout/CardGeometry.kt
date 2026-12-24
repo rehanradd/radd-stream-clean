@@ -52,40 +52,39 @@ object CardGeometry {
     const val RAIL_CARD_WIDTH_DP: Int = 100
 
     /**
-     * Cast tile width (owner, 23 Dec 2026): compact 72dp. The face is
+     * Cast tile width (owner, 23 Dec 2026): compact 64dp. The face is
      * the identity; the name is only a tiny hint under it and the full
-     * name/bio live on the person page a tap opens. 72dp still keeps a
+     * name/bio live on the person page a tap opens. 64dp still keeps a
      * comfortable tap target and shows about five people on a phone.
      */
     const val CAST_CARD_WIDTH_DP: Int = 64
 
     /**
-     * Cast face diameter: 64dp inside the 72dp tile — photo-first, so
+     * Cast face diameter: 56dp inside the 64dp tile — photo-first, so
      * the face fills the tile instead of floating in dead margin.
      * Photo and initials circle read this one number, never two copies.
      */
     const val CAST_PHOTO_DIAMETER_DP: Int = 56
 
-    /** Lead cast face bonus: first face 68dp, still inside 72dp tile. */
+    /** Lead cast face bonus: first face 60dp, still inside 64dp tile. */
     const val CAST_LEAD_BONUS_DP: Int = 4
 
     /**
      * Home rail card width by window width (mockup 16 Dec 2026).
-     * Home is the shop window: 148dp on a 360dp phone (two full cards
-     * plus a clear peek of the third), 132dp on narrower phones, 160dp
-     * medium, 176dp tablet. Grids and non-home rails keep
+     * Home is the shop window: 104dp on a 360dp phone (MovieBox frame
+     * audit 24 Dec: ~100dp rail card, 3 full + peek), 100dp narrower,
+     * 124dp medium, 140dp tablet. Grids and non-home rails keep
      * [RAIL_CARD_WIDTH_DP]; only Home asks this.
      */
     fun homeRailCardWidthDp(screenWidthDp: Int): Int = when {
-        // Mockup 16 Dec: bigger Recently posters — 136dp phone (2 full
-        // + peek at 360), narrower phones step down, tablets step up.
+        // 104dp phone = 3 full + peek at 360; narrower step down, tablets up.
         screenWidthDp >= 840 -> 140
         screenWidthDp >= 600 -> 124
         screenWidthDp >= 360 -> 104
         else -> 100
     }
 
-    /** Home rail side margin: unified 16dp grid (Gemini Home review 13 Dec 2026). */
+    /** Home rail side margin: 12dp (MovieBox frame audit 24 Dec measured 12dp). */
     const val HOME_RAIL_MARGIN_DP: Int = 12 // MovieBox benchmark 24 Dec: poster rail breathes at the screen edge
 
     /** Home rail gap between the big posters. */
