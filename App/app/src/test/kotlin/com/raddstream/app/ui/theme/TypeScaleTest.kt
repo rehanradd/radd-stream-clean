@@ -96,6 +96,22 @@ class TypeScaleTest {
     }
 
     @Test
+    fun interVariableWeightsAreMapped() {
+        val type = sourcesByPath().entries.first { it.key.endsWith("ui/theme/Type.kt") }.value
+        listOf("Normal", "Medium", "SemiBold", "Bold", "ExtraBold").forEach {
+            assertTrue("Inter weight $it is not registered", type.contains("FontWeight.$it"))
+        }
+        assertTrue(
+            "variable Inter must set the wght axis per entry",
+            type.contains("FontVariation.weight(weight.weight)"),
+        )
+        assertTrue(
+            "variable axes need the API 26 guard",
+            type.contains("Build.VERSION_CODES.O"),
+        )
+    }
+
+    @Test
     fun mobileScaleStaysPhoneSized() {
         val type = sourcesByPath().entries.first { it.key.endsWith("ui/theme/Type.kt") }.value
         listOf(40, 32, 28, 24, 22, 20, 17, 15, 13).forEach {

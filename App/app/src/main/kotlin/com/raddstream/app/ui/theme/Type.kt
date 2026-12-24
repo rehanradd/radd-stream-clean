@@ -1,9 +1,12 @@
 package com.raddstream.app.ui.theme
 
+import android.os.Build
 import androidx.compose.material3.Typography
+import androidx.compose.ui.text.ExperimentalTextApi
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.sp
@@ -37,8 +40,41 @@ import kotlin.math.round
 //     fallback-to-Roboto and still holds up with the bundled pair later.
 // ═════════════════════════════════════════════════════════════════════════════
 
-/** The one bundled face: Inter (variable, SIL OFL 1.1), res/font/inter_variable.ttf. */
-val RaddTextFamily: FontFamily = FontFamily(Font(R.font.inter_variable))
+/**
+ * The one bundled face: Inter (variable, SIL OFL 1.1),
+ * res/font/inter_variable.ttf.
+ *
+ * A variable file registered once is only its default Regular instance:
+ * Medium/SemiBold/Bold/ExtraBold then collapse or synthesize instead of
+ * using Inter's real wght axis, flattening the hierarchy (the dull look).
+ * Register every weight the app actually requests (400-800) as its own
+ * Font entry pointing at the same file with FontVariation.weight set.
+ * Variable axes need API 26+; API 24-25 keep the previous single Regular
+ * entry as an honest fallback rather than pretending the axis applied.
+ */
+@OptIn(ExperimentalTextApi::class)
+val RaddTextFamily: FontFamily =
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+        FontFamily(
+            listOf(
+                FontWeight.Normal,
+                FontWeight.Medium,
+                FontWeight.SemiBold,
+                FontWeight.Bold,
+                FontWeight.ExtraBold,
+            ).map { weight ->
+                Font(
+                    resId = R.font.inter_variable,
+                    weight = weight,
+                    variationSettings = FontVariation.Settings(
+                        FontVariation.weight(weight.weight),
+                    ),
+                )
+            },
+        )
+    } else {
+        FontFamily(Font(R.font.inter_variable))
+    }
 
 /** Display uses the same clean sans; weight/size carry hierarchy. */
 val RaddDisplayFamily: FontFamily = RaddTextFamily
