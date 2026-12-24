@@ -40,7 +40,6 @@ class BrowseTitleTest {
     }
 
     @Test
-    @Test
     fun `franchise stem folds sequel and recap pairs`() {
         // APK4625 duplicates in the trending grid.
         assertEquals(franchiseStem("Dhurandhar"),
