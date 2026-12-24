@@ -151,16 +151,16 @@ class ElevationRatchetTest {
                 "a site was deleted or renamed out of the ratchet's sight"
         }
         // None: rung/region unselected + Detail plain + Live TV
-        // card. Selected: rung + region. Raised: Downloads
-        // tonal + shadow. Dialog: PIN x2 + disclaimer +
-        // contact. Card/FloatingBar/Glow/TextShadow x3: one each.
+        // card + flat bottom bar. Selected: rung + region. Raised:
+        // Downloads tonal + shadow. Dialog: PIN x2 + disclaimer +
+        // contact. Card/Glow/TextShadow x3: one each. FloatingBar:
+        // no floor — the mockup bar is flat (557a73a8), token kept.
         val floors = mapOf(
             "Elevation.None" to 4,
             "Elevation.Selected" to 2,
             "Elevation.Raised" to 2,
             "Elevation.Dialog" to 4,
             "Elevation.Card" to 1,
-            "Elevation.FloatingBar" to 1,
             "Elevation.Glow" to 1,
             "Elevation.TextShadow.PosterRank" to 1,
             "Elevation.TextShadow.HeroTitle" to 1,

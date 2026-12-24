@@ -4763,7 +4763,9 @@ internal fun detailDropdownLayout(
     pillCount: Int,
     fontScale: Float,
 ): DetailDropdownLayout =
-    if (pillCount >= 3 && (availableWidthDp < 360f || fontScale > 1.15f)) {
+    // availableWidthDp is content width: 360dp screen - 24 gutter = 336 one row;
+    // 320dp screen - 24 = 296 wraps two-then-one.
+    if (pillCount >= 3 && (availableWidthDp < 336f || fontScale > 1.15f)) {
         DetailDropdownLayout.TWO_THEN_ONE
     } else {
         DetailDropdownLayout.ONE_ROW

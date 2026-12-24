@@ -1718,7 +1718,7 @@ internal fun HomeContent(
             // strip sat below all the rails, where almost no one scrolled,
             // and its original reason (the paste-a-link door) is gone.
             item(key = "bottomSpacer") {
-                Spacer(Modifier.height(16.dp)) // flat 52dp bar in Scaffold, no float clearance
+                Spacer(Modifier.height(RaddTokens.Space.Lg)) // flat 52dp bar in Scaffold, no float clearance
             }
         }
         }

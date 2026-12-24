@@ -24,6 +24,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
 class LaneHomeFlaws2Test {
@@ -38,7 +39,10 @@ class LaneHomeFlaws2Test {
             HomeSection(key="because", title="Because you watch", type=null, relatedWorkId=7)))
     }
 
-    @Test fun bottomNavFlatExact52FullWidth() {
+    // 360dp surface: default Robolectric width clips the 360dp box
+    // to 320dp, so each of 2 tabs measured 159dp, not 179dp.
+    @Test @Config(qualifiers = "w360dp-h640dp")
+    fun bottomNavFlatExact52FullWidth() {
         compose.setContent { RaddStreamTheme { Box(Modifier.width(360.dp)) {
             RaddBottomBar(modifier = Modifier.windowInsetsPadding(WindowInsets(bottom = 0.dp))) {
                 BottomNavTab("Home", Icons.Default.Home, true, {})
@@ -54,7 +58,9 @@ class LaneHomeFlaws2Test {
                 onClick = {}, homeRail = true)
             HomeHeader()
         } }
-        compose.onNodeWithContentDescription("Geo, live").assertWidthIsEqualTo(82.dp).assertHeightIsEqualTo(52.dp)
+        // Spoken name carries the meta suffix ("Geo, live · News · …").
+        compose.onNodeWithContentDescription("Geo, live", substring = true)
+            .assertWidthIsEqualTo(82.dp).assertHeightIsEqualTo(52.dp)
         compose.onNodeWithTag("homePremiumCrownGlyph", useUnmergedTree = true)
             .assertWidthIsEqualTo(18.dp).assertHeightIsEqualTo(18.dp)
     }

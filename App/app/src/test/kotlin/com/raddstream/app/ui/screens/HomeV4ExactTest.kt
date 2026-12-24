@@ -137,6 +137,9 @@ class HomeV4ExactTest {
                 )
             }
         }
+        // Peek first: clicking header/chips scrolls the lazy feed
+        // and the hero item leaves the composed viewport.
+        compose.onNodeWithTag("heroNextPeek").assertExists()
         compose.onNodeWithTag(HomeLogoTag).assertIsDisplayed()
         compose.onNodeWithText("R").assertIsDisplayed()
         compose.onNodeWithText("Search").assertIsDisplayed()
@@ -151,7 +154,6 @@ class HomeV4ExactTest {
         listOf("All", "Punjabi", "Hindi", "Urdu", "Pakistan", "Action").forEach {
             compose.onNodeWithTag("homeCategory_$it").assertExists()
         }
-        compose.onNodeWithTag("heroNextPeek").assertExists()
         compose.onNode(hasTestTag("homeFeed")).performScrollToNode(hasText("New Releases"))
         compose.onNodeWithText("New Releases").assertExists()
         compose.onNodeWithText("WATCH NOW").assertDoesNotExist()
