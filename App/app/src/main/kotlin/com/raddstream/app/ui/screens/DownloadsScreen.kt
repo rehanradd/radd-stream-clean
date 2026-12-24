@@ -1473,7 +1473,17 @@ internal fun deviceStatusLine(item: DeviceDownload, nowMs: Long = System.current
         // Phase 4 (Downloads #7): a queued row says it is waiting — never
         // "Queued 0%", which reads as downloading at 0%.
         DeviceDownloadState.QUEUED -> "Waiting"
-        DeviceDownloadState.DOWNLOADING -> "Downloading$percent"
+        DeviceDownloadState.DOWNLOADING ->
+            // APK4643 lane C: all bytes here, proof/rename running
+            // — Finishing, never a capped 99% that reads stuck.
+            if (com.raddstream.app.data.downloads.isFinishingDownload(
+                    item.state, item.bytesDownloaded, item.bytesTotal,
+                )
+            ) {
+                "Finishing…"
+            } else {
+                "Downloading$percent"
+            }
         // Screenshot pass 2 (30 Nov 2026): a paused row names its cause —
         // pass 2 caught one paused at 1% with no reason at all. A tap
         // reads as a tap; a job that died on its own says so, so the

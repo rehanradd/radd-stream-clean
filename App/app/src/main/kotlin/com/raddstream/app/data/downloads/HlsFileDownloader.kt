@@ -380,7 +380,14 @@ internal fun sanitizedInitialEstimate(initial: Long?, manifestEstimate: Long?): 
     val init = initial?.takeIf { it > 0 } ?: return manifestEstimate?.takeIf { it > 0 }
     val manifest = manifestEstimate?.takeIf { it > 0 } ?: return init
     val ratio = init.toDouble() / manifest.toDouble()
-    return if (ratio in 0.4..2.5) init else manifest
+    // APK4643: the manifest estimate is THIS copy (declared rate x
+    // its own duration / exact ranges); the initial is a generic
+    // band-guide sheet quote (Dhurandhar 3.1 vs 4.0GB actual,
+    // Stranger 744MB vs 1.4GB). Keeping the sheet number inside a
+    // 0.4..2.5 band froze a wrong denominator until overflow, so
+    // percent/ETA lied most of the download and pinned at 99.
+    // Manifest wins unless the sheet already agrees closely.
+    return if (ratio in 0.85..1.18) init else manifest
 }
 
 /** Manifest-only total estimate before bytes move: exact, else duration × rate. Pure. */
@@ -601,21 +608,28 @@ class HlsFileDownloader(
                     } catch (cancelled: kotlinx.coroutines.CancellationException) {
                         throw cancelled
                     } catch (_: IOException) {
+                        // APK4643 lane C: subtitle sidecars are
+                        // best-effort — a dead subtitle playlist
+                        // never blocks the video. Audio is the
+                        // sound itself, so it still fails honest.
+                        if (!rendition.isAudio) continue
                         return HlsFileOutcome.Failed(
-                            "Internet stopped while downloading this video's ${if (rendition.isAudio) "sound" else "subtitles"}.",
+                            "Internet stopped while downloading this video's sound.",
                             DeviceDownloadErrorKind.TRANSFER_FAILED,
                         )
                     }
                     if (!httpOk(fetched.code)) {
+                        if (!rendition.isAudio) continue
                         return HlsFileOutcome.Failed(
-                            "This video's ${if (rendition.isAudio) "sound" else "subtitles"} could not be downloaded right now. Try another copy.",
+                            "This video's sound could not be downloaded right now. Try another copy.",
                             hlsHttpErrorKind(fetched.code),
                         )
                     }
                     val renditionPlaylist = HlsFilePlaylist.parseMediaPlaylist(fetched.text)
                     if (!renditionPlaylist.isVod || renditionPlaylist.segments.isEmpty()) {
+                        if (!rendition.isAudio) continue
                         return HlsFileOutcome.Refused(
-                            "This video's ${if (rendition.isAudio) "sound" else "subtitles"} cannot be saved as a download.",
+                            "This video's sound cannot be saved as a download.",
                             DeviceDownloadErrorKind.INCOMPLETE_FILE,
                         )
                     }
@@ -629,10 +643,15 @@ class HlsFileDownloader(
                 // initial estimate the manifest itself contradicts by
                 // >2.5× names another print — drop it before bytes
                 // move instead of jumping mid-download on overflow.
+                // APK4643: sidecar bytes are part of the total from
+                // the first tick. They used to join only as they
+                // downloaded (after the video), so percent pinned
+                // at 99 for the whole sidecar phase.
+                val sidecarEstimateTotal = sidecarPlans.sumOf { sidecarEstimateBytes(it) }
                 var frozenEstimate = sanitizedInitialEstimate(
                     initialEstimatedTotalBytes,
                     manifestEstimateBytes(playlist, media.bandwidth, media.averageBandwidth),
-                )
+                )?.plus(sidecarEstimateTotal)
                 var estimateLocked = false
                 var sidecarDownloaded = 0L
                 // Fetched bytes per not-yet-appended segment index.
@@ -754,6 +773,8 @@ class HlsFileDownloader(
                 // already names every segment done, so no video byte
                 // is fetched twice.
                 val sidecars = ArrayList<HlsSidecarFile>()
+                val keptSidecarPlans = ArrayList<SidecarPlan>()
+                var sidecarKeptBytes = 0L
                 for (plan in sidecarPlans) {
                     val rendition = plan.rendition
                     val ext = sidecarExtension(plan.playlist, rendition)
@@ -768,6 +789,7 @@ class HlsFileDownloader(
                         emitProgress(playlist.segments.size)
                     }
                     val renditionPlaylist = plan.playlist
+                    var sidecarFailed = false
                     if (renditionPlaylist.initSegmentUri != null) {
                         val initUrl = HlsAheadBuffer.resolveUrl(plan.finalUrl, renditionPlaylist.initSegmentUri)
                         val initRange = renditionPlaylist.initByteRange?.let { br ->
@@ -775,21 +797,34 @@ class HlsFileDownloader(
                             start..(start + br.length - 1)
                         }
                         when (val init = fetchSegmentBytes(initUrl, initRange)) {
-                            is SegmentBytes.Failed -> return HlsFileOutcome.Failed(init.reason, init.errorKind)
+                            is SegmentBytes.Failed -> {
+                                if (rendition.isAudio) {
+                                    return HlsFileOutcome.Failed(init.reason, init.errorKind)
+                                }
+                                sidecarFailed = true
+                            }
                             is SegmentBytes.Bytes -> {
                                 if (!rendition.isSubtitles &&
                                     !segmentBytesLookLikeMedia(init.bytes, HlsSegmentFamily.MP4)
                                 ) {
-                                    return HlsFileOutcome.Failed(
-                                        "This video's ${if (rendition.isAudio) "sound" else "subtitles"} could not be saved. Try another copy.",
-                                        DeviceDownloadErrorKind.TRANSFER_FAILED,
-                                    )
+                                    if (rendition.isAudio) {
+                                        return HlsFileOutcome.Failed(
+                                            "This video's sound could not be saved. Try another copy.",
+                                            DeviceDownloadErrorKind.TRANSFER_FAILED,
+                                        )
+                                    }
+                                    sidecarFailed = true
+                                } else {
+                                    appendSidecar(init.bytes)
                                 }
-                                appendSidecar(init.bytes)
                             }
                         }
                     }
-                    val sideFailed = downloadSegmentsOrdered(
+                    val sideFailed = if (sidecarFailed) {
+                        HlsFileOutcome.Failed(
+                            "sidecar skipped", DeviceDownloadErrorKind.TRANSFER_FAILED,
+                        )
+                    } else downloadSegmentsOrdered(
                         renditionPlaylist.segments,
                         plan.finalUrl, renditionPlaylist.mediaSequence, keyCache,
                         family = if (rendition.isSubtitles) {
@@ -815,7 +850,24 @@ class HlsFileDownloader(
                             },
                         )
                     }
-                    if (sideFailed != null) return sideFailed
+                    if (sideFailed != null) {
+                        // APK4643 lane C: a subtitle sidecar that
+                        // fails after the video is complete never
+                        // blocks READY — skip it, un-count its
+                        // partial bytes, finish the video. Audio
+                        // failure still fails the save honest.
+                        if (rendition.isAudio) return sideFailed
+                        sidecarDownloaded -= sidecarBytes
+                        // Dropped sidecar leaves the denominator too,
+                        // so bytes==total and the row reads Finishing.
+                        frozenEstimate = frozenEstimate
+                            ?.minus(sidecarEstimateBytes(plan))
+                            ?.coerceAtLeast(downloaded + sidecarKeptBytes)
+                        emitProgress(playlist.segments.size)
+                        continue
+                    }
+                    keptSidecarPlans += plan
+                    sidecarKeptBytes += sidecarBytes
                     sidecars += HlsSidecarFile(
                         kind = rendition.type,
                         language = rendition.language,
@@ -828,21 +880,24 @@ class HlsFileDownloader(
                 // (every segment a named byte range), the saved bytes
                 // must equal it exactly. A mismatch means foreign or
                 // missing bytes were appended — never READY.
+                // Only a PROVEN exact total (every segment a named
+                // byte range) gates completion; an estimate never
+                // does — actual saved bytes stamp READY below.
                 val videoExact = HlsFilePlaylist.exactTotalBytes(playlist)
-                val sidecarExact = sidecarPlans.map {
+                val sidecarExact = keptSidecarPlans.map {
                     HlsFilePlaylist.exactTotalBytes(it.playlist)
                 }
                 if (videoExact != null && sidecarExact.all { it != null }) {
                     val exactTotal = videoExact + sidecarExact.sumOf { it!! }
-                    if (downloaded + sidecarDownloaded != exactTotal) {
+                    if (downloaded + sidecarKeptBytes != exactTotal) {
                         return HlsFileOutcome.Failed(
-                            "Saved ${downloaded + sidecarDownloaded} of $exactTotal bytes.",
+                            "Saved ${downloaded + sidecarKeptBytes} of $exactTotal bytes.",
                             DeviceDownloadErrorKind.INCOMPLETE_FILE,
                         )
                     }
                 }
                 return HlsFileOutcome.Complete(
-                    downloaded + sidecarDownloaded, container, playlist.segments.size,
+                    downloaded + sidecarKeptBytes, container, playlist.segments.size,
                     containerExtension = containerExtension,
                     sidecars = sidecars,
                 )
@@ -924,6 +979,21 @@ class HlsFileDownloader(
         val playlist: HlsFileMediaPlaylist,
     )
 
+    /**
+     * APK4643: one sidecar's expected bytes before it downloads —
+     * exact byte-range total when proven, else its own playlist
+     * duration at a typical rate (audio 192 kbps, subtitles
+     * 16 kbps). Joins the frozen total up front so the sidecar
+     * phase moves percent instead of pinning it at 99. Pure-ish.
+     */
+    private fun sidecarEstimateBytes(plan: SidecarPlan): Long {
+        HlsFilePlaylist.exactTotalBytes(plan.playlist)?.let { return it }
+        val duration = plan.playlist.segments.sumOf { it.durationSeconds }
+        if (duration <= 0) return 0L
+        val rateBps = if (plan.rendition.isAudio) 192_000.0 else 16_000.0
+        return (rateBps * duration / 8.0).toLong()
+    }
+
     private fun progress(
         signature: String,
         playlist: HlsFileMediaPlaylist,
@@ -948,7 +1018,15 @@ class HlsFileDownloader(
             playlist.segments.sumOf { it.durationSeconds },
             variantBandwidth,
             averageBandwidth,
-        )?.let { it + sidecarDownloaded }
+        )?.let {
+            // Whole sidecars, not only the downloaded part: adding
+            // sidecarDownloaded grew the total 1:1 with progress
+            // and pinned percent at 99 through the sidecar phase.
+            it + maxOf(
+                sidecarPlans.sumOf { plan -> sidecarEstimateBytes(plan) },
+                sidecarDownloaded,
+            )
+        }
         return HlsFileProgress(
             signature = signature,
             segmentsDone = segmentsDone,

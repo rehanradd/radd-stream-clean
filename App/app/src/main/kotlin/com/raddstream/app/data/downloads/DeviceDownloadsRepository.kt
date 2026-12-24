@@ -439,6 +439,7 @@ internal fun deviceFileFreeSpaceVerdict(
     freeBytes: Long,
     sizeBytes: Long?,
     sizeExact: Boolean = true,
+    alreadyDownloadedBytes: Long = 0L,
 ): DeviceFileSpaceVerdict {
     val size = sizeBytes?.takeIf { it > 0 }
     // 3956 false-refusal fix: an APPROXIMATE size (prepare/ladder
@@ -454,10 +455,46 @@ internal fun deviceFileFreeSpaceVerdict(
             DeviceFileSpaceVerdict.NotEnough(DEVICE_DOWNLOAD_SPACE_FLOOR_BYTES, freeBytes)
         }
     }
-    val required = (size ?: 0L) + DEVICE_DOWNLOAD_SPACE_FLOOR_BYTES
+    // APK4643: bytes already on disk are not needed again. The
+    // probe verdict used the FULL total + 500MB floor even at
+    // 99% (486MB free on Limrun), refusing a finish that needed
+    // only the small remainder. Remaining + floor is the rule;
+    // a nearly-done download may finish inside the floor when
+    // the remainder itself fits with a small margin — wasting
+    // gigabytes already saved helps nobody.
+    val remaining = ((size ?: 0L) - alreadyDownloadedBytes.coerceAtLeast(0L))
+        .coerceAtLeast(0L)
+    val required = remaining + DEVICE_DOWNLOAD_SPACE_FLOOR_BYTES
     if (freeBytes >= required) return DeviceFileSpaceVerdict.Ok
-    return DeviceFileSpaceVerdict.NotEnough(size ?: DEVICE_DOWNLOAD_SPACE_FLOOR_BYTES, freeBytes)
+    if (alreadyDownloadedBytes > 0L && remaining > 0L &&
+        freeBytes >= remaining + DEVICE_DOWNLOAD_FINISH_MARGIN_BYTES
+    ) {
+        return DeviceFileSpaceVerdict.Ok
+    }
+    if (alreadyDownloadedBytes > 0L && remaining == 0L) {
+        return DeviceFileSpaceVerdict.Ok
+    }
+    return DeviceFileSpaceVerdict.NotEnough(
+        if (size != null) remaining else DEVICE_DOWNLOAD_SPACE_FLOOR_BYTES,
+        freeBytes,
+    )
 }
+
+/** Margin kept free when a nearly-done download finishes inside the floor. */
+internal const val DEVICE_DOWNLOAD_FINISH_MARGIN_BYTES: Long = 64L * 1024L * 1024L
+
+/**
+ * APK4643 lane C: bytes are all here, completion proof (sync,
+ * container/extractor probe, atomic rename) is running. The row
+ * says Finishing instead of sitting at a capped 99% that reads
+ * stuck. Pure.
+ */
+internal fun isFinishingDownload(
+    state: DeviceDownloadState,
+    bytesDownloaded: Long,
+    bytesTotal: Long,
+): Boolean = state == DeviceDownloadState.DOWNLOADING &&
+    bytesTotal > 0L && bytesDownloaded >= bytesTotal
 
 /**
  * The persisted half of one public download. [url] is always our own redirector — the server's
@@ -728,8 +765,13 @@ class DeviceDownloadsRepository @Inject constructor(
     }.getOrDefault(Long.MAX_VALUE)
 
     /** Space verdict for a transport-proven total, for the service's probe path. */
-    internal fun spaceVerdictForProvenTotal(totalBytes: Long): DeviceFileSpaceVerdict =
-        deviceFileFreeSpaceVerdict(externalFreeBytes(), totalBytes, sizeExact = true)
+    internal fun spaceVerdictForProvenTotal(
+        totalBytes: Long,
+        alreadyDownloadedBytes: Long = 0L,
+    ): DeviceFileSpaceVerdict = deviceFileFreeSpaceVerdict(
+        externalFreeBytes(), totalBytes, sizeExact = true,
+        alreadyDownloadedBytes = alreadyDownloadedBytes,
+    )
 
     /**
      * One tap, one row: an enqueue that names a download already in the

@@ -787,7 +787,9 @@ class DownloadService : Service() {
                             // than the descriptor the enqueue space
                             // check judged. Refuse honestly before
                             // preallocating, never ENOSPC mid-merge.
-                            val room = repo.spaceVerdictForProvenTotal(probe.totalBytes)
+                            val room = repo.spaceVerdictForProvenTotal(
+                                probe.totalBytes, entry.bytesDownloaded,
+                            )
                             if (room is DeviceFileSpaceVerdict.NotEnough) {
                                 repo.markFailed(
                                     id, 0L, probe.totalBytes,
@@ -1167,6 +1169,13 @@ class DownloadService : Service() {
             )
             when (outcome) {
                 is HlsFileOutcome.Complete -> {
+                    // APK4643: all bytes here — row reads Finishing
+                    // through sync/probe/rename, never stuck 99%.
+                    repo.markProgress(
+                        id, outcome.bytesDownloaded, outcome.bytesDownloaded,
+                        totalExact = true,
+                    )
+                    notifyProgress(id, entry, outcome.bytesDownloaded, outcome.bytesDownloaded)
                     // Lane 5: durable before the playable gates and
                     // the READY stamp judge these bytes.
                     syncOutput(output)
@@ -1212,9 +1221,13 @@ class DownloadService : Service() {
                         return@withContext
                     }
                     val (finalUri, finalMime) = renamed
-                    if (!finalizeOutput(finalUri, finalMime) ||
-                        sidecarOutputs.any { !finalizeOutput(it.target.uri, it.mimeType) }
-                    ) {
+                    // Sidecar finalize is best-effort (lane C): a
+                    // subtitle file that cannot publish never
+                    // blocks a proven video from READY.
+                    sidecarOutputs.forEach {
+                        runCatching { finalizeOutput(it.target.uri, it.mimeType) }
+                    }
+                    if (!finalizeOutput(finalUri, finalMime)) {
                         markPartialKeepBytes(
                             id, written, written,
                             "The download could not be saved. Saved part is safe; tap Continue to try again.",
@@ -1942,6 +1955,9 @@ class DownloadService : Service() {
         }
         val target = prepareOutput(entry)
         repo.setOutputUri(id, target.uri.toString())
+        // APK4643: merge/probe phase reads Finishing, not stuck 99%.
+        repo.markProgress(id, total, total, totalExact = true)
+        notifyProgress(id, entry, total, total)
         try {
             // 3956 space: copying temp → output needs 2× the file
             // size free at merge time (a real ENOSPC the enqueue

@@ -134,6 +134,8 @@ data class WireQualityOption(
     val resumable: Boolean? = null,
     @SerializedName("size_bytes") val sizeBytes: Long? = null,
     @SerializedName("size_estimate_bytes") val sizeEstimateBytes: Long? = null,
+    @SerializedName("size_estimate_low_bytes") val sizeEstimateLowBytes: Long? = null,
+    @SerializedName("size_estimate_high_bytes") val sizeEstimateHighBytes: Long? = null,
     @SerializedName("audio_tracks") val audioTracks: List<WireTrack> = emptyList(),
     @SerializedName("subtitle_tracks") val subtitleTracks: List<WireTrack> = emptyList(),
     @SerializedName("audio_languages") val audioLanguages: List<String> = emptyList(),

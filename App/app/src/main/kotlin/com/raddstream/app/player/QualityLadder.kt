@@ -37,6 +37,10 @@ data class QualityOption(
     val sizeBytes: Long?,
     val copySizeBytes: Long? = null,
     val sizeTruth: String? = null,
+    /** APK4643: honest estimate range (p25..p90) when sizeBytes
+     * is a guide estimate, never for an exact copy size. */
+    val sizeEstimateLowBytes: Long? = null,
+    val sizeEstimateHighBytes: Long? = null,
     /** Same-band runner-ups, handles only — the silent failover ladder. */
     val backupHandles: List<String>,
     val playsHere: Boolean,
@@ -107,7 +111,24 @@ data class QualityOption(
     // returning null hid every such size ("Size shown while
     // saving" on Dhurandhar/Stranger S3). Approx paint is the
     // caller's job; no size at all still reads unknown.
-    val sizeLine: String? get() = when (sizeTruth) { "copy_exact_not_per_band" -> plausibleSizeLine(copySizeBytes ?: sizeBytes)?.let { "Copy size $it" }; else -> plausibleSizeLine(sizeBytes) }
+    val sizeLine: String? get() = when (sizeTruth) {
+        "copy_exact_not_per_band" ->
+            plausibleSizeLine(copySizeBytes ?: sizeBytes)?.let { "Copy size $it" }
+        else -> plausibleSizeLine(sizeBytes)?.let { point ->
+            // Range only when it is real and wide enough to matter;
+            // a tight measured range reads as the point alone.
+            val low = sizeEstimateLowBytes?.takeIf { it >= 1_000_000 }
+            val high = sizeEstimateHighBytes?.takeIf { it >= 1_000_000 }
+            val size = sizeBytes ?: 0L
+            if (low != null && high != null && low < size && size < high &&
+                high > low * 13 / 10
+            ) {
+                "$point (${formatBytes(low)}–${formatBytes(high)})"
+            } else {
+                point
+            }
+        }
+    }
 
     /** The row's sentence: size (or honest unknown), then what the app can do. */
     /** Host of this copy when the server named one (recipe first, then

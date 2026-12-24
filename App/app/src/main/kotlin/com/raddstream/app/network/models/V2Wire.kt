@@ -166,6 +166,11 @@ data class VerifiedDownloadQuality(
     @SerializedName("size_scope") val sizeScope: String? = null,
     @SerializedName("size_estimate_bytes")
     val sizeEstimateBytes: Long? = null,
+    /** APK4643: honest p25..p90 range beside the estimate point. */
+    @SerializedName("size_estimate_low_bytes")
+    val sizeEstimateLowBytes: Long? = null,
+    @SerializedName("size_estimate_high_bytes")
+    val sizeEstimateHighBytes: Long? = null,
     val band: String? = null,
     @SerializedName("copy_id")
     val copyId: Long? = null,

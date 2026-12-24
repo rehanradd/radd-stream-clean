@@ -1197,6 +1197,8 @@ fun verifiedDownloadOptions(
             }) ?: sizeByBand.entries
                 .firstOrNull { sameBand(it.key, band) }?.value)
                 ?.takeIf { it >= 1_000_000 },
+            sizeEstimateLowBytes = quality.sizeEstimateLowBytes,
+            sizeEstimateHighBytes = quality.sizeEstimateHighBytes,
             backupHandles = backups,
             // The handle is the same kind /api/v2/play returns in its
             // tiers, so it names a playable copy; these options only ever
