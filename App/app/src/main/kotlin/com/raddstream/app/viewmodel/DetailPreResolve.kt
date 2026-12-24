@@ -171,6 +171,55 @@ internal fun preferredPrintOf(
     return print
 }
 
+
+/**
+ * Inline/preresolve scope truth (24 Dec 2026): the warm copy must be
+ * the SAME scope Play/Download use — picked season primary episode
+ * for a series, work prints for a movie — never the best print of
+ * another season. A locked chip audio restricts to prints carrying
+ * that language when any scoped print does; unknown-language prints
+ * stay eligible only when no scoped print names the language.
+ */
+internal fun scopedDetailPrints(
+    layout: ReleaseLayout?,
+    scope: Pair<Int, Int>?,
+    audioLanguage: String?,
+): List<RankedPrint> {
+    if (layout == null) return emptyList()
+    val scoped = if (layout.isSeriesLike && scope != null) {
+        val season = layout.seasons.firstOrNull { it.number == scope.first }
+        val episode = season?.episodes?.firstOrNull { it.numberWithinSeason == scope.second }
+        (episode?.prints.orEmpty() + season?.packedPrints.orEmpty())
+            .distinctBy { it.releaseId }
+    } else if (layout.isSeriesLike) {
+        emptyList()
+    } else {
+        layout.workPrints
+    }
+    val audio = com.raddstream.app.network.models.WireText.normalizeLanguage(audioLanguage)
+        ?: return scoped
+    val matching = scoped.filter { print ->
+        com.raddstream.app.network.models.WireText.normalizedLanguages(print.languages)
+            .contains(audio)
+    }
+    return matching.ifEmpty { scoped }
+}
+
+internal fun bestScopedPlayablePrintOf(
+    layout: ReleaseLayout?,
+    scope: Pair<Int, Int>?,
+    audioLanguage: String?,
+    premiumAccess: Boolean,
+    freeQualityCap: String,
+): RankedPrint? {
+    val scoped = scopedDetailPrints(layout, scope, audioLanguage)
+    val allowed = if (premiumAccess) scoped else scoped.filter {
+        !VipQualityGate.isPremiumResolution(it.resolution, freeQualityCap)
+    }
+    return allowed.filter { it.playableHere }.maxByOrNull { it.rankKey }
+        ?: allowed.maxByOrNull { it.rankKey }
+}
+
 internal fun isPreresolveFresh(
     cachedReleaseId: Int?,
     cachedAtMs: Long?,

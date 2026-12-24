@@ -1157,4 +1157,47 @@ class PreResolveTest {
         assertEquals(true, shouldReusePrewarmMint(true, 1_000L, 91_000L, null))
         assertEquals(false, shouldReusePrewarmMint(true, 1_000L, 91_001L, null))
     }
+
+    @Test
+    fun `scoped warm never crosses season or locked audio`() {
+        fun print(id: Int, quality: String, language: String) = RankedPrint(
+            releaseId = id,
+            rawTitle = "copy $id",
+            descriptor = ReleaseLabelParsing.describe("Title $quality WEB-DL", quality),
+            languages = listOf(language),
+            sizeBytes = null,
+            coverage = CoverageType.WHOLE_WORK,
+            season = null,
+            episodeFrom = null,
+            episodeTo = null,
+            links = listOf(
+                com.raddstream.app.viewmodel.RankedLink(
+                    streamId = "h-$id", linkId = id,
+                    health = LinkState.ACTIVE, ephemeral = false, resumable = true,
+                    playUrl = "http://example.invalid/play/$id", label = "Fast direct",
+                    kind = "direct", playability = Playability.STREAM, score = 100,
+                ),
+            ),
+        )
+        val layout = ReleaseLayout(
+            isSeriesLike = true,
+            seasons = listOf(
+                SeasonGroup(1, listOf(EpisodeGroup(1, 1, 1, "Pilot", listOf(print(1, "1080p", "Hindi")))), emptyList()),
+                SeasonGroup(
+                    2,
+                    listOf(EpisodeGroup(2, 1, 2, "Return", listOf(print(2, "1080p", "English"), print(3, "720p", "Hindi")))),
+                    emptyList(),
+                ),
+            ),
+            workPrints = emptyList(), capabilities = emptyList(),
+            officialPrintCount = 3, camPrintCount = 0, totalPrints = 3,
+        )
+        // Picked Season 2 + Hindi chip: S1 Hindi and S2 English both lose.
+        assertEquals(
+            3,
+            bestScopedPlayablePrintOf(layout, 2 to 1, "hindi", true, "720p")?.releaseId,
+        )
+        // No primary scope: no guessed season warm.
+        assertNull(bestScopedPlayablePrintOf(layout, null, null, true, "720p"))
+    }
 }

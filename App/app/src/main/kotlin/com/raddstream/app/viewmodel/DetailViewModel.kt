@@ -6085,8 +6085,14 @@ class DetailViewModel @Inject constructor(
         // actually played last visit, when it is still in this layout
         // and can play now. Otherwise the best print the caller may
         // actually play, as before.
+        val scope = primaryScope(_uiState.value.layout, _uiState.value)
+        val scopedIds = scopedDetailPrints(_uiState.value.layout, scope, requestedOpenAudio)
+            .map { it.releaseId }.toSet()
         val best = preferredPrintOf(_uiState.value.layout, rememberedPrint, premiumAccess, freeQualityCap)
-            ?: bestPlayablePrintOf(_uiState.value.layout, premiumAccess, freeQualityCap) ?: return
+            ?.takeIf { it.releaseId in scopedIds }
+            ?: bestScopedPlayablePrintOf(
+                _uiState.value.layout, scope, requestedOpenAudio, premiumAccess, freeQualityCap,
+            ) ?: return
         // Salaar (2026-11-13): the warm is chosen VIP-aware — the best print
         // the caller may actually play (Salaar: 720p for a free viewer, never
         // the 2160p print the server refuses to bundle). The step-down below
