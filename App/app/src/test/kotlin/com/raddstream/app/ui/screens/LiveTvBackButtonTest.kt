@@ -81,7 +81,8 @@ class LiveTvBackButtonTest {
 
     @Test
     fun navGraphWiresLiveTvWithBackArrow() {
-        val routeStart = navGraphSource.indexOf("composable(Screen.LiveTv.route)")
+        // APK4634: route carries the optional inline channel arg.
+        val routeStart = navGraphSource.indexOf("route = Screen.LiveTv.route")
         assertTrue("NavGraph no longer registers the Live TV route", routeStart >= 0)
         val blockEnd = navGraphSource.indexOf("composable(", routeStart + 1)
         assertTrue("No composable follows the Live TV route", blockEnd > routeStart)
