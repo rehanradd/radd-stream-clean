@@ -935,7 +935,10 @@ fun PosterCard(
                 DownloadedBadge(
                     modifier = Modifier
                         .align(Alignment.TopStart)
-                        .padding(RaddTokens.Space.Sm),
+                        // Micro, not Sm: at 1.3x font the Sm inset ate
+                        // the last letter ("Downloade", record
+                        // 51510578232) on a 106dp card.
+                        .padding(RaddTokens.Space.Micro),
                 )
             }
         }
