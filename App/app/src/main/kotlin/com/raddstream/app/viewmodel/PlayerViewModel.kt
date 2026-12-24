@@ -5432,7 +5432,11 @@ class PlayerViewModel @Inject constructor(
         val manualBand = manualVideoBand
             ?: _ui.value.qualityBand.takeIf { !_ui.value.qualityAuto }
         val plan = result.recipePlan()?.let { fetched ->
-            val based = fetched.copy(triedRecipeIds = waveExcludeIds)
+            val based = fetched.copy(
+                triedRecipeIds = waveExcludeIds,
+                subtitleLanguage = manualSubtitleLanguage
+                    ?: _ui.value.preferredSubtitleLanguage,
+            )
             if (manualBand != null) based.copy(band = manualBand) else based
         }
         if (shouldRaceRecipePlan(plan)) {
@@ -5447,7 +5451,11 @@ class PlayerViewModel @Inject constructor(
                 autoMaxHeight = autoRaceMaxHeight(),
                 fetchNextWave = { excludeIds ->
                     fetchWave(excludeIds)?.recipePlan()?.let { next ->
-                        if (manualBand != null) next.copy(band = manualBand) else next
+                        val stamped = next.copy(
+                            subtitleLanguage = manualSubtitleLanguage
+                                ?: _ui.value.preferredSubtitleLanguage,
+                        )
+                        if (manualBand != null) stamped.copy(band = manualBand) else stamped
                     }
                 },
             )
@@ -6088,7 +6096,10 @@ class PlayerViewModel @Inject constructor(
                 catalogRepository.playV2(unitId, legacyReleaseId = true)
             }
         }.getOrNull() ?: return null
-        val plan = result.recipePlan()
+        val plan = result.recipePlan()?.copy(
+            subtitleLanguage = manualSubtitleLanguage
+                ?: _ui.value.preferredSubtitleLanguage,
+        )
         val recipes = plan?.ordered().orEmpty()
         val handle = result.bundle.renditions.firstOrNull()?.streamId
             ?.takeIf { it.isNotBlank() }
@@ -6495,7 +6506,11 @@ class PlayerViewModel @Inject constructor(
             // 3892: manual category races any host next episode;
             // Auto re-evaluates at episode start (resolved above).
             val plan = (cachedPlan ?: result?.recipePlan()
-                ?.copy(triedRecipeIds = waveExcludeIds))?.let {
+                ?.copy(
+                    triedRecipeIds = waveExcludeIds,
+                    subtitleLanguage = manualSubtitleLanguage
+                        ?: _ui.value.preferredSubtitleLanguage,
+                ))?.let {
                 if (manualBand != null) it.copy(band = carriedBand ?: manualBand) else it
             }
             // 3902: Auto/manual successor races a non-empty plan
@@ -6531,9 +6546,13 @@ class PlayerViewModel @Inject constructor(
                     },
                     fetchNextWave = { excludeIds ->
                         fetchWave(excludeIds)?.recipePlan()?.let { next ->
+                            val stamped = next.copy(
+                                subtitleLanguage = manualSubtitleLanguage
+                                    ?: _ui.value.preferredSubtitleLanguage,
+                            )
                             if (manualBand != null) {
-                                next.copy(band = carriedBand ?: manualBand)
-                            } else next
+                                stamped.copy(band = carriedBand ?: manualBand)
+                            } else stamped
                         }
                     },
                 )

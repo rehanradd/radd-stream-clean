@@ -2952,7 +2952,20 @@ private fun DetailInlineTitlePlayer(
             )
         }
         IconButton(
-            onClick = { onFullscreen(positionMs, durationMs) },
+            onClick = {
+                // APK4673 transfer: pause inline at once (no double
+                // audio / advancing playhead behind fullscreen) and
+                // hand over the LIVE position, not the 500ms poll
+                // snapshot that restarted the scene.
+                playing = false
+                player?.playWhenReady = false
+                val livePos = player?.currentPosition?.coerceAtLeast(0L)
+                    ?: positionMs
+                val liveDur = player?.duration?.takeIf { it > 0L }
+                    ?: durationMs
+                positionMs = livePos
+                onFullscreen(livePos, liveDur)
+            },
             enabled = fullscreenEnabled,
             modifier = Modifier.align(Alignment.BottomEnd)
                 .padding(end = RaddTokens.Space.Sm, bottom = RaddTokens.Space.Md)

@@ -487,6 +487,9 @@ data class DetailInlinePreview(
     /** Effective subtitle language in force (stored pick, else
      *  region/English default; "Off" stays Off). */
     val subtitleLanguage: String? = null,
+    /** APK4673: exact copy playing inline; fullscreen joins it. */
+    val recipeId: String? = null,
+    val band: String? = null,
 )
 
 /**
@@ -2499,6 +2502,7 @@ class DetailViewModel @Inject constructor(
         val post = state.post
         val ref = post?.workRef?.takeIf { it.isNotBlank() }
         if (post == null || ref == null) { playPrimary(); return }
+        pendingInlineTransfer = state.inlinePreview?.recipeId != null
         val scope = primaryScope(state.layout, state) ?: (0 to 0)
         _uiState.update {
             it.copy(
@@ -3802,7 +3806,7 @@ class DetailViewModel @Inject constructor(
                     // segment-merge device file with copy identity,
                     // size/ETA and checkpoint resume. Wi-Fi-only
                     // defers in the service, never refuses here.
-                    when (val outcome = deviceDownloads.enqueueHlsFile(verified.streamId, title, verified.title, _uiState.value.post?.posterUrl, fileName = verified.fileName, band = verified.band, headers = verified.headers, scope = downloadScope(target.season, target.episode), preparingId = preparingId, recipePlan = verified.recipePlan, copyId = verified.copyId, recipeId = verified.recipeId, sizeBytes = verified.sizeBytes)) {
+                    when (val outcome = deviceDownloads.enqueueHlsFile(verified.streamId, title, verified.title, _uiState.value.post?.posterUrl, fileName = verified.fileName, band = verified.band, headers = verified.headers, scope = downloadScope(target.season, target.episode), preparingId = preparingId, recipePlan = verified.recipePlan.withSubtitlePreference(), copyId = verified.copyId, recipeId = verified.recipeId, sizeBytes = verified.sizeBytes)) {
                         is DeviceDownloadResult.Enqueued -> {
                             if (outcome.download.state == DeviceDownloadState.READY) {
                                 alreadyDownloaded++
@@ -3841,7 +3845,7 @@ class DetailViewModel @Inject constructor(
                         }
                         is FreeSpaceVerdict.Ok -> Unit
                     }
-                    when (val outcome = deviceDownloads.enqueue(verified.streamId, title, verified.title, _uiState.value.post?.posterUrl, emptyList(), fileName = verified.fileName, band = verified.band, resolvedMeta = null, scope = downloadScope(target.season, target.episode), preparingId = preparingId, recipePlan = verified.recipePlan, protocol = verified.protocol, copyId = verified.copyId, recipeId = verified.recipeId, sizeBytes = verified.sizeBytes)) {
+                    when (val outcome = deviceDownloads.enqueue(verified.streamId, title, verified.title, _uiState.value.post?.posterUrl, emptyList(), fileName = verified.fileName, band = verified.band, resolvedMeta = null, scope = downloadScope(target.season, target.episode), preparingId = preparingId, recipePlan = verified.recipePlan.withSubtitlePreference(), protocol = verified.protocol, copyId = verified.copyId, recipeId = verified.recipeId, sizeBytes = verified.sizeBytes)) {
                         is DeviceDownloadResult.Enqueued -> {
                             if (outcome.download.state == DeviceDownloadState.READY) {
                                 alreadyDownloaded++
@@ -3897,7 +3901,7 @@ class DetailViewModel @Inject constructor(
                         refused++
                         continue
                     }
-                    if (keepViaEngine(choice.handle, option.title, title, choice.sizeBytes, choice.resumable, quiet = true, scope = downloadScope(target.season, target.episode), recipePlan = option.recipePlan, band = option.band, copyId = option.copyId?.takeIf { choice.handle == option.streamId }, recipeId = option.recipeId?.takeIf { choice.handle == option.streamId })) {
+                    if (keepViaEngine(choice.handle, option.title, title, choice.sizeBytes, choice.resumable, quiet = true, scope = downloadScope(target.season, target.episode), recipePlan = option.recipePlan.withSubtitlePreference(), band = option.band, copyId = option.copyId?.takeIf { choice.handle == option.streamId }, recipeId = option.recipeId?.takeIf { choice.handle == option.streamId })) {
                         deviceDownloads.removePreparingDownload(preparingId)
                         started++
                     } else {
@@ -3929,7 +3933,7 @@ class DetailViewModel @Inject constructor(
                 // Reuse-proven-play-link (Dec 2026): the descriptor the
                 // resolve above already fetched rides along, so the tap
                 // costs one metadata ask instead of two.
-                when (val outcome = deviceDownloads.enqueue(choice.handle, title, option.title, _uiState.value.post?.posterUrl, choice.remainingBackups, band = option.band, resolvedMeta = choice.meta, scope = downloadScope(target.season, target.episode), preparingId = preparingId, recipePlan = option.recipePlan, protocol = option.protocol, copyId = option.copyId?.takeIf { choice.handle == option.streamId }, recipeId = option.recipeId?.takeIf { choice.handle == option.streamId }, sizeBytes = choice.sizeBytes ?: option.sizeBytes)) {
+                when (val outcome = deviceDownloads.enqueue(choice.handle, title, option.title, _uiState.value.post?.posterUrl, choice.remainingBackups, band = option.band, resolvedMeta = choice.meta, scope = downloadScope(target.season, target.episode), preparingId = preparingId, recipePlan = option.recipePlan.withSubtitlePreference(), protocol = option.protocol, copyId = option.copyId?.takeIf { choice.handle == option.streamId }, recipeId = option.recipeId?.takeIf { choice.handle == option.streamId }, sizeBytes = choice.sizeBytes ?: option.sizeBytes)) {
                     is DeviceDownloadResult.Enqueued -> {
                         if (outcome.download.state == DeviceDownloadState.READY) {
                             alreadyDownloaded++
@@ -5761,6 +5765,22 @@ class DetailViewModel @Inject constructor(
     private var pendingAutoRecipePlan: RecipePlan? = null
 
     /**
+     * APK4673 Steps fullscreen transfer: inline copy is already
+     * playing (Urdu vidrift); fullscreen must join that exact
+     * mint, never re-race onto a proven-none copy and restart.
+     * Consumed by the playPrint join below.
+     */
+    private var pendingInlineTransfer: Boolean = false
+
+    /** Stamp subtitle preference in force onto a mint plan. */
+    private fun RecipePlan?.withSubtitlePreference(): RecipePlan? =
+        this?.copy(
+            subtitleLanguage = LanguageDefaults.effectiveSubtitleLanguage(
+                storedSubtitleLanguage, userRegion,
+            ),
+        )
+
+    /**
      * MM top-10 #6 — remember the print that actually launched, so the
      * next visit pre-resolves it first. Called on every path that starts
      * playback (bundle, local file, fallback link); a failed start never
@@ -6147,7 +6167,7 @@ class DetailViewModel @Inject constructor(
      * is ever logged; host + timing only, for debug proof.
      */
     private suspend fun startDetailMintRace(print: RankedPrint, result: V2PlayResult) {
-        val plan = result.recipePlan() ?: return
+        val plan = result.recipePlan().withSubtitlePreference() ?: return
         val racePlan = plan.copy(recipes = plan.ordered().take(PREWARM_MINT_MAX_RECIPES))
         if (racePlan.recipes.isEmpty()) return
         val key = prewarmMintKey(print.releaseId, racePlan.band, racePlan.recipes.map { it.recipeId })
@@ -6230,6 +6250,8 @@ class DetailViewModel @Inject constructor(
                         subtitleLanguage = LanguageDefaults.effectiveSubtitleLanguage(
                             storedSubtitleLanguage, userRegion,
                         ),
+                        recipeId = minted.recipe.recipeId,
+                        band = minted.band,
                     ),
                 )
             }
@@ -6292,6 +6314,7 @@ class DetailViewModel @Inject constructor(
     private suspend fun joinDetailMintRace(
         print: RankedPrint,
         plan: RecipePlan,
+        inlineTransfer: Boolean = false,
     ): Pair<RecipeRunner.MintAttempt, RecipeRunner>? {
         val holder = prewarmMint ?: MintWarmStore.peek(print.releaseId)?.let { entry ->
             PrewarmMint(
@@ -6345,6 +6368,7 @@ class DetailViewModel @Inject constructor(
                 // winner; a manual/explicit pick joins as before.
                 winnerBand = minted.band,
                 autoMaxHeight = if (isAutoPlay(null)) autoRaceMaxHeight() else null,
+                inlineTransfer = inlineTransfer,
             )) {
             MintWarmStore.recordJoin(hit = false)
             Log.i("DetailMintRace", "join miss allFailedOrExpired freshRace=1")
@@ -6830,7 +6854,7 @@ class DetailViewModel @Inject constructor(
             RecipeRunner.MintAttempt.Minted)?.minted ?: return false
         // Same-copy / same-band truth as Play join: never seed
         // a winner Play would refuse.
-        val plan = result.recipePlan() ?: return false
+        val plan = result.recipePlan().withSubtitlePreference() ?: return false
         if (!mintWarmJoinReusable(
                 entryReleaseId = holder.releaseId,
                 entryBand = holder.band,
@@ -7127,8 +7151,8 @@ class DetailViewModel @Inject constructor(
             val print = printForHandle(effective.streamId, season, episode)
             if (print != null) {
                 pendingExplicitPlayBand = if (explicitPick) effective.band else null
-                pendingManualRecipePlan = if (explicitPick) effective.recipePlan else null
-                pendingAutoRecipePlan = if (explicitPick) null else effective.recipePlan
+                pendingManualRecipePlan = if (explicitPick) effective.recipePlan.withSubtitlePreference() else null
+                pendingAutoRecipePlan = if (explicitPick) null else effective.recipePlan.withSubtitlePreference()
                 _uiState.update {
                     it.copy(selectedBand = detailSelectedBandAfterPlay(it.selectedBand, effective.band, explicitPick))
                 }
@@ -7146,9 +7170,9 @@ class DetailViewModel @Inject constructor(
         // refused candidate can fall through to the other hosts in the
         // player instead of dying on the first host.
         effective.recipePlan?.let { plan ->
-            PlayerSessionStore.Instance.stageRecipePlan(effective.streamId, plan)
+            PlayerSessionStore.Instance.stageRecipePlan(effective.streamId, plan.withSubtitlePreference() ?: plan)
             effective.backupHandles.forEach {
-                PlayerSessionStore.Instance.stageRecipePlan(it, plan)
+                PlayerSessionStore.Instance.stageRecipePlan(it, plan.withSubtitlePreference() ?: plan)
             }
         }
         // Every rung keeps its own hosts: a quality switch / Auto hop
@@ -7767,7 +7791,7 @@ class DetailViewModel @Inject constructor(
         // 3872: mergedWith keeps first metadata — re-point at the
         // manual pick so it, not rank 1, is the recommended host.
         val plan = (result.recipePlan()?.mergedWith(manualPlan)?.mergedWith(autoPlan)
-            ?: manualPlan?.mergedWith(autoPlan) ?: autoPlan)
+            ?: manualPlan?.mergedWith(autoPlan) ?: autoPlan).withSubtitlePreference()
             ?.let { merged ->
                 manualPlan?.recommendedRecipeId
                     ?.takeIf { id -> merged.recipeById(id) != null }
@@ -7792,8 +7816,12 @@ class DetailViewModel @Inject constructor(
             // Mobile Auto never joins a single-band warm winner:
             // Play tap races all bands fresh. Wi-Fi warm already
             // raced all bands, so joining it is the fast path.
-            val joined = if (manualStartId == null && (!autoPlay || onWifi)) {
-                joinDetailMintRace(print, racePlan)
+            val inlineTransfer = pendingInlineTransfer
+            pendingInlineTransfer = false
+            val joined = if (manualStartId == null &&
+                (!autoPlay || onWifi || inlineTransfer)
+            ) {
+                joinDetailMintRace(print, racePlan, inlineTransfer)
             } else null
             val attemptRunner = joined?.second ?: runner
             // Wave recipes: wave 1 all-failed mint is NOT the end —
@@ -7833,7 +7861,9 @@ class DetailViewModel @Inject constructor(
                         " recipes=" + (next?.recipes?.size ?: -1) +
                         " hasMore=" + next?.hasMoreRecipes +
                         " total=" + next?.totalRecipes)
-                    next?.recipePlan()
+                    next?.recipePlan()?.copy(
+                        subtitleLanguage = racePlan.subtitleLanguage,
+                    )
                 },
             )
             effectivePlan = outcome.plan

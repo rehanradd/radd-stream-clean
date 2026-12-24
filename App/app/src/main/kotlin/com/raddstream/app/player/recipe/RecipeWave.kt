@@ -187,6 +187,7 @@ suspend fun raceRecipeWaves(
             totalRecipes = next.totalRecipes ?: plan.totalRecipes,
             audioLanguages = next.audioLanguages.orEmpty()
                 .ifEmpty { plan.audioLanguages.orEmpty() },
+            subtitleLanguage = next.subtitleLanguage ?: plan.subtitleLanguage,
             triedRecipeIds = tried,
         )
         attempt = runner.mintForPlay(plan, autoRace = autoRace, autoMaxHeight = autoMaxHeight)

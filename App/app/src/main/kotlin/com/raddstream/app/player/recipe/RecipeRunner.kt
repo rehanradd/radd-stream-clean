@@ -124,17 +124,17 @@ class RecipeRunner(
             compareBy<WireRecipe> { it.downloadOnly == true }
                 .thenBy { it.proofTier() }
                 .thenBy { it.durationTier() }
-                .thenBy { it.trackTier() }
+                .thenBy { plan.subtitleTier(it) }
                 .thenBy { it.proofStale == true },
         ) ?: return null
         var tier = languageOk.filter {
             (it.downloadOnly == true) == (bestTier.downloadOnly == true) &&
                 it.proofTier() == bestTier.proofTier() &&
                 it.durationTier() == bestTier.durationTier() &&
-                it.trackTier() == bestTier.trackTier() &&
+                plan.subtitleTier(it) == plan.subtitleTier(bestTier) &&
                 (it.proofStale == true) == (bestTier.proofStale == true)
         }
-        var candidates = AutoRacePolicy.candidates(tier, plan.band, autoMaxHeight)
+        var candidates = AutoRacePolicy.candidates(tier, plan.band, autoMaxHeight, plan.subtitleLanguage)
         // Best truth tier above the Auto ceiling only (1080p-only
         // fresh copy) while a lower tier holds an allowed band:
         // widen the race so the allowed copy can crown instead of
@@ -147,7 +147,7 @@ class RecipeRunner(
         )
         if (candidates.none { it.height <= ceiling0 }) {
             val widened = AutoRacePolicy.candidates(
-                languageOk, plan.band, autoMaxHeight,
+                languageOk, plan.band, autoMaxHeight, plan.subtitleLanguage,
             )
             if (widened.any { it.height <= ceiling0 }) {
                 tier = languageOk
@@ -194,7 +194,7 @@ class RecipeRunner(
                 val seats = (AutoRacePolicy.MAX_CANDIDATES - candidates.size)
                     .coerceAtLeast(0)
                 candidates = candidates + AutoRacePolicy.candidates(
-                    listOf(hedgeRecipe), plan.band, autoMaxHeight,
+                    listOf(hedgeRecipe), plan.band, autoMaxHeight, plan.subtitleLanguage,
                 ).take(seats).map {
                     it.copy(
                         hostIndex = 2,
@@ -241,6 +241,7 @@ class RecipeRunner(
                                 candidate.recipe,
                                 candidates.map { it.recipe },
                                 candidate.hostIndex, 0L,
+                                plan.subtitleLanguage,
                             ),
                     )
                     val result = try {
@@ -291,15 +292,36 @@ class RecipeRunner(
                         )
                     }
                     val waitedMs = clockMs() - (firstReadyAtMs ?: clockMs())
-                    if (!AutoRacePolicy.shouldWaitForInstant(
-                            ready.map { it.first.height }, instantPending, waitedMs,
-                            maxHeight = waitCeiling,
-                        )
-                    ) break
+                    // APK4673: proven-subtitle (Urdu chain) copy
+                    // still minting holds a proven-none/unknown
+                    // ready copy, bounded — 250ms grace crowned
+                    // vidout and cancelled vidrift (Steps).
+                    val bestReadyTrack = ready.minOfOrNull { it.first.trackTier }
+                    val betterTrackPending = bestReadyTrack != null &&
+                        pending.any { job ->
+                            val other = candidates[jobs.indexOf(job)]
+                            other.trackTier < bestReadyTrack &&
+                                other.proofTier <= ready.minOf { it.first.proofTier } &&
+                                AutoRacePolicy.isInstantCandidate(other, waitCeiling)
+                        }
+                    val waitInstant = AutoRacePolicy.shouldWaitForInstant(
+                        ready.map { it.first.height }, instantPending, waitedMs,
+                        maxHeight = waitCeiling,
+                    )
+                    val waitTrack = AutoRacePolicy.shouldWaitForTrackTruth(
+                        ready.map { it.first.trackTier }, betterTrackPending, waitedMs,
+                    )
+                    if (!waitInstant && !waitTrack) break
                     graceDeadlineMs = minOf(
-                        (firstReadyAtMs ?: clockMs()) +
-                            AutoRacePolicy.INSTANT_CANDIDATE_MAX_WAIT_MS,
-                        clockMs() + AutoRacePolicy.INSTANT_CANDIDATE_GRACE_MS,
+                        (firstReadyAtMs ?: clockMs()) + maxOf(
+                            if (waitInstant) {
+                                AutoRacePolicy.INSTANT_CANDIDATE_MAX_WAIT_MS
+                            } else 0L,
+                            if (waitTrack) {
+                                AutoRacePolicy.TRACK_TRUTH_MAX_WAIT_MS
+                            } else 0L,
+                        ),
+                        clockMs() + AutoRacePolicy.TRACK_TRUTH_GRACE_STEP_MS,
                     )
                     continue
                 }
@@ -565,7 +587,7 @@ class RecipeRunner(
                     // unknown-track copies (hedged, truth grace),
                     // so speed alone cannot crown a copy Detail
                     // never claimed over the claimed proven copy.
-                    it.trackTier(),
+                    plan.subtitleTier(it),
                     if (it.proofStale == true || it.isStale(serverTime)) 1 else 0,
                     if (it.downloadOnly == true) 1 else 0,
                 )
@@ -665,7 +687,7 @@ class RecipeRunner(
                     Long.MAX_VALUE
                 }
                 val graceWait = if (held != null) {
-                    (heldSinceMs + PlayRaceCrown.TRUTH_GRACE_MS - now)
+                    (heldSinceMs + heldGraceMs(held, waves, pending.keys, plan) - now)
                         .coerceAtLeast(0L)
                 } else {
                     Long.MAX_VALUE
@@ -685,6 +707,7 @@ class RecipeRunner(
                     if (heldNow != null && PlayRaceCrown.heldCrowns(
                             heldNow.first, pending.keys.toSet(),
                             System.currentTimeMillis() - heldSinceMs,
+                            heldGraceMs(heldNow, waves, pending.keys, plan),
                         )
                     ) {
                         result = crown(heldNow.second)
@@ -709,6 +732,7 @@ class RecipeRunner(
                     if (heldNow != null && PlayRaceCrown.heldCrowns(
                             heldNow.first, pending.keys.toSet(),
                             System.currentTimeMillis() - heldSinceMs,
+                            heldGraceMs(heldNow, waves, pending.keys, plan),
                         )
                     ) {
                         result = crown(heldNow.second)
@@ -729,6 +753,7 @@ class RecipeRunner(
                 }
                 if (PlayRaceCrown.heldCrowns(
                         best.first, pending.keys.toSet(), 0L,
+                        heldGraceMs(best, waves, pending.keys, plan),
                     )
                 ) {
                     result = crown(best.second)
@@ -759,7 +784,7 @@ class RecipeRunner(
                 // a head start over progressive (moov wait after
                 // crown) and unknown-duration copies (wrong-clip
                 // risk); no correct copy in wave = no added wait.
-                delay(raceStaggerMs(recipe, wave, index, headStartMs))
+                delay(raceStaggerMs(recipe, wave, index, headStartMs, plan.subtitleLanguage))
                 try {
                     mintAndProbe(plan, recipe, perRecipeTimeoutMs)
                 } catch (e: CancellationException) { throw e }
@@ -1620,6 +1645,30 @@ const val UNKNOWN_DURATION_HEDGE_MS: Long = 900L
 const val UNKNOWN_TRACK_HEDGE_MS: Long = 900L
 
 /**
+ * APK4673: grace for a held lower-wave winner. Subtitle-truth
+ * hold (4s) only when an earlier pending wave carries a strictly
+ * better subtitle-chain tier than the held copy (Steps: pending
+ * Urdu vidrift vs held proven-none vidout); else the 300ms
+ * truth grace exactly as before.
+ */
+internal fun heldGraceMs(
+    held: Pair<Int, MintedRecipe>,
+    waves: List<Pair<List<WireRecipe>, Long>>,
+    pendingWaves: Set<Int>,
+    plan: RecipePlan,
+): Long {
+    val heldTier = plan.subtitleTier(held.second.recipe)
+    val betterPending = pendingWaves.filter { it < held.first }
+        .flatMap { waves.getOrNull(it)?.first.orEmpty() }
+        .any { plan.subtitleTier(it) < heldTier }
+    return if (betterPending) {
+        PlayRaceCrown.TRACK_TRUTH_GRACE_MS
+    } else {
+        PlayRaceCrown.TRUTH_GRACE_MS
+    }
+}
+
+/**
  * Race start delay for [recipe] inside [wave]: rank stagger and
  * manual head start as before, plus an identity hedge. Mint-ready
  * is not frame-ready: a progressive copy probes fast then waits
@@ -1635,14 +1684,18 @@ internal fun raceStaggerMs(
     wave: List<WireRecipe>,
     index: Int,
     headStartMs: Long,
+    subtitleLanguage: String? = null,
 ): Long {
     val base = if (index == 0) 0L else maxOf(headStartMs, index * RANK_STAGGER_MS)
     val hasCorrect = wave.any { it.durationTier() == 0 }
     val protocol = WireRecipe.normalizeProtocol(recipe.protocol)
     // APK4643 proven-track head start inside one wave (Auto hedge
     // seat): unknown-track copy waits behind a proven-track copy.
+    // APK4673: chain tier — a copy worse than the wave's best
+    // subtitle-chain tier waits behind the Urdu/Hindi/English copy.
+    val bestTrack = wave.minOfOrNull { subtitleChainTier(it, subtitleLanguage) } ?: 0
     val trackHedge = if (
-        wave.any { it.trackTier() == 0 } && recipe.trackTier() > 0
+        subtitleChainTier(recipe, subtitleLanguage) > bestTrack
     ) UNKNOWN_TRACK_HEDGE_MS else 0L
     if (!hasCorrect) return maxOf(base, trackHedge)
     val hedge = when {

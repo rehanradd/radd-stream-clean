@@ -179,6 +179,7 @@ internal fun mintWarmJoinReusable(
     nowMs: Long,
     winnerBand: String? = null,
     autoMaxHeight: Int? = null,
+    inlineTransfer: Boolean = false,
 ): Boolean {
     if (entryReleaseId != printReleaseId) return false
     // Warm poisoning guard: an auto-race entry joins any plan band
@@ -197,7 +198,12 @@ internal fun mintWarmJoinReusable(
         !QualityCategory.sameCategory(entryBand, planBand)
     ) return false
     if (winnerRecipeId.isNullOrBlank() || winnerRecipeId !in planRecipeIds) return false
-    if (!isMintWarmFresh(mintedAtMs, nowMs)) return false
+    // APK4673 fullscreen transfer: the inline player is already
+    // playing THIS mint, so the 90s warm-fresh window must not
+    // force a re-race onto a different copy (Steps: Urdu vidrift
+    // inline, proven-none vidout fullscreen + restart glitch).
+    // The mint TTL below still bounds reuse.
+    if (!inlineTransfer && !isMintWarmFresh(mintedAtMs, nowMs)) return false
     // Cap before multiplying: a huge wire TTL overflowed Long and
     // read as already-expired.
     val ttlSeconds = mintTtlSeconds?.takeIf { it > 0 }

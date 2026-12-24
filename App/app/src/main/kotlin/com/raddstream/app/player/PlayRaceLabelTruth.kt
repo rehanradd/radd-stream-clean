@@ -133,6 +133,16 @@ object PlayRaceCrown {
     /** Hold a lower-truth winner for an earlier pending wave. */
     const val TRUTH_GRACE_MS: Long = 300L
 
+    /**
+     * APK4673 Steps: subtitle-truth hold. 300ms crowned the
+     * proven-none vidout copy while the Urdu-proven vidrift
+     * mint was still pending. When the earlier pending wave
+     * carries a strictly better subtitle-chain tier, the held
+     * winner waits this bound; a hung proven copy still falls
+     * back after it, never forever.
+     */
+    const val TRACK_TRUTH_GRACE_MS: Long = 4_000L
+
     fun hedgeDue(elapsedMs: Long): Boolean = elapsedMs >= HEDGE_MS
 
     /**
@@ -143,6 +153,7 @@ object PlayRaceCrown {
         heldWave: Int,
         pendingWaves: Set<Int>,
         heldMs: Long,
+        graceMs: Long = TRUTH_GRACE_MS,
     ): Boolean = pendingWaves.none { it < heldWave } ||
-        heldMs >= TRUTH_GRACE_MS
+        heldMs >= graceMs
 }

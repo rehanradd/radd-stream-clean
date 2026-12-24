@@ -83,6 +83,28 @@ object AutoRacePolicy {
      *  deadline never applies — a slow sole batch still plays. */
     const val SOFT_DEADLINE_MS: Long = 9_000L
 
+    /**
+     * APK4673 Steps: a ready proven-none/unknown copy (vidout,
+     * no subtitles) got only the 250ms higher-band grace while
+     * the Urdu-proven vidrift mint was still pending, then
+     * crowned and cancelled it — Urdu missing in player though
+     * Detail claimed it. A strictly better track-truth pending
+     * candidate holds the crown up to this bound (Detail warm
+     * absorbs it; a hung proven copy still falls back after).
+     */
+    const val TRACK_TRUTH_MAX_WAIT_MS: Long = 4_000L
+    const val TRACK_TRUTH_GRACE_STEP_MS: Long = 700L
+
+    /** Keep waiting for a pending better-track copy? Bounded. */
+    fun shouldWaitForTrackTruth(
+        readyTrackTiers: List<Int>,
+        betterTrackPending: Boolean,
+        waitedMs: Long,
+    ): Boolean =
+        betterTrackPending &&
+            readyTrackTiers.isNotEmpty() &&
+            waitedMs < TRACK_TRUTH_MAX_WAIT_MS
+
     /** Soft deadline applies only when another wave truly exists. */
     fun softDeadlineApplies(
         hasMoreRecipes: Boolean?,
@@ -241,6 +263,7 @@ object AutoRacePolicy {
         recipes: List<WireRecipe>,
         fallbackBand: String?,
         maxHeight: Int?,
+        subtitleLanguage: String? = null,
     ): List<Candidate> {
         // Fallback lane: a null ceiling defaults to 720 inside
         // the policy (a null caller raced 2160 in parallel,
@@ -274,7 +297,7 @@ object AutoRacePolicy {
         }
         val perHost = hosts.mapIndexed { index, recipe ->
             bandsFor(recipe, fallbackBand, maxHeight).map { (band, height, seed) ->
-                Candidate(recipe, band, height, index, seed, recipe.proofTier(), recipe.durationTier(), recipe.trackTier())
+                Candidate(recipe, band, height, index, seed, recipe.proofTier(), recipe.durationTier(), subtitleChainTier(recipe, subtitleLanguage))
             }
         }
         val all = perHost.flatten()

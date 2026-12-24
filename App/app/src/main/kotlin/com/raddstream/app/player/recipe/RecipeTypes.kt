@@ -190,7 +190,20 @@ data class RecipePlan(
      *  persisted before this field decode it as null — every read
      *  goes through orEmpty(), codec normalises too. */
     val triedRecipeIds: List<String> = emptyList(),
+    /**
+     * APK4673 Steps: viewer's subtitle language in force (Urdu /
+     * Hindi / English / Off), stamped by Detail/Player. Copy
+     * selection ranks by the subtitle chain (Urdu>Hindi>English)
+     * so a proven-none/English-only copy never crowns over the
+     * Urdu copy Detail claimed. Null = unstamped (old plans):
+     * generic track truth only, exactly as before.
+     */
+    val subtitleLanguage: String? = null,
 ) {
+    /** Chain tier of [recipe] under this plan's subtitle preference. */
+    fun subtitleTier(recipe: WireRecipe): Int =
+        subtitleChainTier(recipe, subtitleLanguage)
+
     /**
      * Recipes in try order: recommended first, then by rank — except
      * 3864 lane D download mirrors ([WireRecipe.downloadOnly]) always
@@ -207,7 +220,7 @@ data class RecipePlan(
         // this, but recommended/wave reordering dropped it).
         fun tier(r: WireRecipe) = listOf(
             if (r.downloadOnly == true) 1 else 0, r.proofTier(),
-            r.durationTier(),
+            r.durationTier(), subtitleTier(r),
             if (r.proofStale == true) 1 else 0,
         )
         fun tierLess(a: List<Int>, b: List<Int>): Boolean {
@@ -218,6 +231,7 @@ data class RecipePlan(
             compareBy<WireRecipe> { it.downloadOnly == true }
                 .thenBy { it.proofTier() }
                 .thenBy { it.durationTier() }
+                .thenBy { subtitleTier(it) }
                 .thenBy { it.proofStale == true }
                 .thenBy { it.rank ?: Int.MAX_VALUE },
         ).distinctBy { recipeIdentityKey(it) }
@@ -635,6 +649,7 @@ data class RecipePlan(
             // first plan's named languages win, else the twin's.
             audioLanguages = audioLanguages.orEmpty()
                 .ifEmpty { other.audioLanguages.orEmpty() },
+            subtitleLanguage = subtitleLanguage ?: other.subtitleLanguage,
             // Wave truth must survive a merge: either side saying
             // "more exist" wins; an explicit false only stands when
             // neither side claims more. Tried ids union.
@@ -688,4 +703,37 @@ data class RecipePlan(
         /** Default report endpoint (spec §2) when /play names none. */
         const val DEFAULT_REPORT_ENDPOINT: String = "/api/v2/recipe/report"
     }
+}
+
+/**
+ * APK4673 Steps (title 29): subtitle-chain copy tier. Detail
+ * claimed 14 embedded subtitles incl. Urdu on the vidrift copy;
+ * the vidout fallback is proven-none and cineverse unknown, yet
+ * speed crowned a no-Urdu copy. With a preference stamped, tier
+ * is chain position: exact 0, Hindi/Urdu pair 1, English 2,
+ * other proven language 3, unknown 4 (may carry Urdu — never
+ * punished as none), proven-none 5. No preference / Off keeps
+ * the generic APK4643 trackTier (proven 0, none 1, unknown 2).
+ * Embedded tracks count: subtitle_languages + track objects +
+ * per-band options, same server truth as audio.
+ */
+fun subtitleChainTier(recipe: WireRecipe, preferredSubtitle: String?): Int {
+    val chain = com.raddstream.app.player.SubtitleTrackPolicy
+        .chainCodes(preferredSubtitle)
+    if (chain.isEmpty()) return recipe.trackTier()
+    val proven = (
+        recipe.subtitleLanguages.orEmpty().filterNotNull() +
+            recipe.subtitleTracks.orEmpty().filterNotNull().mapNotNull { it.language } +
+            recipe.qualityOptions.orEmpty().filterNotNull().flatMap { option ->
+                option.subtitleLanguages.orEmpty().filterNotNull() +
+                    option.subtitleTracks.orEmpty().filterNotNull().mapNotNull { it.language }
+            }
+        ).mapNotNull { AudioTrackMatcher.canonicalLanguageCode(it) }
+        .filter { it.isNotBlank() && it != "und" && it != "unknown" }
+        .toSet()
+    val rank = chain.indexOfFirst { it in proven }
+    if (rank >= 0) return rank
+    if (proven.isNotEmpty()) return 3
+    val truth = recipe.subtitleTruth?.trim()?.lowercase()
+    return if (truth == "manifest_proven_none" || truth == "proven_none") 5 else 4
 }
