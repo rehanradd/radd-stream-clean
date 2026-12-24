@@ -851,7 +851,7 @@ fun PosterCard(
                         )
                         .clip(RaddTokens.Shape.Pill)
                         .background(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.82f))
-                        .border(1.dp, MaterialTheme.colorScheme.primary, RaddTokens.Shape.Pill) // token-exempt: pill outline, fixed component geometry
+                        .border(RaddTokens.Border.Hairline, MaterialTheme.colorScheme.primary, RaddTokens.Shape.Pill)
                         .padding(horizontal = RaddTokens.Space.Sm, vertical = RaddTokens.Space.Micro)
                         .clearAndSetSemantics { },
                 )
