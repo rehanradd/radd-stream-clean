@@ -25,6 +25,8 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -161,6 +163,7 @@ private data class BottomNavItem(
 
 /** Test tag on a bottom-nav tab's indicator pill, so the a11y test can measure it directly. */
 internal const val BottomNavIndicatorTag = "bottomNavIndicator"
+internal const val BottomNavTopIndicatorTag = "bottomNavTopIndicator"
 
 /** Test tag on a bottom-nav tab's label, so the large-font test can measure it directly. */
 internal const val BottomNavLabelTag = "bottomNavLabel"
@@ -292,7 +295,7 @@ private const val PushSettleScale = 0.96f
  * emergency shrink limit it always was.
  */
 internal fun bottomNavLabelMinFontSize(fontScale: Float): TextUnit =
-    brandSp(10) / fontScale.coerceIn(1f, 1.3f)
+    brandSp(10) / fontScale.coerceIn(1f, 1.6f)
 
 /**
  * The bottom bar's container (density, Nov 2026). M3 1.3.0's
@@ -331,7 +334,7 @@ internal fun RaddBottomBar(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(RaddTokens.Touch.NavTabHeight)
+                .heightIn(min = RaddTokens.Touch.NavTabHeight)
                 .selectableGroup(),
             horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Micro),
             verticalAlignment = Alignment.CenterVertically,
@@ -382,11 +385,7 @@ internal fun RowScope.BottomNavTab(
     // Active pill: charcoal disc behind icon+label, jade glyphs —
     // the floating-bar lesson, in Radd's jade, never red.
     val pillColor by animateColorAsState(
-        targetValue = if (selected) {
-            MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
-        } else {
-            Color.Transparent
-        },
+        targetValue = Color.Transparent,
         animationSpec = if (reduceMotion) snap() else RaddMotion.defaultEffects(),
         label = "navPillColor",
     )
@@ -401,7 +400,7 @@ internal fun RowScope.BottomNavTab(
             // clipping at large font scales is fixed inside the tab
             // below (tight paddings + fontScale-normalised lineHeight),
             // never by growing the bar.
-            .height(RaddTokens.Touch.NavTabHeight)
+            .heightIn(min = RaddTokens.Touch.NavTabHeight)
             .clickable(onClick = onClick, role = Role.Tab)
             // The tab itself carries the spoken name (the SwitchRow pattern):
             // the painted icon and label are silent, so the name is heard
@@ -410,6 +409,16 @@ internal fun RowScope.BottomNavTab(
             .semantics { contentDescription = label; this.selected = selected },
         contentAlignment = Alignment.Center,
     ) {
+        if (selected) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .width(28.dp) // token-exempt: mockup top indicator
+                    .height(2.5.dp) // token-exempt: mockup top indicator
+                    .background(MaterialTheme.colorScheme.primary)
+                    .testTag(BottomNavTopIndicatorTag),
+            )
+        }
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -501,7 +510,7 @@ internal fun RowScope.BottomNavTab(
                 // and pushed the label out of the fixed 64dp tab
                 // ("Profile" clipped). Effective line box stays 14dp
                 // (12dp clipped glyph tops/bottoms in the record run).
-                lineHeight = brandSp(14) / fontScale.coerceIn(1f, 1.3f),
+                lineHeight = brandSp(14) / fontScale.coerceIn(1f, 1.6f),
                 fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
                 maxLines = 1,
                 softWrap = false,
