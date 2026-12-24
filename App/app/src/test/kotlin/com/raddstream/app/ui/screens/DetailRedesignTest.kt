@@ -251,12 +251,8 @@ class DetailRedesignTest {
         }
         // The first season's episode is listed inline, under the dropdown.
         compose.onNodeWithText("Season 1").performScrollTo().assertIsDisplayed()
-        // Mockup: episode rows below Top Cast — swipe to compose them.
-        for (i in 0 until 6) {
-            if (compose.onAllNodesWithText("Hindi audio · English subtitles").fetchSemanticsNodes().isNotEmpty()) break
-            compose.onRoot().performTouchInput { swipeUp() }
-        }
-        compose.onNodeWithText("Hindi audio · English subtitles").performScrollTo().assertIsDisplayed()
+        // Picking Season 2 first: mockup episode rows sit below
+        // Top Cast, swiping to them uncomposes the dropdown.
         // Picking Season 2 in the dropdown swaps the list to its episode.
         compose.onNodeWithContentDescription("Choose season, Season 1")
             .performScrollTo().assertIsDisplayed().performSemanticsAction(SemanticsActions.OnClick)
