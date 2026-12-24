@@ -2009,7 +2009,8 @@ internal fun HomeLanguageRow(selected: HomeFilter, onSelect: (HomeFilter) -> Uni
         fadeHeight = 36.dp, // token-exempt: b3753 exact-copy geometry
         rowTestTag = HomeLanguageRowTag,
     ) {
-        items(listOf(HomeFilter.HindiDubbed, HomeFilter.Urdu, HomeFilter.Punjabi, HomeFilter.Dual, HomeFilter.EngSub, HomeFilter.Original)) { filter ->
+        // Owner 15:33: no Dual chip, direct language only.
+        items(listOf(HomeFilter.HindiDubbed, HomeFilter.Urdu, HomeFilter.Punjabi, HomeFilter.EngSub, HomeFilter.Original)) { filter ->
             val isSelected = filter == selected
             Column(
                 modifier = Modifier.height(RaddTokens.Touch.MinTarget).selectable(selected = isSelected, role = Role.Tab) { onSelect(filter) }

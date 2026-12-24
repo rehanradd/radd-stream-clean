@@ -3304,7 +3304,7 @@ internal fun FilterSheetBody(
             // hid the section whose value the viewer picks most.
             FacetChips(
                 title = "Language",
-                options = LanguageFilter.entries,
+                options = LanguageFilter.entries.filter { it != LanguageFilter.DUAL }, // Owner 15:33: Dual confuses, direct language chips only; enum kept for saved-filter compat
                 // F23 (Batch B): the chip paints both scripts —
                 // "Hindi · हिन्दी" — so the language is findable by
                 // a reader of either. The stored value stays the
