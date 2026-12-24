@@ -8,7 +8,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * Lane4 Detail leftovers (24 Dec 2026): Eng Sub / Original selected
+ * Detail language rule (25 Dec 2026): audio-only dropdown selected
  * paint, Season before Quality before episode boxes, and the panel
  * poster-header Play disc matching the main poster. Pure + source
  * order pins; playback itself is NOT TESTED here.
@@ -33,45 +33,52 @@ class DetailLane4LeftoversTest {
     private fun selectedLabels(
         chips: List<DetailLanguageChip>,
         audio: String?,
-        subtitle: String?,
-        tapped: String? = null,
     ): List<String> = chips.filter {
-        detailLanguageChipSelected(it, chips, audio, subtitle, tapped)
+        detailLanguageChipSelected(it, chips, audio)
     }.map { it.label }
 
     @Test
-    fun engSubAndOriginalPaintExactlyOne() {
-        // Korean original + Hindi dub + proven English subtitles.
+    fun audioOnlyChipsPaintExactlyOneSelected() {
+        // Korean original + Hindi dub + proven English subtitles:
+        // dropdown is audio only, original by name, no Eng Sub.
         val chips = detailLanguageChips(
             listOf(option(listOf("Korean", "Hindi"), listOf("English"))),
             originalLanguage = "Korean",
         )
-        assertEquals(listOf("Hindi", "Eng Sub", "Original"), chips.map { it.label })
-        // On open the subtitle pick decides: English -> Eng Sub only.
-        assertEquals(listOf("Eng Sub"), selectedLabels(chips, "korean", "English"))
-        // Any other subtitle pick -> Original only, never both/neither.
-        assertEquals(listOf("Original"), selectedLabels(chips, "korean", "Off"))
-        assertEquals(listOf("Original"), selectedLabels(chips, "korean", null))
-        // A tap wins over the open-state inference, both ways.
-        assertEquals(listOf("Original"), selectedLabels(chips, "korean", "English", tapped = "Original"))
-        assertEquals(listOf("Eng Sub"), selectedLabels(chips, "korean", "Off", tapped = "Eng Sub"))
-        // Plain dub paints alone; unknown audio paints nothing.
-        assertEquals(listOf("Hindi"), selectedLabels(chips, "hindi", "English"))
-        assertEquals(emptyList<String>(), selectedLabels(chips, "tamil", "English"))
-        assertEquals(emptyList<String>(), selectedLabels(chips, null, "English"))
+        assertEquals(listOf("Hindi", "Korean"), chips.map { it.label })
+        assertEquals(listOf("Korean"), selectedLabels(chips, "korean"))
+        assertEquals(listOf("Hindi"), selectedLabels(chips, "hindi"))
+        // No pick / unknown pick: first option (dub) paints, so the
+        // pill label and the sheet tick always agree, never None.
+        assertEquals(listOf("Hindi"), selectedLabels(chips, null))
+        assertEquals(listOf("Hindi"), selectedLabels(chips, "tamil"))
+        assertEquals("Korean", detailLanguageDropdownLabel(chips, "korean"))
+        assertEquals("Hindi", detailLanguageDropdownLabel(chips, null))
     }
 
     @Test
-    fun hindiOriginalHasNoPlainDuplicateChip() {
-        // Head-language original: plain Hindi + Eng Sub + Original was
-        // three chips for one audio. Original is that same audio.
+    fun hindiOriginalIsOneHindiOption() {
         val chips = detailLanguageChips(
             listOf(option(listOf("Hindi"), listOf("English"))),
             originalLanguage = "Hindi",
         )
-        assertEquals(listOf("Eng Sub", "Original"), chips.map { it.label })
-        assertEquals(listOf("Eng Sub"), selectedLabels(chips, "hindi", "English"))
-        assertEquals(listOf("Original"), selectedLabels(chips, "hindi", "Off"))
+        assertEquals(listOf("Hindi"), chips.map { it.label })
+        assertEquals(listOf("Hindi"), selectedLabels(chips, "hindi"))
+    }
+
+    @Test
+    fun unknownMetadataIsOriginalNeverNone() {
+        val chips = detailLanguageChips(emptyList(), null)
+        assertEquals(listOf("Original"), chips.map { it.label })
+        assertEquals(listOf("Original"), selectedLabels(chips, null))
+        assertEquals("Original", detailLanguageDropdownLabel(chips, null))
+        // Any original metadata language names the audio.
+        for (lang in listOf("Chinese", "Japanese", "Thai", "English", "Russian", "Italian", "German")) {
+            assertEquals(
+                listOf(lang),
+                detailLanguageChips(emptyList(), lang).map { it.label },
+            )
+        }
     }
 
     @Test

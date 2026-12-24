@@ -177,17 +177,17 @@ class DownloadRowLabelTest {
         assertEquals("Hindi", downloadLanguageLabel("Dune", "720p · Hindi"))
         assertEquals("Hindi", downloadLanguageLabel("Dune (Hindi Dubbed)", "720p"))
         assertEquals("Tamil", downloadLanguageLabel("Dune", "1080p", listOf("audio.ta")))
-        assertEquals("Eng Sub", downloadLanguageLabel("Dune", "720p · Eng Sub"))
+        assertEquals("Original Eng Sub", downloadLanguageLabel("Dune", "720p · Eng Sub"))
         assertEquals(
-            "Eng Sub",
+            "Original Eng Sub",
             downloadLanguageLabel("Dune", "720p", listOf("subtitles.en")),
         )
         // A language word inside a film title proves nothing.
-        assertNull(downloadLanguageLabel("Hindi Medium", "720p · High bitrate"))
-        assertNull(downloadLanguageLabel("The English Patient", "1080p"))
-        assertNull(downloadLanguageLabel("Dune", "720p"))
+        assertEquals("Original", downloadLanguageLabel("Hindi Medium", "720p · High bitrate"))
+        assertEquals("Original", downloadLanguageLabel("The English Patient", "1080p"))
+        assertEquals("Original", downloadLanguageLabel("Dune", "720p"))
         // Never Dual, even when a label says it.
-        assertNull(downloadLanguageLabel("Dune", "720p · Dual"))
+        assertEquals("Original", downloadLanguageLabel("Dune", "720p · Dual"))
         // Tag line order: episode · language · quality · size.
         assertEquals(
             "S1 E3 · Hindi · 480p · 700 MB",

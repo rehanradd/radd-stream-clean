@@ -142,13 +142,13 @@ class DetailAudioLineTest {
             ),
         )
         assertEquals(
-            "Mixed audio/subtitles",
+            "Mixed audio",
             downloadSheetLanguageSummary(
                 listOf(episode(1, listOf("Hindi")), episode(2, listOf("Korean"))),
             ),
         )
         assertEquals(
-            "Audio/subtitles checking…",
+            "Original audio",
             downloadSheetLanguageSummary(emptyList()),
         )
     }

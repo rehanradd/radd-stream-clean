@@ -179,17 +179,16 @@ class QualityCardsHonestExtrasTest {
         val english1080 = row("1080p", listOf("english"), listOf("english"))
         val rows = listOf(english1080, hindi720)
         val hindi = DetailLanguageChip("Hindi", "hindi")
-        val engSub = DetailLanguageChip("Eng Sub", "english", "english")
-        // Picked band + language name the same copy, never fallback.
+        val english = DetailLanguageChip("English", "english")
+        // Picked band + audio name the same copy, never fallback:
+        // a known different-language copy never downloads silently.
         assertEquals(hindi720, movieDownloadSelectedRow(rows, "720p", hindi))
         assertNull(movieDownloadSelectedRow(rows, "1080p", hindi))
-        assertEquals(english1080, movieDownloadSelectedRow(rows, "1080p", engSub))
-        // Eng Sub needs proven English subtitles on that copy.
-        assertNull(
-            movieDownloadSelectedRow(
-                listOf(row("720p", listOf("english"))), "720p", engSub,
-            ),
-        )
+        assertEquals(english1080, movieDownloadSelectedRow(rows, "1080p", english))
+        assertNull(movieDownloadSelectedRow(rows, "720p", english))
+        // Unknown inside audio cannot disprove the pick.
+        val unknown = row("720p", emptyList())
+        assertEquals(unknown, movieDownloadSelectedRow(listOf(unknown), "720p", hindi))
         // Auto takes recommended row in the picked language.
         val recommended = row("720p", listOf("hindi"), recommended = true)
         assertEquals(
@@ -205,8 +204,8 @@ class QualityCardsHonestExtrasTest {
         )
         // Unknown size omitted, never invented.
         assertEquals(
-            "\u21e9 Start Download \u00b7 Eng Sub \u00b7 Auto",
-            movieDownloadFooterText("Eng Sub", "Auto", null),
+            "\u21e9 Start Download \u00b7 Original \u00b7 Auto",
+            movieDownloadFooterText("Original", "Auto", null),
         )
     }
 

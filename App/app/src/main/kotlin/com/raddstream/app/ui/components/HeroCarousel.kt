@@ -601,7 +601,7 @@ fun HeroCarousel(
                 val badgeLabel = TileAudioBadges.labelForPost(
                     heroPost, LocalCardAudioPreference.current,
                 )
-                if (!badgeLabel.isNullOrBlank()) {
+                if (badgeLabel.isNotBlank()) {
                     Box(
                         modifier = Modifier
                             .padding(start = 12.dp) // token-exempt: Home v4 mockup hero geometry
@@ -1069,16 +1069,16 @@ internal fun heroMetaLine(
     // Mockup meta: year · language · genre · duration — only proven
     // facts. Post carries no runtime, so duration paints only when a
     // caller actually knows it; never guessed, never junk tokens.
-    // Owner badge truth (24 Dec correction): hero meta speaks the
-    // same words as the card pill — one real language name for
-    // this viewer, never Dual and never Original.
+    // Owner badge truth (25 Dec): hero meta speaks the same
+    // words as the card pill — dub, else original by name, else
+    // Original; audio never None, Eng Sub beside audio only.
     val language = TileAudioBadges.labelForPost(post, preference)
     val genre = heroGenres(post).firstOrNull()
     val duration = runtimeMinutes?.takeIf { it > 0 }?.let { mins ->
         if (mins >= 60) "${mins / 60}h ${mins % 60}m" else "${mins}m"
     }
     // 3791: EN Sub only on server proof (english_subtitled), never guessed.
-    val enSub = if (post.englishSubtitled == true && language?.contains("Eng Sub") != true) "EN Sub" else null
+    val enSub = if (post.englishSubtitled == true && !language.contains("Eng Sub")) "EN Sub" else null
     return listOfNotNull(UserWords.displayRating(post.imdbRating)?.let { "\u2605 $it" }, post.yearLabel, language, enSub, genre, duration)
         .joinToString(" \u00b7 ")
 }

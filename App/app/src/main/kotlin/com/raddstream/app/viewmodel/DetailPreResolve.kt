@@ -1002,3 +1002,38 @@ internal fun movieFallbackPrints(
         .take(maxProbes)
         .toList()
 }
+
+/**
+ * The Detail dropdown's effective audio pick, pure: the first
+ * candidate (explicit pick, card open audio, region warm word,
+ * card language) the proven copies actually carry; else the
+ * first proven audio (Hindi/Urdu/Punjabi dub first, then the
+ * original by name); else the first readable candidate; else
+ * the original-language metadata. Null only when nothing at all
+ * is known — the dropdown then reads "Original" and the player
+ * keeps its own track. Never a language the copy does not carry
+ * when proof exists.
+ */
+internal fun effectiveAudioPick(
+    candidates: List<String?>,
+    provenLanguages: List<String>,
+    originalLanguage: String?,
+): String? {
+    val wire = com.raddstream.app.network.models.WireText
+    val proven = wire.normalizedLanguages(provenLanguages)
+        .filter { it !in setOf("dual", "multi", "dual audio") }
+    val readable = candidates.mapNotNull { wire.normalizeLanguage(it) }
+    if (proven.isNotEmpty()) {
+        readable.firstOrNull { it in proven }?.let { return it }
+        val dubRank = listOf("hindi", "urdu", "punjabi")
+        val original = wire.normalizeLanguage(originalLanguage)
+        return proven.sortedWith(
+            compareBy(
+                { dubRank.indexOf(it).takeIf { i -> i >= 0 } ?: dubRank.size },
+                { if (it == original) 0 else 1 },
+                { it },
+            ),
+        ).first()
+    }
+    return readable.firstOrNull() ?: wire.normalizeLanguage(originalLanguage)
+}

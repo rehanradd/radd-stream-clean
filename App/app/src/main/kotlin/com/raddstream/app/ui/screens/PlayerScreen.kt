@@ -177,6 +177,8 @@ internal const val PLAYER_CONTROLS_AUTO_HIDE_MS: Long = 8_000L
 fun PlayerScreen(
     streamId: String,
     title: String,
+    /** Detail dropdown audio pick: switch to this track in the same copy. */
+    detailAudioLanguage: String? = null,
     onBackClick: () -> Unit,
     onPlayNextEpisode: (workKey: String?, postId: Int?, season: Int, episode: Int) -> Unit = { _, _, _, _ -> },
     /** REA #1: a post-play preview tile was tapped — open that title's Detail. */
@@ -199,6 +201,9 @@ fun PlayerScreen(
     viewModel: PlayerViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsState()
+    LaunchedEffect(detailAudioLanguage) {
+        viewModel.applyDetailAudioPick(detailAudioLanguage)
+    }
     LaunchedEffect(streamId, localUri, startMs) {
         if (!localUri.isNullOrBlank()) {
             viewModel.startLocalUri(localUri, title, startMs)

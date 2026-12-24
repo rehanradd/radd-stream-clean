@@ -1771,8 +1771,10 @@ fun RaddStreamNavGraph(
                     // and the shuffle land on the two buttons).
                     autoplay = backStackEntry.arguments?.getBoolean(Screen.Detail.ARG_AUTOPLAY) ?: false,
                     onBackClick = { navController.popBackStack() },
-                    onPlayStream = { streamId, title ->
-                        navController.navigate(Screen.Player.createRoute(streamId, title)) {
+                    onPlayStream = { streamId, title, audio ->
+                        navController.navigate(
+                            Screen.Player.createRoute(streamId, title, audio.orEmpty()),
+                        ) {
                             launchSingleTop = true
                         }
                     },
@@ -1879,8 +1881,10 @@ fun RaddStreamNavGraph(
                 SeasonScreen(
                     seasonNumber = seasonNumber,
                     onBackClick = { navController.popBackStack() },
-                    onPlayStream = { streamId, title ->
-                        navController.navigate(Screen.Player.createRoute(streamId, title)) {
+                    onPlayStream = { streamId, title, audio ->
+                        navController.navigate(
+                            Screen.Player.createRoute(streamId, title, audio.orEmpty()),
+                        ) {
                             launchSingleTop = true
                         }
                     },
@@ -1926,6 +1930,10 @@ fun RaddStreamNavGraph(
                 arguments = listOf(
                     navArgument(Screen.Player.ARG_STREAM_ID) { type = NavType.StringType },
                     navArgument(Screen.Player.ARG_TITLE) { type = NavType.StringType },
+                    navArgument(Screen.Player.ARG_AUDIO) {
+                        type = NavType.StringType
+                        defaultValue = ""
+                    },
                 ),
                 deepLinks = listOf(
                     // radd://stream/<handle>/<title> — a shared link opens the
@@ -1938,6 +1946,8 @@ fun RaddStreamNavGraph(
                 val encodedTitle = backStackEntry.arguments?.getString(Screen.Player.ARG_TITLE) ?: ""
                 val streamId = Screen.Player.decodeStreamId(encodedHandle)
                 val title = Screen.Player.decodeTitle(encodedTitle)
+                val detailAudio = backStackEntry.arguments
+                    ?.getString(Screen.Player.ARG_AUDIO).orEmpty()
                 // Kids Lock: the player destination also matches the
                 // radd://stream deep link directly, bypassing the
                 // deepLinkRequest gate above. In kids mode only a
@@ -1955,6 +1965,7 @@ fun RaddStreamNavGraph(
                 PlayerScreen(
                     streamId = streamId,
                     title = title,
+                    detailAudioLanguage = detailAudio.takeIf { it.isNotBlank() },
                     onBackClick = {
                         if (shouldPopPlayerBack(navController.currentDestination?.route)) {
                             navController.popBackStack()

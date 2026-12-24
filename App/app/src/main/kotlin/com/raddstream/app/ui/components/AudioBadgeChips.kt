@@ -35,9 +35,7 @@ enum class TileAudioBadge(val label: String, val a11y: String) {
     PUNJABI_DUBBED("Punjabi", "Punjabi dub"),
     HINDI("Hindi", "Hindi audio"),
     URDU("Urdu", "Urdu audio"),
-    PUNJABI("Punjabi", "Punjabi audio"),
-    ONLY_SUB("Eng Sub", "English subtitles, no Hindi, Urdu or Punjabi dub"),
-    SUBTITLED("Eng Sub", "English subtitles available");
+    PUNJABI("Punjabi", "Punjabi audio");
 
     /** Whether this badge already names [language]. */
     fun namesLanguage(language: String): Boolean {
@@ -46,7 +44,6 @@ enum class TileAudioBadge(val label: String, val a11y: String) {
             HINDI_DUBBED, HINDI -> lang == "hindi"
             URDU_DUBBED, URDU -> lang == "urdu"
             PUNJABI_DUBBED, PUNJABI -> lang == "punjabi"
-            ONLY_SUB, SUBTITLED -> false
         }
     }
 }
@@ -205,13 +202,11 @@ object TileAudioBadges {
     )
 
     /**
-     * The enum half of the pill: only the Desi words and the
-     * Eng Sub words have enum entries. A chosen English/Tamil/
-     * Korean/Chinese card paints through [labelForPost] alone
+     * The enum half of the pill: only the Desi dub words have
+     * enum entries. Every other audio (English/Tamil/Korean/
+     * Chinese/Original) paints through [labelForPost] alone
      * (the chip row prefers the label), so an empty list here
-     * never means "no pill" — [labelForPost] decides that.
-     * There is deliberately no Dual/Original entry: the poster
-     * names one real language or stays quiet.
+     * never means "no pill" — audio is never None or blank.
      */
     fun forPost(
         post: Post,
@@ -222,24 +217,24 @@ object TileAudioBadges {
         val badge = when {
             chosen != null && chosen in DESI ->
                 desiBadge(chosen, dubbed = originals.isNotEmpty() && chosen !in originals)
-            chosen == null && post.englishSubtitled == true -> TileAudioBadge.ONLY_SUB
             else -> null
         }
         return listOfNotNull(badge).take(MAX_ON_TILE)
     }
 
     /**
-     * Painted pill words (owner correction 24 Dec, APK4648
-     * still showed Dual): never Dual, never Original. The
-     * preferred/region language actually present, else the
-     * original by name ("English", "Korean Eng Sub", "Tamil"),
-     * else "Eng Sub", else no pill. A separate language poster
-     * names its own card language when the tracks carry it.
+     * Painted pill words (owner 25 Dec): audio always named —
+     * dub Hindi/Urdu/Punjabi when available, else the original
+     * language by name ("English", "Korean", "Chinese"), else
+     * "Original" for unknown metadata, never None. Eng Sub is
+     * proven-English-subtitle truth beside the audio only
+     * ("Korean Eng Sub"), never in place of it. A separate
+     * language poster names its own card language when carried.
      */
     fun labelForPost(
         post: Post,
         preference: CardAudioPreference = CardAudioPreference.DEFAULT,
-    ): String? = WireText.cardBadgeLabel(
+    ): String = WireText.cardBadgeLabel(
         audioLanguages = audioLanguages(post),
         englishSubtitled = post.englishSubtitled, // Eng Sub only when English proven, never any-sub
         originalLanguages = originalLanguages(post),
@@ -250,18 +245,15 @@ object TileAudioBadges {
     fun a11yForPost(
         post: Post,
         preference: CardAudioPreference = CardAudioPreference.DEFAULT,
-    ): String? {
-        val label = labelForPost(post, preference) ?: return null
+    ): String {
+        val label = labelForPost(post, preference)
         val badge = forPost(post, preference).firstOrNull()
         val base = badge?.a11y ?: when {
-            label == "Eng Sub" -> "English subtitles available"
             label.endsWith(" Eng Sub") ->
                 "${label.removeSuffix(" Eng Sub")} audio, English subtitles"
             else -> "$label audio"
         }
-        return if (post.subtitled == true && !label.contains("Eng Sub") &&
-            badge != TileAudioBadge.ONLY_SUB && badge != TileAudioBadge.SUBTITLED
-        ) {
+        return if (post.subtitled == true && !label.contains("Eng Sub")) {
             "$base, subtitles available"
         } else {
             base

@@ -59,6 +59,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.raddstream.app.R
 import com.raddstream.app.player.AutoLabelTruth
+import com.raddstream.app.player.AudioTrackLabelPolicy
 import com.raddstream.app.player.AudioTrackMatcher
 import com.raddstream.app.player.AudioTrackPolicy
 import com.raddstream.app.player.DecoderMode
@@ -110,8 +111,22 @@ import kotlin.math.roundToInt
  * sound stayed on the old one (or went silent).
  */
 @Composable
-private fun trackRowLabel(track: TrackUiOption): String {
-    val name = AudioTrackMatcher.displayAudioName(track.language, track.label) ?: track.label
+private fun trackRowLabel(
+    track: TrackUiOption,
+    ordinal: Int = 1,
+    audioTrackCount: Int = 1,
+    serverAudioLanguages: List<String> = emptyList(),
+): String {
+    // Owner 25 Dec: audio never None — a sole unlabeled track
+    // reads Original, several unlabeled tracks read Sound N, a
+    // proven language reads its name. Never a guessed dub.
+    val name = AudioTrackLabelPolicy.label(
+        ordinal = ordinal,
+        trackLanguage = track.language,
+        trackLabel = track.label,
+        serverAudioLanguages = serverAudioLanguages,
+        audioTrackCount = audioTrackCount,
+    )
     return if (track.supported) {
         name
     } else {
@@ -846,14 +861,17 @@ internal fun SubtitleSettingsSheet(state: PlayerUiState, vm: PlayerViewModel) {
                 Spacer(Modifier.height(8.dp))
             } else {
                 SheetSection(stringResource(R.string.player_audio_title))
-                dedupeTrackRows(state.audioTracks, { AudioTrackMatcher.displayAudioName(it.language, it.label) ?: it.label }, { it.id == checkedAudioId(state) }, { it.supported }).forEach { track ->
+                dedupeTrackRows(state.audioTracks, { AudioTrackMatcher.displayAudioName(it.language, it.label) ?: it.label }, { it.id == checkedAudioId(state) }, { it.supported }).forEachIndexed { index, track ->
                     SubtitlePillRow(
                         // PL-15: one clean name — the language's real name
                         // ("Hindi", "English"), never the muxer's site tag
                         // ("MoviezGuru.vip · hi") — and one source for the
                         // checkmark, so the VM intent and Media3's report
                         // can no longer check two rows at once.
-                        label = trackRowLabel(track),
+                        label = trackRowLabel(
+                            track, index + 1, state.audioTracks.size,
+                            state.serverAudioLanguages,
+                        ),
                         selected = track.id == checkedAudioId(state),
                         enabled = track.supported,
                         // PL-2: a pick closes the sheet. PL-4: it announces
@@ -1253,11 +1271,14 @@ internal fun TracksSheet(state: PlayerUiState, vm: PlayerViewModel) {
                     modifier = Modifier.padding(horizontal = 16.dp),
                 )
             }
-            dedupeTrackRows(state.audioTracks, { AudioTrackMatcher.displayAudioName(it.language, it.label) ?: it.label }, { it.id == checkedAudioId(state) }, { it.supported }).forEach { track ->
+            dedupeTrackRows(state.audioTracks, { AudioTrackMatcher.displayAudioName(it.language, it.label) ?: it.label }, { it.id == checkedAudioId(state) }, { it.supported }).forEachIndexed { index, track ->
                 SheetRow(
                     // PL-15: see the Subtitles sheet — one clean name, one
                     // checkmark source. PL-2: a pick closes the sheet.
-                    label = trackRowLabel(track),
+                    label = trackRowLabel(
+                        track, index + 1, state.audioTracks.size,
+                        state.serverAudioLanguages,
+                    ),
                     selected = track.id == checkedAudioId(state),
                     enabled = track.supported,
                 ) { vm.selectAudioTrack(track, announce = true); vm.hideTracksSheet() }

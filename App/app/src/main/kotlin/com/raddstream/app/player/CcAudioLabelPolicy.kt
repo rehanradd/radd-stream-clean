@@ -102,13 +102,12 @@ object CcSheetPolicy {
  *     (`audio_languages` from a proven manifest/print) AND there is
  *     exactly one distinct server language for exactly one audio
  *     track, so the assignment cannot be a guess.
- * Everything else is "Sound N". In particular the title's original
- * language, the region default and the viewer's preference are NOT
- * proof: Poison is a Hindi-original series whose proven renditions
- * carry `audio_tracks=[]` (unknown), so its unlabeled track reads
- * "Sound 1", never "Hindi", until a track or the server proves Hindi.
- * A server list naming two languages over two unlabeled tracks also
- * stays "Sound 1"/"Audio 2" — which track is which is unknown.
+ * Owner 25 Dec: audio is never None. A sole unlabeled track is
+ * the copy's one sound, so it reads "Original" — never a guessed
+ * name (Poison's unlabeled track is not "Hindi" until a track or
+ * the server proves Hindi) and never None. Several unlabeled
+ * tracks stay "Sound N" — which track is which is unknown, and
+ * one word for all of them would hide the choice.
  */
 object AudioTrackLabelPolicy {
     fun label(
@@ -126,6 +125,7 @@ object AudioTrackLabelPolicy {
             .mapNotNull { provenLanguageName(it) }
             .distinctBy { it.lowercase() }
         if (audioTrackCount == 1 && server.size == 1) return server.single()
+        if (audioTrackCount == 1) return "Original"
         return "Sound ${ordinal.coerceAtLeast(1)}"
     }
 

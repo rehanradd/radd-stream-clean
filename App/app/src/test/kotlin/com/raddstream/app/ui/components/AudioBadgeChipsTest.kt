@@ -39,7 +39,7 @@ class AudioBadgeChipsTest {
     @Test
     fun `card chip labels follow owner scenarios`() {
         assertEquals(
-            listOf("Hindi", "Urdu", "Punjabi", "Hindi", "Urdu", "Punjabi", "Eng Sub", "Eng Sub"),
+            listOf("Hindi", "Urdu", "Punjabi", "Hindi", "Urdu", "Punjabi"),
             TileAudioBadge.entries.map { it.label },
         )
     }
@@ -75,9 +75,8 @@ class AudioBadgeChipsTest {
             post(language = "Thai", subtitled = true, englishSubtitled = true)))
         assertEquals("Malayalam Eng Sub", TileAudioBadges.labelForPost(
             post(language = "Malayalam", subtitled = true, englishSubtitled = true)))
-        // Non-English subtitle only, original unknown: no Eng Sub
-        // claim and no pill at all — never Dual, never Original.
-        assertEquals(null, TileAudioBadges.labelForPost(
+        // Non-English subtitle only: audio named, no Eng Sub claim.
+        assertEquals("Korean", TileAudioBadges.labelForPost(
             post(language = "Korean", subtitled = true, englishSubtitled = false)))
         assertEquals(emptyList<TileAudioBadge>(), TileAudioBadges.forPost(
             post(language = "Korean", subtitled = true, englishSubtitled = false)))
@@ -97,7 +96,7 @@ class AudioBadgeChipsTest {
         // Two tracks still name one language: Hindi for Desi.
         assertEquals("Hindi", TileAudioBadges.labelForPost(
             post(language = "English, Hindi", subtitled = true, englishSubtitled = true)))
-        assertEquals(null, TileAudioBadges.labelForPost(post(language = "Unknown")))
+        assertEquals("Original", TileAudioBadges.labelForPost(post(language = "Unknown")))
     }
 
     @Test

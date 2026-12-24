@@ -194,7 +194,7 @@ internal fun seasonHeaderArtPick(
 fun SeasonScreen(
     seasonNumber: Int,
     onBackClick: () -> Unit,
-    onPlayStream: (streamId: String, title: String) -> Unit,
+    onPlayStream: (streamId: String, title: String, audioLanguage: String?) -> Unit,
     /** A link the server calls a page: show the provider's own page rather than fail quietly. */
     onOpenProviderPage: (streamId: String, title: String) -> Unit = { _, _ -> },
     onOpenDownloads: () -> Unit = {},
@@ -252,7 +252,7 @@ fun SeasonScreen(
             when (event) {
                 is DetailNavigationEvent.PlayStream -> {
                     viewModel.clearPlayStarting()
-                    onPlayStream(event.streamId, event.title)
+                    onPlayStream(event.streamId, event.title, event.audioLanguage)
                 }
                 is DetailNavigationEvent.OpenProviderPage -> {
                     viewModel.clearPlayStarting()

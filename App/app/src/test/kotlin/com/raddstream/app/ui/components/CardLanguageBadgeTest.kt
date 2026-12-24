@@ -22,10 +22,10 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * Owner correction 24 Dec 2026 (APK4648 still showed Dual):
- * the poster names ONE direct language — the viewer's
- * preferred/region audio actually present, else the original,
- * else Eng Sub/none. Separate language posters of one title
+ * Owner rule 25 Dec 2026: the poster names its audio — dub
+ * Hindi/Urdu/Punjabi when available, else the original language
+ * by name, else "Original"; never None, Eng Sub beside audio
+ * only. Separate language posters of one title
  * (Hindi/Tamil/English/Chinese, same id) each name and open
  * their own audio with no extra step.
  */
@@ -150,9 +150,9 @@ class CardLanguageBadgeTest {
     }
 
     @Test
-    fun `eng sub only when proven and no chosen language`() {
+    fun `eng sub only proven beside audio never instead of it`() {
         assertEquals(
-            "Eng Sub",
+            "Original Eng Sub",
             posterLanguageBadge(post(englishSubtitled = true), pref(UserRegion.DESI_DUBS)),
         )
         assertEquals(
@@ -162,8 +162,12 @@ class CardLanguageBadgeTest {
                 pref(UserRegion.DESI_DUBS),
             ),
         )
-        assertNull(posterLanguageBadge(post(language = "Telugu"), pref(UserRegion.DESI_DUBS)))
-        assertNull(
+        assertEquals(
+            "Telugu",
+            posterLanguageBadge(post(language = "Telugu"), pref(UserRegion.DESI_DUBS)),
+        )
+        assertEquals(
+            "Korean",
             posterLanguageBadge(
                 post(language = "Korean", englishSubtitled = false),
                 pref(UserRegion.DESI_DUBS),

@@ -293,7 +293,7 @@ data class QualitySheetRow(
             // a "Size unknown" row repeated on every rung (Limrun).
             sizeLine?.let { "\u2248 $it" },
             // Detail lane: this row IS a language copy choice — name
-            // THIS copy's audio/subtitles (never another copy's), so
+            // THIS copy's audio (never another copy's), so
             // Hindi/Urdu/English copies are choosable before Play.
             option?.let { copyAudioSubtitleLine(it) },
             downloadNote,
@@ -1499,66 +1499,46 @@ private fun knownTrackLanguages(values: List<String?>): List<String> =
         .map { it.replaceFirstChar { c -> c.uppercase() } }
 
 /**
- * Detail lane: audio/subtitle line for ONE copy only. Proven track
- * objects win over the stored language lists; `manifest_proven_none`
- * subtitles say "none" (a fact), unknown truth claims nothing.
- * [originalLanguages] marks a dubbed audio track, as Detail always did.
+ * Download/quality card line for ONE copy only: its actual
+ * inside audio, dub first, then the original by name, then any
+ * other carried audio. Unknown inside audio reads the original
+ * metadata name, else "Audio: Original" — audio is never None.
+ * Subtitles are not here; they live in the player CC sheet.
+ * [originalLanguages] marks a dubbed audio track.
  */
 fun copyAudioSubtitleLine(
     option: QualityOption,
     originalLanguages: List<String> = emptyList(),
-): String? {
-    // APK4634: Hindi/Urdu audio first (the default sound), English
-    // subtitles first (the default text) — track order in the file
-    // (English first) read as the default and contradicted Play.
-    fun ordered(values: List<String>, lead: List<String>): List<String> =
-        values.sortedWith(compareBy { lang ->
-            lead.indexOf(lang.lowercase()).takeIf { it >= 0 } ?: lead.size
-        })
-    fun capped(values: List<String>, rawCount: Int): String {
+): String {
+    fun capped(values: List<String>): String {
         val shown = values.take(4)
-        val more = (rawCount - shown.size).coerceAtLeast(0)
+        val more = (values.size - shown.size).coerceAtLeast(0)
         return shown.joinToString(", ") + if (more > 0) " +$more more" else ""
     }
     val audioRaw = option.audioTracks.map { it.language ?: it.label ?: it.name }
         .ifEmpty { option.audioLanguages }
-    val audio = ordered(
-        knownTrackLanguages(audioRaw),
-        listOf("hindi", "urdu", "punjabi", "english"),
-    )
-    val subtitleRaw = option.subtitleTracks.map { it.language ?: it.label ?: it.name }
-        .ifEmpty { option.subtitleLanguages }
-    // Proven-none wins over any stale language list riding the copy:
-    // the player will show no text track, so Detail must not list one.
-    val provenNone = option.subtitleTruth == "manifest_proven_none"
-    val subtitles = if (provenNone) {
-        emptyList()
-    } else {
-        ordered(knownTrackLanguages(subtitleRaw), listOf("english", "hindi", "urdu"))
-    }
-    val subtitleRawCount = if (provenNone) {
-        0
-    } else {
-        subtitleRaw.mapNotNull { it?.trim()?.lowercase()?.takeIf { v -> v.isNotEmpty() } }
-            .distinct().size
-    }
     val originals = WireText.normalizedLanguages(originalLanguages).toSet()
-    val parts = mutableListOf<String>()
-    // Same Dub/Sub truth as the card pill, first, then the detail.
-    WireText.detailDubSubLabel(audio, subtitles.isNotEmpty(), originals)
-        ?.takeIf { it != "Subtitles available" }
-        ?.let { parts += it }
-    if (audio.isNotEmpty()) {
-        val audioNames = audio.map { lang ->
-            if (originals.isNotEmpty() && lang.lowercase() !in originals) "$lang (dubbed)" else lang
+    val dubRank = listOf("hindi", "urdu", "punjabi")
+    val audio = knownTrackLanguages(audioRaw).sortedWith(
+        compareBy(
+            { dubRank.indexOf(it.lowercase()).takeIf { i -> i >= 0 } ?: dubRank.size },
+            { if (it.lowercase() in originals) 0 else 1 },
+            { it.lowercase() },
+        ),
+    )
+    if (audio.isEmpty()) {
+        val original = WireText.normalizedLanguages(originalLanguages)
+            .firstOrNull()?.let { WireText.languageDisplayName(it) }
+        return "Audio: ${original ?: "Original"}"
+    }
+    val audioNames = audio.map { lang ->
+        if (originals.isNotEmpty() && lang.lowercase() !in originals) {
+            "$lang (dubbed)"
+        } else {
+            lang
         }
-        parts += "Audio: " + capped(audioNames, audio.size)
     }
-    when {
-        subtitles.isNotEmpty() -> parts += "Subtitles: " + capped(subtitles, subtitleRawCount)
-        provenNone -> parts += "Subtitles: none"
-    }
-    return parts.joinToString(" \u00b7 ").ifBlank { null }
+    return "Audio: " + capped(audioNames)
 }
 
 // ── Season quality switch (Dec 2026): one band per episode ──

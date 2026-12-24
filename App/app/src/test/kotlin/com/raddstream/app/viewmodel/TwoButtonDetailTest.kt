@@ -1672,7 +1672,7 @@ class TwoButtonDetailTest {
     }
 
     @Test
-    fun selectedCopyClaimsOnlyItsOwnAudioAndSubtitles() {
+    fun selectedCopyClaimsOnlyItsOwnAudio() {
         val hindi720 = option("720p").copy(
             audioLanguages = listOf("Hindi"), subtitleLanguages = listOf("English"),
         )
@@ -1681,43 +1681,41 @@ class TwoButtonDetailTest {
         )
         val options = listOf(english1080, hindi720)
         // Explicit pick: that copy only, never the other copy's tracks.
+        // Audio only on Detail/download card; subtitles live in player CC.
         assertEquals(
-            "Audio: Hindi \u00b7 Subtitles: English",
+            "Audio: Hindi",
             copyAudioSubtitleLine(selectedCopyOption(options, "720p")!!),
         )
         assertEquals(
-            "Audio: English \u00b7 Subtitles: none",
+            "Audio: English",
             copyAudioSubtitleLine(selectedCopyOption(options, "1080p")!!),
         )
-        // Locked band is never the selected copy; unknown truth claims nothing.
+        // Locked band is never the selected copy; unknown audio is Original.
         assertEquals("720p", selectedCopyOption(options, "1080p", setOf("1080p"))?.band)
-        assertNull(copyAudioSubtitleLine(option("480p")))
+        assertEquals("Audio: Original", copyAudioSubtitleLine(option("480p")))
         assertNull(selectedCopyOption(emptyList(), "720p"))
     }
 
     @Test
-    fun subtitleTruth4634ProvenNoneHindiFirstAndGuideBands() {
-        // John Wick / Stranger S3E1 copy: audio en+hi in file order,
-        // subtitles proven-none. Detail must lead Hindi (default
-        // sound) and say none, even if a stale list rides along.
+    fun copyLineHindiDubFirstAudioOnlyGuideBands() {
+        // John Wick / Stranger S3E1 copy: audio en+hi in file order.
+        // Detail leads the Hindi dub; subtitles stay in player CC.
         val john = option("720p").copy(
             audioLanguages = listOf("en", "hi"),
             subtitleLanguages = listOf("English", "Hindi"),
             subtitleTruth = "manifest_proven_none",
         )
         assertEquals(
-            "Dual audio \u00b7 Hindi \u00b7 Audio: Hindi (dubbed), English \u00b7 Subtitles: none",
+            "Audio: Hindi (dubbed), English",
             copyAudioSubtitleLine(john, listOf("English")),
         )
-        // Many real subtitles: English first, capped, honest count.
+        // Subtitle lists never leak into the Detail/download line.
         val many = option("720p").copy(
             audioLanguages = listOf("Hindi"),
             subtitleLanguages = listOf("ar", "cs", "en", "hi", "ur", "fr", "de"),
             subtitleTruth = "manifest_proven",
         )
-        val line = copyAudioSubtitleLine(many)!!
-        assertTrue(line, line.contains("Subtitles: English, Hindi, Urdu"))
-        assertTrue(line, line.contains("more"))
+        assertEquals("Audio: Hindi", copyAudioSubtitleLine(many))
         // Guide-only episode bands carry the primary copy truth.
         val guide = mergeGuideBands(
             LadderForScope(emptyList(), null, emptyList()),
@@ -1731,15 +1729,15 @@ class TwoButtonDetailTest {
         assertEquals(3, guide.options.size)
         assertTrue(guide.options.all { it.subtitleTruth == "manifest_proven_none" })
         assertEquals(
-            "Dual audio \u00b7 Hindi \u00b7 Audio: Hindi (dubbed), English \u00b7 Subtitles: none",
+            "Audio: Hindi (dubbed), English",
             copyAudioSubtitleLine(guide.options.first(), listOf("English")),
         )
-        // Unknown guide truth claims nothing, never none.
+        // Unknown guide audio reads Original, never None.
         val unknown = mergeGuideBands(
             LadderForScope(emptyList(), null, emptyList()),
             guideUnitId = 1, guideBands = listOf("720p"),
         )
-        assertNull(copyAudioSubtitleLine(unknown.options.first()))
+        assertEquals("Audio: Original", copyAudioSubtitleLine(unknown.options.first()))
     }
 
     @Test
@@ -1752,6 +1750,6 @@ class TwoButtonDetailTest {
             QualitySheetMode.BROWSE, premiumAccess = true, freeQualityCap = "2160p",
         ).first { !it.isAuto && !it.isDead }
         assertTrue(row.detailLine.contains("Audio: Hindi, Urdu"))
-        assertTrue(row.detailLine.contains("Subtitles: English"))
+        assertFalse(row.detailLine.contains("Subtitles"))
     }
 }
