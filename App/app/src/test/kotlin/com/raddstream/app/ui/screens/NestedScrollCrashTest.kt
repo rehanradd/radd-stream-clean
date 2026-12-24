@@ -276,7 +276,7 @@ class NestedScrollCrashTest {
                 )
             }
         }
-        compose.onNodeWithText("Trending now").assertIsDisplayed()
+        compose.onNodeWithText("Movie").assertIsDisplayed()
     }
 
     // ── Detail ───────────────────────────────────────────────────────────

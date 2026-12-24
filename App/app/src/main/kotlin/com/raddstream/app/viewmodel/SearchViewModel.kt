@@ -1282,6 +1282,15 @@ class SearchViewModel @Inject constructor(
      * Mockup (Nov 2026): one recent's × — drop that row from the history
      * and persist the shorter list; the store's flow echoes it back.
      */
+    /** MovieBox Recent header Clear: drop every recent at once. */
+    fun clearRecents() {
+        if (_uiState.value.recents.isEmpty()) return
+        _uiState.update { it.copy(recents = emptyList()) }
+        viewModelScope.launch {
+            runCatching { settingsRepository.saveSearchRecents(emptyList()) }
+        }
+    }
+
     fun removeRecent(query: String) {
         val next = _uiState.value.recents.filterNot { it == query }
         if (next == _uiState.value.recents) return

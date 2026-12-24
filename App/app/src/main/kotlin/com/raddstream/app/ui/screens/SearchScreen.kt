@@ -19,6 +19,7 @@ import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
@@ -757,6 +758,7 @@ fun SearchScreen(
                     groups = groups,
                     onRunQuery = viewModel::runRecent,
                     onRemoveRecent = viewModel::removeRecent,
+                    onClearRecents = viewModel::clearRecents,
                     onResetFilters = viewModel::resetFilters,
                     onQueryChanged = viewModel::onQueryChanged,
                     onClearQuery = viewModel::clearQuery,
@@ -1697,47 +1699,64 @@ internal fun RecentsList(
     recents: List<String>,
     onRunRecent: (String) -> Unit,
     onRemoveRecent: (String) -> Unit,
+    onClearRecents: () -> Unit = {},
 ) {
+    // MovieBox exact (24 Dec 2026, clip 3/4 ~39s): "Recent" bold left,
+    // trash + Clear right, dark rounded chips wrapping below (29dp tall,
+    // 8dp gaps, 14sp). Per-chip x kept so one search can still be dropped.
     Column(Modifier.fillMaxWidth()) {
-        SectionHeader(
-            title = "Recent searches",
-            modifier = Modifier.padding(top = RaddTokens.Space.Sm),
-            titleStyle = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-        )
-        recents.forEach { recent ->
-            Row(
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(top = RaddTokens.Space.Sm),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                "Recent",
+                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.weight(1f),
+            )
+            Text(
+                "Clear",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 48.dp)
-                    .testTag("$RecentRowTagPrefix$recent")
-                    .clickable { onRunRecent(recent) },
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Md),
-            ) {
-                Icon(
-                    // S8 (round 2): the house history glyph, not the Material default History icon.
-                    painterResource(R.drawable.ic_action_history),
-                    contentDescription = "History",
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(RaddTokens.Icon.Lg),
-                )
-                Text(
-                    recent,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
-                )
-                IconButton(
-                    onClick = { onRemoveRecent(recent) },
-                    modifier = Modifier.testTag("$RemoveRecentTagPrefix$recent"),
+                    .testTag("clear-recents")
+                    .clickable { onClearRecents() }
+                    .padding(RaddTokens.Space.Sm),
+            )
+        }
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm),
+            verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm),
+            modifier = Modifier.padding(top = RaddTokens.Space.Sm),
+        ) {
+            recents.forEach { recent ->
+                Row(
+                    modifier = Modifier
+                        .heightIn(min = 32.dp)
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(MaterialTheme.colorScheme.surfaceVariant)
+                        .testTag("$RecentRowTagPrefix$recent")
+                        .clickable { onRunRecent(recent) }
+                        .padding(horizontal = RaddTokens.Space.Md, vertical = RaddTokens.Space.Sm),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Xs),
                 ) {
+                    Text(
+                        recent,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                     Icon(
-                        // S8 (round 2): the house close glyph — and SE-7: the
-                        // TalkBack label says what removing removes.
                         painterResource(R.drawable.ic_action_close),
                         contentDescription = "Remove $recent",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier
+                            .size(14.dp)
+                            .testTag("$RemoveRecentTagPrefix$recent")
+                            .clickable { onRemoveRecent(recent) },
                     )
                 }
             }
@@ -1767,6 +1786,7 @@ internal fun LocalSearchResults(
     // 3-column poster grid as real results and Browse — no hand-chunked
     // rows, same cell geometry, white two-line title. The poster is
     // the answer; year/type still speak for TalkBack.
+    var hotSeriesTab by remember { mutableStateOf(false) }
     LazyVerticalGrid(
         columns = CatalogGridColumns,
         modifier = modifier.fillMaxSize(),
@@ -1991,6 +2011,53 @@ internal fun HotSearchRow(rank: Int, post: Post, onClick: () -> Unit) {
     }
 }
 
+/** Hot-list tab selection, shared by header + rows in one composition. */
+internal fun hotListPosts(trending: List<Post>, seriesTab: Boolean): List<Post> {
+    val movies = trending.filter { it.contentType == "movie" }
+    val series = trending.filter { it.contentType != "movie" }
+    val picked = if (seriesTab) series else movies
+    return (picked.ifEmpty { trending }).take(5)
+}
+
+@Composable
+internal fun HotListTabs(series: Boolean, onSelect: (Boolean) -> Unit, onSeeAllTrending: (() -> Unit)?) {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(top = RaddTokens.Space.Sm),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Lg),
+    ) {
+        listOf(false to "Movie", true to "Series").forEach { (isSeries, label) ->
+            Column(
+                modifier = Modifier
+                    .testTag("hot-tab-$label")
+                    .clickable { onSelect(isSeries) }
+                    .padding(vertical = RaddTokens.Space.Sm),
+            ) {
+                Text(
+                    label,
+                    style = MaterialTheme.typography.titleSmall.copy(
+                        fontWeight = if (series == isSeries) FontWeight.Bold else FontWeight.Normal,
+                    ),
+                    color = if (series == isSeries) MaterialTheme.colorScheme.onSurface
+                    else MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Box(
+                    Modifier
+                        .padding(top = RaddTokens.Space.Xs)
+                        .width(28.dp)
+                        .height(2.dp)
+                        .background(
+                            if (series == isSeries) MaterialTheme.colorScheme.onSurface
+                            else Color.Transparent,
+                        ),
+                )
+            }
+        }
+        Spacer(Modifier.weight(1f))
+        onSeeAllTrending?.let { SeeAllButton(onClick = it, tag = SeeAllTrendingTag) }
+    }
+}
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun SearchDiscoveryContent(
@@ -1998,6 +2065,7 @@ internal fun SearchDiscoveryContent(
     onRunQuery: (String) -> Unit,
     onRemoveRecent: (String) -> Unit,
     onPostClick: (Post) -> Unit,
+    onClearRecents: () -> Unit = {},
     onSeeAllTrending: (() -> Unit)? = null,
     onSeeAllRecommended: (() -> Unit)? = null,
     onSelectGenre: (GenreFilter) -> Unit = {},
@@ -2035,6 +2103,7 @@ internal fun SearchDiscoveryContent(
                     recents = state.visibleRecents,
                     onRunRecent = onRunQuery,
                     onRemoveRecent = onRemoveRecent,
+                    onClearRecents = onClearRecents,
                 )
             }
         }
@@ -2047,23 +2116,56 @@ internal fun SearchDiscoveryContent(
             }
         }
         if (state.visibleTrending.isNotEmpty()) {
+            // MovieBox exact (clip 3/4 ~39-44s): flame + "Everyone is
+            // searching" bold, dark title chips wrapping; then hot-list
+            // tabs Movie | Series (selected white bold + short underline)
+            // over ranked rows. Short/Sports/Music tabs are not copied:
+            // Radd has no such catalog, a dead tab would lie.
+            item(key = "everyoneSearching", span = { GridItemSpan(maxLineSpan) }) {
+                Column(Modifier.fillMaxWidth()) {
+                    Text(
+                        "\uD83D\uDD25 Everyone is searching",
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.padding(top = RaddTokens.Space.Sm),
+                    )
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm),
+                        verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm),
+                        modifier = Modifier.padding(top = RaddTokens.Space.Md),
+                    ) {
+                        state.visibleTrending.take(5).forEach { post ->
+                            Text(
+                                post.displayTitle,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .background(MaterialTheme.colorScheme.surfaceVariant)
+                                    .testTag("everyone-searching:${post.id}")
+                                    .clickable { onRunQuery(post.displayTitle) }
+                                    .padding(horizontal = RaddTokens.Space.Md, vertical = RaddTokens.Space.Sm),
+                            )
+                        }
+                    }
+                }
+            }
             item(key = "trendingHeader", span = { GridItemSpan(maxLineSpan) }) {
-                SectionHeader(
-                    title = "Trending now",
-                    modifier = Modifier.padding(top = RaddTokens.Space.Sm),
-                    action = onSeeAllTrending?.let { seeAll ->
-                        { SeeAllButton(onClick = seeAll, tag = SeeAllTrendingTag) }
-                    },
-                    titleStyle = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                HotListTabs(
+                    series = hotSeriesTab,
+                    onSelect = { hotSeriesTab = it },
+                    onSeeAllTrending = onSeeAllTrending,
                 )
             }
             gridItems(
-                state.visibleTrending.take(5),
+                hotListPosts(state.visibleTrending, hotSeriesTab),
                 key = { "hot-${it.listKey}" },
                 span = { GridItemSpan(maxLineSpan) },
             ) { post ->
                 HotSearchRow(
-                    rank = state.visibleTrending.indexOf(post) + 1,
+                    rank = hotListPosts(state.visibleTrending, hotSeriesTab).indexOf(post) + 1,
                     post = post,
                     onClick = { onPostClick(post) },
                 )
@@ -2533,6 +2635,7 @@ internal fun SearchContent(
     groups: List<TypeGroup>,
     onRunQuery: (String) -> Unit,
     onRemoveRecent: (String) -> Unit,
+    onClearRecents: () -> Unit = {},
     onResetFilters: () -> Unit,
     onQueryChanged: (String) -> Unit,
     onClearQuery: () -> Unit = { onQueryChanged("") },
@@ -2648,6 +2751,7 @@ internal fun SearchContent(
                 state = state,
                 onRunQuery = onRunQuery,
                 onRemoveRecent = onRemoveRecent,
+                onClearRecents = onClearRecents,
                 onPostClick = openPost,
                 // SR-4: K-pop is a query preset, not a content_type the
                 // Browse route can carry — a "See all" here would open the

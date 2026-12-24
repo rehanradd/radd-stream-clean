@@ -100,7 +100,7 @@ class SearchDiscoveryTest {
         setDiscovery(continueWatching = listOf(sampleTile(9, "Dune Two")))
 
         compose.onNodeWithText("Continue watching").assertIsDisplayed()
-        compose.onNodeWithText("Trending now").assertIsDisplayed()
+        compose.onNodeWithText("Movie").assertIsDisplayed()
         // "For you" and "Recent searches" sit below the fold in the short
         // Robolectric window — the P1-12 Continue Watching section added
         // ~3 rows above them — so their displayed-assertions come after
@@ -119,8 +119,8 @@ class SearchDiscoveryTest {
         // failed on the clip, not on the layout). positionInRoot is the
         // unclipped layout position, so the order holds at any scroll.
         val continueWatchingTop = compose.onNodeWithText("Continue watching").fetchSemanticsNode().positionInRoot.y
-        val trendingTop = compose.onNodeWithText("Trending now").fetchSemanticsNode().positionInRoot.y
-        val recentsTop = compose.onNodeWithText("Recent searches").fetchSemanticsNode().positionInRoot.y
+        val trendingTop = compose.onNodeWithText("Movie").fetchSemanticsNode().positionInRoot.y
+        val recentsTop = compose.onNodeWithText("Recent").fetchSemanticsNode().positionInRoot.y
         assertTrue("Continue watching must sit above Trending now", continueWatchingTop < trendingTop)
         assertTrue("Recent searches must lead discovery", recentsTop < continueWatchingTop)
         // The lazy grid does not compose "For you" below the fold at
@@ -259,8 +259,8 @@ class SearchDiscoveryTest {
         compose.onNodeWithText("Search titles, people or genres").assertIsDisplayed()
         compose.onNodeWithText("Search your catalog").assertDoesNotExist()
         compose.onNodeWithText("Action").assertIsDisplayed()
-        compose.onNodeWithText("Trending now").assertDoesNotExist()
-        compose.onNodeWithText("Recent searches").assertDoesNotExist()
+        compose.onNodeWithText("Movie").assertDoesNotExist()
+        compose.onNodeWithText("Recent").assertDoesNotExist()
         compose.onNodeWithText("For you").assertDoesNotExist()
         compose.onNodeWithTag(SearchDiscoverySkeletonTag).assertDoesNotExist()
     }
@@ -281,8 +281,8 @@ class SearchDiscoveryTest {
 
         compose.onNodeWithTag(SearchDiscoverySkeletonTag).assertIsDisplayed()
         compose.onNodeWithText("Search titles, people or genres").assertDoesNotExist()
-        compose.onNodeWithText("Trending now").assertDoesNotExist()
-        compose.onNodeWithText("Recent searches").assertDoesNotExist()
+        compose.onNodeWithText("Movie").assertDoesNotExist()
+        compose.onNodeWithText("Recent").assertDoesNotExist()
         compose.onNodeWithText("For you").assertDoesNotExist()
     }
 
@@ -293,7 +293,7 @@ class SearchDiscoveryTest {
         // is only the all-empty loading state, never a cover over data.
         setDiscovery(discoveryLoading = true)
 
-        compose.onNodeWithText("Trending now").assertIsDisplayed()
+        compose.onNodeWithText("Movie").assertIsDisplayed()
         compose.onNodeWithTag(SearchDiscoverySkeletonTag).assertDoesNotExist()
     }
 
