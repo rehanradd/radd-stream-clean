@@ -122,7 +122,7 @@ object TileAudioBadges {
         val langs = WireText.normalizedLanguages(WireText.listOf(post.language))
         // Owner 24 Dec: a known dubbed title must show Hindi badge
         // even when the server row carries no audio list yet.
-        val knownHindiDub = listOf(post.title, post.displayTitle)
+        val knownHindiDub = post.hindiDubbed == true || listOf(post.title, post.displayTitle)
             .any { it?.contains("hindi dubbed", ignoreCase = true) == true }
         return if (knownHindiDub && "hindi" !in langs) langs + "hindi" else langs
     }

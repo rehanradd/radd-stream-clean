@@ -239,6 +239,9 @@ data class Post(
     /** English subtitles proven by server label/track grammar; null/false = never claim EN Sub. */
     @SerializedName("english_subtitled")
     val englishSubtitled: Boolean? = null,
+    /** Known Hindi dub claim (catalog), badge only; not proven track. */
+    @SerializedName("hindi_dubbed")
+    val hindiDubbed: Boolean? = null,
     @SerializedName("release_count")
     val releaseCount: Int? = null,
     /** Proven best quality category ("1080p") from manifest bands; null = unproven, never faked. */

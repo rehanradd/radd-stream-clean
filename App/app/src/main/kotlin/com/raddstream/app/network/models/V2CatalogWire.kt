@@ -120,6 +120,8 @@ data class WireBrowseItem(
     val subtitled: Boolean? = null,
     @SerializedName("english_subtitled")
     val englishSubtitled: Boolean? = null,
+    @SerializedName("hindi_dubbed")
+    val hindiDubbed: Boolean? = null,
     @SerializedName("poster_url")
     val posterUrl: String? = null,
     @SerializedName("backdrop_url")
@@ -215,6 +217,7 @@ data class WireBrowseItem(
         originalLanguage = originalLanguage,
         subtitled = subtitled,
         englishSubtitled = englishSubtitled,
+        hindiDubbed = hindiDubbed,
         resultKind = resultKind,
         seasonNumber = seasonNumber,
         seasonLabel = seasonLabel,
