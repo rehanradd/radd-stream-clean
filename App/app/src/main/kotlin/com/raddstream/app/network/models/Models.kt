@@ -221,6 +221,8 @@ data class Post(
     /** TEXT; in practice either CSV ("Action, Drama") or a JSON-array string ("[\"A, B\"]"). */
     @JsonAdapter(FlexibleStringDeserializer::class) val genres: String? = null,
     val industry: String? = null,
+    /** Origin network/platform (Netflix, Amazon Prime); null = unknown, never guessed. */
+    val network: String? = null,
     val country: String? = null,
     /** Audio languages actually carried, joined; never the original alone. */
     val language: String? = null,

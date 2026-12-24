@@ -106,6 +106,7 @@ interface RaddStreamApi {
         @Query("q") query: String? = null,
         @Query("type") type: String? = null,
         @Query("industry") industry: String? = null,
+        @Query("network") network: String? = null,
         @Query("genre") genre: String? = null,
         @Query("language") language: String? = null,
         @Query("quality") quality: String? = null,
@@ -209,6 +210,7 @@ interface RaddStreamApi {
         @Query("type") type: String? = null,
         @Query("genre") genres: List<String>? = null,
         @Query("industry") industries: List<String>? = null,
+        @Query("network") network: String? = null,
         @Query("quality") qualities: List<String>? = null,
         @Query("language") languages: List<String>? = null,
     ): WireBrowseResponse

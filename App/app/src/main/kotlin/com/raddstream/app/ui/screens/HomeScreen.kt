@@ -19,6 +19,8 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -149,6 +151,8 @@ import java.util.Locale
 import kotlin.math.roundToInt
 import kotlin.random.Random
 import com.raddstream.app.viewmodel.HomeFilter
+import com.raddstream.app.viewmodel.HomeTabFilters
+import com.raddstream.app.viewmodel.nextHomeTab
 import com.raddstream.app.viewmodel.HomeSection
 import com.raddstream.app.viewmodel.HomeUiState
 import com.raddstream.app.viewmodel.LiveTvViewModel
@@ -1891,14 +1895,26 @@ internal fun HomeFilterRow(
     // last chip (KPOP) must sit fully visible with breathing room, not
     // hard against the edge. The default content padding ends at the
     // gutter (16dp); this row ends a spacing unit further out (24dp).
+    // Owner 24 Dec swipe tabs: swipe on the tab row moves one tab
+    // (All/Movies/Series/Anime/Asian/Chinese/Japanese/Netflix/Amazon).
+    var swipeDragX by remember { mutableStateOf(0f) }
     ScrollingChipRow(
-        modifier = modifier,
+        modifier = modifier.pointerInput(selected) {
+            detectHorizontalDragGestures(
+                onDragStart = { swipeDragX = 0f },
+                onDragEnd = {
+                    val next = nextHomeTab(selected, swipeDragX)
+                    if (next != selected) onSelect(next)
+                },
+                onHorizontalDrag = { _, amount -> swipeDragX += amount },
+            )
+        },
         contentPadding = PaddingValues(start = 12.dp, end = 24.dp), // token-exempt: MovieBox tab geometry
         horizontalSpacing = 18.dp, // token-exempt: MovieBox tab geometry
         fadeHeight = 36.dp, // token-exempt: b3753 exact-copy geometry
         rowTestTag = HomeFilterRowTag,
     ) {
-        items(listOf(HomeFilter.All, HomeFilter.Movies, HomeFilter.Series, HomeFilter.Anime)) { filter ->
+        items(HomeTabFilters) { filter ->
             val isSelected = filter == selected
             // b3753 exact-copy chip: 28dp pill, 12sp, tight padding so
             // the next chip peeks at 360dp (M3 FilterChip padding hid it).

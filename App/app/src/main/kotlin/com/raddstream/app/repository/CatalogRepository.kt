@@ -498,6 +498,7 @@ class CatalogRepository @Inject constructor(
         query: String? = null,
         type: String? = null,
         industry: String? = null,
+        network: String? = null,
         genre: String? = null,
         language: String? = null,
         quality: String? = null,
@@ -514,7 +515,7 @@ class CatalogRepository @Inject constructor(
         // revisited rail answers from the cache instead of re-fetching.
         val ttlMs = if (!query.isNullOrBlank()) SEARCH_TTL_MS else BROWSE_TTL_MS
         val key = listCacheKey(
-            "list:v1", cacheServer(), query?.trim(), type, industry, genre,
+            "list:v1", cacheServer(), query?.trim(), type, industry, network, genre,
             language, quality, sort, freeOnly, workRef, page, limit,
         )
         return cachedFetchValue(key, ttlMs, PostsResponse::class.java, onResult = { cachePosts(it.results) }) {
@@ -522,6 +523,7 @@ class CatalogRepository @Inject constructor(
                 query = query?.takeIf(String::isNotBlank),
                 type = type,
                 industry = industry,
+                network = network,
                 genre = genre,
                 language = language,
                 quality = quality,
@@ -941,6 +943,7 @@ class CatalogRepository @Inject constructor(
         type: String? = null,
         genres: List<String>? = null,
         industries: List<String>? = null,
+        network: String? = null,
         qualities: List<String>? = null,
         languages: List<String>? = null,
     ): V2BrowsePage? {
@@ -950,13 +953,13 @@ class CatalogRepository @Inject constructor(
         // from the cache. A null (any failure) still stores nothing.
         val key = listCacheKey(
             "search:v2", cacheServer(), query.trim(), sort, limit, cursor,
-            type, genres, industries, qualities, languages,
+            type, genres, industries, network, qualities, languages,
         )
         return cachedFetch(key, SEARCH_TTL_MS, V2BrowsePage::class.java, onResult = { cachePosts(it.posts) }) {
             val response = try {
                 apiProvider.current().searchWorks(
                     query = query, sort = sort, limit = limit, cursor = cursor, type = type,
-                    genres = genres, industries = industries, qualities = qualities, languages = languages,
+                    genres = genres, industries = industries, network = network, qualities = qualities, languages = languages,
                 )
             } catch (_: HttpException) {
                 return@cachedFetch null

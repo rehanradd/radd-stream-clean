@@ -148,6 +148,12 @@ enum class HomeFilter(val label: String) {
     Movies("Movies"),
     Series("Series"),
     Anime("Anime"),
+    // Owner 24 Dec swipe tabs: metadata tabs after Anime.
+    Asian("Asian"),
+    Chinese("Chinese"),
+    Japanese("Japanese"),
+    Netflix("Netflix"),
+    Amazon("Amazon"),
     // Owner 24 Dec desi user POV: language chips read like the card
     // badge, so a Pakistani/Indian user picks by audio/subtitle fact.
     HindiDubbed("Hindi"),
@@ -165,6 +171,11 @@ enum class HomeFilter(val label: String) {
             Movies -> "No movies here yet."
             Series -> "No series here yet."
             Anime -> "No anime here yet."
+            Asian -> "No Asian here yet."
+            Chinese -> "No Chinese here yet."
+            Japanese -> "No Japanese here yet."
+            Netflix -> "No Netflix here yet."
+            Amazon -> "No Amazon here yet."
             HindiDubbed -> "No Hindi here yet."
             Urdu -> "No Urdu here yet."
             Punjabi -> "No Punjabi here yet."
@@ -183,6 +194,11 @@ internal fun homeFilterMatches(section: HomeSection, filter: HomeFilter): Boolea
         HomeFilter.Series -> section.type == "series" || section.type == "complete_season" ||
             key == "series" || key == "panel:series"
         HomeFilter.Anime -> section.type == "anime" || key == "anime" || key == "panel:anime"
+        HomeFilter.Asian -> key.contains("asian") || key.contains("korean") || key.contains("chinese") || key.contains("japanese")
+        HomeFilter.Chinese -> key.contains("chinese")
+        HomeFilter.Japanese -> key.contains("japanese") || key.contains("anime")
+        HomeFilter.Netflix -> key.contains("netflix")
+        HomeFilter.Amazon -> key.contains("amazon")
         HomeFilter.HindiDubbed -> key.contains("hindi")
         HomeFilter.Urdu -> key.contains("urdu")
         HomeFilter.Punjabi -> key.contains("punjabi")
@@ -254,6 +270,47 @@ internal fun isDualPost(post: Post): Boolean = audioLanguagesOf(post).size >= 2
 
 internal fun isEngSubPost(post: Post): Boolean = post.englishSubtitled == true
 
+/** Metadata tab predicates: original language / origin country / network truth only. */
+internal fun isAsianPost(post: Post): Boolean {
+    val lang = post.originalLanguage?.trim()?.lowercase().orEmpty()
+    val country = post.country?.lowercase().orEmpty()
+    return lang in setOf("ja", "japanese", "zh", "chinese", "mandarin", "cantonese", "ko", "korean", "th", "thai", "id", "indonesian", "ms", "malay", "vi", "vietnamese") ||
+        listOf("japan", "china", "korea", "thailand", "indonesia", "malaysia", "vietnam", "taiwan", "hong kong", "philippines", "cambodia").any { it in country } ||
+        post.genreList.any { it.equals("k-drama", true) || it.equals("anime", true) }
+}
+
+internal fun isChinesePost(post: Post): Boolean {
+    val lang = post.originalLanguage?.trim()?.lowercase().orEmpty()
+    val country = post.country?.lowercase().orEmpty()
+    return lang in setOf("zh", "chinese", "mandarin", "cantonese") ||
+        listOf("china", "taiwan", "hong kong").any { it in country }
+}
+
+internal fun isJapanesePost(post: Post): Boolean {
+    val lang = post.originalLanguage?.trim()?.lowercase().orEmpty()
+    return lang in setOf("ja", "japanese") || "japan" in post.country?.lowercase().orEmpty()
+}
+
+internal fun isNetworkPost(post: Post, network: String): Boolean =
+    post.network?.contains(network, ignoreCase = true) == true
+
+/** Swipe-tab order on Home (owner 24 Dec). Pure for tests. */
+internal val HomeTabFilters: List<HomeFilter> = listOf(
+    HomeFilter.All, HomeFilter.Movies, HomeFilter.Series, HomeFilter.Anime,
+    HomeFilter.Asian, HomeFilter.Chinese, HomeFilter.Japanese,
+    HomeFilter.Netflix, HomeFilter.Amazon,
+)
+
+/** Left swipe moves one tab right, right swipe one left, clamped. */
+internal fun nextHomeTab(selected: HomeFilter, dragX: Float): HomeFilter {
+    val idx = HomeTabFilters.indexOf(selected).coerceAtLeast(0)
+    return when {
+        dragX < -64f -> HomeTabFilters[(idx + 1).coerceAtMost(HomeTabFilters.lastIndex)]
+        dragX > 64f -> HomeTabFilters[(idx - 1).coerceAtLeast(0)]
+        else -> selected
+    }
+}
+
 internal fun isOriginalPost(post: Post): Boolean {
     val audio = audioLanguagesOf(post)
     if (audio.size != 1) return false
@@ -275,6 +332,11 @@ internal fun homeFilterMatchesPost(post: Post, filter: HomeFilter): Boolean =
         HomeFilter.Series -> post.contentType?.lowercase()?.trim() in
             setOf("series", "complete_season", "ongoing_season", "miniseries")
         HomeFilter.Anime -> isAnimePost(post)
+        HomeFilter.Asian -> isAsianPost(post)
+        HomeFilter.Chinese -> isChinesePost(post)
+        HomeFilter.Japanese -> isJapanesePost(post)
+        HomeFilter.Netflix -> isNetworkPost(post, "netflix")
+        HomeFilter.Amazon -> isNetworkPost(post, "amazon")
         HomeFilter.HindiDubbed -> isLanguagePost(post, "hindi") || isHindiDubbedPost(post)
         HomeFilter.Urdu -> isLanguagePost(post, "urdu")
         HomeFilter.Punjabi -> isLanguagePost(post, "punjabi")

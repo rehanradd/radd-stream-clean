@@ -183,6 +183,7 @@ import com.raddstream.app.viewmodel.quickGenreFilters
 import com.raddstream.app.viewmodel.LanguageFilter
 import com.raddstream.app.viewmodel.ResumeTile
 import com.raddstream.app.viewmodel.IndustryFilter
+import com.raddstream.app.viewmodel.NetworkFilter
 import com.raddstream.app.viewmodel.LocalSearchResult
 import com.raddstream.app.viewmodel.MaxSavedFilters
 import com.raddstream.app.viewmodel.QualityFilter
@@ -230,11 +231,19 @@ internal fun Modifier.bleedEndByGutter(): Modifier = layout { measurable, constr
     }
 }
 
+// Owner 24 Dec swipe tabs: Movies/Series/Anime, then Asian/Chinese/
+// Japanese (industry metadata), Netflix/Amazon (network metadata).
+// Swipe on the rail moves one tab; presets map in selectType.
 private val railTypeChips = listOf(
     "All" to null,
     "Movies" to "movie",
     "Series" to "series",
     "Anime" to "anime",
+    "Asian" to "asian",
+    "Chinese" to "chinese",
+    "Japanese" to "japanese",
+    "Netflix" to "netflix",
+    "Amazon" to "amazon",
     "K-Pop" to "kpop",
 )
 
@@ -1614,6 +1623,14 @@ internal fun FilterRail(
                 facet = "Industry",
                 value = state.filters.industry.takeIf { it != IndustryFilter.ALL }?.label,
                 tag = "${ActiveFilterChipTagPrefix}industry",
+                onClick = { chipTick(); onOpenFilters() },
+            )
+        }
+        item {
+            FilterFacetChip(
+                facet = "Network",
+                value = state.filters.network.takeIf { it != NetworkFilter.ALL }?.label,
+                tag = "${ActiveFilterChipTagPrefix}network",
                 onClick = { chipTick(); onOpenFilters() },
             )
         }
@@ -3085,6 +3102,7 @@ private fun FilterSheetContent(
         state = state,
         onSelectType = viewModel::selectType,
         onSelectIndustry = viewModel::selectIndustry,
+        onSelectNetwork = viewModel::selectNetwork,
         onSelectGenre = viewModel::selectGenre,
         onSelectLanguage = viewModel::selectLanguage,
         onSelectQuality = viewModel::selectQuality,
@@ -3106,6 +3124,7 @@ internal fun FilterSheetBody(
     state: SearchUiState,
     onSelectType: (String?) -> Unit,
     onSelectIndustry: (IndustryFilter) -> Unit,
+    onSelectNetwork: (NetworkFilter) -> Unit = {},
     onSelectGenre: (GenreFilter) -> Unit,
     onSelectLanguage: (LanguageFilter) -> Unit,
     onSelectQuality: (QualityFilter) -> Unit,
@@ -3183,12 +3202,54 @@ internal fun FilterSheetBody(
                 allDescription = "All industries",
                 icon = R.drawable.ic_action_film,
             )
+            FacetChips(
+                title = "Network",
+                options = NetworkFilter.entries,
+                label = { it.label },
+                isSelected = { state.filters.network == it },
+                onSelect = onSelectNetwork,
+                allDescription = "All networks",
+                icon = R.drawable.ic_action_tv,
+            )
             FacetHeader(title = "Year range", icon = R.drawable.ic_action_calendar)
             Text(
                 stringResource(R.string.search_filters_help),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+            // Owner 24 Dec: year quick chips (real facet years first),
+            // then the exact From/To fields below.
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Xxs),
+                verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Xxs),
+            ) {
+                val nowYear = currentCalendarYear()
+                val yearChips = listOf(
+                    "All years" to (null to null),
+                    "$nowYear" to (nowYear to nowYear),
+                    "${nowYear - 1}" to (nowYear - 1 to nowYear - 1),
+                    "${nowYear - 2}" to (nowYear - 2 to nowYear - 2),
+                    "2020s" to (2020 to nowYear),
+                    "2010s" to (2010 to 2019),
+                    "2000s" to (2000 to 2009),
+                    "Before 2000" to (null to 1999),
+                )
+                yearChips.forEach { (label, range) ->
+                    val selected = state.filters.yearFrom == range.first &&
+                        state.filters.yearTo == range.second &&
+                        !(range.first == null && range.second == null &&
+                            state.filters.yearFrom == null && state.filters.yearTo == null && label != "All years")
+                    FilterChip(
+                        colors = raddFilterChipColors(),
+                        selected = selected,
+                        onClick = { onSetYearRange(range.first, range.second) },
+                        label = { Text(label, style = raddChipTextStyle()) },
+                        leadingIcon = if (selected) ({ SelectedCheckIcon() }) else null,
+                        modifier = Modifier.heightIn(min = RaddTokens.Component.ChipMinHeight)
+                            .semantics { contentDescription = "Year $label" },
+                    )
+                }
+            }
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Md),

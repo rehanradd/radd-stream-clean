@@ -131,6 +131,10 @@ enum class IndustryFilter(
     CHINESE("Chinese", "chinese"),
     KOREAN("Korean", "korean"),
     TURKISH("Turkish", "turkish"),
+    // Owner 24 Dec swipe tabs: Asian/Japanese tabs ride industry;
+    // server answers from original_language + origin country.
+    ASIAN("Asian", "asian"),
+    JAPANESE("Japanese", "japanese"),
     // F10 (Batch B): NO Anime here. The server answers `type=anime` and
     // `industry=anime` with the identical fragment — `(is_animated = 1 OR
     // industry LIKE '%anime%')` (Fast_Fetch/viewer.py
@@ -158,6 +162,34 @@ enum class GenreFilter(val label: String, val wireValue: String?) {
     // 3834 Lane C: facets serves a kpop genre chip and both servers
     // answer genre=kpop; without this entry the chip was a dead tap.
     KPOP("K-Pop", "kpop"),
+    // Live facets (24 Dec): these genres exist server-side with real
+    // counts but had no chip, so the metadata was unreachable.
+    MYSTERY("Mystery", "mystery"),
+    FANTASY("Fantasy", "fantasy"),
+    K_DRAMA("K-Drama", "k-drama"),
+    HISTORY("History", "history"),
+    DOCUMENTARY("Documentary", "documentary"),
+    MUSIC("Music", "music"),
+    BIOGRAPHY("Biography", "biography"),
+    WAR("War", "war"),
+    SPORTS("Sports", "sports"),
+    WESTERN("Western", "western"),
+    REALITY("Reality", "reality"),
+}
+
+/**
+ * Owner 24 Dec: network tabs/chips (Netflix, Amazon) from the real
+ * `network` metadata column; facets count Netflix/Amazon Prime live.
+ * Wire value is the server LIKE term, so "amazon" matches
+ * "Amazon Prime" without inventing a platform claim.
+ */
+enum class NetworkFilter(val label: String, val wireValue: String?) {
+    ALL("All", null),
+    NETFLIX("Netflix", "netflix"),
+    AMAZON("Amazon", "amazon"),
+    JIO_HOTSTAR("Jio Hotstar", "jio hotstar"),
+    MX_PLAYER("MX Player", "mx player"),
+    SONY_LIV("Sony Liv", "sony liv"),
 }
 
 /** Genres a kid may pick: no deny genre (KidsLock) is ever offered. */
@@ -222,6 +254,7 @@ enum class LanguageFilter(val label: String, val wireValue: String?) {
 data class SearchFilters(
     val type: String? = null,
     val industry: IndustryFilter = IndustryFilter.ALL,
+    val network: NetworkFilter = NetworkFilter.ALL,
     val genre: GenreFilter = GenreFilter.ALL,
     val quality: QualityFilter = QualityFilter.ALL,
     val language: LanguageFilter = LanguageFilter.ALL,
@@ -239,6 +272,7 @@ data class SearchFilters(
         // shows movie discovery); Revyl stale-Movies was the unkeyed
         // results hold in SearchScreen, fixed there.
         get() = industry != IndustryFilter.ALL ||
+            network != NetworkFilter.ALL ||
             genre != GenreFilter.ALL ||
             quality != QualityFilter.ALL ||
             language != LanguageFilter.ALL ||
@@ -281,7 +315,7 @@ data class SavedSearchFilter(
             if (sort != SearchSort.DEFAULT) add(sort.label)
         }.joinToString(" · ").ifEmpty { "All titles" }
 
-    /** The stored form: nine fields, fixed order, U+001E-separated. */
+    /** The stored form: ten fields, fixed order, U+001E-separated. */
     val encoded: String
         get() = listOf(
             filters.type ?: "",
@@ -293,6 +327,7 @@ data class SavedSearchFilter(
             filters.yearTo?.toString() ?: "",
             if (filters.includedOnly) "1" else "0",
             sort.name,
+            filters.network.name,
         ).joinToString(SAVED_FILTER_FIELD_SEPARATOR)
 
     companion object {
@@ -308,16 +343,20 @@ data class SavedSearchFilter(
  */
 internal fun decodeSavedSearchFilter(encoded: String): SavedSearchFilter? {
     val parts = encoded.split(SAVED_FILTER_FIELD_SEPARATOR)
-    if (parts.size != 9) return null
+    if (parts.size != 9 && parts.size != 10) return null
     val industry = runCatching { IndustryFilter.valueOf(parts[1]) }.getOrNull() ?: return null
     val genre = runCatching { GenreFilter.valueOf(parts[2]) }.getOrNull() ?: return null
     val quality = runCatching { QualityFilter.valueOf(parts[3]) }.getOrNull() ?: return null
     val language = runCatching { LanguageFilter.valueOf(parts[4]) }.getOrNull() ?: return null
     val sort = runCatching { SearchSort.valueOf(parts[8]) }.getOrNull() ?: return null
+    val network = if (parts.size == 10) {
+        runCatching { NetworkFilter.valueOf(parts[9]) }.getOrNull() ?: return null
+    } else NetworkFilter.ALL
     return SavedSearchFilter(
         filters = SearchFilters(
             type = parts[0].ifEmpty { null },
             industry = industry,
+            network = network,
             genre = genre,
             quality = quality,
             language = language,
@@ -354,11 +393,23 @@ internal fun activeFilterSummary(filters: SearchFilters): List<String> = buildLi
                 "anime" -> "Anime"
                 "complete_season" -> "Complete series"
                 "kpop" -> "K-pop"
+                "asian" -> "Asian"
+                "chinese" -> "Chinese"
+                "japanese" -> "Japanese"
+                "netflix" -> "Netflix"
+                "amazon" -> "Amazon"
                 else -> type
             },
         )
     }
-    if (filters.industry != IndustryFilter.ALL) add(filters.industry.label)
+    // A preset tab already named its industry/network above; the
+    // sheet value would say the same fact twice.
+    if (filters.industry != IndustryFilter.ALL &&
+        filters.type !in setOf("asian", "chinese", "japanese")
+    ) add(filters.industry.label)
+    if (filters.network != NetworkFilter.ALL &&
+        filters.type !in setOf("netflix", "amazon")
+    ) add(filters.network.label)
     if (filters.genre != GenreFilter.ALL) add(filters.genre.label)
     if (filters.quality != QualityFilter.ALL) add(filters.quality.label)
     if (filters.language != LanguageFilter.ALL) add(filters.language.label)
@@ -416,7 +467,18 @@ internal fun effectiveTypeChip(selectedType: String?, groups: List<TypeGroup>): 
  * pill; the type stays null. Every other type passes through untouched.
  * Pure so a test can pin it without a ViewModel.
  */
-internal fun effectiveSearchType(type: String?): String? = if (type == "kpop") null else type
+internal fun effectiveSearchType(type: String?): String? =
+    if (type in setOf("kpop", "asian", "chinese", "japanese", "netflix", "amazon")) null else type
+
+/** Swipe-tab presets: tab value -> (industry, network) it selects. */
+internal fun tabPresetFilters(type: String?): Pair<IndustryFilter, NetworkFilter>? = when (type) {
+    "asian" -> IndustryFilter.ASIAN to NetworkFilter.ALL
+    "chinese" -> IndustryFilter.CHINESE to NetworkFilter.ALL
+    "japanese" -> IndustryFilter.JAPANESE to NetworkFilter.ALL
+    "netflix" -> IndustryFilter.ALL to NetworkFilter.NETFLIX
+    "amazon" -> IndustryFilter.ALL to NetworkFilter.AMAZON
+    else -> null
+}
 
 /**
  * Whether scheduleSearch must hit the server. A blank query with a real
@@ -892,6 +954,7 @@ class SearchViewModel @Inject constructor(
                                     type = effectiveSearchType(params.filters.type),
                                     genres = params.filters.genre.wireValue?.let { listOf(it) },
                                     industries = params.filters.industry.wireValues.takeIf { it.isNotEmpty() },
+                                    network = params.filters.network.wireValue,
                                     qualities = params.filters.quality.wireValue?.let { listOf(it) },
                                     languages = params.filters.language.wireValue?.let { listOf(it) },
                                 ).also { page ->
@@ -912,6 +975,7 @@ class SearchViewModel @Inject constructor(
                                 query = params.query,
                                 type = effectiveSearchType(params.filters.type),
                                 industry = params.filters.industry.wireValue,
+                                network = params.filters.network.wireValue,
                                 genre = params.filters.genre.wireValue,
                                 language = params.filters.language.wireValue,
                                 quality = params.filters.quality.wireValue,
@@ -1346,7 +1410,30 @@ class SearchViewModel @Inject constructor(
         // [effectiveSearchType], because content_type='kpop' would answer
         // zero rows. Editing the query releases the preset ([onQueryChanged]).
         val query = if (type == "kpop") "kpop" else _uiState.value.query
-        _uiState.update { it.copy(filters = it.filters.copy(type = type), query = query, queryEpoch = if (type == "kpop") it.queryEpoch + 1 else it.queryEpoch) }
+        // Owner 24 Dec swipe tabs: Asian/Chinese/Japanese/Netflix/
+        // Amazon are tab presets over industry/network metadata, not
+        // content types. Selecting one sets that facet; leaving a
+        // preset for Movies/Series/Anime clears only the preset facet,
+        // never a sheet choice made outside a preset.
+        val preset = tabPresetFilters(type)
+        val wasPreset = tabPresetFilters(_uiState.value.filters.type) != null
+        _uiState.update {
+            it.copy(
+                filters = it.filters.copy(
+                    type = type,
+                    industry = preset?.first ?: if (wasPreset) IndustryFilter.ALL else it.filters.industry,
+                    network = preset?.second ?: if (wasPreset) NetworkFilter.ALL else it.filters.network,
+                ),
+                query = query,
+                queryEpoch = if (type == "kpop") it.queryEpoch + 1 else it.queryEpoch,
+            )
+        }
+        scheduleSearch()
+    }
+
+    fun selectNetwork(network: NetworkFilter) {
+        if (_uiState.value.filters.network == network) return
+        _uiState.update { it.copy(filters = it.filters.copy(network = network)) }
         scheduleSearch()
     }
 
