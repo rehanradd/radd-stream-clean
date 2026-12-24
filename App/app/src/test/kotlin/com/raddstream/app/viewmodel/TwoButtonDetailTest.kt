@@ -1707,7 +1707,7 @@ class TwoButtonDetailTest {
             subtitleTruth = "manifest_proven_none",
         )
         assertEquals(
-            "Dual audio \u00b7 Hindi \u00b7 Audio: Hindi, English \u00b7 Subtitles: none",
+            "Dual audio \u00b7 Hindi \u00b7 Audio: Hindi (dubbed), English \u00b7 Subtitles: none",
             copyAudioSubtitleLine(john, listOf("English")),
         )
         // Many real subtitles: English first, capped, honest count.
@@ -1732,7 +1732,7 @@ class TwoButtonDetailTest {
         assertEquals(3, guide.options.size)
         assertTrue(guide.options.all { it.subtitleTruth == "manifest_proven_none" })
         assertEquals(
-            "Dual audio \u00b7 Hindi \u00b7 Audio: Hindi, English \u00b7 Subtitles: none",
+            "Dual audio \u00b7 Hindi \u00b7 Audio: Hindi (dubbed), English \u00b7 Subtitles: none",
             copyAudioSubtitleLine(guide.options.first(), listOf("English")),
         )
         // Unknown guide truth claims nothing, never none.
