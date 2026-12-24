@@ -70,7 +70,7 @@ class DownloadQualitySelectorCardTest {
         val model = downloadQualityCardModel(row())
         assertEquals("720p", model.qualityTitle)
         assertEquals("≈ 1.4 GB", model.sizeText)
-        assertEquals("Audio: Hindi, English · Subtitles: English", model.tracksText)
+        assertEquals("Dual audio · Hindi · Audio: Hindi, English · Subtitles: English", model.tracksText)
         assertEquals("RECOMMENDED", model.badgeText)
         assertTrue(model.spokenText.contains("recommended"))
     }
@@ -111,10 +111,10 @@ class DownloadQualitySelectorCardTest {
         }
         compose.onNodeWithText("720p").assertIsDisplayed()
         compose.onNodeWithText("RECOMMENDED").assertIsDisplayed()
-        compose.onNodeWithText("≈ 1.4 GB · Audio: Hindi, English · Subtitles: English")
+        compose.onNodeWithText("≈ 1.4 GB · Dual audio · Hindi · Audio: Hindi, English · Subtitles: English")
             .assertIsDisplayed()
         compose.onNodeWithContentDescription(
-            "Download 720p, recommended, ≈ 1.4 GB, Audio: Hindi, English · Subtitles: English",
+            "Download 720p, recommended, ≈ 1.4 GB, Dual audio · Hindi · Audio: Hindi, English · Subtitles: English",
         ).performClick()
         assertEquals(1, taps)
     }

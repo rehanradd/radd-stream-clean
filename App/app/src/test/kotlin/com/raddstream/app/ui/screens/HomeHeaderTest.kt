@@ -167,8 +167,12 @@ class HomeHeaderTest {
             RaddStreamTheme { HomeContent(state = filterState(), heroAutoplay = false) }
         }
         compose.onNodeWithTag(HomeFilterRowTag).assertIsDisplayed()
-        listOf("All", "Movies", "Series", "Anime", "Hindi Dub", "English").forEach {
+        listOf("All", "Movies", "Series", "Anime", "Hindi").forEach {
             compose.onNodeWithText(it).assertIsDisplayed()
+        }
+        // Language chips continue in the scrolling row.
+        listOf("Urdu", "Punjabi", "Dual", "Eng Sub", "Original").forEach {
+            compose.onNodeWithText(it).assertExists()
         }
         val bounds = compose.onNodeWithTag("filterChip_All").fetchSemanticsNode().boundsInRoot
         with(compose.density) {

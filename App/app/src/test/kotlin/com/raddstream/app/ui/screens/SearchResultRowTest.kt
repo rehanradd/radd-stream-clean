@@ -130,7 +130,7 @@ class SearchResultRowTest {
         compose.onNodeWithText("Action, Thriller · Hindi", useUnmergedTree = true).assertDoesNotExist()
         // Facts still speak in one sentence per card.
         compose.onNode(
-            hasContentDescription("Jawan, 2023 · Movie, rating 7.0 out of 10, Hindi"),
+            hasContentDescription("Jawan, 2023 · Movie, rating 7.0 out of 10, Hindi audio"),
         ).assertExists()
         cards[0].performClick()
         assertEquals(posts[0], clicked)

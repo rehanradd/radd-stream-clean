@@ -153,12 +153,14 @@ class AudioBadgeChipsTest {
             listOf(TileAudioBadge.ONLY_SUB),
             TileAudioBadges.forPost(post(industry = "K-Drama", language = "Korean", subtitled = true)),
         )
+        // Owner badge truth: original audio still badges Original;
+        // silence about subtitles never mints Eng Sub.
         assertEquals(
-            emptyList<TileAudioBadge>(),
+            listOf(TileAudioBadge.ORIGINAL_AUDIO),
             TileAudioBadges.forPost(post(industry = "K-Drama", language = "Korean", subtitled = false)),
         )
         assertEquals(
-            emptyList<TileAudioBadge>(),
+            listOf(TileAudioBadge.ORIGINAL_AUDIO),
             TileAudioBadges.forPost(post(industry = "K-Drama", language = "Korean", subtitled = null)),
         )
     }
@@ -203,11 +205,11 @@ class AudioBadgeChipsTest {
         // 3677 fake badge: "Hindi, hin" is one language; "Multi" is a
         // marker, not a language. Neither mints Dual Audio.
         assertEquals(
-            emptyList<TileAudioBadge>(),
+            listOf(TileAudioBadge.HINDI),
             TileAudioBadges.forPost(post(industry = "Bollywood", language = "Hindi, hin")),
         )
         assertEquals(
-            emptyList<TileAudioBadge>(),
+            listOf(TileAudioBadge.HINDI),
             TileAudioBadges.forPost(post(industry = "Bollywood", language = "Multi + Hindi")),
         )
         assertEquals(
