@@ -451,9 +451,22 @@ data class Person(
      * Nullable raw: Gson leaves a missing key null.
      */
     val works: List<PersonWork>? = null,
+    /** Real co-credits on proven works; empty on an older server. */
+    @SerializedName("related_people")
+    val relatedPeople: List<RelatedPerson>? = null,
 ) {
     val catalogWorks: List<PersonWork> get() = works.orEmpty()
+    val related: List<RelatedPerson> get() = relatedPeople.orEmpty()
 }
+
+/** One related celebrity: shared proven works are the proof. */
+data class RelatedPerson(
+    val id: Int = 0,
+    val name: String = "",
+    @SerializedName("photo_url") val photoUrl: String? = null,
+    val role: String? = null,
+    @SerializedName("shared_works") val sharedWorks: Int = 0,
+)
 
 /** One catalog credit on [Person.works]. */
 data class PersonWork(

@@ -41,4 +41,15 @@ class ActorMovieBoxDesignTest {
         )
         assertEquals(listOf(7, 8), state.visibleWorks.map { it.id })
     }
+
+    @Test fun relatedCelebritiesAndHeartFollow() {
+        val actor = src("app/src/main/kotlin/com/raddstream/app/ui/screens/ActorScreen.kt")
+        val models = src("app/src/main/kotlin/com/raddstream/app/network/models/Models.kt")
+        val store = src("app/src/main/kotlin/com/raddstream/app/data/FollowedPeopleStore.kt")
+        assertTrue(actor.contains("Related Celebrities"))
+        assertTrue(actor.contains("titles together"))
+        assertTrue(actor.contains("ic_action_favorite_filled"))
+        assertTrue(models.contains("related_people"))
+        assertTrue(store.contains("followed_people"))
+    }
 }

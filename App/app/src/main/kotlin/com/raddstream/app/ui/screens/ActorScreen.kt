@@ -17,6 +17,8 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
@@ -85,6 +87,7 @@ fun ActorScreen(
     onBackClick: () -> Unit,
     onPostClick: (Post) -> Unit,
     onOpenSearch: (String) -> Unit,
+    onPersonClick: (String) -> Unit = {},
     /** 3694 Kids hard wall: graph-known mode, OR-ed into state below. */
     kidsMode: Boolean = false,
     viewModel: ActorViewModel = hiltViewModel(),
@@ -96,6 +99,8 @@ fun ActorScreen(
         onBackClick = onBackClick,
         onPostClick = onPostClick,
         onOpenSearch = onOpenSearch,
+        onPersonClick = onPersonClick,
+        onToggleFollow = { viewModel.toggleFollow() },
         onRetryWorks = { viewModel.retry() },
     )
 }
@@ -113,6 +118,8 @@ internal fun ActorContent(
     onPostClick: (Post) -> Unit,
     onOpenSearch: (String) -> Unit,
     onRetryWorks: () -> Unit,
+    onPersonClick: (String) -> Unit = {},
+    onToggleFollow: () -> Unit = {},
 ) {
     val displayName = state.canonicalName?.takeIf { it.isNotBlank() }
         ?: state.rawName
@@ -148,6 +155,8 @@ internal fun ActorContent(
                         state.person?.deathday?.takeIf { it.isNotBlank() }?.let { "Died $it" },
                     ).joinToString(" · ").takeIf { it.isNotEmpty() },
                     loading = state.personState == PersonState.Loading,
+                    followed = state.followed,
+                    onToggleFollow = onToggleFollow,
                     onBackClick = onBackClick,
                 )
             }
@@ -331,6 +340,65 @@ internal fun ActorContent(
                 }
             }
 
+            val related = state.person?.related.orEmpty()
+                .filter { it.name.isNotBlank() }
+                .distinctBy { it.name.lowercase() }
+            if (related.isNotEmpty()) {
+                item {
+                    Text(
+                        text = "Related Celebrities",
+                        modifier = Modifier.padding(horizontal = 16.dp),
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                }
+                item {
+                    LazyRow(
+                        contentPadding = PaddingValues(horizontal = 16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        items(related, key = { it.name.lowercase() }) { person ->
+                            Column(
+                                modifier = Modifier.size(width = 84.dp, height = 132.dp)
+                                    .clickable { onPersonClick(person.name) },
+                                verticalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                val url = castPhotoUrl(person.photoUrl)
+                                if (url != null) {
+                                    CatalogImage(
+                                        url = url, contentDescription = person.name,
+                                        fallbackLabel = null, alignment = Alignment.TopCenter,
+                                        modifier = Modifier.size(width = 84.dp, height = 84.dp)
+                                            .clip(RoundedCornerShape(8.dp)),
+                                    )
+                                } else {
+                                    Box(
+                                        Modifier.size(width = 84.dp, height = 84.dp)
+                                            .clip(RoundedCornerShape(8.dp))
+                                            .background(MaterialTheme.colorScheme.surfaceContainer),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Text(channelMonogram(person.name) ?: "?",
+                                            fontWeight = FontWeight.Bold,
+                                            color = MaterialTheme.colorScheme.primary)
+                                    }
+                                }
+                                Text(person.name, style = MaterialTheme.typography.bodySmall,
+                                    fontWeight = FontWeight.SemiBold, maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis)
+                                if (person.sharedWorks > 0) Text(
+                                    if (person.sharedWorks == 1) "1 title together"
+                                    else "${person.sharedWorks} titles together",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                        }
+                    }
+                }
+            }
+
             item {
                 // TMDb attribution — mandatory on any screen showing
                 // TMDb data, worded exactly as TMDb requires it.
@@ -416,6 +484,8 @@ private fun ActorHero(
     department: String?,
     birthLine: String?,
     loading: Boolean,
+    followed: Boolean = false,
+    onToggleFollow: () -> Unit = {},
     onBackClick: () -> Unit,
 ) {
     val url = castPhotoUrl(photoUrl)
@@ -445,6 +515,18 @@ private fun ActorHero(
             modifier = Modifier.align(Alignment.TopStart).padding(16.dp).background(Color.Black.copy(alpha = 0.45f), CircleShape),
         ) {
             Icon(painter = painterResource(R.drawable.ic_action_arrow_left), contentDescription = "Back", tint = Color.White)
+        }
+        IconButton(
+            onClick = onToggleFollow,
+            modifier = Modifier.align(Alignment.TopEnd).padding(16.dp).background(Color.Black.copy(alpha = 0.45f), CircleShape),
+        ) {
+            Icon(
+                painter = painterResource(
+                    if (followed) R.drawable.ic_action_favorite_filled
+                    else R.drawable.ic_action_favorite_border),
+                contentDescription = if (followed) "Following" else "Follow",
+                tint = if (followed) MaterialTheme.colorScheme.primary else Color.White,
+            )
         }
         Column(
             Modifier.align(Alignment.BottomStart).padding(start = 16.dp, end = 16.dp, bottom = 32.dp),

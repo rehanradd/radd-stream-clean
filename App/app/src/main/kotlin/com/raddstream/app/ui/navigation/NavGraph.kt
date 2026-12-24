@@ -1786,6 +1786,9 @@ fun RaddStreamNavGraph(
                     onOpenSearch = { query ->
                         navController.navigate(Screen.Search.createRoute(query)) { launchSingleTop = true }
                     },
+                    onPersonClick = { actor ->
+                        navController.navigate(Screen.Actor.createRoute(actor)) { launchSingleTop = true }
+                    },
                 )
             }
 

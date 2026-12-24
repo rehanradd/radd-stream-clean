@@ -9,6 +9,7 @@ import com.raddstream.app.network.models.Person
 import com.raddstream.app.network.models.PersonWork
 import com.raddstream.app.network.models.Post
 import com.raddstream.app.network.models.listKey
+import com.raddstream.app.data.FollowedPeopleStore
 import com.raddstream.app.data.ServerSettingsRepository
 import com.raddstream.app.repository.CatalogRepository
 import com.raddstream.app.ui.navigation.Screen
@@ -67,6 +68,7 @@ data class ActorUiState(
     val worksLoading: Boolean = true,
     val worksError: Boolean = false,
     val kidsMode: Boolean = false,
+    val followed: Boolean = false,
 ) {
     /** Kids: an actor's filmography is a catalog list like any other —
      *  only kid-appropriate works paint (cast tap must not leak adult). */
@@ -157,6 +159,7 @@ class ActorViewModel @Inject constructor(
     savedStateHandle: SavedStateHandle,
     private val catalogRepository: CatalogRepository,
     private val settingsRepository: ServerSettingsRepository,
+    private val followedPeople: FollowedPeopleStore,
 ) : ViewModel() {
 
     private val actorName: String =
@@ -173,7 +176,17 @@ class ActorViewModel @Inject constructor(
                 _uiState.update { it.copy(kidsMode = active) }
             }
         }
+        viewModelScope.launch {
+            followedPeople.isFollowed(actorName).collect { f ->
+                _uiState.update { it.copy(followed = f) }
+            }
+        }
         load()
+    }
+
+    /** Heart tap: local follow toggle, state follows the store. */
+    fun toggleFollow() {
+        viewModelScope.launch { followedPeople.toggle(actorName) }
     }
 
     /** Re-runs the whole load (the works error state's Retry button). */
