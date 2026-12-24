@@ -211,8 +211,9 @@ class NestedScrollCrashTest {
         // Home fix (Nov 2026): the feed is a LazyColumn now, so a rail
         // below the fold has no node until the list scrolls to it — swipe
         // it into view first, then scroll to the header.
-        scrollToText("Most copies")
-        compose.onNodeWithText("Most copies").performScrollTo().assertIsDisplayed()
+        // Mockup display title: most-copies rail paints "Trending Now".
+        scrollToText("Trending Now")
+        compose.onNodeWithText("Trending Now").performScrollTo().assertIsDisplayed()
         compose.onRoot().assertExists()
     }
 

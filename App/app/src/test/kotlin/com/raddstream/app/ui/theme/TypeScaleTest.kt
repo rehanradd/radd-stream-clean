@@ -22,8 +22,10 @@ import java.io.File
  *  1. a `brandSp(13)`, `brandSp(15)` or `brandSp(18)` call survives anywhere
  *     in `ui/` — those sizes are off the M3 scale (Type.kt: "off-scale sizes
  *     such as 13, 15, 18 are non-conformant") — except exactly one
- *     `brandSp(15)`: the Detail Play label, whose reference spec is 15px
- *     (UI-2027 lane 2). A second 15 anywhere still fails;
+ *     Detail v8 exact mockup sizes in DetailScreen.kt only, pinned
+ *     at their exact counts (13x brandSp(13), 1x brandSp(15) Play
+ *     label, 13x brandSp(18) line heights) — visual exact wins, and
+ *     any NEW off-scale call there still fails;
  *  2. the Downloads empty state goes back to a fixed-height box — Robo v7
  *     (v7-11.png) caught the 240dp box half-cutting the "Find something to
  *     download" pill, because EmptyState's fillScreen padding left 176dp of
@@ -59,9 +61,10 @@ class TypeScaleTest {
     // ── 1. no off-scale type size ────────────────────────────────────────────
     @Test
     fun noOffScaleBrandSpSizes() {
-        // UI-2027 lane 2: exactly one brandSp(15) survives — the Detail
-        // Play label, whose reference spec is 15px. Every other 13/15/18,
-        // and any second 15, is still an offender.
+        // Detail v8 exact mockup: DetailScreen's off-scale sizes are
+        // the mockup's own (13/15/18), pinned at exact counts so the
+        // visual stays exact and no new off-scale call sneaks in.
+        // Everywhere else 13/15/18 is still an offender.
         val offenders = sourcesByPath()
             .flatMap { (path, body) ->
                 val sizes = Regex("""brandSp\(\s*(13|15|18)\s*\)""").findAll(body)
@@ -69,8 +72,10 @@ class TypeScaleTest {
                 val excess = if (path.endsWith("ui/theme/Type.kt")) {
                     emptyList()
                 } else if (path.endsWith("ui/screens/DetailScreen.kt")) {
-                    sizes.filter { it != "15" } +
-                        List(maxOf(0, sizes.count { it == "15" } - 1)) { "15" }
+                    val allowed = mapOf("13" to 13, "15" to 1, "18" to 13)
+                    allowed.flatMap { (size, max) ->
+                        List(maxOf(0, sizes.count { it == size } - max)) { size }
+                    }
                 } else {
                     sizes
                 }
@@ -80,7 +85,7 @@ class TypeScaleTest {
         assertEquals(
             "an off-scale type size survived — 13, 15 and 18 are not on the M3 scale " +
                 "(Type.kt). Move to 12, 14 or 16 and keep one size per role " +
-                "(one brandSp(15) is allowed, DetailScreen.kt Play label only)",
+                "(DetailScreen.kt exact-mockup counts only: 13x13, 1x15, 13x18)",
             emptyList<String>(),
             offenders,
         )

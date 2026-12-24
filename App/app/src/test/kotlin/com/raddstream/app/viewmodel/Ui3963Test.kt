@@ -11,9 +11,10 @@ class Ui3963Test {
         assertTrue(sameBand("480p", "540p"))
         assertFalse(sameBand("480p", "720p"))
     }
-    @Test fun `browse and my list are not bottom bar tabs`() {
+    @Test fun `browse is not a bottom bar tab, my list is`() {
         assertFalse(bottomBarVisibleForRoute("browse/{type}?sort={sort}"))
-        assertFalse(bottomBarVisibleForRoute("my_list"))
+        // Exact mockup bottom bar: My List is a tab, bar stays.
+        assertTrue(bottomBarVisibleForRoute("my_list"))
         assertTrue(bottomBarVisibleForRoute("home"))
     }
 }

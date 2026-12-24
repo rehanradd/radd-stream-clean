@@ -31,6 +31,8 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.border
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -2342,11 +2344,17 @@ internal fun HomeCategoriesRow(
             modifier = Modifier.padding(start = 12.dp), // token-exempt: Home v4 mockup categories geometry
         )
         Spacer(Modifier.height(5.dp)) // token-exempt: Home v4 mockup categories geometry
-        LazyRow(
-            contentPadding = PaddingValues(horizontal = 12.dp), // token-exempt: Home v4 mockup categories geometry
+        // Plain scrolling Row, not LazyRow: all six mockup cards
+        // (All/Punjabi/Hindi/Urdu/Pakistan/Action) must paint/compose;
+        // a lazy row never composes Pakistan/Action off-screen
+        // (CI 51663354637). Same 75x32 cards, gap and scroll.
+        Row(
+            modifier = Modifier
+                .horizontalScroll(rememberScrollState())
+                .padding(horizontal = 12.dp), // token-exempt: Home v4 mockup categories geometry
             horizontalArrangement = Arrangement.spacedBy(7.dp), // token-exempt: Home v4 mockup category gap
         ) {
-            items(HomeV4Categories, key = { it.label }) { category ->
+            HomeV4Categories.forEach { category ->
                 val isSelected = category.filter != null && category.filter == selected
                 val artPost = remember(pool, category) { homeCategoryArtPost(pool, category) }
                 val palette = RaddHomeCategoryPalettes[

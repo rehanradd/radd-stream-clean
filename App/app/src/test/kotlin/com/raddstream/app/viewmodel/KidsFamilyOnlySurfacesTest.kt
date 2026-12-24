@@ -192,9 +192,11 @@ class KidsFamilyOnlySurfacesTest {
         assertEquals("Download", label)
         assertFalse(enabled)
         assertEquals("Downloads are off in Kids Mode.", hint)
-        // The bottom bar shrinks to Home/Search in Kids Mode.
+        // The bottom bar shrinks to Home only in Kids Mode
+        // (Downloads/My List/Profile tabs are adult surfaces;
+        // downloads stay allowed for adults, denied for kids).
         val nav = mainSource("ui/navigation/NavGraph.kt")
-        assertTrue(nav.contains("""!kidsMode || it == "home" || it == "search""""))
+        assertTrue(nav.contains("""!kidsMode || it == "home""""))
     }
 
     // ── Cold start ───────────────────────────────────────────────────────
