@@ -1881,7 +1881,7 @@ private fun SheetSection(text: String, modifier: Modifier = Modifier) {
  * landscape player logic untouched.
  */
 @Composable
-private fun SubtitlePillRow(label: String, selected: Boolean, enabled: Boolean = true, onClick: () -> Unit) {
+internal fun SubtitlePillRow(label: String, selected: Boolean, enabled: Boolean = true, onClick: () -> Unit) {
     Row(
         Modifier
             .fillMaxWidth()
