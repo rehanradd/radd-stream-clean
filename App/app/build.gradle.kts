@@ -555,6 +555,10 @@ tasks.withType<Test>().configureEach { maxParallelForks = 1
                 includeTestsMatching("com.raddstream.app.ui.screens.ProfileLargeFontPaparazziTest")
                 includeTestsMatching("com.raddstream.app.ui.screens.LiveTvPaparazziTest")
                 includeTestsMatching("com.raddstream.app.ui.screens.LiveTvLargeFontPaparazziTest")
+                // Subtitle sheet pill rows (24 Dec): same trap — without
+                // this line record succeeds vacuously with no golden
+                // (51502712818 artifact had 94 png, none subtitle).
+                includeTestsMatching("com.raddstream.app.ui.screens.SubtitleSheetPaparazziTest")
             } else {
                 excludeTestsMatching("com.raddstream.app.ui.PaparazziPreviewTest")
                 excludeTestsMatching("com.raddstream.app.ui.PlayerLandscapePaparazziTest")
@@ -571,6 +575,7 @@ tasks.withType<Test>().configureEach { maxParallelForks = 1
                 excludeTestsMatching("com.raddstream.app.ui.screens.ProfileLargeFontPaparazziTest")
                 excludeTestsMatching("com.raddstream.app.ui.screens.LiveTvPaparazziTest")
                 excludeTestsMatching("com.raddstream.app.ui.screens.LiveTvLargeFontPaparazziTest")
+                excludeTestsMatching("com.raddstream.app.ui.screens.SubtitleSheetPaparazziTest")
             }
         }
     }
