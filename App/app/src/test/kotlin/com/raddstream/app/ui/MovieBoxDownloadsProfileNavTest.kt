@@ -39,6 +39,7 @@ class MovieBoxDownloadsProfileNavTest {
         assertTrue(s.contains("simplePercentText"))
         assertTrue(s.contains("simpleEtaText"))
         assertTrue(s.contains("available"))
+        assertTrue(s.contains("Needs Premium"))
         // Content first: Smart Downloads card sits below rows.
         assertTrue(s.indexOf("SmartDownloadsCard(") > s.indexOf("sectionedDownloadRows"))
     }

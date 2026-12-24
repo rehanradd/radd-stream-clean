@@ -1702,7 +1702,7 @@ internal fun KeptItemRow(
                         )
                     }
                     KeepState.GATED -> {
-                        BigPercentLine(big = "Premium")
+                        BigPercentLine(big = "Needs Premium")
                     }
                     KeepState.PAUSED, KeepState.FAILED -> {
                         if (item.bytesTotal > 0) {
