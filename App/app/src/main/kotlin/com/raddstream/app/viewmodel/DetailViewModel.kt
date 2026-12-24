@@ -1779,7 +1779,7 @@ class DetailViewModel @Inject constructor(
     private fun loadResume() {
         val post = _uiState.value.post
         val workRef = post?.workRef?.takeIf { it.isNotBlank() }
-            ?: localOnlyWorkRef(post?.id ?: 0, workId.takeIf { it > 0L } ?: post?.workId ?: 0L)
+            ?: localOnlyWorkRef(post?.id ?: 0, workId)
         if (workRef == null) {
             // No work identity, so no history to look up — the lookup is
             // settled with "never watched", not left hanging.
@@ -1876,7 +1876,7 @@ class DetailViewModel @Inject constructor(
     private fun expandedScopeKey(season: Int?, episode: Int?): String? {
         val post = _uiState.value.post
         val workRef = post?.workRef?.takeIf { it.isNotBlank() } ?: rawDetail?.workRef?.takeIf { it.isNotBlank() }
-            ?: localOnlyWorkRef(post?.id ?: 0, workId.takeIf { it > 0L } ?: post?.workId ?: 0L)
+            ?: localOnlyWorkRef(post?.id ?: 0, workId)
         return PlayerSessionStore.expandedBandsKey(workRef, season, episode)
     }
 
@@ -1955,7 +1955,6 @@ class DetailViewModel @Inject constructor(
                 it.seasons.flatMap { season -> season.episodes.flatMap { e -> e.prints } + season.packedPrints }
         }.orEmpty()
         val providerOnly = bestPrint == null && allPrints.any { it.opensProviderPage }
-        val canPlay = resume != null || bestPrint != null || primaryNext != null
         // b3729 truth consistency: ONE next-episode value feeds the
         // Play label, the episode row's Next mark, the download target
         // and the default row season. Before, Play followed the picked
@@ -1977,6 +1976,7 @@ class DetailViewModel @Inject constructor(
                 } == true
             }
         val publishedNext = resumeScope ?: primaryNext
+        val canPlay = resume != null || bestPrint != null || primaryNext != null
 
         // --- Play -------------------------------------------------------
         // Audit Detail #1 (Nov 2026): the button no longer bakes a
@@ -3465,7 +3465,7 @@ class DetailViewModel @Inject constructor(
                     val qualities = withTimeoutOrNull(DOWNLOAD_PREPARE_TIMEOUT_MS) {
                         catalogRepository.prepareDownload(
                             preparePrint.releaseId,
-                            legacyReleaseId = workId < 0 || print.guideUnitId != null,
+                            legacyReleaseId = workId < 0 || preparePrint.guideUnitId != null,
                             quality = episodeBand,
                             // Same copy Detail/Play show for this episode.
                             copyId = opt.copyId,
@@ -5694,7 +5694,7 @@ class DetailViewModel @Inject constructor(
                             // cat id — warming the wrong title's bundle would
                             // cache it for Play to reuse, so the universe rides
                             // along here exactly as it does at Play-press time.
-                            legacyReleaseId = workId < 0,
+                            legacyReleaseId = workId < 0 || print.guideUnitId != null,
                             quality = quality,
                         )
                     }
@@ -6940,7 +6940,6 @@ class DetailViewModel @Inject constructor(
         // (localOnly, never sent to sync) so resume works on this phone.
         val serverRef = post?.workRef?.takeIf { it.isNotBlank() }
         val effectiveWorkId = workId.takeIf { it > 0L }
-            ?: post?.workId?.takeIf { it > 0L }
             ?: (post?.id?.takeIf { it < 0 }?.let { -it.toLong() })
             ?: 0L
         val workRef = serverRef
