@@ -1109,7 +1109,9 @@ private fun BigPercentLine(big: String, side: String? = null) {
             style = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.onSurface,
-            maxLines = 1,
+            // Large font: status words wrap, never clip (gated row showed
+            // only "Needs" at 1.3x in record 51504083800).
+            softWrap = true,
         )
         side?.let {
             Text(
