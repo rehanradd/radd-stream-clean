@@ -1300,7 +1300,7 @@ private fun PlayerScreenContent(
                         state.startElapsedMs,
                     ),
                     color = Color.White.copy(alpha = 0.85f),
-                    fontSize = brandSp(13),
+                    fontSize = brandSp(12),
                     maxLines = 1,
                     softWrap = false,
                 )
