@@ -135,7 +135,8 @@ internal fun DisclaimerDialog(
             // Gemini exact: glass card rx32, jade rim, top sheen feel via
             // the raised surface tone; text inside is verbatim.
             shape = RoundedCornerShape(32.dp),
-            color = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.96f),
+            color = MaterialTheme.colorScheme.surfaceContainerHighest, // Lane6: opaque, never black-on-black over scrim
+            contentColor = MaterialTheme.colorScheme.onSurface,
             border = BorderStroke(RaddTokens.Border.Hairline, MaterialTheme.colorScheme.primary.copy(alpha = 0.28f)),
             tonalElevation = RaddTokens.Elevation.Dialog,
         ) {
@@ -202,6 +203,7 @@ internal fun DisclaimerDialog(
                             "${Brand.name} doesn't own, upload or store any content — " +
                                 "it only opens links that are already public, like a web browser.",
                             style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurface,
                         )
                         // Device prober (design §8): the disclosure viewers
                         // actually read before "I understand" — one line in
@@ -215,6 +217,7 @@ internal fun DisclaimerDialog(
                                 "fixed and the app keeps working for everyone. No personal " +
                                 "information is sent. You can turn this off in Settings.",
                             style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurface,
                         )
                         if (disclaimer.email.isNotBlank()) {
                             Text(
@@ -259,6 +262,7 @@ internal fun DisclaimerDialog(
                                 Text(
                                     paragraph,
                                     style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurface,
                                 )
                             }
                         // B8: no version in the painted text — acceptance is

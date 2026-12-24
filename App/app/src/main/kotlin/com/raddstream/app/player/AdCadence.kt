@@ -4,17 +4,23 @@ import com.raddstream.app.network.models.VipRemoteAds
 import com.raddstream.app.network.models.VipRemoteEngagement
 
 /**
- * The three surfaces the owner's monetization plan names, and the only three this app will fill.
+ * The surfaces the owner's monetization plan names.
  *
  * Each has one cap, and the cap is a *count of viewer experience*, not a revenue target: one
  * pre-roll per 25 minutes of wall clock, one native card per 12 posters the viewer scrolled past,
- * one app-open ad per 4 hours. Nothing here decides *what* is shown — there is no creative in this
- * build — only whether a surface is even allowed to ask.
+ * one app-open ad per 4 hours, and one download-trigger ad per 25 minutes shared across
+ * download-click / download-started / rewarded-download (one download never earns two ads).
+ * Nothing here decides *what* is shown — there is no creative in this build — only whether a
+ * surface is even allowed to ask. [placement] is the panel key; [format] is what a future
+ * provider binding must be able to fill.
  */
-enum class AdSurface {
-    PRE_ROLL,
-    FEED_CARD,
-    APP_OPEN,
+enum class AdSurface(val placement: String, val format: AdFormat) {
+    PRE_ROLL("player_preroll", AdFormat.INTERSTITIAL),
+    FEED_CARD("browse_grid", AdFormat.NATIVE),
+    APP_OPEN("app_open", AdFormat.INTERSTITIAL),
+    DOWNLOAD_CLICK("download_click", AdFormat.INTERSTITIAL),
+    DOWNLOAD_STARTED("download_started", AdFormat.NATIVE),
+    REWARDED_DOWNLOAD("rewarded_download", AdFormat.REWARDED),
 }
 
 /**
@@ -61,6 +67,7 @@ data class AdCadenceLimits(
     val dailyCap: Int = 6,
     val hourlyCap: Int = 2,
     val sessionCap: Int = 3,
+    val downloadIntervalMs: Long = DOWNLOAD_MINUTES * 60_000L,
 ) {
     companion object {
         const val PRE_ROLL_MINUTES = 25L
@@ -70,6 +77,7 @@ data class AdCadenceLimits(
         const val DAILY_CAP = 6
         const val HOURLY_CAP = 2
         const val SESSION_CAP = 3
+        const val DOWNLOAD_MINUTES = 25L
 
         /**
          * The owner's words: no ad that cannot be skipped after the first 5 seconds. This is a
@@ -84,6 +92,7 @@ data class AdCadenceLimits(
             feedCardEveryPosters = FEED_CARD_POSTERS,
             appOpenIntervalMs = APP_OPEN_HOURS * 3_600_000L,
             skippableAfterMs = SKIP_SECONDS * 1_000L,
+            downloadIntervalMs = DOWNLOAD_MINUTES * 60_000L,
         )
 
         /**
@@ -120,6 +129,9 @@ data class AdCadenceLimits(
                 dailyCap = capOr(ads.maxPerDay, DAILY_CAP),
                 hourlyCap = capOr(ads.maxPerHour, HOURLY_CAP),
                 sessionCap = capOr(ads.maxPerSession, SESSION_CAP),
+                // No panel gap key for download triggers: shipped 25 min,
+                // global daily/hourly/session caps above still tighten.
+                downloadIntervalMs = DOWNLOAD_MINUTES * 60_000L,
             )
         }
 
@@ -153,6 +165,9 @@ data class AdCadenceState(
     val feedCardShownAtMs: Long = 0L,
     val postersSinceFeedCard: Int = 0,
     val appOpenShownAtMs: Long = 0L,
+    val downloadClickShownAtMs: Long = 0L,
+    val downloadStartedShownAtMs: Long = 0L,
+    val rewardedDownloadShownAtMs: Long = 0L,
     val shownAtMs: List<Long> = emptyList(),
     val sessionShown: Int = 0,
 )
@@ -190,6 +205,12 @@ object AdCadence {
             // this refuses it anyway, for a limits value assembled by anyone else.
             AdSurface.FEED_CARD ->
                 limits.feedCardEveryPosters > 0 && state.postersSinceFeedCard >= limits.feedCardEveryPosters
+            AdSurface.DOWNLOAD_CLICK ->
+                intervalElapsed(state.downloadClickShownAtMs, limits.downloadIntervalMs, nowMs)
+            AdSurface.DOWNLOAD_STARTED ->
+                intervalElapsed(state.downloadStartedShownAtMs, limits.downloadIntervalMs, nowMs)
+            AdSurface.REWARDED_DOWNLOAD ->
+                intervalElapsed(state.rewardedDownloadShownAtMs, limits.downloadIntervalMs, nowMs)
         }
     }
 
@@ -223,6 +244,15 @@ object AdCadence {
             AdSurface.FEED_CARD -> counted.copy(
                 feedCardShownAtMs = nowMs,
                 postersSinceFeedCard = 0,
+            )
+            // One download, one ad: any download trigger stamps all
+            // three, so click + started + rewarded cannot stack on
+            // the same download inside the shared window.
+            AdSurface.DOWNLOAD_CLICK, AdSurface.DOWNLOAD_STARTED,
+            AdSurface.REWARDED_DOWNLOAD -> counted.copy(
+                downloadClickShownAtMs = nowMs,
+                downloadStartedShownAtMs = nowMs,
+                rewardedDownloadShownAtMs = nowMs,
             )
         }
     }
@@ -341,4 +371,17 @@ interface AdProvider {
 class NoAdProvider : AdProvider {
     override val config: AdProviderConfig = AdProviderConfig.NONE
     override fun canFill(placement: String, format: AdFormat): Boolean = false
+}
+
+/**
+ * Governor inventory backed by the provider binding: the one place a
+ * surface becomes a panel placement + format ask. With [NoAdProvider]
+ * bound (today) every surface answers false, exactly as
+ * [NoAdInventory] did; swapping the provider binding is what arms it,
+ * and every cadence cap above still applies first.
+ */
+class ProviderAdInventory(private val provider: AdProvider) : AdInventory {
+    override fun canFill(surface: AdSurface): Boolean =
+        runCatching { provider.canFill(surface.placement, surface.format) }
+            .getOrDefault(false)
 }

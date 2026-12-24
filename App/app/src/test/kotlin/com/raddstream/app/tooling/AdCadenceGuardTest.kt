@@ -172,14 +172,15 @@ class AdCadenceGuardTest {
 
     @Test
     fun `the production inventory says nothing can be filled`() {
-        val binding = lines("player/AdCadence.kt").declarationBlock("class NoAdInventory")
+        val binding = lines("player/AdCadence.kt").declarationBlock("class NoAdProvider")
         assertTrue(
             "canFill is a flat false",
             binding.single { "canFill" in it }.contains("= false"),
         )
         val module = lines("di/AdModule.kt")
         assertTrue("AdModule still declares the inventory provider", module.any { "fun provideAdInventory" in it })
-        assertTrue("and binds exactly that class", module.any { "= NoAdInventory()" in it })
+        assertTrue("inventory reads the provider binding", module.any { "ProviderAdInventory(provider)" in it })
+        assertTrue("and that binding is the no-fill provider", module.any { "= NoAdProvider()" in it })
     }
 
     @Test
@@ -217,6 +218,16 @@ class AdCadenceGuardTest {
         assertTrue(
             "app-open",
             lines("viewmodel/HomeViewModel.kt").any { "adCadence.offer(AdSurface.APP_OPEN" in it },
+        )
+        // Download triggers ask beside the download, never awaited in
+        // front of it (Detail click/started/rewarded, Downloads resume).
+        val detail = lines("viewmodel/DetailViewModel.kt")
+        assertTrue("download click", detail.any { "onDownloadClick()" in it })
+        assertTrue("download started", detail.any { "onDownloadStarted()" in it })
+        assertTrue("rewarded download gate", detail.any { "rewardedDownloadGate()" in it })
+        assertTrue(
+            "downloads resume started",
+            lines("viewmodel/DownloadsViewModel.kt").any { "onDownloadStarted()" in it },
         )
     }
 

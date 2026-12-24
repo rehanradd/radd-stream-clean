@@ -4,6 +4,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodes
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -27,9 +28,10 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
 /**
- * MovieBox discovery (24 Dec 2026): "Recent" chips + Clear lead,
- * then "Continue watching", flame "Everyone is searching" chips,
- * Movie/Series hot tabs over ranked rows, "For you" 3-column grid.
+ * MovieBox discovery, simplified (24 Dec 2026): "Recent" lead,
+ * then "Continue watching", flame "Everyone is searching" over
+ * ONE ranked hot list (no duplicate title chips above the rows),
+ * "For you" 3-column grid. A Continue title never repeats below.
  * The old "Trending searches" and "Browse by genre" sections are gone.
  *
  * Runs on the JVM under Robolectric because this project has no emulator
@@ -101,9 +103,10 @@ class SearchDiscoveryTest {
         setDiscovery(continueWatching = listOf(sampleTile(9, "Dune Two")))
 
         compose.onNodeWithText("Continue watching").assertIsDisplayed()
-        // MovieBox order pushes the hot tabs below the Everyone chips,
-        // past the short Robolectric fold.
         compose.onNodeWithText("Everyone is searching", substring = true).assertExists()
+        // The duplicate Everyone title chips are gone: Dune lives
+        // only in its ranked hot row.
+        compose.onNodeWithTag("everyone-searching:1").assertDoesNotExist()
         // Movie/Series hot tabs are a later lazy item: below the fold
         // they are not composed at rest (CI 51505198838), so they are
         // scrolled to below instead of asserted at rest.
@@ -129,8 +132,8 @@ class SearchDiscoveryTest {
         val recentsTop = compose.onNodeWithText("Recent").fetchSemanticsNode().positionInRoot.y
         assertTrue("Continue watching must sit above Everyone is searching", continueWatchingTop < everyoneTop)
         assertTrue("Recent searches must lead discovery", recentsTop < continueWatchingTop)
-        // Scrolling forward to the hot tabs proves they sit after the
-        // Everyone chips in the lazy order.
+        // Scrolling forward to the hot tabs proves they sit after
+        // the Everyone header in the lazy order.
         compose.onNode(hasScrollAction()).performScrollToNode(hasTestTag("hot-tab-Movie"))
         compose.onNodeWithText("Movie").assertIsDisplayed()
         compose.onNodeWithText("Series").assertIsDisplayed()
@@ -196,9 +199,8 @@ class SearchDiscoveryTest {
         var clicked: Post? = null
         setDiscovery(onPostClick = { clicked = it })
 
-        // "Dune" now appears twice by design: the Everyone chip (runs
-        // the query) and the ranked hot row (opens the title). Tap the
-        // hot row's own tag, scrolled into composition first.
+        // "Dune" appears once: its ranked hot row opens the title.
+        // Tap the row's own tag, scrolled into composition first.
         compose.onNode(hasScrollAction()).performScrollToNode(hasTestTag("${HotSearchRowTagPrefix}1"))
         compose.onNodeWithTag("${HotSearchRowTagPrefix}1").performClick()
         assertEquals(1, clicked?.id)
@@ -238,6 +240,41 @@ class SearchDiscoveryTest {
         compose.onNodeWithTag("${RemoveRecentTagPrefix}Classic Cinema")
             .performScrollTo().performClick()
         assertEquals("Classic Cinema", removed)
+    }
+
+    @Test
+    fun continueTitleDoesNotRepeatInHotListOrForYou() {
+        // Lane3 simplify: Continue Watching wins; the same title
+        // drops out of the hot list and For you. A different
+        // season of the same show stays — seasons stay separate.
+        val tile = sampleTile(9, "Dune Two")
+        assertTrue(discoveryDuplicatesContinue(samplePost(9, "Dune Two"), listOf(tile)))
+        assertTrue(
+            !discoveryDuplicatesContinue(
+                samplePost(9, "Dune Two").copy(
+                    contentType = "series", resultKind = "season",
+                    seasonNumber = 2, openSeason = 2,
+                ),
+                listOf(tile),
+            ),
+        )
+        setDiscovery(
+            continueWatching = listOf(tile),
+            trending = listOf(samplePost(9, "Dune Two"), samplePost(2, "Inception")),
+            recommended = listOf(samplePost(9, "Dune Two"), samplePost(3, "Oppenheimer")),
+        )
+        compose.onNodeWithText("Continue watching").assertIsDisplayed()
+        // Hot list: Inception ranks, the Continue title does not.
+        compose.onNode(hasScrollAction())
+            .performScrollToNode(hasTestTag("${HotSearchRowTagPrefix}2"))
+        compose.onNodeWithTag("${HotSearchRowTagPrefix}9").assertDoesNotExist()
+        compose.onNodeWithText("Inception").assertIsDisplayed()
+        // For you: Oppenheimer only, no Dune Two poster again.
+        compose.onNode(hasScrollAction()).performScrollToNode(hasText("For you"))
+        compose.onNodeWithText("For you").assertIsDisplayed()
+        compose.onAllNodes(hasText("Dune Two")).fetchSemanticsNodes().let { nodes ->
+            assertEquals(0, nodes.size)
+        }
     }
 
     @Test

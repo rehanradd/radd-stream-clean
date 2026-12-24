@@ -843,7 +843,7 @@ class TwoButtonDetailTest {
     // the qualities prepare returned, in the server's order.
 
     @Test
-    fun `preparing download disables the button with the preparing label`() {
+    fun `silent prepare disables the button as plain Download, Preparing only after tap`() {
         val (label, enabled, hint) = downloadButtonState(
             downloadedUri = null,
             kidsMode = false,
@@ -853,8 +853,7 @@ class TwoButtonDetailTest {
             legacyHint = null,
             isSeriesLike = false,
         )
-        assertEquals(DOWNLOAD_PREPARING_LABEL, label)
-        assertEquals("Preparing download...", label)
+        assertEquals("Download", label)
         assertFalse(enabled)
         assertNull(hint)
     }
@@ -1554,7 +1553,7 @@ class TwoButtonDetailTest {
     }
 
     @Test
-    fun seriesNotStartedReadsPreparingNeverNothing() {
+    fun seriesNotStartedReadsDownloadNeverNothingOrPreparing() {
         // Lane B: Season 2 open, prepare not answered yet.
         val (label, enabled, hint) = downloadButtonState(
             downloadedUri = null, kidsMode = false,
@@ -1563,7 +1562,7 @@ class TwoButtonDetailTest {
             legacyHint = "Nothing to save for this title.",
             isSeriesLike = true, nextEpisode = 2 to 1,
         )
-        assertEquals(DOWNLOAD_PREPARING_LABEL, label)
+        assertEquals("Download", label)
         assertFalse(enabled)
         assertNull(hint)
         // No scope to prepare: legacy nothing stands.

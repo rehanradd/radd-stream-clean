@@ -105,8 +105,12 @@ class DetailInlinePlayerTest {
         compose.onNodeWithContentDescription("Like").assertDoesNotExist()
         compose.onNodeWithContentDescription("Dislike").assertDoesNotExist()
         compose.onNodeWithContentDescription("Share").assertDoesNotExist()
-        // Fullscreen button alone enters the landscape player.
-        compose.onNodeWithTag("detail-inline-fullscreen").performClick()
+        // Poster only: no fake fullscreen button, seek line or clock
+        // while nothing is playing. Big Play alone enters the player.
+        compose.onNodeWithTag("detail-inline-fullscreen").assertDoesNotExist()
+        compose.onNodeWithTag("detail-inline-seek").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Fullscreen").assertDoesNotExist()
+        compose.onNodeWithTag("detail-inline-playpause").performClick()
         assertEquals(1, fullscreen)
     }
 

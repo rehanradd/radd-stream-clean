@@ -268,3 +268,52 @@ object PremiumLockPolicy {
         !qualityLocked(masterEnabled, isVip, premiumForAll, rules, it)
     }
 }
+
+
+/**
+ * Premium lock sheet state (24 Dec): what the tap on a locked
+ * title/episode/quality answers with. Pure so the sheet, Detail
+ * and unit tests read one truth. Master OFF / VIP / premium-for-all
+ * never builds a sheet; free options ride along so the viewer can
+ * keep watching free instead of hitting a dead end.
+ */
+data class PremiumLockSheetState(
+    val title: String,
+    val message: String,
+    /** Free bands/episodes the viewer can take right now. */
+    val freeOptions: List<String> = emptyList(),
+    val showBuy: Boolean = true,
+    val showRestore: Boolean = true,
+) {
+    companion object {
+        fun forLock(
+            masterEnabled: Boolean,
+            isVip: Boolean,
+            premiumForAll: Boolean,
+            locked: Boolean,
+            what: String,
+            freeOptions: List<String> = emptyList(),
+        ): PremiumLockSheetState? {
+            if (!locked ||
+                !PremiumLockPolicy.locksVisible(
+                    masterEnabled, isVip, premiumForAll,
+                )
+            ) {
+                return null
+            }
+            val free = freeOptions.map { it.trim() }
+                .filter { it.isNotEmpty() }.distinct()
+            return PremiumLockSheetState(
+                title = "Premium",
+                message = "$what is part of Premium. " +
+                    if (free.isEmpty()) {
+                        "Get Premium to watch it."
+                    } else {
+                        "You can still watch free: " +
+                            free.joinToString(", ") + "."
+                    },
+                freeOptions = free,
+            )
+        }
+    }
+}

@@ -33,13 +33,19 @@ class MovieBoxDownloadsProfileNavTest {
     @Test fun downloadsPlayPillAndTabs() {
         val s = src("app/src/main/kotlin/com/raddstream/app/ui/screens/DownloadsScreen.kt")
         assertTrue(s.contains("fun DownloadPlayPill"))
-        // Lane B: header counts downloaded rows only, never failed rows.
-        assertTrue(s.contains("Downloaded " + '$' + "{downloadedRowCount(state.allDownloads)}"))
+        // Lane3 simplify: ONE count (header summary) and ONE
+        // phone-space truth (StorageCard). The Downloaded tab
+        // carries no second count and no "available" line repeats
+        // the storage card.
+        assertFalse(s.contains("downloadedRowCount"))
+        assertFalse(s.contains("available\""))
+        assertTrue(s.contains("downloadsSummaryLabel(state.allDownloads)"))
         assertTrue(s.contains("Text(\"Local files\")"))
-        // Progress truth stays: percent speed eta one line.
+        // Progress truth stays: percent speed eta one line, and
+        // the row tag names language · quality · size.
         assertTrue(s.contains("simplePercentText"))
         assertTrue(s.contains("simpleEtaText"))
-        assertTrue(s.contains("available"))
+        assertTrue(s.contains("downloadLanguageLabel"))
         assertTrue(s.contains("Needs Premium"))
         // Content first: Smart Downloads card sits below rows.
         assertTrue(s.indexOf("SmartDownloadsCard(") > s.indexOf("sectionedDownloadRows"))

@@ -1,0 +1,237 @@
+package com.raddstream.app.ui.components
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.raddstream.app.R
+import com.raddstream.app.data.AppDesignTokens
+import com.raddstream.app.ui.theme.LocalAdViewer
+import com.raddstream.app.ui.theme.LocalAppDesign
+import com.raddstream.app.ui.theme.RaddTokens
+import com.raddstream.app.viewmodel.PremiumLockPolicy
+import com.raddstream.app.viewmodel.PremiumLockSheetState
+
+/**
+ * Premium lock badge + sheet (owner 22:46-22:52 PKT).
+ *
+ * Master switch OFF (shipped default) renders nothing anywhere:
+ * badges and sheets disappear and everything is free. ON: a small
+ * lock pill at the poster's own badge scale (MovieBox mobile
+ * sizes, never a website banner), and a bottom sheet on a locked
+ * tap with the free options first, then the existing Premium
+ * route for buy/restore. The server decides entitlement; this UI
+ * only paints the panel rules it was served.
+ */
+
+/** Panel lock rules from the design tokens' saved comma lists. */
+fun AppDesignTokens.premiumRules(): PremiumLockPolicy.Rules =
+    PremiumLockPolicy.Rules(
+        lockedTitleIds = premiumLockedTitles.splitIds(),
+        freeTitleIds = premiumFreeTitles.splitIds(),
+        lockedSeasons = premiumLockedSeasons.splitKeys(),
+        freeSeasons = premiumFreeSeasons.splitKeys(),
+        lockedEpisodes = premiumLockedEpisodes.splitKeys(),
+        freeEpisodes = premiumFreeEpisodes.splitKeys(),
+        lockedQualities = premiumLockedQualities.splitKeys()
+            .map { it.lowercase().replace(" ", "") }.toSet(),
+        freeQualities = premiumFreeQualities.splitKeys()
+            .map { it.lowercase().replace(" ", "") }.toSet(),
+    )
+
+private fun String.splitIds(): Set<Int> =
+    split(',').mapNotNull { it.trim().toIntOrNull() }.toSet()
+
+private fun String.splitKeys(): Set<String> =
+    split(',').map { it.trim() }.filter { it.isNotEmpty() }.toSet()
+
+/** Viewer premium truth for lock paint: premium or trial unlocks. */
+@Composable
+fun premiumViewerIsVip(): Boolean {
+    val viewer = LocalAdViewer.current
+    return viewer.isPremium || viewer.isTrial
+}
+
+/** True when this title wears a lock badge for this viewer. */
+@Composable
+fun premiumTitleLocked(titleId: Int): Boolean {
+    val design = LocalAppDesign.current
+    if (!design.premiumEnabled || titleId <= 0) return false
+    return PremiumLockPolicy.titleLocked(
+        masterEnabled = true,
+        isVip = premiumViewerIsVip(),
+        premiumForAll = design.premiumForAll,
+        rules = design.premiumRules(),
+        titleId = titleId,
+    )
+}
+
+/** Small dark-glass lock pill, same scale as the language pill. */
+@Composable
+fun PremiumLockBadge(
+    modifier: Modifier = Modifier,
+    label: String = "Premium",
+    onClick: (() -> Unit)? = null,
+) {
+    Row(
+        modifier = modifier
+            .clip(RoundedCornerShape(999.dp))
+            .background(Color.Black.copy(alpha = 0.62f))
+            .then(
+                if (onClick != null) {
+                    Modifier
+                        .clickable(role = Role.Button) { onClick() }
+                        .heightIn(min = 32.dp)
+                } else {
+                    Modifier
+                },
+            )
+            .padding(horizontal = 7.dp, vertical = 3.dp)
+            .semantics { contentDescription = "$label locked" },
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(3.dp),
+    ) {
+        Icon(
+            painter = painterResource(R.drawable.ic_action_lock),
+            contentDescription = null,
+            tint = Color.White,
+            modifier = Modifier.size(11.dp),
+        )
+        Text(
+            text = label,
+            color = Color.White,
+            fontSize = 10.sp,
+            lineHeight = 12.sp,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+        )
+    }
+}
+
+/**
+ * Locked-tap sheet: free options named first, then Get Premium /
+ * I already have Premium (both open the existing Premium route,
+ * where buy and restore live), then Not now.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun PremiumLockSheet(
+    state: PremiumLockSheetState,
+    onDismiss: () -> Unit,
+    onOpenPremium: () -> Unit,
+) {
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(
+            skipPartiallyExpanded = true,
+        ),
+        containerColor = MaterialTheme.colorScheme.surface,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = RaddTokens.Space.Gutter)
+                .padding(bottom = RaddTokens.Space.Xl),
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement =
+                    Arrangement.spacedBy(RaddTokens.Space.Sm),
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_action_lock),
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(RaddTokens.Icon.Lg),
+                )
+                Text(
+                    text = state.title,
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+            }
+            Spacer(Modifier.height(RaddTokens.Space.Sm))
+            Text(
+                text = state.message,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            if (state.freeOptions.isNotEmpty()) {
+                Spacer(Modifier.height(RaddTokens.Space.Md))
+                Text(
+                    text = "Free now: " +
+                        state.freeOptions.joinToString(", "),
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+            }
+            Spacer(Modifier.height(RaddTokens.Space.Lg))
+            if (state.showBuy) {
+                Button(
+                    onClick = {
+                        onDismiss()
+                        onOpenPremium()
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp),
+                ) {
+                    Text("Get Premium")
+                }
+            }
+            if (state.showRestore) {
+                Spacer(Modifier.height(RaddTokens.Space.Sm))
+                OutlinedButton(
+                    onClick = {
+                        onDismiss()
+                        onOpenPremium()
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp),
+                ) {
+                    Text("I already have Premium")
+                }
+            }
+            TextButton(
+                onClick = onDismiss,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp),
+            ) {
+                Text("Not now")
+            }
+        }
+    }
+}

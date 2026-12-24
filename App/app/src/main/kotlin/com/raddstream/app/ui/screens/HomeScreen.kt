@@ -22,7 +22,12 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.unit.Velocity
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -236,9 +241,16 @@ internal fun heroSectionForFilter(
         if (items.isEmpty()) null
         else (heroSection ?: languagePoolSection)?.copy(items = items)
     }
-    else -> heroSection?.copy(
-        items = shownRows.flatMap { it.items }.filter { homeFilterMatchesPost(it, filter) },
-    )
+    else -> {
+        // Lane6 Series blank: heroSection can be null (no curated hero
+        // rail) while rails hold plenty of Series titles — synthesize
+        // the featured pool from every rail instead of 1/0 featured.
+        val items = shownRows.flatMap { it.items }
+            .filter { homeFilterMatchesPost(it, filter) }
+            .distinctBy { UserWords.titleYearKey(it.displayTitle, it.year) }
+        val base = heroSection ?: shownRows.firstOrNull()
+        if (items.isEmpty() || base == null) null else base.copy(items = items)
+    }
 }
 
 /**
@@ -259,6 +271,49 @@ internal fun startWatchingPlaceholderVisible(
 
 /** APK4634: Browse header with zero chips is an empty black row. Pure. */
 internal fun browseSectionVisible(chipCount: Int): Boolean = chipCount > 0
+
+/**
+ * Lane6 first paint: hero skeleton whenever featured art has not
+ * landed and Home is still loading / refreshing / has no sections
+ * yet — never a bare black page. A settled empty catalog (loaded,
+ * no loading) shows its empty/fatal state instead of skeleton
+ * forever. Pure.
+ */
+internal fun homeHeroSkeletonVisible(
+    heroEmpty: Boolean,
+    isFatal: Boolean,
+    anySectionLoading: Boolean,
+    languagePoolLoading: Boolean,
+    sectionsEmpty: Boolean,
+    hasLoadedHome: Boolean,
+    isRefreshing: Boolean,
+): Boolean = heroEmpty && !isFatal &&
+    (anySectionLoading || languagePoolLoading || isRefreshing ||
+        sectionsEmpty || !hasLoadedHome)
+
+/**
+ * Lane6 MovieBox swipe: swipe LEFT = next tab, RIGHT = previous,
+ * one consistent rule. A hero/rail row that can still scroll wins
+ * the gesture (its consumed drag suppresses the tab change); only
+ * overscroll past the row edge, or a clear swipe on non-row area,
+ * changes tab. Vertical-dominant drags never change tab. Pure.
+ */
+internal fun homeTabSwipeTarget(
+    selected: HomeFilter,
+    totalDx: Float,
+    totalDy: Float,
+    childConsumedX: Float,
+    edgeOverscrollX: Float,
+): HomeFilter {
+    if (kotlin.math.abs(totalDy) > kotlin.math.abs(totalDx)) return selected
+    if (kotlin.math.abs(edgeOverscrollX) > 64f) {
+        return nextHomeTab(selected, edgeOverscrollX)
+    }
+    if (kotlin.math.abs(childConsumedX) < 24f && kotlin.math.abs(totalDx) > 96f) {
+        return nextHomeTab(selected, totalDx)
+    }
+    return selected
+}
 
 @OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
@@ -759,7 +814,7 @@ internal fun HomeContent(
         // 3963: filter BEFORE rank/take and backfill across rails —
         // filtering the top-5 after the take made Anime hero vanish.
         // APK4634: named-language chips headline their own pool only.
-        val pool = heroSectionForFilter(filter, heroSection, shownRows, languagePoolSection)
+        val pool = heroSectionForFilter(filter, heroSection, panelRows, languagePoolSection)
         heroItemsExcludingContinueWatching(pool, visibleContinueWatching, com.raddstream.app.data.PanelControlPolicy.heroLimit(heroMax))
     }
     // At most 10 rows total, CW included: a panel that publishes 12
@@ -773,7 +828,17 @@ internal fun HomeContent(
     // Revyl 3407 (11 Dec 2026): the seed carries BOTH keys — a rail
     // twin of a Continue Watching or hero title drops on title + year
     // even when the server filed it under a different work ref.
-    var seenWorks = (visibleContinueWatching.map { it.post } + heroItems + visibleSavedPosts)
+    // Lane6 Series blank area: hero dedupe emptied every rail when
+    // the filtered pool was small (1 featured + blank page). A
+    // repeat in a rail beats a blank page: seed hero exclusion
+    // only when rails hold more than the hero itself.
+    val preFilteredRows = filteredHomeSections(shownRows, filter)
+    val heroSeedItems = if (preFilteredRows.sumOf { it.items.size } > heroItems.size) {
+        heroItems
+    } else {
+        emptyList()
+    }
+    var seenWorks = (visibleContinueWatching.map { it.post } + heroSeedItems + visibleSavedPosts)
         .flatMap { post ->
             listOf(
                 UserWords.workKey(post.workRef, post.displayTitle, post.year),
@@ -786,7 +851,7 @@ internal fun HomeContent(
     // Video audit #31 (Nov 2026): Anime/K-pop narrow a rail to its
     // matching titles instead of hiding every rail — anime is a
     // post-level flag, not a rail type, so no rail matches it by type.
-    val renderedRows = filteredHomeSections(shownRows, filter)
+    val renderedRows = preFilteredRows
         .filter { it.visible || it.loading || it.error != null }
         .map { section ->
             val (kept, next) = UserWords.dedupeAcrossRails(
@@ -1003,26 +1068,70 @@ internal fun HomeContent(
             onRefresh = onRefresh,
             modifier = Modifier.weight(1f),
         ) {
-        var pageSwipeX by remember { mutableStateOf(0f) }
+        // Lane6 MovieBox swipe, one rule: swipe LEFT = next tab.
+        // The old page drag detector raced hero/rail LazyRows, so the
+        // same swipe scrolled a row, changed tab, or both depending
+        // where the finger landed (inverted/inconsistent feel).
+        // Now: nested scroll records what a row consumed and the
+        // overscroll past its edge; a passive observer (never
+        // consumes) decides on release via homeTabSwipeTarget.
+        val swipeChildX = remember { mutableStateOf(0f) }
+        val swipeEdgeX = remember { mutableStateOf(0f) }
+        val latestFilter by rememberUpdatedState(filter)
+        val tabSwipeConnection = remember {
+            object : NestedScrollConnection {
+                override fun onPostScroll(
+                    consumed: Offset,
+                    available: Offset,
+                    source: NestedScrollSource,
+                ): Offset {
+                    if (source == NestedScrollSource.Drag) {
+                        swipeChildX.value += consumed.x
+                        swipeEdgeX.value += available.x
+                    }
+                    return Offset.Zero
+                }
+                override suspend fun onPreFling(available: Velocity): Velocity =
+                    Velocity.Zero
+            }
+        }
         LazyColumn(
             state = listState,
             modifier = Modifier.fillMaxSize().testTag(HomeFeedTag)
-                // Owner 22:54 MovieBox swipe: page content swipe changes
-                // category tab; bottom menu stays tap only. Hero pager and
-                // rail LazyRows consume their own horizontal drags, vertical
-                // scroll wins by direction lock in the LazyColumn.
-                .pointerInput(filter) {
-                    detectHorizontalDragGestures(
-                        onDragStart = { pageSwipeX = 0f },
-                        onDragEnd = {
-                            val next = nextHomeTab(filter, pageSwipeX)
-                            if (next != filter) {
-                                filterName = next.name
-                                filterPrefs.edit().putString("language_filter", next.name).apply()
+                .nestedScroll(tabSwipeConnection)
+                .pointerInput(Unit) {
+                    awaitPointerEventScope {
+                        while (true) {
+                            val down = awaitPointerEvent(PointerEventPass.Final)
+                                .changes.firstOrNull { it.pressed } ?: continue
+                            swipeChildX.value = 0f
+                            swipeEdgeX.value = 0f
+                            val start = down.position
+                            var last = start
+                            while (true) {
+                                val event = awaitPointerEvent(PointerEventPass.Final)
+                                val change = event.changes
+                                    .firstOrNull { it.id == down.id } ?: break
+                                last = change.position
+                                if (!change.pressed) {
+                                    val next = homeTabSwipeTarget(
+                                        selected = latestFilter,
+                                        totalDx = last.x - start.x,
+                                        totalDy = last.y - start.y,
+                                        childConsumedX = swipeChildX.value,
+                                        edgeOverscrollX = swipeEdgeX.value,
+                                    )
+                                    if (next != latestFilter) {
+                                        filterName = next.name
+                                        filterPrefs.edit()
+                                            .putString("language_filter", next.name)
+                                            .apply()
+                                    }
+                                    break
+                                }
                             }
-                        },
-                        onHorizontalDrag = { _, amount -> pageSwipeX += amount },
-                    )
+                        }
+                    }
                 },
         ) {
         // P0-5 (2027 Home fix): the feed order is status strip → Continue
@@ -1130,9 +1239,15 @@ internal fun HomeContent(
                 item(key = "heroSpacer") {
                     Spacer(Modifier.height(RaddTokens.Space.Xxs))
                 }
-            } else if (!isFatal && (state.visibleSections.any { it.loading } ||
-                state.languagePoolLoading.isNotEmpty() ||
-                (state.visibleSections.isEmpty() && !state.hasLoadedHome && state.continueWatching.isEmpty()))
+            } else if (homeHeroSkeletonVisible(
+                    heroEmpty = displayHeroItems.isEmpty(),
+                    isFatal = isFatal,
+                    anySectionLoading = state.visibleSections.any { it.loading },
+                    languagePoolLoading = state.languagePoolLoading.isNotEmpty(),
+                    sectionsEmpty = state.visibleSections.isEmpty(),
+                    hasLoadedHome = state.hasLoadedHome,
+                    isRefreshing = state.isRefreshing,
+                )
             ) {
                 item(key = "heroSkeleton") {
                     // Hold the hero's footprint while the first rail lands, so the page
@@ -1974,18 +2089,11 @@ internal fun HomeFilterRow(
     // gutter (16dp); this row ends a spacing unit further out (24dp).
     // Owner 24 Dec swipe tabs: swipe on the tab row moves one tab
     // (All/Movies/Series/Anime/Asian/Chinese/Japanese/Netflix/Amazon).
-    var swipeDragX by remember { mutableStateOf(0f) }
+    // Lane6: no drag detector on the tab row — it raced the chip
+    // row's own scroll (swipe left scrolled chips AND changed tab).
+    // Tab row scrolls/taps; page swipe changes tab (homeTabSwipeTarget).
     ScrollingChipRow(
-        modifier = modifier.pointerInput(selected) {
-            detectHorizontalDragGestures(
-                onDragStart = { swipeDragX = 0f },
-                onDragEnd = {
-                    val next = nextHomeTab(selected, swipeDragX)
-                    if (next != selected) onSelect(next)
-                },
-                onHorizontalDrag = { _, amount -> swipeDragX += amount },
-            )
-        },
+        modifier = modifier,
         contentPadding = PaddingValues(start = 12.dp, end = 24.dp), // token-exempt: MovieBox tab geometry
         horizontalSpacing = 18.dp, // token-exempt: MovieBox tab geometry
         fadeHeight = 36.dp, // token-exempt: b3753 exact-copy geometry

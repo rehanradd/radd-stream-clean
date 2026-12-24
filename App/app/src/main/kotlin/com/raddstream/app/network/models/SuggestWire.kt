@@ -57,8 +57,41 @@ data class SuggestItem(
     val yearLabel: String? get() = displayYearLabel(year, currentCalendarYear())
 }
 
+/**
+ * One cast/person match from GET /api/v2/suggest `people[]`
+ * (Limrun APK4684: the server sent people and the app dropped
+ * them, so a cast search showed no person card at all). Only
+ * people credited on a ready-proven title reach this list —
+ * the server gates it; the app never invents a person.
+ */
+data class SuggestPerson(
+    val id: Int = 0,
+    @SerializedName("person_id")
+    val personId: Int? = null,
+    val name: String = "",
+    @SerializedName("photo_url")
+    val photoUrl: String? = null,
+    val type: String? = null,
+) {
+    /** Stable identity: catalog person id, else the row id, else the name. */
+    val personKey: String
+        get() = (personId ?: id).takeIf { it > 0 }?.let { "person:$it" }
+            ?: "person-name:${name.trim().lowercase()}"
+}
+
+/** People cards worth painting: named, deduped, capped — server order kept. */
+internal fun cleanSuggestPeople(
+    people: List<SuggestPerson>?,
+    limit: Int = 8,
+): List<SuggestPerson> = people.orEmpty()
+    .filter { it.name.isNotBlank() }
+    .distinctBy { it.personKey }
+    .take(limit.coerceAtLeast(0))
+
 data class SuggestResponse(
     val ok: Boolean = false,
     @SerializedName(value = "items", alternate = ["suggestions"])
     val items: List<SuggestItem> = emptyList(),
+    /** Cast/person matches for the same query; absent on an old server. */
+    val people: List<SuggestPerson>? = null,
 )

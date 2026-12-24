@@ -356,6 +356,10 @@ fun PosterCard(
         com.raddstream.app.ui.theme.LocalAppDesign.current
             .featureShown("language_badge")
     val tileBadges = TileAudioBadges.forPost(post, cardAudioPreference)
+    // Premium lock badge (24 Dec): master OFF = never locked, no
+    // badge; ON + locked title + free viewer = small lock pill.
+    val premiumLocked = premiumTitleLocked(
+        (post.workId ?: post.id.toLong()).toInt())
     // The spoken sentence keeps the old shape — "2024 · Movie" — and the
     // rating arrives once, as "rating 8.6 out of 10" below, so a screen
     // reader never hears the number twice.
@@ -385,6 +389,7 @@ fun PosterCard(
             append(", ").append(label.lowercase())
         }
         if (matchPercent != null) append(", $matchPercent percent match")
+        if (premiumLocked) append(", Premium locked")
         if (isDownloaded) append(", downloaded")
         if (isInMyList) append(", in My List")
         if (progressLabel != null) append(", ").append(progressLabel)
@@ -952,6 +957,17 @@ fun PosterCard(
             // and the spoken sentence already says it; poster-first
             // dropped the painting, not the fact. Small pill,
             // top-start, clear of the toggle disc.
+            if (premiumLocked) {
+                PremiumLockBadge(
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .padding(
+                            start = RaddTokens.Space.Micro,
+                            top = RaddTokens.Space.Micro,
+                        )
+                        .clearAndSetSemantics { },
+                )
+            }
             if (isDownloaded) {
                 DownloadedBadge(
                     modifier = Modifier
@@ -964,7 +980,7 @@ fun PosterCard(
                         // 51511601396).
                         .padding(
                             start = RaddTokens.Space.Micro,
-                            top = if (languageBadgeShown) RaddTokens.Space.Xxl else RaddTokens.Space.Micro,
+                            top = if (languageBadgeShown || premiumLocked) RaddTokens.Space.Xxl else RaddTokens.Space.Micro,
                         ),
                 )
             }

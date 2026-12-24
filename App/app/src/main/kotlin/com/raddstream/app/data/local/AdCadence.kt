@@ -12,7 +12,7 @@ import com.raddstream.app.player.AdSurface
 /**
  * One ad surface's cadence facts, as they survive process death.
  *
- * Three rows, one per surface, because the alternative — one row per impression — grows with
+ * One row per surface, because the alternative — one row per impression — grows with
  * every ad shown and buys a history nothing reads. The rule only ever needs the last impression
  * and, for the feed card, how many posters have gone by since it.
  *
@@ -63,6 +63,9 @@ object AdCadenceRows {
             feedCardShownAtMs = bySurface[surfaceKey(AdSurface.FEED_CARD)]?.lastShownAtMs ?: 0L,
             postersSinceFeedCard = bySurface[surfaceKey(AdSurface.FEED_CARD)]?.postersScrolled ?: 0,
             appOpenShownAtMs = bySurface[surfaceKey(AdSurface.APP_OPEN)]?.lastShownAtMs ?: 0L,
+            downloadClickShownAtMs = bySurface[surfaceKey(AdSurface.DOWNLOAD_CLICK)]?.lastShownAtMs ?: 0L,
+            downloadStartedShownAtMs = bySurface[surfaceKey(AdSurface.DOWNLOAD_STARTED)]?.lastShownAtMs ?: 0L,
+            rewardedDownloadShownAtMs = bySurface[surfaceKey(AdSurface.REWARDED_DOWNLOAD)]?.lastShownAtMs ?: 0L,
             // Daily/hourly cap stamps; session count is per-process and
             // deliberately not persisted (a new session starts clean).
             shownAtMs = rows
@@ -76,7 +79,7 @@ object AdCadenceRows {
 
     /**
      * The rows that describe [state]. A surface that has never shown and counted nothing is
-     * written anyway — three rows, always — so a reader never has to guess whether an absent row
+     * written anyway — every surface row, always — so a reader never has to guess whether an absent row
      * means "never" or "not migrated yet".
      */
     fun toRows(state: AdCadenceState): List<AdCadenceEntity> {
@@ -84,6 +87,9 @@ object AdCadenceRows {
             AdCadenceEntity(surfaceKey(AdSurface.PRE_ROLL), state.preRollShownAtMs, 0),
             AdCadenceEntity(surfaceKey(AdSurface.FEED_CARD), state.feedCardShownAtMs, state.postersSinceFeedCard),
             AdCadenceEntity(surfaceKey(AdSurface.APP_OPEN), state.appOpenShownAtMs, 0),
+            AdCadenceEntity(surfaceKey(AdSurface.DOWNLOAD_CLICK), state.downloadClickShownAtMs, 0),
+            AdCadenceEntity(surfaceKey(AdSurface.DOWNLOAD_STARTED), state.downloadStartedShownAtMs, 0),
+            AdCadenceEntity(surfaceKey(AdSurface.REWARDED_DOWNLOAD), state.rewardedDownloadShownAtMs, 0),
         )
         // Fixed impression slots (daily ceiling) in the same table: no
         // schema change, stale slots overwritten with 0, never growing.

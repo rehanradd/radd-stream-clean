@@ -8,6 +8,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -541,7 +542,11 @@ class MainActivity : ComponentActivity() {
                         // reads as a dead app. Branded loading screen instead:
                         // the mark, the name, the spinner.
                         destination == null || kidsModeActive == null || disclaimerUnsettled -> Column(
-                            modifier = Modifier.fillMaxSize(),
+                            // Lane6: first paint is a raised surface with
+                            // logo/name/spinner, never a bare black page
+                            // behind the disclaimer.
+                            modifier = Modifier.fillMaxSize()
+                                .background(MaterialTheme.colorScheme.surfaceContainer),
                             verticalArrangement = Arrangement.Center,
                             horizontalAlignment = Alignment.CenterHorizontally,
                         ) {

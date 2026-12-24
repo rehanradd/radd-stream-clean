@@ -18,13 +18,13 @@ import org.junit.Test
 class AdCadenceRowsTest {
 
     @Test
-    fun `a fresh state writes three rows and reads back as fresh`() {
+    fun `a fresh state writes six rows and reads back as fresh`() {
         val rows = AdCadenceRows.toRows(AdCadenceState())
         assertEquals(
-            setOf("PRE_ROLL", "FEED_CARD", "APP_OPEN"),
+            setOf("PRE_ROLL", "FEED_CARD", "APP_OPEN", "DOWNLOAD_CLICK", "DOWNLOAD_STARTED", "REWARDED_DOWNLOAD"),
             rows.map { it.surface }.filter { !it.startsWith("IMPRESSION_") }.toSet(),
         )
-        assertEquals(9, rows.size)
+        assertEquals(12, rows.size)
         assertEquals(AdCadenceState(), AdCadenceRows.toState(rows, enabled = false))
     }
 
@@ -36,6 +36,9 @@ class AdCadenceRowsTest {
             feedCardShownAtMs = 1_730_000_060_000L,
             postersSinceFeedCard = 7,
             appOpenShownAtMs = 1_730_000_120_000L,
+            downloadClickShownAtMs = 1_730_000_180_000L,
+            downloadStartedShownAtMs = 1_730_000_180_000L,
+            rewardedDownloadShownAtMs = 1_730_000_180_000L,
             shownAtMs = listOf(1_730_000_000_000L, 1_730_000_060_000L),
         )
         assertEquals(state, AdCadenceRows.toState(AdCadenceRows.toRows(state), enabled = true))
@@ -84,7 +87,7 @@ class AdCadenceRowsTest {
      * the enum's own names so the two cannot drift apart without one of them failing to compile.
      */
     @Test
-    fun `the row keys are the surface names and cover all three`() {
+    fun `the row keys are the surface names and cover all surfaces`() {
         val keys = AdCadenceRows.toRows(AdCadenceState()).map { it.surface }
             .filter { !it.startsWith("IMPRESSION_") }
         assertEquals(AdSurface.entries.map { it.name }.toSet(), keys.toSet())

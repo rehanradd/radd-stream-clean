@@ -314,6 +314,16 @@ data class Post(
     /** The season Detail must open selected for this card; null = no forced season. */
     @SerializedName("open_season")
     val openSeason: Int? = null,
+    /**
+     * This season's OWN year (first stored episode air_date year),
+     * sent beside [year] on a season card. The family [releaseDate]
+     * is season 1's date: Stranger Things S2-S5 carried year
+     * 2017/2019/2022/2025 with release_date 2016-07-15, and the
+     * date-first [yearLabel] painted 2016 on every season
+     * (Limrun APK4684). Null = server sent no season year.
+     */
+    @SerializedName("season_year")
+    val seasonYear: Int? = null,
     /** Episodes in this card's season, when the server counted them; null = unknown, never guessed. */
     @SerializedName("episode_count")
     val episodeCount: Int? = null,
@@ -338,8 +348,27 @@ data class Post(
     @JsonAdapter(FlexibleStringDeserializer::class)
     val familyId: String? = null,
 ) {
-    /** Display helper so UI never has to know that `year` is numeric on the wire. */
-    val yearLabel: String? get() = displayYearLabel(year, currentCalendarYear(), releaseDate)
+    /**
+     * Display helper so UI never has to know that `year` is numeric
+     * on the wire. A season card paints its OWN year: [seasonYear]
+     * first, then [year], and [releaseDate] only when it agrees
+     * with that year — a disagreeing date on a season card is the
+     * family (season 1) date, never this season's truth. Family /
+     * movie rows keep the date-first rule (3856).
+     */
+    val yearLabel: String? get() {
+        val season = (openSeason ?: seasonNumber)?.takeIf { it > 0 }
+        val isSeason = resultKind?.trim()?.lowercase() == "season" ||
+            (resultKind == null && season != null)
+        if (!isSeason) {
+            return displayYearLabel(year, currentCalendarYear(), releaseDate)
+        }
+        val ownYear = seasonYear ?: year
+        val ownDate = releaseDate?.takeIf { date ->
+            ownYear == null || date.trim().startsWith(ownYear.toString())
+        }
+        return displayYearLabel(ownYear, currentCalendarYear(), ownDate)
+    }
     /** The one type word a tile or banner paints — "Anime" for an animated series. */
     val typeLabel: String? get() = WorkTypeLabel.of(contentType, isAnimated)
     val genreList: List<String> get() = WireText.listOf(genres).filter { WireText.isKnownGenre(it) }
@@ -429,6 +458,9 @@ data class SeasonOption(
     @SerializedName("total_episode_count")
     val totalEpisodeCount: Int? = null,
     val year: Int? = null,
+    /** Season's own first air date (ISO); null = server proved none, never the family date. */
+    @SerializedName(value = "air_date", alternate = ["release_date", "season_air_date"])
+    val airDate: String? = null,
     /** Season's own art (first episode still today); null = family poster fallback. */
     @SerializedName(value = "poster_url", alternate = ["artwork_url", "season_poster_url"])
     val posterUrl: String? = null,

@@ -34,6 +34,7 @@ import com.raddstream.app.data.local.WatchHistoryEntity
 import com.raddstream.app.repository.CacheRepository
 import com.raddstream.app.repository.CatalogRepository
 import com.raddstream.app.repository.KeepOutcome
+import com.raddstream.app.player.DownloadAdTriggers
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
@@ -539,6 +540,8 @@ class DownloadsViewModel @Inject constructor(
     private val watchHistoryDao: WatchHistoryDao,
     private val settingsRepository: ServerSettingsRepository,
     private val smartDownloads: SmartDownloadsRunner,
+    /** Download ad triggers; null in hand-built tests. Fire-and-forget only. */
+    private val downloadAdTriggers: DownloadAdTriggers? = null,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(DownloadsUiState())
@@ -1165,7 +1168,15 @@ class DownloadsViewModel @Inject constructor(
                     _uiState.update { s ->
                         s.copy(statusMessage = "Couldn't connect just now — try again.")
                     }
-                DeviceResumeOutcome.Started -> Unit
+                DeviceResumeOutcome.Started -> {
+                    // A resumed download actually started again:
+                    // download-started ask beside it, never awaited.
+                    downloadAdTriggers?.let { triggers ->
+                        viewModelScope.launch {
+                            runCatching { triggers.onDownloadStarted() }
+                        }
+                    }
+                }
                 // Lane 5 silent dead tap: READY/gone rows answered
                 // with nothing at all.
                 DeviceResumeOutcome.NotResumable ->

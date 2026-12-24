@@ -18,6 +18,7 @@ import com.raddstream.app.data.local.buildFtsPrefixQuery
 import com.raddstream.app.data.normalizeSearchRecents
 import com.raddstream.app.network.models.Post
 import com.raddstream.app.network.models.SuggestItem
+import com.raddstream.app.network.models.SuggestPerson
 import com.raddstream.app.network.models.WireText
 import com.raddstream.app.network.models.WorkType
 import com.raddstream.app.network.models.cardLanguageEffective
@@ -523,6 +524,16 @@ data class SearchUiState(
     /** Type-ahead titles for the current query; empty when the route is blocked or the server is old. */
     val suggestions: List<SuggestItem> = emptyList(),
     /**
+     * Cast/person cards for [peopleQuery] (APK4684: suggest sent
+     * `people[]` and the app dropped it — a cast search showed
+     * titles only, no person). Kept across submit so the cards
+     * stay above the results; [visiblePeople] hides them the
+     * moment the query moves on.
+     */
+    val peopleResults: List<SuggestPerson> = emptyList(),
+    /** The query [peopleResults] answers. */
+    val peopleQuery: String = "",
+    /**
      * Feel-instant S3a/S3c: the titles this device already knows, matching
      * the current query from the local FTS index — painted the moment a
      * keystroke lands, while the server search is still debounced. A tap
@@ -632,12 +643,21 @@ data class SearchUiState(
         hasSearched = false,
         didYouMean = null,
         suggestions = emptyList(),
+        peopleResults = emptyList(),
+        peopleQuery = "",
         localResults = emptyList(),
         localResultsQuery = "",
         isFuzzy = false,
         showExactOnly = false,
     )
     val visibleSuggestions: List<SuggestItem> get() = if (!kidsMode) suggestions.distinctBy { it.title.trim().lowercase() } else emptyList()
+    /** Person cards only for the query on screen, never in Kids. */
+    val visiblePeople: List<SuggestPerson>
+        get() = if (!kidsMode && peopleQuery == query.trim()) {
+            peopleResults.distinctBy { it.personKey }
+        } else {
+            emptyList()
+        }
     val visibleLocalResults: List<LocalSearchResult> get() = if (!kidsMode) localResults else emptyList()
     // Revyl 3395 (f6): the newest feed files one film twice ("Bodycam"
     // 2026 twice, "Mcoca" 3x, "Speed Demon" 4x) — twin posts for one
@@ -1212,8 +1232,13 @@ class SearchViewModel @Inject constructor(
         // the VM's lagging prefix and record it as a recent.
         val text = if (submitted != null) submitted.trim() else _uiState.value.query
         // A suggest still in flight must not repaint chips after Enter.
+        // Person cards for this exact query stay above the results;
+        // a submitted person name with no cards yet fetches them now
+        // (bounded + cached in the repository, never a 25 s hang).
+        val peopleReady = _uiState.value.peopleQuery == text.trim()
         suggestJob?.cancel()
         _uiState.update { it.copy(query = text, suggestions = emptyList()) }
+        if (!peopleReady) scheduleSuggest(immediate = true, peopleOnly = true)
         // A pasted address is not a title: it never joins the recents rail.
         if (classifyPastedText(text) == PastedText.NotAUrl) {
             recordRecent(text)
@@ -1222,10 +1247,12 @@ class SearchViewModel @Inject constructor(
     }
 
     fun runRecent(query: String) {
+        val peopleReady = _uiState.value.peopleQuery == query.trim()
         suggestJob?.cancel()
         _uiState.update { it.copy(query = query, queryEpoch = it.queryEpoch + 1, suggestions = emptyList()) }
         recordRecent(query)
         scheduleSearch(immediate = true)
+        if (!peopleReady) scheduleSuggest(immediate = true, peopleOnly = true)
     }
 
     /** A suggestion is a title to search for, not a page to open: the id it carries is a work id. */
@@ -1244,9 +1271,11 @@ class SearchViewModel @Inject constructor(
      * never recorded in recents.
      */
     fun runExternalQuery(query: String) {
+        val peopleReady = _uiState.value.peopleQuery == query.trim()
         suggestJob?.cancel()
         _uiState.update { it.copy(query = query, queryEpoch = it.queryEpoch + 1, suggestions = emptyList()) }
         scheduleSearch(immediate = true)
+        if (!peopleReady) scheduleSuggest(immediate = true, peopleOnly = true)
     }
 
     /**
@@ -1263,6 +1292,8 @@ class SearchViewModel @Inject constructor(
                 query = "",
                 queryEpoch = it.queryEpoch + 1,
                 suggestions = emptyList(),
+                peopleResults = emptyList(),
+                peopleQuery = "",
                 localResults = emptyList(),
                 localResultsQuery = "",
             )
@@ -1768,15 +1799,24 @@ class SearchViewModel @Inject constructor(
      * underneath them, deduped by title, so a title the device knows never
      * waits on the network to appear as a chip.
      */
-    private fun scheduleSuggest(immediate: Boolean = false) {
+    private fun scheduleSuggest(
+        immediate: Boolean = false,
+        // After Enter/recents the chips stay gone; only the
+        // person cards are fetched for the submitted query.
+        peopleOnly: Boolean = false,
+    ) {
         suggestJob?.cancel()
         val query = _uiState.value.query.trim()
         if (query.length < 2) {
-            _uiState.update { it.copy(suggestions = emptyList()) }
+            _uiState.update {
+                it.copy(suggestions = emptyList(), peopleResults = emptyList(), peopleQuery = "")
+            }
             return
         }
         if (classifyPastedText(query) != PastedText.NotAUrl) {
-            _uiState.update { it.copy(suggestions = emptyList()) }
+            _uiState.update {
+                it.copy(suggestions = emptyList(), peopleResults = emptyList(), peopleQuery = "")
+            }
             return
         }
         suggestJob = viewModelScope.launch {
@@ -1787,7 +1827,8 @@ class SearchViewModel @Inject constructor(
             // inside the feature. The old `suggestionsUnavailable` flag
             // claimed the screen said so; nothing ever read it, so it is
             // gone and this comment says what the screen actually does.
-            val items = catalogRepository.suggest(query)
+            val result = catalogRepository.suggestWithPeople(query)
+            val items = result?.items
             // Same stale-write class as the search job (Issue 6): a
             // cancelled suggest whose call already returned must not paint
             // chips for a query the viewer has already edited past.
@@ -1796,10 +1837,18 @@ class SearchViewModel @Inject constructor(
             lastServerSuggestionsQuery = query
             _uiState.update {
                 it.copy(
-                    suggestions = mergeSuggestions(
-                        localSuggestionsFor(it, query),
-                        lastServerSuggestions,
-                    ),
+                    suggestions = if (peopleOnly) {
+                        it.suggestions
+                    } else {
+                        mergeSuggestions(
+                            localSuggestionsFor(it, query),
+                            lastServerSuggestions,
+                        )
+                    },
+                    // A failed/timed-out suggest keeps no stale
+                    // person: cards answer this query or none.
+                    peopleResults = result?.people ?: emptyList(),
+                    peopleQuery = query,
                 )
             }
         }

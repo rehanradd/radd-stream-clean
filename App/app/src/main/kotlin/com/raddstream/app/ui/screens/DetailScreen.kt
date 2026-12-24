@@ -195,6 +195,10 @@ import com.raddstream.app.ui.components.Pill
 import com.raddstream.app.ui.components.AdPlacements
 import com.raddstream.app.ui.components.PanelAdCard
 import com.raddstream.app.ui.components.PosterCard
+import com.raddstream.app.ui.components.PremiumLockBadge
+import com.raddstream.app.ui.components.PremiumLockSheet
+import com.raddstream.app.ui.components.premiumRules
+import com.raddstream.app.ui.components.premiumViewerIsVip
 import com.raddstream.app.ui.components.TrailerHeroSurface
 import com.raddstream.app.ui.components.UserWords
 import com.raddstream.app.ui.components.RatingBadge
@@ -225,6 +229,8 @@ import com.raddstream.app.viewmodel.DetailNavigationEvent
 import com.raddstream.app.viewmodel.BatchEpisodeTarget
 import com.raddstream.app.viewmodel.DetailInlinePreview
 import com.raddstream.app.viewmodel.DetailViewModel
+import com.raddstream.app.viewmodel.PremiumLockPolicy
+import com.raddstream.app.viewmodel.PremiumLockSheetState
 import com.raddstream.app.viewmodel.EpisodeGroup
 import com.raddstream.app.viewmodel.EpisodeProgress
 import com.raddstream.app.viewmodel.QualitySheetMode
@@ -276,6 +282,8 @@ fun DetailScreen(
     onPostClick: (Post) -> Unit = {},
     /** Detail review (Nov 2026, P1): the audio line opens Languages. */
     onOpenLanguages: () -> Unit = {},
+    /** Premium lock sheet buy/restore door (existing VIP route). */
+    onOpenVipUpgrade: () -> Unit = {},
     // Home fix (Nov 2026): direct play — the rail tile's play button opens
     // Detail with autoplay, so the tap starts the title instead of landing
     // on the two buttons. False everywhere else: the hero's Watch Now and
@@ -298,6 +306,74 @@ fun DetailScreen(
 ) {
     val state by viewModel.uiState.collectAsState()
     val design = com.raddstream.app.ui.theme.LocalAppDesign.current
+    // Premium locks (24 Dec): master OFF = no badge/sheet, all
+    // free. ON: locked taps answer with the sheet (free options
+    // first); the server gate is the real entitlement check.
+    val premiumIsVip = premiumViewerIsVip()
+    val premiumRules = design.premiumRules()
+    val premiumTitleId = ((state.post ?: state.optimisticDetail)
+        ?.let { it.workId ?: it.id.toLong() } ?: 0L).toInt()
+    val premiumTitleLocked = PremiumLockPolicy.titleLocked(
+        design.premiumEnabled, premiumIsVip, design.premiumForAll,
+        premiumRules, premiumTitleId)
+    val premiumLockedBands = state.qualityOptions.map { it.band }
+        .filter { band ->
+            PremiumLockPolicy.qualityLocked(
+                design.premiumEnabled, premiumIsVip,
+                design.premiumForAll, premiumRules, band)
+        }.toSet()
+    val premiumFreeBands = state.qualityOptions.map { it.band }
+        .filter { it !in premiumLockedBands &&
+            it !in state.lockedQualityBands }
+        .distinct()
+    val premiumFreeEpisodes = premiumRules.freeEpisodes
+        .filter { it.startsWith("$premiumTitleId:") }
+        .map { key ->
+            val parts = key.split(":")
+            "Season ${parts.getOrNull(1)} Episode ${parts.getOrNull(2)} free"
+        }
+    var premiumSheet by remember {
+        mutableStateOf<PremiumLockSheetState?>(null)
+    }
+    fun showPremiumSheet(what: String, free: List<String>) {
+        premiumSheet = PremiumLockSheetState.forLock(
+            masterEnabled = design.premiumEnabled,
+            isVip = premiumIsVip,
+            premiumForAll = design.premiumForAll,
+            locked = true, what = what, freeOptions = free)
+    }
+    // Primary Play/Download: a locked title with a free episode
+    // override still plays (the free episode is the way in);
+    // fully locked answers with the sheet, never a dead tap.
+    fun guardPremiumPrimary(action: () -> Unit) {
+        if (premiumTitleLocked && premiumFreeEpisodes.isEmpty() &&
+            premiumRules.freeSeasons.none {
+                it.startsWith("$premiumTitleId:")
+            }
+        ) {
+            showPremiumSheet(
+                "This title",
+                premiumFreeBands.map { "$it quality" })
+        } else {
+            action()
+        }
+    }
+    fun guardPremiumEpisode(
+        season: Int, episode: Int, action: () -> Unit,
+    ) {
+        if (PremiumLockPolicy.episodeLocked(
+                design.premiumEnabled, premiumIsVip,
+                design.premiumForAll, premiumRules,
+                premiumTitleId, season, episode)
+        ) {
+            showPremiumSheet(
+                "Season $season Episode $episode",
+                premiumFreeEpisodes +
+                    premiumFreeBands.map { "$it quality" })
+        } else {
+            action()
+        }
+    }
     LaunchedEffect(Unit) { viewModel.onDetailVisible() }
     val snackbarHostState = remember { SnackbarHostState() }
     val context = LocalContext.current
@@ -480,6 +556,21 @@ fun DetailScreen(
                         Icon(painterResource(R.drawable.ic_player_back), contentDescription = "Back")
                     }
                 },
+                actions = {
+                    if (premiumTitleLocked ||
+                        premiumLockedBands.isNotEmpty()
+                    ) {
+                        PremiumLockBadge(onClick = {
+                            showPremiumSheet(
+                                if (premiumTitleLocked) "This title"
+                                else "This quality",
+                                premiumFreeEpisodes +
+                                    premiumFreeBands.map {
+                                        "$it quality"
+                                    })
+                        })
+                    }
+                },
                 // Mockup Detail: no Save/Follow/More circles over the video.
                 // Those actions live below Top Cast (DetailFooterActions).
                 colors = TopAppBarDefaults.topAppBarColors(
@@ -522,7 +613,7 @@ fun DetailScreen(
                     // through playPrimary exactly like the Play button
                     // below (Team A) instead of dying until the layout
                     // lands. Kids-blocked / panel-off stay dead.
-                    onPlayPrimary = viewModel::playPrimary,
+                    onPlayPrimary = { guardPremiumPrimary(viewModel::playPrimary) },
                     playEnabled = detailHeroTapEnabled(
                         playEnabled = state.playEnabled,
                         optimisticLoading = true,
@@ -548,7 +639,7 @@ fun DetailScreen(
                         playLabel = "Play",
                         playEnabled = true,
                         playStarting = state.playPending,
-                        onPlayPrimary = viewModel::playPrimary,
+                        onPlayPrimary = { guardPremiumPrimary(viewModel::playPrimary) },
                         downloadLabel = "Download",
                         downloadEnabled = false,
                         onDownloadPrimary = {},
@@ -698,10 +789,10 @@ fun DetailScreen(
                 // navigation or failure.
                 playProgress = state.playProgress,
                 playStage = state.playStage,
-                onPlayPrimary = viewModel::playPrimary,
+                onPlayPrimary = { guardPremiumPrimary(viewModel::playPrimary) },
                 downloadLabel = state.downloadLabel,
                 downloadEnabled = state.downloadEnabled && design.featureShown("download"),
-                onDownloadPrimary = { downloadWithStoragePermission { viewModel.onDownloadPrimary() } },
+                onDownloadPrimary = { guardPremiumPrimary { downloadWithStoragePermission { viewModel.onDownloadPrimary() } } },
                 // Spacious progress lane: the inline progress row rides
                 // under the actions; a tap opens Downloads, the row's
                 // action button pauses / resumes in place.
@@ -732,8 +823,16 @@ fun DetailScreen(
                 episodeRowSeason = state.episodeRowSeason,
                 seasonIdentity = state.seasonIdentity,
                 nextEpisode = state.nextEpisode,
-                onPlayEpisode = viewModel::playEpisodeAtPreferredBand,
-                onDownloadEpisode = viewModel::openEpisodeDownloadSheet,
+                onPlayEpisode = { season, episode ->
+                    guardPremiumEpisode(season, episode) {
+                        viewModel.playEpisodeAtPreferredBand(season, episode)
+                    }
+                },
+                onDownloadEpisode = { season, episode ->
+                    guardPremiumEpisode(season, episode) {
+                        viewModel.openEpisodeDownloadSheet(season, episode)
+                    }
+                },
                 episodeQualityLabel = viewModel::episodePlayBandLabel,
                 onEpisodeQualityClick = viewModel::openEpisodePlaySheet,
                 episodeHasDownload = viewModel::episodeHasDownloadCopy,
@@ -766,10 +865,21 @@ fun DetailScreen(
                 // band answers with the one upgrade affordance, never a
                 // chip. Play and Download act on the pick.
                 qualityOptions = state.qualityOptions,
-                lockedQualityBands = state.lockedQualityBands,
+                lockedQualityBands = state.lockedQualityBands +
+                    premiumLockedBands,
                 selectedBand = state.selectedBand,
                 onOpenQualitySheet = viewModel::openQualityBrowseSheet,
-                onLockedQualityBand = viewModel::onLockedQualityRow,
+                onLockedQualityBand = {
+                    if (premiumLockedBands.isNotEmpty() ||
+                        premiumTitleLocked
+                    ) {
+                        showPremiumSheet(
+                            "This quality",
+                            premiumFreeBands.map { "$it quality" })
+                    } else {
+                        viewModel.onLockedQualityRow()
+                    }
+                },
                 contentPadding = detailPadding,
                 sharedElementKey = viewModel.sharedElementKey,
                 sharedTransitionScope = sharedTransitionScope,
@@ -779,6 +889,7 @@ fun DetailScreen(
                     ?: detailWarmAudio(state.region) ?: post.cardLanguage,
                 onSelectAudio = viewModel::selectAudioLanguage,
                 onSelectEngSub = viewModel::selectEngSub,
+                selectedSubtitle = state.openSubtitleLanguage,
                 isFollowed = state.isFollowed,
                 onToggleFollow = viewModel::toggleFollow,
                 onRestart = viewModel::removeProgress,
@@ -840,17 +951,54 @@ fun DetailScreen(
     // is no longer opened here — the first tap plays at once (APP-01,
     // Phase 4). The sheet closes the moment a row is tapped, and the
     // action starts at once — except BROWSE, which only selects.
+    premiumSheet?.let { sheetState ->
+        PremiumLockSheet(
+            state = sheetState,
+            onDismiss = { premiumSheet = null },
+            onOpenPremium = onOpenVipUpgrade,
+        )
+    }
     state.qualitySheet?.let { sheet ->
         DetailQualitySheet(
             sheet = sheet,
-            onPlayOption = { option -> viewModel.playSheetOption(option) },
+            onPlayOption = { option ->
+                if (option.band in premiumLockedBands ||
+                    premiumTitleLocked
+                ) {
+                    showPremiumSheet(
+                        "This quality",
+                        premiumFreeBands.map { "$it quality" })
+                } else {
+                    viewModel.playSheetOption(option)
+                }
+            },
             onDownloadOption = { option ->
-                downloadWithStoragePermission { viewModel.downloadSheetOption(option) }
+                if (option.band in premiumLockedBands ||
+                    premiumTitleLocked
+                ) {
+                    showPremiumSheet(
+                        "This quality",
+                        premiumFreeBands.map { "$it quality" })
+                } else {
+                    downloadWithStoragePermission {
+                        viewModel.downloadSheetOption(option)
+                    }
+                }
             },
             onSeriesRow = { kind ->
                 downloadWithStoragePermission { viewModel.downloadSeriesRow(kind) }
             },
-            onLockedRow = viewModel::onLockedQualityRow,
+            onLockedRow = {
+                if (premiumLockedBands.isNotEmpty() ||
+                    premiumTitleLocked
+                ) {
+                    showPremiumSheet(
+                        "This quality",
+                        premiumFreeBands.map { "$it quality" })
+                } else {
+                    viewModel.onLockedQualityRow()
+                }
+            },
             onDismiss = viewModel::dismissQualitySheet,
             onSelectOption = { option -> viewModel.selectQualityBand(option.band) },
             onSelectAuto = { viewModel.selectQualityBand(LadderForScope.AUTO) },
@@ -1385,6 +1533,8 @@ internal fun DetailContent(
     selectedAudio: String? = null,
     onSelectAudio: (String) -> Unit = {},
     onSelectEngSub: (String) -> Unit = {},
+    /** Effective subtitle pick, only to paint Eng Sub vs Original on open. */
+    selectedSubtitle: String? = null,
     /** Mockup footer actions below Top Cast. */
     isFollowed: Boolean = false,
     onToggleFollow: () -> Unit = {},
@@ -1422,6 +1572,12 @@ internal fun DetailContent(
     // wants them out of the way. Hoisted above the LazyColumn so the
     // choice survives scrolling the section out and back.
     var detailsExpanded by remember { mutableStateOf(true) }
+    // Eng Sub and Original share one audio track, so audio alone cannot
+    // paint the tapped chip. Remember the tap for this title; on open
+    // (no tap yet) the subtitle pick decides, see detailLanguageChipSelected.
+    var tappedLanguageChip by rememberSaveable(post.id, post.workRef) {
+        mutableStateOf<String?>(null)
+    }
 
     // Detail review (Nov 2026, P1): the hero bleeds full-width, so the
     // list itself carries no side padding — every item below pads itself
@@ -1474,6 +1630,19 @@ internal fun DetailContent(
                 (detailListState.firstVisibleItemIndex == actionsItemIndex &&
                     detailListState.firstVisibleItemScrollOffset > 0)
         }
+    }
+    // Confirmed order: Video, Title, Download, Language, Season,
+    // Quality, Episodes, Storyline, Cast. The season pick is computed
+    // once here so its header can sit before Quality while the episode
+    // boxes stay after Quality. Movies get null: no season boxes.
+    // The ViewModel publishes the next unwatched season first, then the
+    // resume season, then Season 1; until it does, the first season
+    // stands in — a series never shows an empty Seasons section.
+    val detailSelectedSeason = if (isSeries) {
+        seasons.firstOrNull { it.number == episodeRowSeason }
+            ?: seasons.minByOrNull { it.number }
+    } else {
+        null
     }
     LazyColumn(
         state = detailListState,
@@ -1594,19 +1763,49 @@ internal fun DetailContent(
         // Mockup Detail: language chips directly under Download.
         // Quality choice lives in the Download sheet / player.
         // No ad card on Detail first screen.
-        val detailChips = detailLanguageChips(qualityOptions, post.originalLanguage)
+        val detailChips = detailLanguageChips(
+            qualityOptions, post.originalLanguage,
+            fallbackAudioLanguages = listOfNotNull(post.language),
+            englishSubtitled = post.englishSubtitled == true,
+        )
         if (detailChips.isNotEmpty()) {
             item(key = "detail-languages", contentType = "detail-languages") {
                 DetailLanguageChips(
                     chips = detailChips,
                     selectedAudio = selectedAudio,
+                    selectedSubtitle = selectedSubtitle,
+                    tappedLabel = tappedLanguageChip,
+                    onChipTapped = { tappedLanguageChip = it },
                     onSelectAudio = onSelectAudio,
                     onSelectEngSub = onSelectEngSub,
                     modifier = pageSides,
                 )
             }
         }
-        // Mockup order: Download -> Language -> Season/Quality.
+        // Season before Quality (series only; movies have no season
+        // header), episode boxes after Quality below.
+        if (detailSelectedSeason != null && (detailSelectedSeason.episodes.isNotEmpty() || detailSelectedSeason.packedPrints.isNotEmpty())) {
+            item(key = "detail-seasons-header", contentType = "seasons-header") {
+                Row(
+                    modifier = pageSides.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = "Season",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.weight(1f),
+                    )
+                    SeasonDropdown(
+                        seasons = seasons,
+                        selectedSeason = detailSelectedSeason.number,
+                        onSelectSeason = onSelectEpisodeRowSeason,
+                        compact = true,
+                    )
+                }
+            }
+        }
         // Quality selector reuses the existing browse sheet; picking
         // a band re-warms that choice in the ViewModel.
         if (qualityOptions.isNotEmpty()) {
@@ -1618,7 +1817,6 @@ internal fun DetailContent(
                     selectedBand = selectedBand,
                     onOpenQualitySheet = onOpenQualitySheet,
                     onLockedQualityBand = onLockedQualityBand,
-                    onOpenLanguages = onOpenLanguages,
                 )
             }
         }
@@ -1683,36 +1881,7 @@ internal fun DetailContent(
         // season shows both. The episode rows are LazyColumn items
         // (not a nested list), so a 100+ episode season still recycles.
         if (isSeries) {
-            // The ViewModel publishes the next unwatched season first,
-            // then the resume season, then Season 1; until it does, the
-            // first season stands in — a series never shows an empty
-            // Seasons section waiting for a selection. Computed before
-            // the header so its "See all" opens this season's sub-page.
-            val selectedSeason =
-                seasons.firstOrNull { it.number == episodeRowSeason }
-                    ?: seasons.minByOrNull { it.number }
-            if (selectedSeason != null && (selectedSeason.episodes.isNotEmpty() || selectedSeason.packedPrints.isNotEmpty())) {
-                item(key = "detail-seasons-header", contentType = "seasons-header") {
-                    Row(
-                        modifier = pageSides.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            text = "Season",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier.weight(1f),
-                        )
-                        SeasonDropdown(
-                            seasons = seasons,
-                            selectedSeason = selectedSeason.number,
-                            onSelectSeason = onSelectEpisodeRowSeason,
-                            compact = true,
-                        )
-                    }
-                }
-            }
+            val selectedSeason = detailSelectedSeason
             if (selectedSeason != null) {
                 // Batch5: pack card only when no episode rows — else duplicate Play season.
                 if (selectedSeason.episodes.isEmpty()) selectedSeason.packedPrints.maxByOrNull { it.rankKey }?.let { packPrint ->
@@ -1813,7 +1982,12 @@ internal fun DetailContent(
                     enteredIds = enteredSectionIndices,
                     onEntered = { enteredSectionIndices = enteredSectionIndices + it },
                 ) {
-                    Box(pageSides) {
+                    // Lane6 cast clipped right: pageSides gutter +
+                    // CastRow end padding double-inset the row and
+                    // hard-clipped the last face at the gutter.
+                    // Full-bleed here; CastRow owns symmetric
+                    // gutter content padding so last cast clears.
+                    Box(Modifier.fillMaxWidth()) {
                         CastRow(
                             cast = people,
                             photos = mergeCastPhotos(
@@ -1914,6 +2088,28 @@ internal fun DetailContent(
                                     episode.numberWithinSeason,
                                 ),
                             )
+                            // Premium episode badge (24 Dec):
+                            // master OFF renders nothing.
+                            if (PremiumLockPolicy.episodeLocked(
+                                    design.premiumEnabled,
+                                    adViewer.isPremium ||
+                                        adViewer.isTrial,
+                                    design.premiumForAll,
+                                    design.premiumRules(),
+                                    (post.workId ?: post.id.toLong())
+                                        .toInt(),
+                                    selectedSeason.number,
+                                    episode.numberWithinSeason)
+                            ) {
+                                PremiumLockBadge(
+                                    modifier = Modifier
+                                        .align(Alignment.TopEnd)
+                                        .padding(
+                                            end = RaddTokens.Space.Sm,
+                                            top = RaddTokens.Space.Sm,
+                                        ),
+                                )
+                            }
                         }
                     }
             }
@@ -2475,7 +2671,7 @@ private fun DetailHeroSection(
         Box(
             modifier = Modifier.fillMaxWidth()
                 .aspectRatio(CardGeometry.WIDE_ART_ASPECT)
-                .background(RaddTokens.Color.Ink950)
+                .background(MaterialTheme.colorScheme.surfaceContainer) // Lane6: never black blank
                 .testTag("detail-inline-player"),
             contentAlignment = Alignment.Center,
         ) {
@@ -2536,8 +2732,10 @@ private fun DetailHeroSection(
                         ),
                     ),
             )
-            // Mockup Detail chrome before the inline copy lands:
-            // play bottom-left + runtime, fullscreen bottom-right.
+            // Poster only: one big centre Play. No fullscreen button,
+            // no seek line, no 0:00 clock — nothing is playing yet, so
+            // player chrome here would be fake. Fullscreen is the
+            // landscape player Play itself opens.
             if (!showInline && onPlayPrimary != null) {
                 Column(
                     modifier = Modifier.align(Alignment.Center),
@@ -2570,44 +2768,6 @@ private fun DetailHeroSection(
                         ) { Text(stringResource(R.string.detail_try_again), color = Color.White) }
                     }
                 }
-                post.runtimeMinutes?.takeIf { it > 0 }?.let { runtime ->
-                    Text(
-                        text = "0:00 / ${detailInlineTimeLabel(runtime * 60_000L)}",
-                        color = Color.White,
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                        modifier = Modifier.align(Alignment.BottomStart)
-                            .padding(start = RaddTokens.Space.Sm, bottom = RaddTokens.Space.Md),
-                    )
-                }
-            }
-            // Fullscreen is a BUTTON, never the surface tap and
-            // never an auto-navigation on open (APK4648 flaw).
-            if (!showInline && onPlayPrimary != null) {
-                IconButton(
-                    onClick = onPlayPrimary,
-                    enabled = playEnabled,
-                    modifier = Modifier.align(Alignment.BottomEnd)
-                        .padding(end = RaddTokens.Space.Sm, bottom = RaddTokens.Space.Md)
-                        .testTag("detail-inline-fullscreen")
-                        .semantics { contentDescription = "Fullscreen" },
-                ) {
-                    Icon(
-                        painterResource(R.drawable.ic_player_fullscreen),
-                        contentDescription = null,
-                        tint = Color.White,
-                    )
-                }
-                // Mockup seek line also before the inline copy lands:
-                // thin track at 0, jade fills once playing inline.
-                Box(
-                    modifier = Modifier.align(Alignment.BottomCenter)
-                        .fillMaxWidth()
-                        .height(3.dp) // token-exempt: mockup seek line
-                        .background(Color.White.copy(alpha = 0.35f))
-                        .testTag("detail-inline-seek"),
-                )
             }
         }
         DetailTitleBlock(
@@ -2636,7 +2796,18 @@ private fun DetailInlinePosterArt(
     sharedElement: Modifier,
     onBackdropFailed: (String) -> Unit,
 ) {
-    val artUrl = backdropUrl ?: post.posterUrl
+    // Lane6 poster black blank: the old code painted ONE url and
+    // only placeholder-checked backdrops — a black/placeholder
+    // poster (or a failed backdrop with no next try in this
+    // composable) stranded a black surface. Cycle backdrop ->
+    // poster candidates; every failure/placeholder advances, and
+    // the end of the list is the titled branded placeholder.
+    val candidates = remember(post.id, post.workRef, backdropUrl, post.posterUrl, post.backdropList) {
+        (listOfNotNull(backdropUrl) + detailPosterCandidates(post) +
+            detailBackdropCandidates(post)).distinct()
+    }
+    var artIndex by remember(post.id, post.workRef, candidates) { mutableIntStateOf(0) }
+    val artUrl = candidates.getOrNull(artIndex)
     if (artUrl == null) {
         DetailHeroPosterPlaceholder(post)
         return
@@ -2654,11 +2825,15 @@ private fun DetailInlinePosterArt(
         fallbackTone = FallbackTone.Hero,
         loadingDeadlineMs = 8_000L,
         onBitmap = { bitmap ->
-            if (bitmap != null && backdropUrl != null && isPlaceholderHeroArt(bitmap)) {
-                onBackdropFailed(backdropUrl)
+            if (bitmap != null && isPlaceholderHeroArt(bitmap)) {
+                if (artUrl == backdropUrl) onBackdropFailed(artUrl)
+                artIndex += 1
             }
         },
-        onLoadFailed = { backdropUrl?.let(onBackdropFailed) },
+        onLoadFailed = {
+            if (artUrl == backdropUrl) onBackdropFailed(artUrl)
+            artIndex += 1
+        },
         loadingContent = { DetailHeroPosterPlaceholder(post) },
         errorContent = { DetailHeroPosterPlaceholder(post) },
     )
@@ -3202,10 +3377,10 @@ private fun DetailHeroPosterPlaceholder(post: PostDetail) {
                 contentScale = ContentScale.Crop,
                 surface = ImageSurface.Hero,
                 fallbackLabel = null,
-                loadingContent = { ImageFallbackCard(label = null, modifier = Modifier.fillMaxSize()) },
-                errorContent = { ImageFallbackCard(label = null, modifier = Modifier.fillMaxSize()) },
+                loadingContent = { ImageFallbackCard(label = detailDisplayTitle(post), tone = FallbackTone.Hero, large = true, modifier = Modifier.fillMaxSize()) },
+                errorContent = { ImageFallbackCard(label = detailDisplayTitle(post), tone = FallbackTone.Hero, large = true, modifier = Modifier.fillMaxSize()) },
             )
-            Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.35f)))
+            Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.18f)))
             CircularProgressIndicator(
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
@@ -3215,7 +3390,7 @@ private fun DetailHeroPosterPlaceholder(post: PostDetail) {
                 strokeWidth = RaddTokens.Spinner.StrokeInline,
             )
         } else {
-            ImageFallbackCard(label = null, modifier = Modifier.fillMaxSize())
+            ImageFallbackCard(label = detailDisplayTitle(post), tone = FallbackTone.Hero, large = true, modifier = Modifier.fillMaxSize())
         }
     }
 }
@@ -3498,11 +3673,25 @@ private fun PosterHeader(
                 )
             }
             if (onPlayPrimary != null) {
+                // Same big Play disc as the main poster surface — the
+                // panel poster-header branch must not shrink Play.
                 Box(
-                    modifier = Modifier.size(48.dp).clip(CircleShape)
-                        .background(Color.Black.copy(alpha = 0.45f)),
+                    modifier = Modifier.size(72.dp) // token-exempt: mockup big centre Play disc
+                        .clip(CircleShape)
+                        .background(
+                            if (playEnabled) MaterialTheme.colorScheme.primary
+                            else MaterialTheme.colorScheme.primary.copy(alpha = 0.35f),
+                        )
+                        .testTag("detail-poster-header-play"),
                     contentAlignment = Alignment.Center,
-                ) { Text("▶", color = Color.White, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold) }
+                ) {
+                    Icon(
+                        painterResource(R.drawable.ic_player_play_filled),
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onPrimary,
+                        modifier = Modifier.size(36.dp), // token-exempt: mockup big Play glyph
+                    )
+                }
             }
         }
 
@@ -3773,9 +3962,16 @@ private fun DetailDownloadProgressRow(
 
 /** Proven audio languages only: full track objects from the ladder copies. Pure. */
 internal fun detailProvenAudioLanguages(options: List<QualityOption>): List<String> {
+    // Lane6 chips missing root cause: server tracks=[] means
+    // UNKNOWN, not none — reading audioTracks alone hid every chip
+    // on unknown-track copies. The print's stored audioLanguages
+    // are the same copy's language truth and ride as fallback.
+    // "Dual"/"Multi" are never a chip language.
     val found = WireText.normalizedLanguages(
-        options.flatMap { option -> option.audioTracks.map { it.language } },
-    )
+        options.flatMap { option ->
+            option.audioTracks.map { it.language } + option.audioLanguages
+        },
+    ).filter { it !in setOf("dual", "multi", "dual audio") }
     val rank = listOf("hindi", "urdu", "punjabi")
     return found.sortedWith(compareBy({ rank.indexOf(it).takeIf { i -> i >= 0 } ?: rank.size }, { it }))
 }
@@ -3792,22 +3988,38 @@ internal data class DetailLanguageChip(val label: String, val audio: String, val
 internal fun detailLanguageChips(
     options: List<QualityOption>,
     originalLanguage: String?,
+    fallbackAudioLanguages: List<String> = emptyList(),
+    englishSubtitled: Boolean = false,
 ): List<DetailLanguageChip> {
-    val audio = detailProvenAudioLanguages(options)
+    val proven = detailProvenAudioLanguages(options)
+    val originalKnown = WireText.normalizeLanguage(originalLanguage)
+    // Tracks unknown + no stored languages: honest fallback is the
+    // title's own language / original as ONE Original chip (plus
+    // Eng Sub only on subtitle proof below) — never Dual, never a
+    // guessed dub. No options at all = no chips (nothing to play).
+    val audio = when {
+        proven.isNotEmpty() -> proven
+        options.isEmpty() -> emptyList()
+        else -> WireText.normalizedLanguages(fallbackAudioLanguages)
+            .filter { it !in setOf("dual", "multi", "dual audio") }
+            .ifEmpty { listOfNotNull(originalKnown) }
+    }
     val original = WireText.normalizeLanguage(originalLanguage)
     val hasOriginal = original != null && original in audio
     // Hindi/Urdu/Punjabi, then Eng Sub, Original, then other audio.
     // Plain original chip suppressed: Original chip is that same audio.
-    val head = audio.filter { it in listOf("hindi", "urdu", "punjabi") }
+    val head = audio.filter { it in listOf("hindi", "urdu", "punjabi") && !(hasOriginal && it == original) }
     val tail = audio.filter { it !in head && !(hasOriginal && it == original) }
     val chips = head.map { DetailLanguageChip(WireText.languageDisplayName(it) ?: it, it) }
         .toMutableList()
-    val hasEnglishSub = original != null && options.any { option ->
-        original in WireText.normalizedLanguages(option.audioTracks.map { it.language }) &&
-            "english" in WireText.normalizedLanguages(
-                option.subtitleTracks.map { it.language } + option.subtitleLanguages,
-            )
-    }
+    val hasEnglishSub = original != null && (
+        englishSubtitled ||
+            options.any { option ->
+                "english" in WireText.normalizedLanguages(
+                    option.subtitleTracks.map { it.language } + option.subtitleLanguages,
+                )
+            }
+        )
     if (hasEnglishSub && original != null && original in audio) {
         chips += DetailLanguageChip("Eng Sub", original, "english")
     }
@@ -3818,28 +4030,64 @@ internal fun detailLanguageChips(
     return chips
 }
 
+/**
+ * Which language chip paints selected. Pure.
+ *
+ * Eng Sub and Original share the original audio, so audio alone left
+ * both unpainted. A tap on this title wins; on open, an English
+ * subtitle pick paints Eng Sub and any other pick paints Original.
+ * A plain dub chip paints when its audio is the pick. No audio match
+ * paints nothing — never guess the first language.
+ */
+internal fun detailLanguageChipSelected(
+    chip: DetailLanguageChip,
+    chips: List<DetailLanguageChip>,
+    selectedAudio: String?,
+    selectedSubtitle: String?,
+    tappedLabel: String?,
+): Boolean {
+    val selected = WireText.normalizeLanguage(selectedAudio)
+        ?.takeIf { audio -> chips.any { it.audio == audio } }
+        ?: return false
+    if (chip.audio != selected) return false
+    val tapped = tappedLabel?.takeIf { label ->
+        chips.any { it.label == label && it.audio == selected }
+    }
+    if (tapped != null) return chip.label == tapped
+    val englishSub = WireText.normalizeLanguage(selectedSubtitle) == "english"
+    return when {
+        chip.subtitle != null -> englishSub
+        chip.label == "Original" -> !englishSub ||
+            chips.none { it.audio == selected && it.subtitle != null }
+        else -> true
+    }
+}
+
 /** Mockup Detail language chips: selected jade, others dark outline. */
 @Composable
 private fun DetailLanguageChips(
     chips: List<DetailLanguageChip>,
     selectedAudio: String?,
+    selectedSubtitle: String? = null,
+    tappedLabel: String? = null,
+    onChipTapped: (String) -> Unit = {},
     onSelectAudio: (String) -> Unit,
     onSelectEngSub: (String) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
-    val languages = chips.map { it.audio }
-    // No match = no chip painted selected; never guess the first language.
-    val selected = WireText.normalizeLanguage(selectedAudio)
-        ?.takeIf { it in languages }
     LazyRow(
         modifier = modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm),
     ) {
         items(chips, key = { "detail-lang-${it.label}" }) { chip ->
             val language = chip.audio
-            val isSelected = language == selected &&
-                (chip.label == (WireText.languageDisplayName(language) ?: language) ||
-                    chips.none { it.audio == language && it.label != chip.label })
+            val isSelected = detailLanguageChipSelected(
+                chip = chip,
+                chips = chips,
+                selectedAudio = selectedAudio,
+                selectedSubtitle = selectedSubtitle,
+                tappedLabel = tappedLabel,
+            )
             Box(
                 modifier = Modifier
                     .heightIn(min = 48.dp)
@@ -3854,7 +4102,10 @@ private fun DetailLanguageChips(
                         else MaterialTheme.colorScheme.outlineVariant,
                         RaddTokens.Shape.Pill,
                     )
-                    .clickable(role = Role.Button) { if (chip.subtitle != null) onSelectEngSub(language) else onSelectAudio(language) }
+                    .clickable(role = Role.Button) {
+                        onChipTapped(chip.label)
+                        if (chip.subtitle != null) onSelectEngSub(language) else onSelectAudio(language)
+                    }
                     .semantics {
                         contentDescription = "Audio language ${chip.label}" +
                             if (isSelected) ", selected" else ""
@@ -4213,8 +4464,6 @@ internal fun DetailQualitySelector(
     selectedBand: String?,
     onOpenQualitySheet: () -> Unit,
     onLockedQualityBand: () -> Unit = {},
-    /** 3864: audio/subtitle icon opens the Languages panel. */
-    onOpenLanguages: () -> Unit = {},
 ) {
     // A band must never offer a copy that cannot play — the publisher
     // filters the same way, and the row re-checks, so a stale list can
@@ -4289,16 +4538,10 @@ internal fun DetailQualitySelector(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            // 3864: audio icon with a real panel — it was a dead glyph
-            // (Languages lived only in the collapsed Details block).
-            IconButton(onClick = onOpenLanguages, modifier = Modifier.size(RaddTokens.Touch.MinTarget)) {
-                Icon(
-                    painterResource(R.drawable.ic_player_audiotrack),
-                    contentDescription = "Language preferences",
-                    modifier = Modifier.size(RaddTokens.Icon.Lg),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
+            // Lane6: no music/audiotrack icon on the Quality row —
+            // it read as a Languages door inside Quality. Language
+            // chips sit above this row; the Details Languages row
+            // keeps the full panel.
             topLockedBand?.let { band ->
                 // The single upsell on this page: a lock + the top
                 // locked band, in the primary colour so it reads as an
@@ -6121,23 +6364,40 @@ internal fun episodeSubLine(episode: EpisodeGroup): String? {
     val print = episode.prints.filter { it.playableHere }
         .maxByOrNull { it.rankKey } ?: episode.bestPrint ?: return null
     val parts = mutableListOf<String>()
-    val audio = print.languages.map { it.trim() }
-        .filter { isKnownLanguage(it) }.distinct()
-    if (audio.isNotEmpty()) parts.add(audio.joinToString(", ") + " audio")
+    // Lane6 episode audio inconsistent: guide path normalized/
+    // sorted/capped, print path printed raw casing/order/count
+    // ("hindi, English, hindi audio" vs "Hindi audio"). One format.
+    fun episodeLangLine(languages: List<String>, rank: List<String>): List<String> =
+        WireText.normalizedLanguages(languages)
+            .map { it.replaceFirstChar { c -> c.uppercase() } }
+            .sortedWith(compareBy { lang ->
+                rank.indexOf(lang).takeIf { it >= 0 } ?: rank.size
+            })
+    fun capped(languages: List<String>): String {
+        val shown = languages.take(4)
+        val more = languages.size - shown.size
+        return shown.joinToString(", ") + (if (more > 0) " +$more more" else "")
+    }
+    val audio = episodeLangLine(
+        print.languages.filter { isKnownLanguage(it.trim()) },
+        listOf("Hindi", "Urdu", "Punjabi", "English"),
+    )
+    if (audio.isNotEmpty()) parts.add(capped(audio) + " audio")
+    val subRank = listOf("English", "Hindi", "Urdu")
     val trackSubs = if (print.subtitlesAvailable && !print.subtitlesHardcoded) {
-        print.subtitleLangs.map { it.trim() }.filter { isKnownLanguage(it) }.distinct()
+        episodeLangLine(print.subtitleLangs.filter { isKnownLanguage(it.trim()) }, subRank)
     } else {
         emptyList()
     }
     val burnedSubs = if (print.subtitlesAvailable && print.subtitlesHardcoded) {
-        print.subtitleLangs.map { it.trim() }.filter { isKnownLanguage(it) }.distinct()
+        episodeLangLine(print.subtitleLangs.filter { isKnownLanguage(it.trim()) }, subRank)
             .filter { it !in trackSubs }
     } else {
         emptyList()
     }
-    if (trackSubs.isNotEmpty()) parts.add(trackSubs.joinToString(", ") + " subtitles")
+    if (trackSubs.isNotEmpty()) parts.add(capped(trackSubs) + " subtitles")
     if (burnedSubs.isNotEmpty()) {
-        parts.add(burnedSubs.joinToString(", ") + " subtitles (burned-in)")
+        parts.add(capped(burnedSubs) + " subtitles (burned-in)")
     }
     return parts.joinToString(" \u00b7 ").ifBlank { null }
 }

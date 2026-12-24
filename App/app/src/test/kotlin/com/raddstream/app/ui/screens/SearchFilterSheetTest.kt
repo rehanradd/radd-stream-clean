@@ -9,6 +9,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.Density
@@ -96,6 +97,35 @@ class SearchFilterSheetTest {
         compose.onNodeWithText(
             "Filters narrow the whole catalog — only the year range applies to the titles already loaded.",
         ).assertDoesNotExist()
+    }
+
+    @Test
+    fun initialFacetScrollsItsSectionIntoView() {
+        // Lane3 simplify: tapping the Year facet chip opens the
+        // sheet at Year range, not at Genre on top.
+        compose.setContent {
+            RaddStreamTheme {
+                Box(Modifier.size(width = 360.dp, height = 480.dp)) {
+                    FilterSheetBody(
+                        state = SearchUiState(),
+                        initialFacet = SearchFilterFacet.YEAR,
+                        onSelectType = {},
+                        onSelectIndustry = {},
+                        onSelectGenre = {},
+                        onSelectLanguage = {},
+                        onSelectQuality = {},
+                        onSetIncludedOnly = {},
+                        onSelectSort = {},
+                        onSetYearRange = { _, _ -> },
+                        onResetFilters = {},
+                        onDone = {},
+                    )
+                }
+            }
+        }
+        compose.waitForIdle()
+        compose.onNodeWithTag("${FilterFacetSectionTagPrefix}year").assertIsDisplayed()
+        compose.onNodeWithText("Year range").assertIsDisplayed()
     }
 
     @Test

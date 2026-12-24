@@ -101,7 +101,8 @@ fun CastRow(
     var showMoreDetails by remember { mutableStateOf(false) }
     Column(verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Md)) {
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth()
+                .padding(horizontal = RaddTokens.Space.Gutter),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
@@ -123,7 +124,7 @@ fun CastRow(
         }
         LazyRow(
             horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm),
-            contentPadding = PaddingValues(start = 2.dp, end = 16.dp),
+            contentPadding = PaddingValues(horizontal = RaddTokens.Space.Gutter), // Lane6 symmetric gutter, last face clears edge
         ) {
             // 3834 Lane C: scraped cast lists repeat names — duplicate
             // LazyRow keys crash, and the same face twice is noise.

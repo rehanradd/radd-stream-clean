@@ -16,6 +16,7 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import com.raddstream.app.network.models.ContactRequest
 import com.raddstream.app.network.models.FacetsResponse
 import com.raddstream.app.network.models.LiveFillRequest
@@ -29,6 +30,8 @@ import com.raddstream.app.network.models.SeasonArtwork
 import com.raddstream.app.network.models.StatsResponse
 import com.raddstream.app.network.models.StreamResponse
 import com.raddstream.app.network.models.SuggestItem
+import com.raddstream.app.network.models.SuggestPerson
+import com.raddstream.app.network.models.cleanSuggestPeople
 import com.raddstream.app.network.models.VipRemoteConfig
 import com.raddstream.app.network.models.withResolvedSections
 import com.raddstream.app.network.models.DownloadPrepareRequest
@@ -616,12 +619,61 @@ class CatalogRepository @Inject constructor(
      * never fail the search it was helping, but the screen must not pretend
      * the silence means "no titles match".
      */
-    suspend fun suggest(query: String): List<SuggestItem>? {
-        return runCatching {
+    suspend fun suggest(query: String): List<SuggestItem>? =
+        suggestWithPeople(query)?.items
+
+    /**
+     * Suggest titles + cast/person cards in one call (APK4684:
+     * `people[]` was dropped, so cast search showed no person).
+     * Bounded: a type-ahead that has not answered in
+     * [SuggestBounds.TIMEOUT_MS] answers null instead of riding the
+     * 15 s read timeout behind the results skeleton. Repeat
+     * queries answer from the small memory cache first, so a
+     * person searched twice paints cards at once. Null keeps
+     * the old meaning: the call itself failed/timed out.
+     */
+    suspend fun suggestWithPeople(query: String): SuggestResult? {
+        val key = query.trim().lowercase()
+        if (key.length < 2) return SuggestResult(emptyList(), emptyList())
+        suggestCache[key]?.takeIf {
+            System.currentTimeMillis() - it.first < SuggestBounds.CACHE_TTL_MS
+        }?.let { return it.second }
+        val result = runCatching {
             val panel = runCatching { settingsRepository.panelControl.first() }.getOrNull()
-            if (query.trim().length < (panel?.searchMinChars ?: 1)) return@runCatching emptyList()
-            apiProvider.current().suggest(query.trim(), limit = panel?.searchSuggestions ?: 5).items
+            if (query.trim().length < (panel?.searchMinChars ?: 1)) {
+                return@runCatching SuggestResult(emptyList(), emptyList())
+            }
+            val response = withTimeoutOrNull(SuggestBounds.TIMEOUT_MS) {
+                apiProvider.current().suggest(
+                    query.trim(), limit = panel?.searchSuggestions ?: 5,
+                )
+            } ?: return@runCatching null
+            SuggestResult(
+                items = response.items,
+                people = cleanSuggestPeople(response.people),
+            )
         }.getOrNull()
+        if (result != null) {
+            if (suggestCache.size >= SuggestBounds.CACHE_MAX) suggestCache.clear()
+            suggestCache[key] = System.currentTimeMillis() to result
+        }
+        return result
+    }
+
+    /** Type-ahead answer: title chips + cast/person cards, one query. */
+    data class SuggestResult(
+        val items: List<SuggestItem>,
+        val people: List<SuggestPerson>,
+    )
+
+    private val suggestCache =
+        java.util.concurrent.ConcurrentHashMap<String, Pair<Long, SuggestResult>>()
+
+    private object SuggestBounds {
+        /** A suggest slower than this is no longer type-ahead. */
+        const val TIMEOUT_MS = 4_000L
+        const val CACHE_TTL_MS = 5 * 60_000L
+        const val CACHE_MAX = 64
     }
 
     /**

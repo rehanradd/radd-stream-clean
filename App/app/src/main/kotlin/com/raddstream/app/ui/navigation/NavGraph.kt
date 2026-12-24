@@ -1351,6 +1351,9 @@ fun RaddStreamNavGraph(
                     kidsMode = kidsMode,
                     onPostClick = { post -> navController.navigateToPost(post, posterPrefetch = posterPrefetchViewModel) },
                     onBrowse = { type -> navController.navigate(Screen.Browse.createRoute(type)) { launchSingleTop = true } },
+                    onPersonClick = { actor ->
+                        if (!kidsMode) navController.navigate(Screen.Actor.createRoute(actor)) { launchSingleTop = true }
+                    },
                     // Audit Search #3: the error state offers "Open Settings".
                     onOpenSettings = { navController.navigate(Screen.Settings.PLAIN_ROUTE) { launchSingleTop = true } },
                     onOpenLiveTv = { if (!kidsMode) navController.navigateToTabRoot(Screen.LiveTv.route, Screen.LiveTv.PLAIN_ROUTE) },
@@ -1806,6 +1809,7 @@ fun RaddStreamNavGraph(
                     },
                     onPostClick = { similar -> navController.navigateToPost(similar, posterPrefetch = posterPrefetchViewModel) },
                     onOpenLanguages = { navController.navigate(Screen.Languages.route) { launchSingleTop = true } },
+                    onOpenVipUpgrade = { navController.navigate(Screen.VipUpgrade.route) { launchSingleTop = true } },
                     // Round 6 motion infra: the shared-transition scopes —
                     // the hero carries the same poster key as its source.
                     sharedTransitionScope = sharedTransitionScope,

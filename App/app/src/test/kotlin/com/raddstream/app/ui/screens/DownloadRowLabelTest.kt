@@ -14,6 +14,7 @@ import com.raddstream.app.ui.theme.RaddStreamTheme
 import com.raddstream.app.viewmodel.KeepState
 import com.raddstream.app.viewmodel.KeptItem
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -166,6 +167,31 @@ class DownloadRowLabelTest {
         assertEquals(
             "The Penguin",
             com.raddstream.app.viewmodel.displayDownloadTitle("The Penguin", "720p HD"),
+        )
+    }
+
+    @Test
+    fun downloadLanguageNamesOnlyProvenWords() {
+        // Lane3 simplify: language · quality · size on the row,
+        // from words the row itself proves — never a guess.
+        assertEquals("Hindi", downloadLanguageLabel("Dune", "720p · Hindi"))
+        assertEquals("Hindi", downloadLanguageLabel("Dune (Hindi Dubbed)", "720p"))
+        assertEquals("Tamil", downloadLanguageLabel("Dune", "1080p", listOf("audio.ta")))
+        assertEquals("Eng Sub", downloadLanguageLabel("Dune", "720p · Eng Sub"))
+        assertEquals(
+            "Eng Sub",
+            downloadLanguageLabel("Dune", "720p", listOf("subtitles.en")),
+        )
+        // A language word inside a film title proves nothing.
+        assertNull(downloadLanguageLabel("Hindi Medium", "720p · High bitrate"))
+        assertNull(downloadLanguageLabel("The English Patient", "1080p"))
+        assertNull(downloadLanguageLabel("Dune", "720p"))
+        // Never Dual, even when a label says it.
+        assertNull(downloadLanguageLabel("Dune", "720p · Dual"))
+        // Tag line order: episode · language · quality · size.
+        assertEquals(
+            "S1 E3 · Hindi · 480p · 700 MB",
+            downloadRowTagLine("S1 E3", "480p", 700_000_000L, languageLabel = "Hindi"),
         )
     }
 

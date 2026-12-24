@@ -19,6 +19,7 @@ import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
@@ -80,6 +81,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.draw.alpha
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -106,6 +108,8 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
@@ -151,9 +155,14 @@ import com.raddstream.app.network.models.listKey
 import com.raddstream.app.network.models.currentCalendarYear
 import com.raddstream.app.network.models.displayYearLabel
 import com.raddstream.app.network.models.openSeasonEffective
+import com.raddstream.app.network.models.seasonCardLabel
+import com.raddstream.app.network.models.seasonFamilyKey
 import com.raddstream.app.player.PastedText
 import com.raddstream.app.player.classifyPastedText
 import com.raddstream.app.ui.components.CatalogGridColumns
+import com.raddstream.app.ui.components.LocalCardAudioPreference
+import com.raddstream.app.ui.components.posterLanguageBadge
+import com.raddstream.app.ui.components.CastRow
 import com.raddstream.app.ui.components.CatalogImage
 import com.raddstream.app.ui.components.EmptyState
 import com.raddstream.app.ui.components.InlineLoadFailure
@@ -257,8 +266,34 @@ internal const val FilterRailFadeTag = "filter-rail-fade"
 internal const val FilterRailRowTag = "filter-rail-row"
 internal const val FilterRailTypeRowTag = "filter-rail-type-row"
 
+/**
+ * Lane3 simplify (24 Dec 2026): a facet chip opens the one filter
+ * sheet AT that facet, not at the sheet top. The rail is two rows
+ * max before results — types, then Language/Genre/Industry/
+ * Network/Year value chips + the Filters door.
+ */
+internal enum class SearchFilterFacet { LANGUAGE, GENRE, INDUSTRY, NETWORK, YEAR }
+
+/** Test-tag prefix for one filter-sheet section (`filterFacet:year`, …). */
+internal const val FilterFacetSectionTagPrefix = "filterFacet:"
+
 /** Test tags for the single fuzzy banner (P1-11) and its inline exact-only link. */
 internal const val FuzzyBannerTag = "searchFuzzyBanner"
+
+/** Test tag on the cast/person cards row in Search. */
+internal const val SearchPeopleRowTag = "searchPeopleRow"
+
+/**
+ * APK4684 person search sat on the skeleton ~25 s (30 s read
+ * timeout + retry behind it). The skeleton gets this long;
+ * after it the screen says so plainly with a Retry door while
+ * the load finishes underneath — results replace it the moment
+ * they land. Pure bound, pinned by test.
+ */
+internal const val SEARCH_SKELETON_TIMEOUT_MS = 8_000L
+
+internal fun searchSkeletonTimedOut(elapsedMs: Long): Boolean =
+    elapsedMs >= SEARCH_SKELETON_TIMEOUT_MS
 internal const val FuzzyBannerExactLinkTag = "searchFuzzyBannerExactLink"
 
 /**
@@ -398,6 +433,8 @@ fun SearchScreen(
     /** b3718: "live" search door to Live TV (channels are not catalog rows). */
     onOpenLiveTv: () -> Unit = {},
     onPlayLiveChannel: (streamId: String, title: String) -> Unit = { _, _ -> },
+    /** A cast/person card tap opens that person's page (Actor). */
+    onPersonClick: (String) -> Unit = {},
     /** A query to run at once — an actor tap on a detail card lands here with the name filled in. */
     initialQuery: String? = null,
     /** A genre filter to apply at once — a facet chip on Home lands here with the genre filled in. */
@@ -445,6 +482,7 @@ fun SearchScreen(
     val pagingItems = viewModel.pagingData.collectAsLazyPagingItems()
     val groups = rememberSearchGroups(pagingItems, state)
     var showSheet by remember { mutableStateOf(false) }
+    var sheetFacet by remember { mutableStateOf<SearchFilterFacet?>(null) }
     // P2-12 (audit B-43): the suggestion chips' entered set — the My List
     // pattern (MyListScreen, round 6 §4). The chips are one focus's
     // transient list and their stagger key is null (entry-only), so the
@@ -685,20 +723,19 @@ fun SearchScreen(
             }
             // The rail stays up whatever is pasted: a link replaces the
             // results, never the whole search UI.
-            // MovieBox lane (24 Dec 2026): ONE filter system — type
-            // chips, then Genre/Industry/Year/Language value chips and
-            // the Filters door, all opening the one sheet. The saved
-            // row and the removable active chips that used to stack
-            // above/below this rail are gone from the screen: saved
-            // combinations live inside the sheet, and a live facet
-            // reads on its own chip.
+            // Lane3 simplify (24 Dec 2026): ONE filter system, two
+            // rows max before results — type chips, then Language/
+            // Genre/Industry/Network/Year value chips and the Filters
+            // door. A facet chip opens the one sheet at that facet;
+            // the door opens it at the top. Saved combinations live
+            // inside the sheet, and a live facet reads on its chip.
             FilterRail(
                 state = state,
                 groups = groups,
                 onSelectType = viewModel::selectType,
-                onSelectLanguage = viewModel::selectLanguage,
                 onResetFilters = viewModel::clearSearchAndFilters,
-                onOpenFilters = { showSheet = true },
+                onOpenFilters = { sheetFacet = null; showSheet = true },
+                onOpenFacet = { facet -> sheetFacet = facet; showSheet = true },
             )
 
             if (pasted is PastedText.NotAUrl) {
@@ -757,6 +794,29 @@ fun SearchScreen(
                 // Audit #34: when the suggest call fails, the chips simply
                 // stay empty until results arrive — the screen never
                 // apologises for a missing feature inside the feature.
+                // Cast/person cards (APK4684): suggest's people[] now
+                // paints the shared CastRow above the results — while
+                // typing and after submit — and a tap opens the
+                // person's page. No people, no row, no apology.
+                if (state.visiblePeople.isNotEmpty()) {
+                    Box(
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(top = RaddTokens.Space.Sm)
+                            .testTag(SearchPeopleRowTag),
+                    ) {
+                        CastRow(
+                            cast = state.visiblePeople.map { it.name },
+                            photos = state.visiblePeople.associate { it.name to it.photoUrl },
+                            onActorClick = { name ->
+                                dismissKeyboard()
+                                onPersonClick(name)
+                            },
+                            title = "Cast",
+                            showMoreDetailsAction = false,
+                        )
+                    }
+                }
 
                 if (state.isOffline) {
                     OfflineBanner(onRetry = { pagingItems.retry() })
@@ -830,6 +890,7 @@ fun SearchScreen(
                 FilterSheetContent(
                     state = state,
                     viewModel = viewModel,
+                    initialFacet = sheetFacet,
                     onDone = { showSheet = false },
                     // SE-2 (round 2): the sheet is where a filter combination
                     // gets saved — the Save action reads the live state.
@@ -1468,8 +1529,10 @@ internal fun FilterRail(
     state: SearchUiState,
     groups: List<TypeGroup> = emptyList(),
     onSelectType: (String?) -> Unit,
-    onSelectLanguage: (LanguageFilter) -> Unit = {},
     onOpenFilters: () -> Unit,
+    // A facet chip opens the sheet at its own section. The default
+    // keeps older callers (door-only) opening the sheet at the top.
+    onOpenFacet: (SearchFilterFacet) -> Unit = { onOpenFilters() },
     // Batch6: rail "All" means reset everything, not type-only.
     onResetFilters: () -> Unit = {},
 ) {
@@ -1609,37 +1672,11 @@ internal fun FilterRail(
             }
         }
     }
-    // Approved mockup: direct language chips under search — Hindi /
-    // Urdu / Punjabi / Eng Sub, jade-filled with a check when chosen.
-    // Tapping the chosen chip clears back to All. Never Dual.
-    ScrollingChipRow(
-        modifier = Modifier.bleedEndByGutter(),
-        contentPadding = PaddingValues(start = 0.dp, end = RaddTokens.Space.Lg, top = RaddTokens.Space.Xs, bottom = RaddTokens.Space.Xs),
-        verticalAlignment = Alignment.CenterVertically,
-        rowTestTag = "searchLanguageRow",
-    ) {
-        items(listOf(LanguageFilter.HINDI, LanguageFilter.URDU, LanguageFilter.PUNJABI, LanguageFilter.ENG_SUB)) { language ->
-            val selected = state.filters.language == language
-            RaddChip(
-                colors = FilterChipDefaults.filterChipColors(
-                    selectedContainerColor = MaterialTheme.colorScheme.primary,
-                    selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
-                    selectedLeadingIconColor = MaterialTheme.colorScheme.onPrimary,
-                    containerColor = MaterialTheme.colorScheme.surfaceContainer,
-                    labelColor = MaterialTheme.colorScheme.onSurface,
-                ),
-                selected = selected,
-                onClick = { chipTick(); onSelectLanguage(if (selected) LanguageFilter.ALL else language) },
-                label = { Text(language.label, fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal, style = MaterialTheme.typography.labelMedium) },
-                shape = RaddTokens.Shape.Pill,
-                showSelectedCheck = true,
-                modifier = Modifier.testTag("searchLanguageChip_${language.name}"),
-            )
-        }
-    }
-    // Facet row: Genre / Industry / Year value chips, then
-    // the Filters door. One scrolling row, shared fade, same chip
-    // family as the type row above it.
+    // Row 2 of 2: Language first (the facet a desi viewer reaches
+    // for most), then Genre / Industry / Network / Year value chips
+    // and the Filters door. One scrolling row, shared fade, same
+    // chip family as the type row above it. Language choices live
+    // in the sheet's Language section — no third direct-chip row.
     ScrollingChipRow(
         modifier = Modifier.bleedEndByGutter(),
         contentPadding = PaddingValues(start = 0.dp, end = RaddTokens.Space.Lg, top = RaddTokens.Space.Xs, bottom = RaddTokens.Space.Xs),
@@ -1649,10 +1686,18 @@ internal fun FilterRail(
     ) {
         item {
             FilterFacetChip(
+                facet = "Language",
+                value = state.filters.language.takeIf { it != LanguageFilter.ALL }?.label,
+                tag = "${ActiveFilterChipTagPrefix}language",
+                onClick = { chipTick(); onOpenFacet(SearchFilterFacet.LANGUAGE) },
+            )
+        }
+        item {
+            FilterFacetChip(
                 facet = "Genre",
                 value = state.filters.genre.takeIf { it != GenreFilter.ALL }?.label,
                 tag = "${ActiveFilterChipTagPrefix}genre",
-                onClick = { chipTick(); onOpenFilters() },
+                onClick = { chipTick(); onOpenFacet(SearchFilterFacet.GENRE) },
             )
         }
         item {
@@ -1660,7 +1705,7 @@ internal fun FilterRail(
                 facet = "Industry",
                 value = state.filters.industry.takeIf { it != IndustryFilter.ALL }?.label,
                 tag = "${ActiveFilterChipTagPrefix}industry",
-                onClick = { chipTick(); onOpenFilters() },
+                onClick = { chipTick(); onOpenFacet(SearchFilterFacet.INDUSTRY) },
             )
         }
         item {
@@ -1668,7 +1713,7 @@ internal fun FilterRail(
                 facet = "Network",
                 value = state.filters.network.takeIf { it != NetworkFilter.ALL }?.label,
                 tag = "${ActiveFilterChipTagPrefix}network",
-                onClick = { chipTick(); onOpenFilters() },
+                onClick = { chipTick(); onOpenFacet(SearchFilterFacet.NETWORK) },
             )
         }
         item {
@@ -1676,7 +1721,7 @@ internal fun FilterRail(
                 facet = "Year",
                 value = yearRangeLabel(state.filters.yearFrom, state.filters.yearTo),
                 tag = "${ActiveFilterChipTagPrefix}year",
-                onClick = { chipTick(); onOpenFilters() },
+                onClick = { chipTick(); onOpenFacet(SearchFilterFacet.YEAR) },
             )
         }
         item {
@@ -2055,9 +2100,21 @@ internal fun HotSearchRow(rank: Int, post: Post, onClick: () -> Unit) {
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
+            // Season and language lead the meta: separate season
+            // cards of one show, and Hindi/Tamil/Eng Sub copies,
+            // must tell apart at a glance. The language words are
+            // the poster badge's own truth (same preference, same
+            // panel switch), never a second guess here.
+            val languageBadgeShown = com.raddstream.app.ui.theme.LocalAppDesign.current
+                .featureShown("language_badge")
             val meta = listOfNotNull(
+                post.seasonCardLabel,
+                if (languageBadgeShown) {
+                    posterLanguageBadge(post, LocalCardAudioPreference.current)
+                } else {
+                    null
+                },
                 UserWords.displayRating(post.imdbRating)?.let { "★ $it" },
-                post.openSeasonEffective?.let { "Season $it" },
                 displayYearLabel(post.year, currentCalendarYear()),
                 post.genreList.firstOrNull(),
             ).joinToString(" · ")
@@ -2081,6 +2138,24 @@ internal fun hotListPosts(trending: List<Post>, seriesTab: Boolean): List<Post> 
     val picked = if (seriesTab) series else movies
     return (picked.ifEmpty { trending }).take(5)
 }
+
+/**
+ * Lane3 simplify: a discovery title already in Continue Watching
+ * does not repeat in the hot list or For you. Same family and
+ * same season (a family card with no season covers the continue
+ * season; a different season card stays — seasons stay separate).
+ * Pure, so a test pins it without a composition.
+ */
+internal fun discoveryDuplicatesContinue(post: Post, tiles: List<ResumeTile>): Boolean =
+    tiles.any { tile ->
+        val sameFamily = post.seasonFamilyKey == tile.post.seasonFamilyKey ||
+            (post.id != 0 && post.id == tile.post.id) ||
+            (post.workId != null && post.workId == tile.post.workId)
+        if (!sameFamily) return@any false
+        val postSeason = post.openSeasonEffective
+        val tileSeason = tile.season.takeIf { it > 0 } ?: tile.post.openSeasonEffective
+        postSeason == null || tileSeason == null || postSeason == tileSeason
+    }
 
 @Composable
 internal fun HotListTabs(series: Boolean, onSelect: (Boolean) -> Unit, onSeeAllTrending: (() -> Unit)?) {
@@ -2140,6 +2215,12 @@ internal fun SearchDiscoveryContent(
     // as full-width rows inside it, "For you" is real grid cells.
     // No hand-chunked rows, no nested scroll column.
     var hotSeriesTab by remember { mutableStateOf(false) }
+    // One title, one place on discovery: Continue Watching wins,
+    // the hot list and For you drop its twins (trending/recommended
+    // already dedupe against each other in the ViewModel).
+    val continueTiles = state.visibleContinueWatching.take(3)
+    val trending = state.visibleTrending.filterNot { discoveryDuplicatesContinue(it, continueTiles) }
+    val recommended = state.visibleRecommended.filterNot { discoveryDuplicatesContinue(it, continueTiles) }
     if (state.discoveryLoading && state.visibleContinueWatching.isEmpty() && state.visibleTrending.isEmpty() && state.visibleRecents.isEmpty() && state.visibleRecommended.isEmpty()) {
         SearchDiscoverySkeleton(modifier)
         return
@@ -2151,7 +2232,7 @@ internal fun SearchDiscoveryContent(
         horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm),
         verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Lg),
     ) {
-        if (onSurpriseMe != null && (state.visibleTrending.isNotEmpty() || state.visibleRecommended.isNotEmpty())) {
+        if (onSurpriseMe != null && (trending.isNotEmpty() || recommended.isNotEmpty())) {
             item(key = "surprise", span = { GridItemSpan(maxLineSpan) }) {
                 SurpriseMeButton(
                     onClick = onSurpriseMe,
@@ -2179,42 +2260,21 @@ internal fun SearchDiscoveryContent(
                 )
             }
         }
-        if (state.visibleTrending.isNotEmpty()) {
-            // MovieBox exact (clip 3/4 ~39-44s): flame + "Everyone is
-            // searching" bold, dark title chips wrapping; then hot-list
-            // tabs Movie | Series (selected white bold + short underline)
-            // over ranked rows. Short/Sports/Music tabs are not copied:
-            // Radd has no such catalog, a dead tab would lie.
+        if (trending.isNotEmpty()) {
+            // Lane3 simplify: flame + "Everyone is searching" heads
+            // the ONE ranked hot list. The title chips that repeated
+            // the same five titles above their own rows are gone.
+            // Hot-list tabs Movie | Series (selected white bold +
+            // short underline) over ranked rows. Short/Sports/Music
+            // tabs are not copied: Radd has no such catalog, a dead
+            // tab would lie.
             item(key = "everyoneSearching", span = { GridItemSpan(maxLineSpan) }) {
-                Column(Modifier.fillMaxWidth()) {
-                    Text(
-                        "\uD83D\uDD25 Everyone is searching",
-                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                        color = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.padding(top = RaddTokens.Space.Sm),
-                    )
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm),
-                        verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm),
-                        modifier = Modifier.padding(top = RaddTokens.Space.Md),
-                    ) {
-                        state.visibleTrending.take(5).forEach { post ->
-                            Text(
-                                post.displayTitle,
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurface,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier
-                                    .clip(RaddTokens.Shape.Chip)
-                                    .background(MaterialTheme.colorScheme.surfaceVariant)
-                                    .testTag("everyone-searching:${post.id}")
-                                    .clickable { onRunQuery(post.displayTitle) }
-                                    .padding(horizontal = RaddTokens.Space.Md, vertical = RaddTokens.Space.Sm),
-                            )
-                        }
-                    }
-                }
+                Text(
+                    "\uD83D\uDD25 Everyone is searching",
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.padding(top = RaddTokens.Space.Sm),
+                )
             }
             item(key = "trendingHeader", span = { GridItemSpan(maxLineSpan) }) {
                 HotListTabs(
@@ -2224,18 +2284,18 @@ internal fun SearchDiscoveryContent(
                 )
             }
             gridItems(
-                hotListPosts(state.visibleTrending, hotSeriesTab),
+                hotListPosts(trending, hotSeriesTab),
                 key = { "hot-${it.listKey}" },
                 span = { GridItemSpan(maxLineSpan) },
             ) { post ->
                 HotSearchRow(
-                    rank = hotListPosts(state.visibleTrending, hotSeriesTab).indexOf(post) + 1,
+                    rank = hotListPosts(trending, hotSeriesTab).indexOf(post) + 1,
                     post = post,
                     onClick = { onPostClick(post) },
                 )
             }
         }
-        if (state.visibleRecommended.isNotEmpty()) {
+        if (recommended.isNotEmpty()) {
             item(key = "forYouHeader", span = { GridItemSpan(maxLineSpan) }) {
                 SectionHeader(
                     title = "For you",
@@ -2246,7 +2306,7 @@ internal fun SearchDiscoveryContent(
                     titleStyle = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
                 )
             }
-            gridItems(state.visibleRecommended, key = { it.listKey }) { post ->
+            gridItems(recommended, key = { it.listKey }) { post ->
                 PosterCard(
                     post = post,
                     onClick = { onPostClick(post) },
@@ -2256,7 +2316,7 @@ internal fun SearchDiscoveryContent(
                 )
             }
         }
-        if (state.visibleContinueWatching.isEmpty() && state.visibleTrending.isEmpty() && state.visibleRecents.isEmpty() && state.visibleRecommended.isEmpty()) {
+        if (state.visibleContinueWatching.isEmpty() && trending.isEmpty() && state.visibleRecents.isEmpty() && recommended.isEmpty()) {
             item(key = "emptyDiscovery", span = { GridItemSpan(maxLineSpan) }) {
                 Column(Modifier.fillMaxWidth()) {
                     Spacer(Modifier.height(RaddTokens.Component.EmptyStateTopGap))
@@ -2806,6 +2866,20 @@ internal fun SearchContent(
     val refreshState = pagingItems.loadState.refresh
     val appendState = pagingItems.loadState.append
     val isRefreshing = refreshState is LoadState.Loading
+    // APK4684: the first-page skeleton never hangs ~25 s. After
+    // SEARCH_SKELETON_TIMEOUT_MS with no rows and no local answer
+    // it swaps to a plain slow state with Retry; the load keeps
+    // running and real results replace it on arrival. Keyed on
+    // the query so a new search gets its own full window.
+    var skeletonTimedOut by remember(state.query) { mutableStateOf(false) }
+    LaunchedEffect(state.query, isRefreshing) {
+        if (!isRefreshing) {
+            skeletonTimedOut = false
+            return@LaunchedEffect
+        }
+        delay(SEARCH_SKELETON_TIMEOUT_MS)
+        skeletonTimedOut = searchSkeletonTimedOut(SEARCH_SKELETON_TIMEOUT_MS)
+    }
     // B-42 (P2-11): the append spinner is the same delay-then-minimum state
     // machine as every other spinner ([rememberDelayedVisible]): it mounts
     // only once the next page has been out ~200 ms, and once shown stays up
@@ -2849,6 +2923,13 @@ internal fun SearchContent(
                 onSurpriseMe = surpriseMe,
             )
         }
+        isRefreshing && groups.isEmpty() && !state.hasLocalResults && skeletonTimedOut -> ErrorState(
+            title = "Still searching",
+            message = "This is taking longer than usual. Check connection, or try again.",
+            onRetry = { pagingItems.refresh() },
+            secondaryLabel = "Open Settings",
+            onSecondary = openSettings,
+        )
         isRefreshing && groups.isEmpty() && !state.hasLocalResults -> SearchResultsSkeleton(
             // The results arrive as a summary line, a group header and a
             // 2-wide grid — the bare grid skeleton let the summary and the
@@ -3162,6 +3243,7 @@ private fun FilterSheetContent(
     state: SearchUiState,
     viewModel: SearchViewModel,
     onDone: () -> Unit,
+    initialFacet: SearchFilterFacet? = null,
     // SE-2 (round 2): the saved-filter state the footer Save action reads.
     savedFilters: List<SavedSearchFilter> = emptyList(),
     onSaveFilter: () -> Unit = {},
@@ -3170,6 +3252,7 @@ private fun FilterSheetContent(
 ) {
     FilterSheetBody(
         state = state,
+        initialFacet = initialFacet,
         onSelectType = viewModel::selectType,
         onSelectIndustry = viewModel::selectIndustry,
         onSelectNetwork = viewModel::selectNetwork,
@@ -3192,6 +3275,9 @@ private fun FilterSheetContent(
 @Composable
 internal fun FilterSheetBody(
     state: SearchUiState,
+    // The facet chip that opened the sheet: its section scrolls
+    // into view first. Null (the Filters door) opens at the top.
+    initialFacet: SearchFilterFacet? = null,
     onSelectType: (String?) -> Unit,
     onSelectIndustry: (IndustryFilter) -> Unit,
     onSelectNetwork: (NetworkFilter) -> Unit = {},
@@ -3210,6 +3296,20 @@ internal fun FilterSheetBody(
     onApplySavedFilter: (SavedSearchFilter) -> Unit = {},
     onRemoveSavedFilter: (SavedSearchFilter) -> Unit = {},
 ) {
+    val sheetScrollState = rememberScrollState()
+    val facetOffsets = remember { mutableStateMapOf<SearchFilterFacet, Int>() }
+    LaunchedEffect(initialFacet) {
+        val facet = initialFacet ?: return@LaunchedEffect
+        // Sections report their offset as they lay out; wait a few
+        // frames for the tapped one, then scroll straight to it.
+        repeat(4) {
+            withFrameNanos { }
+            facetOffsets[facet]?.let { offset ->
+                sheetScrollState.animateScrollTo(offset)
+                return@LaunchedEffect
+            }
+        }
+    }
     // F10 (Batch B): the sheet is two parts — a scrolling list of sections
     // and a footer that never scrolls away. The old sheet scrolled the
     // Apply button off the bottom on a small phone, so the only way to
@@ -3234,7 +3334,7 @@ internal fun FilterSheetBody(
                 // path — the bounded path (and the goldens) are untouched.
                 .heightIn(max = RaddTokens.Component.FilterSheetMaxHeight)
                 .weight(1f, fill = false)
-                .verticalScroll(rememberScrollState())
+                .verticalScroll(sheetScrollState)
                 .padding(top = RaddTokens.Space.Xs, bottom = RaddTokens.Space.Md),
             verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Md),
         ) {
@@ -3253,109 +3353,119 @@ internal fun FilterSheetBody(
             // Type lives on the filter bar (All/Movies/Series/Anime);
             // the sheet owns the facets. Only the Complete-series
             // refinement of Series stays here.
-            FacetChips(
-                title = "Genre",
-                // Kids: deny genres are not offered at all.
-                options = if (state.kidsMode) KidsSafeGenreFilters else GenreFilter.entries,
-                label = { it.label },
-                isSelected = { state.filters.genre == it },
-                onSelect = onSelectGenre,
-                allDescription = "All genres",
-                icon = R.drawable.ic_action_tv,
-            )
-            FacetChips(
-                title = "Industry",
-                options = IndustryFilter.entries,
-                label = { it.label },
-                isSelected = { state.filters.industry == it },
-                onSelect = onSelectIndustry,
-                allDescription = "All industries",
-                icon = R.drawable.ic_action_film,
-            )
-            FacetChips(
-                title = "Network",
-                options = NetworkFilter.entries,
-                label = { it.label },
-                isSelected = { state.filters.network == it },
-                onSelect = onSelectNetwork,
-                allDescription = "All networks",
-                icon = R.drawable.ic_action_tv,
-            )
-            FacetHeader(title = "Year range", icon = R.drawable.ic_action_calendar)
-            Text(
-                stringResource(R.string.search_filters_help),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            // Owner 24 Dec: year quick chips (real facet years first),
-            // then the exact From/To fields below.
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Xxs),
-                verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Xxs),
-            ) {
-                val nowYear = currentCalendarYear()
-                val yearChips = listOf(
-                    "All years" to (null to null),
-                    "$nowYear" to (nowYear to nowYear),
-                    "${nowYear - 1}" to (nowYear - 1 to nowYear - 1),
-                    "${nowYear - 2}" to (nowYear - 2 to nowYear - 2),
-                    "2020s" to (2020 to nowYear),
-                    "2010s" to (2010 to 2019),
-                    "2000s" to (2000 to 2009),
-                    "Before 2000" to (null to 1999),
+            FilterFacetSection(SearchFilterFacet.GENRE, { facetOffsets[SearchFilterFacet.GENRE] = it }) {
+                FacetChips(
+                    title = "Genre",
+                    // Kids: deny genres are not offered at all.
+                    options = if (state.kidsMode) KidsSafeGenreFilters else GenreFilter.entries,
+                    label = { it.label },
+                    isSelected = { state.filters.genre == it },
+                    onSelect = onSelectGenre,
+                    allDescription = "All genres",
+                    icon = R.drawable.ic_action_tv,
                 )
-                yearChips.forEach { (label, range) ->
-                    val selected = state.filters.yearFrom == range.first &&
-                        state.filters.yearTo == range.second &&
-                        !(range.first == null && range.second == null &&
-                            state.filters.yearFrom == null && state.filters.yearTo == null && label != "All years")
-                    FilterChip(
-                        colors = raddFilterChipColors(),
-                        selected = selected,
-                        onClick = { onSetYearRange(range.first, range.second) },
-                        label = { Text(label, style = raddChipTextStyle()) },
-                        leadingIcon = if (selected) ({ SelectedCheckIcon() }) else null,
-                        modifier = Modifier.heightIn(min = RaddTokens.Component.ChipMinHeight)
-                            .semantics { contentDescription = "Year $label" },
+            }
+            FilterFacetSection(SearchFilterFacet.INDUSTRY, { facetOffsets[SearchFilterFacet.INDUSTRY] = it }) {
+                FacetChips(
+                    title = "Industry",
+                    options = IndustryFilter.entries,
+                    label = { it.label },
+                    isSelected = { state.filters.industry == it },
+                    onSelect = onSelectIndustry,
+                    allDescription = "All industries",
+                    icon = R.drawable.ic_action_film,
+                )
+            }
+            FilterFacetSection(SearchFilterFacet.NETWORK, { facetOffsets[SearchFilterFacet.NETWORK] = it }) {
+                FacetChips(
+                    title = "Network",
+                    options = NetworkFilter.entries,
+                    label = { it.label },
+                    isSelected = { state.filters.network == it },
+                    onSelect = onSelectNetwork,
+                    allDescription = "All networks",
+                    icon = R.drawable.ic_action_tv,
+                )
+            }
+            FilterFacetSection(SearchFilterFacet.YEAR, { facetOffsets[SearchFilterFacet.YEAR] = it }) {
+                FacetHeader(title = "Year range", icon = R.drawable.ic_action_calendar)
+                Text(
+                    stringResource(R.string.search_filters_help),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                // Owner 24 Dec: year quick chips (real facet years first),
+                // then the exact From/To fields below.
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Xxs),
+                    verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Xxs),
+                ) {
+                    val nowYear = currentCalendarYear()
+                    val yearChips = listOf(
+                        "All years" to (null to null),
+                        "$nowYear" to (nowYear to nowYear),
+                        "${nowYear - 1}" to (nowYear - 1 to nowYear - 1),
+                        "${nowYear - 2}" to (nowYear - 2 to nowYear - 2),
+                        "2020s" to (2020 to nowYear),
+                        "2010s" to (2010 to 2019),
+                        "2000s" to (2000 to 2009),
+                        "Before 2000" to (null to 1999),
+                    )
+                    yearChips.forEach { (label, range) ->
+                        val selected = state.filters.yearFrom == range.first &&
+                            state.filters.yearTo == range.second &&
+                            !(range.first == null && range.second == null &&
+                                state.filters.yearFrom == null && state.filters.yearTo == null && label != "All years")
+                        FilterChip(
+                            colors = raddFilterChipColors(),
+                            selected = selected,
+                            onClick = { onSetYearRange(range.first, range.second) },
+                            label = { Text(label, style = raddChipTextStyle()) },
+                            leadingIcon = if (selected) ({ SelectedCheckIcon() }) else null,
+                            modifier = Modifier.heightIn(min = RaddTokens.Component.ChipMinHeight)
+                                .semantics { contentDescription = "Year $label" },
+                        )
+                    }
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Md),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    YearField(
+                        label = "From",
+                        value = state.filters.yearFrom?.toString() ?: "",
+                        onSet = { it?.let { n -> onSetYearRange(n, state.filters.yearTo) } ?: onSetYearRange(null, state.filters.yearTo) },
+                        modifier = Modifier.weight(1f),
+                    )
+                    YearField(
+                        label = "To",
+                        value = state.filters.yearTo?.toString() ?: "",
+                        onSet = { it?.let { n -> onSetYearRange(state.filters.yearFrom, n) } ?: onSetYearRange(state.filters.yearFrom, null) },
+                        modifier = Modifier.weight(1f),
                     )
                 }
             }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Md),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                YearField(
-                    label = "From",
-                    value = state.filters.yearFrom?.toString() ?: "",
-                    onSet = { it?.let { n -> onSetYearRange(n, state.filters.yearTo) } ?: onSetYearRange(null, state.filters.yearTo) },
-                    modifier = Modifier.weight(1f),
-                )
-                YearField(
-                    label = "To",
-                    value = state.filters.yearTo?.toString() ?: "",
-                    onSet = { it?.let { n -> onSetYearRange(state.filters.yearFrom, n) } ?: onSetYearRange(state.filters.yearFrom, null) },
-                    modifier = Modifier.weight(1f),
+            FilterFacetSection(SearchFilterFacet.LANGUAGE, { facetOffsets[SearchFilterFacet.LANGUAGE] = it }) {
+                // Audit Search #10 (Nov 2026): Language was a collapsed "All ⌄"
+                // dropdown while every other section shows chips. The chips are
+                // visible now, like the rest — eleven chips in a FlowRow, the
+                // longest group in the sheet, but the sheet scrolls and the fold
+                // hid the section whose value the viewer picks most.
+                FacetChips(
+                    title = "Language",
+                    options = LanguageFilter.entries.filter { it != LanguageFilter.DUAL }, // Owner 15:33: Dual confuses, direct language chips only; enum kept for saved-filter compat
+                    // F23 (Batch B): the chip paints both scripts —
+                    // "Hindi · हिन्दी" — so the language is findable by
+                    // a reader of either. The stored value stays the
+                    // English name; only the paint carries both.
+                    label = { displayLanguageName(it.label) },
+                    isSelected = { state.filters.language == it },
+                    onSelect = onSelectLanguage,
+                    allDescription = "All languages",
+                    icon = R.drawable.ic_action_globe,
                 )
             }
-            // Audit Search #10 (Nov 2026): Language was a collapsed "All ⌄"
-            // dropdown while every other section shows chips. The chips are
-            // visible now, like the rest — eleven chips in a FlowRow, the
-            // longest group in the sheet, but the sheet scrolls and the fold
-            // hid the section whose value the viewer picks most.
-            FacetChips(
-                title = "Language",
-                options = LanguageFilter.entries.filter { it != LanguageFilter.DUAL }, // Owner 15:33: Dual confuses, direct language chips only; enum kept for saved-filter compat
-                // F23 (Batch B): the chip paints both scripts —
-                // "Hindi · हिन्दी" — so the language is findable by
-                // a reader of either. The stored value stays the
-                // English name; only the paint carries both.
-                label = { displayLanguageName(it.label) },
-                isSelected = { state.filters.language == it },
-                onSelect = onSelectLanguage,
-                allDescription = "All languages",
-                icon = R.drawable.ic_action_globe,
-            )
             // Audit Search #9: "Complete series" is a type value
             // (content_type complete_season), not a boolean — but it sat
             // as a lone wrapped row inside the Type chip grid. It is a
@@ -3590,6 +3700,28 @@ private fun <T> FacetChips(
     // F10 (Batch B): a hairline under each group, so the sheet reads as
     // sections instead of one long run of chips.
     HorizontalDivider(Modifier.padding(top = RaddTokens.Space.Xs), thickness = RaddTokens.Divider.Hairline, color = MaterialTheme.colorScheme.outlineVariant)
+}
+
+/**
+ * One filter-sheet section that reports where it sits in the
+ * scrolling column, so a facet chip can open the sheet at its own
+ * section ([FilterSheetBody] scrolls to the reported offset).
+ * Spacing matches the sheet column, so the sheet looks unchanged.
+ */
+@Composable
+private fun FilterFacetSection(
+    facet: SearchFilterFacet,
+    onPositioned: (Int) -> Unit,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("$FilterFacetSectionTagPrefix${facet.name.lowercase()}")
+            .onGloballyPositioned { onPositioned(it.positionInParent().y.toInt()) },
+        verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Md),
+        content = content,
+    )
 }
 
 /**

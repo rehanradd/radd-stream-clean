@@ -100,6 +100,7 @@ import com.raddstream.app.data.downloads.isUnknownQualityLabel
 import com.raddstream.app.data.downloads.normalizeSavedQualityLabel
 import com.raddstream.app.data.downloads.PREPARING_SLOW_MS
 import com.raddstream.app.images.ImageSurface
+import com.raddstream.app.network.models.WireText
 import com.raddstream.app.ui.components.AdPlacements
 import com.raddstream.app.ui.components.CatalogImage
 import com.raddstream.app.ui.components.PanelAdCard
@@ -122,7 +123,6 @@ import com.raddstream.app.viewmodel.deviceOrNull
 import com.raddstream.app.viewmodel.queuedDevicePositions
 import com.raddstream.app.viewmodel.DownloadRowSection
 import com.raddstream.app.viewmodel.downloadRowSection
-import com.raddstream.app.viewmodel.downloadedRowCount
 import com.raddstream.app.viewmodel.sectionedDownloadRows
 import com.raddstream.app.viewmodel.queuedKeepPositions
 import com.raddstream.app.viewmodel.displayDownloadTitle
@@ -450,11 +450,14 @@ fun DownloadsScreen(
             if (state.hasAnything) {
                 // MovieBox lesson: Downloaded / Local files as two clear
                 // tabs at the top, not a buried row at the list's end.
+                // Lane3 simplify: the tab carries no count — the header
+                // summary ("3 downloads · 2.1 GB") is the one count and
+                // the one downloads size on this screen.
                 item {
                     Row(horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm)) {
                         Surface(shape = RaddTokens.Shape.Pill, color = MaterialTheme.colorScheme.primary) {
                             Text(
-                                "Downloaded ${downloadedRowCount(state.allDownloads)}",
+                                "Downloaded",
                                 style = MaterialTheme.typography.labelLarge,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.onPrimary,
@@ -468,16 +471,9 @@ fun DownloadsScreen(
                         ) { Text("Local files") }
                     }
                 }
-                // MovieBox measured: "9.4GB available" line under chips.
-                state.storage?.let { storage ->
-                    item {
-                        Text(
-                            "${formatGib(storage.freeBytes)} available",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
+                // Lane3 simplify: no "available" line here — the
+                // StorageCard below the rows is the one phone-space
+                // truth (free + used of total), said once.
                 if (pausableDownloadCount(state) >= 2) {
                     item {
                         Row(
@@ -1378,7 +1374,13 @@ internal fun DeviceDownloadRow(
     DownloadLibraryRowShell(
         posterUrl = item.posterUrl,
         title = cleanTitle,
-        tagLine = downloadRowTagLine(item.scope.episodeLabel(cleanTitle, item.printLabel, forceShow = true), item.printLabel, item.bytesTotal, item.band),
+        tagLine = downloadRowTagLine(
+            item.scope.episodeLabel(cleanTitle, item.printLabel, forceShow = true),
+            item.printLabel,
+            item.bytesTotal,
+            item.band,
+            languageLabel = downloadLanguageLabel(item.title, item.printLabel, item.sidecarLabels, item.fileName),
+        ),
         cardBackground = !inMergedCard,
         cardModifier = Modifier
             .clickable(
@@ -1715,7 +1717,13 @@ internal fun KeptItemRow(
     DownloadLibraryRowShell(
         posterUrl = item.posterUrl,
         title = cleanTitle,
-        tagLine = downloadRowTagLine(item.scope.episodeLabel(cleanTitle, item.printLabel, forceShow = true), item.printLabel, item.bytesTotal, item.band),
+        tagLine = downloadRowTagLine(
+            item.scope.episodeLabel(cleanTitle, item.printLabel, forceShow = true),
+            item.printLabel,
+            item.bytesTotal,
+            item.band,
+            languageLabel = downloadLanguageLabel(item.title, item.printLabel),
+        ),
         showPosterAndTitle = !mergedCompact,
         cardBackground = !mergedCompact,
         body = {
@@ -2063,17 +2071,92 @@ internal fun downloadRowTagLine(
     printLabel: String?,
     sizeBytes: Long? = null,
     band: String? = null,
+    languageLabel: String? = null,
 ): String? =
-    // Lane C final (24 Dec spec): quality · honest size on the card
-    // when the total is known; unknown size stays unsaid, never guessed.
+    // Lane3 simplify: episode · language · quality · size on one
+    // small line; progress (bar + percent) sits under it. Unknown
+    // language/quality/size stays unsaid, never guessed.
     // Team B (APK4480): the row's actual band wins/fills in when
     // the stored label names no quality (or a stale pointer), so
     // a 1080p save never reads quality-less beside its size.
     listOfNotNull(
         episodeLabel,
+        languageLabel?.takeIf { it.isNotBlank() },
         qualityBadgeParts(band).first ?: qualityBadgeParts(printLabel).first,
         sizeBytes?.takeIf { it >= 1_000_000 }?.let { formatMiB(it) },
-    ).joinToString(" · ").ifBlank { null }
+    ).distinct().joinToString(" · ").ifBlank { null }
+
+/**
+ * Lane3 simplify: the language a download row can honestly name.
+ * The row stores no language field yet, so only words the row
+ * itself proves count, best proof first: a language segment in
+ * the print label ("720p · Hindi"), an audio sidecar
+ * ("audio.hi"), an explicit title suffix ("(Hindi Dubbed)"), then
+ * an English-subtitle sidecar ("Eng Sub"). A language word inside
+ * a film title ("Hindi Medium", "The English Patient") proves
+ * nothing and names nothing. Never "Dual". Pure, unit-pinned.
+ * Flaw left for the enqueue lane: persist the chosen audio
+ * language on the row so every download can name it.
+ */
+internal fun downloadLanguageLabel(
+    title: String,
+    printLabel: String?,
+    sidecarLabels: List<String> = emptyList(),
+    fileName: String? = null,
+): String? {
+    fun named(raw: String?): String? {
+        val text = raw?.trim()?.trim('[', ']', '(', ')')?.trim().orEmpty()
+        if (text.isEmpty()) return null
+        if (text.equals("eng sub", ignoreCase = true) ||
+            text.equals("english subtitles", ignoreCase = true) ||
+            text.equals("english subtitle", ignoreCase = true)
+        ) {
+            return "Eng Sub"
+        }
+        val head = text.lowercase()
+            .removeSuffix(" dubbed").removeSuffix(" dub")
+            .removeSuffix(" audio").removeSuffix(" subtitles")
+            .removeSuffix(" subtitle").removeSuffix(" sub").trim()
+        return WireText.languageDisplayName(head)
+    }
+    // Print label segments: "1080p · Hindi", "Hindi · 720p".
+    printLabel?.split('·', '|', ',')?.forEach { segment ->
+        named(segment)?.let { return it }
+    }
+    // Audio sidecars prove the saved audio track's language.
+    sidecarLabels.forEach { label ->
+        val lower = label.lowercase()
+        if (lower.startsWith("audio")) {
+            named(lower.removePrefix("audio").trim('.', '-', '_', ' '))?.let { return it }
+        }
+    }
+    // Explicit title/file suffixes only: "(Hindi)", "[Tamil Dubbed]",
+    // "- Hindi Dubbed", trailing "Hindi Dubbed".
+    listOfNotNull(title, fileName).forEach { raw ->
+        val text = raw.trim().removeSuffix(".mp4").removeSuffix(".mkv").trim()
+        Regex("""[\[(]([^\])]+)[\])]\s*$""").find(text)?.groupValues?.get(1)
+            ?.let { named(it) }?.let { return it }
+        Regex("""(?i)[-–—]\s*([A-Za-z]+(?:\s+(?:dubbed|dub|audio|subtitles?|sub))?)\s*$""")
+            .find(text)?.groupValues?.get(1)?.let { named(it) }?.let { return it }
+        Regex("""(?i)\b([A-Za-z]+)\s+(?:dubbed|dub)\s*$""")
+            .find(text)?.groupValues?.get(1)?.let { named(it) }?.let { return it }
+    }
+    // Subtitle sidecars: only English subtitles earn words here
+    // ("Eng Sub", the card-badge vocabulary). Another subtitle
+    // language is not the audio, so the row names nothing rather
+    // than implying a dub that is not saved.
+    sidecarLabels.forEach { label ->
+        val lower = label.lowercase()
+        val isSubtitle = lower.contains("subtitle") || lower.startsWith("subtitles") ||
+            lower.startsWith("subs")
+        if (isSubtitle && (lower.contains("english") ||
+                lower.substringAfterLast('.', "") in setOf("en", "eng"))
+        ) {
+            return "Eng Sub"
+        }
+    }
+    return null
+}
 
 internal fun qualityBadgeParts(printLabel: String?): Pair<String?, String?> {
     if (printLabel.isNullOrBlank()) return null to null
@@ -2541,19 +2624,24 @@ private fun SwipeableDownloadRow(
 /** Storage sizes read exactly like download sizes (3856 one format). */
 private fun formatGib(bytes: Long): String = formatMiB(bytes)
 
-/** Mockup header summary: item count + known size. Both = one copy, counted once. Pure. */
+/**
+ * The one count + size on Downloads: "3 downloads · 2.1 GB".
+ * Both = one copy, counted once. The size is bytes actually on
+ * this phone (downloaded so far), never the promised final total
+ * of a download still running — the StorageCard's phone-space
+ * line must not disagree with it. Pure.
+ */
 internal fun downloadsSummaryLabel(rows: List<DownloadRow>): String? {
     if (rows.isEmpty()) return null
-    val total = rows.sumOf { row ->
-        val (downloaded, totalBytes) = when (row) {
-            is DownloadRow.Device -> row.download.bytesDownloaded to row.download.bytesTotal
-            is DownloadRow.Keep -> row.item.bytesDownloaded to row.item.bytesTotal
-            is DownloadRow.Both -> row.download.bytesDownloaded to row.download.bytesTotal
-        }
-        if (totalBytes > 0L) totalBytes else downloaded.coerceAtLeast(0L)
+    val saved = rows.sumOf { row ->
+        when (row) {
+            is DownloadRow.Device -> row.download.bytesDownloaded
+            is DownloadRow.Keep -> row.item.bytesDownloaded
+            is DownloadRow.Both -> row.download.bytesDownloaded
+        }.coerceAtLeast(0L)
     }
-    val items = if (rows.size == 1) "1 item" else "${rows.size} items"
-    return if (total > 0L) "$items \u2022 ${formatMiB(total)}" else items
+    val items = if (rows.size == 1) "1 download" else "${rows.size} downloads"
+    return if (saved > 0L) "$items \u2022 ${formatMiB(saved)}" else items
 }
 internal fun formatMiB(bytes: Long): String = when {
     bytes >= 1_000_000_000 -> "%.1f GB".format(java.util.Locale.US, bytes / 1_000_000_000.0)

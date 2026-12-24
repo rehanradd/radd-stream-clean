@@ -58,6 +58,7 @@ import com.raddstream.app.player.CacheSessionKey
 import com.raddstream.app.player.CastAvailabilityTracker
 import com.raddstream.app.player.AutoDefaultQuality
 import com.raddstream.app.player.DataSaver
+import com.raddstream.app.player.DownloadAdTriggers
 import com.raddstream.app.player.bandHeight
 import com.raddstream.app.player.classifyOfflineSidecars
 import com.raddstream.app.player.resolveStagedStart
@@ -247,6 +248,12 @@ data class DetailUiState(
      * and is never written over the stored preference.
      */
     val openAudioLanguage: String? = null,
+    /**
+     * Effective subtitle pick, mirrored only so Detail can paint
+     * Eng Sub vs Original on open (both share the original audio).
+     * Null until the stored pick / region default answers.
+     */
+    val openSubtitleLanguage: String? = null,
     /** The ladder is always the whole work's now: the per-episode quality
      * cards left with the episode rows (detail redesign, Nov 2026), and a
      * series picks its picture in the player. The per-episode ladder for
@@ -1120,7 +1127,20 @@ class DetailViewModel @Inject constructor(
     @CacheScope private val appKeepScope: CoroutineScope? = null,
     /** Predictive prewarm mint starter; null in hand-built tests. */
     private val mintWarmStarter: MintWarmStarter? = null,
+    /** Download ad triggers; null in hand-built tests. Fire-and-forget only. */
+    private val downloadAdTriggers: DownloadAdTriggers? = null,
 ) : ViewModel() {
+
+    /**
+     * Download ad ask beside the download, never in front of it: the
+     * tap/start path launches this and moves on, so a slow or broken
+     * ad path cannot delay the sheet, the enqueue or a first frame.
+     * Panel OFF / no provider answers None inside the triggers.
+     */
+    private fun downloadAd(ask: suspend DownloadAdTriggers.() -> Unit) {
+        val triggers = downloadAdTriggers ?: return
+        keepScope.launch { runCatching { triggers.ask() } }
+    }
 
     /** The scope download work runs in — see [appKeepScope]. */
     private val keepScope: CoroutineScope
@@ -1760,12 +1780,26 @@ class DetailViewModel @Inject constructor(
         viewModelScope.launch {
             settingsRepository.preferredSubtitleLanguage.collect { language ->
                 storedSubtitleLanguage = language
+                _uiState.update {
+                    it.copy(
+                        openSubtitleLanguage = LanguageDefaults.effectiveSubtitleLanguage(
+                            language, userRegion,
+                        ),
+                    )
+                }
             }
         }
         viewModelScope.launch {
             settingsRepository.userRegion.collect { region ->
                 userRegion = region
-                _uiState.update { it.copy(region = region) }
+                _uiState.update {
+                    it.copy(
+                        region = region,
+                        openSubtitleLanguage = LanguageDefaults.effectiveSubtitleLanguage(
+                            storedSubtitleLanguage, region,
+                        ),
+                    )
+                }
                 publishViewerContent()
             }
         }
@@ -2501,6 +2535,7 @@ class DetailViewModel @Inject constructor(
     fun selectEngSub(language: String) {
         viewModelScope.launch { settingsRepository.savePreferredSubtitleLanguage("English") }
         storedSubtitleLanguage = "English"
+        _uiState.update { it.copy(openSubtitleLanguage = "English") }
         val normalized = com.raddstream.app.network.models.WireText.normalizeLanguage(language) ?: return
         if (normalized == requestedOpenAudio) return // same copy, warm stays
         selectAudioLanguage(language)
@@ -2857,6 +2892,7 @@ class DetailViewModel @Inject constructor(
      * is no choice, so that still starts at once.
      */
     fun openEpisodeDownloadSheet(season: Int, episode: Int) {
+        downloadAd { onDownloadClick() }
         val ladder = episodeSheetLadder(season, episode)
         if (downloadNeedsQualityChoice(ladder)) {
             openSheet(QualitySheetMode.DOWNLOAD, ladder, season, episode,
@@ -3172,6 +3208,7 @@ class DetailViewModel @Inject constructor(
             }
             DetailDownloadAction.PLAY_LOCAL, DetailDownloadAction.NONE -> Unit
         }
+        downloadAd { onDownloadClick() }
         openDownloadSheet()
     }
 
@@ -3642,6 +3679,8 @@ class DetailViewModel @Inject constructor(
             _uiState.update { it.copy(actionMessage = "Downloads are locked in Kids Mode.") }
             return
         }
+        // Optional rewarded gate, fail-open and never awaited.
+        downloadAd { rewardedDownloadGate() }
         // Data Saver mode (Dec 2026): Wi-Fi preference — the batch no
         // longer refuses outright. The target (HLS engine vs device file)
         // is only known per episode, after the metadata ask, and the two
@@ -3680,6 +3719,13 @@ class DetailViewModel @Inject constructor(
             },
         ) {
             var started = 0
+            var startedAdOffered = false
+            fun offerStartedAdOnce() {
+                if (!startedAdOffered) {
+                    startedAdOffered = true
+                    downloadAd { onDownloadStarted() }
+                }
+            }
             var alreadyDownloaded = 0
             var refused = 0
             var spaceBlocked: FreeSpaceVerdict.NotEnough? = null
@@ -3836,7 +3882,7 @@ class DetailViewModel @Inject constructor(
                             if (outcome.download.state == DeviceDownloadState.READY) {
                                 alreadyDownloaded++
                             } else {
-                                started++
+                                started++; offerStartedAdOnce()
                                 if (firstStarted == null) {
                                     firstStarted = outcome.download.handle.ifBlank { verified.streamId } to verified.title
                                 }
@@ -3875,7 +3921,7 @@ class DetailViewModel @Inject constructor(
                             if (outcome.download.state == DeviceDownloadState.READY) {
                                 alreadyDownloaded++
                             } else {
-                                started++
+                                started++; offerStartedAdOnce()
                                 if (firstStarted == null) {
                                     firstStarted = outcome.download.handle.ifBlank { verified.streamId } to verified.title
                                 }
@@ -3928,7 +3974,7 @@ class DetailViewModel @Inject constructor(
                     }
                     if (keepViaEngine(choice.handle, option.title, title, choice.sizeBytes, choice.resumable, quiet = true, scope = downloadScope(target.season, target.episode), recipePlan = option.recipePlan.withSubtitlePreference(), band = option.band, copyId = option.copyId?.takeIf { choice.handle == option.streamId }, recipeId = option.recipeId?.takeIf { choice.handle == option.streamId })) {
                         deviceDownloads.removePreparingDownload(preparingId)
-                        started++
+                        started++; offerStartedAdOnce()
                     } else {
                         deviceDownloads.markPreparingFailed(
                             preparingId,
@@ -3963,7 +4009,7 @@ class DetailViewModel @Inject constructor(
                         if (outcome.download.state == DeviceDownloadState.READY) {
                             alreadyDownloaded++
                         } else {
-                            started++
+                            started++; offerStartedAdOnce()
                             if (firstStarted == null) {
                                 firstStarted = outcome.download.handle.ifBlank { choice.handle } to option.title
                             }
@@ -4965,6 +5011,8 @@ class DetailViewModel @Inject constructor(
             _uiState.update { it.copy(actionMessage = "Nothing to download on this rung yet.") }
             return
         }
+        // Optional rewarded gate, fail-open and never awaited.
+        downloadAd { rewardedDownloadGate() }
         // Session 123: the Wi-Fi-only gate, at the tap — the same gate
         // `keepPrint` already honours. The dialog must not offer a download
         // the switch forbids, and the viewer must hear why now, not after
@@ -5350,6 +5398,7 @@ class DetailViewModel @Inject constructor(
                 // now; on failure the preparing row becomes the
                 // visible FAILED row instead of vanishing.
                 if (started) {
+                    downloadAd { onDownloadStarted() }
                     deviceDownloads.removePreparingDownload(pending.preparingId)
                 } else {
                     deviceDownloads.markPreparingFailed(
@@ -5493,6 +5542,7 @@ class DetailViewModel @Inject constructor(
                             )
                         }
                     } else {
+                        downloadAd { onDownloadStarted() }
                         // Frame-audit D1: the live banner owns the progress
                         // now — no static snackbar, no stale size.
                         armDownloadBanner(
@@ -5538,6 +5588,7 @@ class DetailViewModel @Inject constructor(
             _uiState.update { it.copy(actionMessage = "Downloads are locked in Kids Mode.") }
             return
         }
+        downloadAd { onDownloadClick() }
         val targets = season.episodes
             .filter { !it.onlyPacked }
             .filter { episode ->

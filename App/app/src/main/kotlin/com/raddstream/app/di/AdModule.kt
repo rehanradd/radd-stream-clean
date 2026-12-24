@@ -7,7 +7,9 @@ import com.raddstream.app.player.NoAdProvider
 import com.raddstream.app.player.AdSwitch
 import com.raddstream.app.player.AdWallClock
 import com.raddstream.app.player.DataStoreAdSwitch
-import com.raddstream.app.player.NoAdInventory
+import com.raddstream.app.player.DataStoreDownloadAdPolicy
+import com.raddstream.app.player.DownloadAdPolicy
+import com.raddstream.app.player.ProviderAdInventory
 import com.raddstream.app.player.NoRewardedAdProvider
 import com.raddstream.app.player.RewardedAdProvider
 import com.raddstream.app.player.SystemAdWallClock
@@ -36,13 +38,15 @@ object AdModule {
     fun provideAdWallClock(): AdWallClock = SystemAdWallClock()
 
     /**
-     * The honest answer until a network is wired: no surface can be filled, so every ask ends as
-     * `None` and the layouts that would host a creative stay as they are today. There is no
-     * binding here that could return a placeholder, and a viewer never waits on one.
+     * Governor inventory reads the provider binding, so swapping that
+     * one binding arms every surface under the same caps. Today the
+     * provider is [NoAdProvider]: nothing can be filled, every ask
+     * ends as `None`, and no viewer ever waits on a placeholder.
      */
     @Provides
     @Singleton
-    fun provideAdInventory(): AdInventory = NoAdInventory()
+    fun provideAdInventory(provider: AdProvider): AdInventory =
+        ProviderAdInventory(provider)
 
     /**
      * Provider-agnostic binding (owner 22:44 PKT): no network bound today,
@@ -74,4 +78,10 @@ object AdModule {
     @Provides
     @Singleton
     fun provideAdSwitch(settings: ServerSettingsRepository): AdSwitch = DataStoreAdSwitch(settings)
+
+    /** Panel placement + VIP facts for the download triggers; fail-closed. */
+    @Provides
+    @Singleton
+    fun provideDownloadAdPolicy(settings: ServerSettingsRepository): DownloadAdPolicy =
+        DataStoreDownloadAdPolicy(settings)
 }

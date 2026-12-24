@@ -226,11 +226,12 @@ class SearchFilterRailTest {
     }
 
     @Test
-    fun facetChipsWearLiveValuesAndOpenTheSheet() {
-        // One system: a live facet reads on its own chip ("Action",
-        // "Hindi") in the facet row — no second removable-chips row —
-        // and tapping it opens the one sheet where it can change.
-        var opened = false
+    fun facetChipsWearLiveValuesAndOpenTheSheetAtThatFacet() {
+        // Lane3 simplify: two rows max — types, then facet value
+        // chips. A live facet reads on its own chip ("Hindi",
+        // "Action"); tapping it opens the sheet AT that facet,
+        // never back at the sheet top.
+        var openedFacet: SearchFilterFacet? = null
         compose.setContent {
             RaddStreamTheme {
                 Box(Modifier.size(width = 360.dp, height = 200.dp)) {
@@ -242,17 +243,23 @@ class SearchFilterRailTest {
                             ),
                         ),
                         onSelectType = {},
-                        onOpenFilters = { opened = true },
+                        onOpenFilters = {},
+                        onOpenFacet = { openedFacet = it },
                     )
                 }
             }
         }
+        compose.onNodeWithTag("${ActiveFilterChipTagPrefix}language").assertIsDisplayed()
+        compose.onNodeWithText("Hindi").assertIsDisplayed()
         compose.onNodeWithTag("${ActiveFilterChipTagPrefix}genre").assertIsDisplayed()
         compose.onNodeWithText("Action").assertIsDisplayed()
-        compose.onNodeWithTag("searchLanguageChip_HINDI").assertIsDisplayed()
-        compose.onNodeWithText("Hindi").assertIsDisplayed()
+        // The old third direct-language row is gone.
+        compose.onNodeWithTag("searchLanguageRow").assertDoesNotExist()
+        compose.onNodeWithTag("searchLanguageChip_HINDI").assertDoesNotExist()
         compose.onNodeWithTag("${ActiveFilterChipTagPrefix}genre").performClick()
-        assertTrue("Facet chip must open the sheet", opened)
+        assertEquals(SearchFilterFacet.GENRE, openedFacet)
+        compose.onNodeWithTag("${ActiveFilterChipTagPrefix}language").performClick()
+        assertEquals(SearchFilterFacet.LANGUAGE, openedFacet)
     }
 
     @Test
@@ -264,12 +271,14 @@ class SearchFilterRailTest {
                 }
             }
         }
+        // Row 2 leads with Language, then Genre/Industry; Network,
+        // Year and the Filters door scroll into view on the same row.
+        compose.onNodeWithText("Language").assertIsDisplayed()
         compose.onNodeWithText("Genre").assertIsDisplayed()
         compose.onNodeWithText("Industry").assertIsDisplayed()
-        compose.onNodeWithText("Year").assertIsDisplayed()
-        compose.onNodeWithTag("searchLanguageChip_HINDI").assertIsDisplayed()
-        compose.onNodeWithTag("searchLanguageChip_ENG_SUB").performScrollTo().assertIsDisplayed()
-        compose.onNodeWithText("Language").assertDoesNotExist()
+        compose.onNodeWithTag("${ActiveFilterChipTagPrefix}year")
+            .performScrollTo().assertIsDisplayed()
+        compose.onNodeWithTag("searchLanguageChip_HINDI").assertDoesNotExist()
     }
 
     @Test
@@ -303,25 +312,28 @@ class SearchFilterRailTest {
         }
     }
     @Test
-    fun mockupLanguageChipsSelectAndClear() {
-        var language by mutableStateOf(LanguageFilter.ALL)
+    fun languageFacetChipOpensSheetAtLanguageNeverDual() {
+        // Language choices live in the sheet's Language section;
+        // the rail chip is the door, wearing the live value.
+        var openedFacet: SearchFilterFacet? = null
         compose.setContent {
             RaddStreamTheme {
                 Box(Modifier.size(width = 480.dp, height = 220.dp)) {
                     FilterRail(
-                        state = SearchUiState(filters = SearchFilters(language = language)),
+                        state = SearchUiState(
+                            filters = SearchFilters(language = LanguageFilter.ENG_SUB),
+                        ),
                         onSelectType = {},
-                        onSelectLanguage = { language = it },
                         onOpenFilters = {},
+                        onOpenFacet = { openedFacet = it },
                     )
                 }
             }
         }
-        compose.onNodeWithTag("searchLanguageChip_HINDI").performClick()
-        assertEquals(LanguageFilter.HINDI, language)
-        compose.onNodeWithTag("searchLanguageChip_HINDI").assertIsSelected()
-        compose.onNodeWithTag("searchLanguageChip_HINDI").performClick()
-        assertEquals(LanguageFilter.ALL, language)
+        compose.onNodeWithTag("${ActiveFilterChipTagPrefix}language").assertIsSelected()
+        compose.onNodeWithText("Eng Sub").assertIsDisplayed()
+        compose.onNodeWithTag("${ActiveFilterChipTagPrefix}language").performClick()
+        assertEquals(SearchFilterFacet.LANGUAGE, openedFacet)
         compose.onNodeWithText("Dual").assertDoesNotExist()
     }
 }

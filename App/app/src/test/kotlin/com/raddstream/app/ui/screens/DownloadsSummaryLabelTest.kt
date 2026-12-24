@@ -7,7 +7,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
 
-/** Approved mockup Downloads header: "3 items \u2022 2.1 GB". */
+/** Lane3 simplify Downloads header: one count + saved size, "3 downloads \u2022 2.1 GB". */
 class DownloadsSummaryLabelTest {
     private fun row(id: String, total: Long, downloaded: Long = total) = DownloadRow.Device(
         DeviceDownload(
@@ -20,11 +20,17 @@ class DownloadsSummaryLabelTest {
     @Test
     fun summaryCountsItemsAndKnownSize() {
         assertNull(downloadsSummaryLabel(emptyList()))
-        assertEquals("1 item \u2022 700 MB", downloadsSummaryLabel(listOf(row("a", 700_000_000L))))
+        assertEquals("1 download \u2022 700 MB", downloadsSummaryLabel(listOf(row("a", 700_000_000L))))
         assertEquals(
-            "3 items \u2022 2.1 GB",
+            "3 downloads \u2022 2.1 GB",
             downloadsSummaryLabel(listOf(row("a", 1_000_000_000L), row("b", 800_000_000L), row("c", 300_000_000L))),
         )
-        assertEquals("1 item", downloadsSummaryLabel(listOf(row("a", 0L, 0L))))
+        assertEquals("1 download", downloadsSummaryLabel(listOf(row("a", 0L, 0L))))
+        // Size truth: a half-saved download counts the bytes on
+        // this phone, never its promised final total.
+        assertEquals(
+            "1 download \u2022 350 MB",
+            downloadsSummaryLabel(listOf(row("a", 700_000_000L, downloaded = 350_000_000L))),
+        )
     }
 }

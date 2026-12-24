@@ -192,9 +192,15 @@ private fun Post.asSeasonCard(option: SeasonOption, firstSeason: Int?): Post = c
     // would be a wrong fact. Only the option's own year (or the
     // first season's) may show.
     year = option.year ?: year.takeIf { option.seasonNumber == firstSeason },
-    releaseDate = releaseDate.takeIf {
-        option.year == null && option.seasonNumber == firstSeason
-    },
+    seasonYear = option.year,
+    // The season's own air date, or the family date only for the
+    // first season when the server proved no season year. A later
+    // season never wears season 1's date (APK4684: every Stranger
+    // Things season painted 2016 from the family release_date).
+    releaseDate = option.airDate?.takeIf { it.isNotBlank() }
+        ?: releaseDate.takeIf {
+            option.year == null && option.seasonNumber == firstSeason
+        },
     // Season art first: identical family posters made separate
     // season cards read as duplicates (Naruto, 24 Dec). The
     // server sends the season's first episode still; absent art
@@ -204,6 +210,32 @@ private fun Post.asSeasonCard(option: SeasonOption, firstSeason: Int?): Post = c
 )
 
 /**
+ * A server season row, corrected to its own facts: the sibling
+ * [Post.seasonOptions] name this season's year/air date, and a
+ * family [Post.releaseDate] that disagrees with the season year
+ * is dropped instead of painting season 1's year on Season 5.
+ * No option for this season: the row stands as sent (its
+ * [Post.yearLabel] still refuses a disagreeing family date).
+ */
+internal fun Post.normalizedSeasonCard(): Post {
+    if (!isSeasonResult) return this
+    val number = openSeasonEffective ?: return this
+    val option = seasonOptionsEffective.firstOrNull { it.seasonNumber == number }
+        ?: return this
+    val first = seasonOptionsEffective.first().seasonNumber
+    val ownYear = option.year ?: seasonYear
+        ?: year.takeIf { number == first }
+    return copy(
+        year = ownYear,
+        seasonYear = option.year ?: seasonYear,
+        releaseDate = option.airDate?.takeIf { it.isNotBlank() }
+            ?: releaseDate.takeIf { date ->
+                ownYear != null && date.trim().startsWith(ownYear.toString())
+            },
+    )
+}
+
+/**
  * Search expansion: every season gets its own card. A family row
  * with season options becomes one card per option (the family card
  * itself goes — season cards are primary, no merged confusion);
@@ -211,14 +243,14 @@ private fun Post.asSeasonCard(option: SeasonOption, firstSeason: Int?): Post = c
  * card after its season cards so no season is hidden. An old
  * server's legacy count ("5", "S01–S03") expands the same way,
  * without episode counts or years it never sent. Real season rows
- * from the server pass through untouched; duplicates between them
+ * from the server pass through [normalizedSeasonCard]; duplicates between them
  * and an expanded family row are the dedupe's job, by
  * [seasonCardKey]. Movies and one-season rows stay single cards.
  */
 internal fun expandSearchSeasonCards(posts: List<Post>): List<Post> =
     posts.flatMap { post ->
         when {
-            post.isSeasonResult -> listOf(post)
+            post.isSeasonResult -> listOf(post.normalizedSeasonCard())
             !post.isSeriesLikeRow -> listOf(post)
             else -> {
                 val options = post.seasonOptionsEffective

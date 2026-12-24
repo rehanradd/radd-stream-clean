@@ -967,13 +967,19 @@ fun downloadButtonState(
         // Preparing, never the legacy "Nothing to save" hint. Only a
         // None verdict for this exact scope may say nothing. A series
         // with no next episode has no scope to prepare: legacy stands.
+        // Lane6: prepare auto-runs silently on Detail open (warm);
+        // "Preparing" before any tap read as a download already
+        // started. Button stays plain "Download" (disabled) until
+        // Ready; Preparing paints only after a tap, in the
+        // progress row / morph. Never the legacy nothing hint
+        // while a scope is still preparing.
         DownloadPrepareState.NotStarted ->
             if (isSeriesLike && nextEpisode != null) {
-                Triple(DOWNLOAD_PREPARING_LABEL, false, null)
+                Triple("Download", false, null)
             } else {
                 Triple(legacyLabel, legacyEnabled, legacyHint)
             }
-        DownloadPrepareState.Loading -> Triple(DOWNLOAD_PREPARING_LABEL, false, null)
+        DownloadPrepareState.Loading -> Triple("Download", false, null)
         is DownloadPrepareState.Ready -> Triple(
             // Team D3: the verified band wins over the legacy ladder
             // guess — the legacy label could name 1080p while the
