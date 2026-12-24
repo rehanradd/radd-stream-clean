@@ -190,7 +190,7 @@ class SearchCountAndKpopTest {
             ),
             groups = emptyList(),
         )
-        compose.onNodeWithText("Trending now").assertIsDisplayed()
+        compose.onNodeWithText("Everyone is searching", substring = true).assertIsDisplayed()
         compose.onNodeWithText("For you").assertIsDisplayed()
         compose.onNodeWithTag(SeeAllTrendingTag).assertDoesNotExist()
         compose.onNodeWithTag(SeeAllRecommendedTag).assertDoesNotExist()

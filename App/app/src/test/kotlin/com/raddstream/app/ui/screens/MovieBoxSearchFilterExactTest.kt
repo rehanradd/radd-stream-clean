@@ -6,7 +6,7 @@ import org.junit.Test
 
 class MovieBoxSearchFilterExactTest {
     private fun src(path: String): String =
-        listOf(File(path), File("App/"), File("app/")).first { it.isFile }.readText()
+        listOf(File(path), File("App/$path"), File("../$path")).first { it.isFile }.readText()
 
     @Test fun searchPillAndGridTitleMatchMovieBoxMeasure() {
         assertTrue(src("app/src/main/kotlin/com/raddstream/app/ui/theme/RaddTokens.kt")
