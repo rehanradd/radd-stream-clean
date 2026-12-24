@@ -62,8 +62,8 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -388,6 +388,7 @@ internal fun RowScope.BottomNavTab(
     iconShow: Boolean = true,
     iconSizeDp: Int = 17,
 ) {
+    val tabFontScale = LocalDensity.current.fontScale
     Box(
         modifier = Modifier
             .weight(1f)
@@ -399,7 +400,19 @@ internal fun RowScope.BottomNavTab(
             // clipping at large font scales is fixed inside the tab
             // below (tight paddings + fontScale-normalised lineHeight),
             // never by growing the bar.
-            .heightIn(min = RaddTokens.Touch.NavTabHeight)
+            // Exact 52dp mockup at normal font: intrinsic tab
+            // content measures 58dp, so min-only heightIn grew the
+            // flat bar past 52 (CI 0edd4b6d). Cap at NavTabHeight
+            // while fontScale is normal; large font uncaps and the
+            // bar grows instead of clipping the label.
+            .heightIn(
+                min = RaddTokens.Touch.NavTabHeight,
+                max = if (tabFontScale <= 1f) {
+                    RaddTokens.Touch.NavTabHeight
+                } else {
+                    Dp.Infinity
+                },
+            )
             .clickable(onClick = onClick, role = Role.Tab)
             // The tab itself carries the spoken name (the SwitchRow pattern):
             // the painted icon and label are silent, so the name is heard
@@ -487,18 +500,7 @@ internal fun RowScope.BottomNavTab(
             // here the guard is the floor, and the ellipsis stays as the
             // last resort below it.
             val fontScale = LocalDensity.current.fontScale
-            val labelStyle = MaterialTheme.typography.labelSmall.copy(
-                // Trim font padding to the 14sp line box: untrimmed,
-                // padding past the line box made tab content 58dp and
-                // heightIn(min = NavTabHeight) grew the flat bar past
-                // the exact 52dp mockup at normal font. Trimmed, normal
-                // font is exactly 52dp and large font still grows via
-                // heightIn(min) instead of clipping.
-                lineHeightStyle = LineHeightStyle(
-                    alignment = LineHeightStyle.Alignment.Center,
-                    trim = LineHeightStyle.Trim.Both,
-                ),
-            ) // 5 tabs: smaller label so Downloads fits at large font
+            val labelStyle = MaterialTheme.typography.labelSmall // 5 tabs: smaller label so Downloads fits at large font
             var labelFontSize by remember(label, fontScale) {
                 // 5 tabs at large font: start pre-shrunk (the onTextLayout
                 // steps alone settle too late for a snapshot / first frame,

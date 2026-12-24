@@ -1,6 +1,8 @@
 package com.raddstream.app.ui.screens
 
+import android.content.Context
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.test.core.app.ApplicationProvider
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -117,6 +119,14 @@ class HomeV4ExactTest {
 
     @Test
     fun headerTabsCategoriesPaint() {
+        // Test isolation: HomeContent remembers the language chip in
+        // home_filter prefs (owner rule); an earlier test class
+        // clicking Anime left filter=Anime persisted, so this
+        // fixture's movie hero pool filtered to empty and
+        // heroNextPeek never composed. Start from All.
+        ApplicationProvider.getApplicationContext<Context>()
+            .getSharedPreferences("home_filter", Context.MODE_PRIVATE)
+            .edit().clear().commit()
         var premium = false
         var live = false
         compose.setContent {
