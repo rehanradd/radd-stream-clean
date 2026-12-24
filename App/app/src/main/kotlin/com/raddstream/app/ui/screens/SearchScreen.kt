@@ -3062,48 +3062,6 @@ internal fun FilterSheetBody(
             // Type lives on the filter bar (All/Movies/Series/Anime);
             // the sheet owns the facets. Only the Complete-series
             // refinement of Series stays here.
-            // Audit Search #9: "Complete series" is a type value
-            // (content_type complete_season), not a boolean — but it sat
-            // as a lone wrapped row inside the Type chip grid. It is a
-            // switch now, refining Series: on selects complete_season,
-            // off returns to plain Series. The Switch itself carries the
-            // toggle (Settings' SwitchRow pattern: the painted labels are
-            // paint-only, the control announces label + state).
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 48.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Column(Modifier.weight(1f)) {
-                    Text(
-                        "Complete series only",
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.clearAndSetSemantics { },
-                    )
-                }
-                Switch(
-                    checked = state.filters.type == "complete_season",
-                    onCheckedChange = { checked ->
-                        onSelectType(if (checked) "complete_season" else "series")
-                    },
-                    // P2-elementhunt: the M3 Expressive thumb — a check in the
-                    // thumb when on, matching the other 5 switches.
-                    thumbContent = if (state.filters.type == "complete_season") {
-                        {
-                            Icon(
-                                painter = painterResource(R.drawable.ic_action_check),
-                                contentDescription = "Check",
-                                modifier = Modifier.size(RaddTokens.Icon.Sm),
-                            )
-                        }
-                    } else null,
-                    modifier = Modifier.semantics { contentDescription = "Complete series only" },
-                )
-            }
-            HorizontalDivider(Modifier.padding(top = RaddTokens.Space.Xs), thickness = RaddTokens.Divider.Hairline, color = MaterialTheme.colorScheme.outlineVariant)
             FacetChips(
                 title = "Genre",
                 // Kids: deny genres are not offered at all.
@@ -3165,6 +3123,48 @@ internal fun FilterSheetBody(
                 allDescription = "All languages",
                 icon = R.drawable.ic_action_globe,
             )
+            // Audit Search #9: "Complete series" is a type value
+            // (content_type complete_season), not a boolean — but it sat
+            // as a lone wrapped row inside the Type chip grid. It is a
+            // switch now, refining Series: on selects complete_season,
+            // off returns to plain Series. The Switch itself carries the
+            // toggle (Settings' SwitchRow pattern: the painted labels are
+            // paint-only, the control announces label + state).
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        "Complete series only",
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.clearAndSetSemantics { },
+                    )
+                }
+                Switch(
+                    checked = state.filters.type == "complete_season",
+                    onCheckedChange = { checked ->
+                        onSelectType(if (checked) "complete_season" else "series")
+                    },
+                    // P2-elementhunt: the M3 Expressive thumb — a check in the
+                    // thumb when on, matching the other 5 switches.
+                    thumbContent = if (state.filters.type == "complete_season") {
+                        {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_action_check),
+                                contentDescription = "Check",
+                                modifier = Modifier.size(RaddTokens.Icon.Sm),
+                            )
+                        }
+                    } else null,
+                    modifier = Modifier.semantics { contentDescription = "Complete series only" },
+                )
+            }
+            HorizontalDivider(Modifier.padding(top = RaddTokens.Space.Xs), thickness = RaddTokens.Divider.Hairline, color = MaterialTheme.colorScheme.outlineVariant)
             FacetChips(
                 title = "Quality",
                 options = QualityFilter.entries,
