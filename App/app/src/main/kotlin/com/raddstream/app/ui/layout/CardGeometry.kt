@@ -69,6 +69,9 @@ object CardGeometry {
     /** Lead cast face bonus: first face 60dp, still inside 64dp tile. */
     const val CAST_LEAD_BONUS_DP: Int = 4
 
+    /** More-details Starring grid person photo: 3:4 portrait (MovieBox 24 Dec). */
+    const val PERSON_PHOTO_ASPECT: Float = 3f / 4f
+
     /** Actor page hero: full-bleed portrait, ~62% frame height (MovieBox 24 Dec). */
     const val ACTOR_HERO_HEIGHT_DP: Int = 460
 

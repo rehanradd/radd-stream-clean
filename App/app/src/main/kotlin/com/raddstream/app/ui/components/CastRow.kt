@@ -46,7 +46,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.raddstream.app.R
 import com.raddstream.app.images.ImageSurface
 import com.raddstream.app.ui.layout.CardGeometry
@@ -223,7 +222,7 @@ private fun MoreDetailsCastSheet(
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(
                         title,
-                        style = MaterialTheme.typography.titleMedium.copy(fontSize = brandSp(15)),
+                        style = MaterialTheme.typography.titleMedium.copy(fontSize = brandSp(16)),
                         fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.onSurface,
                         maxLines = 2,
@@ -246,15 +245,15 @@ private fun MoreDetailsCastSheet(
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
                         "Info",
-                        style = MaterialTheme.typography.titleMedium.copy(fontSize = brandSp(15)),
+                        style = MaterialTheme.typography.titleMedium.copy(fontSize = brandSp(16)),
                         fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.onSurface,
                     )
                     Text(
                         info,
                         style = MaterialTheme.typography.bodyMedium.copy(
-                            fontSize = brandSp(13),
-                            lineHeight = 18.sp,
+                            fontSize = brandSp(14),
+                            lineHeight = brandSp(20),
                         ),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -264,7 +263,7 @@ private fun MoreDetailsCastSheet(
         item {
             Text(
                 "Starring (${people.size})",
-                style = MaterialTheme.typography.titleMedium.copy(fontSize = brandSp(15)),
+                style = MaterialTheme.typography.titleMedium.copy(fontSize = brandSp(16)),
                 fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.onSurface,
             )
@@ -313,7 +312,7 @@ private fun CastGridPerson(
             actor = actor,
             photoUrl = photoUrl,
             isLead = false,
-            modifier = Modifier.fillMaxWidth().aspectRatio(0.75f),
+            modifier = Modifier.fillMaxWidth().aspectRatio(CardGeometry.PERSON_PHOTO_ASPECT),
         )
         Text(
             actor,

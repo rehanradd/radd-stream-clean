@@ -352,7 +352,7 @@ fun Modifier.shinyJadeBackground(shape: Shape, enabled: Boolean = true): Modifie
         return this.background(MaterialTheme.colorScheme.surfaceContainerHigh, shape)
     }
     return this
-        .shadow(8.dp, shape, ambientColor = primary, spotColor = primary)
+        .shadow(RaddTokens.Elevation.Card, shape, ambientColor = primary, spotColor = primary)
         .background(
             Brush.linearGradient(
                 listOf(
@@ -363,7 +363,7 @@ fun Modifier.shinyJadeBackground(shape: Shape, enabled: Boolean = true): Modifie
             ),
             shape,
         )
-        .border(1.dp, Color.White.copy(alpha = 0.35f), shape)
+        .border(RaddTokens.Border.Hairline, Color.White.copy(alpha = 0.35f), shape)
 }
 
 @Composable

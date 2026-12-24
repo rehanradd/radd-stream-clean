@@ -1903,7 +1903,7 @@ internal fun SubtitlePillRow(label: String, selected: Boolean, enabled: Boolean 
         Text(
             label,
             color = when {
-                selected -> Color(0xFF06231B)
+                selected -> MaterialTheme.colorScheme.onPrimary
                 !enabled -> Color.White.copy(alpha = 0.4f)
                 else -> Color.White
             },
@@ -1917,7 +1917,7 @@ internal fun SubtitlePillRow(label: String, selected: Boolean, enabled: Boolean 
             Icon(
                 painter = painterResource(R.drawable.ic_action_check),
                 contentDescription = null,
-                tint = Color(0xFF06231B),
+                tint = MaterialTheme.colorScheme.onPrimary,
                 modifier = Modifier.size(20.dp),
             )
         }
