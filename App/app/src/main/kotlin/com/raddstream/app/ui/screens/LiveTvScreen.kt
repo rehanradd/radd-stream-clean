@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.height
@@ -57,6 +58,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DefaultDataSource
+import androidx.media3.common.C
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
@@ -124,6 +126,7 @@ import com.raddstream.app.ui.theme.RaddTokens
 import com.raddstream.app.ui.theme.rememberArtworkAccent
 import com.raddstream.app.viewmodel.LiveTvViewModel
 import com.raddstream.app.viewmodel.formatCacheAge
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
@@ -170,13 +173,21 @@ fun LiveTvScreen(
     // landscape player unchanged.
     var inlineChannel by remember { mutableStateOf<LiveTvChannel?>(null) }
     var inlineUrl by remember { mutableStateOf<String?>(null) }
+    // APK4673: a null resolve used to look exactly like "still
+    // resolving", so the inline spinner ran forever with no error
+    // and a dead Retry. Failure is its own state now.
+    var inlineResolveFailed by remember { mutableStateOf(false) }
     fun selectInline(channel: LiveTvChannel) {
         inlineChannel = channel
         inlineUrl = null
+        inlineResolveFailed = false
         viewModel.warmChannel(channel)
         viewModel.stageLiveChannel(channel.streamId, channel.httpHeaders.orEmpty())
         viewModel.inlinePlayUrl(channel) { url ->
-            if (inlineChannel?.id == channel.id) inlineUrl = url
+            if (inlineChannel?.id == channel.id) {
+                inlineUrl = url?.takeIf { it.isNotBlank() }
+                inlineResolveFailed = inlineUrl == null
+            }
         }
     }
     fun openChannel(channel: LiveTvChannel) {
@@ -236,6 +247,8 @@ fun LiveTvScreen(
         onChannelClick = { channel -> openChannel(channel) },
         inlineChannel = inlineChannel,
         inlineUrl = inlineUrl,
+        inlineResolveFailed = inlineResolveFailed,
+        onInlineRetry = { inlineChannel?.let { selectInline(it) } },
         onFullscreenChannel = {
             inlineChannel?.let { channel ->
                 viewModel.stageLiveChannel(channel.streamId, channel.httpHeaders.orEmpty())
@@ -273,6 +286,8 @@ internal fun LiveTvContent(
     /** Inline-playing channel at the top; null = grid only. */
     inlineChannel: LiveTvChannel? = null,
     inlineUrl: String? = null,
+    inlineResolveFailed: Boolean = false,
+    onInlineRetry: () -> Unit = {},
     onFullscreenChannel: () -> Unit = {},
 ) {
 
@@ -415,6 +430,8 @@ internal fun LiveTvContent(
                     LiveTvInlinePlayer(
                         channel = channel,
                         url = inlineUrl,
+                        resolveFailed = inlineResolveFailed,
+                        onRetry = onInlineRetry,
                         isFavorite = channel.id in state.favoriteChannelIds,
                         onFavoriteClick = { onToggleFavorite(channel) },
                         onFullscreen = onFullscreenChannel,
@@ -1594,122 +1611,259 @@ internal fun LiveTvChannelCard(
 /** APK4634 pin: loading overlay shows until frames, never on error. */
 internal fun liveInlineShowsLoading(hasUrl: Boolean, playbackState: Int, hasError: Boolean): Boolean =
     !hasError && (!hasUrl || playbackState == Player.STATE_BUFFERING || playbackState == Player.STATE_IDLE)
+
+/**
+ * APK4673: inline loading is bounded. A channel that has not reached
+ * its first READY frame inside this window stops spinning and shows
+ * Retry (channels below stay one tap away) instead of loading
+ * forever — the auto-first channel on open included.
+ */
+internal const val LIVE_INLINE_FIRST_FRAME_TIMEOUT_MS: Long = 12_000L
+
+internal fun liveInlineLoadTimedOut(
+    elapsedMs: Long,
+    reachedReady: Boolean,
+    hasError: Boolean,
+): Boolean = !reachedReady && !hasError &&
+    elapsedMs >= LIVE_INLINE_FIRST_FRAME_TIMEOUT_MS
+
+/**
+ * APK4673 crop fix: the surface itself is sized to the video's own
+ * aspect inside the mockup 16:9 frame — 4:3 pillarboxes, wider than
+ * 16:9 letterboxes, nothing is ever zoom-cropped to fill. Returns
+ * (widthFraction, heightFraction) of the frame; unknown aspect
+ * fills the frame until the first video size lands.
+ */
+internal fun liveInlineFitFraction(
+    videoAspect: Float?,
+    boxAspect: Float = CardGeometry.WIDE_ART_ASPECT,
+): Pair<Float, Float> {
+    if (videoAspect == null || videoAspect <= 0f || boxAspect <= 0f) return 1f to 1f
+    return if (videoAspect >= boxAspect) {
+        1f to (boxAspect / videoAspect)
+    } else {
+        (videoAspect / boxAspect) to 1f
+    }
+}
+
 @androidx.annotation.OptIn(UnstableApi::class)
 @Composable
 internal fun LiveTvInlinePlayer(
     channel: LiveTvChannel,
     url: String?,
+    resolveFailed: Boolean = false,
+    onRetry: () -> Unit = {},
     isFavorite: Boolean = false,
     onFavoriteClick: () -> Unit = {},
     onFullscreen: () -> Unit = {},
 ) {
     val context = LocalContext.current
     // Headers follow the current channel; the player itself is built
-    // once and reused on every switch (APK4634: rebuilding ExoPlayer
-    // per tap was part of the slow black start).
+    // once and reused on every switch. APK4673: the old
+    // remember(url != null) released and rebuilt ExoPlayer on every
+    // tap (url goes null while the next channel resolves), which
+    // was most of the slow black loading on switch.
     var currentHeaders by remember { mutableStateOf(channel.httpHeaders.orEmpty()) }
-    LaunchedEffect(channel.id) { currentHeaders = channel.httpHeaders.orEmpty() }
     var playbackState by remember { mutableStateOf(Player.STATE_IDLE) }
     var hasError by remember { mutableStateOf(false) }
+    var reachedReady by remember { mutableStateOf(false) }
+    var videoAspect by remember { mutableStateOf<Float?>(null) }
     var retryTick by remember { mutableStateOf(0) }
-    // Built on first URL, then kept across switches (key stays true).
-    val player = remember(url != null) {
-        if (url == null) null else ExoPlayer.Builder(context)
-            .setLoadControl(preloadLoadControl(onWifi = false))
-            .setMediaSourceFactory(
-                DefaultMediaSourceFactory(
-                    DefaultDataSource.Factory(
-                        context,
-                        HeaderAwareHttpDataSourceFactory(
-                            delegate = MediaHttpDataSource.factory(Brand.userAgent),
-                            resolver = { currentHeaders },
+    val playerState = remember { mutableStateOf<ExoPlayer?>(null) }
+    var player by playerState
+    // Built on the first real URL (never in previews/tests with a
+    // null url), then kept across switches until the screen leaves.
+    LaunchedEffect(url) {
+        if (url != null && player == null) {
+            player = ExoPlayer.Builder(context)
+                .setLoadControl(preloadLoadControl(onWifi = false))
+                .setMediaSourceFactory(
+                    DefaultMediaSourceFactory(
+                        DefaultDataSource.Factory(
+                            context,
+                            HeaderAwareHttpDataSourceFactory(
+                                delegate = MediaHttpDataSource.factory(Brand.userAgent),
+                                resolver = { currentHeaders },
+                            ),
                         ),
                     ),
-                ),
-            )
-            .build()
+                )
+                .build()
+                .apply {
+                    // FIT truth at the decoder too: scale to fit,
+                    // never the cropping default.
+                    setVideoScalingMode(C.VIDEO_SCALING_MODE_SCALE_TO_FIT)
+                }
+        }
+    }
+    DisposableEffect(Unit) {
+        onDispose {
+            playerState.value?.release()
+            playerState.value = null
+        }
     }
     DisposableEffect(player) {
-        if (player == null) return@DisposableEffect onDispose { }
+        val current = player ?: return@DisposableEffect onDispose { }
         val listener = object : Player.Listener {
-            override fun onPlaybackStateChanged(state: Int) { playbackState = state }
+            override fun onPlaybackStateChanged(state: Int) {
+                playbackState = state
+                if (state == Player.STATE_READY) reachedReady = true
+            }
             override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
                 hasError = true
             }
+            override fun onVideoSizeChanged(
+                videoSize: androidx.media3.common.VideoSize,
+            ) {
+                if (videoSize.width > 0 && videoSize.height > 0) {
+                    videoAspect = videoSize.width *
+                        videoSize.pixelWidthHeightRatio / videoSize.height
+                }
+            }
         }
-        player.addListener(listener)
-        onDispose {
-            player.removeListener(listener)
-            player.release()
-        }
+        current.addListener(listener)
+        onDispose { current.removeListener(listener) }
+    }
+    // Channel switch: stop the old channel at once (its audio/frame
+    // must not play behind the new channel's loading state) and
+    // clear the old channel's error/aspect, so a dead previous
+    // channel never paints its error on the new one.
+    LaunchedEffect(channel.id) {
+        currentHeaders = channel.httpHeaders.orEmpty()
+        hasError = false
+        reachedReady = false
+        playbackState = Player.STATE_IDLE
+        videoAspect = null
+        player?.stop()
     }
     LaunchedEffect(player, url, retryTick) {
         if (player != null && url != null) {
             hasError = false
+            reachedReady = false
             playbackState = Player.STATE_BUFFERING
-            player.setMediaItem(
+            player?.setMediaItem(
                 PlaybackMediaItemFactory.liveHlsItem(url),
             )
-            player.prepare()
-            player.playWhenReady = true
+            player?.prepare()
+            player?.playWhenReady = true
         }
     }
-    Column(Modifier.fillMaxWidth().testTag("liveTv_inlinePlayer")) {
+    // Bounded loading: no first frame in time = error + Retry,
+    // never an endless spinner. Rebuffering after a real first
+    // frame keeps the plain spinner over the picture.
+    LaunchedEffect(channel.id, url, retryTick, resolveFailed) {
+        // Resolve failure is its own error state above; the clock
+        // here bounds the stream start once a real url exists.
+        if (resolveFailed || url == null) return@LaunchedEffect
+        delay(LIVE_INLINE_FIRST_FRAME_TIMEOUT_MS)
+        if (liveInlineLoadTimedOut(
+                LIVE_INLINE_FIRST_FRAME_TIMEOUT_MS, reachedReady, hasError,
+            )
+        ) {
+            hasError = true
+            player?.stop()
+        }
+    }
+    val showError = hasError || resolveFailed
+    Column(Modifier.fillMaxWidth().statusBarsPadding().testTag("liveTv_inlinePlayer")) {
         Box(
             Modifier.fillMaxWidth().aspectRatio(CardGeometry.WIDE_ART_ASPECT)
                 .background(Color.Black)
                 .semantics { contentDescription = "${channel.name} playing inline" },
             contentAlignment = Alignment.Center,
         ) {
-            if (player != null) AndroidView(
-                factory = { ctx ->
-                    PlayerView(ctx).apply {
-                        useController = false
-                        // FIT truth: 4:3 SD pillarboxes, never stretched.
-                        resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
-                        setKeepContentOnPlayerReset(true)
-                        this.player = player
-                    }
-                },
-                update = { it.player = player },
-                modifier = Modifier.fillMaxSize(),
-            )
-            if (liveInlineShowsLoading(url != null, playbackState, hasError)) {
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    modifier = Modifier.testTag("liveTv_inlineLoading"),
+            if (player != null) {
+                val (fitWidth, fitHeight) = liveInlineFitFraction(videoAspect)
+                AndroidView(
+                    factory = { ctx ->
+                        PlayerView(ctx).apply {
+                            useController = false
+                            // FIT truth: 4:3 SD pillarboxes, never
+                            // stretched or zoom-cropped.
+                            resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
+                            setShutterBackgroundColor(android.graphics.Color.BLACK)
+                            setBackgroundColor(android.graphics.Color.BLACK)
+                            setKeepContentOnPlayerReset(true)
+                            this.player = player
+                        }
+                    },
+                    update = { view ->
+                        if (view.player !== player) view.player = player
+                        if (view.resizeMode !=
+                            AspectRatioFrameLayout.RESIZE_MODE_FIT
+                        ) {
+                            view.resizeMode =
+                                AspectRatioFrameLayout.RESIZE_MODE_FIT
+                            view.requestLayout()
+                        }
+                        view.setShutterBackgroundColor(
+                            android.graphics.Color.BLACK,
+                        )
+                        view.setBackgroundColor(android.graphics.Color.BLACK)
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth(fitWidth)
+                        .fillMaxHeight(fitHeight),
+                )
+            }
+            if (liveInlineShowsLoading(url != null, playbackState, showError)) {
+                Box(
+                    Modifier.fillMaxSize()
+                        // Before the first frame the cover is solid
+                        // black: no stale previous-channel frame
+                        // behind the spinner. A later rebuffer keeps
+                        // the picture and only spins over it.
+                        .background(
+                            if (reachedReady) Color.Transparent else Color.Black,
+                        )
+                        .testTag("liveTv_inlineLoading"),
+                    contentAlignment = Alignment.Center,
                 ) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(RaddTokens.Spinner.Page),
-                        color = MaterialTheme.colorScheme.primary,
-                        strokeWidth = RaddTokens.Spinner.StrokeLarge,
-                    )
-                    Text(
-                        channel.name,
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.ExtraBold,
-                        color = Color.White,
-                        modifier = Modifier.padding(top = RaddTokens.Space.Sm),
-                    )
-                    Text(
-                        "Loading…",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = Color.White.copy(alpha = 0.8f),
-                    )
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(RaddTokens.Spinner.Page),
+                            color = MaterialTheme.colorScheme.primary,
+                            strokeWidth = RaddTokens.Spinner.StrokeLarge,
+                        )
+                        Text(
+                            channel.name,
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = Color.White,
+                            modifier = Modifier.padding(top = RaddTokens.Space.Sm),
+                        )
+                        Text(
+                            "Loading\u2026",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = Color.White.copy(alpha = 0.8f),
+                        )
+                    }
                 }
             }
-            if (hasError) {
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    modifier = Modifier.testTag("liveTv_inlineError"),
+            if (showError) {
+                Box(
+                    Modifier.fillMaxSize().background(Color.Black)
+                        .testTag("liveTv_inlineError"),
+                    contentAlignment = Alignment.Center,
                 ) {
-                    Text(
-                        "Couldn't start ${channel.name}",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.ExtraBold,
-                        color = Color.White,
-                    )
-                    TextButton(onClick = { retryTick++ }) { Text("Retry") }
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(
+                            "Couldn't start ${channel.name}",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = Color.White,
+                        )
+                        TextButton(
+                            onClick = {
+                                // Retry re-resolves the channel,
+                                // not just the same dead url; with
+                                // no url at all it is the only door.
+                                retryTick++
+                                onRetry()
+                            },
+                            modifier = Modifier.testTag("liveTv_inlineRetry"),
+                        ) { Text("Retry") }
+                    }
                 }
             }
             // Approved mockup (owner, 24 Dec 2026): "Live TV" white title
@@ -1721,7 +1875,6 @@ internal fun LiveTvInlinePlayer(
                 fontWeight = FontWeight.ExtraBold,
                 color = Color.White,
                 modifier = Modifier.align(Alignment.TopStart)
-                    .statusBarsPadding()
                     .padding(horizontal = RaddTokens.Space.Lg, vertical = RaddTokens.Space.Sm)
                     .clearAndSetSemantics { },
             )

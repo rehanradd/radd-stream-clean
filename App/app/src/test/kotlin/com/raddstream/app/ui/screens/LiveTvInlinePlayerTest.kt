@@ -12,6 +12,7 @@ import com.raddstream.app.ui.navigation.Screen
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import androidx.compose.ui.test.assertDoesNotExist
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -70,6 +71,78 @@ class LiveTvInlinePlayerTest {
         assertTrue(liveInlineShowsLoading(hasUrl = true, Player.STATE_BUFFERING, hasError = false))
         assertFalse(liveInlineShowsLoading(hasUrl = true, Player.STATE_READY, hasError = false))
         assertFalse(liveInlineShowsLoading(hasUrl = true, Player.STATE_BUFFERING, hasError = true))
+    }
+
+
+    @Test
+    fun resolveFailureShowsErrorAndRetryNotEndlessLoading() {
+        val channel = LiveTvChannel(
+            id = 9, name = "PTV Sports", category = "sports", country = "PK",
+            language = "urdu", logoUrl = "", streamId = "stream-9",
+        )
+        var retries = 0
+        compose.setContent {
+            RaddStreamTheme {
+                LiveTvInlinePlayer(
+                    channel = channel,
+                    url = null,
+                    resolveFailed = true,
+                    onRetry = { retries++ },
+                )
+            }
+        }
+        compose.onNodeWithTag("liveTv_inlineLoading").assertDoesNotExist()
+        compose.onNodeWithTag("liveTv_inlineError").assertIsDisplayed()
+        compose.onNodeWithTag("liveTv_inlineRetry").performClick()
+        assertEquals(1, retries)
+        // Fullscreen door stays icon-only and present on error too.
+        compose.onNodeWithTag("liveTv_inlineFullscreen").assertIsDisplayed()
+    }
+
+    @Test
+    fun firstFrameTimeoutTruthTable() {
+        assertFalse(
+            liveInlineLoadTimedOut(
+                LIVE_INLINE_FIRST_FRAME_TIMEOUT_MS - 1, reachedReady = false,
+                hasError = false,
+            ),
+        )
+        assertTrue(
+            liveInlineLoadTimedOut(
+                LIVE_INLINE_FIRST_FRAME_TIMEOUT_MS, reachedReady = false,
+                hasError = false,
+            ),
+        )
+        // A real first frame or an existing error never times out.
+        assertFalse(
+            liveInlineLoadTimedOut(
+                LIVE_INLINE_FIRST_FRAME_TIMEOUT_MS * 4, reachedReady = true,
+                hasError = false,
+            ),
+        )
+        assertFalse(
+            liveInlineLoadTimedOut(
+                LIVE_INLINE_FIRST_FRAME_TIMEOUT_MS * 4, reachedReady = false,
+                hasError = true,
+            ),
+        )
+    }
+
+    @Test
+    fun fitFractionPillarboxesAndLetterboxesNeverCrops() {
+        // 16:9 in the 16:9 mockup frame fills it exactly.
+        assertEquals(1f to 1f, liveInlineFitFraction(16f / 9f))
+        // 4:3 SD (Grace) pillarboxes: full height, narrower width.
+        val (sdWidth, sdHeight) = liveInlineFitFraction(4f / 3f)
+        assertEquals(0.75f, sdWidth, 0.001f)
+        assertEquals(1f, sdHeight, 0.001f)
+        // Wider than 16:9 letterboxes: full width, shorter height.
+        val (wideWidth, wideHeight) = liveInlineFitFraction(21f / 9f)
+        assertEquals(1f, wideWidth, 0.001f)
+        assertEquals(0.762f, wideHeight, 0.001f)
+        // Unknown/invalid aspect fills until the video size lands.
+        assertEquals(1f to 1f, liveInlineFitFraction(null))
+        assertEquals(1f to 1f, liveInlineFitFraction(0f))
     }
 
     @Test

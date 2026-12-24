@@ -134,4 +134,33 @@ class LiveTvPaparazziTest {
             }
         }
     }
+
+    @Test
+    fun liveTvInlineLoading() {
+        // APK4673 golden prep: mockup inline player at top (black
+        // loading cover, Live TV title, LIVE line, fullscreen icon
+        // only), identity row, channels below. Record with the
+        // Paparazzi record workflow; url null keeps ExoPlayer out
+        // of Layoutlib, exactly like the compose test.
+        paparazzi.snapshot {
+            themed {
+                LiveTvContent(
+                    state = LiveTvViewModel.UiState(
+                        isLoading = false,
+                        channels = channels,
+                        categories = categories,
+                        favoriteChannelIds = setOf(1),
+                    ),
+                    onRefresh = {},
+                    onQueryChanged = {},
+                    onCategorySelected = {},
+                    onFavouritesSelected = {},
+                    onToggleFavorite = {},
+                    onChannelClick = {},
+                    inlineChannel = channels.first(),
+                    inlineUrl = null,
+                )
+            }
+        }
+    }
 }
