@@ -1312,7 +1312,7 @@ internal fun LiveTvChannelCard(
  * (MediaHttpDataSource + header-aware factory), HLS declared up
  * front, our own redirector address only.
  */
-@OptIn(UnstableApi::class)
+@androidx.annotation.OptIn(UnstableApi::class)
 @Composable
 internal fun LiveTvInlinePlayer(
     channel: LiveTvChannel,
