@@ -240,6 +240,8 @@ object RaddTokens {
         val DetailPosterHeaderTopClearance: Dp = 64.dp
         /** Detail title block minimum height (two-line reserve). */
         val DetailTitleMinHeight: Dp = 64.dp
+        /** Detail hero tap-play disc (MovieBox/YouTube tap thumbnail). */
+        val DetailHeroPlayDisc: Dp = 64.dp
         /** Stuck sticky Play/Download bar top padding, below the floating bar. */
         val DetailStickyActionsStuckTopPadding: Dp = 56.dp
         /** Trailer button top offset over the backdrop hero. */

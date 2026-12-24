@@ -2658,7 +2658,7 @@ private fun BoxScope.HeroTapToPlay(onPlayPrimary: (() -> Unit)?, playEnabled: Bo
         contentAlignment = Alignment.Center,
     ) {
         Box(
-            modifier = Modifier.size(64.dp).clip(CircleShape)
+            modifier = Modifier.size(RaddTokens.Component.DetailHeroPlayDisc).clip(CircleShape)
                 .background(Color.Black.copy(alpha = 0.45f)),
             contentAlignment = Alignment.Center,
         ) { Text("▶", color = Color.White, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold) }

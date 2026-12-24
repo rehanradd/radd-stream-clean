@@ -57,7 +57,7 @@ class ScreensDesignRulesTest {
     @Test
     fun thirdBatchScreensStayFixed() {
         // Search chip: 48dp touch row around the small visual chip.
-        assertTrue(source("screens/SearchScreen.kt").contains("48dp touch row"))
+        assertTrue(source("screens/SearchScreen.kt").contains("48dp touch floor"))
         // Continue remove stays inside the card, no offset clip.
         assertTrue(!source("components/ContinueWatchingRow.kt").contains("offset(x = 8.dp"))
         // Bottom bar order locked, panel cannot hide the bar.

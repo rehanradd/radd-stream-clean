@@ -20,8 +20,8 @@ class TrailerAdPremiumPolicyTest {
 
     @Test fun defaultsTrailerBackdropAdsOffPremiumFree() {
         val t = AppDesignTokens()
-        assertFalse(t.trailerHeroOn("https://youtu.be/abcdefghijk"))
-        assertFalse(t.trailerOffered("https://youtu.be/abcdefghijk"))
+        assertTrue(t.trailerHeroOn("https://youtu.be/abcdefghijk"))
+        assertTrue(t.trailerOffered("https://youtu.be/abcdefghijk"))
         AdPlacements.ALL.forEach { assertFalse(it, t.adPlacementVisible(it, AdViewerState.Free)) }
         assertTrue(t.premiumAllowed("download_1080"))
         assertTrue(t.premiumAllowed("live_tv"))

@@ -422,10 +422,10 @@ data class AppDesignTokens(
                 helperRewardRequiredTasks = n("hrew_t", 10),
                 helperRewardRequiredMinutes = n("hrew_m", 0),
                 premiumForAll = b("pall", false),
-                trailerEnabled = b("tren", false),
+                trailerEnabled = b("tren", true),
                 trailerAutoplay = b("trauto", false),
                 trailerMuted = b("trmute", true),
-                detailHeroMode = n("trhero", 0).coerceIn(0, 2),
+                detailHeroMode = n("trhero", 1).coerceIn(0, 2),
                 homeHeroTrailer = b("trhome", false),
                 adsMasterEnabled = b("admaster", false),
                 adPlacements = m.filterKeys { it.startsWith("adplace_") }

@@ -26,8 +26,8 @@ class MovieBoxDownloadsProfileNavTest {
     }
 
     private fun src(path: String): String {
-        val candidates = listOf(File(path), File("App/"), File("../"))
-        return candidates.first { it.exists() }.readText()
+        val candidates = listOf(File(path), File("App/$path"), File("../$path"), File("../../$path"))
+        return candidates.first { it.isFile }.readText()
     }
 
     @Test fun downloadsPlayPillAndTabs() {
@@ -50,7 +50,7 @@ class MovieBoxDownloadsProfileNavTest {
     @Test fun bottomNavTabsStay() {
         val s = src("app/src/main/kotlin/com/raddstream/app/ui/navigation/NavGraph.kt")
         listOf("Home", "Search", "Live TV", "Downloads", "Profile").forEach {
-            assertTrue(it, s.contains("\"\""))
+            assertTrue(it, s.contains(it))
         }
     }
 }
