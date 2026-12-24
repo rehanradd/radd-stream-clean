@@ -162,7 +162,7 @@ class HomeHeaderTest {
     }
 
     @Test
-    fun filterChipsShowAllFiveAndAre48dpTall() {
+    fun filterChipsShowDesiLanguagesAndAre48dpTall() {
         compose.setContent {
             RaddStreamTheme { HomeContent(state = filterState(), heroAutoplay = false) }
         }
