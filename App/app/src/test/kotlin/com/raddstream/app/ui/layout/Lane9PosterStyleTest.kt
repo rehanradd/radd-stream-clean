@@ -273,12 +273,12 @@ class Lane9PosterStyleTest {
         assertTrue("liveTv logo plates are Input corners", "RaddTokens.Shape.Input" in liveTv)
         assertTrue("liveTv channel cards keep the Card family", "RaddTokens.Shape.Card" in liveTv)
         assertTrue("liveTv chips keep the Pill family", "RaddTokens.Shape.Pill" in liveTv)
-        // Channel art geometry preserved: 88dp home-rail logo plate (LiveLogoPlateHeight token)
+        // Channel art geometry preserved: 52dp home-rail logo plate (Home v4 mockup) (LiveLogoPlateHeight token)
         // and the shiny compact 64dp logo plate.
         assertTrue("liveTv home-rail plate height kept", "height(RaddTokens.Component.LiveLogoPlateHeight)" in liveTv)
         assertTrue(
-            "LiveLogoPlateHeight keeps the exact shipped 88dp plate height",
-            "val LiveLogoPlateHeight: Dp = 88.dp" in uiSource("theme/RaddTokens.kt"),
+            "LiveLogoPlateHeight keeps the Home v4 mockup 52dp plate height",
+            "val LiveLogoPlateHeight: Dp = 52.dp" in uiSource("theme/RaddTokens.kt"),
         )
         assertTrue(
             "liveTv compact logo plate geometry kept",
@@ -306,7 +306,7 @@ class Lane9PosterStyleTest {
             "verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Xs)" in liveTv, // mockup Live rows
         )
         // Channel art geometry preserved, same as the shapes guard:
-        // 88dp home-rail plate via LiveLogoPlateHeight token, shiny compact 64dp plate.
+        // 52dp home-rail plate via LiveLogoPlateHeight token, shiny compact 64dp plate.
         assertTrue("liveTv home-rail plate height kept", "height(RaddTokens.Component.LiveLogoPlateHeight)" in liveTv)
         assertTrue(
             "liveTv compact logo plate geometry kept",
@@ -335,7 +335,7 @@ class Lane9PosterStyleTest {
             ).findAll(liveTv).count(),
         )
         // Channel art geometry preserved, same as the shapes guard:
-        // 88dp home-rail plate via LiveLogoPlateHeight token, shiny compact 64dp plate.
+        // 52dp home-rail plate via LiveLogoPlateHeight token, shiny compact 64dp plate.
         assertTrue("liveTv home-rail plate height kept", "height(RaddTokens.Component.LiveLogoPlateHeight)" in liveTv)
         assertTrue(
             "liveTv compact logo plate geometry kept",
@@ -369,7 +369,7 @@ class Lane9PosterStyleTest {
             ).findAll(liveTv).count(),
         )
         // Channel art geometry preserved, same as the shapes guard:
-        // 88dp home-rail plate via LiveLogoPlateHeight token, shiny compact 64dp plate.
+        // 52dp home-rail plate via LiveLogoPlateHeight token, shiny compact 64dp plate.
         assertTrue("liveTv home-rail plate height kept", "height(RaddTokens.Component.LiveLogoPlateHeight)" in liveTv)
         assertTrue(
             "liveTv compact logo plate geometry kept",
@@ -406,7 +406,7 @@ class Lane9PosterStyleTest {
             "padding(top = RaddTokens.Space.Sm)" in liveTv,
         )
         // Channel art geometry preserved, same as the shapes guard:
-        // 88dp home-rail plate via LiveLogoPlateHeight token, shiny compact 64dp plate.
+        // 52dp home-rail plate via LiveLogoPlateHeight token, shiny compact 64dp plate.
         assertTrue("liveTv home-rail plate height kept", "height(RaddTokens.Component.LiveLogoPlateHeight)" in liveTv)
         assertTrue(
             "liveTv compact logo plate geometry kept",
@@ -448,7 +448,7 @@ class Lane9PosterStyleTest {
             "val Sm: Dp = 16.dp" in uiSource("theme/RaddTokens.kt"),
         )
         // Channel art geometry preserved and counted, same as the
-        // shapes guard: one 88dp home-rail plate via token, one shiny
+        // shapes guard: one 52dp home-rail plate via token, one shiny
         // compact 64dp plate. Jade/poster surfaces untouched by this pair.
         assertEquals(
             "liveTv home-rail plate height kept once",

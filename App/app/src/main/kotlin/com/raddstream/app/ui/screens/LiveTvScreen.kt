@@ -1307,6 +1307,7 @@ internal fun LiveTvChannelCard(
     onFavoriteClick: () -> Unit = {},
     /** Home rail (13 Dec, owner+Gemini): big logo + name 1 line, no star/meta. */
     homeRail: Boolean = false,
+    isSelected: Boolean = false,
 ) {
     val metaLine = channelMetaLine(channel)
     // Robo run 2: every card announced its name three times (logo description,
@@ -1320,7 +1321,7 @@ internal fun LiveTvChannelCard(
         "starred".takeIf { isFavorite },
         metaLine.takeIf { it.isNotBlank() },
     ).joinToString(" · ")
-    val cardShape = if (homeRail) RaddTokens.Shape.Input else RaddTokens.Shape.Card
+    val cardShape = if (homeRail) androidx.compose.foundation.shape.RoundedCornerShape(8.dp) else RaddTokens.Shape.Card // token-exempt: Home v4 Live radius
     Card(
         shape = cardShape, // channel card family, exact radii kept
         colors = CardDefaults.cardColors(containerColor = Color.Transparent),
@@ -1346,9 +1347,12 @@ internal fun LiveTvChannelCard(
                 cardShape,
             )
             .border(
-                RaddTokens.Border.Hairline,
-                if (isDead) MaterialTheme.colorScheme.outline.copy(alpha = 0.25f)
-                else MaterialTheme.colorScheme.primary.copy(alpha = 0.22f),
+                if (homeRail && isSelected) 1.5.dp else RaddTokens.Border.Hairline, // token-exempt: Home v4 selected Live outline
+                when {
+                    homeRail && isSelected -> MaterialTheme.colorScheme.primary
+                    isDead -> MaterialTheme.colorScheme.outline.copy(alpha = 0.25f)
+                    else -> MaterialTheme.colorScheme.primary.copy(alpha = 0.22f)
+                },
                 cardShape,
             )
             .semantics {
@@ -1379,16 +1383,16 @@ internal fun LiveTvChannelCard(
             var logoBitmap by remember(channel.id) { mutableStateOf<Bitmap?>(null) }
             val logoAccent = rememberArtworkAccent(logoBitmap)
             val glow = if (logoBitmap != null) logoAccent else Color.Transparent
-            Column(modifier = Modifier.fillMaxWidth().padding(RaddTokens.Component.LiveCardPadding)) {
+            Column(modifier = Modifier.fillMaxWidth()) { // Home v4: no card padding, plate is the card
                 Box(
                     modifier = Modifier.fillMaxWidth().height(RaddTokens.Component.LiveLogoPlateHeight)
                         .shadow(
                             elevation = RaddTokens.Elevation.Glow,
-                            shape = RaddTokens.Shape.Input, // home-rail logo plate family, exact radius kept
+                            shape = androidx.compose.foundation.shape.RoundedCornerShape(8.dp), // token-exempt: Home v4 Live radius
                             ambientColor = glow.copy(alpha = LIVE_TV_GLOW_ALPHA),
                             spotColor = glow.copy(alpha = LIVE_TV_GLOW_ALPHA),
                         )
-                        .clip(RaddTokens.Shape.Input) // logo plate family, exact radius kept
+                        .clip(androidx.compose.foundation.shape.RoundedCornerShape(8.dp)) // token-exempt: Home v4 Live radius
                         // APK4625: white plate only once the logo has
                         // landed (dark logos need it); before that a
                         // blank white box read as a broken thumbnail.
@@ -1430,28 +1434,19 @@ internal fun LiveTvChannelCard(
                         onBitmap = { logoBitmap = it },
                         modifier = Modifier.fillMaxSize().padding(RaddTokens.Space.Xs),
                     )
-                }
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(top = RaddTokens.Space.Sm),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Xxs),
-                ) {
-                    Text(
-                        text = channel.name,
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 1,
-                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f).clearAndSetSemantics { },
-                    )
+                    // Home v4 mockup: LIVE pill inside art top-left.
                     Row(
+                        modifier = Modifier.align(Alignment.TopStart)
+                            .padding(4.dp) // token-exempt: Home v4 LIVE pill inset
+                            .clip(androidx.compose.foundation.shape.RoundedCornerShape(50))
+                            .background(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.55f))
+                            .padding(horizontal = 6.dp, vertical = 2.dp) // token-exempt: Home v4 LIVE pill
+                            .clearAndSetSemantics { },
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(RaddTokens.Component.LiveMetaGap),
-                        modifier = Modifier.clearAndSetSemantics { },
+                        horizontalArrangement = Arrangement.spacedBy(3.dp), // token-exempt: Home v4 LIVE pill gap
                     ) {
                         Box(
-                            Modifier.size(RaddTokens.Space.Xxs)
+                            Modifier.size(5.dp) // token-exempt: Home v4 LIVE dot
                                 .clip(androidx.compose.foundation.shape.CircleShape)
                                 .background(if (isDead) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.primary),
                         )
@@ -1459,12 +1454,20 @@ internal fun LiveTvChannelCard(
                             text = if (isDead) "OFF" else "LIVE",
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.ExtraBold,
-                            color = if (isDead) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.primary,
+                            color = androidx.compose.ui.graphics.Color.White,
                             maxLines = 1,
                         )
                     }
                 }
-            }
+                Text(
+                    text = channel.name,
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                    modifier = Modifier.fillMaxWidth().padding(top = 4.dp).clearAndSetSemantics { }, // token-exempt: Home v4 Live name gap
+                )
             return@Card
         }
         // APK4625: white plate only after the logo lands; first

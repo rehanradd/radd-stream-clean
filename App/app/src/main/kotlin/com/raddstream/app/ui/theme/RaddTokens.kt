@@ -227,7 +227,7 @@ object RaddTokens {
         /** Channel card inner padding. */
         val LiveCardPadding: Dp = 10.dp
         /** Channel logo plate height inside the card. */
-        val LiveLogoPlateHeight: Dp = 88.dp
+        val LiveLogoPlateHeight: Dp = 52.dp // Home v4 mockup Live card plate
         /** Gap between live dot and meta text. */
         val LiveMetaGap: Dp = 3.dp
         /** LIVE/OFF badge on logo plate: horizontal padding. */

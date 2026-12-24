@@ -2192,6 +2192,7 @@ internal fun LiveTvRail(
                 isDead = channel.id in deadChannelIds,
                 onFavoriteClick = { onToggleFavorite(channel.id) },
                 homeRail = true,
+                isSelected = channel.id == railChannels.firstOrNull()?.id,
             )
         }
         Spacer(Modifier.height(16.dp)) // token-exempt: Home v4 mockup Live-to-next gap
