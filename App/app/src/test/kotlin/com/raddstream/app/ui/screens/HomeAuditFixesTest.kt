@@ -265,12 +265,14 @@ class HomeAuditFixesTest {
 
     // ── Audit #12: the three dismissals are 48dp, in the end corner ─────
 
-    // Screens sprint (23 Dec 2026): ONE dismissible banner at a time —
-    // urgent > trial > panel/Live TV. An info "Live TV is here"
-    // broadcast and a trial note never stack: the trial wins, and
-    // dismissing it reveals the broadcast. Both dismisses are 48dp.
+    // Mockup flow (557a73a8): no dismissible banners above the hero
+    // (offline live-state stays). The priority helper still decides
+    // urgent > trial > panel/Live TV where a strip is shown (fatal
+    // screen / homeBannerPriorityUrgentTrialPanelLiveTvSync below);
+    // Home itself paints neither dismiss. Continue Watching remove
+    // stays a 48dp target.
     @Test
-    fun dismissButtonsAre48dp() {
+    fun noBannerAboveHeroAndContinueWatchingRemoveIs48dp() {
         val jawan = post(1, "Jawan", 2023, workRef = "work:jawan")
         var trialDays by mutableStateOf<Int?>(5)
         compose.setContent {
@@ -302,15 +304,10 @@ class HomeAuditFixesTest {
         }
         compose.onNodeWithContentDescription("Dismiss announcement")
             .assertDoesNotExist()
+        compose.onNodeWithContentDescription("Dismiss trial note")
+            .assertDoesNotExist()
         compose.onNodeWithContentDescription("Remove Jawan from Continue Watching")
             .assertHeightIsEqualTo(48.dp).assertWidthIsEqualTo(48.dp)
-        compose.onNodeWithContentDescription("Dismiss trial note")
-            .assertHeightIsEqualTo(48.dp).assertWidthIsEqualTo(48.dp)
-            .performClick()
-        // Dismissed reveals the next banner in line.
-        compose.onNodeWithContentDescription("Dismiss announcement")
-            .assertHeightIsEqualTo(48.dp).assertWidthIsEqualTo(48.dp)
-        compose.onNodeWithText("Live TV is here").assertExists()
     }
 
     @Test
@@ -354,7 +351,7 @@ class HomeAuditFixesTest {
     }
 
     @Test
-    fun trialNoteDismissIs48dpWhenItWinsTheStrip() {
+    fun trialNoteDoesNotPaintAboveHeroInMockupFlow() {
         val jawan = post(1, "Jawan", 2023, workRef = "work:jawan")
         compose.setContent {
             RaddStreamTheme {
@@ -369,7 +366,7 @@ class HomeAuditFixesTest {
             }
         }
         compose.onNodeWithContentDescription("Dismiss trial note")
-            .assertHeightIsEqualTo(48.dp).assertWidthIsEqualTo(48.dp)
+            .assertDoesNotExist()
         compose.onNodeWithContentDescription("Dismiss announcement").assertDoesNotExist()
     }
 

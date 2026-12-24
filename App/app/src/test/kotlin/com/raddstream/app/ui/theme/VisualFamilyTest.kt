@@ -69,11 +69,14 @@ class VisualFamilyTest {
     }
 
     @Test
-    fun `floating bar shadow and radius are elevation tokens not spacing`() {
+    fun `flat bar shadow is an elevation token not spacing`() {
+        // Mockup flow (557a73a8): flat 52dp bar pinned to the bottom
+        // edge, square corners, no float/shadow pill.
         val nav = read("$mainKt/ui/navigation/NavGraph.kt")
-        assertTrue(nav.contains("shadowElevation = RaddTokens.Elevation.FloatingBar"))
-        assertTrue(nav.contains("RaddTokens.Shape.FloatingBar"))
+        assertTrue(nav.contains("shadowElevation = RaddTokens.Elevation.None"))
+        assertTrue(nav.contains("shape = RectangleShape"))
         assertFalse(nav.contains("shadowElevation = RaddTokens.Space"))
+        assertFalse(nav.contains("RaddTokens.Shape.FloatingBar"))
     }
 
     @Test

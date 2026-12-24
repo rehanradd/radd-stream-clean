@@ -24,8 +24,10 @@ import java.io.File
  *     such as 13, 15, 18 are non-conformant") — except exactly one
  *     Detail v8 exact mockup sizes in DetailScreen.kt only, pinned
  *     at their exact counts (13x brandSp(13), 1x brandSp(15) Play
- *     label, 13x brandSp(18) line heights) — visual exact wins, and
- *     any NEW off-scale call there still fails;
+ *     label, 13x brandSp(18) line heights) and HomeScreen.kt's
+ *     Search label line height (1x brandSp(13) under the mockup
+ *     11.5sp label, 557a73a8) — visual exact wins, and any NEW
+ *     off-scale call there still fails;
  *  2. the Downloads empty state goes back to a fixed-height box — Robo v7
  *     (v7-11.png) caught the 240dp box half-cutting the "Find something to
  *     download" pill, because EmptyState's fillScreen padding left 176dp of
@@ -61,8 +63,8 @@ class TypeScaleTest {
     // ── 1. no off-scale type size ────────────────────────────────────────────
     @Test
     fun noOffScaleBrandSpSizes() {
-        // Detail v8 exact mockup: DetailScreen's off-scale sizes are
-        // the mockup's own (13/15/18), pinned at exact counts so the
+        // Detail v8 + Home v4 exact mockup: those screens' off-scale
+        // sizes are the mockup's own, pinned at exact counts so the
         // visual stays exact and no new off-scale call sneaks in.
         // Everywhere else 13/15/18 is still an offender.
         val offenders = sourcesByPath()
@@ -76,6 +78,12 @@ class TypeScaleTest {
                     allowed.flatMap { (size, max) ->
                         List(maxOf(0, sizes.count { it == size } - max)) { size }
                     }
+                } else if (path.endsWith("ui/screens/HomeScreen.kt")) {
+                    // Search label mockup: brandSp(11.5) / lineHeight 13.
+                    val allowed = mapOf("13" to 1, "15" to 0, "18" to 0)
+                    allowed.flatMap { (size, max) ->
+                        List(maxOf(0, sizes.count { it == size } - max)) { size }
+                    }
                 } else {
                     sizes
                 }
@@ -85,7 +93,8 @@ class TypeScaleTest {
         assertEquals(
             "an off-scale type size survived — 13, 15 and 18 are not on the M3 scale " +
                 "(Type.kt). Move to 12, 14 or 16 and keep one size per role " +
-                "(DetailScreen.kt exact-mockup counts only: 13x13, 1x15, 13x18)",
+                "(DetailScreen.kt exact-mockup counts 13x13, 1x15, 13x18; " +
+                "HomeScreen.kt Search lineHeight 1x13)",
             emptyList<String>(),
             offenders,
         )
