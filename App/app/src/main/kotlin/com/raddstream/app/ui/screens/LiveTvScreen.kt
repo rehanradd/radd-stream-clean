@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -58,9 +59,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -391,6 +395,45 @@ internal fun LiveTvContent(
                             state.showFavoritesOnly,
                     )
                 }
+                // MovieBox swipe tabs (owner, 24 Dec 2026): a left/right
+                // swipe across the channel area moves one chip — My List,
+                // All, then the categories in chip order — the same
+                // gesture and 64px threshold Search's swipe tabs use.
+                // Vertical grid scroll and card taps are untouched: the
+                // detector only claims a horizontal drag past slop.
+                val liveHaptics = LocalHapticFeedback.current
+                var liveSwipeDragX by remember { mutableStateOf(0f) }
+                Box(
+                    Modifier.fillMaxSize().pointerInput(
+                        state.categories, state.selectedCategory, state.showFavoritesOnly,
+                    ) {
+                        detectHorizontalDragGestures(
+                            onDragStart = { liveSwipeDragX = 0f },
+                            onDragEnd = {
+                                val target = liveTvSwipeTarget(
+                                    categories = state.categories,
+                                    selectedCategory = state.selectedCategory,
+                                    showFavoritesOnly = state.showFavoritesOnly,
+                                    dragX = liveSwipeDragX,
+                                )
+                                val current = liveTvCurrentTab(
+                                    state.selectedCategory, state.showFavoritesOnly,
+                                )
+                                if (target != current) {
+                                    liveHaptics.performHapticFeedback(
+                                        HapticFeedbackType.TextHandleMove,
+                                    )
+                                    if (target == LIVE_TV_FAVOURITES_TAB) {
+                                        onFavouritesSelected(true)
+                                    } else {
+                                        onCategorySelected(target)
+                                    }
+                                }
+                            },
+                            onHorizontalDrag = { _, amount -> liveSwipeDragX += amount },
+                        )
+                    },
+                ) {
                 if (visibleChannels.isEmpty()) {
                     // E2 slice 1: "No favourites yet" is only the
                     // nothing-starred case — a starred list narrowed by a
@@ -460,6 +503,7 @@ internal fun LiveTvContent(
                         onFavoriteClick = { channel -> onToggleFavorite(channel) },
                         onChannelClick = onChannelClick,
                     )
+                }
                 }
             }
         }
@@ -729,6 +773,40 @@ internal fun LiveTvCategoryRow(
 internal fun liveTvCategoryOrder(categories: List<String>): List<String> {
     val rank = listOf("news","sports","entertainment","movies","kids","music","religious","education","travel")
     return categories.sortedBy { rank.indexOf(it.lowercase()).let { i -> if (i < 0) rank.size else i } }
+}
+
+/** Swipe-tab key for the My List view — not a server category id. */
+internal const val LIVE_TV_FAVOURITES_TAB = "__favourites__"
+
+/** The chip row as swipe tabs: My List, All (null), then categories in chip order. */
+internal fun liveTvSwipeTabs(categories: List<String>): List<String?> =
+    listOf(LIVE_TV_FAVOURITES_TAB, null) + liveTvCategoryOrder(categories)
+
+/** The tab key the grid is on now: My List, All (null), or the category. */
+internal fun liveTvCurrentTab(selectedCategory: String?, showFavoritesOnly: Boolean): String? =
+    if (showFavoritesOnly) LIVE_TV_FAVOURITES_TAB else selectedCategory
+
+/**
+ * Swipe tabs (owner, 24 Dec 2026): left swipe moves one chip right,
+ * right swipe one chip left, clamped at both ends — the Search swipe
+ * tabs' 64px threshold, pure for tests. A short drag returns the
+ * current tab, so the caller can tell "no move" from "moved to All".
+ */
+internal fun liveTvSwipeTarget(
+    categories: List<String>,
+    selectedCategory: String?,
+    showFavoritesOnly: Boolean,
+    dragX: Float,
+): String? {
+    val tabs = liveTvSwipeTabs(categories)
+    val current = liveTvCurrentTab(selectedCategory, showFavoritesOnly)
+    val idx = tabs.indexOf(current).coerceAtLeast(0)
+    val next = when {
+        dragX < -64f -> (idx + 1).coerceAtMost(tabs.lastIndex)
+        dragX > 64f -> (idx - 1).coerceAtLeast(0)
+        else -> idx
+    }
+    return tabs[next]
 }
 
 /** The server's category id ("news") as a chip label ("News"). */
