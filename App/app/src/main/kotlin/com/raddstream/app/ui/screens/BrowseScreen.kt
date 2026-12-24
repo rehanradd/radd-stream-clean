@@ -62,6 +62,7 @@ import com.raddstream.app.viewmodel.SearchSort
 fun BrowseScreen(
     onBackClick: () -> Unit,
     onPostClick: (Post) -> Unit,
+    onFilterClick: () -> Unit = {},
     viewModel: BrowseViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsState()
@@ -136,6 +137,12 @@ fun BrowseScreen(
                 navigationIcon = {
                     IconButton(onClick = onBackClick) {
                         Icon(painterResource(R.drawable.ic_action_arrow_left), contentDescription = "Back")
+                    }
+                },
+                actions = {
+                    // One filter door: same Search filters sheet as Home.
+                    IconButton(onClick = onFilterClick, modifier = Modifier.testTag("browseFiltersDoor")) {
+                        Icon(painterResource(R.drawable.ic_action_sliders), contentDescription = "Filters")
                     }
                 },
             )

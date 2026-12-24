@@ -101,12 +101,12 @@ object CardGeometry {
     // searchPosterCardWidthDp — no small row thumb geometry remains.
 
     /**
-     * Downloads row thumb (screens sprint, 23 Dec 2026): 56dp wide
-     * (84dp tall) — poster first, then a one-line title and the
+     * Downloads row thumb (MovieBox audit, 24 Dec 2026): 64dp wide
+     * (96dp tall) — poster first, then a one-line title and the
      * percent · speed · time-left row fit beside it without the
      * row reading as a poster with numbers stuck to it.
      */
-    const val DOWNLOADS_ROW_THUMB_WIDTH_DP: Int = 56
+    const val DOWNLOADS_ROW_THUMB_WIDTH_DP: Int = 64
 
     /**
      * Player up-next poster (Lane9, 23 Dec 2026): the asset is the

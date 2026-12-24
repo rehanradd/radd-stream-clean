@@ -80,6 +80,15 @@ class HomeHeaderTest {
         compose.onNodeWithText("RADD STREAM").assertDoesNotExist()
     }
 
+    @Test
+    fun headerSearchAndProfileAreLive() {
+        var searched = false; var profiled = false
+        compose.setContent { RaddStreamTheme { HomeHeader(onSearchClick = { searched = true }, onProfileClick = { profiled = true }) } }
+        compose.onNodeWithTag("homeSearchPill").performClick()
+        compose.onNodeWithTag("homeProfileButton").performClick()
+        assertTrue(searched); assertTrue(profiled)
+    }
+
     // ── the filter chips ───────────────────────────────────────────────
 
     private fun fakePost(id: Int, title: String, contentType: String) = Post(
@@ -182,7 +191,7 @@ class HomeHeaderTest {
         // Language chips continue in the lazy scrolling row: scroll
         // each into composition, then it must display.
         listOf("Urdu", "Punjabi", "Dual", "Eng Sub", "Original").forEach { label ->
-            compose.onNodeWithTag(HomeFilterRowTag).performScrollToNode(hasText(label))
+            compose.onNodeWithTag(HomeLanguageRowTag).performScrollToNode(hasText(label))
             compose.onNodeWithText(label).assertIsDisplayed()
         }
         val bounds = compose.onNodeWithTag("filterChip_All").fetchSemanticsNode().boundsInRoot

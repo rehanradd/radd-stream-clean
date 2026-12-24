@@ -1273,6 +1273,7 @@ fun RaddStreamNavGraph(
             ) {
                 BrowseScreen(
                     onBackClick = { navController.popBackStack() },
+                    onFilterClick = { navController.navigate(Screen.Search.createRoute(focusOnEntry = false)) { launchSingleTop = true } },
                     onPostClick = { post -> navController.navigateToPost(post, posterPrefetch = posterPrefetchViewModel) },
                 )
             }

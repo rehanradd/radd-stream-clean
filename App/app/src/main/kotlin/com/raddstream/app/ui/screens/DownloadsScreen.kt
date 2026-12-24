@@ -441,8 +441,6 @@ fun DownloadsScreen(
             }
 
             if (state.hasAnything) {
-                // Storage strip first (24 Dec spec frame 4), then rows.
-                item { StorageCard(state.storage, keepsBudget = state.keepsBudget, onFreeUpSpace = viewModel::freeUpSpace) }
                 // MovieBox lesson: Downloaded / Local files as two clear
                 // tabs at the top, not a buried row at the list's end.
                 item {
@@ -722,6 +720,10 @@ fun DownloadsScreen(
                 }
             }
 
+            if (state.hasAnything) {
+                // Storage demoted below poster rows (MovieBox audit).
+                item { StorageCard(state.storage, keepsBudget = state.keepsBudget, onFreeUpSpace = viewModel::freeUpSpace) }
+            }
             if (!state.hasAnything && !state.isLoading && state.loadError == null) {
                 item {
                     // A4-F7: the empty state wraps its own content instead of
@@ -1707,7 +1709,7 @@ internal fun KeptItemRow(
                             DoneCheck()
                             Text(
                                 "Ready to watch without internet",
-                                style = MaterialTheme.typography.titleLarge,
+                                style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.onSurface,
                             )

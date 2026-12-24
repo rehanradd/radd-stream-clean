@@ -1050,6 +1050,18 @@ internal fun HomeContent(
                 }
             }
         }
+        item(key = "languageFilter") {
+            HomeLanguageRow(
+                selected = filter,
+                onOpenFilters = onSearchClick,
+                onSelect = { chosen ->
+                    val next = if (chosen == filter) HomeFilter.All else chosen
+                    filterName = next.name
+                    filterPrefs.edit().putString("language_filter", next.name).apply()
+                },
+                modifier = Modifier.background(MaterialTheme.colorScheme.background),
+            )
+        }
         // H3 (2027 Home fix, round 2): the filter chips are sticky now —
         // they sit directly under the hero and stay pinned under the
         // header while the feed scrolls, so the navigation is always in
@@ -1480,6 +1492,7 @@ internal fun homeRailItemsWithArt(items: List<Post>): List<Post> {
 /** The header's tap targets for the header test. */
 internal const val HomeLogoTag = "homeLogo"
 internal const val HomeFilterRowTag = "homeFilterRow"
+internal const val HomeLanguageRowTag = "homeLanguageRow"
 /** The feed itself, so tests can scroll it deterministically by index. */
 internal const val HomeFeedTag = "homeFeed"
 
@@ -1884,7 +1897,7 @@ internal fun HomeFilterRow(
         fadeHeight = 36.dp, // token-exempt: b3753 exact-copy geometry
         rowTestTag = HomeFilterRowTag,
     ) {
-        items(HomeFilter.entries) { filter ->
+        items(listOf(HomeFilter.All, HomeFilter.Movies, HomeFilter.Series, HomeFilter.Anime)) { filter ->
             val isSelected = filter == selected
             // b3753 exact-copy chip: 28dp pill, 12sp, tight padding so
             // the next chip peeks at 360dp (M3 FilterChip padding hid it).
@@ -1911,6 +1924,45 @@ internal fun HomeFilterRow(
                         .clip(RaddTokens.Shape.Pill)
                         .background(MaterialTheme.colorScheme.primary),
                 )
+            }
+        }
+    }
+}
+
+@Composable
+internal fun HomeLanguageRow(selected: HomeFilter, onSelect: (HomeFilter) -> Unit, onOpenFilters: () -> Unit = {}, modifier: Modifier = Modifier) {
+    // MovieBox audit: language is its own row below hero; Filters is
+    // the one door to the Search filter sheet.
+    ScrollingChipRow(
+        modifier = modifier,
+        contentPadding = PaddingValues(start = 12.dp, end = 24.dp), // token-exempt: MovieBox tab geometry
+        horizontalSpacing = 18.dp, // token-exempt: MovieBox tab geometry
+        fadeHeight = 36.dp, // token-exempt: b3753 exact-copy geometry
+        rowTestTag = HomeLanguageRowTag,
+    ) {
+        items(listOf(HomeFilter.HindiDubbed, HomeFilter.Urdu, HomeFilter.Punjabi, HomeFilter.Dual, HomeFilter.EngSub, HomeFilter.Original)) { filter ->
+            val isSelected = filter == selected
+            Column(
+                modifier = Modifier.height(RaddTokens.Touch.MinTarget).selectable(selected = isSelected, role = Role.Tab) { onSelect(filter) }
+                    .testTag("filterChip_${filter.name}"),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center,
+            ) {
+                Text(filter.label, style = MaterialTheme.typography.titleSmall, fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.Medium, color = if (isSelected) MaterialTheme.colorScheme.onBackground else MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                Spacer(Modifier.height(5.dp)) // token-exempt: tab underline geometry
+                Box(Modifier.width(if (isSelected) 22.dp else 0.dp).height(3.dp).clip(RaddTokens.Shape.Pill).background(MaterialTheme.colorScheme.primary)) // token-exempt: tab underline geometry
+            }
+        }
+        item {
+            Column(
+                modifier = Modifier.height(RaddTokens.Touch.MinTarget).clickable { onOpenFilters() }.testTag("homeFiltersDoor")
+                    .semantics { contentDescription = "Filters" },
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center,
+            ) {
+                Text("Filters", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary, maxLines = 1)
+                Spacer(Modifier.height(5.dp)) // token-exempt: tab underline geometry
+                Box(Modifier.width(0.dp).height(3.dp)) // token-exempt: tab underline geometry
             }
         }
     }

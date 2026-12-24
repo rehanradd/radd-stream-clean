@@ -37,7 +37,7 @@ class Lane9PosterStyleTest {
 
     @Test
     fun posterSurfacesHaveOneOwnerAndSaneSizes() {
-        assertEquals(56, CardGeometry.DOWNLOADS_ROW_THUMB_WIDTH_DP)
+        assertEquals(64, CardGeometry.DOWNLOADS_ROW_THUMB_WIDTH_DP)
         assertEquals(44, CardGeometry.PLAYER_UP_NEXT_POSTER_WIDTH_DP)
         assertEquals(36, CardGeometry.PLAYER_QUEUE_POSTER_WIDTH_DP)
         assertEquals(80, CardGeometry.EPISODE_STILL_WIDTH_DP)
@@ -116,7 +116,7 @@ class Lane9PosterStyleTest {
             "search keeps three posters per row",
             "(screenWidthDp - 40) / 3" in search,
         )
-        assertEquals(56, CardGeometry.DOWNLOADS_ROW_THUMB_WIDTH_DP)
+        assertEquals(64, CardGeometry.DOWNLOADS_ROW_THUMB_WIDTH_DP)
         assertTrue(
             "downloads thumb reads its geometry owner",
             "DOWNLOADS_ROW_THUMB_WIDTH_DP" in downloads,
