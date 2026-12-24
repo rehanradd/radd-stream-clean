@@ -127,7 +127,7 @@ class HomeV4ExactTest {
                             HomeSection(
                                 key = "new_releases", title = "New releases",
                                 type = null, sort = "released",
-                                items = listOf(post(1, "Dhurandhar"), post(2, "Sikandar")),
+                                items = listOf(post(3, "Jawan"), post(4, "Pathaan")),
                             ),
                         ),
                     ),
@@ -151,10 +151,10 @@ class HomeV4ExactTest {
         listOf("All", "Punjabi", "Hindi", "Urdu", "Pakistan", "Action").forEach {
             compose.onNodeWithTag("homeCategory_$it").assertExists()
         }
-        compose.onNode(hasTestTag("homeFeed")).performScrollToNode(hasText("New Releases"))
-        compose.onNodeWithText("New Releases").assertExists()
         compose.onNodeWithContentDescription("Watch Dhurandhar now").assertExists()
         compose.onNodeWithTag("heroNextPeek").assertExists()
+        compose.onNode(hasTestTag("homeFeed")).performScrollToNode(hasText("New Releases"))
+        compose.onNodeWithText("New Releases").assertExists()
         compose.onNodeWithText("WATCH NOW").assertDoesNotExist()
     }
 }
