@@ -86,10 +86,10 @@ class BottomNavTouchTargetTest {
 
     private val items: List<Pair<String, ImageVector>> = listOf(
         "Home" to Icons.Default.Home,
-        "Search" to Icons.Default.Search,
         "Live TV" to Icons.Default.Tv,
+        "Downloads" to Icons.Default.Search,
         "My List" to Icons.Default.Favorite,
-        "Settings" to Icons.Default.Settings,
+        "Profile" to Icons.Default.Settings,
     )
 
     private fun showBar(bottomInset: Dp = 0.dp) {
@@ -200,27 +200,17 @@ class BottomNavTouchTargetTest {
     }
 
     @Test
-    fun bottomNavIndicatorPillsAreTheExpressivePill() {
+    fun bottomNavIndicatorIsMockupTopBar() {
         showBar()
-        // Mobile scale (23 Dec 2026): the pill is 56×28dp VISUAL
-        // — the tab is the touch target (pinned ≥48dp by
-        // bottomNavItemsAreAtLeast48dpTall), so the pill no longer needs
-        // to clear the floor on its own. Robo runs 4–6 measured the 32dp
-        // pill under the floor, but run 6 proved the measured node is the
-        // tab, not the pill — and the pill carries no click action. The
-        // pill carries the test tag, but the tab's own semantics node hides
-        // it in the merged tree, so the query uses the unmerged tree.
-        // Height is the asserted dimension: the pill's width is capped at
-        // 56dp by the token and fills the tab below it.
-        val pills = compose.onAllNodesWithTag(BottomNavIndicatorTag, useUnmergedTree = true)
-        pills.assertCountEquals(items.size)
-        for (node in pills.fetchSemanticsNodes()) {
-            val height = with(compose.density) { node.boundsInRoot.height.toDp() }
-            assertTrue(
-                "bottom-nav indicator pill is $height tall, expected the 28dp mobile-scale pill",
-                height in 27.dp..29.dp,
-            )
-        }
+        // Home v4 flat exact: only selected tab paints 28x2.5dp
+        // jade indicator at bar top, no pill behind icon/label.
+        val indicators = compose.onAllNodesWithTag(BottomNavIndicatorTag, useUnmergedTree = true)
+        indicators.assertCountEquals(1)
+        val node = indicators.fetchSemanticsNodes().single()
+        val width = with(compose.density) { node.boundsInRoot.width.toDp() }
+        val height = with(compose.density) { node.boundsInRoot.height.toDp() }
+        assertTrue("indicator width $width, expected 28dp", width in 27.dp..29.dp)
+        assertTrue("indicator height $height, expected 2.5dp", height in 2.dp..3.dp)
     }
 
     @Test

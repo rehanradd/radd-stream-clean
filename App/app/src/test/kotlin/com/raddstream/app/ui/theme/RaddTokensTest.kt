@@ -113,8 +113,9 @@ class RaddTokensTest {
         // 64dp target.
         // H3 (2027 Home fix): the pill is 64x32dp now — the brief's 64x32
         // spring pill (was 56dp). The tab stays 64dp.
-        assertEquals(56.dp, RaddTokens.Touch.NavIndicatorWidth)
-        assertEquals(28.dp, RaddTokens.Touch.NavIndicatorHeight)
+        assertEquals(28.dp, RaddTokens.Touch.NavIndicatorWidth)
+        assertEquals(2.5.dp, RaddTokens.Touch.NavIndicatorHeight)
+        assertEquals(17.dp, RaddTokens.Touch.NavIconSize)
         assertEquals(52.dp, RaddTokens.Touch.NavTabHeight)
     }
 

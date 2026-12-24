@@ -464,6 +464,10 @@ val RaddMockupHeroBadge = Color(0xFF145A46)
 val RaddMockupHeroStrip = Color(0xE6121816)
 /** Glyph ink on the jade hero play circle. */
 val RaddMockupOnPrimaryInk = Color(0xFF051914)
+/** Home v4 flat bottom-bar plate. */
+val RaddMockupBottomBar = Color(0xFF0D1311)
+/** Home v4 bottom-bar top hairline. */
+val RaddMockupBottomBarHairline = Color(0xFF283430)
 /** Continue Watching resume-label text. */
 val RaddMockupResumeText = Color(0xFFD7DCDA)
 /** Home v4 category-card gradient palettes, in card order. */

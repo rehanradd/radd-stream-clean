@@ -44,7 +44,7 @@ class LaneHomeFlaws2Test {
                 BottomNavTab("Home", Icons.Default.Home, true, {})
                 BottomNavTab("Search", Icons.Default.Search, false, {})
             } } } }
-        compose.onNodeWithContentDescription("Home").assertHeightIsEqualTo(52.dp).assertWidthIsEqualTo(179.dp)
+        compose.onNodeWithContentDescription("Home").assertHeightIsEqualTo(52.dp).assertWidthIsEqualTo(180.dp)
     }
 
     @Test fun liveCardExact82x52AndCrown18() {

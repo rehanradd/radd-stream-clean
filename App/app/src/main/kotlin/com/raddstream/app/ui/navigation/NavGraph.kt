@@ -1,7 +1,5 @@
 package com.raddstream.app.ui.navigation
 
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.EnterTransition
@@ -14,7 +12,6 @@ import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -31,7 +28,6 @@ import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -51,9 +47,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import android.widget.Toast
 import androidx.compose.ui.platform.LocalContext
@@ -99,6 +93,8 @@ import com.raddstream.app.ui.components.LocalCardAudioPreference
 import com.raddstream.app.ui.components.LocalPosterPressPrefetch
 import com.raddstream.app.ui.components.PinPadDialog
 import com.raddstream.app.ui.components.rememberReduceMotion
+import com.raddstream.app.ui.theme.RaddMockupBottomBar
+import com.raddstream.app.ui.theme.RaddMockupBottomBarHairline
 import com.raddstream.app.ui.theme.brandSp
 import com.raddstream.app.viewmodel.KidsLockViewModel
 import com.raddstream.app.viewmodel.KidsPinOutcome
@@ -326,20 +322,37 @@ internal fun RaddBottomBar(
     // height (NavTabHeight), full width, square corners, no float,
     // no shadow/border pill. System nav inset adds below content.
     Surface(
-        color = MaterialTheme.colorScheme.surfaceContainer,
+        color = RaddMockupBottomBar,
         shape = RectangleShape,
         shadowElevation = 0.dp,
         modifier = Modifier.fillMaxWidth().then(modifier),
     ) {
-        Row(
-            modifier = Modifier
+        // Flat 52dp exact at normal font: NavTabHeight is the
+        // minimum, so large font grows the bar instead of clipping.
+        Box(
+            Modifier
                 .fillMaxWidth()
-                .heightIn(min = RaddTokens.Touch.NavTabHeight)
-                .selectableGroup(),
-            horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Micro),
-            verticalAlignment = Alignment.CenterVertically,
-            content = content,
-        )
+                .heightIn(min = RaddTokens.Touch.NavTabHeight),
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = RaddTokens.Touch.NavTabHeight)
+                    .selectableGroup(),
+                horizontalArrangement = Arrangement.SpaceEvenly,
+                verticalAlignment = Alignment.CenterVertically,
+                content = content,
+            )
+            // Mockup top hairline, overlaid so bar stays exactly 52dp
+            // at normal font.
+            Box(
+                Modifier
+                    .align(Alignment.TopCenter)
+                    .fillMaxWidth()
+                    .height(0.5.dp) // token-exempt: Home v4 mockup hairline
+                    .background(RaddMockupBottomBarHairline),
+            )
+        }
     }
 }
 
@@ -372,23 +385,8 @@ internal fun RowScope.BottomNavTab(
     showLabel: Boolean = true,
     iconUrl: String = "",
     iconShow: Boolean = true,
-    iconSizeDp: Int = 24,
+    iconSizeDp: Int = 17,
 ) {
-    val reduceMotion = rememberReduceMotion()
-    // Restyle 2026-11-13: the selected icon settles onto its spring (M3
-    // Expressive fast spatial) instead of snapping to 1.12x.
-    val iconScale by animateFloatAsState(
-        targetValue = if (selected) 1.12f else 1f,
-        animationSpec = if (reduceMotion) snap() else RaddMotion.fastSpatial(),
-        label = "navIconScale",
-    )
-    // Active pill: charcoal disc behind icon+label, jade glyphs —
-    // the floating-bar lesson, in Radd's jade, never red.
-    val pillColor by animateColorAsState(
-        targetValue = Color.Transparent,
-        animationSpec = if (reduceMotion) snap() else RaddMotion.defaultEffects(),
-        label = "navPillColor",
-    )
     Box(
         modifier = Modifier
             .weight(1f)
@@ -415,9 +413,21 @@ internal fun RowScope.BottomNavTab(
                     .align(Alignment.TopCenter)
                     .width(28.dp) // token-exempt: mockup top indicator
                     .height(2.5.dp) // token-exempt: mockup top indicator
-                    .background(MaterialTheme.colorScheme.primary)
+                    .background(
+                        MaterialTheme.colorScheme.primary,
+                        RoundedCornerShape(1.5.dp), // token-exempt: mockup indicator radius
+                    )
                     .testTag(BottomNavTopIndicatorTag),
-            )
+            ) {
+                // Same indicator under its older tag, so both nav
+                // test suites measure the one 28x2.5dp top bar.
+                Box(
+                    Modifier
+                        .width(28.dp)
+                        .height(2.5.dp)
+                        .testTag(BottomNavIndicatorTag),
+                )
+            }
         }
         Column(
             modifier = Modifier
@@ -425,28 +435,12 @@ internal fun RowScope.BottomNavTab(
                 // b3718: vertical padding trimmed (Xs+Micro -> Micro+0)
                 // so icon 32 + gap + label fit the fixed 64dp at any
                 // font scale instead of clipping the label's bottom.
-                .padding(horizontal = RaddTokens.Space.Micro, vertical = RaddTokens.Space.Micro)
-                .clip(RoundedCornerShape(RaddTokens.Space.Xl))
-                .background(pillColor),
+                .padding(horizontal = RaddTokens.Space.Micro, vertical = RaddTokens.Space.Micro),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Micro),
         ) {
             Box(
-                modifier = Modifier
-                    // Density (Nov 2026): the pill is M3 Expressive's
-                    // 64×32dp visual (H3: was 56dp) — cap width at 64dp while allowing
-                    // 2dp breathing room on narrow 320dp screens.
-                    .padding(horizontal = RaddTokens.Space.Micro)
-                    .widthIn(max = RaddTokens.Touch.NavIndicatorWidth)
-                    .fillMaxWidth()
-                    .height(RaddTokens.Touch.NavIndicatorHeight)
-                    .background(
-                        color = Color.Transparent,
-                        // Session 154 (N-1): the indicator pill is fully
-                        // round — 24dp is not on the M3 shape scale (20 → 28).
-                        shape = RaddTokens.Shape.Pill,
-                    )
-                    .testTag(BottomNavIndicatorTag),
+                modifier = Modifier.size(iconSizeDp.dp),
                 contentAlignment = Alignment.Center,
             ) {
                 if (iconShow) {
@@ -454,8 +448,7 @@ internal fun RowScope.BottomNavTab(
                         coil3.compose.SubcomposeAsyncImage(
                             model = iconUrl,
                             contentDescription = null,
-                            modifier = Modifier.size(iconSizeDp.dp)
-                                .graphicsLayer(scaleX = iconScale, scaleY = iconScale),
+                            modifier = Modifier.size(iconSizeDp.dp),
                             error = {
                                 Icon(
                                     if (selected) selectedIcon else icon,
@@ -477,7 +470,6 @@ internal fun RowScope.BottomNavTab(
                             },
                             modifier = Modifier
                                 .size(iconSizeDp.dp)
-                                .graphicsLayer(scaleX = iconScale, scaleY = iconScale),
                         )
                     }
                 }
@@ -499,7 +491,7 @@ internal fun RowScope.BottomNavTab(
                 // 5 tabs at large font: start pre-shrunk (the onTextLayout
                 // steps alone settle too late for a snapshot / first frame,
                 // and "Downloads" truncated at 1.3x). Normal scale unchanged.
-                mutableStateOf(labelStyle.fontSize / fontScale.coerceIn(1f, 1.6f) * if (label.length > 7) 0.88f else 1f)
+                mutableStateOf(brandSp(10) / fontScale.coerceIn(1f, 1.6f))
             }
             if (showLabel) Text(
                 label,
@@ -994,7 +986,7 @@ fun RaddStreamNavGraph(
                             showLabel = item.showLabel,
                             iconUrl = item.iconUrl,
                             iconShow = item.iconShow,
-                            iconSizeDp = design.iconSizeDp,
+                            iconSizeDp = RaddTokens.Touch.NavIconSize.value.toInt(),
                             onClick = {
                                 // Samsung RTL retest (Issue 8): a tab tap
                                 // must never be gated on the composition-time

@@ -136,8 +136,11 @@ object RaddTokens {
          * is still the verification owed for this change (see
          * BottomNavTouchTargetTest).
          */
-        val NavIndicatorWidth: Dp = 56.dp
-        val NavIndicatorHeight: Dp = 28.dp
+        /** Home v4 selected top indicator: 28x2.5dp, no pill. */
+        val NavIndicatorWidth: Dp = 28.dp
+        val NavIndicatorHeight: Dp = 2.5.dp
+        /** Home v4 bottom-nav icon: 17dp exact. */
+        val NavIconSize: Dp = 17.dp
 
         /**
          * Bottom-nav tab height, 64dp (density, Nov 2026 — M3 Expressive
