@@ -207,11 +207,20 @@ class PaparazziPreviewTest {
         language = "English",
     )
 
-    /** Dark-first, like the shipped app: RaddStreamTheme defaults to the brand scheme. */
+    /**
+     * Dark-first, like the shipped app: RaddStreamTheme defaults to the
+     * brand scheme. Inspection mode is provided for every shot: Paparazzi
+     * renders with a frozen clock, so entrance staggers (DetailEntrance
+     * and friends) would otherwise stay collapsed and the detailMovie
+     * golden showed a blank hero with no title or Play row — the settled
+     * phone state is what these goldens judge.
+     */
     @Composable
     private fun themed(content: @Composable () -> Unit) {
-        RaddStreamTheme(darkTheme = true) {
-            Surface(color = MaterialTheme.colorScheme.background) { content() }
+        CompositionLocalProvider(LocalInspectionMode provides true) {
+            RaddStreamTheme(darkTheme = true) {
+                Surface(color = MaterialTheme.colorScheme.background) { content() }
+            }
         }
     }
 
