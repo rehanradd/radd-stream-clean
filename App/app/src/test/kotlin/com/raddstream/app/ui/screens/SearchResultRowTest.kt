@@ -68,7 +68,9 @@ class SearchResultRowTest {
         assertEquals("Hindi", posterLanguageBadge(samplePost(1, "Jawan")))
         assertEquals("Hindi", posterLanguageBadge(samplePost(1, "Jawan", language = "hin")))
         assertEquals("Dual", posterLanguageBadge(samplePost(1, "Jawan", language = "Urdu + Hindi")))
-        assertEquals("Telugu", posterLanguageBadge(samplePost(1, "Salaar", language = "Telugu")))
+        // No raw Telugu pill: plain original audio paints Original
+        // on the tile, so the pill words here are honestly null.
+        assertNull(posterLanguageBadge(samplePost(1, "Salaar", language = "Telugu")))
         assertNull(posterLanguageBadge(samplePost(1, "Jawan", language = "Unknown")))
         assertNull(posterLanguageBadge(samplePost(1, "Jawan", language = null)))
     }

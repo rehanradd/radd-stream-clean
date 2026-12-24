@@ -449,6 +449,7 @@ fun ShimmerBox(
     shape: Shape = RectangleShape,
     highlightAlpha: Float = SHIMMER_HIGHLIGHT_ALPHA,
     bandOnly: Boolean = false,
+    baseColor: Color? = null,
 ) {
     val inInspectionMode = LocalInspectionMode.current
     var gateOpen by remember { mutableStateOf(inInspectionMode || bandOnly) }
@@ -461,7 +462,9 @@ fun ShimmerBox(
     if (!gateOpen) { Box(modifier.clearAndSetSemantics { }); return }
     val reduceMotion = rememberReduceMotion()
     // Brighter than the page so loading reads as loading, not black void.
-    val base = MaterialTheme.colorScheme.surfaceContainerHigh
+    // A caller whose bars sit ON another shimmer (hero skeleton) passes
+    // a contrasting base, or bar and background paint the same tone.
+    val base = baseColor ?: MaterialTheme.colorScheme.surfaceContainerHigh
     if (reduceMotion) {
         if (bandOnly) {
             Box(modifier.clearAndSetSemantics { })

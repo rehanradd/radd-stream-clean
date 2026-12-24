@@ -693,11 +693,15 @@ class PaparazziPreviewTest {
                 // real-time animation, so inspection mode renders it as
                 // already over.
                 CompositionLocalProvider(LocalInspectionMode provides true) {
+                    // MovieBox home rail geometry: 104dp cards, three
+                    // full + peek of the fourth at phone width — the
+                    // same width Home passes in production.
                     MyListStrip(
-                        savedPosts = listOf(jawan, salaars),
+                        savedPosts = listOf(jawan, salaars, mclintock, noHardFeelings),
                         continueWatching = loadedHome.continueWatching,
                         onPostClick = {},
                         onPlayClick = {},
+                        itemWidthDp = 104,
                     )
                 }
             }

@@ -1147,6 +1147,12 @@ fun HeroSkeleton(modifier: Modifier = Modifier) {
     ) {
         Box(Modifier.fillMaxWidth().height(heroHeight())) {
             ShimmerBox(Modifier.fillMaxSize(), highlightAlpha = HERO_SKELETON_SHIMMER_ALPHA)
+            // Bars/dots must contrast the full-bleed shimmer behind
+            // them: same base tone painted them invisible in the
+            // homeLoading golden. onSurfaceVariant at bar alpha
+            // reads in dark and light alike.
+            val barBase = MaterialTheme.colorScheme.onSurfaceVariant
+                .copy(alpha = HERO_SKELETON_BAR_ALPHA)
             Column(
                 modifier = Modifier
                     .align(Alignment.BottomStart)
@@ -1154,9 +1160,9 @@ fun HeroSkeleton(modifier: Modifier = Modifier) {
                     .padding(start = 16.dp, end = 16.dp, bottom = 20.dp), // token-exempt: skeleton mirrors hero overlay
                 verticalArrangement = Arrangement.spacedBy(6.dp), // token-exempt: skeleton mirrors hero overlay
             ) {
-                ShimmerBox(Modifier.fillMaxWidth(0.55f).height(32.dp), shape = RaddTokens.Shape.Pill, highlightAlpha = HERO_SKELETON_SHIMMER_ALPHA) // token-exempt: skeleton bar geometry, mirrors hero title/meta/pills
-                ShimmerBox(Modifier.fillMaxWidth(0.38f).height(12.dp), shape = RaddTokens.Shape.Pill, highlightAlpha = HERO_SKELETON_SHIMMER_ALPHA) // token-exempt: skeleton bar geometry, mirrors hero title/meta/pills
-                ShimmerBox(Modifier.width(132.dp).height(44.dp), shape = RaddTokens.Shape.Pill, highlightAlpha = HERO_SKELETON_SHIMMER_ALPHA) // token-exempt: skeleton bar geometry, mirrors hero title/meta/pills
+                ShimmerBox(Modifier.fillMaxWidth(0.55f).height(32.dp), shape = RaddTokens.Shape.Pill, highlightAlpha = HERO_SKELETON_SHIMMER_ALPHA, baseColor = barBase) // token-exempt: skeleton bar geometry, mirrors hero title/meta/pills
+                ShimmerBox(Modifier.fillMaxWidth(0.38f).height(12.dp), shape = RaddTokens.Shape.Pill, highlightAlpha = HERO_SKELETON_SHIMMER_ALPHA, baseColor = barBase) // token-exempt: skeleton bar geometry, mirrors hero title/meta/pills
+                ShimmerBox(Modifier.width(132.dp).height(44.dp), shape = RaddTokens.Shape.Pill, highlightAlpha = HERO_SKELETON_SHIMMER_ALPHA, baseColor = barBase) // token-exempt: skeleton bar geometry, mirrors hero title/meta/pills
             }
             Row(
                 modifier = Modifier
@@ -1172,6 +1178,7 @@ fun HeroSkeleton(modifier: Modifier = Modifier) {
                             .height(5.dp), // token-exempt: dot geometry, not spacing
                         shape = RaddTokens.Shape.Pill,
                         highlightAlpha = HERO_SKELETON_SHIMMER_ALPHA,
+                        baseColor = barBase,
                     )
                 }
             }
@@ -1616,6 +1623,10 @@ private const val HERO_ADVANCE_TICK_MS = 500L
 /** The skeleton's shimmer band runs stronger than the shared default
  *  (ShimmerBox), so the first-load hero reads as loading, not blank grey. */
 private const val HERO_SKELETON_SHIMMER_ALPHA = 0.30f
+
+/** Skeleton title/meta/pill bars over the hero shimmer: strong
+ * enough to read as loading shapes, never as solid chrome. */
+private const val HERO_SKELETON_BAR_ALPHA = 0.32f
 
 /**
  * The page dot's hit box: 48dp square, the WCAG 2.2 AA minimum in both directions.

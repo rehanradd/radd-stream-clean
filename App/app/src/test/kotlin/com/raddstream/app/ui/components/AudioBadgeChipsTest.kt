@@ -74,15 +74,29 @@ class AudioBadgeChipsTest {
             post(language = "Thai", subtitled = true, englishSubtitled = true)))
         assertEquals("Malayalam Eng Sub", TileAudioBadges.labelForPost(
             post(language = "Malayalam", subtitled = true, englishSubtitled = true)))
-        // Non-English subtitle only: no Eng Sub claim.
-        assertEquals("Korean", TileAudioBadges.labelForPost(
+        // Non-English subtitle only: no Eng Sub claim, no raw pill;
+        // the tile badge speaks Original instead.
+        assertEquals(null, TileAudioBadges.labelForPost(
             post(language = "Korean", subtitled = true, englishSubtitled = false)))
-        assertEquals("English", TileAudioBadges.labelForPost(
+        assertEquals(listOf(TileAudioBadge.ORIGINAL_AUDIO), TileAudioBadges.forPost(
+            post(language = "Korean", subtitled = true, englishSubtitled = false)))
+        // Raw Telugu/English pills are gone: plain original audio
+        // badges Original, never its raw language name.
+        assertEquals(null, TileAudioBadges.labelForPost(
+            post(industry = "Hollywood", language = "English")))
+        assertEquals(listOf(TileAudioBadge.ORIGINAL_AUDIO), TileAudioBadges.forPost(
             post(industry = "Hollywood", language = "English")))
         assertEquals("Punjabi", TileAudioBadges.labelForPost(
             post(industry = "Hollywood", language = "Punjabi")))
-        assertEquals("Telugu", TileAudioBadges.labelForPost(
+        assertEquals("Urdu", TileAudioBadges.labelForPost(
+            post(language = "Urdu")))
+        assertEquals(null, TileAudioBadges.labelForPost(
             post(industry = "Tollywood", language = "Telugu")))
+        assertEquals("Telugu Eng Sub", TileAudioBadges.labelForPost(
+            post(industry = "Tollywood", language = "Telugu", subtitled = true)))
+        // Dual stays one short word even with English subtitles.
+        assertEquals("Dual", TileAudioBadges.labelForPost(
+            post(language = "English, Hindi", subtitled = true, englishSubtitled = true)))
         assertEquals(null, TileAudioBadges.labelForPost(post(language = "Unknown")))
     }
 

@@ -144,11 +144,13 @@ object WireText {
      * Card badge words, owner all scenarios 24 Dec. Subtitles are
      * English: the badge is audio language + Eng Sub, e.g. "Korean
      * Eng Sub", "Thai Eng Sub", "Malayalam Eng Sub" — never a
-     * Korean-subtitle meaning. Hindi dubbed = "Hindi", Punjabi =
-     * "Punjabi", two audio languages = "Dual", original with no
-     * desi audio = its language, unknown audio + English subtitles
-     * = "Eng Sub", unknown everything = no badge. A non-English
-     * subtitle never earns the Eng Sub words.
+     * Korean-subtitle meaning. Hindi/Urdu/Punjabi audio = that word,
+     * two audio languages = "Dual", non-desi audio with no English
+     * subtitles = no pill here (the tile's Original badge speaks;
+     * a raw "Telugu"/"English" pill told this audience nothing),
+     * unknown audio + English subtitles = "Eng Sub", unknown
+     * everything = no badge. A non-English subtitle never earns
+     * the Eng Sub words.
      */
     fun cardBadgeLabel(
         audioLanguages: Iterable<String?>,
@@ -157,10 +159,13 @@ object WireText {
     ): String? {
         val audio = normalizedLanguages(audioLanguages)
         val engSub = englishSubtitled == true
-        if (audio.size >= 2) return if (engSub) "Dual Eng Sub" else "Dual"
+        if (audio.size >= 2) return "Dual"
         val only = audio.firstOrNull()
             ?: return if (engSub) "Eng Sub" else null
-        if (!engSub) return only.replaceFirstChar { it.uppercase() }
+        if (only in setOf("hindi", "urdu", "punjabi")) {
+            return only.replaceFirstChar { it.uppercase() }
+        }
+        if (!engSub) return null
         if (only == "english") return "Eng Sub"
         return only.replaceFirstChar { it.uppercase() } + " Eng Sub"
     }

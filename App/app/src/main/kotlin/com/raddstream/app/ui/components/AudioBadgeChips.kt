@@ -158,7 +158,8 @@ object TileAudioBadges {
             // never call it a dub we cannot prove.
             desi != null ->
                 if (langs.size >= 2) TileAudioBadge.DUAL_AUDIO else desiBadge(desi, dubbed = false)
-            langs.isNotEmpty() && post.subtitled == true -> TileAudioBadge.ONLY_SUB
+            langs.isNotEmpty() && post.subtitled == true &&
+                post.englishSubtitled != false -> TileAudioBadge.ONLY_SUB
             langs.isNotEmpty() -> TileAudioBadge.ORIGINAL_AUDIO
             post.subtitled == true -> TileAudioBadge.SUBTITLED
             else -> null
@@ -166,10 +167,17 @@ object TileAudioBadges {
         return listOfNotNull(badge).take(MAX_ON_TILE)
     }
 
-    /** Painted pill words: Hindi/Punjabi/Urdu, Dual, Eng Sub, Korean Eng Sub. */
+    /**
+     * Painted pill words: Hindi/Punjabi/Urdu, Dual, Eng Sub, Korean
+     * Eng Sub — never a raw Telugu/English name. Null here lets the
+     * chip paint its Original badge for plain original audio. A
+     * generic subtitled row with no english_subtitled verdict yet
+     * still earns Eng Sub (catalog subtitles are English); an
+     * explicit false never does.
+     */
     fun labelForPost(post: Post): String? = WireText.cardBadgeLabel(
         audioLanguages = audioLanguages(post),
-        englishSubtitled = post.englishSubtitled,
+        englishSubtitled = post.englishSubtitled ?: post.subtitled,
         originalLanguages = originalLanguages(post),
     )
 
