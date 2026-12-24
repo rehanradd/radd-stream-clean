@@ -1412,18 +1412,7 @@ internal fun DeviceDownloadRow(
                         }
                     }
                     DeviceDownloadState.READY -> {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm),
-                        ) {
-                            DoneCheck()
-                            Text(
-                                "Ready to watch without internet",
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onSurface,
-                            )
-                        }
+                        ReadyOfflineLine()
                     }
                 }
             },
@@ -1729,18 +1718,7 @@ internal fun KeptItemRow(
                         }
                     }
                     KeepState.READY, KeepState.EXPIRING -> {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm),
-                        ) {
-                            DoneCheck()
-                            Text(
-                                "Ready to watch without internet",
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onSurface,
-                            )
-                        }
+                        ReadyOfflineLine()
                         if (item.state == KeepState.EXPIRING) {
                             Text(
                                 "Ends in ${formatRemaining(item.remainingMillis(System.currentTimeMillis()))}",
@@ -2166,6 +2144,25 @@ internal fun deviceAttemptLine(attempts: Int): String? =
  * finished, not just stopped. Reduced motion: no pop, the check is simply
  * there.
  */
+/** Ready status, one shared line for device + keep rows: smaller
+ *  than titleMedium so it stops wrapping into a tall two-line block
+ *  beside the Play pill (golden flaw); wraps honestly at large font. */
+@Composable
+private fun ReadyOfflineLine() {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm),
+    ) {
+        DoneCheck()
+        Text(
+            "Ready to watch without internet",
+            style = MaterialTheme.typography.bodyMedium,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onSurface,
+        )
+    }
+}
+
 @Composable
 private fun DoneCheck(modifier: Modifier = Modifier) {
     val reduceMotion = rememberReduceMotion()

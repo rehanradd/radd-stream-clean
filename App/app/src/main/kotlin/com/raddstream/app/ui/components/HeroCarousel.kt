@@ -1006,30 +1006,16 @@ internal fun heroMetaLine(post: Post, runtimeMinutes: Int? = null): String {
     // Mockup meta: year · language · genre · duration — only proven
     // facts. Post carries no runtime, so duration paints only when a
     // caller actually knows it; never guessed, never junk tokens.
-    val language = WireText.listOf(post.language)
-        .firstOrNull { WireText.isKnownValue(it) }
-        ?.trim()?.let { raw ->
-            when {
-                raw.contains("hindi", ignoreCase = true) -> "Hindi"
-                raw.contains("english", ignoreCase = true) -> "English"
-                raw.contains("urdu", ignoreCase = true) -> "Urdu"
-                raw.equals("hi", true) || raw.equals("hin", true) -> "Hindi"
-                raw.equals("ko", true) -> "Korean"
-                raw.equals("ja", true) -> "Japanese"
-                raw.equals("zh", true) -> "Chinese"
-                raw.equals("es", true) -> "Spanish"
-                raw.equals("te", true) -> "Telugu"
-                raw.equals("de", true) -> "German"
-                raw.length <= 2 -> return@let null
-                else -> raw.substringBefore(' ').replaceFirstChar { it.uppercase() }
-            }
-        }
+    // Owner badge truth (24 Dec): hero meta speaks the same words as
+    // the card pill — Hindi/Urdu/Punjabi/Dual/Korean Eng Sub/Original —
+    // never a raw Telugu/Japanese/English original-language name.
+    val language = TileAudioBadges.labelForPost(post)
     val genre = heroGenres(post).firstOrNull()
     val duration = runtimeMinutes?.takeIf { it > 0 }?.let { mins ->
         if (mins >= 60) "${mins / 60}h ${mins % 60}m" else "${mins}m"
     }
     // 3791: EN Sub only on server proof (english_subtitled), never guessed.
-    val enSub = if (post.englishSubtitled == true) "EN Sub" else null
+    val enSub = if (post.englishSubtitled == true && language?.contains("Eng Sub") != true) "EN Sub" else null
     return listOfNotNull(UserWords.displayRating(post.imdbRating)?.let { "\u2605 $it" }, post.yearLabel, language, enSub, genre, duration)
         .joinToString(" \u00b7 ")
 }
@@ -1472,7 +1458,10 @@ internal fun HeroIndicator(
                     }
                 } else Modifier
             ),
-        horizontalArrangement = Arrangement.spacedBy(0.dp), // token-exempt: b3753 exact-copy geometry
+        // Hit boxes stay 48dp but overlap by half, so the painted
+        // dots sit close like MovieBox instead of a long black bar
+        // stretching to the art edge (golden flaw, 24 Dec).
+        horizontalArrangement = Arrangement.spacedBy((-24).dp), // token-exempt: dot overlap geometry
         verticalAlignment = Alignment.CenterVertically,
     ) {
         repeat(count) { index ->

@@ -836,6 +836,34 @@ fun PosterCard(
                     }
                 }
             }
+            // My List remove rides the poster bottom-end disc (same
+            // spot as the save toggle): beside the title it stole
+            // 48dp and truncated meta/progress text (golden flaw).
+            if (onRemove != null) {
+                IconButton(
+                    onClick = onRemove,
+                    modifier = Modifier
+                        .size(RaddTokens.Touch.MinTarget)
+                        .align(Alignment.BottomEnd),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(32.dp) // token-exempt: remove disc, fixed component geometry
+                            .background(
+                                MaterialTheme.colorScheme.scrim.copy(alpha = 0.55f),
+                                CircleShape,
+                            ),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_action_close),
+                            contentDescription = "Remove $title from My List",
+                            tint = androidx.compose.ui.graphics.Color.White,
+                            modifier = Modifier.size(16.dp), // token-exempt: icon size, not spacing
+                        )
+                    }
+                }
+            }
             // Season-search: a season card wears its season ONCE,
             // on the poster — owner 24 Dec: keep it on the card,
             // remove the repeat under the title, and make it read
@@ -1041,24 +1069,6 @@ color = if (homeRailStyle || gridStyle) MaterialTheme.colorScheme.onSurface else
                 }
             }
 
-            if (onRemove != null) {
-                IconButton(
-                    onClick = onRemove,
-                    modifier = Modifier
-                        .size(48.dp) // token-exempt: on-poster button size, fixed component geometry
-                        .background(
-                            MaterialTheme.colorScheme.surface.copy(alpha = 0.85f),
-                            CircleShape,
-                        ),
-                ) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_action_close),
-                        contentDescription = "Remove $title from My List",
-                        tint = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.size(16.dp), // token-exempt: icon size, not spacing
-                    )
-                }
-            }
         }
     }
 }

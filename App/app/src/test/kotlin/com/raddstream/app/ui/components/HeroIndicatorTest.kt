@@ -43,6 +43,10 @@ class HeroIndicatorTest {
         with(compose.density) {
             assertEquals(4, nodes.size)
             assertTrue(nodes.all { it.boundsInRoot.width.toDp() == 48.dp && it.boundsInRoot.height.toDp() == 48.dp })
+            // Golden flaw: 48dp boxes side by side made a long black
+            // bar to the art edge; boxes overlap by half now.
+            val span = (nodes.maxOf { it.boundsInRoot.right } - nodes.minOf { it.boundsInRoot.left }).toDp()
+            assertEquals(120.dp, span)
         }
     }
 }

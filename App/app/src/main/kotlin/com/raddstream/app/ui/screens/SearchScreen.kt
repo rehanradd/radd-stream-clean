@@ -3170,7 +3170,7 @@ internal fun FilterSheetBody(
                 .heightIn(max = RaddTokens.Component.FilterSheetMaxHeight)
                 .weight(1f, fill = false)
                 .verticalScroll(rememberScrollState())
-                .padding(top = RaddTokens.Space.Xs),
+                .padding(top = RaddTokens.Space.Xs, bottom = RaddTokens.Space.Md),
             verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Md),
         ) {
             // MovieBox lane (24 Dec 2026): saved combinations live
@@ -3384,12 +3384,35 @@ internal fun FilterSheetBody(
         // Video audit issue 37 (Nov 2026): a greyed button with no reason
         // reads as broken — the line under it always says why it is off,
         // in plain words, so the viewer knows what to do next.
-        OutlinedButton(
-            onClick = onSaveFilter,
-            enabled = state.hasActiveFilters && savedFilters.size < MaxSavedFilters,
-            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(top = RaddTokens.Space.Sm),
+        // One footer row (golden flaw: the stacked Save row pushed
+        // the scroll viewport up and cut Language chips mid-row).
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = RaddTokens.Space.Sm, bottom = RaddTokens.Space.Md),
+            horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text("Save this filter")
+            OutlinedButton(
+                onClick = onResetFilters,
+                modifier = Modifier.heightIn(min = 48.dp),
+            ) {
+                Text("Reset", maxLines = 1)
+            }
+            OutlinedButton(
+                onClick = onSaveFilter,
+                enabled = state.hasActiveFilters && savedFilters.size < MaxSavedFilters,
+                modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+            ) {
+                Text("Save this filter", maxLines = 1)
+            }
+            Button(
+                shape = RaddTokens.Shape.Pill,
+                onClick = onDone,
+                modifier = Modifier.heightIn(min = 48.dp),
+            ) {
+                Text("Apply", maxLines = 1)
+            }
         }
         val saveDisabledReason = when {
             !state.hasActiveFilters -> stringResource(R.string.search_save_filter_hint_none)
@@ -3401,32 +3424,8 @@ internal fun FilterSheetBody(
                 text = reason,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.fillMaxWidth().padding(top = RaddTokens.Space.Xs),
+                modifier = Modifier.fillMaxWidth().padding(bottom = RaddTokens.Space.Md),
             )
-        }
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(top = RaddTokens.Space.Sm, bottom = RaddTokens.Space.Md),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            // Audit Search #11 (Nov 2026): Reset was tiny plain text next
-            // to the large filled Apply pill. It is a real button now —
-            // outlined, 48dp, the same footer weight as Apply.
-            OutlinedButton(
-                onClick = onResetFilters,
-                modifier = Modifier.heightIn(min = 48.dp),
-            ) {
-                Text("Reset")
-            }
-            Button(
-                shape = RaddTokens.Shape.Pill,
-                onClick = onDone,
-                modifier = Modifier.heightIn(min = 48.dp),
-            ) {
-                Text("Apply")
-            }
         }
     }
 }
