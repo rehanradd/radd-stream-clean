@@ -654,6 +654,17 @@ fun DetailScreen(
                     includedPill = null,
                     pageSides = Modifier.padding(horizontal = RaddTokens.Space.Gutter),
                     matchPercent = state.matchPercent,
+                    // Owner tap-to-play: the loading hero tap queues
+                    // through playPrimary exactly like the Play button
+                    // below (Team A) instead of dying until the layout
+                    // lands. Kids-blocked / panel-off stay dead.
+                    onPlayPrimary = viewModel::playPrimary,
+                    playEnabled = detailHeroTapEnabled(
+                        playEnabled = state.playEnabled,
+                        optimisticLoading = true,
+                        kidsBlocked = state.kidsBlocked,
+                        playFeatureShown = design.featureShown("play"),
+                    ),
                     sharedElementKey = viewModel.sharedElementKey,
                     sharedTransitionScope = sharedTransitionScope,
                     animatedVisibilityScope = animatedVisibilityScope,
@@ -2379,6 +2390,8 @@ private fun DetailHeroSection(
                 sharedElementKey = sharedElementKey,
                 sharedTransitionScope = sharedTransitionScope,
                 animatedVisibilityScope = animatedVisibilityScope,
+                onPlayPrimary = onPlayPrimary,
+                playEnabled = playEnabled,
             )
         }
         return
@@ -2409,6 +2422,8 @@ private fun DetailHeroSection(
                             sharedElementKey = sharedElementKey,
                             sharedTransitionScope = sharedTransitionScope,
                             animatedVisibilityScope = animatedVisibilityScope,
+                            onPlayPrimary = onPlayPrimary,
+                            playEnabled = playEnabled,
                         )
                     }
                 },
@@ -2478,6 +2493,8 @@ private fun DetailHeroSection(
                 sharedElementKey = sharedElementKey,
                 sharedTransitionScope = sharedTransitionScope,
                 animatedVisibilityScope = animatedVisibilityScope,
+                onPlayPrimary = onPlayPrimary,
+                playEnabled = playEnabled,
             )
         }
         return
@@ -2621,6 +2638,10 @@ private fun DetailHeroSection(
                     ),
                 ),
         )
+        // Tap-to-play sits under the Trailer chip and title block:
+        // a full-size clickable painted last swallowed the Trailer
+        // tap. The disc still reads over the art/scrim.
+        HeroTapToPlay(onPlayPrimary, playEnabled)
         // Lane6: no Trailer button over an already-playing trailer hero.
         if (!trailerHero && trailerEmbedReady && design.trailerOffered(post.trailerUrl)) {
             Box(
@@ -2666,10 +2687,25 @@ private fun DetailHeroSection(
                 .then(pageSides)
                 .padding(bottom = RaddTokens.Space.Step20),
         )
-        HeroTapToPlay(onPlayPrimary, playEnabled)
     }
 }
 
+
+/**
+ * Owner tap-to-play gate (24 Dec 2026): the Detail hero/poster tap is
+ * the YouTube/MovieBox thumbnail tap — it starts the title through
+ * the same playPrimary door as the Play button, into the existing
+ * fullscreen landscape player (player logic untouched). While the
+ * optimistic header is still loading the tap queues in the ViewModel
+ * and fires when the layout lands; a known-unplayable title, a
+ * kids-blocked title, or panel play-off stays honestly dead. Pure.
+ */
+internal fun detailHeroTapEnabled(
+    playEnabled: Boolean,
+    optimisticLoading: Boolean,
+    kidsBlocked: Boolean,
+    playFeatureShown: Boolean,
+): Boolean = playFeatureShown && !kidsBlocked && (playEnabled || optimisticLoading)
 
 @Composable
 private fun BoxScope.HeroTapToPlay(onPlayPrimary: (() -> Unit)?, playEnabled: Boolean) {
@@ -3070,6 +3106,9 @@ private fun PosterHeader(
     sharedElementKey: String? = null,
     sharedTransitionScope: SharedTransitionScope? = null,
     animatedVisibilityScope: AnimatedVisibilityScope? = null,
+    /** Owner tap-to-play: poster tap starts the title (fullscreen landscape player), same door as Play. */
+    onPlayPrimary: (() -> Unit)? = null,
+    playEnabled: Boolean = false,
 ) {
     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Md)) {
         // The poster's own colour, sampled once it loads: a 1dp border in the
@@ -3121,7 +3160,17 @@ private fun PosterHeader(
                     color = if (posterBitmap != null) posterAccent.copy(alpha = 0.6f) else MaterialTheme.colorScheme.outlineVariant,
                     shape = RaddTokens.Shape.Poster,
                 )
-                .then(posterSharedElement),
+                .then(posterSharedElement)
+                .then(
+                    if (onPlayPrimary != null) {
+                        Modifier
+                            .clickable(enabled = playEnabled, onClick = onPlayPrimary)
+                            .semantics { role = Role.Button; contentDescription = "Play" }
+                            .testTag("detail-poster-tap-play")
+                    } else {
+                        Modifier
+                    },
+                ),
             contentAlignment = Alignment.Center,
         ) {
             val usablePoster = posterCandidates.getOrNull(posterIndex)
@@ -3184,6 +3233,13 @@ private fun PosterHeader(
                     // the fallback paints the mark only.
                     label = null,
                 )
+            }
+            if (onPlayPrimary != null) {
+                Box(
+                    modifier = Modifier.size(48.dp).clip(CircleShape)
+                        .background(Color.Black.copy(alpha = 0.45f)),
+                    contentAlignment = Alignment.Center,
+                ) { Text("▶", color = Color.White, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold) }
             }
         }
 
