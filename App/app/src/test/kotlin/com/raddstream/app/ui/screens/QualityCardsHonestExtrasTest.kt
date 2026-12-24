@@ -4,10 +4,12 @@ import com.raddstream.app.network.models.CoverageType
 import com.raddstream.app.network.models.LinkState
 import com.raddstream.app.network.models.Playability
 import com.raddstream.app.network.models.ReleaseLabelParsing
+import com.raddstream.app.player.QualityOption
 import com.raddstream.app.ui.components.downloadTimeText
 import com.raddstream.app.viewmodel.DownloadsUiState
 import com.raddstream.app.viewmodel.EpisodeGroup
 import com.raddstream.app.viewmodel.KeepState
+import com.raddstream.app.viewmodel.QualitySheetRow
 import com.raddstream.app.viewmodel.KeptItem
 import com.raddstream.app.viewmodel.RankedLink
 import com.raddstream.app.viewmodel.RankedPrint
@@ -142,5 +144,76 @@ class QualityCardsHonestExtrasTest {
             ),
         )
         assertEquals(2, pausableDownloadCount(state))
+    }
+
+    private fun option(
+        band: String,
+        audio: List<String>,
+        subtitles: List<String> = emptyList(),
+    ) = QualityOption(
+        band = band, title = band, streamId = "h-$band-$audio",
+        playUrl = null, sizeBytes = 1_800_000_000L,
+        backupHandles = emptyList(), playsHere = true,
+        resumable = true, copies = 1,
+        audioLanguages = audio, subtitleLanguages = subtitles,
+        isProviderPage = false,
+    )
+
+    private fun row(
+        band: String,
+        audio: List<String>,
+        subtitles: List<String> = emptyList(),
+        recommended: Boolean = false,
+        locked: Boolean = false,
+    ) = QualitySheetRow(
+        band = band, title = band, sizeLine = "1.8 GB",
+        dataPerHour = null, bestFor = null, copiesNote = null,
+        isAuto = false, isRecommended = recommended,
+        isLocked = locked, isDead = false, isHls = false,
+        isProviderPage = false, downloadNote = null,
+        option = option(band, audio, subtitles),
+    )
+
+    @Test fun movieDownloadLanguageMustMatchSameCopy() {
+        val hindi720 = row("720p", listOf("hindi"))
+        val english1080 = row("1080p", listOf("english"), listOf("english"))
+        val rows = listOf(english1080, hindi720)
+        val hindi = DetailLanguageChip("Hindi", "hindi")
+        val engSub = DetailLanguageChip("Eng Sub", "english", "english")
+        // Picked band + language name the same copy, never fallback.
+        assertEquals(hindi720, movieDownloadSelectedRow(rows, "720p", hindi))
+        assertNull(movieDownloadSelectedRow(rows, "1080p", hindi))
+        assertEquals(english1080, movieDownloadSelectedRow(rows, "1080p", engSub))
+        // Eng Sub needs proven English subtitles on that copy.
+        assertNull(
+            movieDownloadSelectedRow(
+                listOf(row("720p", listOf("english"))), "720p", engSub,
+            ),
+        )
+        // Auto takes recommended row in the picked language.
+        val recommended = row("720p", listOf("hindi"), recommended = true)
+        assertEquals(
+            recommended,
+            movieDownloadSelectedRow(listOf(english1080, recommended), null, hindi),
+        )
+    }
+
+    @Test fun movieDownloadFooterNamesLanguageQualitySize() {
+        assertEquals(
+            "\u21e9 Start Download \u00b7 Hindi \u00b7 720p \u00b7 1.8 GB",
+            movieDownloadFooterText("Hindi", "720p", 1_800_000_000L),
+        )
+        // Unknown size omitted, never invented.
+        assertEquals(
+            "\u21e9 Start Download \u00b7 Eng Sub \u00b7 Auto",
+            movieDownloadFooterText("Eng Sub", "Auto", null),
+        )
+    }
+
+    @Test fun seasonScopeCardsFollowTickedSet() {
+        assertEquals("whole", seasonScopeForSelection(setOf(1, 2, 3), 2, setOf(1, 2, 3)))
+        assertEquals("this", seasonScopeForSelection(setOf(2), 2, setOf(1, 2, 3)))
+        assertEquals("custom", seasonScopeForSelection(setOf(1, 3), 2, setOf(1, 2, 3)))
+        assertEquals("custom", seasonScopeForSelection(emptySet(), 2, setOf(1, 2, 3)))
     }
 }

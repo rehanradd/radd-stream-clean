@@ -136,6 +136,9 @@ fun DownloadQualitySelectorHeader(
     posterUrl: String?,
     title: String?,
     modifier: Modifier = Modifier,
+    metaLine: String? = null,
+    languageLine: String? = null,
+    qualitySizeLine: String? = null,
 ) {
     Row(
         modifier = modifier.fillMaxWidth(),
@@ -145,7 +148,7 @@ fun DownloadQualitySelectorHeader(
             url = posterUrl,
             contentDescription = null,
             modifier = Modifier
-                .size(width = 40.dp, height = 60.dp)
+                .size(width = 55.dp, height = 75.dp) // token-exempt: exact download card poster
                 .clip(RaddTokens.Shape.Poster),
             // No fallback label: the title sits beside the poster,
             // painting it again inside the tile would duplicate it.
@@ -160,13 +163,43 @@ fun DownloadQualitySelectorHeader(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            Text(
-                text = "Choose quality · one tap starts download",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            // Exact movie card meta: year/genre/runtime, then this
+            // copy's language/subtitles, then quality/size in jade.
+            // Unknown lines stay absent, never invented.
+            listOfNotNull(
+                metaLine?.takeIf { it.isNotBlank() },
+                languageLine?.takeIf { it.isNotBlank() },
+            ).forEach { line ->
+                Text(
+                    text = line,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            qualitySizeLine?.takeIf { it.isNotBlank() }?.let { line ->
+                Text(
+                    text = line,
+                    style = MaterialTheme.typography.bodySmall,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.primary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            if (metaLine.isNullOrBlank() &&
+                languageLine.isNullOrBlank() &&
+                qualitySizeLine.isNullOrBlank()
+            ) {
+                Text(
+                    text = "Choose quality \u00b7 one tap starts download",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
         }
     }
 }
