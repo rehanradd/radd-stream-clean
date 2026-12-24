@@ -187,8 +187,6 @@ internal fun ActorContent(
                         )
                     }
                 }
-            }
-
                 }
             }
 
