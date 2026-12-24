@@ -190,7 +190,7 @@ class PanelKnobsTest {
         assertEquals("#2BC79A", d.brandColor)
         assertEquals(52, d.buttonHeightDp)
         assertTrue(d.bottomBarShow); assertTrue(d.featureShown("play"))
-        assertEquals(listOf("home","search","live_tv","downloads","profile"), d.tabOrder)
+        assertEquals(listOf("home","live_tv","downloads","my_list","profile"), d.tabOrder)
         val bad = PanelKnobs.designTokens(PanelControl(
             designBrandColor = "red;evil", designButtonHeightDp = 999,
             uiIconTabHome = "evil", uiIconTabHomeUrl = "javascript:alert(1)"))

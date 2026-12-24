@@ -478,7 +478,7 @@ object PanelKnobs {
         premiumLocks: com.raddstream.app.network.models.VipPremiumLocks? = null,
     ): com.raddstream.app.data.AppDesignTokens {
         val d = com.raddstream.app.data.AppDesignTokens()
-        val tabIds = listOf("home", "search", "live_tv", "downloads", "profile")
+        val tabIds = listOf("home", "live_tv", "downloads", "my_list", "profile")
         val order = c.uiTabOrder?.split(",")?.map { it.trim() }
             ?.filter { it in tabIds }?.distinct()
             ?.takeIf { it.isNotEmpty() && "home" in it } ?: d.tabOrder

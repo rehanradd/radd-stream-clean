@@ -12,7 +12,7 @@ import org.junit.Test
  */
 class PanelTabsTest {
 
-    private val lockedFive = listOf("home", "search", "live_tv", "downloads", "profile")
+    private val lockedFive = listOf("home", "live_tv", "downloads", "my_list", "profile")
 
     @Test
     fun `search on keeps the locked five`() {
@@ -23,9 +23,9 @@ class PanelTabsTest {
     }
 
     @Test
-    fun `search drops out when its feature flag is off`() {
+    fun `search flag no longer changes the locked bar`() {
         assertEquals(
-            listOf("home", "live_tv", "downloads", "profile"),
+            lockedFive,
             PanelTabs.resolve(searchEnabled = false),
         )
     }
@@ -53,10 +53,10 @@ class PanelTabsTest {
         // viewer can leave — while Detail/player return hides it until
         // the tab is back.
         // Mockup Detail keeps bottom nav visible; player hides it.
-        for (route in listOf(Screen.Home.route, Screen.Search.route, Screen.LiveTv.route, Screen.Downloads.route, Screen.Profile.route, Screen.Detail.route)) {
+        for (route in listOf(Screen.Home.route, Screen.Search.route, Screen.LiveTv.route, Screen.Downloads.route, Screen.MyList.route, Screen.Profile.route, Screen.Detail.route)) {
             assertEquals(route, true, bottomBarVisibleForRoute(route))
         }
-        for (route in listOf(Screen.Browse.route, Screen.MyList.route, Screen.Player.route, Screen.PlayerLocal.route, Screen.Settings.route, null)) {
+        for (route in listOf(Screen.Browse.route, Screen.Player.route, Screen.PlayerLocal.route, Screen.Settings.route, null)) {
             assertEquals(route, false, bottomBarVisibleForRoute(route))
         }
     }

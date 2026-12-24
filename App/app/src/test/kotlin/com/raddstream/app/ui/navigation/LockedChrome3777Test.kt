@@ -15,7 +15,7 @@ class LockedChrome3777Test {
     @Test
     fun `bottom tabs locked exact order`() {
         assertEquals(
-            listOf("home", "search", "live_tv", "downloads", "profile"),
+            listOf("home", "live_tv", "downloads", "my_list", "profile"),
             PanelTabs.DEFAULT,
         )
     }

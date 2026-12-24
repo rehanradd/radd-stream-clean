@@ -42,7 +42,7 @@ data class AppDesignTokens(
     val bottomBarShow: Boolean = true,
     val tabLabelsShow: Boolean = true,
     val tabIconsShow: Boolean = true,
-    val tabOrder: List<String> = listOf("home", "search", "live_tv", "downloads", "profile"),
+    val tabOrder: List<String> = listOf("home", "live_tv", "downloads", "my_list", "profile"),
     val tabShow: Map<String, Boolean> = emptyMap(),
     val tabLabels: Map<String, String> = emptyMap(),
     val icons: Map<String, IconSpec> = emptyMap(),

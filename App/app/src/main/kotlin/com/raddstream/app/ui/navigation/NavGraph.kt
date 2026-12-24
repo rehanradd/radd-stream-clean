@@ -175,6 +175,7 @@ private val tabRoutes: Set<String> = setOf(
     Screen.Search.route,
     Screen.LiveTv.route,
     Screen.Downloads.route,
+    Screen.MyList.route,
     Screen.Profile.route,
 )
 
@@ -920,7 +921,7 @@ fun RaddStreamNavGraph(
         .filter { it == "home" || design.tabShown(it) }
         .filter { it != "search" || features.search }
         .filter { it == "home" || design.featureShown(if (it == "downloads") "download" else it) }
-        .filter { !kidsMode || it == "home" || it == "search" }
+        .filter { !kidsMode || it == "home" }
         .map { id ->
         val iconSpec = design.icon("tab_" + id)
         val libIcon = when (iconSpec.icon) {
@@ -940,8 +941,9 @@ fun RaddStreamNavGraph(
         }
         when (id) {
             "search" -> BottomNavItem("Search", Screen.Search.route, ImageVector.vectorResource(libIcon ?: R.drawable.ic_tab_search), selectedIcon = ImageVector.vectorResource(R.drawable.ic_tab_search_filled), navigateRoute = Screen.Search.PLAIN_ROUTE, iconUrl = iconSpec.url, iconShow = design.tabIconsShow && iconSpec.show, showLabel = true)
-            "live_tv" -> BottomNavItem("Live", Screen.LiveTv.route, ImageVector.vectorResource(libIcon ?: R.drawable.ic_tab_live_tv), selectedIcon = ImageVector.vectorResource(R.drawable.ic_tab_live_tv_filled), navigateRoute = Screen.LiveTv.PLAIN_ROUTE, iconUrl = iconSpec.url, iconShow = design.tabIconsShow && iconSpec.show, showLabel = true)
+            "live_tv" -> BottomNavItem("Live TV", Screen.LiveTv.route, ImageVector.vectorResource(libIcon ?: R.drawable.ic_tab_live_tv), selectedIcon = ImageVector.vectorResource(R.drawable.ic_tab_live_tv_filled), navigateRoute = Screen.LiveTv.PLAIN_ROUTE, iconUrl = iconSpec.url, iconShow = design.tabIconsShow && iconSpec.show, showLabel = true)
             "downloads" -> BottomNavItem("Downloads", Screen.Downloads.route, ImageVector.vectorResource(libIcon ?: R.drawable.ic_action_download), selectedIcon = ImageVector.vectorResource(R.drawable.ic_action_download_filled), iconUrl = iconSpec.url, iconShow = design.tabIconsShow && iconSpec.show, showLabel = true)
+            "my_list" -> BottomNavItem("My List", Screen.MyList.route, ImageVector.vectorResource(libIcon ?: R.drawable.ic_tab_my_list), selectedIcon = ImageVector.vectorResource(R.drawable.ic_action_favorite_filled), iconUrl = iconSpec.url, iconShow = design.tabIconsShow && iconSpec.show, showLabel = true)
             "profile" -> BottomNavItem("Profile", Screen.Profile.route, ImageVector.vectorResource(libIcon ?: R.drawable.ic_action_user), selectedIcon = ImageVector.vectorResource(R.drawable.ic_action_user_filled), iconUrl = iconSpec.url, iconShow = design.tabIconsShow && iconSpec.show, showLabel = true)
             else -> BottomNavItem("Home", Screen.Home.route, ImageVector.vectorResource(libIcon ?: R.drawable.ic_tab_home), selectedIcon = ImageVector.vectorResource(R.drawable.ic_tab_home_filled), iconUrl = iconSpec.url, iconShow = design.tabIconsShow && iconSpec.show, showLabel = true)
         }
@@ -1263,6 +1265,7 @@ fun RaddStreamNavGraph(
                     // NV-1 (Dec 2026): the Home My List strip's "See all".
                     onMyListClick = { navController.navigate(Screen.MyList.route) { launchSingleTop = true } },
                     onProfileClick = { navController.navigateToTabRoot(Screen.Profile.route) },
+                    onPremiumClick = { navController.navigate(Screen.VipUpgrade.route) { launchSingleTop = true } },
                     // S4(c): the fatal error's "Open Settings" action.
                     onOpenSettingsClick = { navController.navigate(Screen.Settings.PLAIN_ROUTE) { launchSingleTop = true } },
                     heroMax = theme.heroMax,

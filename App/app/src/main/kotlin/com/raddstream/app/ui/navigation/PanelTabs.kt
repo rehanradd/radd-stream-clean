@@ -26,14 +26,13 @@ package com.raddstream.app.ui.navigation
 object PanelTabs {
 
     /**
-     * The locked tab set, in locked order: Home · Search · Live TV ·
-     * Downloads · Profile (Live TV restored to the bar, owner order
-     * 23 Dec 2026). Movies/Series/My List stay reachable from Home
-     * chips/rails — no feature is lost.
+     * The locked tab set, in locked order: Home · Live TV · Downloads ·
+     * My List · Profile (owner order 25 Dec 2026, Home v4 mockup).
+     * Search stays reachable from the fixed Home search bar.
      */
-    val DEFAULT: List<String> = listOf("home", "search", "live_tv", "downloads", "profile")
+    val DEFAULT: List<String> = listOf("home", "live_tv", "downloads", "my_list", "profile")
 
     fun resolve(searchEnabled: Boolean): List<String> {
-        return if (searchEnabled) DEFAULT else DEFAULT - "search"
+        return DEFAULT
     }
 }
