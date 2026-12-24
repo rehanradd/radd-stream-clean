@@ -210,9 +210,12 @@ object SubtitleTrackPolicy {
         // Flow-never-stop subtitle chain: Hindi<->Urdu, then
         // English. English preference keeps 3677 rule (no Hindi
         // clutter when English missing). Explicit Off handled above.
+        // APK4643: canonical codes are 3-letter (hin/urd); the old
+        // hi/ur match never fired, so an Urdu/Hindi preference with
+        // no Urdu/Hindi track never reached English subtitles.
         val chain = when (AudioTrackMatcher.canonicalLanguageCode(wanted)) {
-            "hi" -> listOf(wanted, "Urdu", "English")
-            "ur" -> listOf(wanted, "Hindi", "English")
+            "hin", "hi" -> listOf(wanted, "Urdu", "English")
+            "urd", "ur" -> listOf(wanted, "Hindi", "English")
             else -> listOf(wanted)
         }
         val picked = chain.firstNotNullOfOrNull { lang ->

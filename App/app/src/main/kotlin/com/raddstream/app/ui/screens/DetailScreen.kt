@@ -4835,13 +4835,17 @@ internal fun DetailQualitySheetContent(
                     },
                     onClick = {
                         val option = row.option
-                        if (option == null) {
-                            // The Auto row has no option: in browse
-                            // mode it is a real pick (back to Auto);
-                            // in PLAY mode it is already the choice
-                            // and stays a dead tap — APP-01 owns
-                            // that path (see the fix note).
-                            if (sheet.mode == QualitySheetMode.BROWSE) onSelectAuto()
+                        if (row.isAuto || option == null) {
+                            // APK4643: Auto row carries the auto
+                            // copy for its claim line, but a tap is
+                            // still Auto: browse picks Auto, play
+                            // plays the auto copy.
+                            when (sheet.mode) {
+                                QualitySheetMode.BROWSE -> onSelectAuto()
+                                QualitySheetMode.PLAY ->
+                                    option?.let { onPlayOption(it) }
+                                QualitySheetMode.DOWNLOAD -> Unit
+                            }
                             return@DetailQualityRowView
                         }
                         when (sheet.mode) {
