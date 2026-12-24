@@ -161,8 +161,10 @@ class Lane6HomeDetailSwipeTest {
         )
         assertFalse(quality.contains("ic_player_audiotrack"))
         assertFalse(quality.contains("onOpenLanguages"))
-        // Cast full-bleed, row owns symmetric gutter.
-        assertTrue(detail.contains("Box(Modifier.fillMaxWidth()) {\n                        CastRow("))
+        // Detail v8 exact: one-line Starring row on the main page,
+        // cast cards in the More sheet (no CastRow on Detail).
+        assertTrue(detail.contains("text = detailStarringLine(people)"))
+        assertTrue(detail.contains("text = \"Starring\""))
         val cast = File(
             "src/main/kotlin/com/raddstream/app/ui/components/CastRow.kt",
         ).readText()

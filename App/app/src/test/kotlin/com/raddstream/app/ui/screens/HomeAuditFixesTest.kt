@@ -253,7 +253,8 @@ class HomeAuditFixesTest {
                 }
             }
         }
-        compose.onNodeWithText("Popular").assertExists()
+        // Mockup display title: trending rail paints "Trending Now".
+        compose.onNodeWithText("Trending Now").assertExists()
         compose.onNodeWithTag("posterRailSkeleton").assertExists()
     }
 
