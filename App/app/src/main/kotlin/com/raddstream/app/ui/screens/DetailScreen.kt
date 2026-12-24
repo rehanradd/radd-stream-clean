@@ -38,6 +38,7 @@ import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -3903,18 +3904,21 @@ internal fun detailHeroPlaceholderUrl(post: PostDetail): String? =
 
 /**
  * Hero placeholder: the tapped poster, crop-filled and dimmed, so the
- * first Detail frame is artwork + title over gradient — never the
- * black 00:00-style void. No poster means the branded fallback card.
+ * first Detail frame is artwork over gradient — never the black
+ * 00:00-style void. No poster means the branded fallback card.
+ * Detail v8: the placeholder paints NO title. The big centre Play
+ * disc + pill sit over this surface, and DetailTitleBlock below the
+ * hero is the one painted title — a centred fallback title here was
+ * overlapped by the Play pill and duplicated the title below.
  */
 @Composable
 private fun DetailHeroPosterPlaceholder(post: PostDetail) {
     val poster = detailHeroPlaceholderUrl(post)
-    // CI fix (25 Dec): the fallback card paints the title inside the
-    // hero, and DetailTitleBlock directly below/beside the hero
-    // paints it again as the page's title. The placeholder copy is
-    // artwork, not a second title, so the whole placeholder is
-    // paint-only semantics; the title block stays the one title
-    // node TalkBack and tests read. Visuals unchanged.
+    // Detail v8: mark-only fallback (label = null) — the title
+    // lives once, below/beside the hero in DetailTitleBlock, clear
+    // of the centre Play disc + pill. The whole placeholder stays
+    // paint-only semantics; the title block is the one title node
+    // TalkBack and tests read.
     Box(
         Modifier.fillMaxSize()
             .background(MaterialTheme.colorScheme.surfaceContainer)
@@ -3928,8 +3932,8 @@ private fun DetailHeroPosterPlaceholder(post: PostDetail) {
                 contentScale = ContentScale.Crop,
                 surface = ImageSurface.Hero,
                 fallbackLabel = null,
-                loadingContent = { ImageFallbackCard(label = detailDisplayTitle(post), tone = FallbackTone.Hero, large = true, modifier = Modifier.fillMaxSize()) },
-                errorContent = { ImageFallbackCard(label = detailDisplayTitle(post), tone = FallbackTone.Hero, large = true, modifier = Modifier.fillMaxSize()) },
+                loadingContent = { ImageFallbackCard(label = null, tone = FallbackTone.Hero, large = true, modifier = Modifier.fillMaxSize()) },
+                errorContent = { ImageFallbackCard(label = null, tone = FallbackTone.Hero, large = true, modifier = Modifier.fillMaxSize()) },
             )
             Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.18f)))
             CircularProgressIndicator(
@@ -3941,7 +3945,7 @@ private fun DetailHeroPosterPlaceholder(post: PostDetail) {
                 strokeWidth = RaddTokens.Spinner.StrokeInline,
             )
         } else {
-            ImageFallbackCard(label = detailDisplayTitle(post), tone = FallbackTone.Hero, large = true, modifier = Modifier.fillMaxSize())
+            ImageFallbackCard(label = null, tone = FallbackTone.Hero, large = true, modifier = Modifier.fillMaxSize())
         }
     }
 }
@@ -4965,191 +4969,219 @@ private fun PrimaryActions(
         val downloadDisplayLabel =
             if (downloadLabel.startsWith("✓")) "Downloaded" else "Download"
         val playDisplayLabel = detailPlayDisplayLabel(playLabel)
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            // v8 exact copy: Play Now / Download / Save, 44dp pills,
-            // gap 8dp, icon 20dp. Hero disc stays (poster + big Play
-            // mockup), same selected-episode play door.
-            FilledTonalButton(
-                onClick = onPlayPrimary,
-                enabled = playEnabled && !playStarting,
-                interactionSource = playSource,
-                modifier = Modifier
-                    .weight(1.45f)
-                    .height(44.dp) // token-exempt: v8 button height
-                    .shinyJadeBackground(RaddTokens.Shape.Pill, enabled = playEnabled)
-                    .pressScale(playSource)
-                    .testTag(PrimaryPlayPillTag), // visible Play/Resume text is the label; hero disc keeps its Play description
-                shape = RaddTokens.Shape.Pill,
-                colors = ButtonDefaults.filledTonalButtonColors(
-                    containerColor = Color.Transparent,
-                    contentColor = MaterialTheme.colorScheme.onPrimary,
-                    disabledContainerColor = Color.Transparent,
-                    disabledContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                ),
-                contentPadding = PaddingValues(horizontal = RaddTokens.Space.Md, vertical = RaddTokens.Space.Sm),
-            ) {
-                if (playStarting) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(RaddTokens.Spinner.Inline),
-                        color = MaterialTheme.colorScheme.onPrimary,
-                        strokeWidth = RaddTokens.Spinner.StrokeInline,
-                    )
-                } else {
-                    Icon(painterResource(R.drawable.ic_player_play_filled), contentDescription = null, modifier = Modifier.size(RaddTokens.Icon.Lg))
-                }
-                Spacer(Modifier.width(RaddTokens.Space.Xxs))
-                Text(
-                    text = playDisplayLabel.ifBlank { "Play Now" },
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.ExtraBold,
-                    maxLines = 1,
-                    softWrap = false,
-                    overflow = TextOverflow.Ellipsis,
-                )
+        // v8 exact copy, responsive: Play Now / Download / Save,
+        // 44dp pills, gap 8dp, icon 20dp, full labels, never
+        // truncated. The old fixed weights (1.45/1.05/0.78) starved
+        // Download ("Downlo…") and Resume on a normal phone and
+        // at large font. Each pill now carries a label-derived
+        // minimum width (icon 20 + spacer 6 + side padding 16 +
+        // estimated full-label text at the live font scale): one
+        // row only when every minimum fits, with widths shared in
+        // proportion to those minimums; otherwise Play takes its
+        // own full-width 44dp row and Download/Save share the next
+        // (all three stack only when even that pair cannot fit).
+        // Hero disc stays (poster + big Play mockup), same
+        // selected-episode play door.
+        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+            val fontScale = LocalDensity.current.fontScale
+            val playText = playDisplayLabel.ifBlank { "Play Now" }
+            val downloadText = if (showDownloadMorph && downloadProgress != null) {
+                downloadMorphTextFor(downloadProgress)
+            } else {
+                downloadDisplayLabel
             }
-            FilledTonalButton(
-                onClick = { downloadTapped = true; onDownloadPrimary() },
-                enabled = downloadEnabled,
-                interactionSource = downloadSource,
-                modifier = Modifier
-                    .weight(1.05f)
-                    .height(44.dp) // token-exempt: v8 button height
-                    .graphicsLayer {
-                        scaleX = downloadPulseScale
-                        scaleY = downloadPulseScale
+            val saveText = if (isFavorite) "Saved" else "Save"
+            val playMinWidth = detailActionMinWidthDp(playText, 15f, fontScale, 0.64f)
+            val downloadMinWidth = detailActionMinWidthDp(downloadText, 13f, fontScale, 0.66f)
+            val saveMinWidth = if (showAddAction) {
+                detailActionMinWidthDp(saveText, 13f, fontScale, 0.66f)
+            } else {
+                null
+            }
+            val actionsLayout = detailPrimaryActionsLayout(
+                availableWidthDp = maxWidth.value,
+                playMinWidthDp = playMinWidth,
+                downloadMinWidthDp = downloadMinWidth,
+                saveMinWidthDp = saveMinWidth,
+            )
+            val playButton: @Composable (Modifier) -> Unit = { buttonModifier ->
+                FilledTonalButton(
+                    onClick = onPlayPrimary,
+                    enabled = playEnabled && !playStarting,
+                    interactionSource = playSource,
+                    modifier = buttonModifier
+                        .height(44.dp) // token-exempt: v8 button height
+                        .shinyJadeBackground(RaddTokens.Shape.Pill, enabled = playEnabled)
+                        .pressScale(playSource)
+                        .testTag(PrimaryPlayPillTag), // visible Play/Resume text is the label; hero disc keeps its Play description
+                    shape = RaddTokens.Shape.Pill,
+                    colors = ButtonDefaults.filledTonalButtonColors(
+                        containerColor = Color.Transparent,
+                        contentColor = MaterialTheme.colorScheme.onPrimary,
+                        disabledContainerColor = Color.Transparent,
+                        disabledContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                    ),
+                    contentPadding = PaddingValues(horizontal = RaddTokens.Space.Sm, vertical = 0.dp),
+                ) {
+                    if (playStarting) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(RaddTokens.Spinner.Inline),
+                            color = MaterialTheme.colorScheme.onPrimary,
+                            strokeWidth = RaddTokens.Spinner.StrokeInline,
+                        )
+                    } else {
+                        Icon(painterResource(R.drawable.ic_player_play_filled), contentDescription = null, modifier = Modifier.size(RaddTokens.Icon.Lg))
                     }
-                    .pressScale(downloadSource)
-                    .testTag(PrimaryDownloadPillTag)
-                    .semantics {
-                        contentDescription = if (showDownloadMorph) {
-                            downloadProgress?.let { downloadMorphDescriptionFor(it) } ?: "Download"
-                        } else if (downloadLabel.startsWith("Preparing")) {
-                            "Download"
-                        } else {
-                            downloadLabel
-                        }
-                    },
-                shape = CircleShape,
-                // Audit Q3 (1 Dec 2026): explicit colors — the default tonal
-                // colors resolve to the coral secondaryContainer, which reads
-                // as an error. A neutral dark container with jade content
-                // keeps Download a quiet secondary next to the jade Play.
-                colors = ButtonDefaults.filledTonalButtonColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceVariant,
-                    contentColor = MaterialTheme.colorScheme.onSurface,
-                    disabledContainerColor = MaterialTheme.colorScheme.surfaceVariant,
-                    disabledContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                ),
-                // P2 (Nov 2026): the default button padding (24dp a side)
-                // leaves no room for the label in this narrow pill — the
-                // tighter padding plus the short verb is what fits.
-                contentPadding = PaddingValues(horizontal = RaddTokens.Space.Md, vertical = RaddTokens.Space.Sm),
-            ) {
-                // Verified-only downloads (Dec 2026): the pill spells the
-                // prepare state out — a spinner + "Preparing…" while the
-                // verdict is in flight. When nothing verified, the pill
-                // reads "Download" at the normal button size, disabled:
-                // the 12sp two-line "No download available" was the
-                // smallest text on the page, and the reason line under
-                // the pill ("No verified copy to save right now.")
-                // already says it better. The exact label stays the
-                // button's spoken name (the semantics above), so
-                // TalkBack hears the full sentence either way.
-                //
-                // Spacious progress lane (7 Dec 2026): the pill morphs
-                // in place on the live download — a determinate ring +
-                // % while it moves (indeterminate while the total is
-                // still unknown, never a guessed share), "Paused" /
-                // "Retry" while it is stopped, check + "Downloaded"
-                // once it lands. The morph rides the same state the
-                // inline row paints, so the button and the row can
-                // never disagree; the 2829 paths above (RETRY_LOAD /
-                // REPREPARE / SHOW_NO_COPY) never reach a morph state,
-                // because there is no download to morph on. The tap
-                // pauses / resumes / retries in place.
-                if (showDownloadMorph && downloadProgress != null) {
-                    when (downloadProgress.state) {
-                        DeviceDownloadState.DOWNLOADING -> {
-                            CircularProgressIndicator(
-                                progress = { downloadProgress.progress ?: Float.NaN },
-                                modifier = Modifier.size(RaddTokens.Spinner.Inline),
-                                color = MaterialTheme.colorScheme.primary,
-                                strokeWidth = RaddTokens.Spinner.StrokeEmphasis,
-                            )
-                            Spacer(Modifier.width(RaddTokens.Space.Xxs))
-                            Text(
-                                text = downloadMorphTextFor(downloadProgress),
-                                maxLines = 1,
-                                softWrap = false,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                        DeviceDownloadState.QUEUED -> {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(RaddTokens.Spinner.Inline),
-                                color = MaterialTheme.colorScheme.primary,
-                                strokeWidth = RaddTokens.Spinner.StrokeEmphasis,
-                            )
-                            Spacer(Modifier.width(RaddTokens.Space.Xxs))
-                            Text(
-                                text = downloadMorphTextFor(downloadProgress),
-                                maxLines = 1,
-                                softWrap = false,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                        DeviceDownloadState.PAUSED -> {
-                            Icon(painterResource(R.drawable.ic_player_pause), contentDescription = null, modifier = Modifier.size(RaddTokens.Icon.Md))
-                            Spacer(Modifier.width(RaddTokens.Space.Xxs))
-                            Text(
-                                text = downloadMorphTextFor(downloadProgress),
-                                maxLines = 1,
-                                softWrap = false,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                        DeviceDownloadState.FAILED, DeviceDownloadState.PARTIAL -> {
-                            Icon(painterResource(R.drawable.ic_action_refresh), contentDescription = null, modifier = Modifier.size(RaddTokens.Icon.Md))
-                            Spacer(Modifier.width(RaddTokens.Space.Xxs))
-                            Text(
-                                text = downloadMorphTextFor(downloadProgress),
-                                maxLines = 1,
-                                softWrap = false,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                        DeviceDownloadState.READY -> {
-                            Icon(painterResource(R.drawable.ic_action_check), contentDescription = null, modifier = Modifier.size(RaddTokens.Icon.Md))
-                            Spacer(Modifier.width(RaddTokens.Space.Xxs))
-                            Text(
-                                text = downloadMorphTextFor(downloadProgress),
-                                maxLines = 1,
-                                softWrap = false,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                    }
-                } else {
-                    Icon(painterResource(R.drawable.ic_action_download_filled), contentDescription = null, modifier = Modifier.size(RaddTokens.Icon.Lg))
                     Spacer(Modifier.width(RaddTokens.Space.Xxs))
                     Text(
-                        text = downloadDisplayLabel,
+                        text = playDisplayLabel.ifBlank { "Play Now" },
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.ExtraBold,
                         maxLines = 1,
                         softWrap = false,
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
             }
-            if (showAddAction) {
+            val downloadButton: @Composable (Modifier) -> Unit = { buttonModifier ->
+                FilledTonalButton(
+                    onClick = { downloadTapped = true; onDownloadPrimary() },
+                    enabled = downloadEnabled,
+                    interactionSource = downloadSource,
+                    modifier = buttonModifier
+                        .height(44.dp) // token-exempt: v8 button height
+                        .graphicsLayer {
+                            scaleX = downloadPulseScale
+                            scaleY = downloadPulseScale
+                        }
+                        .pressScale(downloadSource)
+                        .testTag(PrimaryDownloadPillTag)
+                        .semantics {
+                            contentDescription = if (showDownloadMorph) {
+                                downloadProgress?.let { downloadMorphDescriptionFor(it) } ?: "Download"
+                            } else if (downloadLabel.startsWith("Preparing")) {
+                                "Download"
+                            } else {
+                                downloadLabel
+                            }
+                    },
+                    shape = CircleShape,
+                    // Audit Q3 (1 Dec 2026): explicit colors — the default tonal
+                    // colors resolve to the coral secondaryContainer, which reads
+                    // as an error. A neutral dark container with jade content
+                    // keeps Download a quiet secondary next to the jade Play.
+                    colors = ButtonDefaults.filledTonalButtonColors(
+                        containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                        contentColor = MaterialTheme.colorScheme.onSurface,
+                        disabledContainerColor = MaterialTheme.colorScheme.surfaceVariant,
+                        disabledContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                    ),
+                    // P2 (Nov 2026): the default button padding (24dp a side)
+                    // leaves no room for the label in this narrow pill — the
+                    // tighter padding plus the short verb is what fits.
+                    contentPadding = PaddingValues(horizontal = RaddTokens.Space.Sm, vertical = 0.dp),
+                ) {
+                    // Verified-only downloads (Dec 2026): the pill spells the
+                    // prepare state out — a spinner + "Preparing…" while the
+                    // verdict is in flight. When nothing verified, the pill
+                    // reads "Download" at the normal button size, disabled:
+                    // the 12sp two-line "No download available" was the
+                    // smallest text on the page, and the reason line under
+                    // the pill ("No verified copy to save right now.")
+                    // already says it better. The exact label stays the
+                    // button's spoken name (the semantics above), so
+                    // TalkBack hears the full sentence either way.
+                    //
+                    // Spacious progress lane (7 Dec 2026): the pill morphs
+                    // in place on the live download — a determinate ring +
+                    // % while it moves (indeterminate while the total is
+                    // still unknown, never a guessed share), "Paused" /
+                    // "Retry" while it is stopped, check + "Downloaded"
+                    // once it lands. The morph rides the same state the
+                    // inline row paints, so the button and the row can
+                    // never disagree; the 2829 paths above (RETRY_LOAD /
+                    // REPREPARE / SHOW_NO_COPY) never reach a morph state,
+                    // because there is no download to morph on. The tap
+                    // pauses / resumes / retries in place.
+                    if (showDownloadMorph && downloadProgress != null) {
+                        when (downloadProgress.state) {
+                            DeviceDownloadState.DOWNLOADING -> {
+                                CircularProgressIndicator(
+                                    progress = { downloadProgress.progress ?: Float.NaN },
+                                    modifier = Modifier.size(RaddTokens.Spinner.Inline),
+                                    color = MaterialTheme.colorScheme.primary,
+                                    strokeWidth = RaddTokens.Spinner.StrokeEmphasis,
+                                )
+                                Spacer(Modifier.width(RaddTokens.Space.Xxs))
+                                Text(
+                                    text = downloadMorphTextFor(downloadProgress),
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                            DeviceDownloadState.QUEUED -> {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(RaddTokens.Spinner.Inline),
+                                    color = MaterialTheme.colorScheme.primary,
+                                    strokeWidth = RaddTokens.Spinner.StrokeEmphasis,
+                                )
+                                Spacer(Modifier.width(RaddTokens.Space.Xxs))
+                                Text(
+                                    text = downloadMorphTextFor(downloadProgress),
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                            DeviceDownloadState.PAUSED -> {
+                                Icon(painterResource(R.drawable.ic_player_pause), contentDescription = null, modifier = Modifier.size(RaddTokens.Icon.Md))
+                                Spacer(Modifier.width(RaddTokens.Space.Xxs))
+                                Text(
+                                    text = downloadMorphTextFor(downloadProgress),
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                            DeviceDownloadState.FAILED, DeviceDownloadState.PARTIAL -> {
+                                Icon(painterResource(R.drawable.ic_action_refresh), contentDescription = null, modifier = Modifier.size(RaddTokens.Icon.Md))
+                                Spacer(Modifier.width(RaddTokens.Space.Xxs))
+                                Text(
+                                    text = downloadMorphTextFor(downloadProgress),
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                            DeviceDownloadState.READY -> {
+                                Icon(painterResource(R.drawable.ic_action_check), contentDescription = null, modifier = Modifier.size(RaddTokens.Icon.Md))
+                                Spacer(Modifier.width(RaddTokens.Space.Xxs))
+                                Text(
+                                    text = downloadMorphTextFor(downloadProgress),
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                    } else {
+                        Icon(painterResource(R.drawable.ic_action_download_filled), contentDescription = null, modifier = Modifier.size(RaddTokens.Icon.Lg))
+                        Spacer(Modifier.width(RaddTokens.Space.Xxs))
+                        Text(
+                            text = downloadDisplayLabel,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+            }
+            val saveButton: @Composable (Modifier) -> Unit = { buttonModifier ->
                 FilledTonalButton(
                     onClick = onToggleFavorite,
                     interactionSource = addSource,
-                    modifier = Modifier
-                        .weight(0.78f)
+                    modifier = buttonModifier
                         .height(44.dp) // token-exempt: v8 button height
                         .pressScale(addSource)
                         .testTag("detail-save-action")
@@ -5164,7 +5196,7 @@ private fun PrimaryActions(
                     ),
                     contentPadding = PaddingValues(
                         horizontal = RaddTokens.Space.Sm,
-                        vertical = RaddTokens.Space.Sm,
+                        vertical = 0.dp,
                     ),
                 ) {
                     Icon(
@@ -5190,6 +5222,45 @@ private fun PrimaryActions(
                         softWrap = false,
                         overflow = TextOverflow.Ellipsis,
                     )
+                }
+            }
+            when (actionsLayout) {
+                DetailPrimaryActionsLayout.ONE_ROW -> Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    playButton(Modifier.weight(playMinWidth))
+                    downloadButton(Modifier.weight(downloadMinWidth))
+                    if (showAddAction && saveMinWidth != null) {
+                        saveButton(Modifier.weight(saveMinWidth))
+                    }
+                }
+                DetailPrimaryActionsLayout.PLAY_THEN_ROW -> Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm),
+                ) {
+                    playButton(Modifier.fillMaxWidth())
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        downloadButton(Modifier.weight(downloadMinWidth))
+                        if (showAddAction && saveMinWidth != null) {
+                            saveButton(Modifier.weight(saveMinWidth))
+                        }
+                    }
+                }
+                DetailPrimaryActionsLayout.STACKED -> Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm),
+                ) {
+                    playButton(Modifier.fillMaxWidth())
+                    downloadButton(Modifier.fillMaxWidth())
+                    if (showAddAction) {
+                        saveButton(Modifier.fillMaxWidth())
+                    }
                 }
             }
         }
@@ -7092,6 +7163,48 @@ private fun DetailQualityBatchRow(
                 }
             }
         }
+    }
+}
+
+/**
+ * Minimum width (dp) for one 44dp Detail action pill to show its
+ * FULL label: 20dp icon + 6dp spacer + 8dp side padding each side
+ * (42dp fixed) plus the label text estimated at [charWidthFactor]
+ * of the font size per character, scaled by the live font scale.
+ * Conservative on purpose — underestimating is what truncated
+ * "Download" to "Downlo…" and cut Resume. Pure.
+ */
+internal fun detailActionMinWidthDp(
+    label: String,
+    fontSizeSp: Float,
+    fontScale: Float,
+    charWidthFactor: Float,
+): Float = 42f + label.length * fontSizeSp * fontScale.coerceAtLeast(0.5f) * charWidthFactor
+
+/** How the Play Now / Download / Save pills arrange at a width. Pure. */
+internal enum class DetailPrimaryActionsLayout { ONE_ROW, PLAY_THEN_ROW, STACKED }
+
+/**
+ * One v8 row only when every pill's full-label minimum plus the
+ * 8dp gaps fits the available width; else Play full-width first
+ * with Download/Save sharing a row; all three stack only when
+ * even Download + Save cannot share. Pure.
+ */
+internal fun detailPrimaryActionsLayout(
+    availableWidthDp: Float,
+    playMinWidthDp: Float,
+    downloadMinWidthDp: Float,
+    saveMinWidthDp: Float?,
+): DetailPrimaryActionsLayout {
+    val gapDp = 8f
+    val oneRowDp = playMinWidthDp + downloadMinWidthDp + gapDp +
+        (saveMinWidthDp?.plus(gapDp) ?: 0f)
+    if (availableWidthDp >= oneRowDp) return DetailPrimaryActionsLayout.ONE_ROW
+    val pairDp = downloadMinWidthDp + (saveMinWidthDp?.plus(gapDp) ?: 0f)
+    return if (availableWidthDp >= pairDp) {
+        DetailPrimaryActionsLayout.PLAY_THEN_ROW
+    } else {
+        DetailPrimaryActionsLayout.STACKED
     }
 }
 
