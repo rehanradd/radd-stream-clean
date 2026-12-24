@@ -62,6 +62,7 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
@@ -610,7 +611,7 @@ fun DetailScreen(
                     seasonIdentity = state.seasonIdentity,
                     seasonCount = 0,
                     includedPill = null,
-                    pageSides = Modifier.padding(horizontal = RaddTokens.Space.Lg), // v8 side margin 16dp
+                    pageSides = Modifier.padding(horizontal = RaddTokens.Space.Gutter), // mockup gutter 12dp
                     matchPercent = state.matchPercent,
                     // Owner tap-to-play: the loading hero tap queues
                     // through playPrimary exactly like the Play button
@@ -638,7 +639,7 @@ fun DetailScreen(
                     )
                 ) {
                     PrimaryActions(
-                        modifier = Modifier.padding(horizontal = RaddTokens.Space.Lg),
+                        modifier = Modifier.padding(horizontal = RaddTokens.Space.Gutter),
                         playLabel = "Play",
                         playEnabled = true,
                         playStarting = state.playPending,
@@ -1107,7 +1108,7 @@ internal fun ReportBrokenStreamSheetBody(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = RaddTokens.Space.Lg)
+            .padding(horizontal = RaddTokens.Space.Gutter)
             .padding(bottom = RaddTokens.Space.Lg),
         verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Md),
     ) {
@@ -1606,10 +1607,10 @@ internal fun DetailContent(
 
     // Detail review (Nov 2026, P1): the hero bleeds full-width, so the
     // list itself carries no side padding — every item below pads itself
-    // 16dp, and the hero item does not. The top stays 0 (edge-to-edge
+    // the mockup 12dp gutter, and the hero item does not. The top stays 0 (edge-to-edge
     // under the transparent bar) and the bottom keeps the page's
     // breathing room, both from the caller's [detailContentPadding].
-    val pageSides = Modifier.padding(horizontal = RaddTokens.Space.Lg) // v8 fixed scale: side margin 16dp
+    val pageSides = Modifier.padding(horizontal = RaddTokens.Space.Gutter) // mockup gutter 12dp
     val listPadding = PaddingValues(
         start = 0.dp,
         top = contentPadding.calculateTopPadding(),
@@ -1851,37 +1852,87 @@ internal fun DetailContent(
             detailSelectedSeason != null
         ) {
             item(key = "detail-dropdowns", contentType = "detail-dropdowns") {
-                Row(
-                    modifier = pageSides.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    if (detailChips.isNotEmpty()) {
-                        DetailLanguageDropdown(
-                            chips = detailChips,
-                            selectedAudio = selectedAudio,
-                            onSelectAudio = onSelectAudio,
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
-                    if (qualityOptions.isNotEmpty()) {
-                        DetailQualitySelector(
-                            modifier = Modifier.weight(1f),
-                            qualityOptions = qualityOptions,
-                            lockedBands = lockedQualityBands,
-                            selectedBand = selectedBand,
-                            onOpenQualitySheet = onOpenQualitySheet,
-                            onLockedQualityBand = onLockedQualityBand,
-                        )
-                    }
-                    detailSelectedSeason?.let { season ->
-                        SeasonDropdown(
-                            seasons = seasons,
-                            selectedSeason = season.number,
-                            onSelectSeason = onSelectEpisodeRowSeason,
-                            compact = true,
-                            modifier = Modifier.weight(1f),
-                        )
+                // 320dp / large font: three pills in one row ellipsize
+                // every label, so they wrap two-then-one (Season full
+                // width below Language+Quality). Wider/normal font
+                // keeps the mockup one row.
+                BoxWithConstraints(modifier = pageSides.fillMaxWidth()) {
+                    val pillCount = listOf(
+                        detailChips.isNotEmpty(),
+                        qualityOptions.isNotEmpty(),
+                        detailSelectedSeason != null,
+                    ).count { it }
+                    val layout = detailDropdownLayout(
+                        availableWidthDp = maxWidth.value,
+                        pillCount = pillCount,
+                        fontScale = LocalDensity.current.fontScale,
+                    )
+                    if (layout == DetailDropdownLayout.TWO_THEN_ONE) {
+                        Column(
+                            verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm),
+                        ) {
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                DetailLanguageDropdown(
+                                    chips = detailChips,
+                                    selectedAudio = selectedAudio,
+                                    onSelectAudio = onSelectAudio,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                DetailQualitySelector(
+                                    modifier = Modifier.weight(1f),
+                                    qualityOptions = qualityOptions,
+                                    lockedBands = lockedQualityBands,
+                                    selectedBand = selectedBand,
+                                    onOpenQualitySheet = onOpenQualitySheet,
+                                    onLockedQualityBand = onLockedQualityBand,
+                                )
+                            }
+                            detailSelectedSeason?.let { season ->
+                                SeasonDropdown(
+                                    seasons = seasons,
+                                    selectedSeason = season.number,
+                                    onSelectSeason = onSelectEpisodeRowSeason,
+                                    compact = true,
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+                            }
+                        }
+                    } else {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            if (detailChips.isNotEmpty()) {
+                                DetailLanguageDropdown(
+                                    chips = detailChips,
+                                    selectedAudio = selectedAudio,
+                                    onSelectAudio = onSelectAudio,
+                                    modifier = Modifier.weight(1f),
+                                )
+                            }
+                            if (qualityOptions.isNotEmpty()) {
+                                DetailQualitySelector(
+                                    modifier = Modifier.weight(1f),
+                                    qualityOptions = qualityOptions,
+                                    lockedBands = lockedQualityBands,
+                                    selectedBand = selectedBand,
+                                    onOpenQualitySheet = onOpenQualitySheet,
+                                    onLockedQualityBand = onLockedQualityBand,
+                                )
+                            }
+                            detailSelectedSeason?.let { season ->
+                                SeasonDropdown(
+                                    seasons = seasons,
+                                    selectedSeason = season.number,
+                                    onSelectSeason = onSelectEpisodeRowSeason,
+                                    compact = true,
+                                    modifier = Modifier.weight(1f),
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -2222,7 +2273,7 @@ internal fun DetailContent(
 /**
  * Detail More sheet (v8 exact copy): poster + title + meta,
  * Trailer / Save, full Storyline, Details rows (director,
- * country, language, quality, download — only facts
+ * country, language, subtitles, quality, download — only facts
  * the title actually carries, never invented), Starring cast
  * CARDS (photo top 64dp, actor name, character in jade; tap
  * opens that actor's titles through the existing actor door),
@@ -2288,7 +2339,7 @@ private fun DetailMoreSheet(
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
                 .navigationBarsPadding()
-                .padding(horizontal = RaddTokens.Space.Lg)
+                .padding(horizontal = RaddTokens.Space.Gutter)
                 .padding(bottom = RaddTokens.Space.Lg),
             verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Step20),
         ) {
@@ -2425,7 +2476,7 @@ private fun DetailMoreSheet(
                                     onClick = { showTrailer = !showTrailer },
                                     modifier = Modifier
                                         .weight(1f)
-                                        .height(44.dp), // token-exempt: v8 button height
+                                        .heightIn(min = 44.dp), // token-exempt: v8 button height
                                     shape = CircleShape,
                                     colors = ButtonDefaults.filledTonalButtonColors(
                                         containerColor = MaterialTheme.colorScheme.primary,
@@ -2448,7 +2499,7 @@ private fun DetailMoreSheet(
                                 onClick = onToggleFavorite,
                                 modifier = Modifier
                                     .weight(1f)
-                                    .height(44.dp) // token-exempt: v8 button height
+                                    .heightIn(min = 44.dp) // token-exempt: v8 button height
                                     .semantics {
                                         contentDescription =
                                             if (isFavorite) "Saved" else "Save"
@@ -2557,6 +2608,10 @@ private fun DetailMoreSheet(
                     languageLabels.takeIf { it.isNotEmpty() }?.let {
                         "Language" to it.joinToString(", ")
                     },
+                    // Subtitles row always present (mockup): proven
+                    // subtitle languages, else None — audio above is
+                    // never None, subtitles are the None case.
+                    "Subtitles" to detailMoreSheetSubtitles(qualityOptions),
                     playableBands.takeIf { it.isNotEmpty() }?.let {
                         "Quality" to (listOf("Auto") + it).joinToString(", ")
                     },
@@ -2574,8 +2629,8 @@ private fun DetailMoreSheet(
                             ),
                             fontWeight = FontWeight.SemiBold,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.width(96.dp), // token-exempt: v8 details label column
-                            maxLines = 1,
+                            modifier = Modifier.widthIn(min = 96.dp, max = 144.dp), // token-exempt: v8 details label column, grows at large font
+                            maxLines = 2,
                         )
                         Text(
                             text = value,
@@ -2647,7 +2702,7 @@ private fun DetailMoreSheet(
                 enabled = playEnabled,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(44.dp), // token-exempt: v8 button height
+                    .heightIn(min = 44.dp), // token-exempt: v8 button height
                 shape = CircleShape,
                 colors = ButtonDefaults.filledTonalButtonColors(
                     containerColor = MaterialTheme.colorScheme.primary,
@@ -2685,7 +2740,7 @@ private fun DetailMoreSheet(
         ) {
             Column(
                 modifier = Modifier.fillMaxWidth().navigationBarsPadding()
-                    .padding(horizontal = RaddTokens.Space.Lg)
+                    .padding(horizontal = RaddTokens.Space.Gutter)
                     .padding(bottom = RaddTokens.Space.Lg),
                 verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Md),
             ) {
@@ -2726,7 +2781,7 @@ private fun DetailMoreSheet(
                 }
                 FilledTonalButton(
                     onClick = { selectedCast = null; onActorClick(actor) },
-                    modifier = Modifier.fillMaxWidth().height(44.dp), // token-exempt: v8 button height
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp), // token-exempt: v8 button height
                     shape = CircleShape,
                     colors = ButtonDefaults.filledTonalButtonColors(
                         containerColor = MaterialTheme.colorScheme.primary,
@@ -2996,7 +3051,7 @@ internal fun EpisodeQuickChips(
         Box {
             LazyRow(
                 state = listState,
-                contentPadding = PaddingValues(horizontal = RaddTokens.Space.Lg),
+                contentPadding = PaddingValues(horizontal = RaddTokens.Space.Gutter),
                 horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm),
             ) {
                 items(chipEpisodes, key = { "ep-chip-$seasonNumber-$it" }) { ep ->
@@ -3005,7 +3060,7 @@ internal fun EpisodeQuickChips(
                     Box(
                         modifier = Modifier
                             // v8 fixed scale: episode box 56x44dp.
-                            .width(56.dp).height(44.dp) // token-exempt: v8 episode box
+                            .widthIn(min = 56.dp).heightIn(min = 44.dp) // token-exempt: v8 episode box
                             .clip(RaddTokens.Shape.Input)
                             .background(
                                 if (selected) {
@@ -4621,7 +4676,52 @@ internal fun detailLanguageChipSelected(
 }
 
 /**
- * v8 dropdown pill: icon 20dp + label + chevron, 44dp tall, dark
+ * More-sheet Subtitles row value: subtitle languages the playable
+ * copies actually carry (track objects first, stored subtitle
+ * languages as the same copy's fallback), English first. No proven
+ * subtitle language reads "None" (owner 25 Dec: None is the
+ * subtitle case; audio is never None). Pure.
+ */
+internal fun detailMoreSheetSubtitles(options: List<QualityOption>): String {
+    val playable = options.filter {
+        it.playsHere && !it.isProviderPage && it.streamId.isNotBlank()
+    }
+    val found = WireText.normalizedLanguages(
+        playable.flatMap { option ->
+            option.subtitleTracks.map { it.language } + option.subtitleLanguages
+        },
+    )
+    if (found.isEmpty()) return "None"
+    val rank = listOf("english", "hindi", "urdu", "punjabi")
+    return found
+        .sortedWith(compareBy({ rank.indexOf(it).takeIf { i -> i >= 0 } ?: rank.size }, { it }))
+        .joinToString(", ") { WireText.languageDisplayName(it) ?: it }
+}
+
+/**
+ * Dropdown row layout at a content width. Three pills in one row
+ * need ~360dp for their labels ("Season 1" beside icon+chevron);
+ * at 320dp screens (296dp content after the 12dp gutter) or large
+ * fonts they wrap two-then-one instead of ellipsizing every label.
+ * Two pills (movie) always share one row; one pill is full width.
+ * Pure.
+ */
+internal enum class DetailDropdownLayout { ONE_ROW, TWO_THEN_ONE }
+
+internal fun detailDropdownLayout(
+    availableWidthDp: Float,
+    pillCount: Int,
+    fontScale: Float,
+): DetailDropdownLayout =
+    if (pillCount >= 3 && (availableWidthDp < 360f || fontScale > 1.15f)) {
+        DetailDropdownLayout.TWO_THEN_ONE
+    } else {
+        DetailDropdownLayout.ONE_ROW
+    }
+
+/**
+ * v8 dropdown pill: icon 20dp + label + chevron, 44dp minimum
+ * (heightIn, so large fonts grow it instead of clipping), dark
  * surface. One shape for Language / Quality / Season so the row
  * reads as one control family. [trailing] replaces the chevron
  * (locked-quality crown/lock door).
@@ -4637,7 +4737,7 @@ private fun DetailDropdownPill(
 ) {
     Row(
         modifier = modifier
-            .height(44.dp) // token-exempt: v8 dropdown height
+            .heightIn(min = 44.dp) // token-exempt: v8 dropdown height
             .clip(RaddTokens.Shape.Input)
             .background(MaterialTheme.colorScheme.surface)
             .clickable(role = Role.Button, onClick = onClick)
@@ -4720,7 +4820,7 @@ private fun DetailLanguageDropdown(
                 modifier = Modifier
                     .fillMaxWidth()
                     .navigationBarsPadding()
-                    .padding(horizontal = RaddTokens.Space.Lg)
+                    .padding(horizontal = RaddTokens.Space.Gutter)
                     .padding(bottom = RaddTokens.Space.Lg),
                 verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm),
             ) {
@@ -4809,7 +4909,7 @@ private fun DetailFooterActions(
         if (isSeries) {
             OutlinedButton(
                 onClick = onToggleFollow,
-                modifier = Modifier.height(44.dp), // token-exempt: v8 button height
+                modifier = Modifier.heightIn(min = 44.dp), // token-exempt: v8 button height
                 contentPadding = PaddingValues(
                     horizontal = RaddTokens.Space.Md,
                     vertical = RaddTokens.Space.Sm,
@@ -4820,7 +4920,7 @@ private fun DetailFooterActions(
             onOpenSeason?.let { open ->
                 OutlinedButton(
                 onClick = open,
-                modifier = Modifier.height(44.dp), // token-exempt: v8 button height
+                modifier = Modifier.heightIn(min = 44.dp), // token-exempt: v8 button height
                 contentPadding = PaddingValues(
                     horizontal = RaddTokens.Space.Md,
                     vertical = RaddTokens.Space.Sm,
@@ -4833,7 +4933,7 @@ private fun DetailFooterActions(
         if (showRestart) {
             OutlinedButton(
                 onClick = onRestart,
-                modifier = Modifier.height(44.dp), // token-exempt: v8 button height
+                modifier = Modifier.heightIn(min = 44.dp), // token-exempt: v8 button height
                 contentPadding = PaddingValues(
                     horizontal = RaddTokens.Space.Md,
                     vertical = RaddTokens.Space.Sm,
@@ -4844,7 +4944,7 @@ private fun DetailFooterActions(
         }
         OutlinedButton(
                 onClick = onReport,
-                modifier = Modifier.height(44.dp), // token-exempt: v8 button height
+                modifier = Modifier.heightIn(min = 44.dp), // token-exempt: v8 button height
                 contentPadding = PaddingValues(
                     horizontal = RaddTokens.Space.Md,
                     vertical = RaddTokens.Space.Sm,
@@ -5010,7 +5110,7 @@ private fun PrimaryActions(
                     enabled = playEnabled && !playStarting,
                     interactionSource = playSource,
                     modifier = buttonModifier
-                        .height(44.dp) // token-exempt: v8 button height
+                        .heightIn(min = 44.dp) // token-exempt: v8 button height
                         .shinyJadeBackground(RaddTokens.Shape.Pill, enabled = playEnabled)
                         .pressScale(playSource)
                         .testTag(PrimaryPlayPillTag), // visible Play/Resume text is the label; hero disc keeps its Play description
@@ -5049,7 +5149,7 @@ private fun PrimaryActions(
                     enabled = downloadEnabled,
                     interactionSource = downloadSource,
                     modifier = buttonModifier
-                        .height(44.dp) // token-exempt: v8 button height
+                        .heightIn(min = 44.dp) // token-exempt: v8 button height
                         .graphicsLayer {
                             scaleX = downloadPulseScale
                             scaleY = downloadPulseScale
@@ -5182,7 +5282,7 @@ private fun PrimaryActions(
                     onClick = onToggleFavorite,
                     interactionSource = addSource,
                     modifier = buttonModifier
-                        .height(44.dp) // token-exempt: v8 button height
+                        .heightIn(min = 44.dp) // token-exempt: v8 button height
                         .pressScale(addSource)
                         .testTag("detail-save-action")
                         .semantics {
@@ -5672,7 +5772,7 @@ internal fun DetailQualitySheetContent(
             .heightIn(max = maxSheetHeight)
             .verticalScroll(sheetScrollState)
             .navigationBarsPadding()
-            .padding(horizontal = RaddTokens.Space.Lg)
+            .padding(horizontal = RaddTokens.Space.Gutter)
             .padding(bottom = RaddTokens.Space.Lg),
         verticalArrangement = Arrangement.spacedBy(RaddTokens.Component.DetailQualityCardGap),
     ) {
@@ -6428,10 +6528,10 @@ internal fun DetailQualitySheetContent(
                     .fillMaxWidth()
                     .navigationBarsPadding()
                     .padding(
-                        horizontal = RaddTokens.Space.Lg,
+                        horizontal = RaddTokens.Space.Gutter,
                         vertical = RaddTokens.Space.Sm,
                     )
-                    .height(44.dp), // token-exempt: exact footer pill
+                    .heightIn(min = 44.dp), // token-exempt: exact footer pill
             ) {
                 Text(
                     text = movieDownloadFooterText(
@@ -6461,7 +6561,7 @@ internal fun DetailQualitySheetContent(
                     .fillMaxWidth()
                     .navigationBarsPadding()
                     .padding(
-                        horizontal = RaddTokens.Space.Lg,
+                        horizontal = RaddTokens.Space.Gutter,
                         vertical = RaddTokens.Space.Sm,
                     ),
                 verticalAlignment = Alignment.CenterVertically,
@@ -6486,7 +6586,7 @@ internal fun DetailQualitySheetContent(
                     shape = CircleShape,
                     modifier = Modifier
                         .weight(1f)
-                        .height(44.dp), // token-exempt: exact footer pill
+                        .heightIn(min = 44.dp), // token-exempt: exact footer pill
                 ) {
                     Text(
                         text = "\u21e9 " + seasonSelectButtonText(
@@ -7403,7 +7503,7 @@ internal fun SeasonDropdown(
                 modifier = Modifier
                     .fillMaxWidth()
                     .navigationBarsPadding()
-                    .padding(horizontal = RaddTokens.Space.Lg)
+                    .padding(horizontal = RaddTokens.Space.Gutter)
                     .padding(bottom = RaddTokens.Space.Lg),
                 verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm),
             ) {

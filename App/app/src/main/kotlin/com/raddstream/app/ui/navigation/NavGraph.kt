@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -281,17 +282,18 @@ private const val PushSettleScale = 0.96f
  * Lane2b golden decision (23 Dec 2026): the old floor was a flat
  * brandSp(8) nominal while this comment promised 10sp. Raising the flat
  * floor to 10 would not help: at 1.3x font scale the label already starts
- * pre-shrunk at labelSmall/1.3 (8.46sp nominal, 11sp effective), below a
- * flat 10 floor, so the shrink guard could never fire and "Downloads"
- * would ellipsize — the exact APP-09 flaw. The floor therefore divides by
- * the same capped fontScale as the label itself: nominal 10sp at 1.0x,
- * 7.69sp at 1.3x, always 10sp effective. Initial label size is unchanged,
- * so the BottomNavLargeFontPaparazziTest golden (360dp, 1.3x, full
- * "Downloads") stands without re-record; the floor only bites as the
- * emergency shrink limit it always was.
+ * pre-shrunk below a flat 10 floor, so the shrink guard could never
+ * fire and "Downloads" would ellipsize — the exact APP-09 flaw. The
+ * floor therefore divides by the same capped fontScale as the label
+ * itself: nominal 10sp at 1.0x, always 10sp effective up to the cap.
+ * Responsive pass (25 Dec): the cap is 1.6, matching the label's own
+ * pre-shrink cap — at the old 1.3 cap the floor sat ABOVE the
+ * pre-shrunk label at large fonts, so the shrink guard never fired
+ * there either. Initial label size is unchanged at 1.3x, so the
+ * BottomNavLargeFontPaparazziTest golden stands without re-record.
  */
 internal fun bottomNavLabelMinFontSize(fontScale: Float): TextUnit =
-    brandSp(10) / fontScale.coerceIn(1f, 1.3f)
+    brandSp(10) / fontScale.coerceIn(1f, 1.6f)
 
 /**
  * The bottom bar's container (density, Nov 2026). M3 1.3.0's
@@ -325,7 +327,7 @@ internal fun RaddBottomBar(
         modifier = Modifier
             .fillMaxWidth()
             .then(modifier)
-            .padding(horizontal = RaddTokens.Space.Lg)
+            .padding(horizontal = RaddTokens.Space.Gutter)
             .padding(bottom = RaddTokens.Space.Md),
     ) {
         Surface(
@@ -410,11 +412,10 @@ internal fun RowScope.BottomNavTab(
             // token — M3 Expressive's ContainerHeight. The bar sizes to
             // this content plus the system nav-bars inset (RaddBottomBar),
             // so the inset never crushes the tabs (Robo run 6).
-            // b3718: exactly 64dp (locked bar design). The label
-            // clipping at large font scales is fixed inside the tab
-            // below (tight paddings + fontScale-normalised lineHeight),
-            // never by growing the bar.
-            .height(RaddTokens.Touch.NavTabHeight)
+            // Locked bar design height as a MINIMUM: at very large
+            // font scales the label line box outgrows the fixed tab
+            // and clipped, so the tab (and bar) grow instead.
+            .heightIn(min = RaddTokens.Touch.NavTabHeight)
             .clickable(onClick = onClick, role = Role.Tab)
             // The tab itself carries the spoken name (the SwitchRow pattern):
             // the painted icon and label are silent, so the name is heard
@@ -514,7 +515,7 @@ internal fun RowScope.BottomNavTab(
                 // and pushed the label out of the fixed 64dp tab
                 // ("Profile" clipped). Effective line box stays 14dp
                 // (12dp clipped glyph tops/bottoms in the record run).
-                lineHeight = brandSp(14) / fontScale.coerceIn(1f, 1.3f),
+                lineHeight = brandSp(14) / fontScale.coerceIn(1f, 1.6f),
                 fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
                 maxLines = 1,
                 softWrap = false,

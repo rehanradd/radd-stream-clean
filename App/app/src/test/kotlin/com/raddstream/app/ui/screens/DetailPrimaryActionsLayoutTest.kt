@@ -44,8 +44,8 @@ class DetailPrimaryActionsLayoutTest {
         save: String? = "Save",
         fontScale: Float = 1f,
     ) = detailPrimaryActionsLayout(
-        // Detail page side margin is 16dp each side.
-        availableWidthDp = screenWidthDp - 32f,
+        // Detail page gutter is the mockup 12dp each side.
+        availableWidthDp = screenWidthDp - 24f,
         playMinWidthDp = detailActionMinWidthDp(play, 15f, fontScale, 0.64f),
         downloadMinWidthDp = detailActionMinWidthDp(download, 13f, fontScale, 0.66f),
         saveMinWidthDp = save?.let { detailActionMinWidthDp(it, 13f, fontScale, 0.66f) },
