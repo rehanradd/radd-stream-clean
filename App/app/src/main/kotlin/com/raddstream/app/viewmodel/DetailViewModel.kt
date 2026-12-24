@@ -6183,24 +6183,36 @@ class DetailViewModel @Inject constructor(
         val rendition = result.bundle.renditions.firstOrNull {
             detailInlinePreviewAllowed(
                 kidsBlocked = _uiState.value.kidsBlocked,
-                url = it.playback.playUrl,
-                protocol = it.playback.protocol ?: result.protocol,
-                hasDrm = !it.playback.drm.isNullOrEmpty(),
+                url = it.playUrl,
+                protocol = it.protocol.wire.takeIf { wire -> wire != "unknown" }
+                    ?: result.protocol,
+                hasDrm = !it.decrypt.isNullOrBlank(),
             )
         } ?: return
         _uiState.update {
             it.copy(
                 inlinePreview = DetailInlinePreview(
-                    url = rendition.playback.playUrl.orEmpty(),
-                    headers = rendition.playback.httpHeaders.orEmpty(),
-                    protocol = rendition.playback.protocol ?: result.protocol,
+                    url = rendition.playUrl.orEmpty(),
+                    headers = rendition.headers,
+                    protocol = rendition.protocol.wire.takeIf { it != "unknown" }
+                        ?: result.protocol,
                     releaseId = print.releaseId,
                     autoplayAllowed = DataSaver.autoplayAllowed(
                         autoplayOn = true,
                         dataSaver = dataSaver,
                         onWifi = onWifi,
                     ),
-                    subtitles = rendition.tracks.subtitles.orEmpty().filterNotNull(),
+                    subtitles = rendition.tracks.mapNotNull { track ->
+                        val url = track.url?.trim()?.takeIf { it.isNotEmpty() }
+                            ?: return@mapNotNull null
+                        SubtitleTrackInfo(
+                            language = track.language,
+                            url = url,
+                            format = track.format,
+                            isDefault = track.isDefault,
+                            forced = track.forced,
+                        )
+                    },
                     subtitleLanguage = LanguageDefaults.effectiveSubtitleLanguage(
                         storedSubtitleLanguage, userRegion,
                     ),
