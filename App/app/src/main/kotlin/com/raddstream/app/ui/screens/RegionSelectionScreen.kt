@@ -8,6 +8,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -22,6 +23,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
@@ -43,6 +45,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -51,12 +56,14 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.raddstream.app.R
 import com.raddstream.app.data.RegionChoice
 import com.raddstream.app.data.RegionChoices
 import com.raddstream.app.ui.components.AuroraBackground
 import com.raddstream.app.ui.components.rememberReduceMotion
+import com.raddstream.app.ui.components.shinyJadeBackground
 import com.raddstream.app.ui.theme.RaddMotion
 import com.raddstream.app.ui.theme.RaddTokens
 import com.raddstream.app.viewmodel.RegionUiState
@@ -139,34 +146,25 @@ internal fun RegionContent(
     // HomeScreen rails pattern.
     val reduceMotion = rememberReduceMotion()
 
-    // Done/Skip are pinned below the scrolling cards: with the taller
-    // illustrated cards they fell below the fold on short screens, and
-    // the primary action must never need a scroll to find.
+    // Owner 24 Dec: the three choices ARE the screen. Big full-height
+    // poster cards fill everything between the question and Done/Skip;
+    // no scroll, no small website rows.
     Column(
         modifier = modifier
             .fillMaxSize()
             .navigationBarsPadding()
-            .padding(horizontal = 16.dp, vertical = 16.dp),
+            .padding(horizontal = 12.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Column(
-            modifier = Modifier
-                .weight(1f)
-                .verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-        // R0014: the top bar already asks the one question, so no
-        // second heading here — one short line, then the choices.
-        // Easy, not more things: pick, tap Done, watch.
         Text(
             text = "Pick one. We will show more like this on Home.",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        Spacer(Modifier.height(2.dp))
         state.choices.forEachIndexed { index, choice ->
             AnimatedVisibility(
                 visible = true,
+                modifier = Modifier.weight(1f),
                 enter = fadeIn(
                     tween(
                         durationMillis = RaddMotion.DurationDefault,
@@ -188,41 +186,40 @@ internal fun RegionContent(
                     choice = choice,
                     selected = choice.id == state.selectedId,
                     onSelect = { onSelect(choice.id) },
+                    modifier = Modifier.fillMaxSize(),
                 )
             }
         }
-
-        }
-        Button(
-            onClick = onDone,
-            enabled = !state.isSaving,
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(52.dp),
-            shape = RaddTokens.Shape.Pill,
-        ) {
-            if (state.isSaving) {
-                CircularProgressIndicator(
-                    modifier = Modifier.size(RaddTokens.Spinner.Primary),
-                    color = MaterialTheme.colorScheme.onPrimary,
-                    strokeWidth = RaddTokens.Spinner.StrokeInline,
-                )
-            } else {
-                Text("Done", style = MaterialTheme.typography.labelLarge)
-            }
-        }
-        // Session 121 (P-24): the question is a convenience, never a door — a viewer
-        // who does not want to choose skips straight to the default (Desi).
-        TextButton(
-            onClick = onSkip,
-            enabled = !state.isSaving,
+        Row(
             modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text("Skip")
+            TextButton(
+                onClick = onSkip,
+                enabled = !state.isSaving,
+                modifier = Modifier.weight(0.35f).height(52.dp),
+            ) {
+                Text("Skip")
+            }
+            Button(
+                onClick = onDone,
+                enabled = !state.isSaving,
+                modifier = Modifier.weight(0.65f).height(52.dp),
+                shape = RaddTokens.Shape.Pill,
+            ) {
+                if (state.isSaving) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(RaddTokens.Spinner.Primary),
+                        color = MaterialTheme.colorScheme.onPrimary,
+                        strokeWidth = RaddTokens.Spinner.StrokeInline,
+                    )
+                } else {
+                    Text("Done", style = MaterialTheme.typography.labelLarge)
+                }
+            }
         }
         if (state.saveFailed) {
-            // A message that appears under the thumb the viewer just used is invisible to a screen
-            // reader unless it is announced, so this text node is a polite live region.
             Text(
                 text = "Couldn't save your choice — please try again.",
                 style = MaterialTheme.typography.bodySmall,
@@ -230,120 +227,109 @@ internal fun RegionContent(
                 modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
             )
         }
-        // Audit #39: ONE Skip. There used to be a second "Skip for now" below
-        // this one; both did the same thing (save Desi, continue), so the
-        // second is deleted, not hidden.
-        Spacer(Modifier.height(16.dp))
     }
 }
 
 /**
- * One selectable card: a name, one line about what it holds, and nothing
- * else. The whole surface is the tap target, and it carries a radio-button
- * role with a real selected state: a screen reader has to say which of the
- * three is the answer, not read the check mark as a separate picture.
- *
- * The selected card wears the brand jade — a left edge bar and the check
- * badge, both animated in — so the answer reads at a glance instead of
- * needing a second look.
+ * One big poster card (owner 24 Dec): generated poster-collage art fills
+ * the card, flag-colour stripes + country codes sit top-start, famous
+ * titles and the Hindi/Urdu dub promise ride glass chips over a dark
+ * gradient, and the selected card wears a jade edge + check. Whole card
+ * is the radio tap target.
  */
 @Composable
 internal fun RegionChoiceCard(
     choice: RegionChoice,
     selected: Boolean,
     onSelect: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val jade = MaterialTheme.colorScheme.primary
-    // Session 154 (R-1): the check badge rides the motion tokens and
-    // reduced-motion users get a 30ms alpha crossfade, never a scale.
-    val reduceMotion = rememberReduceMotion()
     val borderColor by animateColorAsState(
-        if (selected) jade else MaterialTheme.colorScheme.outlineVariant,
+        if (selected) jade else Color.White.copy(alpha = 0.22f),
         label = "regionCardBorder",
     )
+    val art = when (choice.id) {
+        "east_asian" -> R.drawable.region_bg_east_asian
+        "international" -> R.drawable.region_bg_international
+        else -> R.drawable.region_bg_desi
+    }
+    val flags = when (choice.id) {
+        "east_asian" -> listOf("KR" to Color(0xFFCD2E3A), "CN" to Color(0xFFDE2910), "JP" to Color.White)
+        "international" -> listOf("US" to Color(0xFF3C3B6E), "UK" to Color(0xFFC8102E), "WORLD" to jade)
+        else -> listOf("PK" to Color(0xFF01411C), "IN" to Color(0xFFFF9933))
+    }
+    val languageChip = when (choice.id) {
+        "east_asian" -> "Korean · Chinese · Anime · Eng Sub"
+        "international" -> "Hollywood · English · World"
+        else -> "Hindi Dubbed · Urdu Dubbed"
+    }
+    val titleChip = when (choice.id) {
+        "east_asian" -> "Squid Game · Naruto · One Piece"
+        "international" -> "John Wick · Dune · Money Heist"
+        else -> "Pushpa · Jawan · Animal"
+    }
 
     Surface(
-        modifier = Modifier
-            .fillMaxWidth()
+        modifier = modifier
             .clip(RaddTokens.Shape.ChoiceCard)
-            .heightIn(min = 80.dp)
-            .selectable(
-                selected = selected,
-                role = Role.RadioButton,
-                onClick = onSelect,
-            )
+            .selectable(selected = selected, role = Role.RadioButton, onClick = onSelect)
             .testTag("regionChoice_${choice.id}"),
         shape = RaddTokens.Shape.ChoiceCard,
-        color = if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.14f) else MaterialTheme.colorScheme.surfaceContainerHigh,
+        color = Color.Black,
         border = BorderStroke(
             if (selected) RaddTokens.Border.Emphasis else RaddTokens.Border.Hairline,
             borderColor,
         ),
         tonalElevation = if (selected) RaddTokens.Elevation.Selected else RaddTokens.Elevation.None,
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(IntrinsicSize.Max),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            // Illustrated tile: the region's own house line-art
-            // (clapperboard / lantern / globe) on a charcoal tile.
-            // Jade when selected, quiet outline when not — the picture
-            // says what the card holds before the words are read.
+        Box(Modifier.fillMaxSize()) {
+            Image(
+                painter = painterResource(art),
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+            )
+            Box(
+                Modifier.fillMaxSize().background(
+                    Brush.verticalGradient(
+                        listOf(
+                            Color.Black.copy(alpha = 0.18f),
+                            Color.Transparent,
+                            Color.Black.copy(alpha = 0.88f),
+                        ),
+                    ),
+                ),
+            )
+            Row(
+                modifier = Modifier.align(Alignment.TopStart).padding(12.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                flags.forEach { (code, stripe) ->
+                    Row(
+                        modifier = Modifier
+                            .clip(RaddTokens.Shape.Pill)
+                            .background(Color.Black.copy(alpha = 0.55f))
+                            .padding(horizontal = 8.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    ) {
+                        Box(
+                            Modifier.size(width = 14.dp, height = 9.dp)
+                                .clip(RaddTokens.Shape.Micro)
+                                .background(stripe),
+                        )
+                        Text(code, color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.ExtraBold)
+                    }
+                }
+            }
             Box(
                 modifier = Modifier
-                    .padding(start = 16.dp)
-                    .size(46.dp)
-                    .clip(RaddTokens.Shape.Card)
-                    .background(
-                        if (selected) jade.copy(alpha = 0.16f)
-                        else MaterialTheme.colorScheme.surfaceContainer,
-                    ),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    painter = painterResource(
-                        when (choice.title) {
-                            "East Asian" -> R.drawable.ic_region_east_asian
-                            "International" -> R.drawable.ic_region_international
-                            else -> R.drawable.ic_region_desi
-                        },
-                    ),
-                    contentDescription = null,
-                    tint = if (selected) jade else MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(30.dp),
-                )
-            }
-            Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .padding(horizontal = 14.dp, vertical = 10.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                Text(
-                    text = choice.title,
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    fontWeight = FontWeight.SemiBold,
-                )
-                // R0014: one line under the name is enough — the old
-                // extra hint line repeated the tagline on every card.
-                Text(
-                    text = choice.tagline,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            // Selected wears the jade check; unselected keeps an empty
-            // radio ring so the choice reads as one-of-three at a glance
-            // and the layout never shifts when the pick moves.
-            Box(
-                modifier = Modifier
-                    .padding(end = 16.dp)
-                    .size(28.dp)
+                    .align(Alignment.TopEnd)
+                    .padding(12.dp)
+                    .size(30.dp)
                     .clip(CircleShape)
-                    .background(if (selected) jade else MaterialTheme.colorScheme.surfaceContainer),
+                    .background(if (selected) jade else Color.Black.copy(alpha = 0.45f)),
                 contentAlignment = Alignment.Center,
             ) {
                 if (selected) {
@@ -351,9 +337,45 @@ internal fun RegionChoiceCard(
                         painter = painterResource(R.drawable.ic_action_check),
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.onPrimary,
-                        modifier = Modifier.size(16.dp),
+                        modifier = Modifier.size(17.dp),
                     )
                 }
+            }
+            Column(
+                modifier = Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(5.dp),
+            ) {
+                Text(
+                    text = choice.title,
+                    color = Color.White,
+                    fontSize = 27.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                )
+                Text(
+                    text = choice.tagline,
+                    color = Color.White.copy(alpha = 0.88f),
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        text = languageChip,
+                        color = Color(0xFF06231A),
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        modifier = Modifier.shinyJadeBackground(RaddTokens.Shape.Pill)
+                            .padding(horizontal = 9.dp, vertical = 5.dp),
+                    )
+                }
+                Text(
+                    text = titleChip,
+                    color = Color.White,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.clip(RaddTokens.Shape.Pill)
+                        .background(Color.Black.copy(alpha = 0.55f))
+                        .padding(horizontal = 9.dp, vertical = 5.dp),
+                )
             }
         }
     }

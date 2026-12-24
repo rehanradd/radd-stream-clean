@@ -161,8 +161,13 @@ class SubScreensMockupTest {
         // invention; the real choices are Desi, East Asian, International.
         compose.onNodeWithText("Desi").assertIsDisplayed()
         compose.onNodeWithText("East Asian").assertIsDisplayed()
-        compose.onNodeWithText("International").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("International").assertIsDisplayed()
         compose.onNodeWithText("Bollywood, with Hindi sound").assertIsDisplayed()
+        // Owner 24 Dec: big poster cards carry flag codes, the Hindi/Urdu
+        // dub promise and famous titles over the art.
+        compose.onNodeWithText("Hindi Dubbed · Urdu Dubbed").assertIsDisplayed()
+        compose.onNodeWithText("Pushpa · Jawan · Animal").assertIsDisplayed()
+        compose.onNodeWithText("PK").assertIsDisplayed()
         // The jade check badge is a plain Icon inside the selectable card,
         // so the card's merged semantics swallow its test tag — the stored
         // pick is pinned through the card's own selected state instead.
