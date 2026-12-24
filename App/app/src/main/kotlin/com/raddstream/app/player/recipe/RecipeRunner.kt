@@ -815,11 +815,18 @@ class RecipeRunner(
                 failure.httpStatus in 500..599)
 
     /**
-     * Null = ready. Range-probe 64KiB. Format is read from the
-     * body/extension, never the protocol label alone: an .mp4
-     * labelled hls still plays, an HTML error page labelled mp4
-     * does not crown a broken winner. 403/404/410/429 skip the
-     * copy; 416/405 (Range unsupported) retry without Range.
+     * Null = ready. Range-probe 64KiB for progressive copies.
+     * HLS/DASH manifests probe WITHOUT Range first: lane A census
+     * 24 Dec 2026 proved a Range master fetch (206) poisons the
+     * variant playlist (403) on earnvids/streamhg/gd_mirror, while
+     * a plain master GET (200) then variant+segment succeed; the
+     * old Range-first probe failed those playable copies and 403
+     * is not transient, so they never retried. Format is read
+     * from the body/extension, never the protocol label alone:
+     * an .mp4 labelled hls still plays (and keeps its Range
+     * probe, below), an HTML error page labelled mp4 does not
+     * crown a broken winner. 403/404/410/429 skip the copy;
+     * 416/405 (Range unsupported) retry without Range.
      */
     /** Probe verdict plus the exact head bytes it fetched. */
     private data class ProbeOutcome(
@@ -835,7 +842,18 @@ class RecipeRunner(
     ): ProbeOutcome {
         var rangeSupported: Boolean? = null
         var url = minted.fileUrl
-        var sentRange = true
+        // Manifest-first: protocol label or manifest extension,
+        // unless the path is plainly a media file (an .mp4
+        // labelled hls keeps the Range/resume probe).
+        val probePath = url.substringBefore("?").substringBefore("#").lowercase()
+        val mediaPath = listOf(
+            ".mp4", ".mkv", ".webm", ".mov", ".ts", ".avi", ".m4v",
+        ).any { probePath.endsWith(it) }
+        val manifestFirst = !mediaPath && (
+            WireRecipe.normalizeProtocol(minted.recipe.protocol)
+                in setOf("hls", "dash") ||
+                probePath.endsWith(".m3u8") || probePath.endsWith(".mpd"))
+        var sentRange = !manifestFirst
         var crossHostRedirect = false
         repeat(5) {
             val headers = if (sentRange) {

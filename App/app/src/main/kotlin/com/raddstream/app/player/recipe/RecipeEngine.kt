@@ -828,7 +828,23 @@ class RecipeEngine(
                                 out !in FILE_URL_ALIASES &&
                                 !laterUsesOut &&
                                 (probeNamed || isMediaUrl(url))
-                            val addedRange = probeFetch &&
+                            // Census 24 Dec: a Range master fetch
+                            // poisons the variant (403) on
+                            // earnvids/streamhg/gd_mirror. A
+                            // manifest probe step reads capped
+                            // plain GET; progressive keeps Range.
+                            val probePath = url.substringBefore("?")
+                                .substringBefore("#").lowercase()
+                            val mediaFilePath = listOf(
+                                ".mp4", ".mkv", ".webm", ".mov",
+                                ".ts", ".avi", ".m4v",
+                            ).any { probePath.endsWith(it) }
+                            val manifestProbe = !mediaFilePath && (
+                                WireRecipe.normalizeProtocol(recipe.protocol)
+                                    in setOf("hls", "dash") ||
+                                    probePath.endsWith(".m3u8") ||
+                                    probePath.endsWith(".mpd"))
+                            val addedRange = probeFetch && !manifestProbe &&
                                 headerValue(stepHeaders, "range") == null
                             val fetchHeaders = if (addedRange) {
                                 stepHeaders + ("Range" to
