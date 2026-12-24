@@ -9,6 +9,7 @@ import com.raddstream.app.data.downloads.normalizeSavedQualityLabel
 import com.raddstream.app.data.downloads.provenRecipeCeilingBand
 import com.raddstream.app.data.downloads.provenTierHeights
 import com.raddstream.app.network.models.OptionGroup
+import com.raddstream.app.network.models.WireText
 import com.raddstream.app.network.models.VerifiedDownloadQuality
 import com.raddstream.app.player.AutoLabelTruth
 import com.raddstream.app.player.DataSaver
@@ -1452,9 +1453,8 @@ fun selectedCopyOption(
 }
 
 private fun knownTrackLanguages(values: List<String?>): List<String> =
-    values.mapNotNull { it?.trim()?.takeIf { v -> v.isNotEmpty() } }
-        .filter { it.lowercase() !in setOf("unknown", "n/a", "na", "none", "und") }
-        .distinctBy { it.lowercase() }
+    WireText.normalizedLanguages(values)
+        .map { it.replaceFirstChar { c -> c.uppercase() } }
 
 /**
  * Detail lane: audio/subtitle line for ONE copy only. Proven track
@@ -1474,8 +1474,12 @@ fun copyAudioSubtitleLine(
         option.subtitleTracks.map { it.language ?: it.label ?: it.name }
             .ifEmpty { option.subtitleLanguages },
     )
-    val originals = originalLanguages.map { it.trim().lowercase() }.toSet()
+    val originals = WireText.normalizedLanguages(originalLanguages).toSet()
     val parts = mutableListOf<String>()
+    // Same Dub/Sub truth as the card pill, first, then the detail.
+    WireText.detailDubSubLabel(audio, subtitles.isNotEmpty(), originals)
+        ?.takeIf { it != "Subtitles available" }
+        ?.let { parts += it }
     if (audio.isNotEmpty()) {
         parts += "Audio: " + audio.joinToString(", ") { lang ->
             if (originals.isNotEmpty() && lang.lowercase() !in originals) "$lang (dubbed)" else lang

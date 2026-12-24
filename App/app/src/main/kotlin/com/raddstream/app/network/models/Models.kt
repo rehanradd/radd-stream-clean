@@ -222,7 +222,11 @@ data class Post(
     @JsonAdapter(FlexibleStringDeserializer::class) val genres: String? = null,
     val industry: String? = null,
     val country: String? = null,
+    /** Audio languages actually carried, joined; never the original alone. */
     val language: String? = null,
+    /** Language the work was made in; null = unknown, never guessed. */
+    @SerializedName("original_language")
+    val originalLanguage: String? = null,
     /**
      * Whether at least one print of this work claims subtitles, as the server's own
      * release-label grammar answered it (`viewer._subtitled_posts`). Subtitles are a
@@ -592,6 +596,11 @@ data class PostDetail(
     val industry: String? = null,
     val country: String? = null,
     val language: String? = null,
+    @SerializedName("original_language")
+    val originalLanguage: String? = null,
+    val subtitled: Boolean? = null,
+    @SerializedName("english_subtitled")
+    val englishSubtitled: Boolean? = null,
     val releases: List<ReleaseDetail> = emptyList(),
     /**
      * Detail review (Nov 2026, P1): the server caps the detail at 1,000

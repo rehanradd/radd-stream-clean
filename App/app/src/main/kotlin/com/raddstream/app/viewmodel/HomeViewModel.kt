@@ -148,8 +148,14 @@ enum class HomeFilter(val label: String) {
     Movies("Movies"),
     Series("Series"),
     Anime("Anime"),
-    HindiDubbed("Hindi Dub"),
-    English("English"),
+    // Owner 24 Dec desi user POV: language chips read like the card
+    // badge, so a Pakistani/Indian user picks by audio/subtitle fact.
+    HindiDubbed("Hindi"),
+    Urdu("Urdu"),
+    Punjabi("Punjabi"),
+    Dual("Dual"),
+    EngSub("Eng Sub"),
+    Original("Original"),
     ;
 
     /** The empty-filter line when this chip hides every rail. */
@@ -159,8 +165,12 @@ enum class HomeFilter(val label: String) {
             Movies -> "No movies here yet."
             Series -> "No series here yet."
             Anime -> "No anime here yet."
-            HindiDubbed -> "No Hindi dubbed here yet."
-            English -> "No English here yet."
+            HindiDubbed -> "No Hindi here yet."
+            Urdu -> "No Urdu here yet."
+            Punjabi -> "No Punjabi here yet."
+            Dual -> "No Dual audio here yet."
+            EngSub -> "No Eng Sub here yet."
+            Original -> "No Original audio here yet."
         }
 }
 
@@ -174,7 +184,11 @@ internal fun homeFilterMatches(section: HomeSection, filter: HomeFilter): Boolea
             key == "series" || key == "panel:series"
         HomeFilter.Anime -> section.type == "anime" || key == "anime" || key == "panel:anime"
         HomeFilter.HindiDubbed -> key.contains("hindi")
-        HomeFilter.English -> key.contains("english")
+        HomeFilter.Urdu -> key.contains("urdu")
+        HomeFilter.Punjabi -> key.contains("punjabi")
+        HomeFilter.Dual -> key.contains("dual")
+        HomeFilter.EngSub -> key.contains("eng") || key.contains("subtitle")
+        HomeFilter.Original -> key.contains("original")
         // Unreachable: ALL returns true above. It stays so the `when` is
         // exhaustive without an `else` that would silently swallow a new chip.
         HomeFilter.All -> true
@@ -224,9 +238,23 @@ internal fun isHindiDubbedPost(post: Post): Boolean =
     post.language?.contains("hindi", ignoreCase = true) == true ||
         post.displayTitle.contains("hindi", ignoreCase = true)
 
-/** English chip: language says English. */
-internal fun isEnglishPost(post: Post): Boolean =
-    post.language?.contains("english", ignoreCase = true) == true
+/** Language chip predicates read the same truth as the card badge. */
+internal fun audioLanguagesOf(post: Post): List<String> =
+    com.raddstream.app.ui.components.TileAudioBadges.audioLanguages(post)
+
+internal fun isLanguagePost(post: Post, language: String): Boolean =
+    language in audioLanguagesOf(post)
+
+internal fun isDualPost(post: Post): Boolean = audioLanguagesOf(post).size >= 2
+
+internal fun isEngSubPost(post: Post): Boolean = post.englishSubtitled == true
+
+internal fun isOriginalPost(post: Post): Boolean {
+    val audio = audioLanguagesOf(post)
+    if (audio.size != 1) return false
+    val originals = com.raddstream.app.ui.components.TileAudioBadges.originalLanguages(post)
+    return originals.isEmpty() || audio.first() in originals
+}
 
 /**
  * Whether one post belongs under a chip. Movies/Series read the
@@ -241,8 +269,12 @@ internal fun homeFilterMatchesPost(post: Post, filter: HomeFilter): Boolean =
         HomeFilter.Series -> post.contentType?.lowercase()?.trim() in
             setOf("series", "complete_season", "ongoing_season", "miniseries")
         HomeFilter.Anime -> isAnimePost(post)
-        HomeFilter.HindiDubbed -> isHindiDubbedPost(post)
-        HomeFilter.English -> isEnglishPost(post)
+        HomeFilter.HindiDubbed -> isLanguagePost(post, "hindi") || isHindiDubbedPost(post)
+        HomeFilter.Urdu -> isLanguagePost(post, "urdu")
+        HomeFilter.Punjabi -> isLanguagePost(post, "punjabi")
+        HomeFilter.Dual -> isDualPost(post)
+        HomeFilter.EngSub -> isEngSubPost(post)
+        HomeFilter.Original -> isOriginalPost(post)
     }
 
 /**

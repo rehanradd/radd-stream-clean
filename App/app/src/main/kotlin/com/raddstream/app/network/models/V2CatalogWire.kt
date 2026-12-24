@@ -1,5 +1,6 @@
 package com.raddstream.app.network.models
 
+import com.google.gson.annotations.JsonAdapter
 import com.google.gson.annotations.SerializedName
 import com.raddstream.app.data.QualityCategory
 import com.raddstream.app.network.streamRedirectUrl
@@ -114,6 +115,32 @@ data class WireBrowseItem(
     val languages: List<String?> = emptyList(),
     val country: String? = null,
     val industry: String? = null,
+    @SerializedName("original_language")
+    val originalLanguage: String? = null,
+    val subtitled: Boolean? = null,
+    @SerializedName("english_subtitled")
+    val englishSubtitled: Boolean? = null,
+    @SerializedName("poster_url")
+    val posterUrl: String? = null,
+    @SerializedName("backdrop_url")
+    val backdropUrl: String? = null,
+    @SerializedName("result_kind")
+    val resultKind: String? = null,
+    @SerializedName("season_number")
+    val seasonNumber: Int? = null,
+    @SerializedName("season_label")
+    val seasonLabel: String? = null,
+    @SerializedName("open_season")
+    val openSeason: Int? = null,
+    @SerializedName("episode_count")
+    val episodeCount: Int? = null,
+    @SerializedName("seasons_count")
+    val seasonsCount: Int? = null,
+    @SerializedName("season_options")
+    val seasonOptions: List<SeasonOption>? = null,
+    @SerializedName("family_id")
+    @JsonAdapter(FlexibleStringDeserializer::class)
+    val familyId: String? = null,
     @SerializedName("release_date")
     val releaseDate: String? = null,
     @SerializedName("site_count")
@@ -169,7 +196,7 @@ data class WireBrowseItem(
         // Honest absent: unknown stays null, never a guessed false.
         isAnimated = animated ?: workType?.trim()?.equals("anime", ignoreCase = true)?.takeIf { it },
         seasons = seasons?.toString(), qualityMax = qualityMax, qualityMaxTruth = qualityMaxTruth,
-        posterUrl = absolutizeArtUrl(poster?.src, baseUrl),
+        posterUrl = absolutizeArtUrl(posterUrl ?: poster?.src, baseUrl),
         backdropUrls = backdrops.mapNotNull { absolutizeArtUrl(it.src, baseUrl) }
             .takeIf { it.isNotEmpty() }
             ?.joinToString(prefix = "[\"", postfix = "\"]", separator = "\",\"") {
@@ -182,8 +209,20 @@ data class WireBrowseItem(
         industry = industry,
         country = country,
         releaseDate = releaseDate,
-        language = languages.filterNotNull().firstOrNull(),
-        subtitled = null,
+        // All audio languages, not only the first: first-only made
+        // Naruto read English/Japanese and hid the Hindi dub.
+        language = languages.filterNotNull().joinToString(", ").takeIf { it.isNotBlank() },
+        originalLanguage = originalLanguage,
+        subtitled = subtitled,
+        englishSubtitled = englishSubtitled,
+        resultKind = resultKind,
+        seasonNumber = seasonNumber,
+        seasonLabel = seasonLabel,
+        openSeason = openSeason,
+        episodeCount = episodeCount,
+        seasonsCount = seasonsCount,
+        seasonOptions = seasonOptions,
+        familyId = familyId,
         releaseCount = prints,
         sourceCount = null,
         workRef = workRef,
@@ -242,6 +281,11 @@ data class WireDetailWork(
     val languages: List<String?> = emptyList(),
     val country: String? = null,
     val industry: String? = null,
+    @SerializedName("original_language")
+    val originalLanguage: String? = null,
+    val subtitled: Boolean? = null,
+    @SerializedName("english_subtitled")
+    val englishSubtitled: Boolean? = null,
     val rating: String? = null,
     @SerializedName("runtime_minutes")
     val runtimeMinutes: Int? = null,
@@ -727,7 +771,11 @@ data class WireWorkDetailResponse(
                 ?: detailWork.workType?.trim()?.equals("anime", ignoreCase = true)?.takeIf { it },
             industry = detailWork.industry,
             country = detailWork.country,
-            language = detailWork.languages.filterNotNull().firstOrNull(),
+            language = detailWork.languages.filterNotNull().joinToString(", ")
+                .takeIf { it.isNotBlank() },
+            originalLanguage = detailWork.originalLanguage,
+            subtitled = detailWork.subtitled,
+            englishSubtitled = detailWork.englishSubtitled,
             releases = releases,
             releaseTotal = printTotal,
             releasesTruncated = printsTruncated,

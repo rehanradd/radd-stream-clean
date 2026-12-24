@@ -2017,8 +2017,12 @@ internal fun DetailContent(
         // The work's own languages are a plain val, not remember: this
         // runs in the LazyColumn's scope, which is not a @Composable
         // context, and the list is one short parse.
-        val originalLanguages =
-            WireText.listOf(post.language).map { it.trim() }.filter(::isKnownLanguage)
+        // Original truth only: post.language is carried audio now,
+        // never the original by itself.
+        val originalLanguages = listOfNotNull(
+            WireText.normalizeLanguage(post.originalLanguage)
+                ?.replaceFirstChar { it.uppercase() },
+        )
         // Detail lane: claim only the SELECTED copy's audio/subtitles.
         // Aggregating every print/season claimed Hindi/Urdu/subtitles
         // the copy Play/Download acts on may not carry. No ladder copy
@@ -5529,17 +5533,19 @@ internal fun audioSubtitleLine(
     // a dead/download-only Bengali print claimed Bengali in Detail while
     // the player had no such track.
     val playable = prints.filter { it.playableHere }.ifEmpty { prints }
-    val audio = playable.flatMap { it.languages }.map { it.trim() }
-        .filter { isKnownLanguage(it) }.distinct()
+    val audio = WireText.normalizedLanguages(playable.flatMap { it.languages })
+        .map { it.replaceFirstChar { c -> c.uppercase() } }
     // 3505 honesty: burned-in subtitles are not a selectable track —
     // detail claimed "Subtitles: English" while the player honestly
     // said "No subtitles yet". Name burned-in as burned-in.
-    val trackSubs = playable.filter { it.subtitlesAvailable && !it.subtitlesHardcoded }
-        .flatMap { it.subtitleLangs }.map { it.trim() }
-        .filter { isKnownLanguage(it) }.distinct()
-    val burnedSubs = playable.filter { it.subtitlesAvailable && it.subtitlesHardcoded }
-        .flatMap { it.subtitleLangs }.map { it.trim() }
-        .filter { isKnownLanguage(it) }.distinct()
+    val trackSubs = WireText.normalizedLanguages(
+        playable.filter { it.subtitlesAvailable && !it.subtitlesHardcoded }
+            .flatMap { it.subtitleLangs },
+    ).map { it.replaceFirstChar { c -> c.uppercase() } }
+    val burnedSubs = WireText.normalizedLanguages(
+        playable.filter { it.subtitlesAvailable && it.subtitlesHardcoded }
+            .flatMap { it.subtitleLangs },
+    ).map { it.replaceFirstChar { c -> c.uppercase() } }
         .filter { it !in trackSubs }
     val subtitles = trackSubs + burnedSubs
     // Detail review (Nov 2026, P1): the first real surround layout
@@ -5548,9 +5554,13 @@ internal fun audioSubtitleLine(
     // has one.
     val layout = playable.firstNotNullOfOrNull { it.channelLayout }
     if (audio.isEmpty() && subtitles.isEmpty()) return null
-    val originals = originalLanguages.map { it.trim().lowercase() }.toSet()
+    val originals = WireText.normalizedLanguages(originalLanguages).toSet()
     return buildString {
+        WireText.detailDubSubLabel(audio, subtitles.isNotEmpty(), originals)
+            ?.takeIf { it != "Subtitles available" }
+            ?.let { append(it) }
         if (audio.isNotEmpty()) {
+            if (isNotEmpty()) append(" · ")
             append("Audio: ").append(audio.joinToString(", ") { lang ->
                 if (originals.isNotEmpty() && lang.lowercase() !in originals) "$lang (dubbed)" else lang
             })

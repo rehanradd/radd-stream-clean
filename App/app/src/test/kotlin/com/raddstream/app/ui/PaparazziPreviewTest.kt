@@ -288,6 +288,44 @@ class PaparazziPreviewTest {
         }
     }
 
+    // Owner 24 Dec all scenarios: language pill top, Season pill
+    // bottom, both dark glass + jade border + white bold. Dual for
+    // Hindi+English, Korean Eng Sub for Korean audio + English subtitles, Hindi for
+    // Hindi audio. No Dub/Only words on the card.
+    @Test
+    fun posterCardLanguageBadgeScenarios() {
+        paparazzi.snapshot {
+            themed {
+                Row(
+                    modifier = Modifier.padding(16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    PosterCard(
+                        post = moneyHeist.copy(
+                            resultKind = "season", seasonNumber = 2,
+                            seasonLabel = "Season 2", openSeason = 2,
+                            language = "English, Hindi", subtitled = true,
+                            englishSubtitled = true,
+                        ),
+                        modifier = Modifier.width(112.dp),
+                    )
+                    PosterCard(
+                        post = moneyHeist.copy(
+                            title = "Squid Game", industry = "K-Drama",
+                            originalLanguage = "Korean", language = "Korean",
+                            subtitled = true, englishSubtitled = true,
+                            resultKind = "season",
+                            seasonNumber = 2, seasonLabel = "Season 2",
+                            openSeason = 2,
+                        ),
+                        modifier = Modifier.width(112.dp),
+                    )
+                    PosterCard(post = jawan, modifier = Modifier.width(112.dp))
+                }
+            }
+        }
+    }
+
     @Test
     fun posterCardRailRow() {
         paparazzi.snapshot {

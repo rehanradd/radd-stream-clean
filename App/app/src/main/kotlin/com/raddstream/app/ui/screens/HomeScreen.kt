@@ -558,7 +558,13 @@ internal fun HomeContent(
     // Panel design tokens: banner, section hide/order, feature gates.
     val design = com.raddstream.app.ui.theme.LocalAppDesign.current
     val adViewer = com.raddstream.app.ui.theme.LocalAdViewer.current
-    var filterName by rememberSaveable { mutableStateOf(HomeFilter.All.name) }
+    // Owner 24 Dec: language preference remembered across app opens.
+    val filterPrefs = remember {
+        context.getSharedPreferences("home_filter", android.content.Context.MODE_PRIVATE)
+    }
+    var filterName by rememberSaveable {
+        mutableStateOf(filterPrefs.getString("language_filter", HomeFilter.All.name) ?: HomeFilter.All.name)
+    }
     val filter = HomeFilter.entries.firstOrNull { it.name == filterName } ?: HomeFilter.All
     // P2-12 (audit B-43): the rails' entered set — the My List pattern
     // (MyListScreen, round 6 §4), copied exactly: the set lives here,
@@ -1003,7 +1009,11 @@ internal fun HomeContent(
             ) {
                 HomeFilterRow(
                     selected = filter,
-                    onSelect = { chosen -> filterName = (if (chosen == filter) HomeFilter.All else chosen).name },
+                    onSelect = { chosen ->
+                        val next = if (chosen == filter) HomeFilter.All else chosen
+                        filterName = next.name
+                        filterPrefs.edit().putString("language_filter", next.name).apply()
+                    },
                 )
             }
         }
@@ -1383,7 +1393,10 @@ internal fun HomeContent(
                         title = design.emptyText.ifBlank { filter.emptyMessage },
                         message = "Try another filter.",
                         action = {
-                            OutlinedButton(onClick = { filterName = HomeFilter.All.name }) {
+                            OutlinedButton(onClick = {
+                                filterName = HomeFilter.All.name
+                                filterPrefs.edit().putString("language_filter", HomeFilter.All.name).apply()
+                            }) {
                                 Text("Show all")
                             }
                         },

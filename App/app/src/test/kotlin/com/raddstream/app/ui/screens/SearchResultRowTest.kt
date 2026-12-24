@@ -64,10 +64,11 @@ class SearchResultRowTest {
     )
 
     @Test
-    fun `language badge is first known language only`() {
+    fun `card badge follows all language scenarios`() {
         assertEquals("Hindi", posterLanguageBadge(samplePost(1, "Jawan")))
         assertEquals("Hindi", posterLanguageBadge(samplePost(1, "Jawan", language = "hin")))
-        assertEquals("Urdu", posterLanguageBadge(samplePost(1, "Jawan", language = "Urdu + Hindi")))
+        assertEquals("Dual", posterLanguageBadge(samplePost(1, "Jawan", language = "Urdu + Hindi")))
+        assertEquals("Telugu", posterLanguageBadge(samplePost(1, "Salaar", language = "Telugu")))
         assertNull(posterLanguageBadge(samplePost(1, "Jawan", language = "Unknown")))
         assertNull(posterLanguageBadge(samplePost(1, "Jawan", language = null)))
     }

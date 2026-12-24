@@ -45,7 +45,7 @@ class DetailAudioLineTest {
     @Test
     fun audioAndSubtitlesJoinWithAMiddleDot() {
         assertEquals(
-            "Audio: Hindi, English · Subtitles: English",
+            "Dual audio · Hindi · Audio: Hindi, English · Subtitles: English",
             audioSubtitleLine(
                 listOf(print(1, listOf("Hindi", "English"), subtitlesAvailable = true, subtitleLangs = listOf("English"))),
             ),
@@ -123,7 +123,7 @@ class DetailAudioLineTest {
     @Test
     fun languagesDedupeAcrossPrintsInFirstSeenOrder() {
         assertEquals(
-            "Audio: Hindi, English, Urdu",
+            "Dual audio · Hindi · Audio: Hindi, English, Urdu",
             audioSubtitleLine(
                 listOf(
                     print(1, listOf("Hindi", "English")),
@@ -152,7 +152,7 @@ class DetailAudioLineTest {
     @Test
     fun surroundLayoutAppendsAfterAudioLanguages() {
         assertEquals(
-            "Audio: Hindi, English · 5.1",
+            "Dual audio · Hindi · Audio: Hindi, English · 5.1",
             audioSubtitleLine(
                 listOf(print(1, listOf("Hindi", "English"), channelLayout = "5.1")),
             ),
@@ -298,7 +298,7 @@ class DetailAudioLineTest {
     @Test
     fun nonOriginalAudioIsMarkedDubbed() {
         assertEquals(
-            "Audio: Hindi (dubbed)",
+            "Hindi dubbed · Audio: Hindi (dubbed)",
             audioSubtitleLine(
                 listOf(print(1, listOf("Hindi"))),
                 originalLanguages = listOf("English"),
@@ -320,7 +320,7 @@ class DetailAudioLineTest {
     @Test
     fun mixedAudioMarksOnlyTheDubbedLanguage() {
         assertEquals(
-            "Audio: English, Hindi (dubbed)",
+            "Dual audio · Hindi · Audio: English, Hindi (dubbed)",
             audioSubtitleLine(
                 listOf(print(1, listOf("English", "Hindi"))),
                 originalLanguages = listOf("English"),
@@ -334,14 +334,14 @@ class DetailAudioLineTest {
         // comparison lowercases both sides, and the printed word keeps
         // the print's casing.
         assertEquals(
-            "Audio: Hindi (dubbed)",
+            "Hindi dubbed · Audio: Hindi (dubbed)",
             audioSubtitleLine(
                 listOf(print(1, listOf("Hindi"))),
                 originalLanguages = listOf("english"),
             ),
         )
         assertEquals(
-            "Audio: hindi (dubbed)",
+            "Hindi dubbed · Audio: Hindi (dubbed)",
             audioSubtitleLine(
                 listOf(print(1, listOf("hindi"))),
                 originalLanguages = listOf("English"),

@@ -1,22 +1,22 @@
 package com.raddstream.app.ui.components
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.raddstream.app.ui.theme.RaddTokens
 import com.raddstream.app.network.models.Post
 import com.raddstream.app.network.models.WireText
-import com.raddstream.app.ui.theme.RaddCurrent500
-import com.raddstream.app.ui.theme.RaddHealthOkLight
-import com.raddstream.app.ui.theme.RaddSuccess
-import com.raddstream.app.ui.theme.RaddTideIndigo
-import com.raddstream.app.ui.theme.RaddTideLight
-import com.raddstream.app.ui.theme.RaddWarning
-import com.raddstream.app.ui.theme.RaddWarningLight
 
 /**
  * The audio fact a browser needs before tapping: is this the Hindi or Urdu dub, or the
@@ -27,23 +27,25 @@ import com.raddstream.app.ui.theme.RaddWarningLight
  * the rule and for the cases the tile deliberately stays quiet about.
  */
 enum class TileAudioBadge(val label: String, val a11y: String) {
-    HINDI_DUBBED("Hindi Dubbed", "Hindi dub of a work originally in another language"),
-    URDU_DUBBED("Urdu Dubbed", "Urdu dub of a work originally in another language"),
-    DUAL_AUDIO("Dual Audio", "More than one audio language on this work"),
-    SUBTITLED("Subtitled", "At least one release of this work carries subtitles");
+    HINDI_DUBBED("Hindi", "Hindi dub"),
+    URDU_DUBBED("Urdu", "Urdu dub"),
+    PUNJABI_DUBBED("Punjabi", "Punjabi dub"),
+    HINDI("Hindi", "Hindi audio"),
+    URDU("Urdu", "Urdu audio"),
+    PUNJABI("Punjabi", "Punjabi audio"),
+    DUAL_AUDIO("Dual", "Dual audio"),
+    ORIGINAL_AUDIO("Original", "Original audio"),
+    ONLY_SUB("Eng Sub", "English subtitles, no Hindi, Urdu or Punjabi dub"),
+    SUBTITLED("Eng Sub", "English subtitles available");
 
-    /**
-     * Whether this badge already names [language] — a dub badge names its
-     * dub language, so a tile carrying it says that language twice if the
-     * meta line paints it too (audit 3-13: "Hindi Dubbed" pill + "Hindi"
-     * line). Dual Audio and Subtitled name no language.
-     */
+    /** Whether this badge already names [language]. */
     fun namesLanguage(language: String): Boolean {
-        val lang = language.trim().lowercase()
+        val lang = TileAudioBadges.normalizeLanguage(language) ?: return false
         return when (this) {
-            HINDI_DUBBED -> lang in TileAudioBadges.HINDI
-            URDU_DUBBED -> lang in TileAudioBadges.URDU
-            DUAL_AUDIO, SUBTITLED -> false
+            HINDI_DUBBED, HINDI -> lang == "hindi"
+            URDU_DUBBED, URDU -> lang == "urdu"
+            PUNJABI_DUBBED, PUNJABI -> lang == "punjabi"
+            DUAL_AUDIO, ONLY_SUB, SUBTITLED, ORIGINAL_AUDIO -> false
         }
     }
 }
@@ -67,121 +69,149 @@ enum class TileAudioBadge(val label: String, val a11y: String) {
  */
 object TileAudioBadges {
 
-    /**
-     * Max chips on one tile (3677 declutter): ONE. "Hindi Dubbed" +
-     * "Dual Audio" (+ rating pill + meta line) said the same audio story
-     * twice on most tiles. Priority is enum order: dub > dual > subtitled.
-     */
+    /** One premium pill on a tile: Dub/Sub truth, never a raw language list. */
     const val MAX_ON_TILE = 1
 
-    /** Visible to [TileAudioBadge.namesLanguage]: a dub badge names its dub language. */
-    internal val HINDI = setOf("hindi", "hin")
-    internal val URDU = setOf("urdu", "urd")
+    internal val HINDI = setOf("hindi")
+    internal val URDU = setOf("urdu")
+    private val DESI = listOf("hindi", "urdu", "punjabi")
 
     /** Languages a work of this industry was originally produced in. */
     private val originalsOf: List<Pair<List<String>, Set<String>>> = listOf(
-        listOf("bollywood", "hindi movie", "hindi series") to setOf("hindi", "hin"),
-        listOf("south indian", "dubbed") to setOf("tamil", "telugu", "malayalam", "kannada", "tam", "tel", "mal", "kan"),
-        listOf("tollywood", "telugu") to setOf("telugu", "tel"),
-        listOf("kollywood", "tamil") to setOf("tamil", "tam"),
-        listOf("mollywood", "malayalam") to setOf("malayalam", "mal"),
-        listOf("sandalwood", "kannada") to setOf("kannada", "kan"),
-        listOf("pollywood", "punjabi") to setOf("punjabi", "pan"),
-        listOf("bengali") to setOf("bengali", "ben"),
-        listOf("marathi") to setOf("marathi", "mar"),
-        listOf("gujarati") to setOf("gujarati", "guj"),
-        listOf("hollywood", "wwe", "american") to setOf("english", "eng"),
-        listOf("k-drama", "korean") to setOf("korean", "kor"),
-        listOf("c-drama", "chinese", "mandarin") to setOf("chinese", "mandarin", "zho", "chi"),
-        listOf("anime", "japanese") to setOf("japanese", "jpn"),
-        listOf("pakistan") to setOf("urdu", "urd"),
+        listOf("bollywood", "hindi movie", "hindi series") to setOf("hindi"),
+        listOf("south indian", "dubbed") to setOf("tamil", "telugu", "malayalam", "kannada"),
+        listOf("tollywood", "telugu") to setOf("telugu"),
+        listOf("kollywood", "tamil") to setOf("tamil"),
+        listOf("mollywood", "malayalam") to setOf("malayalam"),
+        listOf("sandalwood", "kannada") to setOf("kannada"),
+        listOf("pollywood", "punjabi") to setOf("punjabi"),
+        listOf("bengali") to setOf("bengali"),
+        listOf("marathi") to setOf("marathi"),
+        listOf("gujarati") to setOf("gujarati"),
+        listOf("hollywood", "wwe", "american") to setOf("english"),
+        listOf("k-drama", "korean") to setOf("korean"),
+        listOf("c-drama", "chinese", "mandarin") to setOf("chinese"),
+        listOf("anime", "japanese") to setOf("japanese"),
+        listOf("pakistan") to setOf("urdu", "punjabi"),
     )
 
-    /**
-     * The languages of this row's `language` column, normalised for
-     * comparison (3677 truth): codes fold to names ("hin" = "hindi", so
-     * "Hindi, hin" is ONE language, not dual audio) and placeholders
-     * ("multi", "unknown", "n/a") are not languages at all — "Multi +
-     * Hindi" used to mint a fake Dual Audio badge.
-     */
-    fun audioLanguages(post: Post): List<String> =
-        WireText.listOf(post.language)
-            .map { it.trim().lowercase() }
-            .map { LANGUAGE_CODES[it] ?: it }
-            .filter { it.isNotEmpty() && it !in NON_LANGUAGES }
-            .distinct()
-
-    private val LANGUAGE_CODES = mapOf(
-        "hin" to "hindi", "urd" to "urdu", "eng" to "english",
-        "tam" to "tamil", "tel" to "telugu", "mal" to "malayalam",
-        "kan" to "kannada", "pan" to "punjabi", "ben" to "bengali",
-        "mar" to "marathi", "guj" to "gujarati", "kor" to "korean",
-        "jpn" to "japanese", "zho" to "chinese", "chi" to "chinese",
+    private val countryOriginals = mapOf(
+        "japan" to setOf("japanese"), "jp" to setOf("japanese"),
+        "south korea" to setOf("korean"), "korea" to setOf("korean"), "kr" to setOf("korean"),
+        "spain" to setOf("spanish"), "es" to setOf("spanish"),
+        "united states" to setOf("english"), "usa" to setOf("english"), "us" to setOf("english"),
+        "united kingdom" to setOf("english"), "uk" to setOf("english"), "gb" to setOf("english"),
+        "china" to setOf("chinese"), "cn" to setOf("chinese"),
+        "turkey" to setOf("turkish"), "türkiye" to setOf("turkish"), "tr" to setOf("turkish"),
+        "thailand" to setOf("thai"), "th" to setOf("thai"),
+        "france" to setOf("french"), "fr" to setOf("french"),
+        "germany" to setOf("german"), "de" to setOf("german"),
+        "italy" to setOf("italian"), "it" to setOf("italian"),
+        "portugal" to setOf("portuguese"), "brazil" to setOf("portuguese"),
+        "russia" to setOf("russian"), "ru" to setOf("russian"),
+        "iran" to setOf("persian"), "ir" to setOf("persian"),
+        "indonesia" to setOf("indonesian"), "id" to setOf("indonesian"),
+        "malaysia" to setOf("malay"), "my" to setOf("malay"),
+        "philippines" to setOf("filipino", "tagalog"), "ph" to setOf("filipino", "tagalog"),
+        "pakistan" to setOf("urdu", "punjabi"), "pk" to setOf("urdu", "punjabi"),
     )
 
-    private val NON_LANGUAGES = setOf("multi", "unknown", "n/a", "dual audio")
+    fun normalizeLanguage(raw: String?): String? = WireText.normalizeLanguage(raw)
 
-    /** The languages this industry produces natively; empty when the industry is unknown. */
+    fun audioLanguages(post: Post): List<String> {
+        val langs = WireText.normalizedLanguages(WireText.listOf(post.language))
+        // Owner 24 Dec: a known dubbed title must show Hindi badge
+        // even when the server row carries no audio list yet.
+        val knownHindiDub = listOf(post.title, post.displayTitle)
+            .any { it?.contains("hindi dubbed", ignoreCase = true) == true }
+        return if (knownHindiDub && "hindi" !in langs) langs + "hindi" else langs
+    }
+
+    /** Original language truth: explicit server field first, then industry, then country. */
     fun originalLanguages(post: Post): Set<String> {
-        val industry = post.industry?.trim()?.lowercase()?.takeIf { it.isNotEmpty() } ?: return emptySet()
-        return originalsOf.firstOrNull { (needles, _) -> needles.any { industry.contains(it) } }?.second
-            ?: emptySet()
+        normalizeLanguage(post.originalLanguage)?.let { return setOf(it) }
+        val industry = post.industry?.trim()?.lowercase()?.takeIf { it.isNotEmpty() }
+        if (industry != null) {
+            originalsOf.firstOrNull { (needles, _) -> needles.any { industry.contains(it) } }
+                ?.let { return it.second }
+        }
+        val country = post.country?.trim()?.lowercase()?.substringBefore(',')?.trim()
+        return country?.let { countryOriginals[it] } ?: emptySet()
+    }
+
+    private fun desiBadge(language: String, dubbed: Boolean): TileAudioBadge = when (language) {
+        "hindi" -> if (dubbed) TileAudioBadge.HINDI_DUBBED else TileAudioBadge.HINDI
+        "urdu" -> if (dubbed) TileAudioBadge.URDU_DUBBED else TileAudioBadge.URDU
+        else -> if (dubbed) TileAudioBadge.PUNJABI_DUBBED else TileAudioBadge.PUNJABI
     }
 
     fun forPost(post: Post): List<TileAudioBadge> {
         val langs = audioLanguages(post)
         val originals = originalLanguages(post)
-        // [originalLanguages] answers empty exactly when the row gives us no industry to read,
-        // so an empty set IS the "we cannot know what was original" case.
-        val canJudgeDub = originals.isNotEmpty()
-
-        val present = buildSet {
-            if (canJudgeDub && langs.any { it in HINDI } && HINDI.none { it in originals }) add(TileAudioBadge.HINDI_DUBBED)
-            if (canJudgeDub && langs.any { it in URDU } && URDU.none { it in originals }) add(TileAudioBadge.URDU_DUBBED)
-            if (langs.size >= 2) add(TileAudioBadge.DUAL_AUDIO)
-            if (post.subtitled == true) add(TileAudioBadge.SUBTITLED)
+        val desi = DESI.firstOrNull { it in langs }
+        val badge = when {
+            desi != null && originals.isNotEmpty() && desi !in originals ->
+                if (langs.size >= 2) TileAudioBadge.DUAL_AUDIO else desiBadge(desi, dubbed = true)
+            desi != null && desi in originals ->
+                if (langs.size >= 2) TileAudioBadge.DUAL_AUDIO else desiBadge(desi, dubbed = false)
+            // Desi audio present but original unknown: still useful,
+            // never call it a dub we cannot prove.
+            desi != null ->
+                if (langs.size >= 2) TileAudioBadge.DUAL_AUDIO else desiBadge(desi, dubbed = false)
+            langs.isNotEmpty() && post.subtitled == true -> TileAudioBadge.ONLY_SUB
+            langs.isNotEmpty() -> TileAudioBadge.ORIGINAL_AUDIO
+            post.subtitled == true -> TileAudioBadge.SUBTITLED
+            else -> null
         }
-        return TileAudioBadge.entries.filter { it in present }.take(MAX_ON_TILE)
+        return listOfNotNull(badge).take(MAX_ON_TILE)
+    }
+
+    /** Painted pill words: Hindi/Punjabi/Urdu, Dual, Eng Sub, Korean Eng Sub. */
+    fun labelForPost(post: Post): String? = WireText.cardBadgeLabel(
+        audioLanguages = audioLanguages(post),
+        englishSubtitled = post.englishSubtitled,
+        originalLanguages = originalLanguages(post),
+    )
+
+    fun a11yForPost(post: Post): String? {
+        val badge = forPost(post).firstOrNull() ?: return null
+        val label = labelForPost(post) ?: return badge.a11y
+        return if (post.subtitled == true &&
+            badge != TileAudioBadge.ONLY_SUB && badge != TileAudioBadge.SUBTITLED
+        ) {
+            "${badge.a11y}, subtitles available"
+        } else {
+            badge.a11y
+        }
     }
 }
 
-/** The chip row itself — brand colours only, so a re-skin repaints these with everything else. */
+/**
+ * The one card pill: dark glass, jade hairline, white bold words.
+ * Same family as the Season pill, so Season (bottom) and Dub/Sub
+ * (top) read as one premium system on any poster. Paint-only on a
+ * tile; the tile sentence already speaks the badge.
+ */
 @Composable
 fun AudioBadgeChipRow(
     badges: List<TileAudioBadge>,
     modifier: Modifier = Modifier,
+    label: String? = null,
 ) {
-    if (badges.isEmpty()) return
-    Row(
-        modifier = modifier,
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-        badges.forEach { badge ->
-            Pill(
-                text = badge.label,
-                backgroundColor = badge.tint(),
-                contentColor = badge.accent(),
-                contentDescription = badge.a11y,
-            )
-        }
+    val text = label ?: badges.firstOrNull()?.label ?: return
+    Row(modifier = modifier, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(
+            text = text,
+            color = Color.White,
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.Bold,
+            maxLines = 1,
+            modifier = Modifier
+                .clip(RaddTokens.Shape.Pill)
+                .background(Color.Black.copy(alpha = 0.82f))
+                .border(RaddTokens.Border.Hairline, MaterialTheme.colorScheme.primary, RaddTokens.Shape.Pill) // token-exempt: pill outline, fixed component geometry
+                .padding(horizontal = RaddTokens.Space.Sm, vertical = RaddTokens.Space.Micro)
+                .clearAndSetSemantics { },
+        )
     }
 }
-
-/** Emerald, teal, royal blue, amber — each one a brand ramp role, never a literal hex.
- * Lane8b: on Daybreak paper the dark-ramp brights are 1.5-2.2:1 as
- * small badge text, so light surfaces take the deepened AA tokens
- * (Urdu rides scheme primary, which is already theme-correct). */
-@Composable
-private fun TileAudioBadge.accent(): Color {
-    val light = MaterialTheme.colorScheme.background.luminance() > 0.5f
-    return when (this) {
-        TileAudioBadge.HINDI_DUBBED -> if (light) RaddHealthOkLight else RaddSuccess
-        TileAudioBadge.URDU_DUBBED ->
-            if (light) MaterialTheme.colorScheme.primary else RaddCurrent500
-        TileAudioBadge.DUAL_AUDIO -> if (light) RaddTideLight else RaddTideIndigo
-        TileAudioBadge.SUBTITLED -> if (light) RaddWarningLight else RaddWarning
-    }
-}
-
-@Composable
-private fun TileAudioBadge.tint(): Color = accent().copy(alpha = 0.18f)

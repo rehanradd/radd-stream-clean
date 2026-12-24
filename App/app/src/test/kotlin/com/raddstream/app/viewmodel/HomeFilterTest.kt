@@ -79,7 +79,7 @@ class HomeFilterTest {
         assertTrue(homeFilterMatches(hindi, HomeFilter.HindiDubbed))
         assertFalse(homeFilterMatches(movie, HomeFilter.HindiDubbed))
         assertFalse(homeFilterMatches(recent, HomeFilter.HindiDubbed))
-        assertFalse(homeFilterMatches(recent, HomeFilter.English))
+        assertFalse(homeFilterMatches(recent, HomeFilter.EngSub))
     }
 
     @Test
@@ -180,5 +180,28 @@ class HomeFilterTest {
         assertEquals(listOf(animeSeries), seriesKept.single().items)
         assertTrue(homeFilterMatchesPost(plainMovie, HomeFilter.Movies))
         assertFalse(homeFilterMatchesPost(plainMovie, HomeFilter.Series))
+    }
+
+    @Test
+    fun desiLanguageChipsMatchBadgeTruth() {
+        val hindiDub = Post(id = 1, title = "Squid Game", language = "Korean, Hindi")
+        val urdu = Post(id = 2, title = "Drama", language = "Urdu")
+        val punjabi = Post(id = 3, title = "Film", language = "Punjabi")
+        val koreanEngSub = Post(id = 4, title = "Seoul", language = "Korean",
+            originalLanguage = "Korean", englishSubtitled = true)
+        val chineseOriginal = Post(id = 5, title = "Beijing", language = "Chinese",
+            originalLanguage = "Chinese")
+        assertTrue(homeFilterMatchesPost(hindiDub, HomeFilter.HindiDubbed))
+        assertTrue(homeFilterMatchesPost(hindiDub, HomeFilter.Dual))
+        assertTrue(homeFilterMatchesPost(urdu, HomeFilter.Urdu))
+        assertTrue(homeFilterMatchesPost(punjabi, HomeFilter.Punjabi))
+        assertTrue(homeFilterMatchesPost(koreanEngSub, HomeFilter.EngSub))
+        assertTrue(homeFilterMatchesPost(koreanEngSub, HomeFilter.Original))
+        assertTrue(homeFilterMatchesPost(chineseOriginal, HomeFilter.Original))
+        assertFalse(homeFilterMatchesPost(chineseOriginal, HomeFilter.EngSub))
+        assertEquals(
+            listOf("Hindi", "Urdu", "Punjabi", "Dual", "Eng Sub", "Original"),
+            HomeFilter.entries.drop(4).map { it.label },
+        )
     }
 }

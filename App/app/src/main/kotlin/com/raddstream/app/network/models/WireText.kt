@@ -116,4 +116,109 @@ object WireText {
         val lower = text.lowercase()
         return lower != "unknown" && lower != "n/a" && lower != "unknown print"
     }
+
+    /**
+     * Canonical language name, or null for placeholders. Server track
+     * variants ("english-(net)", "hindi-(org)", "telugu-(site.com)")
+     * are one language, never three. One helper for card, Detail and
+     * quality selector, so Dub/Sub truth cannot drift between them.
+     */
+    fun normalizeLanguage(raw: String?): String? {
+        var text = raw?.trim()?.lowercase()?.replace('_', '-') ?: return null
+        text = text.substringBefore("-(").substringBefore(" (").trim()
+        text = text.removeSuffix(" dubbed").removeSuffix(" dub").trim()
+        if (text.isEmpty() || text in NON_LANGUAGES) return null
+        LANGUAGE_ALIASES[text]?.let { return it }
+        val head = text.substringBefore('-').trim()
+        if (head != text) {
+            LANGUAGE_ALIASES[head]?.let { return it }
+            if (head in KNOWN_LANGUAGES) return head
+        }
+        return text.takeIf { it in KNOWN_LANGUAGES }
+    }
+
+    fun normalizedLanguages(values: Iterable<String?>): List<String> =
+        values.mapNotNull(::normalizeLanguage).distinct()
+
+    /**
+     * Card badge words, owner all scenarios 24 Dec. Subtitles are
+     * English: the badge is audio language + Eng Sub, e.g. "Korean
+     * Eng Sub", "Thai Eng Sub", "Malayalam Eng Sub" — never a
+     * Korean-subtitle meaning. Hindi dubbed = "Hindi", Punjabi =
+     * "Punjabi", two audio languages = "Dual", original with no
+     * desi audio = its language, unknown audio + English subtitles
+     * = "Eng Sub", unknown everything = no badge. A non-English
+     * subtitle never earns the Eng Sub words.
+     */
+    fun cardBadgeLabel(
+        audioLanguages: Iterable<String?>,
+        englishSubtitled: Boolean?,
+        originalLanguages: Iterable<String?> = emptyList(),
+    ): String? {
+        val audio = normalizedLanguages(audioLanguages)
+        val engSub = englishSubtitled == true
+        if (audio.size >= 2) return if (engSub) "Dual Eng Sub" else "Dual"
+        val only = audio.firstOrNull()
+            ?: return if (engSub) "Eng Sub" else null
+        if (!engSub) return only.replaceFirstChar { it.uppercase() }
+        if (only == "english") return "Eng Sub"
+        return only.replaceFirstChar { it.uppercase() } + " Eng Sub"
+    }
+
+    /** Detail words: "Hindi dubbed", "Dual audio · Hindi", "Subtitles only". */
+    fun detailDubSubLabel(
+        audioLanguages: Iterable<String?>,
+        subtitled: Boolean?,
+        originalLanguages: Iterable<String?> = emptyList(),
+    ): String? {
+        val audio = normalizedLanguages(audioLanguages)
+        val originals = normalizedLanguages(originalLanguages).toSet()
+        val desi = listOf("hindi", "urdu", "punjabi").firstOrNull { it in audio }
+        val name = desi?.replaceFirstChar { it.uppercase() }
+        val base = when {
+            desi != null && audio.size >= 2 -> "Dual audio · $name"
+            desi != null && originals.isNotEmpty() && desi !in originals -> "$name dubbed"
+            // Plain desi audio needs no lead: the Audio line says it.
+            desi != null -> return null
+            subtitled == true && audio.isNotEmpty() -> "Subtitles only"
+            subtitled == true -> "Subtitles available"
+            else -> return null
+        }
+        return base
+    }
+
+    /** Back-compat name: the card label. */
+    fun dubSubLabel(
+        audioLanguages: Iterable<String?>,
+        subtitled: Boolean?,
+        originalLanguages: Iterable<String?> = emptyList(),
+    ): String? = cardBadgeLabel(audioLanguages, subtitled, originalLanguages)
+
+    private val LANGUAGE_ALIASES = mapOf(
+        "hi" to "hindi", "hin" to "hindi", "ur" to "urdu", "urd" to "urdu",
+        "pa" to "punjabi", "pan" to "punjabi", "en" to "english", "eng" to "english",
+        "ta" to "tamil", "tam" to "tamil", "te" to "telugu", "tel" to "telugu",
+        "ml" to "malayalam", "mal" to "malayalam", "kn" to "kannada", "kan" to "kannada",
+        "bn" to "bengali", "ben" to "bengali", "mr" to "marathi", "mar" to "marathi",
+        "gu" to "gujarati", "guj" to "gujarati", "ko" to "korean", "kor" to "korean",
+        "ja" to "japanese", "jpn" to "japanese", "zh" to "chinese", "chi" to "chinese",
+        "zho" to "chinese", "mandarin" to "chinese", "putonghua" to "chinese",
+        "es" to "spanish", "spa" to "spanish", "tr" to "turkish", "th" to "thai",
+        "fr" to "french", "de" to "german", "it" to "italian", "pt" to "portuguese",
+        "ru" to "russian", "fa" to "persian", "id" to "indonesian", "ms" to "malay",
+        "fil" to "filipino", "tl" to "tagalog",
+    )
+
+    private val KNOWN_LANGUAGES = setOf(
+        "hindi", "urdu", "punjabi", "english", "tamil", "telugu", "malayalam",
+        "kannada", "bengali", "marathi", "gujarati", "korean", "japanese",
+        "chinese", "cantonese", "spanish", "turkish", "thai", "french",
+        "german", "italian", "portuguese", "russian", "persian", "indonesian",
+        "malay", "filipino", "tagalog", "arabic", "khmer",
+    )
+
+    private val NON_LANGUAGES = setOf(
+        "multi", "unknown", "n/a", "na", "dual audio", "dual", "original",
+        "none", "other", "undetermined", "und",
+    )
 }

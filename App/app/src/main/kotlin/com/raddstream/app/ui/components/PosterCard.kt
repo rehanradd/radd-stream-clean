@@ -294,13 +294,12 @@ fun PosterCard(
     sharedTransitionScope: SharedTransitionScope? = null,
     animatedVisibilityScope: AnimatedVisibilityScope? = null,
     /**
-     * Search poster-first (23 Dec 2026): the one useful badge. Same
-     * poster + same title in Hindi and Urdu must not look identical,
-     * so Search paints the first known language as a small pill on
-     * the art. No year, rating, genre or quality label joins it.
-     * False everywhere else: Home/My List goldens stay as they are.
+     * Dub/Sub badge (24 Dec 2026, owner): every card answers the
+     * audience question — Hindi/Urdu/Punjabi dub, Dual, or Only Sub —
+     * never a raw Japanese/Telugu/English language name. One small
+     * dark-glass pill on the art; unknown truth paints nothing.
      */
-    showLanguageBadge: Boolean = false,
+    showLanguageBadge: Boolean = true,
 ) {
     // Rail-title cleanup (Nov 2026): the tile paints the same clean title
     // Detail and the hero paint ([UserWords.detailTitle] — the server's
@@ -346,12 +345,8 @@ fun PosterCard(
         post.imdbRating?.let { UserWords.displayRating(it) }?.let { rating ->
             append(", rating ").append(rating).append(" out of 10")
         }
-        if (tileBadges.isNotEmpty()) append(", ").append(tileBadges.joinToString(", ") { it.a11y })
-        // Search language pill speaks once, unless a dub badge already named it.
         if (showLanguageBadge) {
-            posterLanguageBadge(post)?.let { lang ->
-                if (tileBadges.none { it.namesLanguage(lang) }) append(", ").append(lang)
-            }
+            TileAudioBadges.a11yForPost(post)?.let { append(", ").append(it) }
         }
         // Season-search: the spoken sentence names the season, so a
         // screen reader hears five different cards, not one title
@@ -856,26 +851,19 @@ fun PosterCard(
                         .clearAndSetSemantics { },
                 )
             }
-            // Search poster-first: language pill only — the one label
-            // that tells two same-poster copies apart. Paint-only; the
-            // spoken sentence above already says it.
+            // Dub/Sub pill, top-start: the audience fact in one
+            // glance. Dark glass + jade border + white bold, same
+            // family as the Season pill at bottom-start, so the
+            // hierarchy is clear and neither pill shouts. Paint-only;
+            // the spoken sentence above already says it.
             if (showLanguageBadge) {
-                posterLanguageBadge(post)?.let { lang ->
-                    Text(
-                        text = lang,
-                        color = androidx.compose.ui.graphics.Color.White,
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1,
-                        modifier = Modifier
-                            .align(Alignment.TopStart)
-                            .padding(start = RaddTokens.Space.Sm, top = if (isDownloaded) RaddTokens.Space.Xl else RaddTokens.Space.Sm)
-                            .clip(RaddTokens.Shape.Pill)
-                            .background(MaterialTheme.colorScheme.scrim.copy(alpha = 0.55f))
-                            .padding(horizontal = RaddTokens.Space.Sm, vertical = RaddTokens.Space.Micro)
-                            .clearAndSetSemantics { },
-                    )
-                }
+                AudioBadgeChipRow(
+                    badges = tileBadges,
+                    label = TileAudioBadges.labelForPost(post),
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .padding(start = RaddTokens.Space.Sm, top = if (isDownloaded) RaddTokens.Space.Xl else RaddTokens.Space.Sm),
+                )
             }
             // The downloaded badge is the one functional label that
             // stays on the art — "on this device" must read at a glance,
@@ -1101,17 +1089,10 @@ internal fun progressLabelForFontScale(label: String, fontScale: Float): String 
 internal fun homePosterMetaLine(post: Post): String {
     // A season card's meta is its own facts (episodes, its year).
     if (post.isSeasonResult) return post.seasonCardMeta
-    val language = WireText.listOf(post.language)
-        .firstOrNull { WireText.isKnownValue(it) }
-        ?.trim()?.let { raw ->
-            when {
-                raw.contains("hindi", ignoreCase = true) -> "Hindi"
-                raw.contains("english", ignoreCase = true) -> "English"
-                raw.contains("urdu", ignoreCase = true) -> "Urdu"
-                else -> raw.substringBefore(' ').replaceFirstChar { it.uppercase() }
-            }
-        }
-    val second = language ?: post.genreList.firstOrNull()
+    // Dub/Sub truth rides the poster pill; the meta line never
+    // repeats a raw language name (Japanese/Telugu/English told
+    // this audience nothing). Genre, then type, is the support line.
+    val second = post.genreList.firstOrNull()
         ?.trim()?.replaceFirstChar { it.uppercase() } ?: post.typeLabel
     // Home keeps ONE card per family; "5 Seasons" is the label that
     // promises the seasons inside it (a latest-season label would
@@ -1218,10 +1199,9 @@ internal fun cleanQualityBadge(raw: String): String? =
     raw.trim().replace(Regex("(?i)\\s*\\b(proven|verified)\\b"), "").trim().takeIf { it.isNotBlank() }
 
 /**
- * Search poster-first: first known language for the pill, codes folded
- * ("hin" -> "Hindi"), unknown/multi dropped — never an invented label.
+ * Card pill words, owner exact: "Hindi", "Dual", or "Sub".
+ * or null when the row proves none of it. Never a raw language name.
  * Pure, so a test can pin it without a composition.
  */
 internal fun posterLanguageBadge(post: Post): String? =
-    TileAudioBadges.audioLanguages(post).firstOrNull()
-        ?.replaceFirstChar { it.uppercase() }
+    TileAudioBadges.labelForPost(post)
