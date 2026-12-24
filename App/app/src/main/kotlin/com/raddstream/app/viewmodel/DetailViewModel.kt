@@ -365,6 +365,14 @@ data class DetailUiState(
      * a chip tap overrides it until the title reloads.
      */
     val episodeRowSeason: Int? = null,
+    /**
+     * Season-search (24 Dec 2026): the season this Detail IS, in
+     * the header — "Breaking Bad — Season 2". Set when a Search
+     * season card opened the page, and follows every family-rail
+     * pick after that. Null when opened as the family (Home card):
+     * the header stays the plain title until a season is picked.
+     */
+    val seasonIdentity: Int? = null,
     /** DT-3: the next episode to watch, for the episode row's "next" mark. */
     val nextEpisode: Pair<Int, Int>? = null,
     /**
@@ -1054,6 +1062,16 @@ class DetailViewModel @Inject constructor(
      * until then this is just the key, and the hero renders exactly
      * as before.
      */
+    /**
+     * Season-search: the season the opening card named (a Search
+     * Season 2 card), 0/null for a family open. Read like the other
+     * nav arguments — Int from the typed route, String from a link.
+     */
+    private val requestedOpenSeason: Int? =
+        ((savedStateHandle[Screen.Detail.ARG_OPEN_SEASON] as? Int)
+            ?: (savedStateHandle[Screen.Detail.ARG_OPEN_SEASON] as? String)?.toIntOrNull())
+            ?.takeIf { it > 0 }
+
     val sharedElementKey: String
         get() = if (workId >= 0) "poster-$workId" else "poster-$postId"
 
@@ -1071,7 +1089,12 @@ class DetailViewModel @Inject constructor(
     private var lastRecordedDeadEndKey: String? = null
     private var lastRecordedRailKey: String? = null
 
-    private val _uiState = MutableStateFlow(DetailUiState())
+    private val _uiState = MutableStateFlow(
+        DetailUiState(
+            episodeRowSeason = requestedOpenSeason,
+            seasonIdentity = requestedOpenSeason,
+        ),
+    )
     val uiState = _uiState.asStateFlow()
 
     // Detail redesign (Nov 2026) — Cast: the server's chromecast switch
@@ -1082,7 +1105,7 @@ class DetailViewModel @Inject constructor(
     private var castFeatureEnabled: Boolean = true
     private var castDevicesAvailable: Boolean = false
     /** DT-3: true once the viewer picked the episode row's season by hand — the default then stops overriding it. */
-    private var episodeRowSeasonUserPicked: Boolean = false
+    private var episodeRowSeasonUserPicked: Boolean = requestedOpenSeason != null
     private val castAvailabilityTracker = CastAvailabilityTracker(appContext)
 
     private fun recomputeCastAvailable() {
@@ -2127,6 +2150,13 @@ class DetailViewModel @Inject constructor(
                 // season the layout no longer carries falls back to the
                 // default instead of stranding the row.
                 nextEpisode = publishedNext,
+                // A requested season the loaded layout does not
+                // carry (unproven season) must not paint its name
+                // over another season's episodes.
+                seasonIdentity = state.seasonIdentity?.takeIf { identity ->
+                    val carried = layout?.seasons?.map { it.number }.orEmpty()
+                    carried.isEmpty() || identity in carried
+                },
                 episodeRowSeason = if (episodeRowSeasonUserPicked) {
                     state.episodeRowSeason?.takeIf { season ->
                         layout?.seasons?.any { it.number == season } == true
@@ -3761,7 +3791,9 @@ class DetailViewModel @Inject constructor(
      */
     fun selectEpisodeRowSeason(season: Int) {
         episodeRowSeasonUserPicked = true
-        _uiState.update { it.copy(episodeRowSeason = season) }
+        // The header identity follows the pick: switching to
+        // Season 3 in the family rail makes this Season 3's page.
+        _uiState.update { it.copy(episodeRowSeason = season, seasonIdentity = season) }
         // 3694: picking Season 2 left Play reading S1E1 — the label
         // (and tap, via primaryNextEpisode) follow the picked season.
         publishPrimaryActions()

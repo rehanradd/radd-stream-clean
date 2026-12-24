@@ -69,7 +69,12 @@ import androidx.compose.ui.unit.sp
 import com.raddstream.app.R
 import com.raddstream.app.network.models.Post
 import com.raddstream.app.network.models.WireText
+import com.raddstream.app.network.models.isSeasonResult
 import com.raddstream.app.network.models.isUsableArtUrl
+import com.raddstream.app.network.models.openSeasonEffective
+import com.raddstream.app.network.models.seasonCardLabel
+import com.raddstream.app.network.models.seasonCardMeta
+import com.raddstream.app.network.models.seasonsCountLabel
 import com.raddstream.app.ui.layout.CardGeometry
 import com.raddstream.app.ui.theme.PressHaptics
 import com.raddstream.app.ui.theme.RaddMotion
@@ -117,7 +122,12 @@ internal fun Modifier.pressPrefetch(post: Post): Modifier {
  * hero's backdrop-first art and a rail tile's poster are the same work.
  * Infra should consolidate this into Motion.kt; the mega-merge dedupes.
  */
-internal fun sharedPosterKey(post: Post): String = "poster-${post.workId ?: post.id}"
+internal fun sharedPosterKey(post: Post): String =
+    // Season cards of one show share the poster but are separate
+    // results; one shared-element key for all of them would collide
+    // in the Search grid, so a season card keys by its season too.
+    "poster-${post.workId ?: post.id}" +
+        (post.openSeasonEffective?.let { "-season-$it" } ?: "")
 
 /**
  * Round 6 (motion): the shared-element modifier for a work's artwork.
@@ -342,6 +352,17 @@ fun PosterCard(
             posterLanguageBadge(post)?.let { lang ->
                 if (tileBadges.none { it.namesLanguage(lang) }) append(", ").append(lang)
             }
+        }
+        // Season-search: the spoken sentence names the season, so a
+        // screen reader hears five different cards, not one title
+        // five times; a family card says how many seasons it holds.
+        post.seasonCardLabel?.let { label ->
+            append(", ").append(label)
+            post.episodeCount?.takeIf { it > 0 }?.let { count ->
+                append(", ").append(count).append(if (count == 1) " episode" else " episodes")
+            }
+        } ?: post.seasonsCountLabel?.let { label ->
+            append(", ").append(label.lowercase())
         }
         if (matchPercent != null) append(", $matchPercent percent match")
         if (isDownloaded) append(", downloaded")
@@ -807,6 +828,31 @@ fun PosterCard(
                     }
                 }
             }
+            // Season-search: a season card wears its season big on
+            // the poster in jade — "Season 2" must read at a glance,
+            // never as the same card again. Paint-only; the spoken
+            // sentence above already names it. The rank numeral owns
+            // bottom-start on Top-10 tiles, so the pill rides above
+            // it there instead of under it.
+            post.seasonCardLabel?.let { label ->
+                Text(
+                    text = label,
+                    color = MaterialTheme.colorScheme.onPrimary,
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    modifier = Modifier
+                        .align(Alignment.BottomStart)
+                        .padding(
+                            start = RaddTokens.Space.Sm,
+                            bottom = if (rank != null && rank in 1..10) 64.dp else RaddTokens.Space.Sm, // token-exempt: clears the rank numeral, fixed geometry
+                        )
+                        .clip(RaddTokens.Shape.Pill)
+                        .background(MaterialTheme.colorScheme.primary)
+                        .padding(horizontal = RaddTokens.Space.Sm, vertical = RaddTokens.Space.Micro)
+                        .clearAndSetSemantics { },
+                )
+            }
             // Search poster-first: language pill only — the one label
             // that tells two same-poster copies apart. Paint-only; the
             // spoken sentence above already says it.
@@ -922,6 +968,19 @@ fun PosterCard(
                     // measure their natural height above it.
                     modifier = Modifier.heightIn(min = titleSlotHeight * titleMaxLines.coerceAtLeast(1)),
                 )
+                // Season-search: the season name again under the
+                // title, big and jade, with episodes/year below it —
+                // the card's identity in words, not only on the art.
+                post.seasonCardLabel?.let { label ->
+                    Text(
+                        text = label,
+                        color = MaterialTheme.colorScheme.primary,
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
                 // DB detail, small one line: year/language or
                 // match/year/type. Poster stays hero, text supports.
                 val tileMeta = if (homeRailStyle) homePosterMetaLine(post)
@@ -1050,6 +1109,8 @@ internal fun progressLabelForFontScale(label: String, fontScale: Float): String 
  */
 /** Mockup subtitle: year · language, genre fallback, type last resort. */
 internal fun homePosterMetaLine(post: Post): String {
+    // A season card's meta is its own facts (episodes, its year).
+    if (post.isSeasonResult) return post.seasonCardMeta
     val language = WireText.listOf(post.language)
         .firstOrNull { WireText.isKnownValue(it) }
         ?.trim()?.let { raw ->
@@ -1062,7 +1123,12 @@ internal fun homePosterMetaLine(post: Post): String {
         }
     val second = language ?: post.genreList.firstOrNull()
         ?.trim()?.replaceFirstChar { it.uppercase() } ?: post.typeLabel
-    return listOfNotNull(post.yearLabel, second).joinToString(" \u00b7 ")
+    // Home keeps ONE card per family; "5 Seasons" is the label that
+    // promises the seasons inside it (a latest-season label would
+    // read as if only that season exists). Tap opens Detail's
+    // season rail, where every season is one tap away.
+    return listOfNotNull(post.yearLabel, second, post.seasonsCountLabel)
+        .joinToString(" \u00b7 ")
 }
 
 internal fun posterMetaLine(
@@ -1074,11 +1140,14 @@ internal fun posterMetaLine(
     // line is year - Movie/Series ("2025 - Series"), NOT genre.
     // Match percent still leads on the For-you rail. Genre/language
     // live on Detail; the rating rides the poster pill on home rails.
+    if (post.isSeasonResult) return post.seasonCardMeta
     val match = matchPercent?.let { "$it% Match" }
     return listOfNotNull(
         match,
         post.yearLabel,
-        post.typeLabel,
+        // "5 Seasons" replaces the bare type word: it says series
+        // AND how many seasons wait inside, in simple words.
+        post.seasonsCountLabel ?: post.typeLabel,
     ).joinToString(" \u00b7 ")
 }
 

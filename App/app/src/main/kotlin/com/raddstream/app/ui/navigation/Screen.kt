@@ -132,9 +132,17 @@ sealed class Screen(val route: String) {
         fun createRoute(type: String?, sort: String? = null): String =
             "browse/${type ?: "all"}?sort=${sort ?: ""}"
     }
-    object Detail : Screen("detail/{postId}?autoplay={autoplay}&workId={workId}") {
+    object Detail : Screen("detail/{postId}?autoplay={autoplay}&workId={workId}&openSeason={openSeason}") {
         const val ARG_POST_ID = "postId"
         const val ARG_AUTOPLAY = "autoplay"
+        /**
+         * Season-search (24 Dec 2026): the season this Detail opens
+         * as — a Search Season 2 card lands on Detail already
+         * showing Season 2, header and episodes. 0 = no forced
+         * season (Home family card, deep links): Detail picks its
+         * usual next-episode season and the family rail switches.
+         */
+        const val ARG_OPEN_SEASON = "openSeason"
         /**
          * Phase 7 (M1): the v2 work id, when the row came from a v2 list. A v2 row
          * has no v1 post id — its `id` is the negative work-id sentinel — so the
@@ -142,10 +150,10 @@ sealed class Screen(val route: String) {
          * stays 0. A v1 row passes no workId and the route behaves as before.
          */
         const val ARG_WORK_ID = "workId"
-        fun createRoute(postId: Int, autoplay: Boolean = false): String =
-            "detail/$postId?autoplay=$autoplay&workId=-1"
-        fun createRouteForWork(workId: Long, autoplay: Boolean = false): String =
-            "detail/0?autoplay=$autoplay&workId=$workId"
+        fun createRoute(postId: Int, autoplay: Boolean = false, openSeason: Int = 0): String =
+            "detail/$postId?autoplay=$autoplay&workId=-1&openSeason=$openSeason"
+        fun createRouteForWork(workId: Long, autoplay: Boolean = false, openSeason: Int = 0): String =
+            "detail/0?autoplay=$autoplay&workId=$workId&openSeason=$openSeason"
     }
     /**
      * Detail redesign (Nov 2026): one season's episodes, as plain

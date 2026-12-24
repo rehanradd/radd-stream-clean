@@ -20,6 +20,10 @@ import com.raddstream.app.network.models.Post
 import com.raddstream.app.network.models.SuggestItem
 import com.raddstream.app.network.models.WireText
 import com.raddstream.app.network.models.WorkType
+import com.raddstream.app.network.models.expandSearchSeasonCards
+import com.raddstream.app.network.models.isSeasonResult
+import com.raddstream.app.network.models.orderSeasonFamilies
+import com.raddstream.app.network.models.seasonCardKey
 import com.raddstream.app.player.PastedText
 import com.raddstream.app.player.classifyPastedText
 import com.raddstream.app.repository.CatalogPageMeta
@@ -2167,7 +2171,11 @@ internal fun groupSearchResults(
     query: String = "",
     desiFirst: Boolean = true,
 ): List<TypeGroup> =
-    posts
+    // Season-search (24 Dec 2026): one card per season, expanded
+    // before grouping so every season is its own result — the old
+    // single card read as "Season 1 only" and Season 2 could not
+    // be opened from Search at all.
+    expandSearchSeasonCards(posts)
         .groupBy { typeGroupKey(it) }
         .map { (key, grouped) ->
             TypeGroup(
@@ -2209,7 +2217,7 @@ internal fun groupSearchResults(
                             .thenByDescending { (it.releaseCount ?: 0) + (it.sourceCount ?: 0) }
                             .thenByDescending { it.id },
                     )
-                }.let { dedupeSearchGroupItems(it) },
+                }.let { orderSeasonFamilies(dedupeSearchGroupItems(it), query) },
             )
         }
         // Exact-first across rails too: the rail holding the exact
@@ -2240,8 +2248,13 @@ internal fun groupSearchResults(
             val seenWorkRefs = mutableSetOf<String>()
             groups.map { group ->
                 group.copy(items = group.items.filter { post ->
+                    // Season cards share the family workRef by design;
+                    // the season is part of the identity, so Season 2
+                    // is never dropped as a twin of Season 1.
                     val ref = post.workRef?.trim()?.lowercase()
-                    ref.isNullOrBlank() || seenWorkRefs.add(ref)
+                    ref.isNullOrBlank() || seenWorkRefs.add(
+                        if (post.isSeasonResult) post.seasonCardKey else ref,
+                    )
                 })
             }.filter { it.items.isNotEmpty() }
         }
@@ -2306,6 +2319,10 @@ internal fun normalizeYearRange(from: Int?, to: Int?): Pair<Int?, Int?> =
  */
 internal fun dedupeSearchGroupItems(posts: List<Post>): List<Post> {
     val seen = mutableSetOf<String>()
+    // One card per season: a server season row and the same season
+    // expanded from the family row are one result, whichever came
+    // first (the server's own season card leads a season query).
+    val seenSeasonCards = mutableSetOf<String>()
     // Limrun 3472: the same film filed with a year a couple of years off
     // ("Road to Ninja" 2012 and 2014) is one work with a wrong year, not
     // two works — title + year keys never matched, so both rows showed.
@@ -2322,21 +2339,33 @@ internal fun dedupeSearchGroupItems(posts: List<Post>): List<Post> {
             contentType = post.contentType,
             languages = WireText.listOf(post.language),
         )
-        val workKey = UserWords.workKey(post.workRef, title, post.year)
-        val titleKey = UserWords.titleYearKey(title, post.year)
+        // Season-search: same title + same family, different season
+        // = different results. The season rides both identity keys,
+        // or Season 2..5 collapse into Season 1 here — the exact
+        // flaw the owner reported.
+        val seasonSuffix = if (post.isSeasonResult) ":${post.seasonCardKey}" else ""
+        val workKey = UserWords.workKey(post.workRef, title, post.year) + seasonSuffix
+        val titleKey = UserWords.titleYearKey(title, post.year) + seasonSuffix
         // Freshness before adding (Revyl 3407 lesson): when the two
         // keys coincide (ref-less row) the second add must not read as
         // a duplicate of itself.
         val normalizedTitle = normalizeDedupTitle(title)
-        val nearYearTwin = seenTitleYears.any { (seenTitle, seenYear) ->
+        // Season years sit 1-2 years apart by nature (S1 2008,
+        // S2 2009) — the near-year twin rule must never eat them.
+        val nearYearTwin = !post.isSeasonResult && seenTitleYears.any { (seenTitle, seenYear) ->
             seenTitle == normalizedTitle && seenYear != null && post.year != null &&
                 kotlin.math.abs(seenYear - post.year) <= NEAR_YEAR_DUPLICATE_WINDOW
         }
-        val fresh = workKey !in seen && titleKey !in seen && !nearYearTwin
+        val fresh = workKey !in seen && titleKey !in seen && !nearYearTwin &&
+            (!post.isSeasonResult || post.seasonCardKey !in seenSeasonCards)
         if (fresh) {
             seen += workKey
             seen += titleKey
-            seenTitleYears += normalizedTitle to post.year
+            if (!post.isSeasonResult) {
+                seenTitleYears += normalizedTitle to post.year
+            } else {
+                seenSeasonCards += post.seasonCardKey
+            }
         }
         fresh
     }

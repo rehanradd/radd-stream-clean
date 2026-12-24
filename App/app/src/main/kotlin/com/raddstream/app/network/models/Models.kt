@@ -264,6 +264,42 @@ data class Post(
     /** Server trailer link (YouTube watch/embed URL); null = no trailer, hero keeps backdrop. */
     @SerializedName("trailer_url")
     val trailerUrl: String? = null,
+    /**
+     * Season-search contract (24 Dec 2026, owner: seasons stay
+     * separate, never merged into one title). `"title"` = the family
+     * row, `"season"` = one season's own card (same id/poster/title,
+     * its own season identity). Null on an old server — every reader
+     * must tolerate absence and fall back to the legacy [seasons]
+     * text. Read through the helpers in SeasonCards.kt, never raw.
+     */
+    @SerializedName("result_kind")
+    val resultKind: String? = null,
+    /** This card's season when [resultKind] is `"season"`; null on a family row / old server. */
+    @SerializedName("season_number")
+    val seasonNumber: Int? = null,
+    /** Server words for this season ("Season 2"); null = the app says "Season N" itself. */
+    @SerializedName("season_label")
+    val seasonLabel: String? = null,
+    /** The season Detail must open selected for this card; null = no forced season. */
+    @SerializedName("open_season")
+    val openSeason: Int? = null,
+    /** Episodes in this card's season, when the server counted them; null = unknown, never guessed. */
+    @SerializedName("episode_count")
+    val episodeCount: Int? = null,
+    /** How many seasons the family has; null on an old server (legacy [seasons] is the fallback). */
+    @SerializedName("seasons_count")
+    val seasonsCount: Int? = null,
+    /**
+     * Every season of the family, so Search can show one card per
+     * season even when the server sends only the family row.
+     * Nullable raw: Gson leaves a missing key null.
+     */
+    @SerializedName("season_options")
+    val seasonOptions: List<SeasonOption>? = null,
+    /** The family these season cards belong to; string or number on the wire, read as text. */
+    @SerializedName("family_id")
+    @JsonAdapter(FlexibleStringDeserializer::class)
+    val familyId: String? = null,
 ) {
     /** Display helper so UI never has to know that `year` is numeric on the wire. */
     val yearLabel: String? get() = displayYearLabel(year, currentCalendarYear(), releaseDate)
@@ -337,6 +373,24 @@ internal fun isUsableArtUrl(raw: String?): Boolean {
         value.startsWith("file:///android_asset/bundled_posters/") ||
         value.startsWith("/api/v1/art")
 }
+
+/**
+ * One season of a family row's `season_options` (season-search
+ * contract, 24 Dec 2026). Every field is optional on the wire: a
+ * season the server could not count still gets its card, it just
+ * paints no episode count / year rather than a guessed one.
+ */
+data class SeasonOption(
+    @SerializedName(value = "season_number", alternate = ["season"])
+    val seasonNumber: Int? = null,
+    @SerializedName(value = "label", alternate = ["season_label"])
+    val label: String? = null,
+    @SerializedName(value = "episode_count", alternate = ["episodes"])
+    val episodeCount: Int? = null,
+    val year: Int? = null,
+    @SerializedName("open_season")
+    val openSeason: Int? = null,
+)
 
 /** Response of GET /api/v1/posts/{id}. Unknown id or an adult-flagged id → 404 + `success:false`. */
 data class PostDetailResponse(

@@ -1245,6 +1245,7 @@ private fun PlayerScreenContent(
                     onPlayAgain = { vm.playFrom(0) },
                     onNextEpisode = { vm.requestNextEpisode() },
                     nextEpisodeTitle = state.nextEpisodeTitle,
+                    currentSeason = state.currentSeason,
                     nextEpisodeSeason = state.nextEpisodeSeason,
                     nextEpisodeEpisode = state.nextEpisodeEpisode,
                     nextEpisodePosterUrl = state.nextEpisodePosterUrl,

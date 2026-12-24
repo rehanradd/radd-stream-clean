@@ -41,6 +41,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import com.raddstream.app.R
 import com.raddstream.app.images.ImageSurface
+import com.raddstream.app.network.models.nextSeasonNotice
 import com.raddstream.app.player.AUTOPLAY_COUNTDOWN_SECONDS
 import com.raddstream.app.player.PlayerGlass
 import com.raddstream.app.player.PostPlayPreview
@@ -66,6 +67,9 @@ internal fun EndedButtons(
     // PL-12: the "Up next" preview — the next episode's title, number and still,
     // so the end card shows what is coming instead of only a bare button.
     nextEpisodeTitle: String? = null,
+    // Season-search: where playback just ended, so the card can
+    // say "Next season" plainly when Next crosses the boundary.
+    currentSeason: Int = 0,
     nextEpisodeSeason: Int? = null,
     nextEpisodeEpisode: Int? = null,
     nextEpisodePosterUrl: String? = null,
@@ -126,8 +130,14 @@ internal fun EndedButtons(
                                 Spacer(Modifier.width(RaddTokens.Space.Md))
                             }
                             Column {
+                                // Flow-never-stop, said plainly: the
+                                // next episode starts a new season.
+                                val seasonNotice = nextSeasonNotice(
+                                    currentSeason, nextEpisodeSeason, nextEpisodeEpisode,
+                                )
                                 Text(
-                                    stringResource(R.string.player_up_next),
+                                    seasonNotice
+                                        ?: stringResource(R.string.player_up_next),
                                     color = Color.White.copy(alpha = 0.6f),
                                     fontSize = brandSp(12),
                                 )
@@ -156,7 +166,18 @@ internal fun EndedButtons(
                     ) {
                         Icon(painter = painterResource(R.drawable.ic_player_skip_next), contentDescription = null, tint = Color.White)
                         Spacer(Modifier.width(8.dp))
-                        Text(stringResource(R.string.player_next_episode), color = Color.White, fontSize = brandSp(14))
+                        Text(
+                            if (nextSeasonNotice(
+                                    currentSeason, nextEpisodeSeason, nextEpisodeEpisode,
+                                ) != null
+                            ) {
+                                stringResource(R.string.player_next_season)
+                            } else {
+                                stringResource(R.string.player_next_episode)
+                            },
+                            color = Color.White,
+                            fontSize = brandSp(14),
+                        )
                     }
                 }
             }

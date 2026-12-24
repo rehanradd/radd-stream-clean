@@ -63,8 +63,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
@@ -142,6 +143,7 @@ import com.raddstream.app.images.ImageSurface
 import com.raddstream.app.network.models.Post
 import com.raddstream.app.network.models.PostDetail
 import com.raddstream.app.network.models.WireText
+import com.raddstream.app.network.models.detailSeasonIdentityTitle
 import com.raddstream.app.network.models.isUsableArtUrl
 import com.raddstream.app.network.models.parseCastNames
 import com.raddstream.app.ui.components.NotificationPermissionAsk
@@ -634,6 +636,7 @@ fun DetailScreen(
             ) {
                 DetailHeroSection(
                     post = optimistic,
+                    seasonIdentity = state.seasonIdentity,
                     seasonCount = 0,
                     includedPill = null,
                     pageSides = Modifier.padding(horizontal = RaddTokens.Space.Gutter),
@@ -837,6 +840,7 @@ fun DetailScreen(
                 // below), so opening the sheet needs none here.
                 episodeProgress = state.episodeProgress,
                 episodeRowSeason = state.episodeRowSeason,
+                seasonIdentity = state.seasonIdentity,
                 nextEpisode = state.nextEpisode,
                 onPlayEpisode = viewModel::playEpisodeAtPreferredBand,
                 onDownloadEpisode = viewModel::openEpisodeDownloadSheet,
@@ -1350,6 +1354,8 @@ internal fun DetailContent(
      */
     episodeProgress: Map<Pair<Int, Int>, EpisodeProgress> = emptyMap(),
     episodeRowSeason: Int? = null,
+    /** Season-search: the season the header names ("— Season 2"), or null for the plain title. */
+    seasonIdentity: Int? = null,
     nextEpisode: Pair<Int, Int>? = null,
     onPlayEpisode: (Int, Int) -> Unit = { _, _ -> },
     onDownloadEpisode: (Int, Int) -> Unit = { _, _ -> },
@@ -1578,6 +1584,7 @@ internal fun DetailContent(
             ) {
                 DetailHeroSection(
                     post = post,
+                    seasonIdentity = seasonIdentity,
                     seasonCount = if (isSeries) seasons.map { it.number }.distinct().size else 0,
                     seasonLabel = if (isSeries) detailSeasonMetaLabel(seasons.map { it.number }) else null,
                     includedPill = includedPill,
@@ -1892,6 +1899,51 @@ internal fun DetailContent(
             }
         }
 
+        // Season-search: after this season's episodes, the next
+        // season is one clear tap — finishing Season 2 offers
+        // Season 3 here, no trip back to Search.
+        if (isSeries) {
+            val currentSeasonNumber =
+                seasons.firstOrNull { it.number == episodeRowSeason }?.number
+                    ?: seasons.minByOrNull { it.number }?.number
+            val nextSeasonNumber = currentSeasonNumber?.let { current ->
+                seasons.map { it.number }.filter { it > current }.minOrNull()
+            }
+            if (nextSeasonNumber != null) {
+                item(key = "detail-next-season", contentType = "next-season") {
+                    Box(pageSides) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 48.dp)
+                                .clip(RaddTokens.Shape.Input)
+                                .background(MaterialTheme.colorScheme.surface)
+                                .clickable(role = Role.Button) {
+                                    onSelectEpisodeRowSeason(nextSeasonNumber)
+                                }
+                                .semantics {
+                                    contentDescription =
+                                        "Open next season, Season $nextSeasonNumber"
+                                }
+                                .padding(
+                                    horizontal = RaddTokens.Space.Md,
+                                    vertical = RaddTokens.Space.Md,
+                                ),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = "Next: Season $nextSeasonNumber",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.primary,
+                                maxLines = 1,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
         // Cast, from the catalog's own scraped list — only what the server
         // actually stored, parsed into names (see parseCastNames). A title
         // with no cast data shows no section at all: no fake names, no
@@ -2162,6 +2214,7 @@ private fun heroSharedElementModifier(
 @Composable
 private fun DetailHeroSection(
     post: PostDetail,
+    seasonIdentity: Int? = null,
     seasonCount: Int,
     seasonLabel: String? = null,
     includedPill: String?,
@@ -2196,6 +2249,7 @@ private fun DetailHeroSection(
         Box(pageSides.statusBarsPadding().padding(top = RaddTokens.Component.DetailPosterHeaderTopClearance)) {
             PosterHeader(
                 post = post,
+                seasonIdentity = seasonIdentity,
                 seasonCount = seasonCount,
                 seasonLabel = seasonLabel,
                 includedPill = includedPill,
@@ -2225,6 +2279,7 @@ private fun DetailHeroSection(
                     Box(pageSides.statusBarsPadding().padding(top = RaddTokens.Component.DetailPosterHeaderTopClearance)) {
                         PosterHeader(
                             post = post,
+                            seasonIdentity = seasonIdentity,
                             seasonCount = seasonCount,
                             seasonLabel = seasonLabel,
                             includedPill = includedPill,
@@ -2251,6 +2306,7 @@ private fun DetailHeroSection(
             )
             DetailTitleBlock(
                 post = post,
+                seasonIdentity = seasonIdentity,
                 seasonCount = seasonCount,
                 seasonLabel = seasonLabel,
                 includedPill = includedPill,
@@ -2291,6 +2347,7 @@ private fun DetailHeroSection(
         Box(pageSides.statusBarsPadding().padding(top = RaddTokens.Component.DetailPosterHeaderTopClearance)) {
             PosterHeader(
                 post = post,
+                seasonIdentity = seasonIdentity,
                 seasonCount = seasonCount,
                 seasonLabel = seasonLabel,
                 includedPill = includedPill,
@@ -2478,6 +2535,7 @@ private fun DetailHeroSection(
         }
         DetailTitleBlock(
             post = post,
+            seasonIdentity = seasonIdentity,
             seasonCount = seasonCount,
             seasonLabel = seasonLabel,
             includedPill = includedPill,
@@ -2644,6 +2702,7 @@ internal fun detailMetaParts(post: PostDetail, seasonCount: Int, matchPercent: I
 @Composable
 private fun DetailTitleBlock(
     post: PostDetail,
+    seasonIdentity: Int? = null,
     seasonCount: Int,
     seasonLabel: String? = null,
     includedPill: String?,
@@ -2666,7 +2725,11 @@ private fun DetailTitleBlock(
         // clean title with its year/language/type suffix stripped, so
         // "No Hard Feelings (2023) English Movie" paints as
         // "No Hard Feelings" above a meta line that already states them.
-        val titleText = detailDisplayTitle(post)
+        // Season-search identity: opened from a Season 2 card (or
+        // switched in the family rail), the header says so —
+        // "Breaking Bad — Season 2", never a bare title that could
+        // be any season.
+        val titleText = detailSeasonIdentityTitle(detailDisplayTitle(post), seasonIdentity)
         // Audit Q11 (Dec 2026): a long hero title shrinks 1–2 steps when it
         // does not fit the 2-line cap, so it keeps its ending ("…Castle of
         // the Undersea Devil") instead of truncating to "…". The floor is two
@@ -2756,6 +2819,7 @@ private fun DetailTitleBlock(
 @Composable
 private fun PosterHeader(
     post: PostDetail,
+    seasonIdentity: Int? = null,
     /** Seasons, for a series — 0 for a movie, which has none to count. */
     seasonCount: Int = 0,
     seasonLabel: String? = null,
@@ -4807,7 +4871,11 @@ internal fun SeasonDropdown(
 ) {
     var expanded by remember { mutableStateOf(false) }
     val selected = seasons.firstOrNull { it.number == selectedSeason } ?: return
-    Box(modifier = modifier.fillMaxWidth()) {
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm),
+    ) {
+    Box(modifier = Modifier.fillMaxWidth()) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -4877,6 +4945,65 @@ internal fun SeasonDropdown(
                 }
             }
         }
+    }
+    // Season-search family rail (24 Dec 2026): every season one
+    // tap away, right here — switching Season 2 to Season 3 never
+    // means Back to Search. The dropdown above stays the counted
+    // label ("Season 2 · 13 episodes"); the rail is the fast path.
+    // Selected chip is jade, every chip is a 48dp target, and the
+    // rail scrolls so a 20-season show stays one row.
+    if (seasons.size > 1) {
+        val ordered = seasons.sortedBy { it.number }
+        val railState = rememberLazyListState()
+        LaunchedEffect(selectedSeason) {
+            val index = ordered.indexOfFirst { it.number == selectedSeason }
+            if (index > 0) railState.animateScrollToItem(index)
+        }
+        LazyRow(
+            state = railState,
+            horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            items(ordered, key = { "season-chip-${it.number}" }) { season ->
+                val isSelected = season.number == selectedSeason
+                Box(
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .clip(RaddTokens.Shape.Pill)
+                        .background(
+                            if (isSelected) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme.surface
+                            },
+                        )
+                        .clickable(role = Role.Button) { onSelectSeason(season.number) }
+                        .semantics {
+                            contentDescription =
+                                "Open Season ${season.number}" +
+                                    if (isSelected) ", selected" else ""
+                        }
+                        .padding(
+                            horizontal = RaddTokens.Space.Md,
+                            vertical = RaddTokens.Space.Sm,
+                        ),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = "Season ${season.number}",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = if (isSelected) {
+                            MaterialTheme.colorScheme.onPrimary
+                        } else {
+                            MaterialTheme.colorScheme.onSurface
+                        },
+                        maxLines = 1,
+                    )
+                }
+            }
+        }
+    }
     }
 }
 

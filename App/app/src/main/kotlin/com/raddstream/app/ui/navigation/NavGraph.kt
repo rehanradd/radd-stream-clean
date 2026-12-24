@@ -85,6 +85,7 @@ import com.raddstream.app.data.RemoteFeatures
 import com.raddstream.app.diagnostics.DiagnosticsBus
 import com.raddstream.app.network.models.PanelTheme
 import com.raddstream.app.network.models.Post
+import com.raddstream.app.network.models.openSeasonEffective
 import com.raddstream.app.player.PlayerSessionStore
 import com.raddstream.app.resolve.PressTestScreen
 import com.raddstream.app.resolve.ResolveTestScreen
@@ -592,10 +593,13 @@ private fun NavHostController.navigateToPost(
     // this click-time call is the backstop for non-poster entries and
     // coalesces into the same in-flight call, never a second request.
     posterPrefetch?.prefetch(post)
+    // Season-search: a season card opens Detail AS that season;
+    // a family card forces nothing and Detail's rail decides.
+    val openSeason = post.openSeasonEffective ?: 0
     val route = if (post.workId != null) {
-        Screen.Detail.createRouteForWork(post.workId, autoplay = autoplay)
+        Screen.Detail.createRouteForWork(post.workId, autoplay = autoplay, openSeason = openSeason)
     } else {
-        Screen.Detail.createRoute(post.id, autoplay = autoplay)
+        Screen.Detail.createRoute(post.id, autoplay = autoplay, openSeason = openSeason)
     }
     // Session 157 (S4): one tap, one detail. A double-tap on a poster must
     // not stack two identical detail entries — the second entry's ViewModel
@@ -1646,6 +1650,12 @@ fun RaddStreamNavGraph(
                     navArgument(Screen.Detail.ARG_AUTOPLAY) {
                         type = NavType.BoolType
                         defaultValue = false
+                    },
+                    // Season-search: 0 keeps every existing detail
+                    // link (deep links included) opening as before.
+                    navArgument(Screen.Detail.ARG_OPEN_SEASON) {
+                        type = NavType.IntType
+                        defaultValue = 0
                     },
                 ),
                 deepLinks = listOf(

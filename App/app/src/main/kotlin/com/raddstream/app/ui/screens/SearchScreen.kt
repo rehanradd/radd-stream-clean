@@ -155,6 +155,7 @@ import com.raddstream.app.network.models.LiveTvChannel
 import com.raddstream.app.network.models.Post
 import com.raddstream.app.network.models.currentCalendarYear
 import com.raddstream.app.network.models.displayYearLabel
+import com.raddstream.app.network.models.openSeasonEffective
 import com.raddstream.app.player.PastedText
 import com.raddstream.app.player.classifyPastedText
 import com.raddstream.app.ui.components.AdPlacements
@@ -3101,7 +3102,11 @@ internal fun SearchContent(
                     // discovery, so nothing changes size between states.
                     // Content keys keep a card alive across re-emission.
                     group.items.chunked(3).forEachIndexed { rowIndex, pair ->
-                        val rowKey = group.typeKey + "-" + pair.joinToString("-") { it.id.toString() }
+                        // Season cards share one id; the season is part
+                        // of the row identity or lazy keys collide.
+                        val rowKey = group.typeKey + "-" + pair.joinToString("-") {
+                            it.id.toString() + (it.openSeasonEffective?.let { season -> "s$season" } ?: "")
+                        }
                         item(key = rowKey) {
                             SearchStaggeredFade(
                                 delayMillis = searchEntranceDelayMs(groupIndex * 10 + rowIndex),

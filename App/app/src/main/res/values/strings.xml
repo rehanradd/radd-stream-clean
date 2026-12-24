@@ -93,6 +93,7 @@
     <string name="player_ab_point">Repeat %1$s · %2$s</string>
     <string name="player_ab_clear">Stop repeat</string>
     <string name="player_next_episode">Next episode</string>
+    <string name="player_next_season">Next season</string>
     <string name="player_previous_episode">Previous episode</string>
     <string name="player_more_to_watch">More to watch</string>
     <string name="player_sleep_timer">Stop after…</string>
