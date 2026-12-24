@@ -346,7 +346,11 @@ fun DetailScreen(
     // override still plays (the free episode is the way in);
     // fully locked answers with the sheet, never a dead tap.
     fun guardPremiumPrimary(action: () -> Unit) {
-        if (premiumTitleLocked && premiumFreeEpisodes.isEmpty() &&
+        if (state.selectedBand in premiumLockedBands) {
+            showPremiumSheet(
+                "This quality",
+                premiumFreeBands.map { "$it quality" })
+        } else if (premiumTitleLocked && premiumFreeEpisodes.isEmpty() &&
             premiumRules.freeSeasons.none {
                 it.startsWith("$premiumTitleId:")
             }
@@ -839,9 +843,13 @@ fun DetailScreen(
                 // P1-8 (Nov 2026): a whole-season file is one video, not
                 // episodes — the inline pack row plays / keeps it through
                 // the same print calls the season sub-page used.
-                onPlayPack = viewModel::playPrint,
+                onPlayPack = { print ->
+                    guardPremiumPrimary { viewModel.playPrint(print) }
+                },
                 onDownloadPack = { print ->
-                    downloadWithStoragePermission { viewModel.keepPrint(print) }
+                    guardPremiumPrimary {
+                        downloadWithStoragePermission { viewModel.keepPrint(print) }
+                    }
                 },
                 onSelectEpisodeRowSeason = viewModel::selectEpisodeRowSeason,
                 castPhotos = state.castPhotos,
@@ -986,7 +994,9 @@ fun DetailScreen(
                 }
             },
             onSeriesRow = { kind ->
-                downloadWithStoragePermission { viewModel.downloadSeriesRow(kind) }
+                guardPremiumPrimary {
+                    downloadWithStoragePermission { viewModel.downloadSeriesRow(kind) }
+                }
             },
             onLockedRow = {
                 if (premiumLockedBands.isNotEmpty() ||
@@ -1016,7 +1026,11 @@ fun DetailScreen(
             episodeDownloadable = viewModel::episodeHasDownloadCopy,
             onSelectEpisodes = viewModel::openBatchDownloadSheet,
             onStartBatch = { band, targets ->
-                downloadWithStoragePermission {
+                if (band in premiumLockedBands || premiumTitleLocked) {
+                    showPremiumSheet(
+                        "This quality",
+                        premiumFreeBands.map { "$it quality" })
+                } else downloadWithStoragePermission {
                     viewModel.startBatchDownload(band, targets)
                 }
             },

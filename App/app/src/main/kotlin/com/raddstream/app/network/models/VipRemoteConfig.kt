@@ -808,7 +808,7 @@ data class VipRemoteAds(
      * answer at 5 s whatever the server says, so a misconfigured deployment cannot buy a
      * non-skippable ad with a body edit; a non-positive value falls back to the shipped cap.
      */
-    @SerializedName(value = "ad_skip_after_seconds", alternate = ["skippable_after_seconds", "ads_skip_seconds"])
+    @SerializedName(value = "ad_skip_after_seconds", alternate = ["skippable_after_seconds", "ads_skip_seconds", "skip_after_seconds"])
     val skippableAfterSeconds: Int = 0,
     /** Panel placement switches; absent = every place OFF (fail closed). */
     val placements: Map<String, Boolean> = emptyMap(),

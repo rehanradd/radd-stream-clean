@@ -7,6 +7,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import com.google.gson.Gson
 
 /** Owner 22:44-22:47: ads provider-agnostic OFF, premium master OFF/ON. */
 class AdsPremiumStructureTest {
@@ -34,6 +35,14 @@ class AdsPremiumStructureTest {
         assertEquals("old-r", legacy.rewardedUnitId)
         // No provider named = not configured, fail-closed.
         assertFalse(legacy.configured(AdFormat.NATIVE))
+    }
+
+    @Test fun `server skip key spelling decodes`() {
+        // catalog_api serves ads.skip_after_seconds; app must read it.
+        val ads = Gson().fromJson(
+            "{\"skip_after_seconds\":3}", VipRemoteAds::class.java)
+        assertEquals(3, ads.skippableAfterSeconds)
+        assertEquals(3_000L, AdCadenceLimits.from(ads).skippableAfterMs)
     }
 
     @Test fun `panel caps only tighten shipped ceilings`() {
