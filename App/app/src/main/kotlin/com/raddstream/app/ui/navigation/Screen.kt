@@ -70,6 +70,10 @@ sealed class Screen(val route: String) {
         }
     }
     object LiveTv : Screen("live_tv")
+    // Future sections (24 Dec 2026): structure now, content later.
+    // Panel-flag + real-data gated (FutureSections); bottom bar untouched.
+    object Score : Screen("score")
+    object ShortDrama : Screen("short_drama")
     object MyList : Screen("my_list")
     /**
      * Settings — same shape as [Search]: [route] is the NavGraph pattern

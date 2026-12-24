@@ -557,6 +557,9 @@ object PanelKnobs {
                 "audio" to show(c.featureShowAudio),
                 "subtitles" to show(c.featureShowSubtitles),
                 "next_episode" to show(c.featureShowNextEpisode),
+                // Future sections fail closed: only explicit panel 1 arms them.
+                "score" to (c.featureShowScore == 1),
+                "short_drama" to (c.featureShowShortDrama == 1),
             ),
             helperEnabled = c.helperModeEnabled == 1,
             helperWifiOnlyDefault = c.helperWifiOnlyDefault == 1,

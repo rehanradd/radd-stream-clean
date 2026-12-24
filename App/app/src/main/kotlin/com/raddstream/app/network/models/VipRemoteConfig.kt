@@ -352,6 +352,9 @@ data class PanelControl(
     @SerializedName("feature_show_audio") val featureShowAudio: Int? = null,
     @SerializedName("feature_show_subtitles") val featureShowSubtitles: Int? = null,
     @SerializedName("feature_show_next_episode") val featureShowNextEpisode: Int? = null,
+    // Future sections: absent = OFF (only explicit 1 arms them).
+    @SerializedName("feature_show_score") val featureShowScore: Int? = null,
+    @SerializedName("feature_show_short_drama") val featureShowShortDrama: Int? = null,
     @SerializedName("ui_icon_tab_home") val uiIconTabHome: String? = null,
     @SerializedName("ui_icon_tab_home_url") val uiIconTabHomeUrl: String? = null,
     @SerializedName("ui_icon_tab_home_color") val uiIconTabHomeColor: String? = null,
