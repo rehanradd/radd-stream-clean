@@ -202,7 +202,16 @@ internal fun scopedDetailPrints(
         com.raddstream.app.network.models.WireText.normalizedLanguages(print.languages)
             .contains(audio)
     }
-    return matching.ifEmpty { scoped }
+    if (matching.isNotEmpty()) return matching
+    // No print names the picked audio: only unknown-language prints
+    // stay eligible (the track inside may still be the pick, and the
+    // inline/player preferred-audio selection decides). A print known
+    // to carry a different language must never warm/play silently
+    // while the dropdown names the pick — that was the silent
+    // language fallback flaw. No eligible print = no warm, honest.
+    return scoped.filter { print ->
+        com.raddstream.app.network.models.WireText.normalizedLanguages(print.languages).isEmpty()
+    }
 }
 
 internal fun bestScopedPlayablePrintOf(

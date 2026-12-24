@@ -1199,5 +1199,23 @@ class PreResolveTest {
         )
         // No primary scope: no guessed season warm.
         assertNull(bestScopedPlayablePrintOf(layout, null, null, true, "720p"))
+        // Picked audio absent, only known-other-language prints in
+        // scope: no silent fallback to a different language.
+        assertNull(bestScopedPlayablePrintOf(layout, 2 to 1, "korean", true, "720p"))
+        // Unknown-language print stays eligible when no print names
+        // the pick (track inside may still be the picked audio).
+        val unknownLayout = layout.copy(
+            seasons = listOf(
+                SeasonGroup(
+                    2,
+                    listOf(EpisodeGroup(2, 1, 2, "Return", listOf(print(4, "720p", "")))),
+                    emptyList(),
+                ),
+            ),
+        )
+        assertEquals(
+            4,
+            bestScopedPlayablePrintOf(unknownLayout, 2 to 1, "korean", true, "720p")?.releaseId,
+        )
     }
 }
