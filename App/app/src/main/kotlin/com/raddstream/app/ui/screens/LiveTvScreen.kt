@@ -1468,6 +1468,7 @@ internal fun LiveTvChannelCard(
                     overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                     modifier = Modifier.fillMaxWidth().padding(top = 4.dp).clearAndSetSemantics { }, // token-exempt: Home v4 Live name gap
                 )
+            }
             return@Card
         }
         // APK4625: white plate only after the logo lands; first

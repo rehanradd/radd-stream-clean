@@ -6139,7 +6139,7 @@ internal fun DetailQualitySheetContent(
                 val selectedMovieRow = liveRows.firstOrNull { row ->
                     (pickedMovieBand == null || row.band == pickedMovieBand) &&
                         (pickedMovieLanguage == null ||
-                            pickedMovieLanguage in row.option!!.audioLanguages ||
+                            (pickedMovieLanguage?.let { it in row.option!!.audioLanguages } == true) ||
                             (pickedMovieLanguage == "Eng Sub" && hasEngSub))
                 } ?: liveRows.firstOrNull { it.isRecommended }
                     ?: liveRows.firstOrNull()
