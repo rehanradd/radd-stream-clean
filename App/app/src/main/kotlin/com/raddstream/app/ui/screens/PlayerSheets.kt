@@ -847,7 +847,7 @@ internal fun SubtitleSettingsSheet(state: PlayerUiState, vm: PlayerViewModel) {
             } else {
                 SheetSection(stringResource(R.string.player_audio_title))
                 dedupeTrackRows(state.audioTracks, { AudioTrackMatcher.displayAudioName(it.language, it.label) ?: it.label }, { it.id == checkedAudioId(state) }, { it.supported }).forEach { track ->
-                    SheetRow(
+                    SubtitlePillRow(
                         // PL-15: one clean name — the language's real name
                         // ("Hindi", "English"), never the muxer's site tag
                         // ("MoviezGuru.vip · hi") — and one source for the
@@ -889,7 +889,7 @@ internal fun SubtitleSettingsSheet(state: PlayerUiState, vm: PlayerViewModel) {
             var onlineNote by remember { mutableStateOf(false) }
             ccPlan.rows.forEach { row ->
                 when (row) {
-                    com.raddstream.app.player.CcSheetPolicy.Row.OFF -> SheetRow(
+                    com.raddstream.app.player.CcSheetPolicy.Row.OFF -> SubtitlePillRow(
                         label = stringResource(R.string.player_off_label),
                         selected = ccPlan.offSelected,
                     ) {
@@ -918,7 +918,7 @@ internal fun SubtitleSettingsSheet(state: PlayerUiState, vm: PlayerViewModel) {
                             // unsupported — that blocked the English default
                             // exactly when the flag lied. Audio rows keep
                             // the supported gate above.
-                            SheetRow(
+                            SubtitlePillRow(
                                 label = AudioTrackMatcher.displayAudioName(track.language, track.label)
                                     ?: track.label,
                                 selected = track.id == checkedSubtitleId(state),
@@ -946,7 +946,7 @@ internal fun SubtitleSettingsSheet(state: PlayerUiState, vm: PlayerViewModel) {
                             )
                         }
                             .forEach { track ->
-                            SheetRow(
+                            SubtitlePillRow(
                                 label = AudioTrackMatcher.displayAudioName(track.language, track.label)
                                     ?: track.label,
                                 selected = track.id == state.selectedSubtitleId,
@@ -1871,6 +1871,57 @@ private fun SheetSection(text: String, modifier: Modifier = Modifier) {
         fontWeight = FontWeight.SemiBold,
         modifier = modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 4.dp),
     )
+}
+
+/**
+ * MovieBox subtitle sheet (24 Dec): language choices are full-width
+ * pill rows over the still-playing video — selected jade-filled with
+ * dark bold text + check, unselected dark glass with a hairline.
+ * English-first ordering and every pick callback are unchanged;
+ * landscape player logic untouched.
+ */
+@Composable
+private fun SubtitlePillRow(label: String, selected: Boolean, enabled: Boolean = true, onClick: () -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 4.dp)
+            .background(
+                if (selected) MxBlue else Color.White.copy(alpha = 0.06f),
+                RoundedCornerShape(50),
+            )
+            .border(
+                RaddTokens.Border.Hairline,
+                if (selected) MxBlue else Color.White.copy(alpha = 0.14f),
+                RoundedCornerShape(50),
+            )
+            .then(if (enabled) Modifier.clickableNoRipple(onClick) else Modifier)
+            .heightIn(min = MinControlTarget)
+            .padding(horizontal = 18.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            label,
+            color = when {
+                selected -> Color(0xFF06231B)
+                !enabled -> Color.White.copy(alpha = 0.4f)
+                else -> Color.White
+            },
+            fontSize = brandSp(14),
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        if (selected) {
+            Icon(
+                painter = painterResource(R.drawable.ic_action_check),
+                contentDescription = null,
+                tint = Color(0xFF06231B),
+                modifier = Modifier.size(20.dp),
+            )
+        }
+    }
 }
 
 /**
