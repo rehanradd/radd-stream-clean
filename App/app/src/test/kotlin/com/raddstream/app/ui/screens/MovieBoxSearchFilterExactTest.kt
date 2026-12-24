@@ -10,7 +10,7 @@ class MovieBoxSearchFilterExactTest {
 
     @Test fun searchPillAndGridTitleMatchMovieBoxMeasure() {
         assertTrue(src("app/src/main/kotlin/com/raddstream/app/ui/theme/RaddTokens.kt")
-            .contains("SearchFieldHeight: Dp = 40.dp"))
+            .contains("SearchFieldHeight: Dp = 48.dp"))
         assertTrue(src("app/src/main/kotlin/com/raddstream/app/ui/screens/SearchScreen.kt")
             .contains("MovieBox exact: compact 40dp pill, 13sp"))
         assertTrue(src("app/src/main/kotlin/com/raddstream/app/ui/components/PosterCard.kt")
