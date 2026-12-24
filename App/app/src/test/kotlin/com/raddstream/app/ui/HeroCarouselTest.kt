@@ -17,6 +17,12 @@ import com.raddstream.app.ui.components.heroSlidesWithUsableArt
 import com.raddstream.app.ui.components.heroTitle
 import com.raddstream.app.ui.components.isHeroPlaceholderArtUrl
 import com.raddstream.app.ui.components.isKnownLanguage
+import com.raddstream.app.ui.components.HERO_SLIDE_MS
+import com.raddstream.app.ui.components.heroNextPagerPage
+import com.raddstream.app.ui.components.heroPagerKey
+import com.raddstream.app.ui.components.heroPagerPageCount
+import com.raddstream.app.ui.components.heroParallaxFraction
+import com.raddstream.app.ui.components.heroSlideIndexForPage
 import com.raddstream.app.ui.components.nextHeroPage
 import com.raddstream.app.ui.components.shouldAdvanceHero
 import java.io.File
@@ -100,6 +106,29 @@ class HeroCarouselTest {
         assertEquals(5, nextHeroPage(4, 6))
         assertEquals(0, nextHeroPage(5, 6))
         assertEquals(0, nextHeroPage(0, 1))
+    }
+
+    // MovieBox motion: last -> first travels forward onto a duplicate
+    // first slide, never rewinding backwards through every slide.
+    @Test
+    fun pagerLoopTravelsForwardOntoDuplicateFirstSlide() {
+        assertEquals(7, heroPagerPageCount(6))
+        assertEquals(1, heroPagerPageCount(1))
+        assertEquals(0, heroPagerPageCount(0))
+        assertEquals(6, heroNextPagerPage(5, 6))
+        assertEquals(1, heroNextPagerPage(0, 6))
+        assertEquals(0, heroSlideIndexForPage(6, 6))
+        assertEquals(5, heroSlideIndexForPage(5, 6))
+        assertEquals("a-loop", heroPagerKey(listOf("a", "b"), 2))
+        assertEquals("b", heroPagerKey(listOf("a", "b"), 1))
+    }
+
+    @Test
+    fun parallaxDriftIsSubtleAndClamped() {
+        assertEquals(0.05f, heroParallaxFraction(1f), 0.0001f)
+        assertEquals(-0.05f, heroParallaxFraction(-3f), 0.0001f)
+        assertEquals(0f, heroParallaxFraction(0f), 0.0001f)
+        assertEquals(420, HERO_SLIDE_MS)
     }
 
     @Test

@@ -5,7 +5,14 @@ import android.graphics.Bitmap
 import android.graphics.Color as AndroidColor
 import android.os.Build
 import android.os.SystemClock
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibilityScope
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
@@ -54,6 +61,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
@@ -213,7 +221,7 @@ fun HeroCarousel(
     // the new list at the old page for a frame (art/title mismatch)
     // until an effect scrolled it home.
     val pagerState = androidx.compose.runtime.key(usableIds) {
-        rememberPagerState(pageCount = { slides.size })
+        rememberPagerState(pageCount = { heroPagerPageCount(slides.size) })
     }
     // Video-audit #1 (Nov 2026): the hero list can shrink under a restored
     // pager — return from Live TV with a refreshed, shorter catalog — and
@@ -234,7 +242,7 @@ fun HeroCarousel(
     // recording it first would overwrite the identity being preserved.
     LaunchedEffect(slideKeys) {
         val target = heroPageForSlideKey(slideKeys, shownSlideKey, pagerState.currentPage)
-        if (target != pagerState.currentPage && !pagerState.isScrollInProgress) {
+        if (target != pagerState.currentPage && pagerState.currentPage < slides.size && !pagerState.isScrollInProgress) {
             pagerState.scrollToPage(target)
         }
         anchoredKeys = slideKeys
@@ -242,6 +250,17 @@ fun HeroCarousel(
     LaunchedEffect(pagerState.settledPage, slideKeys, anchoredKeys) {
         if (slideKeys == anchoredKeys) {
             slideKeys.getOrNull(pagerState.settledPage)?.let { shownSlideKey = it }
+        }
+    }
+    // MovieBox motion (24 Dec 2026): the pager carries one duplicate of
+    // the first slide after the last, so auto-advance and a manual swipe
+    // past the end keep travelling FORWARD onto slide 1 instead of
+    // rewinding backwards through every slide. Once that duplicate
+    // settles, snap (no animation) to the real page 0 — same art, same
+    // title, invisible. Dots/overlay map the duplicate to slide 0.
+    LaunchedEffect(pagerState.settledPage, slides.size) {
+        if (slides.size > 1 && pagerState.settledPage == slides.size) {
+            pagerState.scrollToPage(0)
         }
     }
     val scrollScope = rememberCoroutineScope()
@@ -363,10 +382,10 @@ fun HeroCarousel(
             // advance (a refresh landing while the loop was waiting), and a
             // stale currentPage would advance from a slide that no longer
             // exists. Skip the tick instead of advancing.
-            if (pagerState.currentPage >= slides.size) continue
+            if (pagerState.currentPage > slides.size) continue
             pagerState.animateScrollToPage(
-                nextHeroPage(pagerState.currentPage, slides.size),
-                animationSpec = RaddMotion.defaultSpatial(),
+                heroNextPagerPage(pagerState.currentPage, slides.size),
+                animationSpec = heroSlideSpec(),
             )
         }
     }
@@ -466,11 +485,23 @@ fun HeroCarousel(
             // b3718: page composition follows slide identity, so a
             // dropped/re-dealt slide never reuses another title's
             // composition (art state) at the same index.
-            key = { page -> slideKeys.getOrNull(page) ?: "hero-$page" },
+            key = { page -> heroPagerKey(slideKeys, page) },
             modifier = Modifier.fillMaxSize().clipToBounds(),
         ) { page ->
-            val post = slides.getOrNull(page) ?: return@HorizontalPager
+            val post = slides.getOrNull(heroSlideIndexForPage(page, slides.size)) ?: return@HorizontalPager
+            val pageOffset = pagerState.getOffsetDistanceInPages(page)
             HeroSlide(
+                modifier = Modifier.graphicsLayer {
+                    if (!reduceMotion) {
+                        // Subtle art parallax: the picture drifts a
+                        // fraction of the page travel and sits slightly
+                        // enlarged so the drift never exposes an edge.
+                        val drift = heroParallaxFraction(pageOffset)
+                        scaleX = HERO_PARALLAX_SCALE
+                        scaleY = HERO_PARALLAX_SCALE
+                        translationX = -drift * size.width
+                    }
+                },
                 post = post,
                 // 3487: every usable candidate, widest first - a failed
                 // backdrop swaps to the next backdrop / the poster, and
@@ -550,16 +581,35 @@ fun HeroCarousel(
                 horizontalArrangement = Arrangement.spacedBy(12.dp), // token-exempt: mockup 16 Dec geometry
             ) {
                 if (heroName.isNotBlank()) {
+                    // Title/meta crossfade with the slide travel instead
+                    // of swapping in one frame at the halfway point.
+                    AnimatedContent(
+                        targetState = heroPost,
+                        contentKey = { heroSlideKey(it) },
+                        transitionSpec = {
+                            if (reduceMotion) {
+                                fadeIn(tween(RaddMotion.FadeWhenReduced)) togetherWith
+                                    fadeOut(tween(RaddMotion.FadeWhenReduced))
+                            } else {
+                                (fadeIn(tween(HERO_SLIDE_MS)) +
+                                    slideInVertically(tween(HERO_SLIDE_MS)) { it / 4 }) togetherWith
+                                    (fadeOut(tween(RaddMotion.DurationDefault)) +
+                                        slideOutVertically(tween(RaddMotion.DurationDefault)) { -it / 4 })
+                            }
+                        },
+                        modifier = Modifier.weight(1f),
+                        label = "heroTitleMotion",
+                    ) { shownPost ->
                     Column(
                         modifier = Modifier
-                            .weight(1f)
-                            .clickable { onPostClick(heroPost) }
+                            .clickable { onPostClick(shownPost) }
                             .padding(end = 4.dp), // token-exempt: hero overlay geometry
                         verticalArrangement = Arrangement.spacedBy(4.dp), // token-exempt: hero overlay geometry
                     ) {
-                        if (heroName.isNotBlank()) {
+                        val shownName = heroTitle(shownPost)
+                        if (shownName.isNotBlank()) {
                             Text(
-                                text = heroName,
+                                text = shownName,
                                 color = Color.White,
                                 style = MaterialTheme.typography.displaySmall,
                                 fontWeight = FontWeight.ExtraBold,
@@ -569,7 +619,7 @@ fun HeroCarousel(
                         }
                         // DB detail, small: rating/year/language/genre
                         // under the title, poster stays hero.
-                        val heroMeta = heroMetaLine(heroPost)
+                        val heroMeta = heroMetaLine(shownPost)
                         if (heroMeta.isNotBlank()) {
                             Text(
                                 text = heroMeta,
@@ -579,6 +629,7 @@ fun HeroCarousel(
                                 overflow = TextOverflow.Ellipsis,
                             )
                         }
+                    }
                     }
                 } else {
                     Spacer(Modifier.weight(1f))
@@ -637,7 +688,7 @@ fun HeroCarousel(
             ) {
             HeroIndicator(
                 count = slides.size,
-                current = pagerState.currentPage.coerceIn(0, slides.size - 1),
+                current = heroSlideIndexForPage(pagerState.currentPage, slides.size),
                 // Clean names only — the raw display title can carry
                 // scrape suffixes the spoken dot must never read out.
                 titles = slides.map { heroTitle(it) },
@@ -652,7 +703,7 @@ fun HeroCarousel(
                         val target = heroPageForSlideKey(
                             latestSlides.map { heroSlideKey(it) }, key, index,
                         )
-                        pagerState.animateScrollToPage(target, animationSpec = RaddMotion.defaultSpatial())
+                        pagerState.animateScrollToPage(target, animationSpec = heroSlideSpec())
                     }
                 },
                 background = true,
@@ -748,7 +799,8 @@ internal fun heroPlayPage(
     // Batch3: title must match dominant art; target flips at scroll start
     // while art is still split previous/next, so bind settled page only.
     val page = currentPage
-    return page.coerceIn(0, count - 1)
+    // The duplicate loop page (page == count) is slide 0 again.
+    return ((page % count) + count) % count
 }
 
 /**
@@ -1456,6 +1508,40 @@ internal fun isKnownLanguage(value: String): Boolean = WireText.isKnownLanguage(
  */
 internal fun nextHeroPage(currentPage: Int, pageCount: Int): Int =
     if (pageCount <= 0) 0 else (currentPage + 1) % pageCount
+
+/** Pager pages: real slides plus one duplicate of slide 0 for the
+ *  seamless forward loop (single/empty heroes get no duplicate). Pure. */
+internal fun heroPagerPageCount(slideCount: Int): Int =
+    if (slideCount > 1) slideCount + 1 else slideCount.coerceAtLeast(0)
+
+/** Slide index a pager page shows; the duplicate page maps to 0. Pure. */
+internal fun heroSlideIndexForPage(page: Int, slideCount: Int): Int =
+    if (slideCount <= 0) 0 else ((page % slideCount) + slideCount) % slideCount
+
+/** Auto-advance target in pager pages: always one page FORWARD, onto
+ *  the duplicate first slide after the last real slide. Pure. */
+internal fun heroNextPagerPage(currentPage: Int, slideCount: Int): Int =
+    if (slideCount < 2) 0 else (currentPage + 1).coerceIn(0, slideCount)
+
+/** Pager composition key; the duplicate page needs its own identity so
+ *  it never shares slide 0's art state. Pure. */
+internal fun heroPagerKey(slideKeys: List<String>, page: Int): String =
+    if (slideKeys.isNotEmpty() && page == slideKeys.size) slideKeys[0] + "-loop"
+    else slideKeys.getOrNull(page) ?: "hero-$page"
+
+/** Parallax drift as a fraction of page width, clamped to one page of
+ *  travel so a fling never drags the art off its slide. Pure. */
+internal fun heroParallaxFraction(pageOffset: Float): Float =
+    pageOffset.coerceIn(-1f, 1f) * HERO_PARALLAX_FRACTION
+
+internal const val HERO_PARALLAX_FRACTION = 0.05f
+internal const val HERO_PARALLAX_SCALE = 1.08f
+
+/** MovieBox slide travel: one smooth ~420ms decelerate, no spring
+ *  overshoot bouncing the poster past its settle point. */
+internal const val HERO_SLIDE_MS = 420
+internal fun heroSlideSpec() =
+    tween<Float>(HERO_SLIDE_MS, easing = RaddMotion.EmphasizedDecelerate)
 
 /**
  * Video-audit #1 (Nov 2026): the page a restored pager holds when the hero
