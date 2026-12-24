@@ -36,7 +36,6 @@ import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -92,6 +91,25 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.media3.common.C
+import androidx.media3.common.Player
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.datasource.DefaultDataSource
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.ui.AspectRatioFrameLayout
+import androidx.media3.ui.PlayerView
+import com.raddstream.app.brand.Brand
+import com.raddstream.app.http.HeaderAwareHttpDataSourceFactory
+import com.raddstream.app.http.MediaHttpDataSource
+import com.raddstream.app.player.AudioTrackMatcher
+import com.raddstream.app.player.PlaybackMediaItemFactory
+import com.raddstream.app.player.preloadLoadControl
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -100,6 +118,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -111,8 +130,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -206,6 +223,7 @@ import com.raddstream.app.viewmodel.DetailDownloadAction
 import com.raddstream.app.viewmodel.DetailDownloadProgress
 import com.raddstream.app.viewmodel.DetailNavigationEvent
 import com.raddstream.app.viewmodel.BatchEpisodeTarget
+import com.raddstream.app.viewmodel.DetailInlinePreview
 import com.raddstream.app.viewmodel.DetailViewModel
 import com.raddstream.app.viewmodel.EpisodeGroup
 import com.raddstream.app.viewmodel.EpisodeProgress
@@ -467,8 +485,9 @@ fun DetailScreen(
                         // synopsis is gone, and nothing it carried is
                         // lost: Save is here, Report/Similar
                         // stay in the More overflow below. Order:
-                        // Save, Follow (series), Dislike,
-                        // More — 8dp between circles. Saved is a
+                        // Save, Follow (series), More — 8dp between
+                        // circles. No Like/Dislike/Share (owner
+                        // 24 Dec 2026: clean, easy structure). Saved is a
                         // filled heart in JADE primary (never the
                         // secondary tint — it reads coral/red);
                         // unsaved is the outline heart in onSurface.
@@ -514,37 +533,10 @@ fun DetailScreen(
                                 }
                                 Spacer(Modifier.width(RaddTokens.Space.Sm))
                             }
-                            // UI-2027 lane 2: Dislike joins the glass cluster —
-                            // the 360 audit found the top corner had no dislike
-                            // control. Same thumbs vote as the row's
-                            // (setTitleThumb): tap thumb-down to dislike, tap
-                            // again to clear; jade when disliked, onSurface
-                            // otherwise. Only once a title is on screen, like
-                            // Save above.
-                            DetailTopBarTarget(onClick = { viewModel.setTitleThumb(1) }) {
-                                Icon(
-                                    painterResource(R.drawable.ic_action_thumb_up),
-                                    contentDescription = if (state.titleThumb == 1) "Liked" else "Like",
-                                    tint = if (state.titleThumb == 1) {
-                                        MaterialTheme.colorScheme.primary
-                                    } else {
-                                        MaterialTheme.colorScheme.onSurface
-                                    },
-                                )
-                            }
-                            Spacer(Modifier.width(RaddTokens.Space.Sm))
-                            DetailTopBarTarget(onClick = { viewModel.setTitleThumb(-1) }) {
-                                Icon(
-                                    painterResource(R.drawable.ic_action_thumb_down),
-                                    contentDescription = if (state.titleThumb == -1) "Disliked" else "Dislike",
-                                    tint = if (state.titleThumb == -1) {
-                                        MaterialTheme.colorScheme.primary
-                                    } else {
-                                        MaterialTheme.colorScheme.onSurface
-                                    },
-                                )
-                            }
-                            Spacer(Modifier.width(RaddTokens.Space.Sm))
+                            // Owner 24 Dec 2026: no Like/Dislike/Share
+                            // extra buttons on Detail top — clean
+                            // YouTube/MovieBox structure only: back,
+                            // Save, Follow (series), More.
                         }
                         // Cast button removed (13 Dec 2026, build 3487 device test): tapping it
                         // exited the app 2/2 - the framework route-picker's own click handler
@@ -909,6 +901,7 @@ fun DetailScreen(
                 sharedElementKey = viewModel.sharedElementKey,
                 sharedTransitionScope = sharedTransitionScope,
                 animatedVisibilityScope = animatedVisibilityScope,
+                inlinePreview = state.inlinePreview,
                 )
             }
             // 3941 flaw 8: never blank. post==null && !loading &&
@@ -1504,6 +1497,8 @@ internal fun DetailContent(
     sharedElementKey: String? = null,
     sharedTransitionScope: SharedTransitionScope? = null,
     animatedVisibilityScope: AnimatedVisibilityScope? = null,
+    /** Detail inline player: prewarm winner copy, or null = poster/trailer surface. */
+    inlinePreview: DetailInlinePreview? = null,
 ) {
     val design = com.raddstream.app.ui.theme.LocalAppDesign.current
     val adViewer = com.raddstream.app.ui.theme.LocalAdViewer.current
@@ -1634,6 +1629,10 @@ internal fun DetailContent(
                     sharedElementKey = sharedElementKey,
                     sharedTransitionScope = sharedTransitionScope,
                     animatedVisibilityScope = animatedVisibilityScope,
+                    inlinePreview = inlinePreview,
+                    // Never steal Play/Download bandwidth: preview
+                    // pauses while a Play resolve or download moves.
+                    inlinePaused = playStarting || downloadProgress != null,
                 )
             }
         }
@@ -2431,6 +2430,20 @@ internal fun EpisodeQuickChips(
     }
 }
 
+/**
+ * Detail inline player (owner, 24 Dec 2026): Detail opens with a
+ * visible horizontal 16:9 player at the top, like YouTube/MovieBox —
+ * title, Download, season/episode boxes and language below it.
+ * Opening Detail NEVER auto-navigates fullscreen: the prewarm mint
+ * winner previews inline, muted, and only the Fullscreen button (or
+ * the Play button below) enters the existing landscape player.
+ * Tapping the video starts/pauses the inline copy only. While the
+ * mint is still running, or when it fails, the same 16:9 surface
+ * paints the trailer (panel permitting) or backdrop/poster art with
+ * a Fullscreen button — never a blank or a surprise navigation.
+ * Panel hero_mode=2 (poster header) is an explicit panel choice and
+ * still renders the poster header.
+ */
 @Composable
 private fun DetailHeroSection(
     post: PostDetail,
@@ -2438,7 +2451,7 @@ private fun DetailHeroSection(
     seasonCount: Int,
     seasonLabel: String? = null,
     includedPill: String?,
-    /** The page's side padding — the fallback pads itself with it; the bleed does not. */
+    /** The page's side padding — the title below pads itself with it; the player does not. */
     pageSides: Modifier,
     /** REA #2: the "97% Match" for this title, or null when no row scored it. */
     matchPercent: Int? = null,
@@ -2450,23 +2463,21 @@ private fun DetailHeroSection(
     sharedElementKey: String? = null,
     sharedTransitionScope: SharedTransitionScope? = null,
     animatedVisibilityScope: AnimatedVisibilityScope? = null,
+    /** Prewarm winner copy for the inline preview; null = trailer/poster surface. */
+    inlinePreview: DetailInlinePreview? = null,
+    /** Pause the preview (Play resolving / download moving). */
+    inlinePaused: Boolean = false,
 ) {
     val heroSharedElement = heroSharedElementModifier(
         key = sharedElementKey,
         sharedTransitionScope = sharedTransitionScope,
         animatedVisibilityScope = animatedVisibilityScope,
     )
-    // Lane 4 trailer hero: panel global switches + per-title
-    // trailer_url. hero_mode 1 = trailer hero, 0 = backdrop hero with
-    // a Trailer button, 2 = poster header. Invalid embed / load
-    // failure falls back to the backdrop/poster hero below.
     val design = com.raddstream.app.ui.theme.LocalAppDesign.current
     var showTrailer by remember(post.id, post.trailerUrl) { mutableStateOf(false) }
     val trailerEmbedReady = remember(post.trailerUrl, design.trailerAutoplay, design.trailerMuted) {
         TrailerEmbed.embedUrl(post.trailerUrl, design.trailerAutoplay, design.trailerMuted) != null
     }
-    val trailerHero = trailerEmbedReady &&
-        (design.trailerHeroOn(post.trailerUrl) || showTrailer)
     if (design.trailerEnabled && design.detailHeroMode == 2) {
         Box(pageSides.statusBarsPadding().padding(top = RaddTokens.Component.DetailPosterHeaderTopClearance)) {
             PosterHeader(
@@ -2486,77 +2497,6 @@ private fun DetailHeroSection(
         }
         return
     }
-    if (trailerHero) {
-        Box(
-            modifier = Modifier.fillMaxWidth().heightIn(min = RaddTokens.Component.DetailTrailerHeroMinHeight)
-                .background(RaddTokens.Color.Ink950),
-        ) {
-            TrailerHeroSurface(
-                trailerUrl = post.trailerUrl,
-                posterUrl = detailBackdropCandidates(post).firstOrNull()
-                    ?: post.posterUrl,
-                title = detailDisplayTitle(post),
-                autoplay = design.trailerAutoplay || showTrailer,
-                muted = design.trailerMuted,
-                modifier = Modifier.fillMaxSize(),
-                fallback = {
-                    Box(pageSides.statusBarsPadding().padding(top = RaddTokens.Component.DetailPosterHeaderTopClearance)) {
-                        PosterHeader(
-                            post = post,
-                            seasonIdentity = seasonIdentity,
-                            seasonCount = seasonCount,
-                            seasonLabel = seasonLabel,
-                            includedPill = includedPill,
-                            matchPercent = matchPercent,
-                            quality = quality,
-                            sharedElementKey = sharedElementKey,
-                            sharedTransitionScope = sharedTransitionScope,
-                            animatedVisibilityScope = animatedVisibilityScope,
-                            onPlayPrimary = onPlayPrimary,
-                            playEnabled = playEnabled,
-                        )
-                    }
-                },
-            )
-            Box(
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .fillMaxWidth()
-                    .height(RaddTokens.Component.DetailTrailerHeroBottomScrimHeight)
-                    .background(
-                        Brush.verticalGradient(
-                            0f to Color.Transparent,
-                            1f to MaterialTheme.colorScheme.background.copy(alpha = 0.92f),
-                        ),
-                    ),
-            )
-            DetailTitleBlock(
-                post = post,
-                seasonIdentity = seasonIdentity,
-                seasonCount = seasonCount,
-                seasonLabel = seasonLabel,
-                includedPill = includedPill,
-                matchPercent = matchPercent,
-                quality = quality,
-                onArtwork = true,
-                titleMaxLines = 2,
-                modifier = Modifier
-                    .align(Alignment.BottomStart)
-                    .then(pageSides)
-                    .padding(
-                        top = RaddTokens.Component.DetailHeroTitleTopClearance,
-                        bottom = RaddTokens.Space.Step20,
-                    ),
-            )
-            HeroTapToPlay(onPlayPrimary, playEnabled)
-        }
-        return
-    }
-    // Banner fit (13 Dec 2026): a portrait poster must never be
-    // stretched/cropped into the wide banner — it read as a blurred
-    // cut-off block. Only true backdrop art (not the poster itself)
-    // fills the banner; otherwise PosterHeader shows poster+title
-    // at their real aspect.
     val backdropCandidates = remember(post.backdropList, post.posterUrl) {
         detailBackdropCandidates(post)
     }
@@ -2565,200 +2505,125 @@ private fun DetailHeroSection(
     }
     val heroPlan = detailHeroArtPlan(post, failedBackdrops)
     val backdropUrl = heroPlan.backdropUrl
-    if (backdropUrl == null) {
-        // Detail review (Nov 2026, P1): the no-backdrop fallback is
-        // kept — the poster + title block, padded like any other item.
-        // Screenshot-fix D1 (2026-11-16): this branch starts at y=0
-        // (detailContentPadding top is 0 for the full-bleed hero), so
-        // the poster + title slid under the status bar and the title
-        // collided with the clock and signal icons (Resident Evil,
-        // The Paradise). The fallback has no artwork to bleed, so it
-        // starts below the status bar AND the floating top bar (64dp).
-        Box(pageSides.statusBarsPadding().padding(top = RaddTokens.Component.DetailPosterHeaderTopClearance)) {
-            PosterHeader(
-                post = post,
-                seasonIdentity = seasonIdentity,
-                seasonCount = seasonCount,
-                seasonLabel = seasonLabel,
-                includedPill = includedPill,
-                matchPercent = matchPercent,
-                quality = quality,
-                sharedElementKey = sharedElementKey,
-                sharedTransitionScope = sharedTransitionScope,
-                animatedVisibilityScope = animatedVisibilityScope,
-                onPlayPrimary = onPlayPrimary,
-                playEnabled = playEnabled,
-            )
-        }
-        return
-    }
-    // Detail review (Nov 2026, P1): the hero bleeds full-width — a 16:9
-    // backdrop with no radius, a stronger bottom scrim, and the title
-    // block over the scrim. The floating mini-poster is gone: the
-    // backdrop IS the artwork now.
-    // Screenshot-fix D1 (2026-11-16): the title block is five rows tall
-    // (title + meta + pill + rating + genres) and bottom-aligned in a
-    // 16:9 hero, so on a narrow phone its top reached into the floating
-    // top bar and the title ran under the back arrow (Kraven the
-    // Hunter). The hero keeps a minimum height of 272dp — status bar +
-    // top bar (88dp) + a two-line title block (188dp) + bottom padding
-    // (12dp) + a margin — so the block's top can never enter the bar's
-    // zone, whatever the backdrop's aspect gives. The backdrop still
-    // bleeds edge-to-edge at the top; only the box below it grows.
-    // Spacious pass (Dec 2026): 272dp, down from 296dp — the title
-    // block lost a row (the ★ rating folded into the meta line) and
-    // its bottom padding is 12dp, so the hero keeps the same clearance
-    // with less height.
-    // Screenshot pass 3 (30 Nov 2026): the hero reads as a black void
-    // with a spinner while the backdrop loads — not because the load
-    // fails, but because the scrim below paints OVER the loading slot
-    // (WelcomePoster + shimmer), darkening it to near-black, and the
-    // 30 s loading deadline lets it sit there. Two changes: the scrim
-    // is gated on the backdrop actually having landed (onBitmap — only
-    // a real success fires it), so while loading the branded slot
-    // shows through a lighter scrim; and the hero's loading deadline
-    // is 8 s, so a stalled backdrop falls back to the Hero-tone
-    // branded surface instead of spinning. The failed-backdrop tone
-    // is Hero now (it was the Tile default — the comment in
-    // CatalogImage already promised the hero gradient).
-    var backdropLoaded by remember(backdropUrl) { mutableStateOf(false) }
-    // 3872 crop: the slot aspect must be the box's REAL aspect — the
-    // title block can grow the hero past 260dp, and the old width/260
-    // guess then misjudged wide art and centre-cropped its sides.
-    var heroSize by remember { mutableStateOf(IntSize.Zero) }
-    Box(
-        modifier = Modifier.fillMaxWidth().heightIn(min = RaddTokens.Component.DetailBackdropHeroMinHeight) // 3960: 260 left a black void under fitted 16:9 art
-            .onSizeChanged { heroSize = it },
-    ) { // batch4: Play above fold
-        // Launch fix (13 Dec 2026): no ambient blurred copy. The hero
-        // box (272dp min) is taller than the 16:9 sharp image on a
-        // narrow phone, so a blurred, 65%-veiled band showed behind the
-        // title and the whole backdrop read as blurred. The sharp art
-        // fills the whole hero box now (crop), and the scrim below is
-        // the title's contrast — one image, sharp edge to edge.
-        Box(modifier = Modifier.fillMaxSize().background(RaddTokens.Color.Ink950)) {
-            // UI audit 18 Dec: ONE hero image only. Poster underlay +
-            // fitted backdrop + blurred fill read as a double/seamed
-            // collage. Backdrop fits whole over solid ink; failure
-            // advances to PosterHeader (poster at real aspect).
-            CatalogImage(
-                url = backdropUrl,
-                contentDescription = null,
-                // Round-6 motion: the hero backdrop is the shared
-                // element's destination — the source poster morphs
-                // into this frame. A no-op until the infra lands.
-                modifier = Modifier.fillMaxSize().then(heroSharedElement),
-                // 3889: Fit, never Crop — Crop cut baked-in title
-                // text ("OISON" for Poison) off backdrop edges.
-                contentScale = ContentScale.Fit,
-                alignment = Alignment.Center,
-                // Speed audit S-7 (Dec 2026): the detail hero is a
-                // full-width 16:9 backdrop — 1080x608, never a square.
-                surface = ImageSurface.Hero,
-                // 3856 Poison "OISON": hero box is ~width/260dp
-                // (aspect ~1.38), not 16:9 - claiming 16:9 let the
-                // backdrop centre-crop its sides and cut title text.
-                // Real slot aspect: wide backdrop fits whole over its
-                // blurred fill instead of cropping letters off.
-                slotAspect = if (heroSize.height > 0) {
-                    heroSize.width.toFloat() / heroSize.height.toFloat()
-                } else {
-                    LocalConfiguration.current.screenWidthDp / 260f
-                },
-                fitWideArt = false, // no blurred second copy
-                // Video-audit #32 class (Nov 2026, same fix as
-                // SearchResultRow): no monogram on a failed backdrop
-                // load — the title block over the scrim already
-                // carries the title, so the fallback paints the mark
-                // only, never the title twice.
-                fallbackLabel = null,
-                fallbackTone = FallbackTone.Hero,
-                loadingDeadlineMs = 8_000L,
-                onBitmap = { bitmap ->
-                    // A 200-OK placeholder/logo plate is not hero art:
-                    // swap to the next backdrop, else PosterHeader below.
-                    if (bitmap != null && isPlaceholderHeroArt(bitmap)) {
-                        failedBackdrops = failedBackdrops + backdropUrl
-                    } else if (bitmap != null) {
-                        backdropLoaded = true
-                    }
-                },
-                onLoadFailed = { failedBackdrops = failedBackdrops + backdropUrl },
-                // MovieBox benchmark flaw avoided: no black box with a
-                // centre spinner while art loads. The poster the viewer
-                // tapped fills the hero (dimmed under the title scrim)
-                // until the backdrop lands over it.
-                loadingContent = { DetailHeroPosterPlaceholder(post) },
-                errorContent = { DetailHeroPosterPlaceholder(post) },
-            )
-            // The scrim is the title block's contrast, not a lid on the
-            // loading slot: full strength over a landed backdrop, half
-            // strength while it loads, so the branded loading slot reads
-            // as brand instead of a black void.
-            val scrimScale = if (backdropLoaded) 1f else 0.55f
-            // Anchored scrim: fixed 220dp at the bottom (where the title
-            // sits), never stretched by hero height — a taller hero must
-            // not thin the title's contrast or darken the art's top.
+    val posterUrl = backdropUrl ?: post.posterUrl
+    // The inline copy only previews a title Play itself may start:
+    // a known-unplayable / panel-off title keeps the poster surface.
+    val inline = inlinePreview?.takeIf { playEnabled }
+    var inlineFailed by remember(post.id, inline?.url) { mutableStateOf(false) }
+    val showInline = detailInlineShowsPlayer(
+        hasPreview = inline != null,
+        inlineFailed = inlineFailed,
+        playEnabled = playEnabled,
+    )
+    val trailerHero = !showInline && trailerEmbedReady &&
+        (design.trailerHeroOn(post.trailerUrl) || showTrailer)
+    Column(Modifier.fillMaxWidth()) {
+        Box(
+            modifier = Modifier.fillMaxWidth()
+                .aspectRatio(CardGeometry.WIDE_ART_ASPECT)
+                .background(RaddTokens.Color.Ink950)
+                .testTag("detail-inline-player"),
+            contentAlignment = Alignment.Center,
+        ) {
+            when {
+                showInline && inline != null -> DetailInlineTitlePlayer(
+                    preview = inline,
+                    posterUrl = posterUrl,
+                    title = detailDisplayTitle(post),
+                    onFailed = { inlineFailed = true },
+                    onFullscreen = { onPlayPrimary?.invoke() },
+                    fullscreenEnabled = onPlayPrimary != null && playEnabled,
+                    paused = inlinePaused,
+                )
+                trailerHero -> TrailerHeroSurface(
+                    trailerUrl = post.trailerUrl,
+                    posterUrl = posterUrl,
+                    title = detailDisplayTitle(post),
+                    autoplay = design.trailerAutoplay || showTrailer,
+                    muted = design.trailerMuted,
+                    modifier = Modifier.fillMaxSize(),
+                    fallback = {
+                        DetailInlinePosterArt(
+                            post = post,
+                            backdropUrl = backdropUrl,
+                            sharedElement = heroSharedElement,
+                            onBackdropFailed = { failed ->
+                                failedBackdrops = failedBackdrops + failed
+                            },
+                        )
+                    },
+                )
+                else -> DetailInlinePosterArt(
+                    post = post,
+                    backdropUrl = backdropUrl,
+                    sharedElement = heroSharedElement,
+                    onBackdropFailed = { failed ->
+                        failedBackdrops = failedBackdrops + failed
+                    },
+                )
+            }
+            // Top scrim: the floating back/save bar stays readable
+            // over bright video/art. Painted above the surface,
+            // below every control.
             Box(
                 modifier = Modifier
-                    .align(Alignment.BottomCenter)
+                    .align(Alignment.TopCenter)
                     .fillMaxWidth()
-                    .height(RaddTokens.Component.DetailBackdropHeroBottomScrimHeight)
+                    .height(RaddTokens.Component.DetailHeroTopScrimHeight)
                     .background(
                         Brush.verticalGradient(
-                            0f to Color.Transparent,
-                            0.45f to MaterialTheme.colorScheme.background.copy(alpha = 0.55f * scrimScale),
-                            0.78f to MaterialTheme.colorScheme.background.copy(alpha = 0.94f * scrimScale),
-                            1f to MaterialTheme.colorScheme.background.copy(alpha = 1f * scrimScale),
+                            listOf(
+                                Color.Black.copy(alpha = 0.45f),
+                                Color.Transparent,
+                            ),
                         ),
                     ),
             )
-        }
-        // UI-2027 lane 2: the top scrim — a black gradient from the top
-        // edge, so the floating back / save / dislike bar stays
-        // readable over any artwork, bright or dark.
-        Box(
-            modifier = Modifier
-                .align(Alignment.TopCenter)
-                .fillMaxWidth()
-                .height(RaddTokens.Component.DetailHeroTopScrimHeight)
-                .background(
-                    Brush.verticalGradient(
-                        listOf(
-                            Color.Black.copy(alpha = 0.45f),
-                            Color.Transparent,
-                        ),
-                    ),
-                ),
-        )
-        // Tap-to-play sits under the Trailer chip and title block:
-        // a full-size clickable painted last swallowed the Trailer
-        // tap. The disc still reads over the art/scrim.
-        HeroTapToPlay(onPlayPrimary, playEnabled)
-        // Lane6: no Trailer button over an already-playing trailer hero.
-        if (!trailerHero && trailerEmbedReady && design.trailerOffered(post.trailerUrl)) {
-            Box(
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .statusBarsPadding()
-                    .padding(top = RaddTokens.Component.DetailTrailerButtonTopOffset, end = RaddTokens.Space.Lg)
-                    .clip(CircleShape)
-                    .background(Color.Black.copy(alpha = 0.55f))
-                    .clickable { showTrailer = true }
-                    .heightIn(min = 48.dp)
-                    .padding(horizontal = RaddTokens.Space.Lg, vertical = RaddTokens.Space.Md)
-                    .semantics {
-                        role = Role.Button
-                        contentDescription = "Play trailer"
-                    },
-                contentAlignment = Alignment.Center,
+            if (!showInline && !trailerHero && trailerEmbedReady &&
+                design.trailerOffered(post.trailerUrl)
             ) {
-                Text(
-                    text = "▶ " + design.trailerLabel.ifBlank { "Trailer" },
-                    color = Color.White,
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.Bold,
-                )
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .statusBarsPadding()
+                        .padding(top = RaddTokens.Component.DetailTrailerButtonTopOffset, end = RaddTokens.Space.Lg)
+                        .clip(CircleShape)
+                        .background(Color.Black.copy(alpha = 0.55f))
+                        .clickable { showTrailer = true }
+                        .heightIn(min = RaddTokens.Touch.MinTarget)
+                        .padding(horizontal = RaddTokens.Space.Lg, vertical = RaddTokens.Space.Md)
+                        .semantics {
+                            role = Role.Button
+                            contentDescription = "Play trailer"
+                        },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = "▶ " + design.trailerLabel.ifBlank { "Trailer" },
+                        color = Color.White,
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
+            }
+            // Fullscreen is a BUTTON, never the surface tap and
+            // never an auto-navigation on open (APK4648 flaw).
+            if (!showInline && onPlayPrimary != null) {
+                IconButton(
+                    onClick = onPlayPrimary,
+                    enabled = playEnabled,
+                    modifier = Modifier.align(Alignment.BottomEnd)
+                        .padding(RaddTokens.Space.Xs)
+                        .background(Color.Black.copy(alpha = 0.45f), CircleShape)
+                        .testTag("detail-inline-fullscreen")
+                        .semantics { contentDescription = "Fullscreen" },
+                ) {
+                    Icon(
+                        painterResource(R.drawable.ic_player_fullscreen),
+                        contentDescription = null,
+                        tint = Color.White,
+                    )
+                }
             }
         }
         DetailTitleBlock(
@@ -2769,31 +2634,362 @@ private fun DetailHeroSection(
             includedPill = includedPill,
             matchPercent = matchPercent,
             quality = quality,
-            onArtwork = true,
-            // D1: the hero title caps at two lines — a three-line title
-            // is what pushed the block into the top bar. The full title
-            // stays in the block's semantics and on the no-backdrop
-            // header, which keeps three lines.
+            onArtwork = false,
             titleMaxLines = 2,
-            modifier = Modifier
-                .align(Alignment.BottomStart)
-                .then(pageSides)
-                .padding(
-                    top = RaddTokens.Component.DetailHeroTitleTopClearance,
-                    bottom = RaddTokens.Space.Step20,
-                ),
+            modifier = pageSides.padding(
+                top = RaddTokens.Space.Md,
+                bottom = RaddTokens.Space.Sm,
+            ),
         )
+    }
+}
+
+/** Backdrop/poster art filling the 16:9 inline surface while no copy previews. */
+@Composable
+private fun DetailInlinePosterArt(
+    post: PostDetail,
+    backdropUrl: String?,
+    sharedElement: Modifier,
+    onBackdropFailed: (String) -> Unit,
+) {
+    val artUrl = backdropUrl ?: post.posterUrl
+    if (artUrl == null) {
+        DetailHeroPosterPlaceholder(post)
+        return
+    }
+    CatalogImage(
+        url = artUrl,
+        contentDescription = null,
+        modifier = Modifier.fillMaxSize().then(sharedElement),
+        contentScale = ContentScale.Crop,
+        alignment = Alignment.Center,
+        surface = ImageSurface.Hero,
+        slotAspect = CardGeometry.WIDE_ART_ASPECT,
+        fitWideArt = false,
+        fallbackLabel = null,
+        fallbackTone = FallbackTone.Hero,
+        loadingDeadlineMs = 8_000L,
+        onBitmap = { bitmap ->
+            if (bitmap != null && backdropUrl != null && isPlaceholderHeroArt(bitmap)) {
+                onBackdropFailed(backdropUrl)
+            }
+        },
+        onLoadFailed = { backdropUrl?.let(onBackdropFailed) },
+        loadingContent = { DetailHeroPosterPlaceholder(post) },
+        errorContent = { DetailHeroPosterPlaceholder(post) },
+    )
+}
+
+/** Inline surface decision, pure: preview copy + Play allowed + not failed. */
+internal fun detailInlineShowsPlayer(
+    hasPreview: Boolean,
+    inlineFailed: Boolean,
+    playEnabled: Boolean,
+): Boolean = hasPreview && playEnabled && !inlineFailed
+
+/** What a tap on the inline video does — never fullscreen. Pure. */
+internal enum class DetailInlineTapAction { START_INLINE, PAUSE, RESUME }
+
+internal fun detailInlineTapAction(started: Boolean, playing: Boolean): DetailInlineTapAction =
+    when {
+        !started -> DetailInlineTapAction.START_INLINE
+        playing -> DetailInlineTapAction.PAUSE
+        else -> DetailInlineTapAction.RESUME
+    }
+
+/** Muted preview cap: reading the page must not download the whole title. */
+internal const val DETAIL_INLINE_PREVIEW_CAP_MS: Long = 90_000L
+
+internal fun detailInlineCapReached(positionMs: Long): Boolean =
+    positionMs >= DETAIL_INLINE_PREVIEW_CAP_MS
+
+/**
+ * The true title, inline: the prewarm winner copy in a muted
+ * ExoPlayer (Live TV inline pattern — same header-aware transport,
+ * FIT aspect, loading overlay, error falls back to poster/trailer
+ * in the caller). Subtitles: the copy's proven external tracks ride
+ * natively and the viewer's language in force is preferred, so an
+ * exact Urdu track wins over a native English default; explicit
+ * Off disables text. Tap starts/pauses inline only; the
+ * Fullscreen button alone calls [onFullscreen] (existing
+ * playPrimary into the landscape player). Pauses at the preview
+ * cap, on lifecycle pause, and releases on dispose (scroll away /
+ * leave Detail) so it never steals Play/Download bandwidth.
+ */
+@androidx.annotation.OptIn(UnstableApi::class)
+@Composable
+private fun DetailInlineTitlePlayer(
+    preview: DetailInlinePreview,
+    posterUrl: String?,
+    title: String,
+    onFailed: () -> Unit,
+    onFullscreen: () -> Unit,
+    fullscreenEnabled: Boolean,
+    paused: Boolean = false,
+) {
+    val context = LocalContext.current
+    var started by remember(preview.url) { mutableStateOf(preview.autoplayAllowed) }
+    var muted by remember(preview.url) { mutableStateOf(true) }
+    var playing by remember(preview.url) { mutableStateOf(true) }
+    var capped by remember(preview.url) { mutableStateOf(false) }
+    var playbackState by remember(preview.url) { mutableStateOf(Player.STATE_IDLE) }
+    var currentHeaders by remember { mutableStateOf(preview.headers) }
+    LaunchedEffect(preview.url) { currentHeaders = preview.headers }
+    val player = remember(preview.url, started) {
+        if (!started) {
+            null
+        } else {
+            ExoPlayer.Builder(context)
+                .setLoadControl(preloadLoadControl(onWifi = false))
+                .setMediaSourceFactory(
+                    DefaultMediaSourceFactory(
+                        DefaultDataSource.Factory(
+                            context,
+                            HeaderAwareHttpDataSourceFactory(
+                                delegate = MediaHttpDataSource.factory(Brand.userAgent),
+                                resolver = { currentHeaders },
+                            ),
+                        ),
+                    ),
+                )
+                .build()
+        }
+    }
+    val playingNow by rememberUpdatedState(playing)
+    val cappedNow by rememberUpdatedState(capped)
+    val pausedNow by rememberUpdatedState(paused)
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(player, lifecycleOwner) {
+        if (player == null) return@DisposableEffect onDispose { }
+        val listener = object : Player.Listener {
+            override fun onPlaybackStateChanged(state: Int) {
+                playbackState = state
+            }
+
+            override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
+                // Silent fallback to poster/trailer; Play below still
+                // races fresh. A preview error never marks a host dead.
+                onFailed()
+            }
+        }
+        player.addListener(listener)
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_PAUSE -> player.playWhenReady = false
+                Lifecycle.Event.ON_RESUME ->
+                    if (playingNow && !cappedNow && !pausedNow) {
+                        player.playWhenReady = true
+                    }
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+            player.removeListener(listener)
+            player.release()
+        }
+    }
+    LaunchedEffect(player, preview.url) {
+        if (player != null) {
+            player.volume = if (muted) 0f else 1f
+            val subtitleOff = preview.subtitleLanguage?.trim()
+                ?.equals("Off", ignoreCase = true) == true
+            val textTag = AudioTrackMatcher
+                .preferredTextLanguageTag(preview.subtitleLanguage)
+            player.trackSelectionParameters = player.trackSelectionParameters
+                .buildUpon()
+                .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, subtitleOff)
+                .apply {
+                    if (textTag != null) setPreferredTextLanguage(textTag)
+                }
+                .build()
+            player.setMediaItem(
+                PlaybackMediaItemFactory.detailInlineItem(
+                    url = preview.url,
+                    protocol = preview.protocol,
+                    subtitles = preview.subtitles,
+                    preferredSubtitleLanguage = preview.subtitleLanguage,
+                ),
+            )
+            player.prepare()
+            player.playWhenReady = playing
+        }
+    }
+    LaunchedEffect(player, muted) {
+        player?.volume = if (muted) 0f else 1f
+    }
+    LaunchedEffect(player, paused, playing, capped) {
+        player?.playWhenReady = playing && !paused && !capped
+    }
+    LaunchedEffect(player) {
+        if (player == null) return@LaunchedEffect
+        while (true) {
+            delay(1_000L)
+            if (detailInlineCapReached(player.currentPosition)) {
+                player.playWhenReady = false
+                playing = false
+                capped = true
+                break
+            }
+        }
+    }
+    Box(
+        Modifier.fillMaxSize()
+            .testTag("detail-inline-title-player")
+            .semantics { contentDescription = "$title preview playing inline" },
+        contentAlignment = Alignment.Center,
+    ) {
+        if (!started || playbackState != Player.STATE_READY) {
+            CatalogImage(
+                url = posterUrl,
+                contentDescription = null,
+                modifier = Modifier.fillMaxSize(),
+                contentScale = ContentScale.Crop,
+                surface = ImageSurface.Hero,
+                fallbackLabel = null,
+                fallbackTone = FallbackTone.Hero,
+            )
+        }
+        if (player != null) {
+            AndroidView(
+                factory = { ctx ->
+                    PlayerView(ctx).apply {
+                        useController = false
+                        resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
+                        setKeepContentOnPlayerReset(true)
+                        this.player = player
+                    }
+                },
+                update = { it.player = player },
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
+        // Surface tap: start/pause INLINE only, never fullscreen.
+        Box(
+            modifier = Modifier.fillMaxSize()
+                .clickable {
+                    when (detailInlineTapAction(started, playing)) {
+                        DetailInlineTapAction.START_INLINE -> {
+                            started = true
+                            muted = false
+                            playing = true
+                        }
+                        DetailInlineTapAction.PAUSE -> {
+                            playing = false
+                            player?.playWhenReady = false
+                        }
+                        DetailInlineTapAction.RESUME -> {
+                            if (capped) {
+                                player?.seekTo(0L)
+                                capped = false
+                            }
+                            playing = true
+                            player?.playWhenReady = true
+                        }
+                    }
+                }
+                .testTag("detail-inline-tap")
+                .semantics {
+                    role = Role.Button
+                    contentDescription = if (started && playing) {
+                        "Pause preview"
+                    } else {
+                        "Play preview inline"
+                    }
+                },
+            contentAlignment = Alignment.Center,
+        ) {
+            if (!started || capped) {
+                Box(
+                    modifier = Modifier.size(RaddTokens.Component.DetailHeroPlayDisc)
+                        .clip(CircleShape)
+                        .background(Color.Black.copy(alpha = 0.45f)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        "▶",
+                        color = Color.White,
+                        style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
+            } else if (playbackState == Player.STATE_BUFFERING ||
+                playbackState == Player.STATE_IDLE
+            ) {
+                CircularProgressIndicator(
+                    modifier = Modifier.size(RaddTokens.Spinner.Page)
+                        .testTag("detail-inline-loading"),
+                    color = MaterialTheme.colorScheme.primary,
+                    strokeWidth = RaddTokens.Spinner.StrokeLarge,
+                )
+            }
+        }
+        Box(
+            Modifier.align(Alignment.TopStart)
+                .statusBarsPadding()
+                .padding(top = RaddTokens.Component.DetailTrailerButtonTopOffset, start = RaddTokens.Space.Lg)
+                .clip(CircleShape)
+                .background(Color.Black.copy(alpha = 0.55f))
+                .padding(horizontal = RaddTokens.Space.Lg, vertical = RaddTokens.Space.Md)
+                .clearAndSetSemantics { },
+        ) {
+            Text(
+                text = "Preview",
+                color = Color.White,
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.Bold,
+            )
+        }
+        if (started) {
+            Box(
+                modifier = Modifier.align(Alignment.BottomStart)
+                    .padding(RaddTokens.Space.Xs)
+                    .clip(CircleShape)
+                    .background(Color.Black.copy(alpha = 0.55f))
+                    .clickable { muted = !muted }
+                    .heightIn(min = RaddTokens.Touch.MinTarget)
+                    .padding(horizontal = RaddTokens.Space.Lg, vertical = RaddTokens.Space.Md)
+                    .testTag("detail-inline-mute")
+                    .semantics {
+                        role = Role.Button
+                        contentDescription = if (muted) "Unmute preview" else "Mute preview"
+                    },
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = if (muted) "Muted" else "Sound on",
+                    color = Color.White,
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Bold,
+                )
+            }
+        }
+        IconButton(
+            onClick = onFullscreen,
+            enabled = fullscreenEnabled,
+            modifier = Modifier.align(Alignment.BottomEnd)
+                .padding(RaddTokens.Space.Xs)
+                .background(Color.Black.copy(alpha = 0.45f), CircleShape)
+                .testTag("detail-inline-fullscreen")
+                .semantics { contentDescription = "Fullscreen" },
+        ) {
+            Icon(
+                painterResource(R.drawable.ic_player_fullscreen),
+                contentDescription = null,
+                tint = Color.White,
+            )
+        }
     }
 }
 
 
 /**
- * Owner tap-to-play gate (24 Dec 2026): the Detail hero/poster tap is
- * the YouTube/MovieBox thumbnail tap — it starts the title through
- * the same playPrimary door as the Play button, into the existing
- * fullscreen landscape player (player logic untouched). While the
- * optimistic header is still loading the tap queues in the ViewModel
- * and fires when the layout lands; a known-unplayable title, a
+ * Fullscreen-button gate (24 Dec 2026): only the Fullscreen/Play
+ * BUTTONS enter the landscape player — opening Detail and tapping
+ * the inline video never navigate fullscreen. While the optimistic
+ * header is still loading the button queues in the ViewModel and
+ * fires when the layout lands; a known-unplayable title, a
  * kids-blocked title, or panel play-off stays honestly dead. Pure.
  */
 internal fun detailHeroTapEnabled(
@@ -2802,24 +2998,6 @@ internal fun detailHeroTapEnabled(
     kidsBlocked: Boolean,
     playFeatureShown: Boolean,
 ): Boolean = playFeatureShown && !kidsBlocked && (playEnabled || optimisticLoading)
-
-@Composable
-private fun BoxScope.HeroTapToPlay(onPlayPrimary: (() -> Unit)?, playEnabled: Boolean) {
-    if (onPlayPrimary == null) return
-    Box(
-        modifier = Modifier.fillMaxSize()
-            .clickable(enabled = playEnabled, onClick = onPlayPrimary)
-            .semantics { role = Role.Button; contentDescription = "Play" }
-            .testTag("detail-hero-tap-play"),
-        contentAlignment = Alignment.Center,
-    ) {
-        Box(
-            modifier = Modifier.size(RaddTokens.Component.DetailHeroPlayDisc).clip(CircleShape)
-                .background(Color.Black.copy(alpha = 0.45f)),
-            contentAlignment = Alignment.Center,
-        ) { Text("▶", color = Color.White, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold) }
-    }
-}
 
 /**
  * b3729 One Piece truth: the season words the meta line may claim,

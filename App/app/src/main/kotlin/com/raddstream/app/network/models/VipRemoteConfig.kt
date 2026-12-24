@@ -853,23 +853,27 @@ data class VipRemoteRaast(
 
 /**
  * Panel detail block (live 23 Dec): trailer switches + hero mode.
- * Defaults keep the shipped backdrop hero; trailer renders only when the
- * panel enables it AND the title carries a trailer_url (see [trailerHeroOn]).
+ * Every field is nullable with a null default (24 Dec defaults trap):
+ * a partial `detail{}` from the server used to Gson-fill
+ * hero_mode=0 / autoplay=false, silently overriding the shipped
+ * inline defaults (hero_mode=1, autoplay on, muted) that PanelKnobs
+ * applies for an absent block. Null = panel did not say = shipped
+ * default; an explicit panel 0/false still wins.
  */
 data class VipDetailConfig(
-    @SerializedName("trailer_enabled") val trailerEnabled: Boolean = false,
-    @SerializedName("trailer_autoplay") val trailerAutoplay: Boolean = false,
-    @SerializedName("trailer_muted") val trailerMuted: Boolean = true,
-    /** 0 backdrop, 1 trailer, 2 poster. */
-    @SerializedName("hero_mode") val heroMode: Int = 0,
-    @SerializedName("home_hero_trailer") val homeHeroTrailer: Boolean = false,
+    @SerializedName("trailer_enabled") val trailerEnabled: Boolean? = null,
+    @SerializedName("trailer_autoplay") val trailerAutoplay: Boolean? = null,
+    @SerializedName("trailer_muted") val trailerMuted: Boolean? = null,
+    /** 0 backdrop, 1 trailer/inline, 2 poster. Null = shipped 1. */
+    @SerializedName("hero_mode") val heroMode: Int? = null,
+    @SerializedName("home_hero_trailer") val homeHeroTrailer: Boolean? = null,
 ) {
     /** True only when panel allows trailer hero and this title has a trailer link. */
     fun trailerHeroOn(trailerUrl: String?): Boolean =
-        trailerEnabled && heroMode == 1 && !trailerUrl.isNullOrBlank()
+        (trailerEnabled ?: true) && (heroMode ?: 1) == 1 && !trailerUrl.isNullOrBlank()
     /** Trailer may be offered (badge/button) even when hero stays backdrop. */
     fun trailerOffered(trailerUrl: String?): Boolean =
-        trailerEnabled && heroMode != 2 && !trailerUrl.isNullOrBlank()
+        (trailerEnabled ?: true) && (heroMode ?: 1) != 2 && !trailerUrl.isNullOrBlank()
 }
 
 

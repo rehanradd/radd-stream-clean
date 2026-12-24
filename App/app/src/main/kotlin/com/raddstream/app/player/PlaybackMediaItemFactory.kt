@@ -335,6 +335,55 @@ object PlaybackMediaItemFactory {
             )
             .build()
 
+    /**
+     * Detail inline preview (24 Dec 2026): the prewarm winner's own
+     * address, manifest type declared from the server protocol word
+     * (a minted HLS address often carries no .m3u8 suffix, and an
+     * undeclared manifest meets the progressive reader). Progressive
+     * copies stay undeclared so the container sniffs, exactly as
+     * [manifestMimeType] rules for the fullscreen player. Lives here
+     * so this file stays the one MediaItem composer.
+     */
+    fun detailInlineItem(
+        url: String,
+        protocol: String?,
+        subtitles: List<SubtitleTrackInfo> = emptyList(),
+        preferredSubtitleLanguage: String? = null,
+    ): MediaItem {
+        val builder = MediaItem.Builder().setUri(url)
+        when (protocol?.lowercase()?.trim()) {
+            "hls" -> builder.setMimeType(MimeTypes.APPLICATION_M3U8)
+            "dash" -> builder.setMimeType(MimeTypes.APPLICATION_MPD)
+        }
+        // External tracks ride natively inline (no overlay renderer
+        // on Detail): every proven external file is offered, and the
+        // viewer's language in force — exact Urdu over a native
+        // English default — is marked default so Media3 selects it.
+        // An explicit Off offers nothing.
+        val off = preferredSubtitleLanguage?.trim()
+            ?.equals("Off", ignoreCase = true) == true
+        if (!off) {
+            val preferredCode = AudioTrackMatcher
+                .canonicalLanguageCode(preferredSubtitleLanguage)
+            val externals = externalsFromTracks(
+                TracksInfo(subtitles = subtitles),
+            ).map { external ->
+                val exact = preferredCode != null &&
+                    AudioTrackMatcher.canonicalLanguageCode(external.language) == preferredCode
+                external.copy(
+                    customRendered = false,
+                    isDefault = exact || (preferredCode == null && external.isDefault),
+                )
+            }
+            if (externals.isNotEmpty()) {
+                builder.setSubtitleConfigurations(
+                    externals.map { it.toSubtitleConfiguration() },
+                )
+            }
+        }
+        return builder.build()
+    }
+
     fun externalsFromTracks(tracks: TracksInfo): List<ExternalSubtitle> =
         tracks.subtitles.mapNotNull { track ->
             val url = track.url?.takeIf { it.isNotBlank() } ?: return@mapNotNull null

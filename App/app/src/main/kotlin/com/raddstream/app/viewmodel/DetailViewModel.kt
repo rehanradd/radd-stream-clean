@@ -63,6 +63,7 @@ import com.raddstream.app.player.classifyOfflineSidecars
 import com.raddstream.app.player.resolveStagedStart
 import com.raddstream.app.player.KeepResult
 import com.raddstream.app.player.LadderForScope
+import com.raddstream.app.player.LanguageDefaults
 import com.raddstream.app.player.LadderRung
 import com.raddstream.app.player.PlaybackInfo
 import com.raddstream.app.player.PlaybackService
@@ -454,7 +455,54 @@ data class DetailUiState(
      * retry for it. Set only from [loadSimilarTitles]'s failure path.
      */
     val similarLoadCause: String? = null,
+    /**
+     * Detail inline player (owner, 24 Dec 2026): the true title copy
+     * already minted/resolved by the Detail-open prewarm (best+2 mint
+     * winner, or the bundle rendition when no recipe exists), ready
+     * for the muted 16:9 inline preview at the top of Detail. Null
+     * while minting, on mint failure, for a kids-blocked title, or
+     * when no playable copy warmed — the hero then paints the
+     * trailer/poster surface and Play still races fresh. The URL is
+     * memory-only: never logged, never persisted.
+     */
+    val inlinePreview: DetailInlinePreview? = null,
 )
+
+/**
+ * One inline-preview copy: the prewarm winner's own URL + headers +
+ * protocol, exactly as Play would join it. [autoplayAllowed] is the
+ * Data Saver verdict at publish time — false paints the poster with
+ * a play disc and only an explicit tap starts the inline copy.
+ */
+data class DetailInlinePreview(
+    val url: String,
+    val headers: Map<String, String> = emptyMap(),
+    /** hls | progressive | dash | null (unknown: reader sniffs). */
+    val protocol: String? = null,
+    val releaseId: Int = 0,
+    val autoplayAllowed: Boolean = true,
+    /** External subtitle tracks proven for this copy (Urdu included
+     *  when the copy carries it) — inline renders them natively. */
+    val subtitles: List<SubtitleTrackInfo> = emptyList(),
+    /** Effective subtitle language in force (stored pick, else
+     *  region/English default; "Off" stays Off). */
+    val subtitleLanguage: String? = null,
+)
+
+/**
+ * Inline preview gate, pure: a kids-blocked title never previews,
+ * a page/embed/DRM copy never previews (the inline player carries
+ * no DRM config and no provider page), and a blank URL is no copy.
+ * Data Saver does not hide the surface — it only holds autoplay.
+ */
+internal fun detailInlinePreviewAllowed(
+    kidsBlocked: Boolean,
+    url: String?,
+    protocol: String?,
+    hasDrm: Boolean,
+): Boolean =
+    !kidsBlocked && !hasDrm && !url.isNullOrBlank() &&
+        protocol?.lowercase() !in setOf("html", "embed", "page")
 
 /**
  * A download about to start. The size comes from the one metadata ask
@@ -1292,6 +1340,8 @@ class DetailViewModel @Inject constructor(
      * which already is the shipped default. It only reorders the release selector.
      */
     private var userRegion: String = UserRegion.DEFAULT
+    /** Stored subtitle pick for the inline preview; null = never set. */
+    private var storedSubtitleLanguage: String? = null
 
     /**
      * The operator's `feature_flags.downloads`, on until the board says otherwise. Obeyed at
@@ -1685,6 +1735,11 @@ class DetailViewModel @Inject constructor(
             settingsRepository.wifiOnlyDownloads.collect { enabled ->
                 wifiOnlyDownloads = enabled
                 _uiState.update { it.copy(wifiOnlyDownloads = enabled) }
+            }
+        }
+        viewModelScope.launch {
+            settingsRepository.preferredSubtitleLanguage.collect { language ->
+                storedSubtitleLanguage = language
             }
         }
         viewModelScope.launch {
@@ -5966,6 +6021,11 @@ class DetailViewModel @Inject constructor(
         // Shared store race: adopt-or-start in startDetailMintRace,
         // never cancel a Home warm this title is about to join.
         prewarmMint = null
+        // A new warm means the old inline copy may name another
+        // title/episode: drop it until this warm publishes its own.
+        if (_uiState.value.inlinePreview != null) {
+            _uiState.update { it.copy(inlinePreview = null) }
+        }
         preresolveJob?.cancel()
         previewSeedGate.cancel()
         preresolvedReleaseId = null
@@ -5990,6 +6050,11 @@ class DetailViewModel @Inject constructor(
             preresolvedResult = result
             preresolvedAtMs = System.currentTimeMillis()
             startDetailMintRace(warm, result)
+            // No recipes = no mint race: the bundle rendition itself
+            // is the inline copy (our redirector handle, same copy
+            // Play starts). Recipe titles publish from the mint
+            // winner in startDetailMintRace instead.
+            if (result.recipes.isEmpty()) publishBundleInlinePreview(warm, result)
             // Pre-resolve better (2026-11-13): the bundle itself is ready
             // immediately — Play reuses it at once. The byte seed is not
             // immediate any more: the gate waits out the linger and
@@ -6060,6 +6125,88 @@ class DetailViewModel @Inject constructor(
         Log.i("DetailMintRace", "adoptOrStart source=" + entry.source +
             " release=" + print.releaseId +
             " band=" + (entry.band ?: "auto") + " recipes=" + entry.recipeIds.size)
+        // Detail inline player: observe the SAME race Play joins —
+        // no second mint, no extra host load. The winner publishes
+        // as the muted inline preview; an all-failed race publishes
+        // nothing and Play still races fresh exactly as before.
+        val raceKey = entry.key
+        viewModelScope.launch {
+            val attempt = try {
+                entry.deferred.await()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                return@launch
+            }
+            val minted = (attempt as? RecipeRunner.MintAttempt.Minted)?.minted
+                ?: return@launch
+            // Still this title's current race, still fresh, not
+            // kids-blocked: a stale winner never previews.
+            if (prewarmMint?.key != raceKey) return@launch
+            if (minted.isExpired(System.currentTimeMillis())) return@launch
+            val protocol = minted.recipe.protocol ?: result.protocol
+            if (!detailInlinePreviewAllowed(
+                    kidsBlocked = _uiState.value.kidsBlocked,
+                    url = minted.fileUrl,
+                    protocol = protocol,
+                    hasDrm = false,
+                )
+            ) return@launch
+            _uiState.update {
+                it.copy(
+                    inlinePreview = DetailInlinePreview(
+                        url = minted.fileUrl,
+                        headers = minted.headers,
+                        protocol = protocol,
+                        releaseId = print.releaseId,
+                        autoplayAllowed = DataSaver.autoplayAllowed(
+                            autoplayOn = true,
+                            dataSaver = dataSaver,
+                            onWifi = onWifi,
+                        ),
+                        subtitles = recipeSubtitleTracks(minted.recipe),
+                        subtitleLanguage = LanguageDefaults.effectiveSubtitleLanguage(
+                            storedSubtitleLanguage, userRegion,
+                        ),
+                    ),
+                )
+            }
+        }
+    }
+
+    /**
+     * Bundle-copy inline preview for no-recipe titles: first
+     * rendition with a real address, same entitlement-gated print
+     * the warm chose. DRM/page copies are refused by the gate.
+     */
+    private fun publishBundleInlinePreview(print: RankedPrint, result: V2PlayResult) {
+        val rendition = result.bundle.renditions.firstOrNull {
+            detailInlinePreviewAllowed(
+                kidsBlocked = _uiState.value.kidsBlocked,
+                url = it.playback.playUrl,
+                protocol = it.playback.protocol ?: result.protocol,
+                hasDrm = !it.playback.drm.isNullOrEmpty(),
+            )
+        } ?: return
+        _uiState.update {
+            it.copy(
+                inlinePreview = DetailInlinePreview(
+                    url = rendition.playback.playUrl.orEmpty(),
+                    headers = rendition.playback.httpHeaders.orEmpty(),
+                    protocol = rendition.playback.protocol ?: result.protocol,
+                    releaseId = print.releaseId,
+                    autoplayAllowed = DataSaver.autoplayAllowed(
+                        autoplayOn = true,
+                        dataSaver = dataSaver,
+                        onWifi = onWifi,
+                    ),
+                    subtitles = rendition.tracks.subtitles.orEmpty().filterNotNull(),
+                    subtitleLanguage = LanguageDefaults.effectiveSubtitleLanguage(
+                        storedSubtitleLanguage, userRegion,
+                    ),
+                ),
+            )
+        }
     }
 
     /**
