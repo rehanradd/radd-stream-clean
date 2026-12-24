@@ -271,10 +271,12 @@ class HomeAuditFixesTest {
             RaddStreamTheme {
                 HomeContent(
                     state = HomeUiState(
-                        // No sections: the strip is the first lazy item, so
-                        // it is composed in the first Robolectric viewport.
-                        // With a hero + rail above it, the lazy column
-                        // never composes it and the node does not exist.
+                        // Settled home, no sections: no hero skeleton
+                        // holds the fold, so banner + Continue Watching
+                        // compose in the first Robolectric viewport.
+                        // (Unsettled, the 240dp skeleton pushes CW below
+                        // the fold and the lazy column never composes it.)
+                        hasLoadedHome = true,
                         sections = emptyList(),
                         continueWatching = listOf(resumeTile(jawan)),
                         broadcasts = listOf(

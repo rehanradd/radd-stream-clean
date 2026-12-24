@@ -471,7 +471,7 @@ fun DownloadsScreen(
                         ) { Text("Local files") }
                     }
                 }
-                // Lane3 simplify: no "available" line here — the
+                // Lane3 simplify: no available-space line here — the
                 // StorageCard below the rows is the one phone-space
                 // truth (free + used of total), said once.
                 if (pausableDownloadCount(state) >= 2) {

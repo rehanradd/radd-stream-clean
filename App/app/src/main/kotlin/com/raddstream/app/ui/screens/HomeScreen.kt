@@ -284,12 +284,11 @@ internal fun homeHeroSkeletonVisible(
     isFatal: Boolean,
     anySectionLoading: Boolean,
     languagePoolLoading: Boolean,
-    sectionsEmpty: Boolean,
     hasLoadedHome: Boolean,
     isRefreshing: Boolean,
 ): Boolean = heroEmpty && !isFatal &&
     (anySectionLoading || languagePoolLoading || isRefreshing ||
-        sectionsEmpty || !hasLoadedHome)
+        !hasLoadedHome)
 
 /**
  * Lane6 MovieBox swipe: swipe LEFT = next tab, RIGHT = previous,
@@ -1244,7 +1243,6 @@ internal fun HomeContent(
                     isFatal = isFatal,
                     anySectionLoading = state.visibleSections.any { it.loading },
                     languagePoolLoading = state.languagePoolLoading.isNotEmpty(),
-                    sectionsEmpty = state.visibleSections.isEmpty(),
                     hasLoadedHome = state.hasLoadedHome,
                     isRefreshing = state.isRefreshing,
                 )

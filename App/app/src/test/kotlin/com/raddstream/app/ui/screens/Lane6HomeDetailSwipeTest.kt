@@ -37,18 +37,22 @@ class Lane6HomeDetailSwipeTest {
 
     @Test
     fun homeSkeletonNeverBlackFirstPaint() {
-        assertTrue(homeHeroSkeletonVisible(true, false, false, false, true, false, false))
-        assertTrue(homeHeroSkeletonVisible(true, false, false, false, false, false, true))
-        assertFalse(homeHeroSkeletonVisible(false, false, true, false, true, false, false))
-        assertFalse(homeHeroSkeletonVisible(true, true, true, false, true, false, false))
+        assertTrue(homeHeroSkeletonVisible(true, false, false, false, false, false))
+        assertTrue(homeHeroSkeletonVisible(true, false, false, false, false, true))
+        assertFalse(homeHeroSkeletonVisible(false, false, true, false, false, false))
+        assertFalse(homeHeroSkeletonVisible(true, true, true, false, false, false))
         // Settled empty catalog: empty state, not skeleton forever.
-        assertFalse(homeHeroSkeletonVisible(true, false, false, false, false, true, false))
+        // (sections empty + hasLoadedHome — the case the old
+        // sectionsEmpty term got wrong, hiding Browse titles.)
+        assertFalse(homeHeroSkeletonVisible(true, false, false, false, true, false))
     }
 
     @Test
     fun seriesFeaturedFillsFromAllRailsWhenNoHeroRail() {
         val series = (1..5).map {
-            Post(id = it, title = "Show ", contentType = "series", year = 2024)
+            // Distinct titles: hero pool dedupes title+year twins,
+            // so identical "Show " rows would collapse to one.
+            Post(id = it, title = "Show $it", contentType = "series", year = 2024)
         }
         val movie = Post(id = 9, title = "Film", contentType = "movie", year = 2024)
         val rows = listOf(
