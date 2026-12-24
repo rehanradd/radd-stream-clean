@@ -2074,8 +2074,8 @@ internal fun downloadRowTagLine(
     languageLabel: String? = null,
 ): String? =
     // Lane3 simplify: episode · language · quality · size on one
-    // small line; progress (bar + percent) sits under it. Unknown
-    // language/quality/size stays unsaid, never guessed.
+    // small line; progress (bar + percent) sits under it. The
+    // language segment is the audio name or Original, never None.
     // Team B (APK4480): the row's actual band wins/fills in when
     // the stored label names no quality (or a stale pointer), so
     // a 1080p save never reads quality-less beside its size.
@@ -2087,23 +2087,23 @@ internal fun downloadRowTagLine(
     ).distinct().joinToString(" · ").ifBlank { null }
 
 /**
- * Lane3 simplify: the language a download row can honestly name.
- * The row stores no language field yet, so only words the row
- * itself proves count, best proof first: a language segment in
+ * The audio a download card names (owner 25 Dec): never None,
+ * never a bare Eng Sub. Best proof first: a language segment in
  * the print label ("720p · Hindi"), an audio sidecar
- * ("audio.hi"), an explicit title suffix ("(Hindi Dubbed)"), then
- * an English-subtitle sidecar ("Eng Sub"). A language word inside
- * a film title ("Hindi Medium", "The English Patient") proves
- * nothing and names nothing. Never "Dual". Pure, unit-pinned.
- * Flaw left for the enqueue lane: persist the chosen audio
- * language on the row so every download can name it.
+ * ("audio.hi"), an explicit title suffix ("(Hindi Dubbed)").
+ * English-subtitle proof (print segment or sidecar) rides beside
+ * the audio only — with no audio proof it reads
+ * "Original Eng Sub"; with no proof at all, "Original". A
+ * language word inside a film title ("Hindi Medium") proves
+ * nothing. Pure, unit-pinned.
  */
 internal fun downloadLanguageLabel(
     title: String,
     printLabel: String?,
     sidecarLabels: List<String> = emptyList(),
     fileName: String? = null,
-): String? {
+): String {
+    var englishSubtitled = false
     fun named(raw: String?): String? {
         val text = raw?.trim()?.trim('[', ']', '(', ')')?.trim().orEmpty()
         if (text.isEmpty()) return null
@@ -2111,7 +2111,8 @@ internal fun downloadLanguageLabel(
             text.equals("english subtitles", ignoreCase = true) ||
             text.equals("english subtitle", ignoreCase = true)
         ) {
-            return "Eng Sub"
+            englishSubtitled = true
+            return null
         }
         val head = text.lowercase()
             .removeSuffix(" dubbed").removeSuffix(" dub")
@@ -2119,15 +2120,29 @@ internal fun downloadLanguageLabel(
             .removeSuffix(" subtitle").removeSuffix(" sub").trim()
         return WireText.languageDisplayName(head)
     }
-    // Print label segments: "1080p · Hindi", "Hindi · 720p".
-    printLabel?.split('·', '|', ',')?.forEach { segment ->
-        named(segment)?.let { return it }
+    fun finish(audio: String?): String = when {
+        audio != null && englishSubtitled &&
+            audio !in setOf("Hindi", "Urdu", "Punjabi", "English") ->
+            "$audio Eng Sub"
+        audio != null -> audio
+        englishSubtitled -> "Original Eng Sub"
+        else -> "Original"
     }
+    // Print label segments: "1080p · Hindi", "Hindi · 720p".
+    // Scan every segment so an Eng Sub segment is remembered
+    // even when the audio segment comes after it.
+    var printAudio: String? = null
+    printLabel?.split('·', '|', ',')?.forEach { segment ->
+        val found = named(segment)
+        if (printAudio == null) printAudio = found
+    }
+    if (printAudio != null) return finish(printAudio)
     // Audio sidecars prove the saved audio track's language.
     sidecarLabels.forEach { label ->
         val lower = label.lowercase()
         if (lower.startsWith("audio")) {
-            named(lower.removePrefix("audio").trim('.', '-', '_', ' '))?.let { return it }
+            named(lower.removePrefix("audio").trim('.', '-', '_', ' '))
+                ?.let { return finish(it) }
         }
     }
     // Explicit title/file suffixes only: "(Hindi)", "[Tamil Dubbed]",
@@ -2135,16 +2150,13 @@ internal fun downloadLanguageLabel(
     listOfNotNull(title, fileName).forEach { raw ->
         val text = raw.trim().removeSuffix(".mp4").removeSuffix(".mkv").trim()
         Regex("""[\[(]([^\])]+)[\])]\s*$""").find(text)?.groupValues?.get(1)
-            ?.let { named(it) }?.let { return it }
+            ?.let { named(it) }?.let { return finish(it) }
         Regex("""(?i)[-–—]\s*([A-Za-z]+(?:\s+(?:dubbed|dub|audio|subtitles?|sub))?)\s*$""")
-            .find(text)?.groupValues?.get(1)?.let { named(it) }?.let { return it }
+            .find(text)?.groupValues?.get(1)?.let { named(it) }?.let { return finish(it) }
         Regex("""(?i)\b([A-Za-z]+)\s+(?:dubbed|dub)\s*$""")
-            .find(text)?.groupValues?.get(1)?.let { named(it) }?.let { return it }
+            .find(text)?.groupValues?.get(1)?.let { named(it) }?.let { return finish(it) }
     }
-    // Subtitle sidecars: only English subtitles earn words here
-    // ("Eng Sub", the card-badge vocabulary). Another subtitle
-    // language is not the audio, so the row names nothing rather
-    // than implying a dub that is not saved.
+    // Subtitle sidecars: English proof only, beside the audio.
     sidecarLabels.forEach { label ->
         val lower = label.lowercase()
         val isSubtitle = lower.contains("subtitle") || lower.startsWith("subtitles") ||
@@ -2152,10 +2164,10 @@ internal fun downloadLanguageLabel(
         if (isSubtitle && (lower.contains("english") ||
                 lower.substringAfterLast('.', "") in setOf("en", "eng"))
         ) {
-            return "Eng Sub"
+            englishSubtitled = true
         }
     }
-    return null
+    return finish(null)
 }
 
 internal fun qualityBadgeParts(printLabel: String?): Pair<String?, String?> {

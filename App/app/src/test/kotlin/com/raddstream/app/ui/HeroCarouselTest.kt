@@ -416,12 +416,12 @@ class HeroCarouselTest {
         assertFalse(heroMetaLine(base.copy(imdbRating = null)).contains("\u2605"))
     }
 
-    // Golden flaw 24 Dec: hero meta painted raw "Telugu" while the
-    // card badge speaks Hindi/Dual/Eng Sub/Original only.
+    // Owner 25 Dec: original audio named by language; Eng Sub is
+    // proven subtitle truth beside it, never instead of it.
     @Test
-    fun heroMetaNeverPaintsRawOriginalLanguage() {
+    fun heroMetaNamesOriginalAudioLanguage() {
         val telugu = post().copy(language = "Telugu", genres = "Action")
-        assertFalse(heroMetaLine(telugu).contains("Telugu"))
+        assertTrue(heroMetaLine(telugu).contains("Telugu"))
         val subbed = telugu.copy(englishSubtitled = true)
         assertTrue(heroMetaLine(subbed).contains("Telugu Eng Sub"))
         assertFalse(heroMetaLine(subbed).contains("EN Sub"))

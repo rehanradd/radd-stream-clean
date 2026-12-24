@@ -7231,6 +7231,22 @@ class PlayerViewModel @Inject constructor(
      * must not overwrite the stored preference (that is what baked the
      * revert into the next episode).
      */
+    /**
+     * Detail dropdown pick (owner 25 Dec): the language chosen on
+     * Detail is the track this copy must play, outranking the
+     * stored/region preference for this viewing — changing the
+     * dropdown really changes the player audio track, same copy.
+     * It rides the manual-pick guard, so a settings echo cannot
+     * re-apply the old language over it, and it is not written
+     * back as the global preference.
+     */
+    fun applyDetailAudioPick(language: String?) {
+        val pick = language?.trim()?.takeIf { it.isNotEmpty() } ?: return
+        if (manualAudioLanguage == pick) return
+        manualAudioLanguage = pick
+        applyPreferredAudioTrack()
+    }
+
     private fun applyPreferredAudioTrack() {
         val state = _ui.value
         // B2 (player-universality): hand the standing preference to

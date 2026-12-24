@@ -89,17 +89,20 @@ class LaneC2DetailOrderTest {
         assertTrue(d.contains("val detailSelectedSeason = if (isSeries)"))
     }
 
-    fun languageChipsHonestKnownOnly() {
+    @Test
+    fun languageChipsAudioOnlyNeverNone() {
         assertEquals(
-            listOf("Original"),
+            listOf("Korean"),
             detailLanguageChips(emptyList(), "Korean").map { it.label },
         )
-        assertTrue(detailLanguageChips(emptyList(), null).isEmpty())
+        assertEquals(
+            listOf("Original"),
+            detailLanguageChips(emptyList(), null).map { it.label },
+        )
         val dual = detailLanguageChips(
             emptyList(), originalLanguage = "Korean",
             fallbackAudioLanguages = listOf("Dual", "Hindi", "Korean"),
-            englishSubtitled = true,
         )
-        assertEquals(listOf("Hindi", "Eng Sub", "Original"), dual.map { it.label })
+        assertEquals(listOf("Hindi", "Korean"), dual.map { it.label })
     }
 }

@@ -249,9 +249,8 @@ data class DetailUiState(
      */
     val openAudioLanguage: String? = null,
     /**
-     * Effective subtitle pick, mirrored only so Detail can paint
-     * Eng Sub vs Original on open (both share the original audio).
-     * Null until the stored pick / region default answers.
+     * Effective subtitle pick (player CC default seed). Detail
+     * itself shows audio only; subtitles live in player CC.
      */
     val openSubtitleLanguage: String? = null,
     /** The ladder is always the whole work's now: the per-episode quality
@@ -970,8 +969,17 @@ enum class SnackbarAction {
 }
 
 sealed class DetailNavigationEvent {
-    /** Navigate by OPAQUE HANDLE only — a URL in a route would live in the back stack. */
-    data class PlayStream(val streamId: String, val title: String) : DetailNavigationEvent()
+    /**
+     * Navigate by OPAQUE HANDLE only — a URL in a route would live
+     * in the back stack. [audioLanguage] is the Detail dropdown
+     * pick (canonical, e.g. "korean"): the player switches to
+     * that audio track inside the same copy.
+     */
+    data class PlayStream(
+        val streamId: String,
+        val title: String,
+        val audioLanguage: String? = null,
+    ) : DetailNavigationEvent()
 
     /** The one hand-off this app makes, and it carries OUR OWN address. */
     data class OpenExternal(val streamId: String, val playUrl: String) : DetailNavigationEvent()
@@ -2530,17 +2538,12 @@ class DetailViewModel @Inject constructor(
      * sheet is gone from this path. Nothing playable leaves the button
      * greyed; this function is only reached while it is enabled.
      */
-    /** Mockup language chip: lock this audio for inline/Play/Download via the existing detail-audio fetch. */
-    /** Eng Sub chip: lock original audio + English subtitles, then re-warm. */
-    fun selectEngSub(language: String) {
-        viewModelScope.launch { settingsRepository.savePreferredSubtitleLanguage("English") }
-        storedSubtitleLanguage = "English"
-        _uiState.update { it.copy(openSubtitleLanguage = "English") }
-        val normalized = com.raddstream.app.network.models.WireText.normalizeLanguage(language) ?: return
-        if (normalized == requestedOpenAudio) return // same copy, warm stays
-        selectAudioLanguage(language)
-    }
-
+    /**
+     * Detail language dropdown: lock this audio track. The detail
+     * reload scopes prints to copies carrying it, Play carries it
+     * to the player (same-copy track switch), and the download
+     * card starts on it — one pick, same track everywhere.
+     */
     fun selectAudioLanguage(language: String) {
         val normalized = com.raddstream.app.network.models.WireText.normalizeLanguage(language) ?: return
         if (normalized == requestedOpenAudio) return
@@ -2548,6 +2551,33 @@ class DetailViewModel @Inject constructor(
         // Old-audio inline must not keep playing under the new chip.
         _uiState.update { it.copy(openAudioLanguage = normalized, inlinePreview = null) }
         loadDetail()
+    }
+
+    /**
+     * The audio the dropdown names right now: the explicit pick,
+     * else the card's open audio, else the region warm word, else
+     * the card language — but only a language the proven copies
+     * actually carry; otherwise the first proven audio (dub
+     * first). Play carries this to the player so the dropdown
+     * word and the playing track can never disagree.
+     */
+    private fun effectiveDetailAudioPick(): String? {
+        val state = _uiState.value
+        val proven = com.raddstream.app.network.models.WireText.normalizedLanguages(
+            state.qualityOptions.flatMap { option ->
+                option.audioTracks.map { it.language } + option.audioLanguages
+            },
+        ).filter { it !in setOf("dual", "multi", "dual audio") }
+        return effectiveAudioPick(
+            candidates = listOf(
+                requestedOpenAudio,
+                state.post?.openAudio,
+                detailWarmAudio(userRegion, requestedOpenAudio),
+                state.post?.cardLanguage,
+            ),
+            provenLanguages = proven,
+            originalLanguage = state.post?.originalLanguage,
+        )
     }
 
     /** Mockup fullscreen: continue from the inline position, never restart. */
@@ -7319,7 +7349,7 @@ class DetailViewModel @Inject constructor(
             if (external && effective.playUrl != null) {
                 _navEvents.emit(DetailNavigationEvent.OpenExternal(effective.streamId, effective.playUrl))
             } else if (effective.playsHere) {
-                _navEvents.emit(DetailNavigationEvent.PlayStream(effective.streamId, title))
+                _navEvents.emit(DetailNavigationEvent.PlayStream(effective.streamId, title, effectiveDetailAudioPick()))
             } else {
                 // Not a failure and not a silent no-op: the rung can be downloaded, and
                 // saying so is the honest answer to a tap on a picture we cannot stream here.
@@ -7848,7 +7878,7 @@ class DetailViewModel @Inject constructor(
         )
         viewModelScope.launch {
             if (external) _navEvents.emit(DetailNavigationEvent.OpenExternal(key, minted.fileUrl))
-            else _navEvents.emit(DetailNavigationEvent.PlayStream(key, title))
+            else _navEvents.emit(DetailNavigationEvent.PlayStream(key, title, effectiveDetailAudioPick()))
         }
         return true
     }
@@ -8128,7 +8158,7 @@ class DetailViewModel @Inject constructor(
         advancePlayResolve(PlayResolveStage.STARTING_PLAYBACK)
         viewModelScope.launch {
             if (external) _navEvents.emit(DetailNavigationEvent.OpenExternal(link.streamId, playUrl))
-            else _navEvents.emit(DetailNavigationEvent.PlayStream(link.streamId, title))
+            else _navEvents.emit(DetailNavigationEvent.PlayStream(link.streamId, title, effectiveDetailAudioPick()))
         }
     }
 

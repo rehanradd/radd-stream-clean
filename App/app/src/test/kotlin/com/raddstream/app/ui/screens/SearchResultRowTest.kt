@@ -69,10 +69,10 @@ class SearchResultRowTest {
         assertEquals("Hindi", posterLanguageBadge(samplePost(1, "Jawan", language = "hin")))
         // Never Dual: Desi order Hindi before Urdu names Hindi.
         assertEquals("Hindi", posterLanguageBadge(samplePost(1, "Jawan", language = "Urdu + Hindi")))
-        // Telugu audio, original unknown, no Eng Sub proof: no pill.
-        assertNull(posterLanguageBadge(samplePost(1, "Salaar", language = "Telugu")))
-        assertNull(posterLanguageBadge(samplePost(1, "Jawan", language = "Unknown")))
-        assertNull(posterLanguageBadge(samplePost(1, "Jawan", language = null)))
+        // Audio always named; unknown metadata reads Original.
+        assertEquals("Telugu", posterLanguageBadge(samplePost(1, "Salaar", language = "Telugu")))
+        assertEquals("Original", posterLanguageBadge(samplePost(1, "Jawan", language = "Unknown")))
+        assertEquals("Original", posterLanguageBadge(samplePost(1, "Jawan", language = null)))
     }
 
     @Test

@@ -303,11 +303,11 @@ fun PosterCard(
     sharedTransitionScope: SharedTransitionScope? = null,
     animatedVisibilityScope: AnimatedVisibilityScope? = null,
     /**
-     * Language badge (24 Dec 2026, owner correction): every card
-     * names ONE real language — the viewer's preferred/region
-     * audio actually present, else the original by name, else
-     * Eng Sub. Never Dual, never Original. One small
-     * dark-glass pill on the art; unknown truth paints nothing.
+     * Language badge (owner 25 Dec): every card names its audio
+     * — dub Hindi/Urdu/Punjabi when available, else the original
+     * language by name, else "Original"; never None. Eng Sub is
+     * proven subtitle truth beside the audio only. One small
+     * dark-glass pill on the art, same mockup geometry.
      */
     showLanguageBadge: Boolean = true,
     /**
@@ -1340,12 +1340,12 @@ internal fun cleanQualityBadge(raw: String): String? =
     raw.trim().replace(Regex("(?i)\\s*\\b(proven|verified)\\b"), "").trim().takeIf { it.isNotBlank() }
 
 /**
- * Card pill words, owner correction: one real language name
- * ("Hindi", "Tamil", "English", "Korean Eng Sub"), "Eng Sub",
- * or null when the row proves none of it. Never Dual.
+ * Card pill words (owner 25 Dec): the audio name ("Hindi",
+ * "Tamil", "English", "Korean Eng Sub"), or "Original" when
+ * metadata is unknown — never None, never a bare Eng Sub.
  * Pure, so a test can pin it without a composition.
  */
 internal fun posterLanguageBadge(
     post: Post,
     preference: CardAudioPreference = CardAudioPreference.DEFAULT,
-): String? = TileAudioBadges.labelForPost(post, preference)
+): String = TileAudioBadges.labelForPost(post, preference)

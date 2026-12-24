@@ -92,41 +92,43 @@ class Lane6HomeDetailSwipeTest {
     }
 
     @Test
-    fun languageChipsFromStoredLanguagesWhenTracksUnknown() {
-        // tracks=[] unknown: stored audioLanguages still chip.
+    fun languageChipsAudioOnlyDubThenOriginalByName() {
+        // Proven inside audio: Hindi dub + Korean original by name.
+        // English subtitles never enter the Detail dropdown.
         val chips = detailLanguageChips(
             listOf(option(audioLanguages = listOf("Hindi", "Korean"),
                 subtitleLanguages = listOf("English"))),
             originalLanguage = "Korean",
         )
-        assertEquals(listOf("Hindi", "Eng Sub", "Original"), chips.map { it.label })
-        // No tracks, no stored languages: honest Original + Eng Sub
-        // on subtitle proof only, never Dual.
+        assertEquals(listOf("Hindi", "Korean"), chips.map { it.label })
+        // No proven audio: original metadata by name, never None.
         val fallback = detailLanguageChips(
             listOf(option()), originalLanguage = "Korean",
-            fallbackAudioLanguages = listOf("Dual"), englishSubtitled = true,
+            fallbackAudioLanguages = listOf("Dual"),
         )
-        assertEquals(listOf("Eng Sub", "Original"), fallback.map { it.label })
-        val noSubProof = detailLanguageChips(
-            listOf(option()), originalLanguage = "Korean",
-        )
-        assertEquals(listOf("Original"), noSubProof.map { it.label })
-        // Lane C2: known title language chips even while
-        // qualityOptions is empty; unknown everything stays empty.
+        assertEquals(listOf("Korean"), fallback.map { it.label })
         assertEquals(
-            listOf("Original"),
+            listOf("Korean"),
             detailLanguageChips(emptyList(), "Korean").map { it.label },
         )
-        assertTrue(detailLanguageChips(emptyList(), null).isEmpty())
-        // Dual + stored languages list: real languages chip, not
-        // Original-only. Eng Sub shows on subtitle proof even when
-        // original is unknown, riding the first known audio.
+        // Unknown metadata: one Original option, never empty/None.
+        assertEquals(
+            listOf("Original"),
+            detailLanguageChips(emptyList(), null).map { it.label },
+        )
+        // Stored audio metadata while tracks unknown: real names.
         val dual = detailLanguageChips(
             emptyList(), originalLanguage = null,
             fallbackAudioLanguages = listOf("Dual", "Hindi", "English"),
-            englishSubtitled = true,
         )
-        assertEquals(listOf("Hindi", "Eng Sub", "English"), dual.map { it.label })
+        assertEquals(listOf("Hindi", "English"), dual.map { it.label })
+        // Proven inside audio beats a catalog claim: no fake Hindi.
+        val provenOnly = detailLanguageChips(
+            listOf(option(audioLanguages = listOf("Korean"))),
+            originalLanguage = "Korean",
+            fallbackAudioLanguages = listOf("Hindi", "Korean"),
+        )
+        assertEquals(listOf("Korean"), provenOnly.map { it.label })
     }
 
     @Test

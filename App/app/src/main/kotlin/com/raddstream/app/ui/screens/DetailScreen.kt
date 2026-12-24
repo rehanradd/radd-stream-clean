@@ -257,7 +257,7 @@ import kotlinx.coroutines.launch
 @Composable
 fun DetailScreen(
     onBackClick: () -> Unit,
-    onPlayStream: (streamId: String, title: String) -> Unit,
+    onPlayStream: (streamId: String, title: String, audioLanguage: String?) -> Unit,
     /** A link the server calls a page: show the provider's own page rather than fail quietly. */
     onOpenProviderPage: (streamId: String, title: String) -> Unit = { _, _ -> },
     onOpenDownloads: () -> Unit = {},
@@ -459,7 +459,7 @@ fun DetailScreen(
                     // the "Starting…" guard ends here — coming back from a
                     // failed player must never leave Play stuck on it.
                     viewModel.clearPlayStarting()
-                    onPlayStream(event.streamId, event.title)
+                    onPlayStream(event.streamId, event.title, event.audioLanguage)
                 }
                 is DetailNavigationEvent.OpenProviderPage -> {
                     viewModel.clearPlayStarting()
@@ -894,8 +894,6 @@ fun DetailScreen(
                 selectedAudio = state.openAudioLanguage ?: post.openAudio
                     ?: detailWarmAudio(state.region) ?: post.cardLanguage,
                 onSelectAudio = viewModel::selectAudioLanguage,
-                onSelectEngSub = viewModel::selectEngSub,
-                selectedSubtitle = state.openSubtitleLanguage,
                 isFollowed = state.isFollowed,
                 onToggleFollow = viewModel::toggleFollow,
                 onRestart = viewModel::removeProgress,
@@ -1035,6 +1033,8 @@ fun DetailScreen(
             posterUrl = state.post?.posterUrl,
             posterTitle = sheet.title ?: state.post?.title,
             originalLanguage = state.post?.originalLanguage,
+            selectedAudio = state.openAudioLanguage ?: state.post?.openAudio
+                ?: detailWarmAudio(state.region) ?: state.post?.cardLanguage,
             movieMetaLine = listOfNotNull(
                 state.post?.yearLabel?.takeIf { it.isNotBlank() },
                 state.post?.genreList?.firstOrNull(),
@@ -1568,12 +1568,9 @@ internal fun DetailContent(
     animatedVisibilityScope: AnimatedVisibilityScope? = null,
     /** Detail inline player: prewarm winner copy, or null = poster/trailer surface. */
     inlinePreview: DetailInlinePreview? = null,
-    /** Mockup language chips: selected audio + tap locks it. */
+    /** Language dropdown: selected audio + tap locks that track. */
     selectedAudio: String? = null,
     onSelectAudio: (String) -> Unit = {},
-    onSelectEngSub: (String) -> Unit = {},
-    /** Effective subtitle pick, only to paint Eng Sub vs Original on open. */
-    selectedSubtitle: String? = null,
     /** Mockup footer actions below Top Cast. */
     isFollowed: Boolean = false,
     onToggleFollow: () -> Unit = {},
@@ -1605,12 +1602,6 @@ internal fun DetailContent(
     // is one title's, so the set is session-scoped — a new title rebuilds
     // this content with a fresh set.
     var enteredSectionIndices by remember { mutableStateOf(setOf<Int>()) }
-    // Eng Sub and Original share one audio track, so audio alone cannot
-    // paint the tapped chip. Remember the tap for this title; on open
-    // (no tap yet) the subtitle pick decides, see detailLanguageChipSelected.
-    var tappedLanguageChip by rememberSaveable(post.id, post.workRef) {
-        mutableStateOf<String?>(null)
-    }
 
     // Detail review (Nov 2026, P1): the hero bleeds full-width, so the
     // list itself carries no side padding — every item below pads itself
@@ -1685,7 +1676,6 @@ internal fun DetailContent(
         qualityOptions, post.originalLanguage,
         fallbackAudioLanguages = listOfNotNull(post.language) +
             post.languages.orEmpty().filterNotNull(),
-        englishSubtitled = post.englishSubtitled == true,
     )
     val synopsis = post.synopsis?.takeIf { it.isNotBlank() }
         ?.let { UserWords.cleanSynopsis(UserWords.stripSectionMarkers(it)) }
@@ -1869,11 +1859,7 @@ internal fun DetailContent(
                         DetailLanguageDropdown(
                             chips = detailChips,
                             selectedAudio = selectedAudio,
-                            selectedSubtitle = selectedSubtitle,
-                            tappedLabel = tappedLanguageChip,
-                            onChipTapped = { tappedLanguageChip = it },
                             onSelectAudio = onSelectAudio,
-                            onSelectEngSub = onSelectEngSub,
                             modifier = Modifier.weight(1f),
                         )
                     }
@@ -2235,7 +2221,7 @@ internal fun DetailContent(
 /**
  * Detail More sheet (v8 exact copy): poster + title + meta,
  * Trailer / Save, full Storyline, Details rows (director,
- * country, language, subtitles, quality, download — only facts
+ * country, language, quality, download — only facts
  * the title actually carries, never invented), Starring cast
  * CARDS (photo top 64dp, actor name, character in jade; tap
  * opens that actor's titles through the existing actor door),
@@ -2277,11 +2263,6 @@ private fun DetailMoreSheet(
         .filter { it.playsHere && !it.isProviderPage && it.streamId.isNotBlank() }
         .map { upgradeBandShortName(it.band) }
         .distinct()
-    val subtitleLabels = WireText.normalizedLanguages(
-        qualityOptions.flatMap { option ->
-            option.subtitleTracks.map { it.language } + option.subtitleLanguages
-        } + if (post.englishSubtitled == true) listOf("english") else emptyList(),
-    ).map { WireText.languageDisplayName(it) ?: it }
     val downloadFact = downloadLabel
         .removePrefix("Download")
         .trim()
@@ -2409,10 +2390,8 @@ private fun DetailMoreSheet(
                                 maxLines = 1,
                             )
                         }
-                        val languageLine = listOfNotNull(
-                            languageLabels.firstOrNull()?.let { "$it audio" },
-                            subtitleLabels.firstOrNull()?.let { "$it subtitles" },
-                        ).joinToString(" \u00b7 ")
+                        val languageLine = languageLabels.firstOrNull()
+                            ?.let { "$it audio" }.orEmpty()
                         if (languageLine.isNotBlank()) {
                             Text(
                                 text = languageLine,
@@ -2576,9 +2555,6 @@ private fun DetailMoreSheet(
                     },
                     languageLabels.takeIf { it.isNotEmpty() }?.let {
                         "Language" to it.joinToString(", ")
-                    },
-                    subtitleLabels.takeIf { it.isNotEmpty() }?.let {
-                        "Subtitles" to it.joinToString(", ")
                     },
                     playableBands.takeIf { it.isNotEmpty() }?.let {
                         "Quality" to (listOf("Auto") + it).joinToString(", ")
@@ -4585,98 +4561,59 @@ internal fun detailProvenAudioLanguages(options: List<QualityOption>): List<Stri
     return found.sortedWith(compareBy({ rank.indexOf(it).takeIf { i -> i >= 0 } ?: rank.size }, { it }))
 }
 
-/** One Detail language chip. [audio] is the real track language a tap locks. */
-internal data class DetailLanguageChip(val label: String, val audio: String, val subtitle: String? = null)
+/** One Detail language option. [audio] is the track language a tap locks; blank = unknown Original. */
+internal data class DetailLanguageChip(val label: String, val audio: String)
 
 /**
- * Mockup chips from real tracks only, never Dual: Hindi/Urdu/Punjabi
- * first, other proven audio, Eng Sub only when an English subtitle
- * track is proven, Original only when the original language is a
- * proven audio track. Eng Sub / Original taps lock that audio.
+ * Detail dropdown = audio only (owner 25 Dec 02:00-02:02 PKT).
+ * Proven inside-video audio wins: a Hindi/Urdu/Punjabi dub when
+ * the copy carries it, then the original language by name
+ * (Chinese/Japanese/Thai/English/Russian/Italian/German/…),
+ * then any other carried audio. No proven audio yet: catalog
+ * audio metadata, else the original-language metadata by name,
+ * else one "Original" option — audio is never None. Subtitles
+ * never appear here; they live in the player CC sheet only.
  */
 internal fun detailLanguageChips(
     options: List<QualityOption>,
     originalLanguage: String?,
     fallbackAudioLanguages: List<String> = emptyList(),
-    englishSubtitled: Boolean = false,
 ): List<DetailLanguageChip> {
     val proven = detailProvenAudioLanguages(options)
-    val originalKnown = WireText.normalizeLanguage(originalLanguage)
-    // Tracks unknown + no stored languages: honest fallback is the
-    // title's own language / original as ONE Original chip (plus
-    // Eng Sub only on subtitle proof below) — never Dual, never a
-    // guessed dub. No options at all = no chips (nothing to play).
-    // Lane C2: chips come from known title language/tracks even
-    // while qualityOptions is still empty (silent warm) — vanishing
-    // chips read as no language. Dual alone names no language, so
-    // the caller's stored languages list (post.languages) is merged
-    // in fallbackAudioLanguages; only truly unknown stays empty.
+    val original = WireText.normalizeLanguage(originalLanguage)
     val audio = when {
         proven.isNotEmpty() -> proven
         else -> WireText.normalizedLanguages(fallbackAudioLanguages)
             .filter { it !in setOf("dual", "multi", "dual audio") }
-            .ifEmpty { listOfNotNull(originalKnown) }
+            .ifEmpty { listOfNotNull(original) }
     }
-    val original = WireText.normalizeLanguage(originalLanguage)
-    val hasOriginal = original != null && original in audio
-    // Hindi/Urdu/Punjabi, then Eng Sub, Original, then other audio.
-    // Plain original chip suppressed: Original chip is that same audio.
-    val head = audio.filter { it in listOf("hindi", "urdu", "punjabi") && !(hasOriginal && it == original) }
-    val tail = audio.filter { it !in head && !(hasOriginal && it == original) }
-    val chips = head.map { DetailLanguageChip(WireText.languageDisplayName(it) ?: it, it) }
-        .toMutableList()
-    val hasEnglishSub = englishSubtitled ||
-        options.any { option ->
-            "english" in WireText.normalizedLanguages(
-                option.subtitleTracks.map { it.language } + option.subtitleLanguages,
-            )
-        }
-    // Lane C2: Eng Sub was hidden whenever original was unknown or
-    // not in the carried audio, even on proven English subtitles.
-    // It rides the original when carried, else the first known
-    // carried audio — never an invented language.
-    val engSubAudio = original?.takeIf { it in audio } ?: audio.firstOrNull()
-    if (hasEnglishSub && engSubAudio != null) {
-        chips += DetailLanguageChip("Eng Sub", engSubAudio, "english")
-    }
-    if (hasOriginal && original != null) {
-        chips += DetailLanguageChip("Original", original)
-    }
-    chips += tail.map { DetailLanguageChip(WireText.languageDisplayName(it) ?: it, it) }
-    return chips
+    if (audio.isEmpty()) return listOf(DetailLanguageChip("Original", ""))
+    val dubRank = listOf("hindi", "urdu", "punjabi")
+    val ordered = audio.sortedWith(
+        compareBy(
+            { dubRank.indexOf(it).takeIf { i -> i >= 0 } ?: dubRank.size },
+            { if (it == original) 0 else 1 },
+            { it },
+        ),
+    )
+    return ordered.map { DetailLanguageChip(WireText.languageDisplayName(it) ?: it, it) }
 }
 
 /**
- * Which language chip paints selected. Pure.
- *
- * Eng Sub and Original share the original audio, so audio alone left
- * both unpainted. A tap on this title wins; on open, an English
- * subtitle pick paints Eng Sub and any other pick paints Original.
- * A plain dub chip paints when its audio is the pick. No audio match
- * paints nothing — never guess the first language.
+ * Which language option paints selected. Pure. The picked audio
+ * when it is an option; otherwise the first option (the dub
+ * first, else the original) — the dropdown label and the sheet
+ * tick always name the same audio, never None.
  */
 internal fun detailLanguageChipSelected(
     chip: DetailLanguageChip,
     chips: List<DetailLanguageChip>,
     selectedAudio: String?,
-    selectedSubtitle: String?,
-    tappedLabel: String?,
 ): Boolean {
     val selected = WireText.normalizeLanguage(selectedAudio)
         ?.takeIf { audio -> chips.any { it.audio == audio } }
-        ?: return false
-    if (chip.audio != selected) return false
-    val tapped = tappedLabel?.takeIf { label ->
-        chips.any { it.label == label && it.audio == selected }
-    }
-    if (tapped != null) return chip.label == tapped
-    val englishSub = WireText.normalizeLanguage(selectedSubtitle) == "english"
-    return when {
-        chip.subtitle != null -> englishSub
-        chip.label == "Original" -> !englishSub ||
-            chips.none { it.audio == selected && it.subtitle != null }
-        else -> true
-    }
+    val effective = selected ?: chips.firstOrNull()?.audio ?: return false
+    return chip.audio == effective
 }
 
 /**
@@ -4735,40 +4672,31 @@ private fun DetailDropdownPill(
     }
 }
 
-/** Language pill label: the selected chip, else the first honest chip. Pure. */
+/** Language pill label: the selected audio, else the first option. Pure. */
 internal fun detailLanguageDropdownLabel(
     chips: List<DetailLanguageChip>,
     selectedAudio: String?,
-    selectedSubtitle: String?,
-    tappedLabel: String?,
 ): String = chips.firstOrNull { chip ->
-    detailLanguageChipSelected(
-        chip, chips, selectedAudio, selectedSubtitle, tappedLabel,
-    )
-}?.label ?: chips.firstOrNull()?.label.orEmpty()
+    detailLanguageChipSelected(chip, chips, selectedAudio)
+}?.label ?: "Original"
 
 /**
  * Language dropdown (v8): globe pill naming the selected audio;
- * tap opens a bottom sheet with every honest language chip as a
- * row, selected ticked. Same selection doors as the old chips:
- * Eng Sub locks English subtitles, others lock that audio.
+ * tap opens a bottom sheet with every available audio language
+ * as a row, selected ticked. A tap locks that audio track for
+ * Play and Download (same copy, same track). Subtitles are not
+ * here — player CC only. Same mockup pill/sheet geometry.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun DetailLanguageDropdown(
     chips: List<DetailLanguageChip>,
     selectedAudio: String?,
-    selectedSubtitle: String? = null,
-    tappedLabel: String? = null,
-    onChipTapped: (String) -> Unit = {},
     onSelectAudio: (String) -> Unit,
-    onSelectEngSub: (String) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     var showSheet by remember { mutableStateOf(false) }
-    val label = detailLanguageDropdownLabel(
-        chips, selectedAudio, selectedSubtitle, tappedLabel,
-    )
+    val label = detailLanguageDropdownLabel(chips, selectedAudio)
     DetailDropdownPill(
         iconRes = R.drawable.ic_action_globe,
         label = label,
@@ -4800,7 +4728,7 @@ private fun DetailLanguageDropdown(
                 )
                 chips.forEach { chip ->
                     val isSelected = detailLanguageChipSelected(
-                        chip, chips, selectedAudio, selectedSubtitle, tappedLabel,
+                        chip, chips, selectedAudio,
                     )
                     Row(
                         modifier = Modifier
@@ -4815,12 +4743,7 @@ private fun DetailLanguageDropdown(
                                 },
                             )
                             .clickable(role = Role.Button) {
-                                onChipTapped(chip.label)
-                                if (chip.subtitle != null) {
-                                    onSelectEngSub(chip.audio)
-                                } else {
-                                    onSelectAudio(chip.audio)
-                                }
+                                onSelectAudio(chip.audio)
                                 showSheet = false
                             }
                             .semantics {
@@ -5478,6 +5401,8 @@ internal fun DetailQualitySheet(
     posterUrl: String? = null,
     posterTitle: String? = null,
     originalLanguage: String? = null,
+    /** Detail dropdown pick: the download card starts on this audio. */
+    selectedAudio: String? = null,
     movieMetaLine: String? = null,
     premiumLockedBands: Set<String> = emptySet(),
     lockedEpisodeNumbers: Set<Int> = emptySet(),
@@ -5514,6 +5439,7 @@ internal fun DetailQualitySheet(
             posterUrl = posterUrl,
             posterTitle = posterTitle,
             originalLanguage = originalLanguage,
+            selectedAudio = selectedAudio,
             movieMetaLine = movieMetaLine,
             premiumLockedBands = premiumLockedBands,
             lockedEpisodeNumbers = lockedEpisodeNumbers,
@@ -5557,6 +5483,8 @@ internal fun DetailQualitySheetContent(
     posterUrl: String? = null,
     posterTitle: String? = null,
     originalLanguage: String? = null,
+    /** Detail dropdown pick: the download card starts on this audio. */
+    selectedAudio: String? = null,
     movieMetaLine: String? = null,
     premiumLockedBands: Set<String> = emptySet(),
     lockedEpisodeNumbers: Set<Int> = emptySet(),
@@ -5638,8 +5566,8 @@ internal fun DetailQualitySheetContent(
         effectiveBand != null && wholeSeasonTargets.isNotEmpty()
     // Exact movie download card state, hoisted so header, chips and
     // sticky footer all name the SAME selected copy. Language chips
-    // reuse Detail truth: Hindi/Urdu/Punjabi, Eng Sub on proven
-    // English subtitles, Original on proven original audio.
+    // reuse Detail truth: audio only — dub, else original by name,
+    // else Original; the card starts on the Detail dropdown pick.
     val liveMovieRows = sheet.rows.filter { !it.isDead && it.option != null }
     val movieLanguageChips = detailLanguageChips(
         liveMovieRows.mapNotNull { it.option },
@@ -5651,8 +5579,14 @@ internal fun DetailQualitySheetContent(
                 ?: liveMovieRows.firstOrNull { !it.isAuto }?.band,
         )
     }
-    var pickedMovieLanguageLabel by remember(sheet.title, sheet.season, sheet.episode) {
-        mutableStateOf<String?>(null)
+    var pickedMovieLanguageLabel by remember(
+        sheet.title, sheet.season, sheet.episode, selectedAudio,
+    ) {
+        mutableStateOf(
+            movieLanguageChips.firstOrNull {
+                it.audio == WireText.normalizeLanguage(selectedAudio)
+            }?.label,
+        )
     }
     val selectedMovieChip = movieLanguageChips.firstOrNull {
         it.label == pickedMovieLanguageLabel
@@ -6997,25 +6931,21 @@ internal fun seasonEpisodeSizeText(sizeBytes: Long?): String =
 /** Choose-episodes button: count + live total, unknown named. Pure. */
 /**
  * Exact movie download card: does THIS copy carry the picked
- * language chip? Audio must match the chip's real track language;
- * Eng Sub also needs a proven English subtitle on this same copy.
- * Pure.
+ * audio track? A copy whose inside audio is known must carry
+ * the picked language — a different-language copy never
+ * downloads silently. Unknown inside audio (tracks=[]) cannot
+ * disprove the pick, so the same copy proceeds. Pure.
  */
 internal fun movieDownloadChipMatches(
     option: QualityOption?,
     chip: DetailLanguageChip,
 ): Boolean {
     option ?: return false
+    if (chip.audio.isBlank()) return true
     val audio = WireText.normalizedLanguages(
         option.audioTracks.map { it.language } + option.audioLanguages,
     )
-    if (chip.audio !in audio) return false
-    if (chip.subtitle == null) return true
-    if (option.subtitleTruth == "manifest_proven_none") return false
-    val subtitles = WireText.normalizedLanguages(
-        option.subtitleTracks.map { it.language } + option.subtitleLanguages,
-    )
-    return chip.subtitle in subtitles
+    return audio.isEmpty() || chip.audio in audio
 }
 
 /**
@@ -7068,16 +6998,21 @@ internal fun seasonScopeForSelection(
 }
 
 /**
- * MovieBox resource-card language line, cleaned and honest: one shared
- * audio/subtitle truth, Mixed when episodes differ, checking when the
- * prints say nothing. Pure.
+ * Season download card language line: audio only (subtitles live
+ * in player CC), one shared audio truth, Mixed when episodes
+ * differ, "Original audio" when metadata is unknown — audio is
+ * never None and never left checking. Pure.
  */
 internal fun downloadSheetLanguageSummary(episodes: List<EpisodeGroup>): String {
-    val lines = episodes.mapNotNull { episodeSubLine(it) }.distinct()
+    val lines = episodes.mapNotNull { episodeSubLine(it) }
+        .mapNotNull { line ->
+            line.split(" \u00b7 ").firstOrNull { it.endsWith(" audio") }
+        }
+        .distinct()
     return when {
-        lines.isEmpty() -> "Audio/subtitles checking…"
+        lines.isEmpty() -> "Original audio"
         lines.size == 1 -> lines.single()
-        else -> "Mixed audio/subtitles"
+        else -> "Mixed audio"
     }
 }
 

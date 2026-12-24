@@ -48,7 +48,7 @@ class Ui3960Test {
 
     @Test
     fun `player back pops only while player is current`() {
-        assertTrue(shouldPopPlayerBack("player/{streamId}/{title}"))
+        assertTrue(shouldPopPlayerBack("player/{streamId}/{title}?audio={audio}"))
         assertFalse(shouldPopPlayerBack("detail/{postId}"))
         assertFalse(shouldPopPlayerBack(null))
     }

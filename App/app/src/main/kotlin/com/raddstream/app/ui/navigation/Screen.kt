@@ -241,12 +241,15 @@ sealed class Screen(val route: String) {
      * here is an address that leaves the app. The handle resolves against our own
      * `/api/v1/stream?id=…` redirector at playback time.
      */
-    object Player : Screen("player/{streamId}/{title}") {
+    object Player : Screen("player/{streamId}/{title}?audio={audio}") {
         const val ARG_STREAM_ID = "streamId"
         const val ARG_TITLE = "title"
+        /** Detail dropdown audio pick: player must switch to this track in the same copy. */
+        const val ARG_AUDIO = "audio"
 
-        fun createRoute(streamId: String, title: String): String =
-            "player/${encodeRouteArg(streamId)}/${encodeRouteArg(title)}"
+        fun createRoute(streamId: String, title: String, audio: String = ""): String =
+            "player/${encodeRouteArg(streamId)}/${encodeRouteArg(title)}" +
+                if (audio.isBlank()) "" else "?audio=${encodeRouteArg(audio)}"
 
         fun decodeStreamId(encoded: String): String = decodeRouteArg(encoded)
 

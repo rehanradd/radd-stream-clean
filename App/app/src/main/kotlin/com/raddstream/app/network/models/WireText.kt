@@ -198,16 +198,17 @@ object WireText {
     }
 
     /**
-     * Card badge words, owner correction 24 Dec: never "Dual".
-     * The badge names the chosen audio language actually present
-     * (preferred/region first, else original — see
-     * [chooseCardAudioLanguage]): "Hindi", "Urdu", "Punjabi",
-     * "English", "Tamil", "Chinese". A non-preferred original
-     * with proven English subtitles keeps the subtitle fact:
-     * "Korean Eng Sub", "Thai Eng Sub" (subtitles are English,
-     * never a Korean-subtitle meaning). No chosen language but
-     * proven English subtitles = "Eng Sub"; nothing proven =
-     * no badge. A non-English subtitle never earns Eng Sub.
+     * Card badge words (owner 25 Dec 02:00-02:02 PKT): audio is
+     * never None and never blank. The badge names the audio
+     * actually available — a Hindi/Urdu/Punjabi dub when carried,
+     * else the original language by name from metadata (Chinese,
+     * Japanese, Thai, English, Russian, Italian, German, …),
+     * else any carried audio, else "Original" when metadata is
+     * unknown. "Eng Sub" is subtitle truth only and never
+     * replaces the audio: proven English subtitles ride beside a
+     * non-desi audio ("Korean Eng Sub", "Original Eng Sub");
+     * English audio itself reads "English". A non-English
+     * subtitle never earns Eng Sub.
      */
     fun cardBadgeLabel(
         audioLanguages: Iterable<String?>,
@@ -215,27 +216,17 @@ object WireText {
         originalLanguages: Iterable<String?> = emptyList(),
         preferredLanguages: Iterable<String?> = listOf("hindi", "urdu", "punjabi"),
         cardLanguage: String? = null,
-    ): String? {
+    ): String {
         val engSub = englishSubtitled == true
+        val audio = normalizedLanguages(audioLanguages)
         val chosen = chooseCardAudioLanguage(
             audioLanguages, originalLanguages, preferredLanguages, cardLanguage,
-        ) ?: run {
-            // No preferred/original proof, but English subtitles
-            // are proven and the audio is known: name that audio
-            // ("Chinese Eng Sub", "Thai Eng Sub") instead of a
-            // bare Eng Sub. English audio itself reads Eng Sub.
-            // No subtitles proven = no badge, never a guess.
-            if (!engSub) return null
-            val first = normalizedLanguages(audioLanguages).firstOrNull()
-                ?: return "Eng Sub"
-            if (first == "english") return "Eng Sub"
-            return languageDisplayName(first)?.plus(" Eng Sub") ?: "Eng Sub"
-        }
-        val name = languageDisplayName(chosen) ?: return if (engSub) "Eng Sub" else null
-        val preferred = normalizedLanguages(preferredLanguages)
+        ) ?: normalizedLanguages(originalLanguages).firstOrNull()
+            ?: audio.firstOrNull()
+        val name = chosen?.let { languageDisplayName(it) } ?: "Original"
         val card = normalizeLanguage(cardLanguage)
         val plain = chosen in setOf("hindi", "urdu", "punjabi", "english") ||
-            chosen == card
+            (chosen != null && chosen == card)
         return if (engSub && !plain) "$name Eng Sub" else name
     }
 
@@ -269,7 +260,7 @@ object WireText {
         audioLanguages: Iterable<String?>,
         subtitled: Boolean?,
         originalLanguages: Iterable<String?> = emptyList(),
-    ): String? = cardBadgeLabel(audioLanguages, subtitled, originalLanguages)
+    ): String = cardBadgeLabel(audioLanguages, subtitled, originalLanguages)
 
     private val LANGUAGE_ALIASES = mapOf(
         "hi" to "hindi", "hin" to "hindi", "ur" to "urdu", "urd" to "urdu",

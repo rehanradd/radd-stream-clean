@@ -209,8 +209,8 @@
          inside the Subtitles sheet now, so the sheet is named for both. -->
     <string name="player_audio_subtitles_title">Sound &amp; Subtitles</string>
     <string name="player_sheet_section_appearance">Style</string>
-    <string name="player_subtitle_none">No subtitles in this file.</string>
-    <string name="player_subtitle_none_copy">No subtitles available.</string>
+    <string name="player_subtitle_none">None</string>
+    <string name="player_subtitle_none_copy">None</string>
     <string name="player_subtitle_online">Search online subtitles — not ready yet</string>
     <string name="player_subtitle_online_soon">Online subtitle search is not ready yet. Add a file from your device.</string>
     <string name="player_subtitle_size">Size %1$d%%</string>
@@ -247,7 +247,7 @@
     <string name="player_tracks_checking">Checking sound and subtitles…</string>
     <string name="player_audio_none">No sound in this file.</string>
     <string name="player_audio_tracks_unavailable">Sound is not available.</string>
-    <string name="player_subtitles_unavailable">Subtitles unavailable.</string>
+    <string name="player_subtitles_unavailable">None</string>
     <string name="player_cycle_audio">Change sound</string>
     <string name="player_preferred_audio">Preferring %1$s (Settings)</string>
     <string name="player_stereo_note">Simple sound only.</string>
