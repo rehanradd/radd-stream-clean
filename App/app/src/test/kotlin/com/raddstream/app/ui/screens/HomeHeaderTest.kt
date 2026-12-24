@@ -193,7 +193,8 @@ class HomeHeaderTest {
         }
         // Language chips continue in the lazy scrolling row: scroll
         // each into composition, then it must display.
-        listOf("Urdu", "Punjabi", "Eng Sub", "Original") // owner: no Dual chip.forEach { label ->
+        // Owner: no Dual chip.
+        listOf("Urdu", "Punjabi", "Eng Sub", "Original").forEach { label ->
             compose.onNodeWithTag(HomeLanguageRowTag).performScrollToNode(hasText(label))
             compose.onNodeWithText(label).assertIsDisplayed()
         }
