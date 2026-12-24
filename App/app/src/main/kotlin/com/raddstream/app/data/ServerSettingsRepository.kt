@@ -712,7 +712,7 @@ class ServerSettingsRepository @Inject constructor(
             accent = preferences[THEME_ACCENT_KEY] ?: "",
             dynamicColor = preferences[THEME_DYNAMIC_COLOR_KEY] ?: false,
             heroAutoplay = preferences[THEME_HERO_AUTOPLAY_KEY] ?: true,
-            heroIntervalS = preferences[THEME_HERO_INTERVAL_S_KEY] ?: 7, // 3797: 7s floor
+            heroIntervalS = preferences[THEME_HERO_INTERVAL_S_KEY] ?: 5, // owner auto slider: 5s default
             heroMax = preferences[THEME_HERO_MAX_KEY] ?: 6,
         )
     }

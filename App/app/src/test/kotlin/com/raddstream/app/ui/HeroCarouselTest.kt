@@ -356,8 +356,8 @@ class HeroCarouselTest {
     // 3797 Lane D: 3s rotated away before a tap; floor 7s, longer wins.
     @Test
     fun heroIntervalFloorIsSevenSeconds() {
-        assertEquals(7_000L, heroEffectiveIntervalMs(3_000L))
-        assertEquals(7_000L, heroEffectiveIntervalMs(0L))
+        assertEquals(4_500L, heroEffectiveIntervalMs(3_000L))
+        assertEquals(4_500L, heroEffectiveIntervalMs(0L))
         assertEquals(10_000L, heroEffectiveIntervalMs(10_000L))
     }
 

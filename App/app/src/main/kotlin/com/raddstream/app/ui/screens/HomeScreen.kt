@@ -280,7 +280,7 @@ fun HomeScreen(
     /** M5 (home review, Nov 2026): manual-swipe by default — see [HeroCarousel]. */
     heroAutoplay: Boolean = false,
     /** 3797: 7 s floor (3 s rotated away before a tap landed). */
-    heroIntervalMs: Long = 7_000L,
+    heroIntervalMs: Long = 5_000L,
     /** MX #7 — Kids Lock: when on, Home shows only kid-appropriate rows
      *  (the state carries the filtered view) and wears the exit banner. */
     kidsMode: Boolean = false,
@@ -473,7 +473,7 @@ internal fun HomeContent(
     /** M5 (home review, Nov 2026): manual-swipe by default — see [HeroCarousel]. */
     heroAutoplay: Boolean = false,
     /** 3797: 7 s floor — see [HomeScreen] above. */
-    heroIntervalMs: Long = 7_000L,
+    heroIntervalMs: Long = 5_000L,
     onPostClick: (Post) -> Unit = {},
     onWatchNowClick: (Post) -> Unit = onPostClick,
     /**
@@ -2658,6 +2658,7 @@ private fun HomeRailSection(
                     itemWidthDp = itemWidthDp,
                     edgeFade = true,
                     itemGapDp = CardGeometry.HOME_RAIL_GAP_DP,
+                    autoAdvance = true,
                 ) { post ->
                     PosterCard(
                         post = post,

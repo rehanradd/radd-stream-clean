@@ -1466,10 +1466,10 @@ internal fun clampHeroPage(currentPage: Int, pageCount: Int): Int =
 /**
  * 3797 Lane D (Limrun 3797): 3 s rotated Ramparts away before the
  * tester could tap — reading glass title + meta + deciding takes
- * longer. Floor is 7 s whatever the panel publishes; a longer panel
+ * longer. Floor is 4.5 s whatever the panel publishes; a longer panel
  * value still wins. Pure.
  */
-internal const val HERO_MIN_INTERVAL_MS = 7_000L
+internal const val HERO_MIN_INTERVAL_MS = 4_500L
 internal fun heroEffectiveIntervalMs(intervalMs: Long): Long =
     maxOf(intervalMs, HERO_MIN_INTERVAL_MS)
 

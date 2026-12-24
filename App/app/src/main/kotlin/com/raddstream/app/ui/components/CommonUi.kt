@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -1388,6 +1389,15 @@ fun InlineLoadFailure(
     }
 }
 
+/** Next auto-swipe rail index: one card, loop after the last full view. */
+internal fun nextRailAutoIndex(firstVisible: Int, itemCount: Int): Int {
+    if (itemCount <= 3) return 0
+    val next = firstVisible + 1
+    return if (next > itemCount - 3) 0 else next
+}
+
+internal const val RAIL_AUTO_ADVANCE_MS = 6_000L
+
 /**
  * A horizontal content rail. Kept generic so Home can render every row (newly
  * added, per-type, continue watching) with one keyed, recycled, lazily-composed
@@ -1419,9 +1429,30 @@ fun <T> MediaRail(
     edgeFade: Boolean = false,
     /** Gap between cells; Home's big rails pass the wider 14dp. */
     itemGapDp: Int = 12,
+    /** Owner 24 Dec: Home content cards gently auto-swipe; touch pauses. */
+    autoAdvance: Boolean = false,
     itemContent: @Composable (T) -> Unit,
 ) {
     val listState = rememberLazyListState()
+    val reduceMotion = rememberReduceMotion()
+    var railPressed by remember { mutableStateOf(false) }
+    var lastRailChangeMs by remember { mutableLongStateOf(SystemClock.uptimeMillis()) }
+    LaunchedEffect(listState.isScrollInProgress, railPressed) {
+        if (listState.isScrollInProgress || !railPressed) {
+            lastRailChangeMs = SystemClock.uptimeMillis()
+        }
+    }
+    LaunchedEffect(autoAdvance, items.size, reduceMotion) {
+        if (!autoAdvance || items.size < 4 || reduceMotion) return@LaunchedEffect
+        while (true) {
+            delay(500L)
+            if (railPressed || listState.isScrollInProgress) continue
+            if (SystemClock.uptimeMillis() - lastRailChangeMs < RAIL_AUTO_ADVANCE_MS) continue
+            val next = nextRailAutoIndex(listState.firstVisibleItemIndex, items.size)
+            lastRailChangeMs = SystemClock.uptimeMillis()
+            listState.animateScrollToItem(next)
+        }
+    }
     // The fade reads the scroll state, so it is a derived state — the
     // overlay appears and disappears as the rail reaches its end.
     val canScrollForward by remember {
@@ -1431,7 +1462,15 @@ fun <T> MediaRail(
         LazyRow(
             state = listState,
             flingBehavior = rememberSnapFlingBehavior(listState),
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().pointerInput(autoAdvance) {
+                if (!autoAdvance) return@pointerInput
+                awaitPointerEventScope {
+                    while (true) {
+                        val event = awaitPointerEvent()
+                        railPressed = event.changes.any { it.pressed }
+                    }
+                }
+            },
             contentPadding = contentPadding,
             horizontalArrangement = Arrangement.spacedBy(itemGapDp.dp),
         ) {

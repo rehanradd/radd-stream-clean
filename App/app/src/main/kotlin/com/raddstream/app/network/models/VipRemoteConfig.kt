@@ -614,7 +614,7 @@ data class PanelTheme(
     val heroAutoplay: Boolean = false,
     @SerializedName("hero_interval_s")
     /** 3797: 7 s default/floor — 3 s rotated before a tap landed. */
-    val heroIntervalS: Int = 7,
+    val heroIntervalS: Int = 5,
     @SerializedName("hero_max")
     val heroMax: Int = 6,
 )
