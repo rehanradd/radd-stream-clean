@@ -33,7 +33,8 @@ class MovieBoxDownloadsProfileNavTest {
     @Test fun downloadsPlayPillAndTabs() {
         val s = src("app/src/main/kotlin/com/raddstream/app/ui/screens/DownloadsScreen.kt")
         assertTrue(s.contains("fun DownloadPlayPill"))
-        assertTrue(s.contains("Downloaded " + '$' + "{state.allDownloads.size}"))
+        // Lane B: header counts downloaded rows only, never failed rows.
+        assertTrue(s.contains("Downloaded " + '$' + "{downloadedRowCount(state.allDownloads)}"))
         assertTrue(s.contains("Text(\"Local files\")"))
         // Progress truth stays: percent speed eta one line.
         assertTrue(s.contains("simplePercentText"))

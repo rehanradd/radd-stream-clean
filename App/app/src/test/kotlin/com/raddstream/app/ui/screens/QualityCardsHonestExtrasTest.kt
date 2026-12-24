@@ -42,12 +42,17 @@ class QualityCardsHonestExtrasTest {
             "Download 2 episodes · ≈ 1.1 GB",
             seasonSelectButtonText(2, listOf(500_000_000L, 600_000_000L)),
         )
+        // Lane B: partial named as partial, never eternal checking.
         assertEquals(
-            "Download 2 episodes · Size checking…",
+            "Download 2 episodes · ≈ 500 MB known · size for 1 of 2 episodes",
             seasonSelectButtonText(2, listOf(500_000_000L, null)),
         )
+        assertEquals(
+            "Download 2 episodes · Size shown while saving",
+            seasonSelectButtonText(2, listOf(null, null)),
+        )
         assertEquals("≈ 600 MB", seasonEpisodeSizeText(600_000_000L))
-        assertEquals("Size checking…", seasonEpisodeSizeText(null))
+        assertEquals("Size shown while saving", seasonEpisodeSizeText(null))
     }
 
     @Test fun wholeSeasonChipDetailRepricesHonestly() {
@@ -56,10 +61,18 @@ class QualityCardsHonestExtrasTest {
             "10 of 12 episodes · 720p · ≈ 1.8 GB · Wi-Fi only",
             wholeSeasonChipDetail(10, 12, "720p", 1_800_000_000L, wifiOnly = true),
         )
-        // Unknown total names no number (row adds Size checking…).
+        // No known size: honest words, no invented number.
         assertEquals(
-            "12 episodes · 480p",
+            "12 episodes · 480p · Size shown while saving",
             wholeSeasonChipDetail(12, 12, "480p", null, wifiOnly = false),
+        )
+        // Lane B partial: known bytes + size for N of M episodes.
+        assertEquals(
+            "12 episodes · 720p · ≈ 1.8 GB known · size for 3 of 12 episodes",
+            wholeSeasonChipDetail(
+                12, 12, "720p", null, wifiOnly = false,
+                knownSizeBytes = 1_800_000_000L, knownSizeCount = 3,
+            ),
         )
         assertEquals(
             "1 episode · 1080p · ≈ 2.0 GB",

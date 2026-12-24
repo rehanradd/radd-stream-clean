@@ -10,6 +10,7 @@ import com.raddstream.app.ui.screens.seasonDownloadSummary
 import com.raddstream.app.ui.screens.sidecarLine
 import com.raddstream.app.ui.screens.totalSizeLabel
 import com.raddstream.app.viewmodel.episodeBandSizeBytes
+import com.raddstream.app.viewmodel.wholeSeasonChipPartialTotal
 import com.raddstream.app.viewmodel.wholeSeasonChipTotalBytes
 import com.raddstream.app.viewmodel.shouldRefreshStorage
 import java.io.ByteArrayOutputStream
@@ -170,6 +171,21 @@ class Lane3902DownloadsTest {
         // Nothing to price = no total.
         assertNull(wholeSeasonChipTotalBytes(emptyList(), "720p"))
         assertNull(wholeSeasonChipTotalBytes(listOf(emptyMap()), "720p"))
+        // Lane B partial truth: known sum + N of M, complete stays null.
+        val partial = wholeSeasonChipPartialTotal(
+            episodes + mapOf<String, Long?>("720p" to null), "720p",
+        )
+        assertEquals(1_800_000_000L, partial.knownBytes)
+        assertEquals(2, partial.knownCount)
+        assertEquals(3, partial.totalCount)
+        assertNull(partial.completeBytes)
+        val none = wholeSeasonChipPartialTotal(
+            listOf(mapOf<String, Long?>("720p" to null)), "720p",
+        )
+        assertNull(none.knownBytes)
+        assertEquals(0, none.knownCount)
+        val all = wholeSeasonChipPartialTotal(episodes, "720p")
+        assertEquals(1_800_000_000L, all.completeBytes)
     }
 
     @Test

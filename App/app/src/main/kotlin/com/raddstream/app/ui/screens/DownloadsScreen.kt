@@ -119,7 +119,9 @@ import com.raddstream.app.ui.components.isPlaceholderHeroArt
 import com.raddstream.app.viewmodel.DownloadRow
 import com.raddstream.app.viewmodel.deviceOrNull
 import com.raddstream.app.viewmodel.queuedDevicePositions
-import com.raddstream.app.viewmodel.downloadRowIsDownloaded
+import com.raddstream.app.viewmodel.DownloadRowSection
+import com.raddstream.app.viewmodel.downloadRowSection
+import com.raddstream.app.viewmodel.downloadedRowCount
 import com.raddstream.app.viewmodel.sectionedDownloadRows
 import com.raddstream.app.viewmodel.queuedKeepPositions
 import com.raddstream.app.viewmodel.displayDownloadTitle
@@ -444,7 +446,7 @@ fun DownloadsScreen(
                     Row(horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm)) {
                         Surface(shape = RaddTokens.Shape.Pill, color = MaterialTheme.colorScheme.primary) {
                             Text(
-                                "Downloaded ${state.allDownloads.size}",
+                                "Downloaded ${downloadedRowCount(state.allDownloads)}",
                                 style = MaterialTheme.typography.labelLarge,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.onPrimary,
@@ -516,22 +518,27 @@ fun DownloadsScreen(
                         modifier = Modifier.animateItem(),
                     ) {
                     Column(verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm)) {
-                    val downloadedSection = downloadRowIsDownloaded(row)
+                    // Lane B: section word is the row's real state —
+                    // failed rows read "Needs attention", paused rows
+                    // "Paused", never everything "Downloading".
+                    val section = downloadRowSection(row)
                     val showSectionHeader = index == 0 ||
-                        downloadRowIsDownloaded(sectionedRows[index - 1]) != downloadedSection
+                        downloadRowSection(sectionedRows[index - 1]) != section
                     if (showSectionHeader) {
                         // Lane2 designer (23 Dec 2026): sections scan at a
                         // glance with less text - the active section carries
                         // the jade brand colour, the finished section stays
-                        // calm onSurface. Same words, no new labels.
+                        // calm onSurface.
                         Text(
-                            text = if (downloadedSection) "Downloaded" else "Downloading",
+                            text = section.label,
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
-                            color = if (downloadedSection) {
-                                MaterialTheme.colorScheme.onSurface
-                            } else {
-                                MaterialTheme.colorScheme.primary
+                            color = when (section) {
+                                DownloadRowSection.DOWNLOADING ->
+                                    MaterialTheme.colorScheme.primary
+                                DownloadRowSection.DOWNLOADED ->
+                                    MaterialTheme.colorScheme.onSurface
+                                else -> MaterialTheme.colorScheme.onSurfaceVariant
                             },
                             modifier = Modifier.padding(top = RaddTokens.Space.Sm),
                         )

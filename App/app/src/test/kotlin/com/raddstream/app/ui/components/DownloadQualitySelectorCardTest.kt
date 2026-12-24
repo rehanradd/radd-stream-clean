@@ -76,11 +76,11 @@ class DownloadQualitySelectorCardTest {
     }
 
     @Test
-    fun `unknown size says checking and tracks are omitted never invented`() {
+    fun `unknown size says shown while saving and tracks are omitted never invented`() {
         val model = downloadQualityCardModel(
             row(sizeLine = null, recommended = false, audio = emptyList(), subtitles = emptyList()),
         )
-        assertEquals("Size checking…", model.sizeText)
+        assertEquals("Size shown while saving", model.sizeText)
         assertNull(model.timeText)
         assertNull(model.tracksText)
         assertNull(model.badgeText)

@@ -17,6 +17,7 @@ import com.raddstream.app.data.cache.NetworkClass
 import com.raddstream.app.data.cache.OfflineCacheEngine
 import com.raddstream.app.data.downloads.DOWNLOAD_STALL_AFTER_MS
 import com.raddstream.app.data.downloads.DeviceDownload
+import com.raddstream.app.data.downloads.DeviceDownloadPauseKind
 import com.raddstream.app.data.downloads.DeviceDownloadState
 import com.raddstream.app.data.downloads.DeviceDownloadsRepository
 import com.raddstream.app.data.downloads.DeviceResumeOutcome
@@ -318,20 +319,61 @@ data class DownloadsUiState(
 }
 
 /**
- * Lane3 Netflix-pattern sections: active rows first ("Downloading"),
- * finished rows after ("Downloaded"), order inside each section
- * unchanged (season FIFO stays). A merged row is downloaded only
- * when both halves are ready. Pure.
+ * Lane3 Netflix-pattern sections, Lane B truth (24 Dec): active rows
+ * first ("Downloading"), then "Paused", then failed rows under
+ * "Needs attention" (never "Downloading"), finished rows last
+ * ("Downloaded"). Order inside each section unchanged (season FIFO
+ * stays). A merged row is downloaded only when both halves are
+ * ready — an EXPIRING keep is still downloaded and playable. Pure.
  */
 internal fun downloadRowIsDownloaded(row: DownloadRow): Boolean = when (row) {
     is DownloadRow.Device -> row.download.state == DeviceDownloadState.READY
-    is DownloadRow.Keep -> row.item.state == KeepState.READY
+    is DownloadRow.Keep ->
+        row.item.state == KeepState.READY || row.item.state == KeepState.EXPIRING
     is DownloadRow.Both ->
-        row.download.state == DeviceDownloadState.READY && row.item.state == KeepState.READY
+        row.download.state == DeviceDownloadState.READY &&
+            (row.item.state == KeepState.READY || row.item.state == KeepState.EXPIRING)
+}
+
+/** Header count truth: downloaded rows only, never every row. Pure. */
+internal fun downloadedRowCount(rows: List<DownloadRow>): Int =
+    rows.count { downloadRowIsDownloaded(it) }
+
+internal enum class DownloadRowSection(val label: String) {
+    DOWNLOADING("Downloading"),
+    PAUSED("Paused"),
+    NEEDS_ATTENTION("Needs attention"),
+    DOWNLOADED("Downloaded"),
+}
+
+internal fun downloadRowSection(row: DownloadRow): DownloadRowSection {
+    if (downloadRowIsDownloaded(row)) return DownloadRowSection.DOWNLOADED
+    val device = when (row) {
+        is DownloadRow.Device -> row.download
+        is DownloadRow.Both -> row.download
+        is DownloadRow.Keep -> null
+    }
+    val keep = when (row) {
+        is DownloadRow.Keep -> row.item
+        is DownloadRow.Both -> row.item
+        is DownloadRow.Device -> null
+    }
+    val failed = device?.state in setOf(
+        DeviceDownloadState.FAILED, DeviceDownloadState.PARTIAL,
+    ) || keep?.state in setOf(
+        KeepState.FAILED, KeepState.NO_SPACE, KeepState.GATED, KeepState.EXPIRED,
+    )
+    if (failed) return DownloadRowSection.NEEDS_ATTENTION
+    val active = device?.state in setOf(
+        DeviceDownloadState.QUEUED, DeviceDownloadState.DOWNLOADING,
+    ) || (device?.state == DeviceDownloadState.PAUSED &&
+        device.pauseKind == DeviceDownloadPauseKind.PREPARING) ||
+        keep?.state in setOf(KeepState.QUEUED, KeepState.DOWNLOADING)
+    return if (active) DownloadRowSection.DOWNLOADING else DownloadRowSection.PAUSED
 }
 
 internal fun sectionedDownloadRows(rows: List<DownloadRow>): List<DownloadRow> =
-    rows.filterNot { downloadRowIsDownloaded(it) } + rows.filter { downloadRowIsDownloaded(it) }
+    rows.sortedBy { downloadRowSection(it).ordinal }
 
 /**
  * 3831 audit: same title saved Keep + Save rendered as two unlabelled

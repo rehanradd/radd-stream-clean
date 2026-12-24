@@ -4221,11 +4221,13 @@ internal fun DetailQualitySheetContent(
     // as one episode), same chip band, same proven sizes. No bands
     // (guide-only / pack-only season) keeps the old row + path.
     val wholeSeasonTargets = downloadableEpisodes.filter { !it.onlyPacked }
-    val wholeSeasonChipTotalBytes =
+    // Lane B: partial total named as partial; only the complete
+    // total may price the free-space strip below.
+    val wholeSeasonChipTotal =
         if (sheet.seasonQualityBands.isNotEmpty() &&
             effectiveBand != null && wholeSeasonTargets.isNotEmpty()
         ) {
-            com.raddstream.app.viewmodel.wholeSeasonChipTotalBytes(
+            com.raddstream.app.viewmodel.wholeSeasonChipPartialTotal(
                 wholeSeasonTargets.map {
                     sheet.seasonEpisodeBandSizes[it.numberWithinSeason].orEmpty()
                 },
@@ -4234,6 +4236,7 @@ internal fun DetailQualitySheetContent(
         } else {
             null
         }
+    val wholeSeasonChipTotalBytes = wholeSeasonChipTotal?.completeBytes
     val wholeSeasonChipsWired = sheet.seasonQualityBands.isNotEmpty() &&
         effectiveBand != null && wholeSeasonTargets.isNotEmpty()
     Box(modifier = Modifier.fillMaxWidth().heightIn(max = maxSheetHeight)) {
@@ -4453,7 +4456,12 @@ internal fun DetailQualitySheetContent(
             // A tap reprices the Whole season card, every Choose row
             // + the footer total at once; no dead chip — bands come
             // from the VM's proven copies only.
-            if (sheet.seasonQualityBands.isNotEmpty()) {
+            // Lane B: never "Auto · Standard" + "Standard" — the
+            // unspecified chip drops beside real bands, and Auto
+            // names no band when its band names no quality.
+            val chipBands = com.raddstream.app.viewmodel
+                .seasonChipBands(sheet.seasonQualityBands)
+            if (chipBands.isNotEmpty()) {
                 LazyRow(
                     horizontalArrangement = Arrangement.spacedBy(
                         RaddTokens.Space.Sm,
@@ -4466,6 +4474,14 @@ internal fun DetailQualitySheetContent(
                             label = {
                                 Text(
                                     text = "Auto" + (sheet.seasonRecommendedBand
+                                        ?.takeUnless {
+                                            com.raddstream.app.viewmodel
+                                                .isUnspecifiedBand(it) &&
+                                                chipBands.any { band ->
+                                                    !com.raddstream.app.viewmodel
+                                                        .isUnspecifiedBand(band)
+                                                }
+                                        }
                                         ?.let {
                                             " · " + com.raddstream.app
                                                 .viewmodel.shortBandLabel(it)
@@ -4477,7 +4493,7 @@ internal fun DetailQualitySheetContent(
                         )
                     }
                     items(
-                        sheet.seasonQualityBands,
+                        chipBands,
                         key = { "dl-chip-$it" },
                     ) { band ->
                         FilterChip(
@@ -4632,8 +4648,10 @@ internal fun DetailQualitySheetContent(
                         // Chips wired: the card names the chip band
                         // + its repriced total and starts the whole
                         // season at that band directly — no second
-                        // quality sheet. Unknown total stays honest
-                        // (Size checking…), Wi-Fi note preserved.
+                        // quality sheet. A partial total is named as
+                        // partial (known bytes, N of M episodes);
+                        // no known size says size shows while saving.
+                        // Wi-Fi note preserved.
                         val chipRow = if (wholeSeasonChipsWired) {
                             row.copy(
                                 detail = wholeSeasonChipDetail(
@@ -4642,10 +4660,12 @@ internal fun DetailQualitySheetContent(
                                     bandLabel = com.raddstream.app.viewmodel
                                         .shortBandLabel(effectiveBand!!),
                                     totalSizeBytes = wholeSeasonChipTotalBytes,
+                                    knownSizeBytes = wholeSeasonChipTotal?.knownBytes,
+                                    knownSizeCount = wholeSeasonChipTotal?.knownCount ?: 0,
                                     wifiOnly = row.detail.contains("Wi-Fi only"),
                                 ),
                                 totalSizeBytes = wholeSeasonChipTotalBytes,
-                                sizeNamedInDetail = wholeSeasonChipTotalBytes != null,
+                                sizeNamedInDetail = true,
                             )
                         } else {
                             row
@@ -5196,7 +5216,7 @@ private fun DetailQualitySeriesRow(
                 }
                 Text(
                     text = if (!row.sizeNamedInDetail && row.totalSizeBytes == null) {
-                        row.detail + " · Size checking…"
+                        row.detail + " · Size shown while saving"
                     } else {
                         row.detail
                     },
@@ -5299,8 +5319,10 @@ internal fun episodeSelectSizeBytes(episode: EpisodeGroup): Long? =
 
 /**
  * Whole season card line at the picked chip: count, band, repriced
- * total. Unknown total names no number (the row adds Size
- * checking…); the viewer's Wi-Fi-only note rides along. Pure.
+ * total. Lane B: a partial total is named as partial (known bytes +
+ * size for N of M episodes) and no known size says size shows while
+ * saving — sizes are static data, nothing is checking. The viewer's
+ * Wi-Fi-only note rides along. Pure.
  */
 internal fun wholeSeasonChipDetail(
     downloadable: Int,
@@ -5308,24 +5330,34 @@ internal fun wholeSeasonChipDetail(
     bandLabel: String,
     totalSizeBytes: Long?,
     wifiOnly: Boolean,
+    knownSizeBytes: Long? = null,
+    knownSizeCount: Int = 0,
 ): String {
     val count = if (total > downloadable) {
         "$downloadable of $total episodes"
     } else {
         "$downloadable episode${if (downloadable == 1) "" else "s"}"
     }
+    val sizePart = when {
+        totalSizeBytes != null && totalSizeBytes >= 1_000_000 ->
+            "≈ ${formatMiB(totalSizeBytes)}"
+        knownSizeBytes != null && knownSizeBytes >= 1_000_000 && knownSizeCount > 0 ->
+            "≈ ${formatMiB(knownSizeBytes)} known · " +
+                "size for $knownSizeCount of $downloadable episodes"
+        else -> "Size shown while saving"
+    }
     val parts = listOfNotNull(
         count,
         bandLabel.takeIf { it.isNotBlank() },
-        totalSizeBytes?.takeIf { it >= 1_000_000 }
-            ?.let { "≈ ${formatMiB(it)}" },
+        sizePart,
         if (wifiOnly) "Wi-Fi only" else null,
     )
     return parts.joinToString(" · ")
 }
 
 internal fun seasonEpisodeSizeText(sizeBytes: Long?): String =
-    sizeBytes?.takeIf { it >= 1_000_000 }?.let { "≈ ${formatMiB(it)}" } ?: "Size checking…"
+    sizeBytes?.takeIf { it >= 1_000_000 }?.let { "≈ ${formatMiB(it)}" }
+        ?: "Size shown while saving"
 
 /** Choose-episodes button: count + live total, unknown named. Pure. */
 /**
@@ -5346,10 +5378,13 @@ internal fun seasonSelectButtonText(count: Int, sizes: List<Long?>): String {
     if (count <= 0) return "Select episodes to continue"
     val episodes = "Download $count episode" + if (count == 1) "" else "s"
     val known = sizes.mapNotNull { it?.takeIf { size -> size >= 1_000_000 } }
-    return if (known.size == count) {
-        "$episodes · ≈ ${formatMiB(known.sum())}"
-    } else {
-        "$episodes · Size checking…"
+    // Lane B: partial sum named as partial, never eternal checking.
+    return when {
+        known.size == count -> "$episodes · ≈ ${formatMiB(known.sum())}"
+        known.isNotEmpty() ->
+            "$episodes · ≈ ${formatMiB(known.sum())} known · " +
+                "size for ${known.size} of $count episodes"
+        else -> "$episodes · Size shown while saving"
     }
 }
 

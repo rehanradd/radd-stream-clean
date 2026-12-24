@@ -11,7 +11,10 @@ import com.raddstream.app.viewmodel.KeptItem
 import com.raddstream.app.viewmodel.RankedLink
 import com.raddstream.app.viewmodel.RankedPrint
 import com.raddstream.app.viewmodel.SeasonGroup
+import com.raddstream.app.viewmodel.DownloadRowSection
 import com.raddstream.app.viewmodel.downloadRowIsDownloaded
+import com.raddstream.app.viewmodel.downloadRowSection
+import com.raddstream.app.viewmodel.downloadedRowCount
 import com.raddstream.app.viewmodel.sectionedDownloadRows
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -192,6 +195,41 @@ class Lane3DownloadsDeepTest {
         // Merged row is downloaded only when BOTH halves are ready.
         assertFalse(downloadRowIsDownloaded(rows[4]))
         assertTrue(downloadRowIsDownloaded(rows[0]))
+    }
+
+    @Test
+    fun failedRowsCountAndSectionTellTruth() {
+        // Lane B flaw: one failed row read "Downloaded 1" under
+        // "Downloading". Count is downloaded-only; failed/paused get
+        // their own section words.
+        val failed = DownloadRow.Device(device("x", DeviceDownloadState.FAILED))
+        assertEquals(0, downloadedRowCount(listOf(failed)))
+        assertEquals(DownloadRowSection.NEEDS_ATTENTION, downloadRowSection(failed))
+        assertEquals("Needs attention", downloadRowSection(failed).label)
+        val rows = listOf(
+            DownloadRow.Device(device("r", DeviceDownloadState.READY)),
+            failed,
+            DownloadRow.Device(device("p", DeviceDownloadState.PAUSED)),
+            DownloadRow.Device(device("d", DeviceDownloadState.DOWNLOADING)),
+            DownloadRow.Keep(keep("e", KeepState.EXPIRING)),
+            DownloadRow.Keep(keep("n", KeepState.NO_SPACE)),
+        )
+        assertEquals(2, downloadedRowCount(rows))
+        assertEquals(
+            listOf("d", "p", "x", "n", "r", "e"),
+            sectionedDownloadRows(rows).map {
+                when (it) {
+                    is DownloadRow.Device -> it.download.id
+                    is DownloadRow.Keep -> it.item.id
+                    is DownloadRow.Both -> it.download.id
+                }
+            },
+        )
+        assertEquals(
+            DownloadRowSection.PAUSED,
+            downloadRowSection(rows[2]),
+        )
+        assertTrue(downloadRowIsDownloaded(rows[4]))
     }
 
     @Test

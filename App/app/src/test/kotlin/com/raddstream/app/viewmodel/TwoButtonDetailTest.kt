@@ -1529,6 +1529,57 @@ class TwoButtonDetailTest {
     }
 
     @Test
+    fun batchBandsDropUnspecifiedBesideRealBands() {
+        // Lane B: "Auto · Standard" + 1080p + Standard was the flaw.
+        assertEquals(
+            listOf("1080p"),
+            batchOfferedBands(listOf(setOf("unspecified", "1080p"), setOf("1080p"))).first,
+        )
+        assertEquals(
+            listOf("2160p", "1080p"),
+            batchOfferedBands(listOf(setOf("unknown", "2160p"), setOf("1080p"))).first,
+        )
+        // Sole unspecified band is the only choice: kept.
+        assertEquals(
+            listOf("unspecified"),
+            batchOfferedBands(listOf(setOf("unspecified"))).first,
+        )
+        assertEquals(
+            listOf("1080p", "720p"),
+            seasonChipBands(listOf("unspecified", "1080p", "720p", "standard")),
+        )
+        assertEquals(listOf("unspecified"), seasonChipBands(listOf("unspecified")))
+        // Unknown-quality-only episode still saves at a real chip.
+        assertEquals("unspecified", batchBandAtOrBelow(listOf("unspecified"), "1080p"))
+    }
+
+    @Test
+    fun seriesNotStartedReadsPreparingNeverNothing() {
+        // Lane B: Season 2 open, prepare not answered yet.
+        val (label, enabled, hint) = downloadButtonState(
+            downloadedUri = null, kidsMode = false,
+            prepare = DownloadPrepareState.NotStarted,
+            legacyLabel = "Download", legacyEnabled = false,
+            legacyHint = "Nothing to save for this title.",
+            isSeriesLike = true, nextEpisode = 2 to 1,
+        )
+        assertEquals(DOWNLOAD_PREPARING_LABEL, label)
+        assertFalse(enabled)
+        assertNull(hint)
+        // No scope to prepare: legacy nothing stands.
+        val (deadLabel, deadEnabled, deadHint) = downloadButtonState(
+            downloadedUri = null, kidsMode = false,
+            prepare = DownloadPrepareState.NotStarted,
+            legacyLabel = "Download", legacyEnabled = false,
+            legacyHint = "Nothing to save for this title.",
+            isSeriesLike = true, nextEpisode = null,
+        )
+        assertEquals("Download", deadLabel)
+        assertFalse(deadEnabled)
+        assertEquals("Nothing to save for this title.", deadHint)
+    }
+
+    @Test
     fun nextEpisodeWithCopySkipsEpisodesWithoutOne() {
         val hasCopy: (Int, Int) -> Boolean = { season, episode ->
             // S1 E2 has no copy; every other episode does.

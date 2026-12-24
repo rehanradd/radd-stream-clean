@@ -1883,6 +1883,37 @@ class DetailViewModel @Inject constructor(
         })
     }
 
+    /**
+     * Lane B (24 Dec): the ONE ladder season/batch download reads for
+     * an episode — [ladderForEpisode] (selector bands + guide bands +
+     * proven in-copy tiers) unified with the prepare-verified bands
+     * when the verdict verified THIS episode, exactly as Detail/Play
+     * read it. Before, season chips priced from the episode ladder
+     * alone, so a proven 2160p Detail showed could max the download
+     * sheet at 1080p/Standard. A fallback verdict's qualities belong
+     * to the episode that verified, never to its target episode.
+     * Locked bands are not offered as chips (no locked chip exists);
+     * the batch start reads this same ladder, so an offered band is
+     * the band that saves.
+     */
+    private fun downloadLadderForEpisode(season: Int, episode: Int): LadderForScope {
+        val base = ladderForEpisode(season, episode)
+        val ready = _uiState.value.downloadPrepare as? DownloadPrepareState.Ready
+            ?: return base
+        val scope = season to episode
+        val verifiedHere = ready.verifiedEpisode == scope ||
+            (ready.verifiedEpisode == null && ready.targetEpisode == scope)
+        if (!verifiedHere) return base
+        val verified = verifiedDownloadLadder(
+            ready.qualities,
+            backupsByBand = base.options.associate { it.band to it.backupHandles },
+            categoryByBand = base.options.associate { it.band to it.streamCategory },
+            sizeByBand = base.options.associate { it.band to it.sizeBytes },
+        )
+        val unified = expandProvenTierBands(unifyProvenLadder(base, verified))
+        return unified.copy(options = unified.options.filter { !isLocked(it) })
+    }
+
     private fun guideEpisode(season: Int, episode: Int): EpisodeGroup? =
         _uiState.value.layout?.seasons?.firstOrNull { it.number == season }
             ?.episodes?.firstOrNull { it.numberWithinSeason == episode }
@@ -3201,7 +3232,8 @@ class DetailViewModel @Inject constructor(
             // directly (no second sheet). Same filter as
             // openBatchDownloadSheet: keepable copies only.
             val seasonEpisodeBandSizes = season.episodes.associate { episode ->
-                val options = ladderForEpisode(season.number, episode.numberWithinSeason)
+                // Lane B: unified Detail/Play ladder, not episode-only.
+                val options = downloadLadderForEpisode(season.number, episode.numberWithinSeason)
                     .options.filter { it.streamId.isNotBlank() && !it.isProviderPage }
                 episode.numberWithinSeason to options.map { it.band }.distinct()
                     .associateWith { band -> exactBandOption(options, band)?.sizeBytes }
@@ -3340,7 +3372,8 @@ class DetailViewModel @Inject constructor(
         val targets = rawTargets.distinct()
             .sortedWith(compareBy({ it.season }, { it.episode }))
         if (targets.isEmpty()) return
-        val ladders = targets.map { ladderForEpisode(it.season, it.episode) }
+        // Lane B: batch bands/sizes from the unified ladder Detail shows.
+        val ladders = targets.map { downloadLadderForEpisode(it.season, it.episode) }
         val (bands, bandIsCap) = batchOfferedBands(ladders.map { ladder ->
             ladder.options
                 .filter { it.streamId.isNotBlank() && !it.isProviderPage }
@@ -3473,7 +3506,7 @@ class DetailViewModel @Inject constructor(
             // stamps; the loop adopts each in place.
             val upfrontPreparingIds = HashMap<BatchEpisodeTarget, String?>()
             for (target in targets) {
-                val ladder = ladderForEpisode(target.season, target.episode)
+                val ladder = downloadLadderForEpisode(target.season, target.episode)
                 // 3892: per-episode category carry every time.
                 val episodeBand = batchBandAtOrBelow(
                     ladder.options.filter { !it.isProviderPage }.map { it.band }, band,
@@ -3513,7 +3546,7 @@ class DetailViewModel @Inject constructor(
             }
             for (target in targets) {
                 batchCurrentTarget = target
-                val ladder = ladderForEpisode(target.season, target.episode)
+                val ladder = downloadLadderForEpisode(target.season, target.episode)
                 // Exact batch (14 Dec 2026): the sheet offered this
                 // band for every episode; an episode that lost it
                 // since is refused, never silently saved at Auto's
@@ -3922,8 +3955,14 @@ class DetailViewModel @Inject constructor(
         episodeRowSeasonUserPicked = true
         // The header identity follows the pick: switching to
         // Season 3 in the family rail makes this Season 3's page.
+        // Lane B: the old season's verdict (Ready or None) must not
+        // paint for the new scope even one frame — Preparing lands
+        // in the same update, before publishPrimaryActions reads it.
         _uiState.update {
-            it.copy(episodeRowSeason = season, seasonIdentity = season, qualitySheet = null)
+            it.copy(
+                episodeRowSeason = season, seasonIdentity = season, qualitySheet = null,
+                downloadPrepare = DownloadPrepareState.Loading,
+            )
         }
         // 3694: picking Season 2 left Play reading S1E1 — the label
         // (and tap, via primaryNextEpisode) follow the picked season.

@@ -55,7 +55,7 @@ import com.raddstream.app.viewmodel.copyAudioSubtitleLine
  */
 data class DownloadQualityCardModel(
     val qualityTitle: String,
-    /** "≈ 1.4 GB" / "Full size 1.4 GB" / "Size checking…"; null only on a dead row. */
+    /** "≈ 1.4 GB" / "Full size 1.4 GB" / "Size shown while saving"; null only on a dead row. */
     val sizeText: String?,
     /** "~9 min at your speed" from a measured speed only; null = unknown, never invented. */
     val timeText: String? = null,
@@ -93,7 +93,7 @@ fun downloadQualityCardModel(
         row.isDead -> null
         else -> row.sizeLine?.takeIf { it.isNotBlank() }?.let {
             if (it.startsWith("Full size")) it else "≈ $it"
-        } ?: "Size checking…"
+        } ?: "Size shown while saving"
     }
     val time = if (row.isDead) null else downloadTimeText(row.option?.sizeBytes, measuredBytesPerSec)
     val tracks = row.option?.let { copyAudioSubtitleLine(it) }

@@ -191,7 +191,7 @@ data class SeriesDownloadRow(
     val kind: SeriesDownloadKind,
     val label: String,
     val detail: String,
-    /** Honest total when every copy named a size; null = unknown, sheet says Size checking… */
+    /** Complete total only; null = not every copy named a size (detail says so honestly). */
     val totalSizeBytes: Long? = null,
     /** True when [detail] already names the size, so no checking marker is added. */
     val sizeNamedInDetail: Boolean = false,
@@ -944,7 +944,17 @@ fun downloadButtonState(
     if (downloadedUri != null) return Triple(legacyLabel, legacyEnabled, legacyHint)
     if (kidsMode) return Triple(legacyLabel, false, "Downloads are off in Kids Mode.")
     return when (prepare) {
-        DownloadPrepareState.NotStarted -> Triple(legacyLabel, legacyEnabled, legacyHint)
+        // Lane B (24 Dec): a series scope exists but its prepare has
+        // not answered yet (first open / Season 2 switch) — that is
+        // Preparing, never the legacy "Nothing to save" hint. Only a
+        // None verdict for this exact scope may say nothing. A series
+        // with no next episode has no scope to prepare: legacy stands.
+        DownloadPrepareState.NotStarted ->
+            if (isSeriesLike && nextEpisode != null) {
+                Triple(DOWNLOAD_PREPARING_LABEL, false, null)
+            } else {
+                Triple(legacyLabel, legacyEnabled, legacyHint)
+            }
         DownloadPrepareState.Loading -> Triple(DOWNLOAD_PREPARING_LABEL, false, null)
         is DownloadPrepareState.Ready -> Triple(
             // Team D3: the verified band wins over the legacy ladder
@@ -1572,14 +1582,33 @@ fun episodePlayBandChipLabel(
  * union as a cap — the old common-only rule dead-ended a season whose
  * episodes carry disjoint bands with no choice at all. Pure.
  */
+/** A band word that names no quality ("unspecified" paints "Standard"). */
+fun isUnspecifiedBand(band: String?): Boolean =
+    band?.trim()?.lowercase() in setOf("unspecified", "unknown", "standard", "")
+
+/**
+ * Lane B (24 Dec): chips never repeat "Standard" beside real bands.
+ * An unspecified copy beside a proven 1080p copy is the same choice
+ * wearing a vaguer name — drop it when any real-height band exists;
+ * keep it only as the sole band, where it is the only choice. Pure.
+ */
+fun seasonChipBands(bands: List<String>): List<String> {
+    val distinct = bands.distinctBy { it.trim().lowercase() }
+    return if (distinct.any { bandHeight(it) > 0 }) {
+        distinct.filterNot { isUnspecifiedBand(it) }
+    } else {
+        distinct
+    }
+}
+
 fun batchOfferedBands(episodeBands: List<Set<String>>): Pair<List<String>, Boolean> {
     if (episodeBands.isEmpty()) return emptyList<String>() to false
     // 3843: derive from actual bands by height — 360p/240p/1440p/4k
     // used to vanish through the fixed sheet list.
-    fun ordered(bands: Collection<String>): List<String> = bands
+    fun ordered(bands: Collection<String>): List<String> = seasonChipBands(bands
         // 3892: categories only (540->480 etc), never raw heights.
         .mapNotNull { com.raddstream.app.data.QualityCategory.labelOf(it) ?: it.trim().lowercase().takeIf(String::isNotEmpty) }
-        .distinct()
+        .distinct())
         .sortedWith(compareByDescending<String> { bandHeight(it) }
             .thenBy { SHEET_BAND_ORDER.indexOf(it).takeIf { i -> i >= 0 } ?: Int.MAX_VALUE })
     val common = ordered(episodeBands.first().filter { band ->
@@ -1599,14 +1628,17 @@ fun batchOfferedBands(episodeBands: List<Set<String>>): Pair<List<String>, Boole
 fun batchBandAtOrBelow(available: Collection<String>, picked: String): String? =
     com.raddstream.app.player.PlayerAuditPolicy.manualBandCarry(picked, available.toList())
         ?: available.firstOrNull { sameBand(it, picked) }
+        // Lane B: an episode whose only copy names no quality still
+        // saves at a real chip — unknown quality is not no copy.
+        ?: available.firstOrNull { isUnspecifiedBand(it) }
 
 /**
  * MovieBox chips (24 Dec): one episode's size at the picked chip —
  * the same per-episode carry [startBatchDownload] applies (exact
  * band, else nearest lower, else nearest higher), so the row size,
  * the footer total and the copy that actually saves always agree.
- * Unknown size stays null; the sheet says Size checking, never a
- * guessed number. Pure.
+ * Unknown size stays null; the sheet says size shows while
+ * saving, never a guessed number. Pure.
  */
 fun episodeBandSizeBytes(bandSizes: Map<String, Long?>, picked: String): Long? {
     if (bandSizes.isEmpty()) return null
@@ -1617,25 +1649,53 @@ fun episodeBandSizeBytes(bandSizes: Map<String, Long?>, picked: String): Long? {
 }
 
 /**
- * MovieBox chips (24 Dec): whole-season total at the picked chip —
- * the sum of every downloadable episode's [episodeBandSizeBytes] at
- * that band, so the Whole season card, the free-space strip and the
- * batch that actually starts all name the same price. Null when
- * there is nothing to price or any episode size is unknown — a
- * partial sum presented as the season total would understate the
- * keep. Pure.
+ * Lane B (24 Dec): honest partial season total at the picked chip.
+ * Sizes are static server data — nothing is "checking" — so a
+ * partial sum is named as partial (known bytes + how many of the
+ * episodes named a size), never as the whole total and never as an
+ * eternal "Size checking…". [completeBytes] is non-null only when
+ * every episode named a size; only that may price free space. Pure.
+ */
+data class WholeSeasonChipTotal(
+    val knownBytes: Long?,
+    val knownCount: Int,
+    val totalCount: Int,
+) {
+    val completeBytes: Long?
+        get() = knownBytes?.takeIf { totalCount > 0 && knownCount == totalCount }
+}
+
+fun wholeSeasonChipPartialTotal(
+    episodeBandSizes: Collection<Map<String, Long?>>,
+    picked: String,
+): WholeSeasonChipTotal {
+    var knownBytes = 0L
+    var knownCount = 0
+    for (bandSizes in episodeBandSizes) {
+        episodeBandSizeBytes(bandSizes, picked)?.let { size ->
+            knownBytes += size
+            knownCount++
+        }
+    }
+    return WholeSeasonChipTotal(
+        knownBytes = knownBytes.takeIf { knownCount > 0 },
+        knownCount = knownCount,
+        totalCount = episodeBandSizes.size,
+    )
+}
+
+/**
+ * MovieBox chips (24 Dec): complete whole-season total at the picked
+ * chip — the sum of every downloadable episode's
+ * [episodeBandSizeBytes] at that band. Null when there is nothing to
+ * price or any episode size is unknown, so the free-space strip
+ * never warns from a partial sum. The card names the partial truth
+ * through [wholeSeasonChipPartialTotal]. Pure.
  */
 fun wholeSeasonChipTotalBytes(
     episodeBandSizes: Collection<Map<String, Long?>>,
     picked: String,
-): Long? {
-    if (episodeBandSizes.isEmpty()) return null
-    var total = 0L
-    for (bandSizes in episodeBandSizes) {
-        total += episodeBandSizeBytes(bandSizes, picked) ?: return null
-    }
-    return total
-}
+): Long? = wholeSeasonChipPartialTotal(episodeBandSizes, picked).completeBytes
 
 fun batchRecommendedBand(
     bands: List<String>,
