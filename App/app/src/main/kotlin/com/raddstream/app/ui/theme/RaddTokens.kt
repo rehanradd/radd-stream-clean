@@ -218,6 +218,26 @@ object RaddTokens {
         val ShinyArtEmptySize: Dp = 96.dp
         val ShinyArtLiveSize: Dp = 88.dp
         val LiveDotSize: Dp = 10.dp
+        // Live TV shiny-card geometry (24 Dec): exact shipped values,
+        // named so TokenDrift stays a hard zero gate on LiveTvScreen.
+        /** LIVE pill vertical padding (header + inline player). */
+        val LivePillPaddingVertical: Dp = 3.dp
+        /** Long search query pill cap on Live TV. */
+        val LiveQueryPillMaxWidth: Dp = 180.dp
+        /** Channel card inner padding. */
+        val LiveCardPadding: Dp = 10.dp
+        /** Channel logo plate height inside the card. */
+        val LiveLogoPlateHeight: Dp = 88.dp
+        /** Gap between live dot and meta text. */
+        val LiveMetaGap: Dp = 3.dp
+        /** LIVE/OFF badge on logo plate: horizontal padding. */
+        val LiveBadgePaddingHorizontal: Dp = 7.dp
+        /** LIVE/OFF badge on logo plate: vertical padding. */
+        val LiveBadgePaddingVertical: Dp = 2.dp
+        /** Inline player Fullscreen pill horizontal padding. */
+        val LiveFullscreenPillPaddingHorizontal: Dp = 14.dp
+        /** Inline player Fullscreen pill vertical padding. */
+        val LiveFullscreenPillPaddingVertical: Dp = 9.dp
         val SurprisePaddingHorizontal: Dp = 14.dp
         val LiveRowPaddingVertical: Dp = 10.dp
         /** Search hot-row poster thumb width: 44dp (MovieBox ranked row). */

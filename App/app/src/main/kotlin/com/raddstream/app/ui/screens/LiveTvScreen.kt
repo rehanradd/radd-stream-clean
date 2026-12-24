@@ -119,6 +119,7 @@ import com.raddstream.app.ui.components.ShinyArt
 import com.raddstream.app.ui.components.ShinyArtKind
 import com.raddstream.app.ui.components.shinyJadeBackground
 import com.raddstream.app.ui.components.rememberReduceMotion
+import com.raddstream.app.ui.layout.CardGeometry
 import com.raddstream.app.ui.theme.RaddTokens
 import com.raddstream.app.ui.theme.rememberArtworkAccent
 import com.raddstream.app.viewmodel.LiveTvViewModel
@@ -274,7 +275,7 @@ internal fun LiveTvContent(
                         Box(
                             modifier = Modifier
                                 .shinyJadeBackground(RaddTokens.Shape.Pill)
-                                .padding(horizontal = 8.dp, vertical = 3.dp),
+                                .padding(horizontal = RaddTokens.Space.Sm, vertical = RaddTokens.Component.LivePillPaddingVertical),
                         ) {
                             Text(
                                 "● LIVE",
@@ -793,7 +794,7 @@ internal fun LiveTvCategoryRow(
                     modifier = Modifier
                         // Launch fix (13 Dec 2026): a long search query
                         // pill pushed over the neighbouring chips.
-                        .widthIn(max = 180.dp)
+                        .widthIn(max = RaddTokens.Component.LiveQueryPillMaxWidth)
                         .testTag("liveTv_queryPill")
                         .semantics { contentDescription = "Clear search for ${query.trim()}" },
                 )
@@ -1047,7 +1048,7 @@ internal fun LiveTvChannelCard(
             // every channel card shines instead of reading as a flat
             // website tile. Dead cards lose the jade edge honestly.
             .shadow(
-                elevation = 6.dp,
+                elevation = RaddTokens.Elevation.Dialog,
                 shape = cardShape,
                 ambientColor = MaterialTheme.colorScheme.primary,
                 spotColor = MaterialTheme.colorScheme.primary,
@@ -1062,7 +1063,7 @@ internal fun LiveTvChannelCard(
                 cardShape,
             )
             .border(
-                1.dp,
+                RaddTokens.Border.Hairline,
                 if (isDead) MaterialTheme.colorScheme.outline.copy(alpha = 0.25f)
                 else MaterialTheme.colorScheme.primary.copy(alpha = 0.22f),
                 cardShape,
@@ -1095,9 +1096,9 @@ internal fun LiveTvChannelCard(
             var logoBitmap by remember(channel.id) { mutableStateOf<Bitmap?>(null) }
             val logoAccent = rememberArtworkAccent(logoBitmap)
             val glow = if (logoBitmap != null) logoAccent else Color.Transparent
-            Column(modifier = Modifier.fillMaxWidth().padding(10.dp)) {
+            Column(modifier = Modifier.fillMaxWidth().padding(RaddTokens.Component.LiveCardPadding)) {
                 Box(
-                    modifier = Modifier.fillMaxWidth().height(88.dp)
+                    modifier = Modifier.fillMaxWidth().height(RaddTokens.Component.LiveLogoPlateHeight)
                         .shadow(
                             elevation = RaddTokens.Elevation.Glow,
                             shape = RaddTokens.Shape.Input, // home-rail logo plate family, exact radius kept
@@ -1154,7 +1155,7 @@ internal fun LiveTvChannelCard(
                     )
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(3.dp),
+                        horizontalArrangement = Arrangement.spacedBy(RaddTokens.Component.LiveMetaGap),
                         modifier = Modifier.clearAndSetSemantics { },
                     ) {
                         Box(
@@ -1192,7 +1193,7 @@ internal fun LiveTvChannelCard(
                             ),
                         ),
                     )
-                    .border(1.dp, Color.White.copy(alpha = 0.5f), RaddTokens.Shape.Input),
+                    .border(RaddTokens.Border.Hairline, Color.White.copy(alpha = 0.5f), RaddTokens.Shape.Input),
                 contentAlignment = Alignment.Center,
             ) {
                 CatalogImage(
@@ -1223,14 +1224,14 @@ internal fun LiveTvChannelCard(
                 Box(
                     modifier = Modifier
                         .align(Alignment.TopStart)
-                        .padding(6.dp)
+                        .padding(RaddTokens.Space.Xxs)
                         .then(
                             if (isDead) Modifier.background(
                                 MaterialTheme.colorScheme.surfaceVariant,
                                 RaddTokens.Shape.Pill,
                             ) else Modifier.shinyJadeBackground(RaddTokens.Shape.Pill),
                         )
-                        .padding(horizontal = 7.dp, vertical = 2.dp)
+                        .padding(horizontal = RaddTokens.Component.LiveBadgePaddingHorizontal, vertical = RaddTokens.Component.LiveBadgePaddingVertical)
                         .clearAndSetSemantics { },
                 ) {
                     Text(
@@ -1266,7 +1267,7 @@ internal fun LiveTvChannelCard(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f).padding(start = 4.dp).testTag("liveTv_channelMeta"),
+                    modifier = Modifier.weight(1f).padding(start = RaddTokens.Space.Xs).testTag("liveTv_channelMeta"),
                 )
                 IconButton(
                     onClick = onFavoriteClick,
@@ -1336,7 +1337,7 @@ internal fun LiveTvInlinePlayer(
     }
     Column(Modifier.fillMaxWidth().testTag("liveTv_inlinePlayer")) {
         Box(
-            Modifier.fillMaxWidth().aspectRatio(16f / 9f)
+            Modifier.fillMaxWidth().aspectRatio(CardGeometry.WIDE_ART_ASPECT)
                 .background(Color.Black)
                 .clickable { onFullscreen() }
                 .semantics { contentDescription = "Play ${channel.name} fullscreen" },
@@ -1368,7 +1369,7 @@ internal fun LiveTvInlinePlayer(
             Box(
                 Modifier.align(Alignment.TopStart).padding(RaddTokens.Space.Sm)
                     .shinyJadeBackground(RaddTokens.Shape.Pill)
-                    .padding(horizontal = 8.dp, vertical = 3.dp)
+                    .padding(horizontal = RaddTokens.Space.Sm, vertical = RaddTokens.Component.LivePillPaddingVertical)
                     .clearAndSetSemantics { },
             ) {
                 Text(
@@ -1438,7 +1439,7 @@ internal fun LiveTvInlinePlayer(
             Box(
                 Modifier.shinyJadeBackground(RaddTokens.Shape.Pill)
                     .clickable { onFullscreen() }
-                    .padding(horizontal = 14.dp, vertical = 9.dp)
+                    .padding(horizontal = RaddTokens.Component.LiveFullscreenPillPaddingHorizontal, vertical = RaddTokens.Component.LiveFullscreenPillPaddingVertical)
                     .testTag("liveTv_inlineFullscreenPill")
                     .semantics { contentDescription = "Watch ${channel.name} fullscreen" },
             ) {

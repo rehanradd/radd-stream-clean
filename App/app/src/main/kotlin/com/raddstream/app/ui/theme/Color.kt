@@ -434,3 +434,11 @@ val RaddPlayerSnackbarPlate = RaddInk800.copy(alpha = 0.9f)
 val RaddKeepStored         = RaddSuccess.copy(alpha = 0.4f)
 val RaddKeepBlocked        = RaddDanger.copy(alpha = 0.4f)
 val RaddKeepKeeping        = RaddTideIndigo.copy(alpha = 0.4f)
+
+/** Region onboarding flag stripes: each country flag own paint, exact shipped hexes named here so screens never write raw paints (BrandDriftTest). Art, not brand: never re-tint to jade. */
+val RaddFlagKr = Color(0xFFCD2E3A)
+val RaddFlagCn = Color(0xFFDE2910)
+val RaddFlagUs = Color(0xFF3C3B6E)
+val RaddFlagUk = Color(0xFFC8102E)
+val RaddFlagPk = Color(0xFF01411C)
+val RaddFlagIn = Color(0xFFFF9933)

@@ -135,10 +135,10 @@ class TokenDriftRatchetTest {
         // same as Home. Only sanctioned 48.dp touch floors remain.
         "App/app/src/main/kotlin/com/raddstream/app/ui/screens/ProfileScreen.kt" to 0,
         "App/app/src/main/kotlin/com/raddstream/app/ui/screens/HelpScreen.kt" to 0,
-        // LiveTv branch locked 8 on its old base; token-union measured
-        // 6 after stacking main Elevation.Glow + branch Shape.Input
-        // on the same shadow (both token, exact 18/12dp).
-        "App/app/src/main/kotlin/com/raddstream/app/ui/screens/LiveTvScreen.kt" to 5,
+        // LiveTv reached 0 (24 Dec CI subset A): shiny-card literals
+        // moved to exact-value Component/Elevation/Border/Space tokens,
+        // so LiveTv is a hard zero gate like Search.
+        "App/app/src/main/kotlin/com/raddstream/app/ui/screens/LiveTvScreen.kt" to 0,
     )
 
     private val dpLiteral = Regex("""[0-9]+(?:\.[0-9]+)?\.dp""")

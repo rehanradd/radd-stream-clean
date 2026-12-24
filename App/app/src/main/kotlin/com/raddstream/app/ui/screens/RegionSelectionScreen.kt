@@ -56,7 +56,13 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import com.raddstream.app.ui.theme.RaddFlagCn
+import com.raddstream.app.ui.theme.RaddFlagIn
+import com.raddstream.app.ui.theme.RaddFlagKr
+import com.raddstream.app.ui.theme.RaddFlagPk
+import com.raddstream.app.ui.theme.RaddFlagUk
+import com.raddstream.app.ui.theme.RaddFlagUs
+import com.raddstream.app.ui.theme.brandSp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.raddstream.app.R
 import com.raddstream.app.data.RegionChoice
@@ -255,9 +261,9 @@ internal fun RegionChoiceCard(
         else -> R.drawable.region_bg_desi
     }
     val flags = when (choice.id) {
-        "east_asian" -> listOf("KR" to Color(0xFFCD2E3A), "CN" to Color(0xFFDE2910), "JP" to Color.White)
-        "international" -> listOf("US" to Color(0xFF3C3B6E), "UK" to Color(0xFFC8102E), "WORLD" to jade)
-        else -> listOf("PK" to Color(0xFF01411C), "IN" to Color(0xFFFF9933))
+        "east_asian" -> listOf("KR" to RaddFlagKr, "CN" to RaddFlagCn, "JP" to Color.White)
+        "international" -> listOf("US" to RaddFlagUs, "UK" to RaddFlagUk, "WORLD" to jade)
+        else -> listOf("PK" to RaddFlagPk, "IN" to RaddFlagIn)
     }
     val languageChip = when (choice.id) {
         "east_asian" -> "Korean · Chinese · Anime · Eng Sub"
@@ -319,7 +325,7 @@ internal fun RegionChoiceCard(
                                 .clip(RaddTokens.Shape.Micro)
                                 .background(stripe),
                         )
-                        Text(code, color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.ExtraBold)
+                        Text(code, color = Color.White, fontSize = brandSp(10), fontWeight = FontWeight.ExtraBold)
                     }
                 }
             }
@@ -348,7 +354,7 @@ internal fun RegionChoiceCard(
                 Text(
                     text = choice.title,
                     color = Color.White,
-                    fontSize = 27.sp,
+                    fontSize = brandSp(27),
                     fontWeight = FontWeight.ExtraBold,
                 )
                 Text(
@@ -360,8 +366,8 @@ internal fun RegionChoiceCard(
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(
                         text = languageChip,
-                        color = Color(0xFF06231A),
-                        fontSize = 11.sp,
+                        color = MaterialTheme.colorScheme.onPrimary,
+                        fontSize = brandSp(11),
                         fontWeight = FontWeight.ExtraBold,
                         modifier = Modifier.shinyJadeBackground(RaddTokens.Shape.Pill)
                             .padding(horizontal = 9.dp, vertical = 5.dp),
@@ -370,7 +376,7 @@ internal fun RegionChoiceCard(
                 Text(
                     text = titleChip,
                     color = Color.White,
-                    fontSize = 11.sp,
+                    fontSize = brandSp(11),
                     fontWeight = FontWeight.Bold,
                     modifier = Modifier.clip(RaddTokens.Shape.Pill)
                         .background(Color.Black.copy(alpha = 0.55f))
