@@ -1581,10 +1581,11 @@ internal fun HomeHeader(
                 modifier = Modifier.size(18.dp), // token-exempt: header search icon
             )
             Text(
-                text = "Search movies, drama…",
+                text = "Search movies…",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f),
             )
         }
@@ -2193,9 +2194,19 @@ private fun TrialNoteLine(daysRemaining: Int, onDismiss: () -> Unit) {
         color = MaterialTheme.colorScheme.surfaceVariant,
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(start = RaddTokens.Space.Md, top = RaddTokens.Space.Xs, bottom = RaddTokens.Space.Xs, end = RaddTokens.Space.Xs),
+            // Compact one-line strip: the 48dp dismiss sets the height;
+            // extra vertical padding made a tall empty card that pushed
+            // the hero down (golden homeLoaded, 24 Dec 2026).
+            modifier = Modifier.fillMaxWidth().padding(start = RaddTokens.Space.Md, end = RaddTokens.Space.Xs),
             verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm),
         ) {
+            Icon(
+                painter = painterResource(R.drawable.ic_action_star_filled),
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(RaddTokens.Icon.Standard),
+            )
             Text(
                 text = if (daysRemaining == 1) {
                     "Free Premium: 1 day left"
@@ -2203,7 +2214,10 @@ private fun TrialNoteLine(daysRemaining: Int, onDismiss: () -> Unit) {
                     "Free Premium: $daysRemaining days left"
                 },
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f),
             )
             IconButton(
