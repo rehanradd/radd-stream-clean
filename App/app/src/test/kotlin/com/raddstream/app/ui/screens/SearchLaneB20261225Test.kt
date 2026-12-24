@@ -82,10 +82,12 @@ class SearchLaneB20261225Test {
     }
 
     @Test fun filterRailHasNoSwipeDetectorRacingChipScroll() {
-        val src = listOf(
-            File("app/src/main/kotlin/com/raddstream/app/ui/screens/SearchScreen.kt"),
-            File("App/app/src/main/kotlin/com/raddstream/app/ui/screens/SearchScreen.kt"),
-        ).first { it.isFile }.readText()
+        var dir: File? = File("").absoluteFile
+        while (dir != null && !File(dir, "brand.properties").isFile) dir = dir.parentFile
+        val src = File(
+            dir,
+            "App/app/src/main/kotlin/com/raddstream/app/ui/screens/SearchScreen.kt",
+        ).readText()
         assertFalse(src.contains("detectHorizontalDragGestures"))
         assertTrue(src.contains("compact = true"))
         assertTrue(src.contains("brandSp(14)"))

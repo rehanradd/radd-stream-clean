@@ -4020,7 +4020,7 @@ internal fun detailProvenAudioLanguages(options: List<QualityOption>): List<Stri
     // UNKNOWN, not none — reading audioTracks alone hid every chip
     // on unknown-track copies. The print's stored audioLanguages
     // are the same copy's language truth and ride as fallback.
-    // "Dual"/"Multi" are never a chip language.
+    // Dual/Multi marker words are never a chip language.
     val found = WireText.normalizedLanguages(
         options.flatMap { option ->
             option.audioTracks.map { it.language } + option.audioLanguages

@@ -121,7 +121,7 @@ class SearchFilterStateTest {
 
     @Test
     fun `a fresh search supersedes the in-flight search and its Pager`() {
-        val body = functionBody("private fun scheduleSearch(", "private fun scheduleSuggest(immediate")
+        val body = functionBody("private fun scheduleSearch(", "private fun scheduleSuggest(")
         assertTrue(
             "scheduleSearch must cancel the pending search job — a debounced " +
                 "job that fires later would build a Pager for the old query",
@@ -167,7 +167,7 @@ class SearchFilterStateTest {
             "onFirstPageError must refuse a superseded generation's failure before writing",
             errorBody.contains("if (generation != searchGeneration) return"),
         )
-        val scheduleBody = functionBody("private fun scheduleSearch(", "private fun scheduleSuggest(immediate")
+        val scheduleBody = functionBody("private fun scheduleSearch(", "private fun scheduleSuggest(")
         assertTrue(
             "scheduleSearch must check the generation after the debounce, " +
                 "before building the Pager params",
@@ -224,7 +224,7 @@ class SearchFilterStateTest {
 
     @Test
     fun `a stale suggestion never paints chips for the old query`() {
-        val body = functionBody("private fun scheduleSuggest(immediate", "private fun scheduleLocalSearch()")
+        val body = functionBody("private fun scheduleSuggest(", "private fun scheduleLocalSearch()")
         assertTrue(
             "scheduleSuggest must drop its chips when the query has moved on — " +
                 "a cancelled suggest whose call already returned is the same " +

@@ -32,12 +32,12 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.raddstream.app.R
 import com.raddstream.app.data.AppDesignTokens
 import com.raddstream.app.ui.theme.LocalAdViewer
 import com.raddstream.app.ui.theme.LocalAppDesign
 import com.raddstream.app.ui.theme.RaddTokens
+import com.raddstream.app.ui.theme.brandSp
 import com.raddstream.app.viewmodel.PremiumLockPolicy
 import com.raddstream.app.viewmodel.PremiumLockSheetState
 
@@ -129,8 +129,8 @@ fun PremiumLockBadge(
         Text(
             text = label,
             color = Color.White,
-            fontSize = 10.sp,
-            lineHeight = 12.sp,
+            fontSize = brandSp(10),
+            lineHeight = brandSp(12),
             fontWeight = FontWeight.SemiBold,
             maxLines = 1,
         )

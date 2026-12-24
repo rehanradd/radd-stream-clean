@@ -113,7 +113,7 @@ fun CastRow(
                 // the artwork/title stay the loud part of the page.
                 style = if (compact) {
                     MaterialTheme.typography.titleMedium.copy(
-                        fontSize = brandSp(14), lineHeight = brandSp(18),
+                        fontSize = brandSp(14), lineHeight = brandSp(20),
                     )
                 } else {
                     MaterialTheme.typography.titleMedium

@@ -2286,7 +2286,7 @@ internal fun SearchDiscoveryContent(
                     action = onSeeAllRecommended?.let { seeAll ->
                         { SeeAllButton(onClick = seeAll, tag = SeeAllRecommendedTag) }
                     },
-                    titleStyle = MaterialTheme.typography.titleSmall.copy(fontSize = brandSp(14), lineHeight = brandSp(18), fontWeight = FontWeight.Bold), // tab scale 14
+                    titleStyle = MaterialTheme.typography.titleSmall.copy(fontSize = brandSp(14), lineHeight = brandSp(20), fontWeight = FontWeight.Bold), // tab scale 14
                 )
             }
             gridItems(recommended, key = { it.listKey }) { post ->
