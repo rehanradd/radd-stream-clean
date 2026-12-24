@@ -1414,8 +1414,9 @@ class SearchViewModel @Inject constructor(
         genre: GenreFilter?,
         industry: IndustryFilter?,
         language: LanguageFilter?,
+        network: NetworkFilter? = null,
     ) {
-        if (query.isNullOrBlank() && genre == null && industry == null && language == null) return
+        if (query.isNullOrBlank() && genre == null && industry == null && language == null && network == null) return
         suggestJob?.cancel()
         _uiState.update {
             it.copy(
@@ -1426,6 +1427,7 @@ class SearchViewModel @Inject constructor(
                     genre = genre ?: it.filters.genre,
                     industry = industry ?: it.filters.industry,
                     language = language ?: it.filters.language,
+                    network = network ?: it.filters.network,
                 ),
             )
         }

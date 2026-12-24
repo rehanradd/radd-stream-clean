@@ -35,11 +35,12 @@ sealed class Screen(val route: String) {
     object Setup : Screen("setup")
     object Region : Screen("region")
     object Home : Screen("home")
-    object Search : Screen("search?query={query}&genre={genre}&industry={industry}&language={language}&focus={focus}") {
+    object Search : Screen("search?query={query}&genre={genre}&industry={industry}&language={language}&network={network}&focus={focus}") {
         const val ARG_QUERY = "query"
         const val ARG_GENRE = "genre"
         const val ARG_INDUSTRY = "industry"
         const val ARG_LANGUAGE = "language"
+        const val ARG_NETWORK = "network"
         const val ARG_FOCUS = "focus"
 
         /** Value of [ARG_FOCUS] that focuses the search field on entry (P1-2). */
@@ -58,12 +59,13 @@ sealed class Screen(val route: String) {
          * field is focused and the keyboard raised on entry. The tab tap
          * keeps the plain route, so it stays unfocused.
          */
-        fun createRoute(query: String? = null, genre: String? = null, industry: String? = null, language: String? = null, focusOnEntry: Boolean = false): String {
+        fun createRoute(query: String? = null, genre: String? = null, industry: String? = null, language: String? = null, network: String? = null, focusOnEntry: Boolean = false): String {
             val args = listOfNotNull(
                 query.takeIf { !it.isNullOrBlank() }?.let { "query=${encodeRouteArg(it)}" },
                 genre.takeIf { !it.isNullOrBlank() }?.let { "genre=${encodeRouteArg(it)}" },
                 industry.takeIf { !it.isNullOrBlank() }?.let { "industry=${encodeRouteArg(it)}" },
                 language.takeIf { !it.isNullOrBlank() }?.let { "language=${encodeRouteArg(it)}" },
+                network.takeIf { !it.isNullOrBlank() }?.let { "network=${encodeRouteArg(it)}" },
                 if (focusOnEntry) "$ARG_FOCUS=$FOCUS_ON_ENTRY" else null,
             )
             return if (args.isEmpty()) PLAIN_ROUTE else "search?" + args.joinToString("&")

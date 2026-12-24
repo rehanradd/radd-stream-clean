@@ -1238,8 +1238,8 @@ fun RaddStreamNavGraph(
                     onBrowseType = { type, sort -> navController.navigate(Screen.Browse.createRoute(type, sort)) { launchSingleTop = true } },
                     // A facet chip on Home lands on Search with the filter
                     // already applied — the same tab, not a pushed copy.
-                    onFacetSelected = { genre, industry, language ->
-                        navController.navigate(Screen.Search.createRoute(genre = genre, industry = industry, language = language)) { launchSingleTop = true }
+                    onFacetSelected = { genre, industry, language, network ->
+                        navController.navigate(Screen.Search.createRoute(genre = genre, industry = industry, language = language, network = network)) { launchSingleTop = true }
                     },
                     onSetupServerClick = { navController.navigate(Screen.Setup.route) { launchSingleTop = true } },
                     // P0-2/P0-4: the Live TV rail opens Live TV and the header
@@ -1336,6 +1336,10 @@ fun RaddStreamNavGraph(
                         type = NavType.StringType
                         defaultValue = ""
                     },
+                    navArgument(Screen.Search.ARG_NETWORK) {
+                        type = NavType.StringType
+                        defaultValue = ""
+                    },
                     // P1-2: the Home header glyph lands here with the field
                     // focused; the plain tab navigates with no argument, so
                     // the default keeps it unfocused.
@@ -1350,6 +1354,7 @@ fun RaddStreamNavGraph(
                     initialGenre = backStackEntry.arguments?.getString(Screen.Search.ARG_GENRE)?.takeIf { it.isNotBlank() },
                     initialIndustry = backStackEntry.arguments?.getString(Screen.Search.ARG_INDUSTRY)?.takeIf { it.isNotBlank() },
                     initialLanguage = backStackEntry.arguments?.getString(Screen.Search.ARG_LANGUAGE)?.takeIf { it.isNotBlank() },
+                    initialNetwork = backStackEntry.arguments?.getString(Screen.Search.ARG_NETWORK)?.takeIf { it.isNotBlank() },
                     focusOnEntry = backStackEntry.arguments?.getString(Screen.Search.ARG_FOCUS) == Screen.Search.FOCUS_ON_ENTRY,
                     kidsMode = kidsMode,
                     onPostClick = { post -> navController.navigateToPost(post, posterPrefetch = posterPrefetchViewModel) },

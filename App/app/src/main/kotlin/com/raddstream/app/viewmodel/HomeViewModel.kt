@@ -125,7 +125,7 @@ fun dropEmptyHomeRails(sections: List<HomeSection>): List<HomeSection> =
     sections.filter { it.items.isNotEmpty() || it.loading || it.error != null }
 
 /** At most 10 rows on Home, Continue Watching included. */
-const val MAX_HOME_ROWS = 10
+const val MAX_HOME_ROWS = 14 // Home v4 mockup sections + Continue Watching
 
 /**
  * The Home filter chips (mockup, Nov 2026): one row under the header that
@@ -912,6 +912,28 @@ internal fun regionalHomeSections(): List<HomeSection> = listOf(
  * sections (cache restore) keep their rows; missing ones are added.
  * Pure, so the placement is pinned without a ViewModel.
  */
+/**
+ * Home v4 mockup rails the panel may not supply: Asian Dramas
+ * (industry=asian, server answers from original_language/country),
+ * Anime (type=anime) and Top 10 Today (sort=trending, the server
+ * copy-count/home-rank order; the rail paints 10 numbered cells).
+ * Built-in so the mockup slots paint from real server rows even
+ * when no panel section owns them; a panel section with the same
+ * key wins at merge (mergePanelFeed drops built-ins it owns).
+ */
+internal fun mockupHomeSections(): List<HomeSection> = listOf(
+    HomeSection(key = "asian", title = "Asian Dramas", type = null, industry = "asian", loading = true),
+    HomeSection(key = "anime", title = "Anime", type = "anime", loading = true),
+    HomeSection(key = "top10", title = "Top 10 Today", type = null, sort = "trending", loading = true),
+)
+
+/** Mockup rails appended when missing; existing rows keep their items. Pure. */
+internal fun withMockupSections(sections: List<HomeSection>): List<HomeSection> {
+    val keys = sections.map { it.key.removePrefix("panel:") }.toSet()
+    val missing = mockupHomeSections().filter { it.key !in keys }
+    return if (missing.isEmpty()) sections else sections + missing
+}
+
 internal fun withRegionalSections(sections: List<HomeSection>): List<HomeSection> {
     val regionalKeys = regionalHomeSections().map { it.key }.toSet()
     val existingRegional = sections.filter { it.key in regionalKeys }
@@ -1238,7 +1260,7 @@ class HomeViewModel @Inject constructor(
         observeKidsMode()
         observeRegion()
         observePanelControl()
-        _uiState.update { it.copy(sections = withRegionalSections(initialHomeSections())) }
+        _uiState.update { it.copy(sections = withMockupSections(withRegionalSections(initialHomeSections()))) }
         // Feel-instant S8: warm the connection at Home first paint, once
         // per process — the first search or detail tap then never pays TLS
         // + cold connection. The repository's own guard makes this a no-op
@@ -1723,7 +1745,7 @@ class HomeViewModel @Inject constructor(
         val payload = json?.let { decodeHomeCache(it) }
         if (payload != null) {
             val restored = restoreHomeSections(payload)
-            val merged = withRegionalSections(restored)
+            val merged = withMockupSections(withRegionalSections(restored))
             _uiState.update {
                 it.copy(sections = merged, lastHomeSyncMs = payload.updatedAtMs)
             }
@@ -1731,7 +1753,7 @@ class HomeViewModel @Inject constructor(
         }
         val seed = BundledHomeSeed.load { bundledSeedSource?.readJson() } ?: return
         val seeded = restoreSeedSections(seed)
-        val merged = withRegionalSections(seeded)
+        val merged = withMockupSections(withRegionalSections(seeded))
         _uiState.update { it.copy(sections = merged) }
     }
 
@@ -1857,7 +1879,7 @@ class HomeViewModel @Inject constructor(
                     routeDecisions.clear()
                     _uiState.update {
                         it.copy(
-                            sections = withRegionalSections(initialHomeSections()),
+                            sections = withMockupSections(withRegionalSections(initialHomeSections())),
                             fatal = null,
                         )
                     }
