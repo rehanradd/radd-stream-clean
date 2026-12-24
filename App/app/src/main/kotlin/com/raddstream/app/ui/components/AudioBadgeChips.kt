@@ -14,6 +14,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.raddstream.app.ui.theme.RaddTokens
 import com.raddstream.app.network.models.Post
 import com.raddstream.app.network.models.WireText
@@ -203,7 +204,9 @@ fun AudioBadgeChipRow(
         Text(
             text = text,
             color = Color.White,
-            style = MaterialTheme.typography.labelSmall,
+            // 10sp: "Korean Eng Sub" / "Malayalam Eng Sub" must fit
+            // a 112dp card whole, never truncated.
+            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, lineHeight = 12.sp),
             fontWeight = FontWeight.Bold,
             maxLines = 1,
             modifier = Modifier

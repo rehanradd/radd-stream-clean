@@ -311,7 +311,8 @@ class PaparazziPreviewTest {
                     )
                     PosterCard(
                         post = moneyHeist.copy(
-                            title = "Squid Game", industry = "K-Drama",
+                            title = "Squid Game", cleanTitle = "Squid Game",
+                            industry = "K-Drama",
                             originalLanguage = "Korean", language = "Korean",
                             subtitled = true, englishSubtitled = true,
                             resultKind = "season",
