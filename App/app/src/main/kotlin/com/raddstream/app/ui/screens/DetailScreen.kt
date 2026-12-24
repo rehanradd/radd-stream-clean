@@ -233,6 +233,7 @@ import com.raddstream.app.viewmodel.QualitySheetRow
 import com.raddstream.app.viewmodel.QualitySheetState
 import com.raddstream.app.viewmodel.RankedPrint
 import com.raddstream.app.viewmodel.detailDownloadActionFor
+import com.raddstream.app.viewmodel.detailWarmAudio
 import com.raddstream.app.viewmodel.detailDownloadStateLabel
 import com.raddstream.app.viewmodel.downloadMorphDescriptionFor
 import com.raddstream.app.viewmodel.downloadMorphTextFor
@@ -772,7 +773,8 @@ fun DetailScreen(
                 sharedTransitionScope = sharedTransitionScope,
                 animatedVisibilityScope = animatedVisibilityScope,
                 inlinePreview = state.inlinePreview,
-                selectedAudio = state.openAudioLanguage ?: post.openAudio ?: post.cardLanguage,
+                selectedAudio = state.openAudioLanguage ?: post.openAudio
+                    ?: detailWarmAudio(state.region) ?: post.cardLanguage,
                 onSelectAudio = viewModel::selectAudioLanguage,
                 isFollowed = state.isFollowed,
                 onToggleFollow = viewModel::toggleFollow,
@@ -3681,8 +3683,9 @@ private fun DetailLanguageChips(
     onSelectAudio: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    // No match = no chip painted selected; never guess the first language.
     val selected = WireText.normalizeLanguage(selectedAudio)
-        ?.takeIf { it in languages } ?: languages.firstOrNull()
+        ?.takeIf { it in languages }
     LazyRow(
         modifier = modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm),

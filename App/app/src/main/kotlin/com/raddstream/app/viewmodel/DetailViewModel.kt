@@ -2481,7 +2481,8 @@ class DetailViewModel @Inject constructor(
         val normalized = com.raddstream.app.network.models.WireText.normalizeLanguage(language) ?: return
         if (normalized == requestedOpenAudio) return
         requestedOpenAudio = normalized
-        _uiState.update { it.copy(openAudioLanguage = normalized) }
+        // Old-audio inline must not keep playing under the new chip.
+        _uiState.update { it.copy(openAudioLanguage = normalized, inlinePreview = null) }
         loadDetail()
     }
 
