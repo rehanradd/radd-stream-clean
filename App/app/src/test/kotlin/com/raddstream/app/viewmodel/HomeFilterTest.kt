@@ -199,9 +199,14 @@ class HomeFilterTest {
         assertTrue(homeFilterMatchesPost(koreanEngSub, HomeFilter.Original))
         assertTrue(homeFilterMatchesPost(chineseOriginal, HomeFilter.Original))
         assertFalse(homeFilterMatchesPost(chineseOriginal, HomeFilter.EngSub))
+        // Swipe tabs (92df2e0f) sit between Anime and the desi chips.
+        assertEquals(
+            listOf("All", "Movies", "Series", "Anime", "Asian", "Chinese", "Japanese", "Netflix", "Amazon"),
+            HomeFilter.entries.take(9).map { it.label },
+        )
         assertEquals(
             listOf("Hindi", "Urdu", "Punjabi", "Dual", "Eng Sub", "Original"),
-            HomeFilter.entries.drop(4).map { it.label },
+            HomeFilter.entries.drop(9).map { it.label },
         )
     }
 }

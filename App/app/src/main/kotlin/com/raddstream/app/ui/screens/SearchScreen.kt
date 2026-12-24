@@ -254,6 +254,7 @@ internal const val SeeAllRecommendedTag = "see-all-recommended"
 /** Test tag on the filter rail's right-edge fade mask. */
 internal const val FilterRailFadeTag = "filter-rail-fade"
 internal const val FilterRailRowTag = "filter-rail-row"
+internal const val FilterRailTypeRowTag = "filter-rail-type-row"
 
 /** Test tags for the single fuzzy banner (P1-11) and its inline exact-only link. */
 internal const val FuzzyBannerTag = "searchFuzzyBanner"
@@ -1579,6 +1580,7 @@ internal fun FilterRail(
         ScrollingChipRow(
             modifier = Modifier.weight(1f).bleedEndByGutter(),
             state = listState,
+            rowTestTag = FilterRailTypeRowTag,
             contentPadding = PaddingValues(start = 0.dp, end = RaddTokens.Space.Lg, top = RaddTokens.Space.Xs, bottom = RaddTokens.Space.Xs),
             verticalAlignment = Alignment.CenterVertically,
         ) {

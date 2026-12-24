@@ -101,11 +101,11 @@ class SearchDiscoveryTest {
 
         compose.onNodeWithText("Continue watching").assertIsDisplayed()
         // MovieBox order pushes the hot tabs below the Everyone chips,
-        // past the short Robolectric fold: they exist at rest, and the
-        // position checks below pin their place without scrolling.
+        // past the short Robolectric fold.
         compose.onNodeWithText("Everyone is searching", substring = true).assertExists()
-        compose.onNodeWithText("Movie").assertExists()
-        compose.onNodeWithText("Series").assertExists()
+        // Movie/Series hot tabs are a later lazy item: below the fold
+        // they are not composed at rest (CI 51505198838), so they are
+        // scrolled to below instead of asserted at rest.
         // "For you" and "Recent searches" sit below the fold in the short
         // Robolectric window — the P1-12 Continue Watching section added
         // ~3 rows above them — so their displayed-assertions come after
@@ -125,11 +125,14 @@ class SearchDiscoveryTest {
         // unclipped layout position, so the order holds at any scroll.
         val continueWatchingTop = compose.onNodeWithText("Continue watching").fetchSemanticsNode().positionInRoot.y
         val everyoneTop = compose.onNodeWithText("Everyone is searching", substring = true).fetchSemanticsNode().positionInRoot.y
-        val trendingTop = compose.onNodeWithText("Movie").fetchSemanticsNode().positionInRoot.y
         val recentsTop = compose.onNodeWithText("Recent").fetchSemanticsNode().positionInRoot.y
         assertTrue("Continue watching must sit above Everyone is searching", continueWatchingTop < everyoneTop)
-        assertTrue("Everyone chips must sit above the Movie/Series hot tabs", everyoneTop < trendingTop)
         assertTrue("Recent searches must lead discovery", recentsTop < continueWatchingTop)
+        // Scrolling forward to the hot tabs proves they sit after the
+        // Everyone chips in the lazy order.
+        compose.onNode(hasScrollAction()).performScrollToNode(hasTestTag("hot-tab-Movie"))
+        compose.onNodeWithText("Movie").assertIsDisplayed()
+        compose.onNodeWithText("Series").assertIsDisplayed()
         // The lazy grid does not compose "For you" below the fold at
         // rest; scrolling to it proves it sits after Trending.
 
@@ -206,12 +209,13 @@ class SearchDiscoveryTest {
         setDiscovery(onRunQuery = { clickedQuery = it })
 
         // Recent chips lead discovery at the top, already composed and
-        // visible; tap the chip's own tag (the clickable owner, not its
-        // child text). No scroll first: performScrollTo on the lazy
-        // grid shifts the already-visible first item and the tap lands
-        // on nothing (CI 51502955725: query stayed null).
-        compose.onNodeWithTag("${RecentRowTagPrefix}Classic Cinema")
-            .performClick()
+        // visible. No scroll first: performScrollTo on the lazy grid
+        // shifts the already-visible first item and the tap lands on
+        // nothing (CI 51502955725: query stayed null). Tap the label:
+        // the row centre sits beside the nested remove-x clickable and
+        // the tap resolved there instead (CI 51505198838: still null).
+        compose.onNodeWithTag("${RecentRowTagPrefix}Classic Cinema").assertIsDisplayed()
+        compose.onNodeWithText("Classic Cinema").performClick()
         assertEquals("Classic Cinema", clickedQuery)
     }
 

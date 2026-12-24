@@ -9,6 +9,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -16,6 +17,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.unit.dp
 import com.raddstream.app.ui.theme.RaddStreamTheme
 import com.raddstream.app.viewmodel.GenreFilter
@@ -65,9 +67,11 @@ class SearchFilterRailTest {
         // Mockup (Nov 2026): K-Pop is the last rail chip — "Complete series"
         // lives in the sheet now, so the rail must not carry it at all.
         compose.onNodeWithText("Complete series").assertDoesNotExist()
-        // "K-Pop" is only a peek at the right edge at rest (Robo #7) — scroll it whole.
+        // Swipe tabs (92df2e0f) put Asian..Amazon before K-Pop, so the
+        // last chip is not even composed at rest in the lazy rail —
+        // performScrollTo cannot find it. Scroll the rail itself to it.
+        compose.onNodeWithTag(FilterRailTypeRowTag).performScrollToNode(hasText("K-Pop"))
         val chip = compose.onNodeWithText("K-Pop")
-        chip.performScrollTo()
         chip.assertIsDisplayed()
         val chipBounds = chip.fetchSemanticsNode().boundsInRoot
         with(compose.density) {

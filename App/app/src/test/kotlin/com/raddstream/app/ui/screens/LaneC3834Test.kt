@@ -27,6 +27,7 @@ class LaneC3834Test {
                     FacetEntry("kpop", "Kpop", 21),
                     FacetEntry("sci-fi", "Sci-Fi", 100),
                     FacetEntry("mystery", "Mystery", 50),
+                    FacetEntry("martian-genre", "Martian Genre", 10),
                 ),
                 industries = listOf(
                     FacetEntry("anime", "Anime", 900),
@@ -39,7 +40,9 @@ class LaneC3834Test {
                 ),
             ),
         )
-        assertEquals(listOf("kpop", "sci-fi", "animation"), chips.mapNotNull { it.genre })
+        // Mystery joined GenreFilter with the live-facet chips (92df2e0f),
+        // so its chip applies for real; the unknown genre still drops.
+        assertEquals(listOf("kpop", "sci-fi", "mystery", "animation"), chips.mapNotNull { it.genre })
         assertEquals(listOf("korean"), chips.mapNotNull { it.industry })
         assertEquals(listOf("korean"), chips.mapNotNull { it.language })
     }
