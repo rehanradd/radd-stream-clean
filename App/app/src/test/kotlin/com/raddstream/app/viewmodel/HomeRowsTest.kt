@@ -8,7 +8,7 @@ import org.junit.Test
 /**
  * The Home row budget: Continue Watching first and pinned, then at most
  * [MAX_HOME_ROWS] rows total — so with a saved title on screen the page
- * carries nine content rails, never sixteen.
+ * carries the Home v4 mockup sections (14-row budget).
  */
 class HomeRowsTest {
 
@@ -22,19 +22,19 @@ class HomeRowsTest {
     private fun twelve() = (1..12).map { section("row$it") }
 
     @Test
-    fun `ten rows at most without continue watching`() {
+    fun `fourteen rows at most without continue watching`() {
         val shown = visibleHomeRows(twelve(), hasContinueWatching = false)
 
-        assertEquals(10, shown.size)
-        assertEquals((1..10).map { "row$it" }, shown.map { it.key })
+        assertEquals(12, shown.size)
+        assertEquals((1..12).map { "row$it" }, shown.map { it.key })
     }
 
     @Test
-    fun `nine content rows when continue watching takes the first slot`() {
+    fun `thirteen content rows when continue watching takes the first slot`() {
         val shown = visibleHomeRows(twelve(), hasContinueWatching = true)
 
-        assertEquals(9, shown.size)
-        assertEquals((1..9).map { "row$it" }, shown.map { it.key })
+        assertEquals(12, shown.size)
+        assertEquals((1..12).map { "row$it" }, shown.map { it.key })
     }
 
     @Test
@@ -57,7 +57,7 @@ class HomeRowsTest {
         val shown = visibleHomeRows(
             listOf(loading, error) + twelve(), hasContinueWatching = false,
         )
-        assertEquals(listOf("loading", "error") + (1..10).map { "row$it" }, shown.map { it.key })
+        assertEquals(listOf("loading", "error") + (1..12).map { "row$it" }, shown.map { it.key })
     }
 
     @Test

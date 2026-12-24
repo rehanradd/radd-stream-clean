@@ -495,7 +495,7 @@ fun HomeScreen(
      * A facet chip's jump-off: the genre, industry and/or language to land
      * on Search with already applied. Null means "no filter of that kind".
      */
-    onFacetSelected: (genre: String?, industry: String?, language: String?) -> Unit = { _, _, _ -> },
+    onFacetSelected: (genre: String?, industry: String?, language: String?, network: String?) -> Unit = { _, _, _, _ -> },
     onSetupServerClick: () -> Unit = {},
     /**
      * S4(c) (2027 Home fix): the fatal error's tertiary action — the
@@ -755,7 +755,7 @@ internal fun HomeContent(
      */
     onPlaySomething: (() -> Unit)? = null,
     onBrowseType: (String?, String?) -> Unit = { _, _ -> },
-    onFacetSelected: (genre: String?, industry: String?, language: String?) -> Unit = { _, _, _ -> },
+    onFacetSelected: (genre: String?, industry: String?, language: String?, network: String?) -> Unit = { _, _, _, _ -> },
     onSetupServerClick: () -> Unit = {},
     /**
      * S4(c) (2027 Home fix): the fatal error's tertiary action — the
@@ -1200,7 +1200,7 @@ internal fun HomeContent(
             onEntered = { enteredRailKeys = enteredRailKeys + it },
             onSeeAll = {
                 if (section.industry != null) {
-                    onFacetSelected(null, section.industry, null)
+                    onFacetSelected(null, section.industry, null, null)
                 } else {
                     onBrowseType(section.type, section.sort)
                 }
@@ -2331,7 +2331,7 @@ internal fun HomeCategoriesRow(
     selected: HomeFilter,
     pool: List<Post>,
     onSelect: (HomeFilter) -> Unit,
-    onFacetSelected: (genre: String?, industry: String?, language: String?) -> Unit,
+    onFacetSelected: (genre: String?, industry: String?, language: String?, network: String?) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Column(modifier = modifier.testTag(HomeCategoriesTag)) {
@@ -2373,7 +2373,7 @@ internal fun HomeCategoriesRow(
                         .clickable {
                             val filter = category.filter
                             if (filter != null) onSelect(filter)
-                            else onFacetSelected(category.genre, category.industry, null)
+                            else onFacetSelected(category.genre, category.industry, null, null)
                         }
                         .testTag("homeCategory_${category.label}")
                         .semantics {
@@ -2830,7 +2830,7 @@ private fun KidsModeBanner(
 @Composable
 internal fun BrowseSection(
     facets: FacetsResponse?,
-    onFacetSelected: (genre: String?, industry: String?, language: String?) -> Unit,
+    onFacetSelected: (genre: String?, industry: String?, language: String?, network: String?) -> Unit,
 ) {
     val chips = remember(facets) { browseFacetChips(facets) }
     // No chips = no section; never an empty black header (APK4634).
@@ -2858,7 +2858,7 @@ internal fun BrowseSection(
                                 listOf(palette.first, palette.second),
                             ),
                         )
-                        .clickable { onFacetSelected(chip.genre, chip.industry, chip.language) }
+                        .clickable { onFacetSelected(chip.genre, chip.industry, chip.language, chip.network) }
                         .padding(horizontal = 6.dp) // token-exempt: Home v4 mockup Network geometry
                         .semantics {
                             contentDescription = chip.label.substringBefore(" \u00b7")
@@ -2884,7 +2884,7 @@ internal fun BrowseSection(
 }
 
 /** One facet chip. Internal (not private) so BrowseFacetChipsTest can read the labels. */
-internal data class FacetChip(val label: String, val genre: String?, val industry: String?, val language: String?)
+internal data class FacetChip(val label: String, val genre: String?, val industry: String?, val language: String?, val network: String? = null)
 
 /**
  * The Browse row's facet chips from `GET /api/v1/facets`, pure so the
@@ -2955,6 +2955,27 @@ internal fun browseFacetChips(facets: FacetsResponse?): List<FacetChip> {
     val languageChips = facets?.languages.orEmpty()
         .filter { known(it) && norm(it.key) in languageWires }
         .map { FacetChip(label = "${it.label} · ${compactCount(it.count)}", genre = null, industry = null, language = norm(it.key)) }
+    // Home v4 Networks: real origin-network facets first (Netflix,
+    // Amazon Prime, Jio Hotstar...) mapped to the NetworkFilter wires
+    // Search actually applies; unknown networks are dropped, never a
+    // dead tap. Only when the server sends no usable network facet
+    // do the genre/industry/language chips fill the row.
+    val networkWires = com.raddstream.app.viewmodel.NetworkFilter.entries
+        .mapNotNull { it.wireValue }.toSet()
+    val networkChips = facets?.networks.orEmpty()
+        .filter { it.count > 0 && WireText.isKnownValue(it.name) }
+        .mapNotNull { entry ->
+            val wire = networkWires.firstOrNull { w ->
+                norm(entry.name.orEmpty()).contains(norm(w)) ||
+                    norm(w).contains(norm(entry.name.orEmpty()))
+            } ?: return@mapNotNull null
+            FacetChip(
+                label = "${entry.name} · ${compactCount(entry.count)}",
+                genre = null, industry = null, language = null, network = wire,
+            )
+        }
+        .distinctBy { it.network }
+    if (networkChips.isNotEmpty()) return networkChips
     return (genreChips + industryChips + languageChips)
         .distinctBy { listOf(it.genre, it.industry, it.language) }
 }

@@ -43,7 +43,7 @@ class HomeSectionMarginsTest {
         )
         compose.setContent {
             RaddStreamTheme {
-                BrowseSection(facets = facets, onFacetSelected = { _, _, _ -> })
+                BrowseSection(facets = facets, onFacetSelected = { _, _, _, _ -> })
             }
         }
         compose.onNodeWithText("Networks").assertLeftPositionInRootIsEqualTo(12.dp)
@@ -60,7 +60,7 @@ class HomeSectionMarginsTest {
         )
         compose.setContent {
             RaddStreamTheme {
-                BrowseSection(facets = facets, onFacetSelected = { _, _, _ -> })
+                BrowseSection(facets = facets, onFacetSelected = { _, _, _, _ -> })
             }
         }
         compose.onNodeWithText("Networks").assertExists()

@@ -442,6 +442,8 @@ fun SearchScreen(
     initialIndustry: String? = null,
     /** A language filter to apply at once — a language chip on Home lands here with the language filled in. */
     initialLanguage: String? = null,
+    /** A network filter to apply at once — a Networks card on Home lands here. */
+    initialNetwork: String? = null,
     /**
      * P1-2 (audit C-2): the Home header glyph's deep link — focus the
      * search field and raise the keyboard on entry, so the viewer types
@@ -519,7 +521,7 @@ fun SearchScreen(
     // round-trips on this back-stack entry, so focus/query/facets apply
     // once and never override later user edits or re-raise the IME.
     var appliedNavArgs by rememberSaveable { mutableStateOf<String?>(null) }
-    val navArgsKey = listOf(initialQuery, initialGenre, initialIndustry, initialLanguage, focusOnEntry.toString()).joinToString("|")
+    val navArgsKey = listOf(initialQuery, initialGenre, initialIndustry, initialLanguage, initialNetwork, focusOnEntry.toString()).joinToString("|")
     LaunchedEffect(navArgsKey) {
         if (appliedNavArgs == navArgsKey) return@LaunchedEffect
         appliedNavArgs = navArgsKey
@@ -534,6 +536,7 @@ fun SearchScreen(
             genre = initialGenre?.let { wire -> GenreFilter.entries.firstOrNull { it.wireValue == wire } },
             industry = initialIndustry?.let { wire -> IndustryFilter.entries.firstOrNull { it.wireValue == wire } },
             language = initialLanguage?.let { wire -> LanguageFilter.entries.firstOrNull { it.wireValue == wire } },
+            network = initialNetwork?.let { wire -> NetworkFilter.entries.firstOrNull { it.wireValue == wire } },
         )
     }
 

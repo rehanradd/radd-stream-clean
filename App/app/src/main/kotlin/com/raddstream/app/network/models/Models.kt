@@ -146,6 +146,14 @@ data class FacetsResponse(
     val languages: List<FacetEntry> = emptyList(),
     val industries: List<FacetEntry> = emptyList(),
     val types: List<FacetEntry> = emptyList(),
+    /** Real origin networks (Netflix, Amazon Prime) with proven counts. */
+    val networks: List<NetworkFacetEntry> = emptyList(),
+)
+
+/** One entry of facets.networks — server sends {name, count}, proven titles only. */
+data class NetworkFacetEntry(
+    val name: String? = null,
+    val count: Int = 0,
 )
 
 /** One catalog row of GET /api/v1/posts (the served `post_brief` view: identity + title fields + counts). */
