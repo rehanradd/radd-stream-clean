@@ -239,8 +239,13 @@ internal fun isHindiDubbedPost(post: Post): Boolean =
         post.displayTitle.contains("hindi", ignoreCase = true)
 
 /** Language chip predicates read the same truth as the card badge. */
-internal fun audioLanguagesOf(post: Post): List<String> =
-    com.raddstream.app.ui.components.TileAudioBadges.audioLanguages(post)
+internal fun audioLanguagesOf(post: Post): List<String> {
+    val langs = com.raddstream.app.network.models.WireText
+        .normalizedLanguages(com.raddstream.app.network.models.WireText.listOf(post.language))
+    val knownHindiDub = post.hindiDubbed == true || listOf(post.title, post.displayTitle)
+        .any { it?.contains("hindi dubbed", ignoreCase = true) == true }
+    return if (knownHindiDub && "hindi" !in langs) langs + "hindi" else langs
+}
 
 internal fun isLanguagePost(post: Post, language: String): Boolean =
     language in audioLanguagesOf(post)
@@ -252,8 +257,9 @@ internal fun isEngSubPost(post: Post): Boolean = post.englishSubtitled == true
 internal fun isOriginalPost(post: Post): Boolean {
     val audio = audioLanguagesOf(post)
     if (audio.size != 1) return false
-    val originals = com.raddstream.app.ui.components.TileAudioBadges.originalLanguages(post)
-    return originals.isEmpty() || audio.first() in originals
+    val original = com.raddstream.app.network.models.WireText
+        .normalizeLanguage(post.originalLanguage)
+    return original == null || audio.first() == original
 }
 
 /**
