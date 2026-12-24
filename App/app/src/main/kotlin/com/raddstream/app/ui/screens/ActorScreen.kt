@@ -254,7 +254,10 @@ internal fun ActorContent(
                 item { Box(Modifier.padding(horizontal = 16.dp)) { PosterRailSkeleton(cells = 3) } }
             } else if (state.worksError) {
                 item {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Column(
+                        modifier = Modifier.padding(horizontal = 16.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
                         Text(
                             text = stringResource(R.string.actor_works_error),
                             style = MaterialTheme.typography.bodyMedium,
@@ -273,6 +276,7 @@ internal fun ActorContent(
                 item {
                     Text(
                         text = stringResource(R.string.actor_works_empty),
+                        modifier = Modifier.padding(horizontal = 16.dp),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
