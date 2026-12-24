@@ -2478,7 +2478,11 @@ private fun DetailHeroSection(
     val trailerEmbedReady = remember(post.trailerUrl, design.trailerAutoplay, design.trailerMuted) {
         TrailerEmbed.embedUrl(post.trailerUrl, design.trailerAutoplay, design.trailerMuted) != null
     }
-    if (design.trailerEnabled && design.detailHeroMode == 2) {
+    // Panel feature_show_detail_inline OFF: poster hero + Play
+    // (fullscreen) instead of the inline player. Missing = inline.
+    if (!design.featureShown("detail_inline") ||
+        (design.trailerEnabled && design.detailHeroMode == 2)
+    ) {
         Box(pageSides.statusBarsPadding().padding(top = RaddTokens.Component.DetailPosterHeaderTopClearance)) {
             PosterHeader(
                 post = post,

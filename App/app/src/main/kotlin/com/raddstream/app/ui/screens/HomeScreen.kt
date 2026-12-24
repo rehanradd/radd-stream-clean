@@ -964,6 +964,7 @@ internal fun HomeContent(
             scrolled = listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0,
             onSearchClick = onSearchClick,
             onProfileClick = onProfileClick,
+            onLiveTvClick = onLiveTvClick,
             onDownloadsClick = onDownloadsClick,
             kidsMode = kidsMode,
         )
@@ -1593,6 +1594,8 @@ internal fun HomeHeader(
     scrolled: Boolean = false,
     onSearchClick: () -> Unit = {},
     onProfileClick: () -> Unit = {},
+    /** Live TV door — painted only when the panel arms it (below). */
+    onLiveTvClick: () -> Unit = {},
     /** Downloads door — off the bottom bar since 13 Dec 2026. */
     onDownloadsClick: () -> Unit = {},
     /** Kids: Live TV channels are unfiltered — no door, no rail (below). */
@@ -1672,7 +1675,35 @@ internal fun HomeHeader(
         }
         // Owner 24 Dec 16:15: no green Live word in header —
         // bottom nav already has Live TV, duplicate spoils structure.
-        // Live rail below + bottom nav remain the doors.
+        // Panel feature_show_home_live_header (default OFF) is the
+        // only way back; Live rail + bottom nav remain the doors.
+        if (!kidsMode && design.featureShown("live_tv") &&
+            design.featureArmed("home_live_header")
+        ) Row(
+            modifier = Modifier
+                .height(48.dp)
+                .clickable(onClick = onLiveTvClick)
+                .padding(vertical = 12.dp) // token-exempt: b3753 exact-copy geometry
+                .clip(RaddTokens.Shape.Pill)
+                .border(RaddTokens.Border.Hairline, MaterialTheme.colorScheme.primary, RaddTokens.Shape.Pill)
+                .padding(horizontal = 10.dp) // token-exempt: b3753 exact-copy geometry
+                .testTag("homeLiveTvPill")
+                .semantics { contentDescription = "Live TV" },
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Xs),
+        ) {
+            Box(
+                Modifier.size(6.dp).clip(CircleShape) // token-exempt: b3753 exact-copy geometry
+                    .background(MaterialTheme.colorScheme.primary),
+            )
+            Text(
+                "Live",
+                style = MaterialTheme.typography.labelMedium.copy(fontSize = androidx.compose.ui.unit.TextUnit(12f, androidx.compose.ui.unit.TextUnitType.Sp)),
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.primary,
+                maxLines = 1,
+            )
+        }
         if (!kidsMode) {
             IconButton(
                 onClick = onDownloadsClick,

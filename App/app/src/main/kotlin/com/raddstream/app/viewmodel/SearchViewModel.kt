@@ -2305,6 +2305,11 @@ internal fun groupSearchResults(
     sort: SearchSort,
     query: String = "",
     desiFirst: Boolean = true,
+    // Panel feature_show_language_cards: ON (default) keeps one
+    // poster per language; OFF collapses to one card per
+    // title/season, keeping the viewer's region-language card.
+    languageCards: Boolean = true,
+    preferredCardLanguages: List<String> = emptyList(),
 ): List<TypeGroup> =
     // Season-search (24 Dec 2026): one card per season, expanded
     // before grouping so every season is its own result — the old
@@ -2352,7 +2357,11 @@ internal fun groupSearchResults(
                             .thenByDescending { (it.releaseCount ?: 0) + (it.sourceCount ?: 0) }
                             .thenByDescending { it.id },
                     )
-                }.let { orderSeasonFamilies(dedupeSearchGroupItems(it), query) },
+                }.let {
+                    val ordered = orderSeasonFamilies(dedupeSearchGroupItems(it), query)
+                    if (languageCards) ordered
+                    else collapseLanguagePosters(ordered, preferredCardLanguages)
+                },
             )
         }
         // Exact-first across rails too: the rail holding the exact
@@ -2389,14 +2398,49 @@ internal fun groupSearchResults(
                     val ref = post.workRef?.trim()?.lowercase()
                     ref.isNullOrBlank() || seenWorkRefs.add(
                         if (post.isSeasonResult) {
-                            post.seasonCardKey
+                            if (languageCards) post.seasonCardKey
+                            else post.seasonCardKey.substringBefore(":lang:")
                         } else {
-                            ref + ":lang:" + (post.cardLanguageEffective ?: "")
+                            ref + if (languageCards) {
+                                ":lang:" + (post.cardLanguageEffective ?: "")
+                            } else ""
                         },
                     )
                 })
             }.filter { it.items.isNotEmpty() }
         }
+
+/**
+ * Panel feature_show_language_cards OFF: one card per title/season.
+ * Language posters of one title share family + season and differ
+ * only by card language, so that pair is the identity; the kept
+ * card is the viewer's region/explicit language when present,
+ * else the plain card, else the first. Position stays where the
+ * title first appeared; seasons never collapse into each other.
+ */
+internal fun collapseLanguagePosters(
+    posts: List<Post>,
+    preferredCardLanguages: List<String> = emptyList(),
+): List<Post> {
+    val preferred = preferredCardLanguages.mapNotNull {
+        WireText.normalizeLanguage(it)
+    }
+    fun rank(post: Post): Int {
+        val lang = post.cardLanguageEffective
+            ?: return preferred.size
+        val index = preferred.indexOf(lang)
+        return if (index >= 0) index else preferred.size + 1
+    }
+    val bestByIdentity = linkedMapOf<String, Post>()
+    for (post in posts) {
+        val identity = post.seasonCardKey.substringBefore(":lang:")
+        val kept = bestByIdentity[identity]
+        if (kept == null || rank(post) < rank(kept)) {
+            bestByIdentity[identity] = post
+        }
+    }
+    return bestByIdentity.values.toList()
+}
 
 internal fun normalizeTypeLabel(contentType: String?): String = when (contentType?.lowercase()?.trim()) {
     "movie" -> "Movies"

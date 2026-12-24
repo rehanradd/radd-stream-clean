@@ -343,6 +343,11 @@ fun PosterCard(
     // provided once by NavGraph — Home/Search/Detail-similar all
     // name the same language for the same row.
     val cardAudioPreference = LocalCardAudioPreference.current
+    // Panel feature_show_language_badge OFF: no language pill (and
+    // no badge words in the spoken sentence). Missing = show.
+    val languageBadgeShown = showLanguageBadge &&
+        com.raddstream.app.ui.theme.LocalAppDesign.current
+            .featureShown("language_badge")
     val tileBadges = TileAudioBadges.forPost(post, cardAudioPreference)
     // The spoken sentence keeps the old shape — "2024 · Movie" — and the
     // rating arrives once, as "rating 8.6 out of 10" below, so a screen
@@ -358,7 +363,7 @@ fun PosterCard(
         post.imdbRating?.let { UserWords.displayRating(it) }?.let { rating ->
             append(", rating ").append(rating).append(" out of 10")
         }
-        if (showLanguageBadge) {
+        if (languageBadgeShown) {
             TileAudioBadges.a11yForPost(post, cardAudioPreference)?.let { append(", ").append(it) }
         }
         // Season-search: the spoken sentence names the season, so a
@@ -908,7 +913,7 @@ fun PosterCard(
             // family as the Season pill at bottom-start, so the
             // hierarchy is clear and neither pill shouts. Paint-only;
             // the spoken sentence above already says it.
-            if (showLanguageBadge) {
+            if (languageBadgeShown) {
                 AudioBadgeChipRow(
                     badges = tileBadges,
                     label = TileAudioBadges.labelForPost(post, cardAudioPreference),
@@ -952,7 +957,7 @@ fun PosterCard(
                         // 51511601396).
                         .padding(
                             start = RaddTokens.Space.Micro,
-                            top = if (showLanguageBadge) RaddTokens.Space.Xxl else RaddTokens.Space.Micro,
+                            top = if (languageBadgeShown) RaddTokens.Space.Xxl else RaddTokens.Space.Micro,
                         ),
                 )
             }

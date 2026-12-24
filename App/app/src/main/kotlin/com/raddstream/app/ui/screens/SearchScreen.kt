@@ -2483,8 +2483,29 @@ private fun rememberSearchGroups(
     // state.query is a key: groupSearchResults ranks exact matches by
     // it, so the same rows under a new query must regroup, not reuse
     // the previous query's exact-first order.
-    return remember(vetted, state.sort, state.filters, state.query) {
-        groupSearchResults(filterByYearRange(filterSearchFilters(vetted, state.filters), state.filters), state.sort, state.query)
+    // Panel feature_show_language_cards (missing = ON): OFF
+    // collapses language posters to one card per title/season,
+    // keeping the region/explicit-language card.
+    val languageCards = com.raddstream.app.ui.theme.LocalAppDesign.current
+        .featureShown("language_cards")
+    val cardAudioPreference =
+        com.raddstream.app.ui.components.LocalCardAudioPreference.current
+    val preferredCardLanguages = remember(cardAudioPreference) {
+        com.raddstream.app.network.models.WireText.orderedCardAudioLanguages(
+            regionId = cardAudioPreference.regionId,
+            explicitAudioLanguage = cardAudioPreference.explicitAudioLanguage,
+        )
+    }
+    return remember(
+        vetted, state.sort, state.filters, state.query,
+        languageCards, preferredCardLanguages,
+    ) {
+        groupSearchResults(
+            filterByYearRange(filterSearchFilters(vetted, state.filters), state.filters),
+            state.sort, state.query,
+            languageCards = languageCards,
+            preferredCardLanguages = preferredCardLanguages,
+        )
     }
 }
 

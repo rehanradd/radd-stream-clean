@@ -358,6 +358,15 @@ data class PanelControl(
     @SerializedName("feature_show_live_inline") val featureShowLiveInline: Int? = null,
     @SerializedName("feature_show_onboarding_cards") val featureShowOnboardingCards: Int? = null,
     @SerializedName("feature_show_swipe_tabs") val featureShowSwipeTabs: Int? = null,
+    // Exact-look mirror switches (24 Dec 2026, owner mockup):
+    // detail inline / language cards / language badge default ON
+    // (missing = show); home Live header + Detail Like/Share
+    // default OFF (missing = hide, owner removed both).
+    @SerializedName("feature_show_detail_inline") val featureShowDetailInline: Int? = null,
+    @SerializedName("feature_show_language_cards") val featureShowLanguageCards: Int? = null,
+    @SerializedName("feature_show_language_badge") val featureShowLanguageBadge: Int? = null,
+    @SerializedName("feature_show_home_live_header") val featureShowHomeLiveHeader: Int? = null,
+    @SerializedName("feature_show_detail_like_share") val featureShowDetailLikeShare: Int? = null,
     // Future sections: absent = OFF (only explicit 1 arms them).
     @SerializedName("feature_show_score") val featureShowScore: Int? = null,
     @SerializedName("feature_show_short_drama") val featureShowShortDrama: Int? = null,

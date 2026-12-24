@@ -167,6 +167,11 @@ data class AppDesignTokens(
     val codecPacks: String = "",
 ) {
     fun featureShown(key: String): Boolean = features[key] != false
+
+    /** Owner-removed pieces (home Live header, Detail Like/Share):
+     *  only an explicit panel ON arms them — missing/pre-config
+     *  must never flash them back. */
+    fun featureArmed(key: String): Boolean = features[key] == true
     fun tabShown(id: String): Boolean = tabShow[id] != false
     fun tabLabel(id: String, fallback: String): String =
         tabLabels[id]?.takeIf { it.isNotBlank() } ?: fallback
