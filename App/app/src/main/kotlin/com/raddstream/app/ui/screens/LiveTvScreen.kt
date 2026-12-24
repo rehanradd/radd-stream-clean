@@ -1326,7 +1326,9 @@ internal fun LiveTvChannelCard(
         shape = cardShape, // channel card family, exact radii kept
         colors = CardDefaults.cardColors(containerColor = Color.Transparent),
         elevation = CardDefaults.cardElevation(defaultElevation = RaddTokens.Elevation.None),
-        modifier = modifier.alpha(if (isDead) 0.6f else 1f)
+        modifier = modifier
+            .then(if (homeRail) Modifier.size(width = 82.dp, height = 52.dp) else Modifier) // token-exempt: Home v4 Live card exact 82x52 pin
+            .alpha(if (isDead) 0.6f else 1f)
             // Tamasha-inspired shiny card (owner, 24 Dec 2026): deep
             // glass gradient + hairline jade edge + soft shadow, so
             // every channel card shines instead of reading as a flat
@@ -1383,9 +1385,9 @@ internal fun LiveTvChannelCard(
             var logoBitmap by remember(channel.id) { mutableStateOf<Bitmap?>(null) }
             val logoAccent = rememberArtworkAccent(logoBitmap)
             val glow = if (logoBitmap != null) logoAccent else Color.Transparent
-            Column(modifier = Modifier.fillMaxWidth()) { // Home v4: no card padding, plate is the card
+            Column(modifier = Modifier.fillMaxSize()) { // Home v4: plate is exact 82x52 card
                 Box(
-                    modifier = Modifier.fillMaxWidth().height(RaddTokens.Component.LiveLogoPlateHeight)
+                    modifier = Modifier.fillMaxSize() // exact 82x52 card pin
                         .shadow(
                             elevation = RaddTokens.Elevation.Glow,
                             shape = RaddTokens.Shape.Thumb,
@@ -1475,15 +1477,7 @@ internal fun LiveTvChannelCard(
                         )
                     }
                 }
-                Text(
-                    text = channel.name,
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                    modifier = Modifier.fillMaxWidth().padding(top = RaddTokens.Space.Xs).clearAndSetSemantics { },
-                )
+                // Name inside 82x52 plate; no row below (exact pin).
             }
             return@Card
         }
