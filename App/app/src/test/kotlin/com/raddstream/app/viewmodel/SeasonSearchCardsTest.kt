@@ -61,7 +61,7 @@ class SeasonSearchCardsTest {
         assertTrue(cards.all { it.isSeasonResult })
         assertEquals(listOf(1, 2, 3, 4, 5), cards.map { it.openSeasonEffective })
         assertEquals("Season 2", cards[1].seasonCardLabel)
-        assertEquals("13 Episodes · 2009", cards[1].seasonCardMeta)
+        assertEquals("2009 · 13 Episodes", cards[1].seasonCardMeta)
         // Same title/id identity, own season identity and art:
         // identical posters made season cards read as duplicates.
         assertTrue(cards.all { it.id == 10 && it.title == "Breaking Bad" })
@@ -194,8 +194,8 @@ class SeasonSearchCardsTest {
         assertEquals("2008 · Series · 5 Seasons", homePosterMetaLine(breakingBad()))
         assertEquals("2008 · 5 Seasons", posterMetaLine(breakingBad()))
         val seasonTwo = expandSearchSeasonCards(listOf(breakingBad()))[1]
-        assertEquals("13 Episodes · 2009", posterMetaLine(seasonTwo))
-        assertEquals("13 Episodes · 2009", homePosterMetaLine(seasonTwo))
+        assertEquals("2009 · 13 Episodes", posterMetaLine(seasonTwo))
+        assertEquals("2009 · 13 Episodes", homePosterMetaLine(seasonTwo))
     }
 
     @Test

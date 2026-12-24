@@ -175,3 +175,96 @@ object VipQualityGate {
             layout.seasons.flatMap { season -> season.episodes.flatMap { it.prints } + season.packedPrints })
             .any { isPremiumResolution(it.resolution, freeQualityCap) && (it.playableHere || it.opensProviderPage) }
 }
+
+
+/**
+ * Premium lock rules (owner 22:46-22:47 PKT), pure and fail-free:
+ * master OFF or VIP or premium-for-all = never locked, badges/sheets
+ * hidden. ON: episode rule wins over season, season over title;
+ * a free override at the same level wins over a lock. Quality locks
+ * are separate so Auto can pick the best free rung and never fail on
+ * a locked one. Play and Download read this same policy.
+ */
+object PremiumLockPolicy {
+    data class Rules(
+        val lockedTitleIds: Set<Int> = emptySet(),
+        val freeTitleIds: Set<Int> = emptySet(),
+        val lockedSeasons: Set<String> = emptySet(),
+        val freeSeasons: Set<String> = emptySet(),
+        val lockedEpisodes: Set<String> = emptySet(),
+        val freeEpisodes: Set<String> = emptySet(),
+        val lockedQualities: Set<String> = emptySet(),
+        val freeQualities: Set<String> = emptySet(),
+    ) {
+        companion object {
+            val NONE = Rules()
+            fun from(locks: com.raddstream.app.network.models.VipPremiumLocks): Rules = Rules(
+                lockedTitleIds = locks.lockedTitleIds.toSet(),
+                freeTitleIds = locks.freeTitleIds.toSet(),
+                lockedSeasons = locks.lockedSeasons.map { it.trim() }.filter { it.isNotEmpty() }.toSet(),
+                freeSeasons = locks.freeSeasons.map { it.trim() }.filter { it.isNotEmpty() }.toSet(),
+                lockedEpisodes = locks.lockedEpisodes.map { it.trim() }.filter { it.isNotEmpty() }.toSet(),
+                freeEpisodes = locks.freeEpisodes.map { it.trim() }.filter { it.isNotEmpty() }.toSet(),
+                lockedQualities = locks.lockedQualities.map { normBand(it) }.filter { it.isNotEmpty() }.toSet(),
+                freeQualities = locks.freeQualities.map { normBand(it) }.filter { it.isNotEmpty() }.toSet(),
+            )
+        }
+    }
+
+    private fun normBand(band: String?): String =
+        band?.trim()?.lowercase(java.util.Locale.ROOT)?.replace(" ", "").orEmpty()
+
+    /** Any lock UI at all? Master OFF hides every badge and sheet. */
+    fun locksVisible(masterEnabled: Boolean, isVip: Boolean, premiumForAll: Boolean): Boolean =
+        masterEnabled && !isVip && !premiumForAll
+
+    fun titleLocked(
+        masterEnabled: Boolean, isVip: Boolean, premiumForAll: Boolean,
+        rules: Rules, titleId: Int,
+    ): Boolean {
+        if (!locksVisible(masterEnabled, isVip, premiumForAll)) return false
+        if (titleId in rules.freeTitleIds) return false
+        return titleId in rules.lockedTitleIds
+    }
+
+    fun seasonLocked(
+        masterEnabled: Boolean, isVip: Boolean, premiumForAll: Boolean,
+        rules: Rules, titleId: Int, season: Int,
+    ): Boolean {
+        if (!locksVisible(masterEnabled, isVip, premiumForAll)) return false
+        val key = "$titleId:$season"
+        if (key in rules.freeSeasons) return false
+        if (key in rules.lockedSeasons) return true
+        return titleLocked(masterEnabled, isVip, premiumForAll, rules, titleId)
+    }
+
+    fun episodeLocked(
+        masterEnabled: Boolean, isVip: Boolean, premiumForAll: Boolean,
+        rules: Rules, titleId: Int, season: Int, episode: Int,
+    ): Boolean {
+        if (!locksVisible(masterEnabled, isVip, premiumForAll)) return false
+        val key = "$titleId:$season:$episode"
+        if (key in rules.freeEpisodes) return false
+        if (key in rules.lockedEpisodes) return true
+        return seasonLocked(masterEnabled, isVip, premiumForAll, rules, titleId, season)
+    }
+
+    fun qualityLocked(
+        masterEnabled: Boolean, isVip: Boolean, premiumForAll: Boolean,
+        rules: Rules, band: String?,
+    ): Boolean {
+        if (!locksVisible(masterEnabled, isVip, premiumForAll)) return false
+        val key = normBand(band)
+        if (key.isEmpty() || key == "auto") return false
+        if (key in rules.freeQualities) return false
+        return key in rules.lockedQualities
+    }
+
+    /** Best free rung for Auto: first unlocked band, never a locked fail. */
+    fun bestFreeBand(
+        masterEnabled: Boolean, isVip: Boolean, premiumForAll: Boolean,
+        rules: Rules, bandsBestFirst: List<String>,
+    ): String? = bandsBestFirst.firstOrNull {
+        !qualityLocked(masterEnabled, isVip, premiumForAll, rules, it)
+    }
+}

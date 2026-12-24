@@ -10,6 +10,7 @@ import com.raddstream.app.data.local.WatchHistoryDao
 import com.raddstream.app.data.local.WatchHistoryMerge
 import com.raddstream.app.network.models.AccountEntitlement
 import com.raddstream.app.network.models.Post
+import com.raddstream.app.player.LanguageDefaults
 import com.raddstream.app.repository.CacheRepository
 import com.raddstream.app.repository.FavoritesRepository
 import com.raddstream.app.sync.SyncAccountRepository
@@ -94,6 +95,8 @@ data class AccountOverviewUiState(
      * scope), so it is an approximation, never a playback-time meter.
      */
     val watchedMs: Long = 0L,
+    /** Effective Language/Subtitle/Quality summary for Profile Settings row. */
+    val settingsSummary: String? = null,
 )
 
 /**
@@ -153,6 +156,22 @@ class AccountViewModel @Inject constructor(
         }
         // ST-4 (Dec 2026): the label rides the same store Settings writes
         // — Profile is its reader, so the two can never disagree.
+        viewModelScope.launch {
+            combine(
+                settingsRepository.userRegion,
+                settingsRepository.preferredAudioLanguage,
+                settingsRepository.preferredSubtitleLanguage,
+                settingsRepository.defaultQuality,
+            ) { region, audio, subtitle, quality ->
+                profileSettingsSummary(
+                    audio = LanguageDefaults.effectiveAudioLanguage(audio, region),
+                    subtitle = LanguageDefaults.effectiveSubtitleLanguage(subtitle, region),
+                    quality = quality,
+                )
+            }.catch { }.collect { summary ->
+                _uiState.update { it.copy(settingsSummary = summary) }
+            }
+        }
         viewModelScope.launch {
             settingsRepository.accountLabel.catch { }.collect { label ->
                 _uiState.update { it.copy(accountLabel = label.orEmpty()) }
@@ -379,3 +398,19 @@ private data class DashboardCounts(
     val continueWatching: List<ResumeTile>,
     val watchedMs: Long,
 )
+
+
+/** Pure Profile summary: effective values, same words as Settings. */
+internal fun profileSettingsSummary(audio: String?, subtitle: String?, quality: String?): String {
+    val audioLabel = audio?.trim()?.takeIf { it.isNotEmpty() } ?: "Player default"
+    val subtitleLabel = when (val s = subtitle?.trim()?.takeIf { it.isNotEmpty() }) {
+        null -> "Subs off"
+        else -> if (s.equals("Off", true)) "Subs off" else "$s subs"
+    }
+    val qualityLabel = when (val q = quality?.trim()?.lowercase()) {
+        "480p", "720p", "1080p" -> q
+        "2160p" -> "4K"
+        else -> "Auto"
+    }
+    return "$audioLabel · $subtitleLabel · $qualityLabel"
+}

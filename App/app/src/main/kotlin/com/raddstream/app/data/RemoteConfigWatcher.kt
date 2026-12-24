@@ -299,7 +299,8 @@ class RemoteConfigWatcher @Inject constructor(
             sharingEnabled = flags.sharing,
             searchEnabled = flags.search,
             pureCinemaEnabled = flags.pureCinema,
-            qualityGateEnabled = flags.qualityGate,
+            // Premium master OFF (default) = no quality lock either.
+            qualityGateEnabled = config.premiumEnabled && flags.qualityGate,
             adsEnabled = config.ads.enabled,
             castEnabled = flags.chromecast,
         )
@@ -321,6 +322,8 @@ class RemoteConfigWatcher @Inject constructor(
                 detail = config.detail,
                 ads = config.ads,
                 premiumForAll = config.premiumForAll,
+                premiumEnabled = config.premiumEnabled,
+                premiumLocks = config.premiumLocks,
                 ranking = config.ranking,
             ),
         )

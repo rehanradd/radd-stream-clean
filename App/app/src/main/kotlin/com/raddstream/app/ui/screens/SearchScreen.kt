@@ -638,7 +638,6 @@ fun SearchScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(contentPadding)
-                .imePadding()
                 .padding(horizontal = RaddTokens.Space.Gutter),
         ) {
             Spacer(Modifier.height(RaddTokens.Space.Md))
@@ -2058,9 +2057,9 @@ internal fun HotSearchRow(rank: Int, post: Post, onClick: () -> Unit) {
             )
             val meta = listOfNotNull(
                 UserWords.displayRating(post.imdbRating)?.let { "★ $it" },
+                post.openSeasonEffective?.let { "Season $it" },
                 displayYearLabel(post.year, currentCalendarYear()),
                 post.genreList.firstOrNull(),
-                post.openSeasonEffective?.let { "Season $it" },
             ).joinToString(" · ")
             if (meta.isNotBlank()) {
                 Text(

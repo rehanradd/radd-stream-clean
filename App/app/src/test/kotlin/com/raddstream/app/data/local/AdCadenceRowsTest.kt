@@ -22,9 +22,9 @@ class AdCadenceRowsTest {
         val rows = AdCadenceRows.toRows(AdCadenceState())
         assertEquals(
             setOf("PRE_ROLL", "FEED_CARD", "APP_OPEN"),
-            rows.map { it.surface }.toSet(),
+            rows.map { it.surface }.filter { !it.startsWith("IMPRESSION_") }.toSet(),
         )
-        assertEquals(3, rows.size)
+        assertEquals(9, rows.size)
         assertEquals(AdCadenceState(), AdCadenceRows.toState(rows, enabled = false))
     }
 
@@ -36,6 +36,7 @@ class AdCadenceRowsTest {
             feedCardShownAtMs = 1_730_000_060_000L,
             postersSinceFeedCard = 7,
             appOpenShownAtMs = 1_730_000_120_000L,
+            shownAtMs = listOf(1_730_000_000_000L, 1_730_000_060_000L),
         )
         assertEquals(state, AdCadenceRows.toState(AdCadenceRows.toRows(state), enabled = true))
     }
@@ -85,6 +86,7 @@ class AdCadenceRowsTest {
     @Test
     fun `the row keys are the surface names and cover all three`() {
         val keys = AdCadenceRows.toRows(AdCadenceState()).map { it.surface }
+            .filter { !it.startsWith("IMPRESSION_") }
         assertEquals(AdSurface.entries.map { it.name }.toSet(), keys.toSet())
     }
 }

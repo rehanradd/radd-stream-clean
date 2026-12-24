@@ -2497,6 +2497,15 @@ class DetailViewModel @Inject constructor(
      * greyed; this function is only reached while it is enabled.
      */
     /** Mockup language chip: lock this audio for inline/Play/Download via the existing detail-audio fetch. */
+    /** Eng Sub chip: lock original audio + English subtitles, then re-warm. */
+    fun selectEngSub(language: String) {
+        viewModelScope.launch { settingsRepository.savePreferredSubtitleLanguage("English") }
+        storedSubtitleLanguage = "English"
+        val normalized = com.raddstream.app.network.models.WireText.normalizeLanguage(language) ?: return
+        if (normalized == requestedOpenAudio) return // same copy, warm stays
+        selectAudioLanguage(language)
+    }
+
     fun selectAudioLanguage(language: String) {
         val normalized = com.raddstream.app.network.models.WireText.normalizeLanguage(language) ?: return
         if (normalized == requestedOpenAudio) return
@@ -2940,11 +2949,13 @@ class DetailViewModel @Inject constructor(
         val chips = qualityChipsFor(selectorLadder(), premiumAccess, freeQualityCap)
         _uiState.update { it.copy(qualitySheet = null) }
         if (band == LadderForScope.AUTO) {
+            if (_uiState.value.selectedBand == LadderForScope.AUTO) return // no-op, warm stays
             _uiState.update { it.copy(selectedBand = LadderForScope.AUTO) }
             viewModelScope.launch { settingsRepository.saveDefaultQuality("auto") }
             publishPrimaryActions()
-            // The band moved, so the download target moved: re-verify for
-            // the Auto print (6 Dec 2026 — Download ignored the pick).
+            // Owner 22:35: selection change races/warms the new
+            // choice at once behind the poster, no speed loss.
+            preresolveTopLink()
             prepareDownloadForDetail()
             return
         }
@@ -2954,6 +2965,7 @@ class DetailViewModel @Inject constructor(
         if (chip == null) {
             _uiState.update { it.copy(selectedBand = LadderForScope.AUTO) }
             publishPrimaryActions()
+            preresolveTopLink()
             prepareDownloadForDetail()
             return
         }
@@ -2962,6 +2974,7 @@ class DetailViewModel @Inject constructor(
             return
         }
         val category = com.raddstream.app.data.QualityCategory.labelOf(band) ?: band
+        if (sameBand(_uiState.value.selectedBand, category)) return // no-op, warm stays
         _uiState.update { it.copy(selectedBand = category) }
         // 3892 remembered choice default next title/episode.
         viewModelScope.launch { settingsRepository.saveDefaultQuality(category) }
@@ -2970,6 +2983,7 @@ class DetailViewModel @Inject constructor(
         // picked band's print. The in-flight prepare (if any) is
         // cancelled by prepareDownloadForDetail; the button shows
         // "Preparing..." until the new verdict lands.
+        preresolveTopLink()
         prepareDownloadForDetail()
     }
 
@@ -4127,6 +4141,7 @@ class DetailViewModel @Inject constructor(
      * (next episode's season) until the title reloads.
      */
     fun selectEpisodeRowSeason(season: Int) {
+        if (season == _uiState.value.episodeRowSeason && episodeRowSeasonUserPicked) return
         episodeRowSeasonUserPicked = true
         // The header identity follows the pick: switching to
         // Season 3 in the family rail makes this Season 3's page.
@@ -4142,8 +4157,8 @@ class DetailViewModel @Inject constructor(
         // 3694: picking Season 2 left Play reading S1E1 — the label
         // (and tap, via primaryNextEpisode) follow the picked season.
         publishPrimaryActions()
-        // Download verdict was for the old scope: re-verify picked
-        // season now, never serve the stale season's sheet/qualities.
+        // Owner 22:35: season change warms the new scope at once.
+        preresolveTopLink()
         prepareDownloadForDetail()
     }
 
@@ -4723,7 +4738,12 @@ class DetailViewModel @Inject constructor(
                 // title's own winner seed start first; busy
                 // play/download gates inside the starter.
                 mintWarmStarter?.queueWarmPosts(
-                    posts = items,
+                    // Owner 22:35: guess the next tap — a Part 2 /
+                    // sequel in the similar rail warms first.
+                    posts = items.sortedByDescending { item ->
+                        val name = (item.cleanTitle ?: item.title).lowercase()
+                        if (Regex("(?i)\\b(part|chapter)\\s*(2|ii)\\b|\\b2\\s*$").containsMatchIn(name)) 1 else 0
+                    },
                     source = MintWarmSource.SIMILAR,
                     totalTitles = 6,
                     mintTitles = 3,
@@ -5983,6 +6003,11 @@ class DetailViewModel @Inject constructor(
         }
         val rungBands = scopeLadder.options.map { it.band }.filter { it.isNotBlank() }
         if (rungBands.isEmpty()) return printBand(print)
+        // Manual quality pick warms/plays that exact band.
+        _uiState.value.selectedBand
+            ?.takeIf { it != LadderForScope.AUTO }
+            ?.let { picked -> rungBands.firstOrNull { sameBand(it, picked) } }
+            ?.let { return it }
         val autoDefault = AutoDefaultQuality.clampToLadder(
             AutoDefaultQuality.autoDefaultBand(
                 isTablet = AutoDefaultQuality.isTablet(

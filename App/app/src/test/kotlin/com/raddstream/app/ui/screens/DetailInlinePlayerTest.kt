@@ -68,7 +68,7 @@ class DetailInlinePlayerTest {
     )
 
     @Test
-    fun detailOpensInlineNoAutoFullscreenButtonOnly() {
+    fun detailOpensPosterBigPlayNoAutoPlay() {
         var fullscreen = 0
         compose.setContent {
             RaddStreamTheme {
@@ -96,7 +96,8 @@ class DetailInlinePlayerTest {
         }
         // Visible top inline surface + title below it on open.
         compose.onNodeWithTag("detail-inline-player").assertIsDisplayed()
-        compose.onNodeWithTag("detail-inline-title-player").assertIsDisplayed()
+        compose.onNodeWithTag("detail-inline-title-player").assertDoesNotExist()
+        compose.onNodeWithTag("detail-inline-playpause").assertIsDisplayed()
         compose.onNodeWithText("The Queen of My Dreams").assertIsDisplayed()
         // Opening Detail never auto-navigates fullscreen.
         assertEquals(0, fullscreen)
@@ -125,7 +126,7 @@ class DetailInlinePlayerTest {
         )
         assertFalse(detailInlineCapReached(DETAIL_INLINE_PREVIEW_CAP_MS - 1))
         assertTrue(detailInlineCapReached(DETAIL_INLINE_PREVIEW_CAP_MS))
-        assertTrue(detailInlineShowsPlayer(hasPreview = true, inlineFailed = false, playEnabled = true))
+        assertFalse(detailInlineShowsPlayer(hasPreview = true, inlineFailed = false, playEnabled = true))
         assertFalse(detailInlineShowsPlayer(hasPreview = true, inlineFailed = true, playEnabled = true))
         assertFalse(detailInlineShowsPlayer(hasPreview = false, inlineFailed = false, playEnabled = true))
         assertFalse(detailInlineShowsPlayer(hasPreview = true, inlineFailed = false, playEnabled = false))

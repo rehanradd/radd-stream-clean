@@ -54,7 +54,7 @@ class MovieBoxDownloadsProfileNavTest {
 
     @Test fun bottomNavTabsStay() {
         val s = src("app/src/main/kotlin/com/raddstream/app/ui/navigation/NavGraph.kt")
-        listOf("Home", "Search", "Live TV", "Downloads", "Profile").forEach {
+        listOf("Home", "Search", "Live", "Downloads", "Profile").forEach {
             assertTrue(it, s.contains(it))
         }
     }

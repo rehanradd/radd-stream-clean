@@ -500,6 +500,7 @@ fun ProfileContent(
                     label = "Settings",
                     iconRes = R.drawable.ic_tab_settings,
                     onClick = onOpenSettings,
+                    subtitle = state.settingsSummary,
                 )
                 ProfileHubRow(
                     label = "Help",
@@ -608,6 +609,7 @@ private fun ProfileHubRow(
     onClick: () -> Unit,
     count: Int? = null,
     status: String? = null,
+    subtitle: String? = null,
 ) {
     val pressSource = remember { MutableInteractionSource() }
     val keyboardController = LocalSoftwareKeyboardController.current
@@ -621,7 +623,7 @@ private fun ProfileHubRow(
             .clip(RaddTokens.Shape.Card) // Lane9 concentric: Group 24 - 8dp inset = 16
             .semantics {
                 role = Role.Button
-                contentDescription = when { status != null -> "$label, $status"; count != null -> "$label, $count"; else -> label }
+                contentDescription = listOfNotNull(label, subtitle?.takeIf { it.isNotBlank() }, status, count?.toString()).joinToString(", ")
             }
             .clickable(interactionSource = pressSource) {
                 keyboardController?.hide()
@@ -647,16 +649,24 @@ private fun ProfileHubRow(
             )
         }
         Spacer(Modifier.width(RaddTokens.Space.Lg))
-        Text(
-            label,
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.SemiBold,
-            // b3729 large font: wrap inside the weighted share, never
-            // push the count/chevron off the row or overlap them.
-            maxLines = 2,
-            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f),
-        )
+        Column(Modifier.weight(1f)) {
+            Text(
+                label,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 2,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+            )
+            subtitle?.takeIf { it.isNotBlank() }?.let {
+                Text(
+                    it,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                )
+            }
+        }
         if (status != null) {
             Text(status, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
             Spacer(Modifier.width(RaddTokens.Space.Sm))

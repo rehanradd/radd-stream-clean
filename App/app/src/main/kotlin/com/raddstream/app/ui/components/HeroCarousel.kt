@@ -468,7 +468,7 @@ fun HeroCarousel(
         // picture under this slide's words while its art loaded. The
         // slide's own poster fill (same title) covers the wait; charcoal
         // is the floor, never another work's art, never blank green.
-        Box(Modifier.fillMaxSize().background(RaddTokens.Color.Ink950))
+        Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background))
 
         // P1-5: edge-to-edge — no inset, square corners. The pager used
         // to be sized to the inset card (16dp margins, 16dp corners);
@@ -1320,8 +1320,8 @@ private fun HeroSlide(
                 slotAspect = HERO_SLOT_ASPECT,
                 fitWideArt = false, // Gemini Home: full-bleed crop, no letterbox centre poster
                 loadingDeadlineMs = 4_000,
-                loadingContent = { Box(Modifier.fillMaxSize().background(RaddTokens.Color.Ink950)) },
-                errorContent = { Box(Modifier.fillMaxSize().background(RaddTokens.Color.Ink950)) },
+                loadingContent = { HeroFallbackFrame() },
+                errorContent = { HeroFallbackFrame() },
                 onBitmap = { bitmap ->
                     if (bitmap != null && isPlaceholderHeroArt(bitmap)) posterFillBadState = true
                 },
@@ -1368,8 +1368,8 @@ private fun HeroSlide(
                 // slide's picture (behind the pager) shows through until
                 // this slide's art crossfades in. Never a blank gradient
                 // on rotation.
-                loadingContent = { Box(Modifier.fillMaxSize()) },
-                errorContent = { Box(Modifier.fillMaxSize()) },
+                loadingContent = { if (posterFill == null || posterFillBad) HeroFallbackFrame() },
+                errorContent = { if (posterFill == null || posterFillBad) HeroFallbackFrame() },
                 // 3496: off-shape art (poster, logo/poster composite)
                 // fits whole over its blurred fill; 16:9 backdrops
                 // still crop to fill. Never a centre-crop fragment.

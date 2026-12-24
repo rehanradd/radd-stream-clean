@@ -2,6 +2,8 @@ package com.raddstream.app.di
 
 import com.raddstream.app.data.ServerSettingsRepository
 import com.raddstream.app.player.AdInventory
+import com.raddstream.app.player.AdProvider
+import com.raddstream.app.player.NoAdProvider
 import com.raddstream.app.player.AdSwitch
 import com.raddstream.app.player.AdWallClock
 import com.raddstream.app.player.DataStoreAdSwitch
@@ -41,6 +43,16 @@ object AdModule {
     @Provides
     @Singleton
     fun provideAdInventory(): AdInventory = NoAdInventory()
+
+    /**
+     * Provider-agnostic binding (owner 22:44 PKT): no network bound today,
+     * ads OFF, nothing fills. A future network swaps only this binding;
+     * provider name + unit ids arrive from panel config, no rebuild for
+     * panel ON/OFF or unit changes. No Google AdSense/AdMob.
+     */
+    @Provides
+    @Singleton
+    fun provideAdProvider(): AdProvider = NoAdProvider()
 
     /**
      * The rewarded surface's binding, on the same rule as the inventory above: until a

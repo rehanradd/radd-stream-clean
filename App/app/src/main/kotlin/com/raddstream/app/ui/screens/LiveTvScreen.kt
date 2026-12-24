@@ -217,17 +217,17 @@ fun LiveTvScreen(
     // once, as soon as the list knows it. Keyed on the handle only, so
     // later list refreshes never restart or hijack the playing channel.
     var initialConsumed by remember { mutableStateOf<String?>(null) }
-    // Mockup Live TV: video playing at top on open — first live
-    // channel auto-plays inline once (live-inline panel ON only).
-    var autoFirstConsumed by remember { mutableStateOf(false) }
+    // Owner: Live opens on the channel list with posters, nothing
+    // auto-plays. Warm the first channel silently (resolve only)
+    // so the first tap still starts clean and fast.
+    var firstWarmConsumed by remember { mutableStateOf(false) }
     LaunchedEffect(state.channels) {
-        if (autoFirstConsumed || inlineChannel != null) return@LaunchedEffect
+        if (firstWarmConsumed || inlineChannel != null) return@LaunchedEffect
         if (!initialStreamId.isNullOrBlank()) return@LaunchedEffect
-        if (!design.featureShown("live_inline")) return@LaunchedEffect
-        val first = state.channels.firstOrNull { it.id !in state.deadChannelIds }
+        val first = state.visibleChannels.firstOrNull { it.id !in state.deadChannelIds }
             ?: return@LaunchedEffect
-        autoFirstConsumed = true
-        openChannel(first)
+        firstWarmConsumed = true
+        viewModel.warmChannel(first)
     }
     LaunchedEffect(initialStreamId, state.channels) {
         val wanted = initialStreamId?.takeIf { it.isNotBlank() } ?: return@LaunchedEffect
@@ -1616,7 +1616,7 @@ internal fun liveInlineShowsLoading(hasUrl: Boolean, playbackState: Int, hasErro
  * APK4673: inline loading is bounded. A channel that has not reached
  * its first READY frame inside this window stops spinning and shows
  * Retry (channels below stay one tap away) instead of loading
- * forever — the auto-first channel on open included.
+ * forever — a tapped channel included.
  */
 internal const val LIVE_INLINE_FIRST_FRAME_TIMEOUT_MS: Long = 12_000L
 
@@ -1820,22 +1820,18 @@ internal fun LiveTvInlinePlayer(
                     contentAlignment = Alignment.Center,
                 ) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        if (!reachedReady) {
+                            LiveTvLogoPlate(
+                                channel = channel,
+                                modifier = Modifier
+                                    .size(width = 96.dp, height = 64.dp) // token-exempt: loading logo plate
+                                    .padding(bottom = RaddTokens.Space.Md),
+                            )
+                        }
                         CircularProgressIndicator(
                             modifier = Modifier.size(RaddTokens.Spinner.Page),
                             color = MaterialTheme.colorScheme.primary,
                             strokeWidth = RaddTokens.Spinner.StrokeLarge,
-                        )
-                        Text(
-                            channel.name,
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.ExtraBold,
-                            color = Color.White,
-                            modifier = Modifier.padding(top = RaddTokens.Space.Sm),
-                        )
-                        Text(
-                            "Loading\u2026",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = Color.White.copy(alpha = 0.8f),
                         )
                     }
                 }

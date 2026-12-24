@@ -40,7 +40,7 @@ data class AppDesignTokens(
     val iconSizeDp: Int = 22,
     val chipRadiusDp: Int = 8,
     val bottomBarShow: Boolean = true,
-    val tabLabelsShow: Boolean = false,
+    val tabLabelsShow: Boolean = true,
     val tabIconsShow: Boolean = true,
     val tabOrder: List<String> = listOf("home", "search", "live_tv", "downloads", "profile"),
     val tabShow: Map<String, Boolean> = emptyMap(),
@@ -68,6 +68,17 @@ data class AppDesignTokens(
     val helperRewardRequiredTasks: Int = 10,
     val helperRewardRequiredMinutes: Int = 0,
     val premiumForAll: Boolean = false,
+    /** Master premium switch; OFF = all locks hidden/free (22:47). */
+    val premiumEnabled: Boolean = false,
+    /** Saved lock rules, comma lists; inactive while master OFF. */
+    val premiumLockedTitles: String = "",
+    val premiumFreeTitles: String = "",
+    val premiumLockedSeasons: String = "",
+    val premiumFreeSeasons: String = "",
+    val premiumLockedEpisodes: String = "",
+    val premiumFreeEpisodes: String = "",
+    val premiumLockedQualities: String = "",
+    val premiumFreeQualities: String = "",
     // Lane 4: Detail trailer hero (panel detail{}; default backdrop).
     val trailerEnabled: Boolean = true,
     val trailerAutoplay: Boolean = true,
@@ -84,6 +95,7 @@ data class AppDesignTokens(
     /** Inventory presence only; network ids never ride the tokens. */
     val adNativeInventory: Boolean = false,
     val adRewardedInventory: Boolean = false,
+    val adInterstitialInventory: Boolean = false,
     /** Premium feature -> mode (0 free, 1 premium, 2 trial+premium, 3 off). */
     val premiumAccessModes: Map<String, Int> = emptyMap(),
     // Branding/text (blank = shipped default text everywhere).
@@ -213,10 +225,12 @@ data class AppDesignTokens(
         if (adsOverride == false) return false
         if (!(adsOverride ?: adsMasterEnabled)) return false
         if (adPlacements[placement] != true) return false
-        val inventory = if (placement == "rewarded_vip") {
-            adRewardedInventory
-        } else {
-            adNativeInventory
+        if (placement == "player_midroll") return false
+        val inventory = when (placement) {
+            "rewarded_vip" -> adRewardedInventory
+            "app_open", "next_episode", "player_preroll", "player_pause" ->
+                adInterstitialInventory
+            else -> adNativeInventory
         }
         if (!inventory) return false
         val effectivePremium = viewer.isPremium || premiumForAll
@@ -286,6 +300,11 @@ data class AppDesignTokens(
         put("hrew_t", helperRewardRequiredTasks)
         put("hrew_m", helperRewardRequiredMinutes)
         put("pall", if (premiumForAll) 1 else 0)
+        put("prem_on", if (premiumEnabled) 1 else 0)
+        put("prem_lt", premiumLockedTitles); put("prem_ft", premiumFreeTitles)
+        put("prem_ls", premiumLockedSeasons); put("prem_fs", premiumFreeSeasons)
+        put("prem_le", premiumLockedEpisodes); put("prem_fe", premiumFreeEpisodes)
+        put("prem_lq", premiumLockedQualities); put("prem_fq", premiumFreeQualities)
         put("tren", if (trailerEnabled) 1 else 0)
         put("trauto", if (trailerAutoplay) 1 else 0)
         put("trmute", if (trailerMuted) 1 else 0)
@@ -298,6 +317,7 @@ data class AppDesignTokens(
         put("adtrial", if (adShowToTrial) 1 else 0)
         put("adnat", if (adNativeInventory) 1 else 0)
         put("adrew", if (adRewardedInventory) 1 else 0)
+        put("adint", if (adInterstitialInventory) 1 else 0)
         premiumAccessModes.forEach { (k, v) ->
             put("premmode_$k", v.coerceIn(0, 3))
         }
@@ -386,7 +406,7 @@ data class AppDesignTokens(
                 iconSizeDp = n("icon", d.iconSizeDp),
                 chipRadiusDp = n("chip", d.chipRadiusDp),
                 bottomBarShow = b("bar", true),
-                tabLabelsShow = b("labels", false),
+                tabLabelsShow = b("labels", true),
                 tabIconsShow = b("icons_show", true),
                 tabOrder = m["order"]?.split(",")?.filter { it.isNotBlank() }
                     ?.takeIf { it.isNotEmpty() } ?: d.tabOrder,
@@ -427,6 +447,15 @@ data class AppDesignTokens(
                 helperRewardRequiredTasks = n("hrew_t", 10),
                 helperRewardRequiredMinutes = n("hrew_m", 0),
                 premiumForAll = b("pall", false),
+                premiumEnabled = b("prem_on", false),
+                premiumLockedTitles = m["prem_lt"] ?: "",
+                premiumFreeTitles = m["prem_ft"] ?: "",
+                premiumLockedSeasons = m["prem_ls"] ?: "",
+                premiumFreeSeasons = m["prem_fs"] ?: "",
+                premiumLockedEpisodes = m["prem_le"] ?: "",
+                premiumFreeEpisodes = m["prem_fe"] ?: "",
+                premiumLockedQualities = m["prem_lq"] ?: "",
+                premiumFreeQualities = m["prem_fq"] ?: "",
                 trailerEnabled = b("tren", true),
                 trailerAutoplay = b("trauto", false),
                 trailerMuted = b("trmute", true),
@@ -443,6 +472,7 @@ data class AppDesignTokens(
                 adShowToTrial = b("adtrial", false),
                 adNativeInventory = b("adnat", false),
                 adRewardedInventory = b("adrew", false),
+                adInterstitialInventory = b("adint", false),
                 premiumAccessModes = m.filterKeys { it.startsWith("premmode_") }
                     .mapKeys { it.key.removePrefix("premmode_") }
                     .mapValues { (it.value.toIntOrNull() ?: 0).coerceIn(0, 3) },

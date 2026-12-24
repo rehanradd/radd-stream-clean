@@ -80,7 +80,7 @@ class BottomNavLargeFontPaparazziTest {
             val items = PanelTabs.DEFAULT.map { id ->
                 when (id) {
                     "live_tv" -> Triple(
-                        "Live TV",
+                        "Live",
                         ImageVector.vectorResource(R.drawable.ic_tab_live_tv),
                         ImageVector.vectorResource(R.drawable.ic_tab_live_tv_filled),
                     )

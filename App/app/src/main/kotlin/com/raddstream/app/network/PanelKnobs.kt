@@ -471,6 +471,8 @@ object PanelKnobs {
         detail: com.raddstream.app.network.models.VipDetailConfig? = null,
         ads: com.raddstream.app.network.models.VipRemoteAds? = null,
         premiumForAll: Boolean = false,
+        premiumEnabled: Boolean = false,
+        premiumLocks: com.raddstream.app.network.models.VipPremiumLocks? = null,
     ): com.raddstream.app.data.AppDesignTokens {
         val d = com.raddstream.app.data.AppDesignTokens()
         val tabIds = listOf("home", "search", "live_tv", "downloads", "profile")
@@ -599,6 +601,16 @@ object PanelKnobs {
             // Exact panel 1 (or structured premium_for_all) only;
             // absent = OFF, premium modes then decide (default free).
             premiumForAll = premiumForAll || c.premiumForAllEnabled == 1,
+            // Master premium OFF default: locks hidden/free, rules stored.
+            premiumEnabled = premiumEnabled,
+            premiumLockedTitles = premiumLocks?.lockedTitleIds?.joinToString(",") ?: "",
+            premiumFreeTitles = premiumLocks?.freeTitleIds?.joinToString(",") ?: "",
+            premiumLockedSeasons = premiumLocks?.lockedSeasons?.joinToString(",") ?: "",
+            premiumFreeSeasons = premiumLocks?.freeSeasons?.joinToString(",") ?: "",
+            premiumLockedEpisodes = premiumLocks?.lockedEpisodes?.joinToString(",") ?: "",
+            premiumFreeEpisodes = premiumLocks?.freeEpisodes?.joinToString(",") ?: "",
+            premiumLockedQualities = premiumLocks?.lockedQualities?.joinToString(",") ?: "",
+            premiumFreeQualities = premiumLocks?.freeQualities?.joinToString(",") ?: "",
             trailerEnabled = detail?.trailerEnabled ?: true,
             trailerAutoplay = detail?.trailerAutoplay ?: true,
             trailerMuted = detail?.trailerMuted ?: true,
@@ -617,7 +629,7 @@ object PanelKnobs {
                     "detail_related" to c.adPlaceDetailRelated,
                     "player_preroll" to c.adPlacePlayerPreroll,
                     "player_pause" to c.adPlacePlayerPause,
-                    "player_midroll" to c.adPlacePlayerMidroll,
+                    "player_midroll" to 0, // midroll removed: panel cannot enable it
                     "next_episode" to c.adPlaceNextEpisode,
                     "downloads" to c.adPlaceDownloads,
                     "live_tv" to c.adPlaceLiveTv,
@@ -655,6 +667,7 @@ object PanelKnobs {
             adShowToTrial = ads?.showToTrial ?: (c.adShowToTrial == 1),
             adNativeInventory = ads?.hasNativeInventory ?: false,
             adRewardedInventory = ads?.hasRewardedInventory ?: false,
+            adInterstitialInventory = ads?.hasInterstitialInventory ?: false,
             premiumAccessModes = mapOf(
                 "quality" to c.premiumAccessQuality,
                 "download" to c.premiumAccessDownload,

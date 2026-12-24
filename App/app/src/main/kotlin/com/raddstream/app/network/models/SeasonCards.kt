@@ -125,7 +125,7 @@ val Post.seasonCardMeta: String
             ready != null -> if (ready == 1) "1 Episode" else "$ready Episodes"
             else -> null
         }
-        return listOfNotNull(episodes, yearLabel).joinToString(" · ")
+        return listOfNotNull(yearLabel, episodes).joinToString(" · ")
     }
 
 /**

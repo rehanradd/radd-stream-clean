@@ -321,8 +321,8 @@ private fun CastGridPerson(
             actor,
             style = MaterialTheme.typography.bodySmall.copy(fontSize = brandSp(11)),
             color = MaterialTheme.colorScheme.onSurface,
-            maxLines = 2,
-            minLines = 2,
+            maxLines = 3,
+            minLines = 3,
             overflow = TextOverflow.Ellipsis,
         )
         character?.trim()?.takeIf { it.isNotEmpty() }?.let { role ->
@@ -330,7 +330,7 @@ private fun CastGridPerson(
                 role,
                 style = MaterialTheme.typography.bodySmall.copy(fontSize = brandSp(10)),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
         }
@@ -399,19 +399,19 @@ private fun CastPerson(actor: String, photoUrl: String?, character: String? = nu
                 fontWeight = if (isLead) FontWeight.SemiBold else FontWeight.Normal,
             ),
             color = MaterialTheme.colorScheme.onSurface,
-            maxLines = 2,
-            minLines = 2,
+            maxLines = 3,
+            minLines = 3,
             overflow = TextOverflow.Ellipsis,
             textAlign = TextAlign.Center,
             modifier = Modifier.fillMaxWidth().padding(horizontal = 2.dp),
         )
-        Box(modifier = Modifier.height(16.dp), contentAlignment = Alignment.Center) {
+        Box(modifier = Modifier.heightIn(min = 16.dp), contentAlignment = Alignment.Center) {
             character?.trim()?.takeIf { it.isNotEmpty() }?.let { role ->
                 Text(
                     text = role,
                     style = MaterialTheme.typography.bodySmall.copy(fontSize = brandSp(10)),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                     textAlign = TextAlign.Center,
                     modifier = Modifier.fillMaxWidth(),

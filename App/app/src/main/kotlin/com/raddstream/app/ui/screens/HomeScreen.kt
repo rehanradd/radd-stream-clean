@@ -1088,7 +1088,7 @@ internal fun HomeContent(
         // header pinned over scrolling hero/poster titles (Queen hero
         // title under the chips). Chips scroll away with the feed; they
         // never overlay content.
-        if (heroMax > 0) {
+        if (heroMax > 0 && "hero" !in design.hiddenSections) {
             if (displayHeroItems.isNotEmpty()) {
                 item(key = "hero") {
                     HeroCarousel(
@@ -1110,8 +1110,9 @@ internal fun HomeContent(
                 item(key = "heroSpacer") {
                     Spacer(Modifier.height(RaddTokens.Space.Xxs))
                 }
-            } else if (state.visibleSections.any { it.loading } ||
-                state.languagePoolLoading.isNotEmpty()
+            } else if (!isFatal && (state.visibleSections.any { it.loading } ||
+                state.languagePoolLoading.isNotEmpty() ||
+                (state.visibleSections.isEmpty() && !state.hasLoadedHome))
             ) {
                 item(key = "heroSkeleton") {
                     // Hold the hero's footprint while the first rail lands, so the page

@@ -195,7 +195,6 @@ import com.raddstream.app.ui.components.Pill
 import com.raddstream.app.ui.components.AdPlacements
 import com.raddstream.app.ui.components.PanelAdCard
 import com.raddstream.app.ui.components.PosterCard
-import com.raddstream.app.ui.components.TrailerEmbed
 import com.raddstream.app.ui.components.TrailerHeroSurface
 import com.raddstream.app.ui.components.UserWords
 import com.raddstream.app.ui.components.RatingBadge
@@ -324,7 +323,10 @@ fun DetailScreen(
     // Team A: autoplay queues through playPrimary at once (instant
     // header or landed post); the ViewModel fires it when ready.
     LaunchedEffect(autoplay, state.optimisticDetail, state.post, state.playEnabled) {
-        if (autoplay && !autoplayFired &&
+        // Owner 22:29/22:35: no auto-play on Detail open ever, even if a
+        // deep link/saved nav arg says autoplay. Poster + tap Play only;
+        // silent warm keeps running behind the poster.
+        if (false && autoplay && !autoplayFired &&
             (state.optimisticDetail != null || (state.post != null && state.playEnabled)) && !state.kidsBlocked
         ) {
             autoplayFired = true
@@ -776,6 +778,7 @@ fun DetailScreen(
                 selectedAudio = state.openAudioLanguage ?: post.openAudio
                     ?: detailWarmAudio(state.region) ?: post.cardLanguage,
                 onSelectAudio = viewModel::selectAudioLanguage,
+                onSelectEngSub = viewModel::selectEngSub,
                 isFollowed = state.isFollowed,
                 onToggleFollow = viewModel::toggleFollow,
                 onRestart = viewModel::removeProgress,
@@ -1381,6 +1384,7 @@ internal fun DetailContent(
     /** Mockup language chips: selected audio + tap locks it. */
     selectedAudio: String? = null,
     onSelectAudio: (String) -> Unit = {},
+    onSelectEngSub: (String) -> Unit = {},
     /** Mockup footer actions below Top Cast. */
     isFollowed: Boolean = false,
     onToggleFollow: () -> Unit = {},
@@ -1523,6 +1527,8 @@ internal fun DetailContent(
                     // pauses while a Play resolve or download moves.
                     inlinePaused = playStarting || downloadProgress != null,
                     onFullscreenInline = onFullscreenInline,
+                    deadEndReason = deadEndReason,
+                    onTryAgain = onTryAgain,
                 )
             }
         }
@@ -1588,14 +1594,31 @@ internal fun DetailContent(
         // Mockup Detail: language chips directly under Download.
         // Quality choice lives in the Download sheet / player.
         // No ad card on Detail first screen.
-        val detailAudioLanguages = detailProvenAudioLanguages(qualityOptions)
-        if (detailAudioLanguages.isNotEmpty()) {
+        val detailChips = detailLanguageChips(qualityOptions, post.originalLanguage)
+        if (detailChips.isNotEmpty()) {
             item(key = "detail-languages", contentType = "detail-languages") {
                 DetailLanguageChips(
-                    languages = detailAudioLanguages,
+                    chips = detailChips,
                     selectedAudio = selectedAudio,
                     onSelectAudio = onSelectAudio,
+                    onSelectEngSub = onSelectEngSub,
                     modifier = pageSides,
+                )
+            }
+        }
+        // Mockup order: Download -> Language -> Season/Quality.
+        // Quality selector reuses the existing browse sheet; picking
+        // a band re-warms that choice in the ViewModel.
+        if (qualityOptions.isNotEmpty()) {
+            item(key = "detail-quality", contentType = "detail-quality") {
+                DetailQualitySelector(
+                    modifier = pageSides,
+                    qualityOptions = qualityOptions,
+                    lockedBands = lockedQualityBands,
+                    selectedBand = selectedBand,
+                    onOpenQualitySheet = onOpenQualitySheet,
+                    onLockedQualityBand = onLockedQualityBand,
+                    onOpenLanguages = onOpenLanguages,
                 )
             }
         }
@@ -1823,6 +1846,14 @@ internal fun DetailContent(
                         )
                     }
                 }
+            }
+        }
+
+        // Ads placement detail: below actions/cast, never over video,
+        // never blocking Play/Download. OFF by default, renders nothing.
+        if (design.adPlacementVisible(AdPlacements.DETAIL, adViewer)) {
+            item(key = "detail-ad", contentType = "detail-ad") {
+                PanelAdCard(AdPlacements.DETAIL, adViewer, modifier = pageSides)
             }
         }
 
@@ -2387,6 +2418,8 @@ private fun DetailHeroSection(
     inlinePaused: Boolean = false,
     /** Fullscreen carrying inline position/duration. */
     onFullscreenInline: (Long, Long) -> Unit = { _, _ -> },
+    deadEndReason: String? = null,
+    onTryAgain: () -> Unit = {},
 ) {
     val heroSharedElement = heroSharedElementModifier(
         key = sharedElementKey,
@@ -2395,9 +2428,6 @@ private fun DetailHeroSection(
     )
     val design = com.raddstream.app.ui.theme.LocalAppDesign.current
     var showTrailer by remember(post.id, post.trailerUrl) { mutableStateOf(false) }
-    val trailerEmbedReady = remember(post.trailerUrl, design.trailerAutoplay, design.trailerMuted) {
-        TrailerEmbed.embedUrl(post.trailerUrl, design.trailerAutoplay, design.trailerMuted) != null
-    }
     // Panel feature_show_detail_inline OFF: poster hero + Play
     // (fullscreen) instead of the inline player. Missing = inline.
     if (!design.featureShown("detail_inline") ||
@@ -2434,13 +2464,13 @@ private fun DetailHeroSection(
     // a known-unplayable / panel-off title keeps the poster surface.
     val inline = inlinePreview?.takeIf { playEnabled }
     var inlineFailed by remember(post.id, inline?.url) { mutableStateOf(false) }
-    val showInline = detailInlineShowsPlayer(
-        hasPreview = inline != null,
-        inlineFailed = inlineFailed,
-        playEnabled = playEnabled,
-    )
-    val trailerHero = !showInline && trailerEmbedReady &&
-        (design.trailerHeroOn(post.trailerUrl) || showTrailer)
+    // Owner 24 Dec 22:29/22:35: Detail opens poster + big Play, no
+    // visible auto-play (title or trailer). The whole fast-play
+    // system stays exactly as built in the ViewModel: race, warm,
+    // seed, fallback and same-copy lock keep running silently
+    // behind the poster, so tap Play joins warmed work.
+    val showInline = false
+    val trailerHero = false
     Column(Modifier.fillMaxWidth()) {
         Box(
             modifier = Modifier.fillMaxWidth()
@@ -2509,35 +2539,47 @@ private fun DetailHeroSection(
             // Mockup Detail chrome before the inline copy lands:
             // play bottom-left + runtime, fullscreen bottom-right.
             if (!showInline && onPlayPrimary != null) {
-                Row(
-                    modifier = Modifier.align(Alignment.BottomStart)
-                        .padding(start = RaddTokens.Space.Sm, bottom = RaddTokens.Space.Md),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm),
+                Column(
+                    modifier = Modifier.align(Alignment.Center),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm),
                 ) {
                     IconButton(
                         onClick = onPlayPrimary,
                         enabled = playEnabled,
-                        modifier = Modifier.size(48.dp)
-                            .background(Color.Black.copy(alpha = 0.45f), CircleShape)
+                        modifier = Modifier.size(72.dp) // token-exempt: mockup big centre Play disc
+                            .background(if (playEnabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.primary.copy(alpha = 0.35f), CircleShape)
                             .testTag("detail-inline-playpause")
                             .semantics { contentDescription = "Play" },
                     ) {
                         Icon(
                             painterResource(R.drawable.ic_player_play_filled),
                             contentDescription = null,
-                            tint = Color.White,
+                            tint = MaterialTheme.colorScheme.onPrimary,
+                            modifier = Modifier.size(36.dp), // token-exempt: mockup big Play glyph
                         )
                     }
-                    post.runtimeMinutes?.takeIf { it > 0 }?.let { runtime ->
-                        Text(
-                            text = "0:00 / ${detailInlineTimeLabel(runtime * 60_000L)}",
-                            color = Color.White,
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 1,
-                        )
+                    if (!playEnabled && deadEndReason != null) {
+                        TextButton(
+                            onClick = onTryAgain,
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .background(Color.Black.copy(alpha = 0.55f), CircleShape)
+                                .testTag("detail-poster-retry")
+                                .semantics { contentDescription = "Retry" },
+                        ) { Text("Retry", color = Color.White) }
                     }
+                }
+                post.runtimeMinutes?.takeIf { it > 0 }?.let { runtime ->
+                    Text(
+                        text = "0:00 / ${detailInlineTimeLabel(runtime * 60_000L)}",
+                        color = Color.White,
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        modifier = Modifier.align(Alignment.BottomStart)
+                            .padding(start = RaddTokens.Space.Sm, bottom = RaddTokens.Space.Md),
+                    )
                 }
             }
             // Fullscreen is a BUTTON, never the surface tap and
@@ -2627,7 +2669,7 @@ internal fun detailInlineShowsPlayer(
     hasPreview: Boolean,
     inlineFailed: Boolean,
     playEnabled: Boolean,
-): Boolean = hasPreview && playEnabled && !inlineFailed
+): Boolean = false // Owner: poster + big Play, never auto-play on Detail open.
 
 /** What a tap on the inline video does — never fullscreen. Pure. */
 internal enum class DetailInlineTapAction { START_INLINE, PAUSE, RESUME }
@@ -3730,19 +3772,62 @@ private fun DetailDownloadProgressRow(
 }
 
 /** Proven audio languages only: full track objects from the ladder copies. Pure. */
-internal fun detailProvenAudioLanguages(options: List<QualityOption>): List<String> =
-    WireText.normalizedLanguages(
+internal fun detailProvenAudioLanguages(options: List<QualityOption>): List<String> {
+    val found = WireText.normalizedLanguages(
         options.flatMap { option -> option.audioTracks.map { it.language } },
     )
+    val rank = listOf("hindi", "urdu", "punjabi")
+    return found.sortedWith(compareBy({ rank.indexOf(it).takeIf { i -> i >= 0 } ?: rank.size }, { it }))
+}
+
+/** One Detail language chip. [audio] is the real track language a tap locks. */
+internal data class DetailLanguageChip(val label: String, val audio: String, val subtitle: String? = null)
+
+/**
+ * Mockup chips from real tracks only, never Dual: Hindi/Urdu/Punjabi
+ * first, other proven audio, Eng Sub only when an English subtitle
+ * track is proven, Original only when the original language is a
+ * proven audio track. Eng Sub / Original taps lock that audio.
+ */
+internal fun detailLanguageChips(
+    options: List<QualityOption>,
+    originalLanguage: String?,
+): List<DetailLanguageChip> {
+    val audio = detailProvenAudioLanguages(options)
+    val original = WireText.normalizeLanguage(originalLanguage)
+    val hasOriginal = original != null && original in audio
+    // Hindi/Urdu/Punjabi, then Eng Sub, Original, then other audio.
+    // Plain original chip suppressed: Original chip is that same audio.
+    val head = audio.filter { it in listOf("hindi", "urdu", "punjabi") }
+    val tail = audio.filter { it !in head && !(hasOriginal && it == original) }
+    val chips = head.map { DetailLanguageChip(WireText.languageDisplayName(it) ?: it, it) }
+        .toMutableList()
+    val hasEnglishSub = original != null && options.any { option ->
+        original in WireText.normalizedLanguages(option.audioTracks.map { it.language }) &&
+            "english" in WireText.normalizedLanguages(
+                option.subtitleTracks.map { it.language } + option.subtitleLanguages,
+            )
+    }
+    if (hasEnglishSub && original != null && original in audio) {
+        chips += DetailLanguageChip("Eng Sub", original, "english")
+    }
+    if (hasOriginal && original != null) {
+        chips += DetailLanguageChip("Original", original)
+    }
+    chips += tail.map { DetailLanguageChip(WireText.languageDisplayName(it) ?: it, it) }
+    return chips
+}
 
 /** Mockup Detail language chips: selected jade, others dark outline. */
 @Composable
 private fun DetailLanguageChips(
-    languages: List<String>,
+    chips: List<DetailLanguageChip>,
     selectedAudio: String?,
     onSelectAudio: (String) -> Unit,
+    onSelectEngSub: (String) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
+    val languages = chips.map { it.audio }
     // No match = no chip painted selected; never guess the first language.
     val selected = WireText.normalizeLanguage(selectedAudio)
         ?.takeIf { it in languages }
@@ -3750,8 +3835,11 @@ private fun DetailLanguageChips(
         modifier = modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm),
     ) {
-        items(languages, key = { "detail-lang-$it" }) { language ->
-            val isSelected = language == selected
+        items(chips, key = { "detail-lang-${it.label}" }) { chip ->
+            val language = chip.audio
+            val isSelected = language == selected &&
+                (chip.label == (WireText.languageDisplayName(language) ?: language) ||
+                    chips.none { it.audio == language && it.label != chip.label })
             Box(
                 modifier = Modifier
                     .heightIn(min = 48.dp)
@@ -3766,16 +3854,16 @@ private fun DetailLanguageChips(
                         else MaterialTheme.colorScheme.outlineVariant,
                         RaddTokens.Shape.Pill,
                     )
-                    .clickable(role = Role.Button) { onSelectAudio(language) }
+                    .clickable(role = Role.Button) { if (chip.subtitle != null) onSelectEngSub(language) else onSelectAudio(language) }
                     .semantics {
-                        contentDescription = "Audio language ${WireText.languageDisplayName(language)}" +
+                        contentDescription = "Audio language ${chip.label}" +
                             if (isSelected) ", selected" else ""
                     }
                     .padding(horizontal = RaddTokens.Space.Lg, vertical = RaddTokens.Space.Md),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
-                    text = WireText.languageDisplayName(language) ?: language,
+                    text = chip.label,
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.Bold,
                     color = if (isSelected) MaterialTheme.colorScheme.onPrimary
@@ -4088,15 +4176,7 @@ private fun PrimaryActions(
                 )
             }
         }
-        // The dead end's way out, under the reason: reload the title.
-        if (!playEnabled && deadEndReason != null) {
-            TextButton(
-                onClick = onTryAgain,
-                modifier = Modifier.heightIn(min = 48.dp),
-            ) {
-                Text(stringResource(R.string.detail_try_again))
-            }
-        }
+        // Dead-end Retry lives on the poster hero only (one Retry).
         // P0-8: the only line left under Download — why it is greyed
         // ("Nothing to save for this title.", "Downloads are off in Kids
         // Mode."). An enabled Download carries no helper.

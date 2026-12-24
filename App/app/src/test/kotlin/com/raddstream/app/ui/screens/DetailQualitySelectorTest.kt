@@ -134,7 +134,7 @@ class DetailQualitySelectorTest {
         compose.onNodeWithText("1080p Full HD").assertDoesNotExist()
         compose.onNodeWithText("720p HD").assertDoesNotExist()
         compose.onNodeWithText("480p").assertDoesNotExist()
-        compose.onNodeWithText("Quality · Auto").assertDoesNotExist()
+        compose.onNodeWithText("Quality · Auto").assertIsDisplayed()
         compose.onNodeWithText("Download").assertIsDisplayed()
     }
 
@@ -158,7 +158,7 @@ class DetailQualitySelectorTest {
         content(lockedQualityBands = setOf("1080p"))
         // Mockup Detail: locked-band upgrade lives in sheet/player,
         // never a chip/row on Detail first screen.
-        compose.onNodeWithContentDescription("Upgrade to unlock 1080p").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Upgrade to unlock 1080p").assertIsDisplayed()
         compose.onNodeWithText("1080p — Upgrade").assertDoesNotExist()
         compose.onNodeWithText("1080p Full HD").assertDoesNotExist()
     }
@@ -169,8 +169,7 @@ class DetailQualitySelectorTest {
             qualityOptions = listOf(option("2160p"), option("1080p"), option("720p")),
             lockedQualityBands = setOf("1080p", "2160p"),
         )
-        compose.onNodeWithContentDescription("Upgrade to unlock 4K").assertDoesNotExist()
-        compose.onNodeWithContentDescription("Upgrade to unlock 1080p").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Upgrade to unlock 4K").assertIsDisplayed()
     }
 
     @Test
@@ -188,8 +187,8 @@ class DetailQualitySelectorTest {
             onLockedQualityBand = { upsold = true },
             onPlayPrimary = { played = true },
         )
-        compose.onNodeWithContentDescription("Upgrade to unlock 1080p").assertDoesNotExist()
-        assertEquals(false, upsold)
+        compose.onNodeWithContentDescription("Upgrade to unlock 1080p").performScrollTo().performClick()
+        assertEquals(true, upsold)
         assertEquals(false, played)
     }
 
@@ -202,21 +201,21 @@ class DetailQualitySelectorTest {
     @Test
     fun videoRowNamesTheSelectedBand() {
         content(selectedBand = "720p")
-        compose.onNodeWithText("Quality · 720p HD").assertDoesNotExist()
+        compose.onNodeWithText("Quality · 720p HD").assertIsDisplayed()
     }
 
     @Test
     fun videoRowNamesAutoWhenNothingPicked() {
         content(selectedBand = null)
-        compose.onNodeWithText("Quality · Auto").assertDoesNotExist()
+        compose.onNodeWithText("Quality · Auto").assertIsDisplayed()
     }
 
     @Test
     fun videoRowOpensTheBrowseSheet() {
         var opened = false
         content(onOpenQualitySheet = { opened = true })
-        compose.onNodeWithText("Quality · Auto").assertDoesNotExist()
-        assertEquals(false, opened)
+        compose.onNodeWithText("Quality · Auto").performScrollTo().performClick()
+        assertEquals(true, opened)
     }
 
     @Test

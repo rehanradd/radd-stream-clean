@@ -58,12 +58,18 @@ data class AdCadenceLimits(
     val appOpenIntervalMs: Long,
     /** Never larger than [MAX_SKIP_MS], whatever the body asked for. */
     val skippableAfterMs: Long,
+    val dailyCap: Int = 6,
+    val hourlyCap: Int = 2,
+    val sessionCap: Int = 3,
 ) {
     companion object {
         const val PRE_ROLL_MINUTES = 25L
         const val FEED_CARD_POSTERS = 12
         const val APP_OPEN_HOURS = 4L
         const val SKIP_SECONDS = 5L
+        const val DAILY_CAP = 6
+        const val HOURLY_CAP = 2
+        const val SESSION_CAP = 3
 
         /**
          * The owner's words: no ad that cannot be skipped after the first 5 seconds. This is a
@@ -109,6 +115,11 @@ data class AdCadenceLimits(
                 // The ceiling is applied at the answer as well, so no path can hand back a
                 // non-skippable ad even if this construction is ever bypassed.
                 skippableAfterMs = (secondsOr(ads.skippableAfterSeconds) * 1_000L).coerceAtMost(MAX_SKIP_MS),
+                // Panel caps may only tighten the shipped ceilings, never
+                // loosen them: absent/0 = shipped, larger = shipped.
+                dailyCap = capOr(ads.maxPerDay, DAILY_CAP),
+                hourlyCap = capOr(ads.maxPerHour, HOURLY_CAP),
+                sessionCap = capOr(ads.maxPerSession, SESSION_CAP),
             )
         }
 
@@ -122,6 +133,9 @@ data class AdCadenceLimits(
         private fun secondsOr(raw: Int): Long = if (raw <= 0) SKIP_SECONDS else raw.toLong()
 
         private fun positiveOr(raw: Int, fallback: Int): Int = if (raw <= 0) fallback else raw
+
+        private fun capOr(raw: Int, ceiling: Int): Int =
+            if (raw <= 0) ceiling else raw.coerceAtMost(ceiling)
     }
 }
 
@@ -139,6 +153,8 @@ data class AdCadenceState(
     val feedCardShownAtMs: Long = 0L,
     val postersSinceFeedCard: Int = 0,
     val appOpenShownAtMs: Long = 0L,
+    val shownAtMs: List<Long> = emptyList(),
+    val sessionShown: Int = 0,
 )
 
 /**
@@ -162,6 +178,10 @@ object AdCadence {
      */
     fun due(state: AdCadenceState, surface: AdSurface, limits: AdCadenceLimits, nowMs: Long): Boolean {
         if (!state.enabled) return false
+        if (limits.dailyCap <= 0 || limits.hourlyCap <= 0 || limits.sessionCap <= 0) return false
+        if (state.sessionShown >= limits.sessionCap) return false
+        if (state.shownAtMs.count { nowMs - it in 0 until 86_400_000L } >= limits.dailyCap) return false
+        if (state.shownAtMs.count { nowMs - it in 0 until 3_600_000L } >= limits.hourlyCap) return false
         return when (surface) {
             AdSurface.PRE_ROLL -> intervalElapsed(state.preRollShownAtMs, limits.preRollIntervalMs, nowMs)
             AdSurface.APP_OPEN -> intervalElapsed(state.appOpenShownAtMs, limits.appOpenIntervalMs, nowMs)
@@ -192,14 +212,19 @@ object AdCadence {
         state: AdCadenceState,
         surface: AdSurface,
         nowMs: Long,
-    ): AdCadenceState = when (surface) {
-        AdSurface.PRE_ROLL -> state.copy(preRollShownAtMs = nowMs)
-        AdSurface.APP_OPEN -> state.copy(appOpenShownAtMs = nowMs)
-        // Showing a card is also the answer to "12 more posters", so the count restarts here.
-        AdSurface.FEED_CARD -> state.copy(
-            feedCardShownAtMs = nowMs,
-            postersSinceFeedCard = 0,
+    ): AdCadenceState {
+        val counted = state.copy(
+            shownAtMs = (state.shownAtMs + nowMs).filter { nowMs - it in 0 until 86_400_000L },
+            sessionShown = state.sessionShown + 1,
         )
+        return when (surface) {
+            AdSurface.PRE_ROLL -> counted.copy(preRollShownAtMs = nowMs)
+            AdSurface.APP_OPEN -> counted.copy(appOpenShownAtMs = nowMs)
+            AdSurface.FEED_CARD -> counted.copy(
+                feedCardShownAtMs = nowMs,
+                postersSinceFeedCard = 0,
+            )
+        }
     }
 
     /**
@@ -258,4 +283,62 @@ interface AdInventory {
 /** The production binding until an SDK exists. */
 class NoAdInventory : AdInventory {
     override fun canFill(surface: AdSurface): Boolean = false
+}
+
+/** Ad formats the panel can arm. No mid-roll format exists on purpose. */
+enum class AdFormat { NATIVE, INTERSTITIAL, REWARDED }
+
+/**
+ * Provider-agnostic ad config, resolved from panel/server values only.
+ * [provider] is a plain name ("monetag", "adsterra", any future network);
+ * unit ids are per format. Blank provider or blank unit = no inventory,
+ * fail-closed. No network SDK type appears in this contract, so swapping
+ * network is a panel change plus one [AdProvider] binding, never a
+ * screen rewrite. Google AdSense/AdMob are not used (owner 22:44 PKT).
+ */
+data class AdProviderConfig(
+    val provider: String = "",
+    val appId: String = "",
+    val nativeUnitId: String = "",
+    val interstitialUnitId: String = "",
+    val rewardedUnitId: String = "",
+) {
+    fun unitId(format: AdFormat): String = when (format) {
+        AdFormat.NATIVE -> nativeUnitId
+        AdFormat.INTERSTITIAL -> interstitialUnitId
+        AdFormat.REWARDED -> rewardedUnitId
+    }
+
+    /** Configured means a named provider AND a unit for that format. */
+    fun configured(format: AdFormat): Boolean =
+        provider.isNotBlank() && unitId(format).isNotBlank()
+
+    companion object {
+        val NONE = AdProviderConfig()
+
+        fun from(ads: VipRemoteAds): AdProviderConfig = AdProviderConfig(
+            provider = ads.provider.trim(),
+            appId = ads.providerAppId.trim(),
+            nativeUnitId = ads.effectiveNativeUnitId.trim(),
+            interstitialUnitId = ads.effectiveInterstitialUnitId.trim(),
+            rewardedUnitId = ads.effectiveRewardedUnitId.trim(),
+        )
+    }
+}
+
+/**
+ * The one interface a future network binding implements. Surfaces ask
+ * [canFill] only; a false answer renders nothing (no spinner, no hole,
+ * no first-frame delay). [config] is swapped from panel values at
+ * runtime, so panel ON starts ads with no rebuild once a binding exists.
+ */
+interface AdProvider {
+    val config: AdProviderConfig
+    fun canFill(placement: String, format: AdFormat): Boolean
+}
+
+/** Production binding today: no network bound, nothing fills, ads OFF. */
+class NoAdProvider : AdProvider {
+    override val config: AdProviderConfig = AdProviderConfig.NONE
+    override fun canFill(placement: String, format: AdFormat): Boolean = false
 }

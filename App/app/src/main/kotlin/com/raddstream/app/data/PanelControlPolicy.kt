@@ -90,6 +90,8 @@ object PanelControlPolicy {
         detail: com.raddstream.app.network.models.VipDetailConfig? = null,
         ads: com.raddstream.app.network.models.VipRemoteAds? = null,
         premiumForAll: Boolean = false,
+        premiumEnabled: Boolean = false,
+        premiumLocks: com.raddstream.app.network.models.VipPremiumLocks? = null,
         ranking: com.raddstream.app.network.models.RankingTuning? = null,
     ): PanelControlState = PanelControlState(
         // control seek_step_s is the newer knob; app_tuning seek_seconds
@@ -178,6 +180,7 @@ object PanelControlPolicy {
                 codec = codec, branding = branding, safety = safety,
                 installKey = installKey,
                 detail = detail, ads = ads, premiumForAll = premiumForAll,
+                premiumEnabled = premiumEnabled, premiumLocks = premiumLocks,
             )
         },
     )

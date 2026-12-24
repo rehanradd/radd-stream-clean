@@ -198,7 +198,11 @@ internal fun bottomBarVisibleForRoute(route: String?): Boolean =
  * Pure, so the rule is pinned without a keyboard.
  */
 internal fun bottomBarVisible(route: String?, imeVisible: Boolean, onboardingOverlayVisible: Boolean = false): Boolean =
-    bottomBarVisibleForRoute(route) && !imeVisible && !onboardingOverlayVisible
+    // Owner: labels/nav always visible; Search results keep the bar
+    // even with the keyboard up.
+    bottomBarVisibleForRoute(route) &&
+        (!imeVisible || route == Screen.Search.route) &&
+        !onboardingOverlayVisible
 
 /**
  * Kids Lock route gate: the destinations a kid may stand on. Home /
@@ -935,11 +939,11 @@ fun RaddStreamNavGraph(
             else -> null
         }
         when (id) {
-            "search" -> BottomNavItem(design.tabLabel(id, "Search"), Screen.Search.route, ImageVector.vectorResource(libIcon ?: R.drawable.ic_tab_search), selectedIcon = ImageVector.vectorResource(R.drawable.ic_tab_search_filled), navigateRoute = Screen.Search.PLAIN_ROUTE, iconUrl = iconSpec.url, iconShow = design.tabIconsShow && iconSpec.show, showLabel = design.tabLabelsShow)
-            "live_tv" -> BottomNavItem(design.tabLabel(id, "Live TV"), Screen.LiveTv.route, ImageVector.vectorResource(libIcon ?: R.drawable.ic_tab_live_tv), selectedIcon = ImageVector.vectorResource(R.drawable.ic_tab_live_tv_filled), navigateRoute = Screen.LiveTv.PLAIN_ROUTE, iconUrl = iconSpec.url, iconShow = design.tabIconsShow && iconSpec.show, showLabel = design.tabLabelsShow)
-            "downloads" -> BottomNavItem(design.tabLabel(id, "Downloads"), Screen.Downloads.route, ImageVector.vectorResource(libIcon ?: R.drawable.ic_action_download), selectedIcon = ImageVector.vectorResource(R.drawable.ic_action_download_filled), iconUrl = iconSpec.url, iconShow = design.tabIconsShow && iconSpec.show, showLabel = design.tabLabelsShow)
-            "profile" -> BottomNavItem(design.tabLabel(id, "Profile"), Screen.Profile.route, ImageVector.vectorResource(libIcon ?: R.drawable.ic_action_user), selectedIcon = ImageVector.vectorResource(R.drawable.ic_action_user_filled), iconUrl = iconSpec.url, iconShow = design.tabIconsShow && iconSpec.show, showLabel = design.tabLabelsShow)
-            else -> BottomNavItem(design.tabLabel(id, "Home"), Screen.Home.route, ImageVector.vectorResource(libIcon ?: R.drawable.ic_tab_home), selectedIcon = ImageVector.vectorResource(R.drawable.ic_tab_home_filled), iconUrl = iconSpec.url, iconShow = design.tabIconsShow && iconSpec.show, showLabel = design.tabLabelsShow)
+            "search" -> BottomNavItem("Search", Screen.Search.route, ImageVector.vectorResource(libIcon ?: R.drawable.ic_tab_search), selectedIcon = ImageVector.vectorResource(R.drawable.ic_tab_search_filled), navigateRoute = Screen.Search.PLAIN_ROUTE, iconUrl = iconSpec.url, iconShow = design.tabIconsShow && iconSpec.show, showLabel = true)
+            "live_tv" -> BottomNavItem("Live", Screen.LiveTv.route, ImageVector.vectorResource(libIcon ?: R.drawable.ic_tab_live_tv), selectedIcon = ImageVector.vectorResource(R.drawable.ic_tab_live_tv_filled), navigateRoute = Screen.LiveTv.PLAIN_ROUTE, iconUrl = iconSpec.url, iconShow = design.tabIconsShow && iconSpec.show, showLabel = true)
+            "downloads" -> BottomNavItem("Downloads", Screen.Downloads.route, ImageVector.vectorResource(libIcon ?: R.drawable.ic_action_download), selectedIcon = ImageVector.vectorResource(R.drawable.ic_action_download_filled), iconUrl = iconSpec.url, iconShow = design.tabIconsShow && iconSpec.show, showLabel = true)
+            "profile" -> BottomNavItem("Profile", Screen.Profile.route, ImageVector.vectorResource(libIcon ?: R.drawable.ic_action_user), selectedIcon = ImageVector.vectorResource(R.drawable.ic_action_user_filled), iconUrl = iconSpec.url, iconShow = design.tabIconsShow && iconSpec.show, showLabel = true)
+            else -> BottomNavItem("Home", Screen.Home.route, ImageVector.vectorResource(libIcon ?: R.drawable.ic_tab_home), selectedIcon = ImageVector.vectorResource(R.drawable.ic_tab_home_filled), iconUrl = iconSpec.url, iconShow = design.tabIconsShow && iconSpec.show, showLabel = true)
         }
     }
     val currentBrowseType = navBackStackEntry?.arguments?.getString(Screen.Browse.ARG_TYPE)
@@ -1222,7 +1226,7 @@ fun RaddStreamNavGraph(
                     // play button opens Detail with autoplay, so the tap
                     // starts the title instead of landing on the two buttons.
                     onPlayClick = { post ->
-                        navController.navigateToPost(post, autoplay = true, posterPrefetch = posterPrefetchViewModel)
+                        navController.navigateToPost(post, autoplay = false, posterPrefetch = posterPrefetchViewModel)
                     },
                     // REA #4: the "Play Something" shuffle — the Home row
                     // header's pick, opened on its two buttons.

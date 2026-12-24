@@ -183,6 +183,16 @@ data class VipRemoteConfig(
     val premiumForAll: Boolean = false,
     @SerializedName("premium_model")
     val premiumModel: String = "",
+    /**
+     * Master premium switch (owner 22:47 PKT). Default OFF: every lock
+     * badge/sheet disappears and all content/qualities are free; saved
+     * [premiumLocks] rules stay stored but inactive. ON: saved rules
+     * apply on config refresh, no APK update. Same pattern as ads.
+     */
+    @SerializedName(value = "premium_enabled", alternate = ["premium_locks_enabled"])
+    val premiumEnabled: Boolean = false,
+    @SerializedName("premium_locks")
+    val premiumLocks: VipPremiumLocks = VipPremiumLocks(),
     /** Panel control plane: 236 live keys, 204 app keys decoded here, 32 server-only (PanelKnobs). */
     val control: PanelControl = PanelControl(),
     /** Panel Detail/trailer block; absent = trailer hero off, backdrop hero as before. */
@@ -722,6 +732,24 @@ data class VipRemoteFeatureFlags(
 )
 
 /**
+ * Saved premium lock rules from panel. Inactive while master
+ * `premium_enabled` is OFF. Ids are catalog title ids; season keys are
+ * "titleId:season", episode keys "titleId:season:episode", qualities are
+ * bands like "1080p". Free lists are per-item overrides that win over
+ * bulk locks. Empty = everything free (shipped default).
+ */
+data class VipPremiumLocks(
+    @SerializedName("locked_title_ids") val lockedTitleIds: List<Int> = emptyList(),
+    @SerializedName("free_title_ids") val freeTitleIds: List<Int> = emptyList(),
+    @SerializedName("locked_seasons") val lockedSeasons: List<String> = emptyList(),
+    @SerializedName("free_seasons") val freeSeasons: List<String> = emptyList(),
+    @SerializedName("locked_episodes") val lockedEpisodes: List<String> = emptyList(),
+    @SerializedName("free_episodes") val freeEpisodes: List<String> = emptyList(),
+    @SerializedName("locked_qualities") val lockedQualities: List<String> = emptyList(),
+    @SerializedName("free_qualities") val freeQualities: List<String> = emptyList(),
+)
+
+/**
  * Ad-network ids and the owner's three cadence caps.
  *
  * **The cadence numbers are the whole product decision, so their absence is load-bearing.** A
@@ -739,6 +767,22 @@ data class VipRemoteFeatureFlags(
  * the default stands.
  */
 data class VipRemoteAds(
+    // Provider-agnostic ads config (owner 22:44 PKT): panel/server names
+    // the network and unit ids, app code never hard-codes a network SDK
+    // (no Google AdSense/AdMob). Ads stay OFF until enabled + placement
+    // + a configured unit all agree; swapping network = panel values.
+    @SerializedName(value = "provider", alternate = ["ad_provider", "network"])
+    val provider: String = "",
+    @SerializedName(value = "provider_app_id", alternate = ["app_id", "publisher_id"])
+    val providerAppId: String = "",
+    @SerializedName(value = "native_unit_id", alternate = ["native_banner_id", "feed_unit_id"])
+    val nativeUnitId: String = "",
+    @SerializedName(value = "interstitial_unit_id", alternate = ["interstitial_id", "natural_break_unit_id"])
+    val interstitialUnitId: String = "",
+    @SerializedName(value = "rewarded_unit_id", alternate = ["rewarded_zone_id", "rewarded_id"])
+    val rewardedUnitId: String = "",
+    // Legacy network-named ids, read only as fallback so an old panel
+    // body keeps working; new panel writes use the generic keys above.
     @SerializedName("monetag_rewarded_zone_id")
     val monetagRewardedZoneId: String = "",
     @SerializedName("adsterra_native_banner_id")
@@ -770,14 +814,30 @@ data class VipRemoteAds(
     // the flat control.ad_show_to_* knob in PanelKnobs. A non-null
     // false made that fallback dead whenever an ads object was served.
     // Absent both still hides ads from premium/trial (fail closed).
+    @SerializedName(value = "max_per_day", alternate = ["ad_max_per_day", "daily_cap"])
+    val maxPerDay: Int = 0,
+    @SerializedName(value = "max_per_hour", alternate = ["ad_max_per_hour", "hourly_cap"])
+    val maxPerHour: Int = 0,
+    @SerializedName(value = "max_per_session", alternate = ["ad_max_per_session", "session_cap"])
+    val maxPerSession: Int = 0,
     @SerializedName("show_to_premium") val showToPremium: Boolean? = null,
     @SerializedName("show_to_trial") val showToTrial: Boolean? = null,
 ) {
     fun placementOn(place: String): Boolean = enabled && placements[place] == true
 
     /** True when the rewarded slot has a zone to request; an empty id means "no inventory". */
+    /** Effective unit ids: generic panel key wins, legacy id is fallback. */
+    val effectiveNativeUnitId: String
+        get() = nativeUnitId.ifBlank { adsterraNativeBannerId }
+    val effectiveRewardedUnitId: String
+        get() = rewardedUnitId.ifBlank { monetagRewardedZoneId }
+    val effectiveInterstitialUnitId: String
+        get() = interstitialUnitId
+
     val hasRewardedInventory: Boolean
-        get() = monetagRewardedZoneId.isNotBlank()
+        get() = effectiveRewardedUnitId.isNotBlank()
+    val hasInterstitialInventory: Boolean
+        get() = effectiveInterstitialUnitId.isNotBlank()
 
     /**
      * The ids a native surface would need before it could fill anything. Two blank ids mean the
@@ -785,7 +845,7 @@ data class VipRemoteAds(
      * cannot be filled is that nothing is shown.
      */
     val hasNativeInventory: Boolean
-        get() = adsterraNativeBannerId.isNotBlank()
+        get() = effectiveNativeUnitId.isNotBlank()
 }
 
 /**

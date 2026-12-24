@@ -63,6 +63,14 @@ object AdCadenceRows {
             feedCardShownAtMs = bySurface[surfaceKey(AdSurface.FEED_CARD)]?.lastShownAtMs ?: 0L,
             postersSinceFeedCard = bySurface[surfaceKey(AdSurface.FEED_CARD)]?.postersScrolled ?: 0,
             appOpenShownAtMs = bySurface[surfaceKey(AdSurface.APP_OPEN)]?.lastShownAtMs ?: 0L,
+            // Daily/hourly cap stamps; session count is per-process and
+            // deliberately not persisted (a new session starts clean).
+            shownAtMs = rows
+                .filter { it.surface.startsWith(IMPRESSION_PREFIX) }
+                .map { it.lastShownAtMs }
+                .filter { it > 0L }
+                .sorted(),
+            sessionShown = 0,
         )
     }
 
@@ -71,11 +79,23 @@ object AdCadenceRows {
      * written anyway — three rows, always — so a reader never has to guess whether an absent row
      * means "never" or "not migrated yet".
      */
-    fun toRows(state: AdCadenceState): List<AdCadenceEntity> = listOf(
-        AdCadenceEntity(surfaceKey(AdSurface.PRE_ROLL), state.preRollShownAtMs, 0),
-        AdCadenceEntity(surfaceKey(AdSurface.FEED_CARD), state.feedCardShownAtMs, state.postersSinceFeedCard),
-        AdCadenceEntity(surfaceKey(AdSurface.APP_OPEN), state.appOpenShownAtMs, 0),
-    )
+    fun toRows(state: AdCadenceState): List<AdCadenceEntity> {
+        val surfaces = listOf(
+            AdCadenceEntity(surfaceKey(AdSurface.PRE_ROLL), state.preRollShownAtMs, 0),
+            AdCadenceEntity(surfaceKey(AdSurface.FEED_CARD), state.feedCardShownAtMs, state.postersSinceFeedCard),
+            AdCadenceEntity(surfaceKey(AdSurface.APP_OPEN), state.appOpenShownAtMs, 0),
+        )
+        // Fixed impression slots (daily ceiling) in the same table: no
+        // schema change, stale slots overwritten with 0, never growing.
+        val stamps = state.shownAtMs.sorted().takeLast(MAX_IMPRESSION_ROWS)
+        val impressions = (0 until MAX_IMPRESSION_ROWS).map { i ->
+            AdCadenceEntity("$IMPRESSION_PREFIX$i", stamps.getOrElse(i) { 0L }, 0)
+        }
+        return surfaces + impressions
+    }
+
+    private const val IMPRESSION_PREFIX = "IMPRESSION_"
+    private const val MAX_IMPRESSION_ROWS = 6
 
     /** The enum's own name, so renaming a surface is a compile error here rather than a silent key drift. */
     private fun surfaceKey(surface: AdSurface): String = surface.name

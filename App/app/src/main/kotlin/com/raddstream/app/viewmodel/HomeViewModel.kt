@@ -676,6 +676,7 @@ data class HomeUiState(
     /** Panel rail_cards: max cards per Home rail. */
     val railCards: Int = 20,
     val isRefreshing: Boolean = false,
+    val hasLoadedHome: Boolean = false,
     val fatal: String? = null,
     /** Real local rows only — see [WatchHistoryMerge] for why an unnameable pull is dropped. */
     val continueWatching: List<ResumeTile> = emptyList(),
@@ -2045,6 +2046,7 @@ class HomeViewModel @Inject constructor(
                     val allFailed = loadable.isNotEmpty() && loadable.all { it.error != null && it.items.isEmpty() }
                     state.copy(
                         isRefreshing = false,
+                        hasLoadedHome = true,
                         fatal = if (allFailed) "Couldn't load right now. Try again in a moment." else state.fatal,
                     )
                 }
@@ -2215,6 +2217,7 @@ class HomeViewModel @Inject constructor(
                 _uiState.update {
                     it.copy(
                         isRefreshing = false,
+                        hasLoadedHome = true,
                         fatal = friendlyNetworkError(error, "Couldn't load right now. Try again in a moment."),
                     )
                 }
