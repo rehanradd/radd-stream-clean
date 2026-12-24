@@ -559,8 +559,9 @@ internal fun HomeContent(
     val design = com.raddstream.app.ui.theme.LocalAppDesign.current
     val adViewer = com.raddstream.app.ui.theme.LocalAdViewer.current
     // Owner 24 Dec: language preference remembered across app opens.
-    val filterPrefs = remember {
-        context.getSharedPreferences("home_filter", android.content.Context.MODE_PRIVATE)
+    val filterContext = LocalContext.current
+    val filterPrefs = remember(filterContext) {
+        filterContext.getSharedPreferences("home_filter", android.content.Context.MODE_PRIVATE)
     }
     var filterName by rememberSaveable {
         mutableStateOf(filterPrefs.getString("language_filter", HomeFilter.All.name) ?: HomeFilter.All.name)
