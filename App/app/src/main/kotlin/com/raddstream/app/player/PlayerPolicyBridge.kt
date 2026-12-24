@@ -213,11 +213,10 @@ object SubtitleTrackPolicy {
         // APK4643: canonical codes are 3-letter (hin/urd); the old
         // hi/ur match never fired, so an Urdu/Hindi preference with
         // no Urdu/Hindi track never reached English subtitles.
-        val chain = when (AudioTrackMatcher.canonicalLanguageCode(wanted)) {
-            "hin", "hi" -> listOf(wanted, "Urdu", "English")
-            "urd", "ur" -> listOf(wanted, "Hindi", "English")
-            else -> listOf(wanted)
-        }
+        val chain = chainCodes(wanted).map { code ->
+            if (code == AudioTrackMatcher.canonicalLanguageCode(wanted)) wanted
+            else AudioTrackMatcher.displayName(code) ?: code
+        }.ifEmpty { listOf(wanted) }
         // Chain stops at the first language PRESENT, selected or
         // not: match() returns null for an already-selected track,
         // and falling through would crown English over the Hindi
@@ -266,6 +265,69 @@ object SubtitleTrackPolicy {
             }
         return SubtitleTrackDecision.Select(picked)
     }
+
+    /**
+     * APK4647: the subtitle chain as canonical codes, exact first.
+     * One chain for native rows AND bundle/external rows: Detail
+     * listed an Urdu external subtitle while the player crowned
+     * native English, because the native decide() fell through
+     * Urdu->Hindi->English and the bundle loader then saw a native
+     * Select and never loaded the exact Urdu file. Rank, not
+     * source, decides: exact Urdu anywhere beats Hindi/English
+     * fallback anywhere; native wins a tie (no overlay fetch).
+     */
+    fun chainCodes(preferred: String?): List<String> {
+        val wanted = preferred?.trim()?.takeIf {
+            it.isNotEmpty() && !it.equals(OFF, ignoreCase = true) &&
+                !it.equals(PLAYER_DEFAULT, ignoreCase = true)
+        } ?: return emptyList()
+        return when (AudioTrackMatcher.canonicalLanguageCode(wanted)) {
+            "hin" -> listOf("hin", "urd", "eng")
+            "urd" -> listOf("urd", "hin", "eng")
+            else -> listOfNotNull(AudioTrackMatcher.canonicalLanguageCode(wanted))
+        }
+    }
+
+    /** Chain position of one row (0 = exact preference), null = not in chain. */
+    fun rowChainRank(row: AudioTrackRow, preferred: String?): Int? {
+        val chain = chainCodes(preferred)
+        if (chain.isEmpty()) return null
+        val code = AudioTrackMatcher.canonicalLanguageCode(row.language)
+            ?.takeIf { AudioTrackMatcher.displayName(it) != null }
+            ?: AudioTrackMatcher.languageCodeFromLabel(row.label)
+            ?: AudioTrackMatcher.canonicalLanguageCode(row.language)
+        return chain.indexOf(code).takeIf { it >= 0 }
+    }
+
+    /** Best (lowest) chain rank across rows, null when none is in chain. */
+    fun bestChainRank(rows: List<AudioTrackRow>, preferred: String?): Int? =
+        rows.mapNotNull { rowChainRank(it, preferred) }.minOrNull()
+
+    /**
+     * True when a bundle/external row must win over the native rows:
+     * strictly better chain rank (Urdu bundle over English native
+     * fallback for an Urdu preference). A tie keeps native.
+     */
+    fun bundleBeatsNative(
+        nativeRows: List<AudioTrackRow>,
+        bundleRows: List<AudioTrackRow>,
+        preferred: String?,
+    ): Boolean {
+        val bundle = bestChainRank(bundleRows, preferred) ?: return false
+        val native = bestChainRank(nativeRows, preferred) ?: return true
+        return bundle < native
+    }
+
+    /**
+     * APK4647 Off state: the text renderer flag disagrees with the
+     * pick being installed (disabled + a track, or enabled + Off).
+     * The same-track / override-already shortcut in the player must
+     * never skip the parameters write in that state — an installed
+     * Urdu override under a disabled renderer read as Off checked
+     * with no captions, and the shortcut kept it that way.
+     */
+    fun textRendererMismatch(textDisabled: Boolean, selectingTrack: Boolean): Boolean =
+        textDisabled == selectingTrack
 
     /** The chip-row spelling of "no subtitles", matched case-insensitively above. */
     private const val OFF = "Off"

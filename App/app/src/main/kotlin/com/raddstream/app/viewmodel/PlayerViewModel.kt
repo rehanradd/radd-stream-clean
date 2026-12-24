@@ -7348,12 +7348,53 @@ class PlayerViewModel @Inject constructor(
         // Before the gate: a file with no text tracks has nothing to pick and nothing to
         // silence, and it must not spend the pair a file that has tracks will need.
         if (state.subtitleTracks.isEmpty()) return
+        // APK4647: the gate key carries the ACTUAL selection and the
+        // renderer flag, not only bundle+preference+ids. A quality
+        // switch / failover rebuild can reset Media3 to English or
+        // Off on the same bundle with the same track ids; the old
+        // key read "already honoured" and never corrected it, so
+        // Detail Urdu played English/Off. An actual change re-runs
+        // decide once; the override-already guard in selectTrack
+        // keeps a settled pick from rebuffering.
         val key = bingeBundleKey(store.bundle.value).orEmpty() + "|" +
             effectiveSubtitle + "|" +
-            state.subtitleTracks.joinToString(",") { it.id }
+            state.subtitleTracks.joinToString(",") { it.id } + "|" +
+            state.subtitleTracks.firstOrNull { it.selected }?.id + "|" +
+            c.trackSelectionParameters.disabledTrackTypes.contains(C.TRACK_TYPE_TEXT)
         if (key == subtitleHonouredFor) return
         subtitleHonouredFor = key
-        when (val decision = SubtitleTrackPolicy.decide(state.subtitleTrackRows(), effectiveSubtitle)) {
+        val decision = SubtitleTrackPolicy.decide(state.subtitleTrackRows(), effectiveSubtitle)
+        // APK4647: a bundle overlay already LOADED in a better chain
+        // language (Urdu external loaded at install, before native
+        // tracks reported) must not be cleared by the native chain
+        // fallback (English) crowning over it on the tracks report.
+        // Only a loaded overlay is protected — an unloaded bundle row
+        // may still fail its fetch, and the native fallback is the
+        // honest safety net until the exact file is in hand.
+        if (decision is SubtitleTrackDecision.Select && customSubtitleFromBundle) {
+            val nativePick = state.subtitleTracks.firstOrNull { it.id == decision.id }
+            val loadedBundle = state.bundleSubtitleTracks
+                .firstOrNull { it.id == state.selectedSubtitleId }
+            if (nativePick != null && loadedBundle != null &&
+                SubtitleTrackPolicy.bundleBeatsNative(
+                    listOf(
+                        AudioTrackRow(
+                            nativePick.id, nativePick.language,
+                            nativePick.label, nativePick.selected,
+                            nativePick.supported,
+                        ),
+                    ),
+                    listOf(
+                        AudioTrackRow(
+                            loadedBundle.id, loadedBundle.language,
+                            loadedBundle.label,
+                        ),
+                    ),
+                    effectiveSubtitle,
+                )
+            ) return
+        }
+        when (decision) {
             SubtitleTrackDecision.TurnOff -> selectSubtitleTrack(null, persist = false)
             SubtitleTrackDecision.LeaveAlone -> Unit
             is SubtitleTrackDecision.Select -> {
@@ -7466,8 +7507,12 @@ class PlayerViewModel @Inject constructor(
         // the native apply just ran, not from a selected id that could be
         // stale from the previous bundle. The viewer can still switch to
         // any bundle language from the sheet.
+        // APK4647: a native Select is not enough to stand down — for an
+        // Urdu preference the native chain falls through to English, and
+        // that fallback crowned over the exact Urdu external file Detail
+        // listed. Chain rank decides across sources: bundle exact/pair
+        // beats native fallback; native wins a tie.
         val nativeDecision = SubtitleTrackPolicy.decide(state.subtitleTrackRows(), effectiveSubtitle)
-        if (nativeDecision is SubtitleTrackDecision.Select) return
         val rows = options.map { option ->
             AudioTrackRow(
                 id = option.id,
@@ -7477,6 +7522,11 @@ class PlayerViewModel @Inject constructor(
                 supported = true,
             )
         }
+        if (nativeDecision is SubtitleTrackDecision.Select &&
+            !SubtitleTrackPolicy.bundleBeatsNative(
+                state.subtitleTrackRows(), rows, effectiveSubtitle,
+            )
+        ) return
         val picked = when (val decision = SubtitleTrackPolicy.decide(rows, effectiveSubtitle)) {
             is SubtitleTrackDecision.Select -> options.firstOrNull { it.id == decision.id }
             else -> null
@@ -7608,7 +7658,17 @@ class PlayerViewModel @Inject constructor(
             c.trackSelectionParameters.overrides.values.any { ov ->
                 ov.mediaTrackGroup == option.group && ov.trackIndices == listOf(option.trackIndex)
             }
-        if (!sameTrack && !overrideAlready) {
+        // APK4647: an installed override under a DISABLED text
+        // renderer is Off, not playing — the shortcut must not skip
+        // the write that re-enables it (and the mirror: Off pick
+        // while enabled must write the disable).
+        val rendererMismatch = trackType == C.TRACK_TYPE_TEXT &&
+            SubtitleTrackPolicy.textRendererMismatch(
+                textDisabled = c.trackSelectionParameters.disabledTrackTypes
+                    .contains(C.TRACK_TYPE_TEXT),
+                selectingTrack = option != null,
+            )
+        if (rendererMismatch || (!sameTrack && !overrideAlready)) {
             var builder = c.trackSelectionParameters.buildUpon()
                 .clearOverridesOfType(trackType)
             if (trackType == C.TRACK_TYPE_TEXT) {
