@@ -73,8 +73,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilledTonalButton
@@ -169,7 +167,7 @@ import com.raddstream.app.ui.components.shinyJadeBackground
 import com.raddstream.app.ui.components.shouldAskNotificationPermission
 import com.raddstream.app.ui.components.CapabilityChip
 import com.raddstream.app.ui.components.cleanQualityBadge
-import com.raddstream.app.ui.components.CastRow
+import com.raddstream.app.ui.components.castPhotoUrl
 import com.raddstream.app.ui.components.mergeCastAndDirectors
 import com.raddstream.app.ui.components.mergeCastPhotos
 import com.raddstream.app.ui.components.EmptyState
@@ -610,7 +608,7 @@ fun DetailScreen(
                     seasonIdentity = state.seasonIdentity,
                     seasonCount = 0,
                     includedPill = null,
-                    pageSides = Modifier.padding(horizontal = RaddTokens.Space.Gutter),
+                    pageSides = Modifier.padding(horizontal = RaddTokens.Space.Lg), // v8 side margin 16dp
                     matchPercent = state.matchPercent,
                     // Owner tap-to-play: the loading hero tap queues
                     // through playPrimary exactly like the Play button
@@ -638,7 +636,7 @@ fun DetailScreen(
                     )
                 ) {
                     PrimaryActions(
-                        modifier = Modifier.padding(horizontal = RaddTokens.Space.Gutter),
+                        modifier = Modifier.padding(horizontal = RaddTokens.Space.Lg),
                         playLabel = "Play",
                         playEnabled = true,
                         playStarting = state.playPending,
@@ -1579,12 +1577,6 @@ internal fun DetailContent(
     // is one title's, so the set is session-scoped — a new title rebuilds
     // this content with a fresh set.
     var enteredSectionIndices by remember { mutableStateOf(setOf<Int>()) }
-    // Spacious pass (Dec 2026): the Details block is collapsible now,
-    // default EXPANDED — the genres, Languages row and Match %
-    // disclosure hide behind one tap on the header when the viewer
-    // wants them out of the way. Hoisted above the LazyColumn so the
-    // choice survives scrolling the section out and back.
-    var detailsExpanded by remember { mutableStateOf(true) }
     // Eng Sub and Original share one audio track, so audio alone cannot
     // paint the tapped chip. Remember the tap for this title; on open
     // (no tap yet) the subtitle pick decides, see detailLanguageChipSelected.
@@ -1597,7 +1589,7 @@ internal fun DetailContent(
     // 16dp, and the hero item does not. The top stays 0 (edge-to-edge
     // under the transparent bar) and the bottom keeps the page's
     // breathing room, both from the caller's [detailContentPadding].
-    val pageSides = Modifier.padding(horizontal = RaddTokens.Space.Gutter)
+    val pageSides = Modifier.padding(horizontal = RaddTokens.Space.Lg) // v8 fixed scale: side margin 16dp
     val listPadding = PaddingValues(
         start = 0.dp,
         top = contentPadding.calculateTopPadding(),
@@ -1657,6 +1649,60 @@ internal fun DetailContent(
     } else {
         null
     }
+    // Detail v8 exact copy: one compact page. Language truth, cast
+    // and synopsis are derived once here so the dropdown row, the
+    // one-line Starring row and the More sheet can never disagree
+    // (no duplicate sections painting the same fact twice).
+    val detailChips = detailLanguageChips(
+        qualityOptions, post.originalLanguage,
+        fallbackAudioLanguages = listOfNotNull(post.language) +
+            post.languages.orEmpty().filterNotNull(),
+        englishSubtitled = post.englishSubtitled == true,
+    )
+    val synopsis = post.synopsis?.takeIf { it.isNotBlank() }
+        ?.let { UserWords.cleanSynopsis(UserWords.stripSectionMarkers(it)) }
+    val castPeople = post.castPeople.orEmpty().filter { it.name.isNotBlank() }
+    val directors = post.directorPeople.orEmpty().filter { it.name.isNotBlank() }
+    val cast = castPeople.map { it.name }.ifEmpty { parseCastNames(post.castNames) }
+    val (people, peopleRoles) = mergeCastAndDirectors(
+        cast = cast,
+        characters = castPeople.associate { it.name to it.character },
+        directors = directors.map { it.name },
+        directorLabel = directorLabel,
+    )
+    val peoplePhotos = mergeCastPhotos(
+        resolved = castPhotos,
+        credited = (castPeople + directors).associate { it.name to it.photoUrl },
+    )
+    var showMoreSheet by rememberSaveable(post.id, post.workRef) {
+        mutableStateOf(false)
+    }
+    // Episode boxes select; Play Now / hero Play / More-sheet Play
+    // play the selection. No explicit tap keeps the existing
+    // resume/next primary (warm link untouched behind the poster).
+    var selectedEpisodeState by rememberSaveable(
+        post.id, post.workRef, detailSelectedSeason?.number,
+    ) { mutableStateOf<Int?>(null) }
+    val seasonEpisodeNumbers =
+        detailSelectedSeason?.episodes.orEmpty().map { it.numberWithinSeason }
+    val selectedEpisode = detailSelectedEpisode(
+        explicit = selectedEpisodeState,
+        episodeNumbers = seasonEpisodeNumbers,
+        nextEpisode = nextEpisode?.takeIf {
+            it.first == detailSelectedSeason?.number
+        }?.second,
+    )
+    val playSelected: () -> Unit = {
+        val season = detailSelectedSeason
+        val episode = selectedEpisode
+        if (isSeries && season != null && episode != null &&
+            selectedEpisodeState != null
+        ) {
+            onPlayEpisode(season.number, episode)
+        } else {
+            onPlayPrimary()
+        }
+    }
     LazyColumn(
         state = detailListState,
         modifier = Modifier.fillMaxSize().testTag(DetailContentListTag),
@@ -1699,7 +1745,7 @@ internal fun DetailContent(
                     pageSides = pageSides,
                     matchPercent = matchPercent,
                     quality = videoQualityText,
-                    onPlayPrimary = onPlayPrimary,
+                    onPlayPrimary = playSelected,
                     playEnabled = playEnabled,
                     sharedElementKey = sharedElementKey,
                     sharedTransitionScope = sharedTransitionScope,
@@ -1724,12 +1770,16 @@ internal fun DetailContent(
             ) {
                 PrimaryActions(
                     modifier = pageSides,
-                    playLabel = playLabel,
+                    playLabel = if (isSeries && selectedEpisodeState != null) {
+                        "Play Now"
+                    } else {
+                        playLabel
+                    },
                     playEnabled = playEnabled,
                     playStarting = playStarting,
                     playProgress = playProgress,
                     playStage = playStage,
-                    onPlayPrimary = onPlayPrimary,
+                    onPlayPrimary = playSelected,
                     downloadLabel = downloadLabel,
                     downloadEnabled = downloadEnabled,
                     downloadProgress = downloadProgress,
@@ -1739,7 +1789,7 @@ internal fun DetailContent(
                     onTryAgain = onTryAgain,
                     isFavorite = isFavorite,
                     onToggleFavorite = onToggleFavorite,
-                    showAddAction = false,
+                    showAddAction = true, // v8: Save rides the actions row
                     deadEndReason = deadEndReason,
                 )
             }
@@ -1773,170 +1823,105 @@ internal fun DetailContent(
             }
         }
 
-        // Mockup Detail: language chips directly under Download.
-        // Quality choice lives in the Download sheet / player.
-        // No ad card on Detail first screen.
-        val detailChips = detailLanguageChips(
-            qualityOptions, post.originalLanguage,
-            fallbackAudioLanguages = listOfNotNull(post.language) +
-                post.languages.orEmpty().filterNotNull(),
-            englishSubtitled = post.englishSubtitled == true,
-        )
-        if (detailChips.isNotEmpty()) {
-            item(key = "detail-languages", contentType = "detail-languages") {
-                DetailLanguageChips(
-                    chips = detailChips,
-                    selectedAudio = selectedAudio,
-                    selectedSubtitle = selectedSubtitle,
-                    tappedLabel = tappedLanguageChip,
-                    onChipTapped = { tappedLanguageChip = it },
-                    onSelectAudio = onSelectAudio,
-                    onSelectEngSub = onSelectEngSub,
-                    modifier = pageSides,
-                )
-            }
-        }
-        // Season before Quality (series only; movies have no season
-        // header), episode boxes after Quality below.
-        if (detailSelectedSeason != null && (detailSelectedSeason.episodes.isNotEmpty() || detailSelectedSeason.packedPrints.isNotEmpty())) {
-            item(key = "detail-seasons-header", contentType = "seasons-header") {
-                // Lane C2: clear season block header (old structure):
-                // Season title + episode count left, counted dropdown
-                // right; Quality then episode rows follow together.
+        // Detail v8 exact copy: Language / Quality / Season are
+        // three dropdown pills in ONE row (globe / gauge / layers,
+        // 44dp, icon 20dp), each opening its bottom sheet. A movie
+        // has no season pill; a title with no known language or no
+        // quality truth shows only the pills it can honestly name.
+        if (detailChips.isNotEmpty() || qualityOptions.isNotEmpty() ||
+            detailSelectedSeason != null
+        ) {
+            item(key = "detail-dropdowns", contentType = "detail-dropdowns") {
                 Row(
                     modifier = pageSides.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Md),
                 ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "Season",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface,
-                        )
-                        Text(
-                            text = "Season ${detailSelectedSeason.number} · ${detailSelectedSeason.episodeCountLabel}",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
+                    if (detailChips.isNotEmpty()) {
+                        DetailLanguageDropdown(
+                            chips = detailChips,
+                            selectedAudio = selectedAudio,
+                            selectedSubtitle = selectedSubtitle,
+                            tappedLabel = tappedLanguageChip,
+                            onChipTapped = { tappedLanguageChip = it },
+                            onSelectAudio = onSelectAudio,
+                            onSelectEngSub = onSelectEngSub,
+                            modifier = Modifier.weight(1f),
                         )
                     }
-                    SeasonDropdown(
-                        seasons = seasons,
-                        selectedSeason = detailSelectedSeason.number,
-                        onSelectSeason = onSelectEpisodeRowSeason,
-                        compact = true,
-                    )
+                    if (qualityOptions.isNotEmpty()) {
+                        DetailQualitySelector(
+                            modifier = Modifier.weight(1f),
+                            qualityOptions = qualityOptions,
+                            lockedBands = lockedQualityBands,
+                            selectedBand = selectedBand,
+                            onOpenQualitySheet = onOpenQualitySheet,
+                            onLockedQualityBand = onLockedQualityBand,
+                        )
+                    }
+                    detailSelectedSeason?.let { season ->
+                        SeasonDropdown(
+                            seasons = seasons,
+                            selectedSeason = season.number,
+                            onSelectSeason = onSelectEpisodeRowSeason,
+                            compact = true,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
                 }
             }
         }
-        // Quality selector reuses the existing browse sheet; picking
-        // a band re-warms that choice in the ViewModel.
-        if (qualityOptions.isNotEmpty()) {
-            item(key = "detail-quality", contentType = "detail-quality") {
-                DetailQualitySelector(
-                    modifier = pageSides,
-                    qualityOptions = qualityOptions,
-                    lockedBands = lockedQualityBands,
-                    selectedBand = selectedBand,
-                    onOpenQualitySheet = onOpenQualitySheet,
-                    onLockedQualityBand = onLockedQualityBand,
-                )
-            }
-        }
 
-        // P0-9 (Nov 2026): the cam warning card is gone — "cam" is
-        // camcorder-rip vocabulary no streamer ships to viewers. No
-        // replacement card: the low-quality signal lives per print
-        // (RankedPrint.isCam), not per quality band, so no chip on
-        // this page can honestly carry a "Low quality source" badge —
-        // a band mixes cam and clean prints. The card is dropped
-        // entirely, per the audit's own fallback.
-
-        // Detail redesign (Nov 2026): the story comes first — Netflix and
-        // Disney+ both put the synopsis directly under the actions, and
-        // ours buried it under a quality ladder and two upsell cards.
-        // 2-button detail (Nov 2026): the ladder is gone from this page
-        // as cards — quality is chosen in the Video row's browse sheet
-        // above, never in a rung list — and the hero's included pill
-        // already states the tier.
-        // Frame-audit T4 (29 Nov 2026): the scraped description is
-        // often a download-site blurb, not a synopsis — the SEO prefix
-        // is stripped, and when no clean synopsis survives the
-        // description is hidden instead of showing the spam.
-        val synopsis = post.synopsis?.takeIf { it.isNotBlank() }
-            ?.let { UserWords.cleanSynopsis(UserWords.stripSectionMarkers(it)) }
-
-        // Spacious pass (Dec 2026): the utility row is gone — Save
-        // lives in the top bar's corner cluster, Report + Similar
-        // in its More overflow. Nothing it carried is lost, and the
-        // page keeps no second copy of any of them.
-
-        // P1-8 (Nov 2026): the languages line lived here — "Audio &
-        // Subtitles", a name that matched neither its destination
-        // (Languages) nor its place on the page. It lives in the
-        // Details block now (after Cast), as a "Languages" row that
-        // opens the same screen; the genres ride with it.
-
-        // DT-1 (Dec 2026): the server caps the detail at 1,000
-        // releases, and the "Show all versions (1,000+)" button that
-        // used to sit here only re-fetched the same capped list —
-        // getPostDetail takes no offset, so no next page exists to
-        // load, and wiring one needs a new paged detail contract on
-        // the server, not a client tap. The button is gone rather
-        // than kept as a false promise. The cap stays the app's
-        // problem, not the viewer's: the per-season episode counts
-        // ARE corrected (B2) — the v2 `episode_guide` carries the
-        // true total per season, and the season rows read it — and
-        // the quality ladder already collapses every capped release
-        // into one row per band, so no version the viewer can pick
-        // is hidden behind the cap.
-        // P1-8 (Nov 2026): one path to the episodes, Netflix shape — a
-        // season dropdown + an inline episode list on this page. The
-        // swipeable episode row is gone. The season sub-page is the
-        // second path again (DT-2): the header below carries a
-        // "See all" into it, for a 100+ episode season's tile grid
-        // and batch download.
-        // The per-season counts ARE corrected (B2): the v2
-        // `episode_guide` carries the true total per season, and the
-        // dropdown reads it — but the episodes behind it are still
-        // only the capped releases. A season whose episodes live only
-        // in a pack shows its pack row instead of a list; a mixed
-        // season shows both. The episode rows are LazyColumn items
-        // (not a nested list), so a 100+ episode season still recycles.
+        // Episodes up, directly under the dropdowns: 56x44 number
+        // boxes, gap 8dp, selected box clear, crown on a premium
+        // locked episode. Tapping a box selects it; Play Now plays
+        // the selection. No duplicate episode rows below.
         if (isSeries) {
             val selectedSeason = detailSelectedSeason
             if (selectedSeason != null) {
-                // Batch5: pack card only when no episode rows — else duplicate Play season.
-                if (selectedSeason.episodes.isEmpty()) selectedSeason.packedPrints.maxByOrNull { it.rankKey }?.let { packPrint ->
-                    item(key = "detail-season-pack", contentType = "season-pack") {
-                        Box(pageSides) {
-                            SeasonPackRow(
-                                season = selectedSeason,
-                                onPlay = { onPlayPack(packPrint) },
-                                onKeep = { onDownloadPack(packPrint) },
-                            )
+                if (selectedSeason.episodes.isEmpty()) {
+                    selectedSeason.packedPrints.maxByOrNull { it.rankKey }?.let { packPrint ->
+                        item(key = "detail-season-pack", contentType = "season-pack") {
+                            Box(pageSides) {
+                                SeasonPackRow(
+                                    season = selectedSeason,
+                                    onPlay = { onPlayPack(packPrint) },
+                                    onKeep = { onDownloadPack(packPrint) },
+                                )
+                            }
                         }
                     }
-                }
-                if (selectedSeason.episodes.isNotEmpty()) {
-                    // Lane C2: episode number chips removed — they
-                    // duplicated the episode rows directly below
-                    // (same tap, same play). Rows alone, compact.
-                    // Screenshot pass 2, issue 8 (30 Nov 2026): name the
-                    // holes instead of leaving the jump unexplained — the
-                    // rows come from the prints' ranges, so an episode no
-                    // version covers never becomes a row and the list jumps
-                    // 1 → 4. The note only ever appears when the rendered
-                    // numbers actually have a hole.
-                    selectedSeason.missingEpisodesNote?.let { note ->
-                        item(key = "detail-episode-gaps", contentType = "episode-gaps") {
-                            Box(pageSides) {
+                } else {
+                    item(key = "detail-episodes", contentType = "detail-episodes") {
+                        Column(verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm)) {
+                            EpisodeQuickChips(
+                                episodes = seasonEpisodeNumbers,
+                                nextEpisode = selectedEpisode,
+                                onPlayEpisode = { episode ->
+                                    selectedEpisodeState = episode
+                                },
+                                showHeader = false,
+                                seasonNumber = selectedSeason.number,
+                                lockedEpisodes = seasonEpisodeNumbers.filter { episode ->
+                                    PremiumLockPolicy.episodeLocked(
+                                        design.premiumEnabled,
+                                        adViewer.isPremium || adViewer.isTrial,
+                                        design.premiumForAll,
+                                        design.premiumRules(),
+                                        post.id,
+                                        selectedSeason.number,
+                                        episode,
+                                    )
+                                }.toSet(),
+                            )
+                            selectedSeason.missingEpisodesNote?.let { note ->
                                 Text(
                                     text = note,
-                                    style = MaterialTheme.typography.bodySmall,
+                                    style = MaterialTheme.typography.bodyMedium.copy(
+                                        fontSize = brandSp(13), lineHeight = brandSp(18),
+                                    ),
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = pageSides,
                                 )
                             }
                         }
@@ -1945,307 +1930,104 @@ internal fun DetailContent(
             }
         }
 
-        // Owner reject 23:47: episode rows sit WITH the number boxes
-        // in one season block (Season -> Quality -> chips -> rows ->
-        // next season), never after Storyline/Cast/footer.
-        if (isSeries) {
-            val rowsSeason = seasons.firstOrNull { it.number == episodeRowSeason }
-                ?: seasons.minByOrNull { it.number }
-            if (rowsSeason != null && rowsSeason.episodes.isNotEmpty()) {
-                val selectedSeason = rowsSeason
-                items(
-                        selectedSeason.episodes,
-                        key = { "episode-${selectedSeason.number}-${it.numberWithinSeason}" },
-                    ) { episode ->
-                        Box(pageSides) {
-                            // Season quality switch (Dec 2026): the chip
-                            // shows the band this episode will play, or
-                            // "No copy" when it has none — but only when
-                            // the caller provides quality info at all
-                            // (episodeQualityLabel null = no chip, so
-                            // tests and previews keep their screenshots).
-                            val label = episodeQualityLabel?.invoke(
-                                selectedSeason.number,
-                                episode.numberWithinSeason,
-                            )
-                            EpisodeListRow(
-                                episode = episode,
-                                isWatched = episodeProgress[selectedSeason.number to episode.numberWithinSeason]?.watched == true,
-                                isNext = nextEpisode == (selectedSeason.number to episode.numberWithinSeason),
-                                onPlay = { onPlayEpisode(selectedSeason.number, episode.numberWithinSeason) },
-                                onDownload = { onDownloadEpisode(selectedSeason.number, episode.numberWithinSeason) },
-                                posterUrl = post.posterUrl,
-                                qualityLabel = if (episodeQualityLabel == null) null else (label ?: "Not available"),
-                                onQualityClick = label?.let {
-                                    { onEpisodeQualityClick(selectedSeason.number, episode.numberWithinSeason) }
-                                },
-                                downloadEnabled = episodeHasDownload(
-                                    selectedSeason.number,
-                                    episode.numberWithinSeason,
-                                ),
-                            )
-                            // Premium episode badge (24 Dec):
-                            // master OFF renders nothing.
-                            if (PremiumLockPolicy.episodeLocked(
-                                    design.premiumEnabled,
-                                    adViewer.isPremium ||
-                                        adViewer.isTrial,
-                                    design.premiumForAll,
-                                    design.premiumRules(),
-                                    (post.id.toLong())
-                                        .toInt(),
-                                    selectedSeason.number,
-                                    episode.numberWithinSeason)
-                            ) {
-                                PremiumLockBadge(
-                                    modifier = Modifier
-                                        .align(Alignment.TopEnd)
-                                        .padding(
-                                            end = RaddTokens.Space.Sm,
-                                            top = RaddTokens.Space.Sm,
-                                        ),
-                                )
-                            }
-                        }
-                    }
-            }
-        }
-
-        // Season-search: after this season's episodes, the next
-        // season is one clear tap — finishing Season 2 offers
-        // Season 3 here, no trip back to Search.
-        if (isSeries) {
-            val currentSeasonNumber =
-                seasons.firstOrNull { it.number == episodeRowSeason }?.number
-                    ?: seasons.minByOrNull { it.number }?.number
-            val nextSeasonNumber = currentSeasonNumber?.let { current ->
-                seasons.map { it.number }.filter { it > current }.minOrNull()
-            }
-            if (nextSeasonNumber != null) {
-                item(key = "detail-next-season", contentType = "next-season") {
-                    Box(pageSides) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .heightIn(min = 48.dp)
-                                .clip(RaddTokens.Shape.Input)
-                                .background(MaterialTheme.colorScheme.surface)
-                                .clickable(role = Role.Button) {
-                                    onSelectEpisodeRowSeason(nextSeasonNumber)
-                                }
-                                .semantics {
-                                    contentDescription =
-                                        "Open next season, Season $nextSeasonNumber"
-                                }
-                                .padding(
-                                    horizontal = RaddTokens.Space.Md,
-                                    vertical = RaddTokens.Space.Md,
-                                ),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text(
-                                text = "Next: Season $nextSeasonNumber",
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.primary,
-                                maxLines = 1,
-                            )
-                        }
-                    }
-                }
-            }
-        }
-
-        // Mockup Detail: Storyline after Season/episodes.
+        // Storyline, compact: section head + More, two lines only.
+        // The full story and every detail live in the More sheet.
+        // Top padding + the list gap = the 20dp section gap.
         if (synopsis != null) {
             item(
                 key = detailStorylineItemKey(post.id, post.workRef),
                 contentType = "detail-synopsis",
             ) {
-                Column(pageSides, verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm)) {
-                    Text(
-                        text = "Storyline",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
-                    ExpandableSynopsis(text = synopsis)
-                }
-            }
-        }
-
-        // Cast, from the catalog's own scraped list — only what the server
-        // actually stored, parsed into names (see parseCastNames). A title
-        // with no cast data shows no section at all: no fake names, no
-        // empty "Cast" header. A tap opens the Actor screen.
-        // 3902: credited people (photo + character) when the server
-        // sends them; the scraped cast string is the fallback. A tap
-        // opens the person page for cast and director alike.
-        val castPeople = post.castPeople.orEmpty().filter { it.name.isNotBlank() }
-        val directors = post.directorPeople.orEmpty().filter { it.name.isNotBlank() }
-        val cast = castPeople.map { it.name }.ifEmpty { parseCastNames(post.castNames) }
-        // Owner (23 Dec 2026): ONE compact photo-first row — main
-        // actors first, directors in the same row after them, never a
-        // separate Director row. A tap opens the full person page.
-        val (people, peopleRoles) = mergeCastAndDirectors(
-            cast = cast,
-            characters = castPeople.associate { it.name to it.character },
-            directors = directors.map { it.name },
-            directorLabel = directorLabel,
-        )
-        if (people.isNotEmpty()) {
-            item(key = "detail-cast", contentType = "detail-cast") {
-                DetailEntrance(
-                    index = 6,
-                    enteredIds = enteredSectionIndices,
-                    onEntered = { enteredSectionIndices = enteredSectionIndices + it },
+                Column(
+                    modifier = pageSides.padding(top = RaddTokens.Space.Md),
+                    verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm),
                 ) {
-                    // Lane6 cast clipped right: pageSides gutter +
-                    // CastRow end padding double-inset the row and
-                    // hard-clipped the last face at the gutter.
-                    // Full-bleed here; CastRow owns symmetric
-                    // gutter content padding so last cast clears.
-                    Box(Modifier.fillMaxWidth()) {
-                        CastRow(
-                            cast = people,
-                            photos = mergeCastPhotos(
-                                resolved = castPhotos,
-                                credited = (castPeople + directors)
-                                    .associate { it.name to it.photoUrl },
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = "Storyline",
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.weight(1f),
+                            maxLines = 1,
+                        )
+                        Text(
+                            text = "More \u203a",
+                            style = MaterialTheme.typography.bodyMedium.copy(
+                                fontSize = brandSp(14), lineHeight = brandSp(20),
                             ),
-                            onActorClick = onActorClick,
-                            characters = peopleRoles,
-                            // MovieBox More-details sheet: same title,
-                            // poster, meta and synopsis already on this
-                            // page — no second fetch, no invented facts.
-                            moreDetailsTitle = UserWords.detailTitle(
-                                displayTitle = post.displayTitleWire,
-                                cleanTitle = post.cleanTitle,
-                                title = post.title,
-                                year = post.year,
-                                contentType = post.contentType,
-                                languages = emptyList(),
-                            ),
-                            moreDetailsPosterUrl = post.posterUrl,
-                            moreDetailsMeta = listOfNotNull(
-                                post.imdbRating?.takeIf { it.isNotBlank() }?.let { "\u2605 $it" },
-                                post.year?.toString(),
-                                post.genres?.takeIf { it.isNotBlank() },
-                            ).joinToString(" | ").takeIf { it.isNotBlank() },
-                            moreDetailsSynopsis = synopsis,
-                            title = "Top Cast",
-                            showMoreDetailsAction = false,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.primary,
+                            maxLines = 1,
+                            modifier = Modifier
+                                .heightIn(min = 44.dp) // token-exempt: v8 More tap row
+                                .clickable(role = Role.Button) { showMoreSheet = true }
+                                .semantics { contentDescription = "More details" }
+                                .padding(
+                                    start = RaddTokens.Space.Md,
+                                    top = RaddTokens.Space.Md,
+                                    bottom = RaddTokens.Space.Md,
+                                ),
                         )
                     }
+                    Text(
+                        text = synopsis,
+                        style = MaterialTheme.typography.bodyMedium.copy(
+                            fontSize = brandSp(14), lineHeight = brandSp(20),
+                        ),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 }
             }
         }
 
-        // Ads placement detail: below actions/cast, never over video,
-        // never blocking Play/Download. OFF by default, renders nothing.
-        if (design.adPlacementVisible(AdPlacements.DETAIL, adViewer)) {
-            item(key = "detail-ad", contentType = "detail-ad") {
-                PanelAdCard(AdPlacements.DETAIL, adViewer, modifier = pageSides)
-            }
-        }
-
-        // Mockup Detail: Save/Follow/Report/Restart below Top Cast,
-        // never over the video.
-        item(key = "detail-footer-actions", contentType = "detail-footer-actions") {
-            DetailFooterActions(
-                modifier = pageSides,
-                isFavorite = isFavorite,
-                onToggleFavorite = onToggleFavorite,
-                isSeries = isSeries,
-                isFollowed = isFollowed,
-                onToggleFollow = onToggleFollow,
-                onReport = onReport,
-                showRestart = showRestart,
-                onRestart = onRestart,
-                onOpenSeason = if (isSeries) {
-                    { (seasons.firstOrNull { it.number == episodeRowSeason } ?: seasons.minByOrNull { it.number })?.let { onOpenSeason(it.number) } }
-                } else null,
-            )
-        }
-
-        // P1-8 (Nov 2026): the Details block — genres, languages, and
-        // the Match % disclosure, in one place, after Cast. The genre
-        // chips left the hero (chips on a backdrop read as a filter
-        // affordance); the languages line left its standalone slot
-        // (its name matched neither its destination, Languages, nor
-        // its place on the page). Nothing here reorders the page: the
-        // block sits between Cast and More Like This, and renders
-        // nothing at all when the title carries none of the three.
-        // The work's own languages are a plain val, not remember: this
-        // runs in the LazyColumn's scope, which is not a @Composable
-        // context, and the list is one short parse.
-        // Lane C2: Details no longer repeats Languages — the
-        // language chips under Download already state it once.
-        if (detailGenreChips(post.genreList).isNotEmpty() ||
-            matchPercent != null
-        ) {
-            item(key = "detail-details", contentType = "details") {
-                // P1-8 fixup: the header stays outside the entrance —
-                // it is the anchor the tests swipe to, so it is always
-                // in the semantics tree and placed (the P1-9 rail does
-                // the same; DetailEntrance hid the header until its
-                // delay elapsed, Android 45538692963, and the
-                // genresLiveInTheDetailsBlockNotTheHero test caught the
-                // same shape here in Android 45810913696). Only the
-                // rows ride the entrance now; the gaps are unchanged
-                // (12dp between header and rows, as inside the block).
-                Column(verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Md)) {
-                    Box(pageSides) {
-                        // Spacious pass (Dec 2026): the Details header
-                        // is the collapse toggle — one tap hides the
-                        // whole block, default expanded. The chevron
-                        // points up while open, down while closed. The
-                        // Match % disclosure inside stays collapsed by
-                        // default, as before.
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .heightIn(min = 48.dp)
-                                .clickable(
-                                    onClick = { detailsExpanded = !detailsExpanded },
-                                    role = Role.Button,
-                                )
-                                .semantics {
-                                    contentDescription = if (detailsExpanded) {
-                                        "Details, expanded"
-                                    } else {
-                                        "Details, collapsed"
-                                    }
-                                },
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            SectionHeader(
-                                title = "Details",
-                                modifier = Modifier.weight(1f).padding(horizontal = 0.dp),
-                            )
-                            Icon(
-                                painterResource(
-                                    if (detailsExpanded) R.drawable.ic_action_keyboard_arrow_up
-                                    else R.drawable.ic_action_keyboard_arrow_down,
-                                ),
-                                contentDescription = null,
-                                modifier = Modifier.size(RaddTokens.Icon.Lg),
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    }
-                    AnimatedVisibility(visible = detailsExpanded) {
-                        // 3963: no entrance delay — header over empty black was the void.
-                        Box(pageSides) {
-                                DetailsSection(
-                                    genres = post.genreList,
-                                    audioLine = null,
-                                    matchPercent = matchPercent,
-                                    onOpenLanguages = onOpenLanguages,
-                                    onGenreClick = onGenreClick,
-                                )
-                        }
-                    }
+        // Starring: ONE line on the main page. Cast cards live
+        // only inside the More sheet (v8); tapping this line, or
+        // Storyline More, opens that sheet.
+        if (people.isNotEmpty()) {
+            item(key = "detail-starring", contentType = "detail-starring") {
+                Row(
+                    modifier = pageSides
+                        .fillMaxWidth()
+                        .then(
+                            if (synopsis == null) {
+                                Modifier.padding(top = RaddTokens.Space.Md)
+                            } else {
+                                Modifier
+                            },
+                        )
+                        .heightIn(min = 44.dp) // token-exempt: v8 Starring tap row
+                        .clickable(role = Role.Button) { showMoreSheet = true }
+                        .semantics {
+                            contentDescription =
+                                "Starring ${people.take(2).joinToString(", ")}. More details"
+                        },
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = detailStarringLine(people),
+                        style = MaterialTheme.typography.bodyMedium.copy(
+                            fontSize = brandSp(14), lineHeight = brandSp(20),
+                        ),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                    Spacer(Modifier.width(RaddTokens.Space.Sm))
+                    Text(
+                        text = "More \u203a",
+                        style = MaterialTheme.typography.bodyMedium.copy(
+                            fontSize = brandSp(14), lineHeight = brandSp(20),
+                        ),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                    )
                 }
             }
         }
@@ -2262,7 +2044,7 @@ internal fun DetailContent(
         if (similarLoading && similarTitles.isEmpty()) {
             item(key = "detail-similar", contentType = "similar-loading") {
                 Column(verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Xxs)) {
-                    SectionHeader(title = "More Like This", modifier = pageSides)
+                    SectionHeader(title = "More Like This", modifier = pageSides.padding(top = RaddTokens.Space.Md), titleStyle = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold))
                     PosterRailSkeleton()
                 }
             }
@@ -2285,7 +2067,7 @@ internal fun DetailContent(
                     modifier = pageSides,
                     verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm),
                 ) {
-                    SectionHeader(title = "More Like This")
+                    SectionHeader(title = "More Like This", titleStyle = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold))
                     Text(
                         text = "Couldn't load.",
                         style = MaterialTheme.typography.bodySmall,
@@ -2324,17 +2106,19 @@ internal fun DetailContent(
                 Column(
                     modifier = Modifier
                         .bringIntoViewRequester(similarBringIntoView)
-                        .then(pageSides),
+                        .then(pageSides)
+                        .padding(top = RaddTokens.Space.Md),
                     verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Xxs),
                 ) {
-                    SectionHeader(title = "More Like This")
-                    // MovieBox benchmark: For-you as a 3-column poster
+                    SectionHeader(title = "More Like This", titleStyle = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold))
+                    // v8: 3-column poster grid up, gap 10dp; at 16dp
+                    // sides each poster is about 31% of the width.
                     // grid (same gridStyle card as Search/Browse), not a
                     // side-scrolling rail the viewer must hunt through.
-                    Column(verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Md)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(RaddTokens.Component.DetailQualityCardGap)) {
                         moreLikeGridRows(similarTitles).forEach { rowTitles ->
                             Row(
-                                horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm),
+                                horizontalArrangement = Arrangement.spacedBy(RaddTokens.Component.DetailQualityCardGap),
                                 modifier = Modifier.fillMaxWidth(),
                             ) {
                                 rowTitles.forEach { similar ->
@@ -2356,7 +2140,627 @@ internal fun DetailContent(
                 }
             }
         }
+
+        // Panel ad (OFF by default) and the utility actions sit
+        // below More Like This, never pushing it down the page.
+        // Save is not repeated here: it rides the actions row.
+        if (design.adPlacementVisible(AdPlacements.DETAIL, adViewer)) {
+            item(key = "detail-ad", contentType = "detail-ad") {
+                PanelAdCard(AdPlacements.DETAIL, adViewer, modifier = pageSides)
+            }
+        }
+        item(key = "detail-footer-actions", contentType = "detail-footer-actions") {
+            DetailFooterActions(
+                modifier = pageSides,
+                isFavorite = isFavorite,
+                onToggleFavorite = onToggleFavorite,
+                isSeries = isSeries,
+                isFollowed = isFollowed,
+                onToggleFollow = onToggleFollow,
+                onReport = onReport,
+                showRestart = showRestart,
+                onRestart = onRestart,
+                onOpenSeason = if (isSeries) {
+                    { detailSelectedSeason?.let { onOpenSeason(it.number) } }
+                } else null,
+            )
+        }
     }
+    if (showMoreSheet) {
+        DetailMoreSheet(
+            post = post,
+            synopsis = synopsis,
+            people = people,
+            peopleRoles = peopleRoles,
+            peoplePhotos = peoplePhotos,
+            directors = directors.map { it.name },
+            languageLabels = detailChips.map { it.label },
+            qualityOptions = qualityOptions,
+            selectedBand = selectedBand,
+            downloadLabel = downloadLabel,
+            isSeries = isSeries,
+            seasonCount = seasons.map { it.number }.distinct().size,
+            episodeCount = seasons.sumOf { it.episodes.size },
+            selectedSeason = detailSelectedSeason?.number,
+            selectedEpisode = selectedEpisode,
+            isFavorite = isFavorite,
+            onToggleFavorite = onToggleFavorite,
+            playEnabled = playEnabled,
+            onPlaySelected = {
+                showMoreSheet = false
+                playSelected()
+            },
+            onActorClick = { actor ->
+                showMoreSheet = false
+                onActorClick(actor)
+            },
+            onGenreClick = { genre ->
+                showMoreSheet = false
+                onGenreClick(genre)
+            },
+            matchPercent = matchPercent,
+            onDismiss = { showMoreSheet = false },
+        )
+    }
+}
+
+/**
+ * Detail More sheet (v8 exact copy): poster + title + meta,
+ * Trailer / Save, full Storyline, Details rows (director,
+ * country, language, subtitles, quality, download — only facts
+ * the title actually carries, never invented), Starring cast
+ * CARDS (photo top 64dp, actor name, character in jade; tap
+ * opens that actor's titles through the existing actor door),
+ * then Play the selected episode / Play Now. Cast cards live
+ * only here; the main page keeps one Starring line.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun DetailMoreSheet(
+    post: PostDetail,
+    synopsis: String?,
+    people: List<String>,
+    peopleRoles: Map<String, String?>,
+    peoplePhotos: Map<String, String?>,
+    directors: List<String>,
+    languageLabels: List<String>,
+    qualityOptions: List<QualityOption>,
+    selectedBand: String?,
+    downloadLabel: String,
+    isSeries: Boolean,
+    seasonCount: Int,
+    episodeCount: Int,
+    selectedSeason: Int?,
+    selectedEpisode: Int?,
+    isFavorite: Boolean,
+    onToggleFavorite: () -> Unit,
+    playEnabled: Boolean,
+    onPlaySelected: () -> Unit,
+    onActorClick: (String) -> Unit,
+    onGenreClick: (String) -> Unit,
+    matchPercent: Int?,
+    onDismiss: () -> Unit,
+) {
+    var showTrailer by remember(post.id, post.trailerUrl) {
+        mutableStateOf(false)
+    }
+    val playableBands = qualityOptions
+        .filter { it.playsHere && !it.isProviderPage && it.streamId.isNotBlank() }
+        .map { upgradeBandShortName(it.band) }
+        .distinct()
+    val subtitleLabels = WireText.normalizedLanguages(
+        qualityOptions.flatMap { option ->
+            option.subtitleTracks.map { it.language } + option.subtitleLanguages
+        } + if (post.englishSubtitled == true) listOf("english") else emptyList(),
+    ).map { WireText.languageDisplayName(it) ?: it }
+    val downloadFact = downloadLabel
+        .removePrefix("Download")
+        .trim()
+        .removePrefix("\u00b7")
+        .trim()
+        .takeIf { it.isNotBlank() && !it.startsWith("Preparing") }
+        ?: listOfNotNull(
+            selectedBand?.takeIf { it != LadderForScope.AUTO }
+                ?.let { upgradeBandShortName(it) } ?: "Auto",
+            qualityOptions.firstOrNull { it.sizeBytes != null }
+                ?.sizeBytes?.let { formatMiB(it) },
+        ).joinToString(" \u00b7 ")
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(
+            skipPartiallyExpanded = true,
+        ),
+        containerColor = MaterialTheme.colorScheme.background,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .navigationBarsPadding()
+                .padding(horizontal = RaddTokens.Space.Lg)
+                .padding(bottom = RaddTokens.Space.Lg),
+            verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Step20),
+        ) {
+            Box(modifier = Modifier.fillMaxWidth()) {
+                IconButton(
+                    onClick = onDismiss,
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .size(44.dp), // token-exempt: v8 sheet close
+                ) {
+                    Icon(
+                        painterResource(R.drawable.ic_action_close),
+                        contentDescription = "Close more details",
+                        modifier = Modifier.size(RaddTokens.Icon.Lg),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Md),
+                    modifier = Modifier.padding(end = RaddTokens.Space.Step48),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .width(84.dp) // token-exempt: v8 sheet poster
+                            .aspectRatio(CardGeometry.POSTER_ASPECT)
+                            .clip(RaddTokens.Shape.Poster)
+                            .background(MaterialTheme.colorScheme.surfaceContainer),
+                    ) {
+                        val poster = detailPosterCandidates(post).firstOrNull()
+                        if (poster != null) {
+                            CatalogImage(
+                                url = poster,
+                                contentDescription = null,
+                                modifier = Modifier.fillMaxSize(),
+                                contentScale = ContentScale.Crop,
+                                alignment = Alignment.TopCenter,
+                                surface = ImageSurface.DetailPoster,
+                                fallbackLabel = null,
+                                loadingContent = {
+                                    DetailHeroPosterPlaceholder(post)
+                                },
+                                errorContent = {
+                                    DetailHeroPosterPlaceholder(post)
+                                },
+                            )
+                        } else {
+                            DetailHeroPosterPlaceholder(post)
+                        }
+                    }
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Xxs),
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        Text(
+                            text = detailDisplayTitle(post),
+                            style = MaterialTheme.typography.headlineMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        val meta = detailV6MetaLine(
+                            yearLabel = detailYearOrDateLabel(
+                                post.title, post.year, post.releaseDate, post.yearLabel,
+                            ),
+                            genre = detailGenreChips(post.genreList).firstOrNull()
+                                ?: post.genreList.firstOrNull(),
+                            rating = UserWords.displayRating(post.imdbRating),
+                        )
+                        if (meta.isNotBlank()) {
+                            Text(
+                                text = meta,
+                                style = MaterialTheme.typography.bodyMedium.copy(
+                                    fontSize = brandSp(13), lineHeight = brandSp(18),
+                                ),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        val scopeLine = if (isSeries) {
+                            listOfNotNull(
+                                seasonCount.takeIf { it > 0 }?.let {
+                                    "$it ${if (it == 1) "Season" else "Seasons"}"
+                                },
+                                episodeCount.takeIf { it > 0 }?.let {
+                                    "$it ${if (it == 1) "Episode" else "Episodes"}"
+                                },
+                            ).joinToString(" \u00b7 ")
+                        } else {
+                            formatRuntimeMinutes(post.runtimeMinutes).orEmpty()
+                        }
+                        if (scopeLine.isNotBlank()) {
+                            Text(
+                                text = scopeLine,
+                                style = MaterialTheme.typography.bodyMedium.copy(
+                                    fontSize = brandSp(13), lineHeight = brandSp(18),
+                                ),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                            )
+                        }
+                        val languageLine = listOfNotNull(
+                            languageLabels.firstOrNull()?.let { "$it audio" },
+                            subtitleLabels.firstOrNull()?.let { "$it subtitles" },
+                        ).joinToString(" \u00b7 ")
+                        if (languageLine.isNotBlank()) {
+                            Text(
+                                text = languageLine,
+                                style = MaterialTheme.typography.bodyMedium.copy(
+                                    fontSize = brandSp(13), lineHeight = brandSp(18),
+                                ),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        if (isSeries) {
+                            formatRuntimeMinutes(post.runtimeMinutes)?.let { runtime ->
+                                Text(
+                                    text = "$runtime/episode",
+                                    style = MaterialTheme.typography.bodyMedium.copy(
+                                        fontSize = brandSp(13), lineHeight = brandSp(18),
+                                    ),
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                )
+                            }
+                        }
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm),
+                            modifier = Modifier.padding(top = RaddTokens.Space.Sm),
+                        ) {
+                            if (!post.trailerUrl.isNullOrBlank()) {
+                                FilledTonalButton(
+                                    onClick = { showTrailer = !showTrailer },
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(44.dp), // token-exempt: v8 button height
+                                    shape = CircleShape,
+                                    colors = ButtonDefaults.filledTonalButtonColors(
+                                        containerColor = MaterialTheme.colorScheme.primary,
+                                        contentColor = MaterialTheme.colorScheme.onPrimary,
+                                    ),
+                                    contentPadding = PaddingValues(
+                                        horizontal = RaddTokens.Space.Sm,
+                                    ),
+                                ) {
+                                    Icon(
+                                        painterResource(R.drawable.ic_player_play_filled),
+                                        contentDescription = null,
+                                        modifier = Modifier.size(RaddTokens.Icon.Lg),
+                                    )
+                                    Spacer(Modifier.width(RaddTokens.Space.Xxs))
+                                    Text("Trailer", maxLines = 1)
+                                }
+                            }
+                            FilledTonalButton(
+                                onClick = onToggleFavorite,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(44.dp) // token-exempt: v8 button height
+                                    .semantics {
+                                        contentDescription =
+                                            if (isFavorite) "Saved" else "Save"
+                                    },
+                                shape = CircleShape,
+                                colors = ButtonDefaults.filledTonalButtonColors(
+                                    containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                                    contentColor = MaterialTheme.colorScheme.onSurface,
+                                ),
+                                contentPadding = PaddingValues(
+                                    horizontal = RaddTokens.Space.Sm,
+                                ),
+                            ) {
+                                Icon(
+                                    painterResource(
+                                        if (isFavorite) {
+                                            R.drawable.ic_action_favorite_filled
+                                        } else {
+                                            R.drawable.ic_action_favorite_border
+                                        },
+                                    ),
+                                    contentDescription = null,
+                                    modifier = Modifier.size(RaddTokens.Icon.Lg),
+                                    tint = if (isFavorite) {
+                                        MaterialTheme.colorScheme.primary
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurface
+                                    },
+                                )
+                                Spacer(Modifier.width(RaddTokens.Space.Xxs))
+                                Text(
+                                    if (isFavorite) "Saved" else "Save",
+                                    maxLines = 1,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+            if (showTrailer && !post.trailerUrl.isNullOrBlank()) {
+                TrailerHeroSurface(
+                    trailerUrl = post.trailerUrl,
+                    posterUrl = post.posterUrl,
+                    title = detailDisplayTitle(post),
+                    autoplay = true,
+                    muted = false,
+                    showChrome = false,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .aspectRatio(CardGeometry.WIDE_ART_ASPECT)
+                        .clip(RaddTokens.Shape.Input),
+                    fallback = {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .aspectRatio(CardGeometry.WIDE_ART_ASPECT)
+                                .background(MaterialTheme.colorScheme.surfaceContainer),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = "Trailer not available",
+                                style = MaterialTheme.typography.bodyMedium.copy(
+                                    fontSize = brandSp(14), lineHeight = brandSp(20),
+                                ),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    },
+                )
+            }
+            if (synopsis != null) {
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm),
+                ) {
+                    Text(
+                        text = "Storyline",
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    Text(
+                        text = synopsis,
+                        style = MaterialTheme.typography.bodyMedium.copy(
+                            fontSize = brandSp(14), lineHeight = brandSp(20),
+                        ),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+            Column(
+                verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm),
+            ) {
+                Text(
+                    text = "Details",
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                val detailRows = listOfNotNull(
+                    directors.takeIf { it.isNotEmpty() }?.let {
+                        "Director" to it.joinToString(", ")
+                    },
+                    post.country?.takeIf { it.isNotBlank() }?.let {
+                        "Country" to it
+                    },
+                    languageLabels.takeIf { it.isNotEmpty() }?.let {
+                        "Language" to it.joinToString(", ")
+                    },
+                    subtitleLabels.takeIf { it.isNotEmpty() }?.let {
+                        "Subtitles" to it.joinToString(", ")
+                    },
+                    playableBands.takeIf { it.isNotEmpty() }?.let {
+                        "Quality" to (listOf("Auto") + it).joinToString(", ")
+                    },
+                    "Download" to downloadFact,
+                    matchPercent?.let { "Match" to "$it% Match" },
+                )
+                detailRows.forEach { (label, value) ->
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Md),
+                    ) {
+                        Text(
+                            text = label,
+                            style = MaterialTheme.typography.bodyMedium.copy(
+                                fontSize = brandSp(14), lineHeight = brandSp(20),
+                            ),
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.width(96.dp), // token-exempt: v8 details label column
+                            maxLines = 1,
+                        )
+                        Text(
+                            text = value,
+                            style = MaterialTheme.typography.bodyMedium.copy(
+                                fontSize = brandSp(14), lineHeight = brandSp(20),
+                            ),
+                            color = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                }
+                val genres = detailGenreChips(post.genreList)
+                if (genres.isNotEmpty()) {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm),
+                        verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm),
+                    ) {
+                        genres.forEach { genre ->
+                            CapabilityChip(
+                                genre,
+                                modifier = Modifier
+                                    .heightIn(min = 44.dp) // token-exempt: v8 chip height
+                                    .clickable(role = Role.Button) {
+                                        onGenreClick(genre)
+                                    }
+                                    .semantics {
+                                        contentDescription = "More $genre titles"
+                                    },
+                            )
+                        }
+                    }
+                }
+            }
+            if (people.isNotEmpty()) {
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Md),
+                ) {
+                    Text(
+                        text = "Starring",
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    people.chunked(3).forEach { rowPeople ->
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(
+                                RaddTokens.Component.DetailQualityCardGap,
+                            ),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            rowPeople.forEach { actor ->
+                                DetailCastCard(
+                                    actor = actor,
+                                    character = peopleRoles[actor],
+                                    photoUrl = castPhotoUrl(peoplePhotos[actor]),
+                                    onClick = { onActorClick(actor) },
+                                    modifier = Modifier.weight(1f),
+                                )
+                            }
+                            repeat(3 - rowPeople.size) {
+                                Spacer(Modifier.weight(1f))
+                            }
+                        }
+                    }
+                }
+            }
+            FilledTonalButton(
+                onClick = onPlaySelected,
+                enabled = playEnabled,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(44.dp), // token-exempt: v8 button height
+                shape = CircleShape,
+                colors = ButtonDefaults.filledTonalButtonColors(
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary,
+                    disabledContainerColor = MaterialTheme.colorScheme.surfaceVariant,
+                    disabledContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                ),
+            ) {
+                Icon(
+                    painterResource(R.drawable.ic_player_play_filled),
+                    contentDescription = null,
+                    modifier = Modifier.size(RaddTokens.Icon.Lg),
+                )
+                Spacer(Modifier.width(RaddTokens.Space.Sm))
+                Text(
+                    text = if (isSeries && selectedSeason != null &&
+                        selectedEpisode != null
+                    ) {
+                        "Play Season $selectedSeason Episode $selectedEpisode"
+                    } else {
+                        "Play Now"
+                    },
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                )
+            }
+        }
+    }
+}
+
+/** Cast card, More sheet only: photo top, name, character in jade. */
+@Composable
+private fun DetailCastCard(
+    actor: String,
+    character: String?,
+    photoUrl: String?,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier = modifier
+            .clip(RaddTokens.Shape.Input)
+            .background(MaterialTheme.colorScheme.surface)
+            .clickable(role = Role.Button, onClick = onClick)
+            .semantics {
+                contentDescription = actor +
+                    (character?.takeIf { it.isNotBlank() }
+                        ?.let { ", $it" } ?: "") +
+                    ". View titles"
+            },
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(64.dp) // token-exempt: v8 cast photo height
+                .background(MaterialTheme.colorScheme.surfaceContainer),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (photoUrl != null) {
+                CatalogImage(
+                    url = photoUrl,
+                    contentDescription = null,
+                    modifier = Modifier.fillMaxSize(),
+                    contentScale = ContentScale.Crop,
+                    alignment = Alignment.TopCenter,
+                    surface = ImageSurface.DetailPoster,
+                    fallbackLabel = null,
+                    loadingContent = { DetailCastInitials(actor) },
+                    errorContent = { DetailCastInitials(actor) },
+                )
+            } else {
+                DetailCastInitials(actor)
+            }
+        }
+        Column(
+            modifier = Modifier.padding(
+                horizontal = RaddTokens.Space.Sm,
+                vertical = RaddTokens.Space.Sm,
+            ),
+            verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Micro),
+        ) {
+            Text(
+                text = actor,
+                style = MaterialTheme.typography.bodyMedium.copy(
+                    fontSize = brandSp(13), lineHeight = brandSp(18),
+                ),
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            character?.takeIf { it.isNotBlank() }?.let { role ->
+                Text(
+                    text = role,
+                    style = MaterialTheme.typography.bodyMedium.copy(
+                        fontSize = brandSp(12), lineHeight = brandSp(16),
+                    ),
+                    color = MaterialTheme.colorScheme.primary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun DetailCastInitials(actor: String) {
+    val initials = actor.split(" ")
+        .filter { it.isNotBlank() }
+        .take(2)
+        .joinToString("") { it.first().uppercase() }
+    Text(
+        text = initials.ifBlank { "?" },
+        style = MaterialTheme.typography.titleLarge,
+        fontWeight = FontWeight.Bold,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.clearAndSetSemantics { },
+    )
 }
 
 /**
@@ -2388,9 +2792,41 @@ private fun heroSharedElementModifier(
     }
 }
 
-/** Mockup episode box label: the plain episode number. */
+/** v8 episode box label: 01, 02, ... 12, 100. */
 internal fun episodeChipLabel(episode: Int): String =
-    episode.toString()
+    episode.toString().padStart(2, '0')
+
+/**
+ * Which episode the boxes paint selected. An explicit tap in this
+ * season wins; otherwise the next unwatched episode of this
+ * season; otherwise the first episode. Null only with no
+ * episodes. Pure.
+ */
+internal fun detailSelectedEpisode(
+    explicit: Int?,
+    episodeNumbers: List<Int>,
+    nextEpisode: Int?,
+): Int? {
+    val numbers = episodeChipNumbers(episodeNumbers)
+    return explicit?.takeIf { it in numbers }
+        ?: nextEpisode?.takeIf { it in numbers }
+        ?: numbers.firstOrNull()
+}
+
+/** Main-page Starring line: first two billed names, one line. Pure. */
+internal fun detailStarringLine(people: List<String>): String =
+    "Starring " + people.filter { it.isNotBlank() }.take(2).joinToString(", ")
+
+/** v8 meta line: year, genre, rating — one line, nothing else. Pure. */
+internal fun detailV6MetaLine(
+    yearLabel: String?,
+    genre: String?,
+    rating: String?,
+): String = listOfNotNull(
+    yearLabel?.takeIf { it.isNotBlank() },
+    genre?.takeIf { it.isNotBlank() },
+    rating?.takeIf { it.isNotBlank() }?.let { "\u2605 $it" },
+).distinct().joinToString(" \u00b7 ")
 
 /** Chips actually painted: positive, unique, in episode order —
  *  a duplicated or out-of-order guide row can never paint two
@@ -2433,6 +2869,8 @@ internal fun EpisodeQuickChips(
     /** Season these boxes belong to: a season switch resets the
      *  scroll even when both seasons number their episodes alike. */
     seasonNumber: Int = 0,
+    /** Premium locked episodes: crown on the box, tap still selects. */
+    lockedEpisodes: Set<Int> = emptySet(),
 ) {
     // APK4634: Season 2 (9 eps) / Season 3 (8 eps) showed 01-07 with
     // no sign 08-09 existed. Header names the count, the next chip
@@ -2488,38 +2926,56 @@ internal fun EpisodeQuickChips(
         Box {
             LazyRow(
                 state = listState,
-                contentPadding = PaddingValues(horizontal = RaddTokens.Space.Gutter),
+                contentPadding = PaddingValues(horizontal = RaddTokens.Space.Lg),
                 horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm),
             ) {
                 items(chipEpisodes, key = { "ep-chip-$seasonNumber-$it" }) { ep ->
                     val selected = episodeChipSelected(ep, nextEpisode)
+                    val locked = ep in lockedEpisodes
                     Box(
                         modifier = Modifier
-                            // MovieBox benchmark: square episode cells, not pills.
-                            .width(56.dp).height(RaddTokens.Component.DetailPrimaryActionMinHeight) // token-exempt: mockup episode box
+                            // v8 fixed scale: episode box 56x44dp.
+                            .width(56.dp).height(44.dp) // token-exempt: v8 episode box
                             .clip(RaddTokens.Shape.Input)
                             .background(
-                                if (selected) MaterialTheme.colorScheme.primary
-                                else MaterialTheme.colorScheme.surface,
-                            )
-                            .border(
-                                RaddTokens.Border.Hairline,
-                                if (selected) MaterialTheme.colorScheme.primary
-                                else MaterialTheme.colorScheme.outlineVariant,
-                                RaddTokens.Shape.Input,
+                                if (selected) {
+                                    MaterialTheme.colorScheme.primary.copy(alpha = 0.28f)
+                                } else {
+                                    MaterialTheme.colorScheme.surface
+                                },
                             )
                             .clickable(role = Role.Button) { onPlayEpisode(ep) }
-                            .semantics { contentDescription = "Play episode $ep" },
+                            .semantics {
+                                contentDescription = "Episode $ep" +
+                                    (if (selected) ", selected" else "") +
+                                    (if (locked) ", premium locked" else "")
+                            },
                         contentAlignment = Alignment.Center,
                     ) {
                         Text(
                             text = episodeChipLabel(ep),
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = if (selected) MaterialTheme.colorScheme.onPrimary
+                            style = MaterialTheme.typography.bodyMedium.copy(
+                                fontSize = brandSp(14), lineHeight = brandSp(20),
+                            ),
+                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                            color = if (selected) MaterialTheme.colorScheme.primary
                             else MaterialTheme.colorScheme.onSurface,
                             maxLines = 1,
                         )
+                        if (locked) {
+                            Text(
+                                text = "\u265b",
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontSize = brandSp(10), lineHeight = brandSp(12),
+                                ),
+                                color = Color(0xFFFFC24B),
+                                maxLines = 1,
+                                modifier = Modifier
+                                    .align(Alignment.TopEnd)
+                                    .padding(end = RaddTokens.Space.Xxs, top = RaddTokens.Space.Micro)
+                                    .clearAndSetSemantics { },
+                            )
+                        }
                     }
                 }
             }
@@ -2532,7 +2988,7 @@ internal fun EpisodeQuickChips(
                         .align(Alignment.CenterEnd)
                         .size(
                             width = RaddTokens.Space.Step20 * 2,
-                            height = RaddTokens.Component.DetailPrimaryActionMinHeight,
+                            height = 44.dp, // token-exempt: v8 episode box
                         )
                         .background(
                             Brush.horizontalGradient(
@@ -3528,15 +3984,21 @@ private fun DetailTitleBlock(
         // Mockup Detail meta: year \u00b7 \u2605rating \u00b7 duration \u00b7 genres.
         // No age field exists in the wire, so none is invented.
         // Language/quality/season/Match/VIP have their own places below.
-        val metaLine = listOfNotNull(
-            detailYearOrDateLabel(post.title, post.year, post.releaseDate, post.yearLabel),
-            UserWords.displayRating(post.imdbRating)?.let { "\u2605 $it" },
-            if (seasonCount == 0) formatRuntimeMinutes(post.runtimeMinutes) else null,
-        ) + post.genreList.take(2)
+        val metaLine = detailV6MetaLine(
+            yearLabel = detailYearOrDateLabel(
+                post.title, post.year, post.releaseDate, post.yearLabel,
+            ),
+            genre = detailGenreChips(post.genreList).firstOrNull()
+                ?: post.genreList.firstOrNull(),
+            rating = UserWords.displayRating(post.imdbRating),
+        )
         if (metaLine.isNotEmpty()) {
             Text(
-                text = metaLine.distinct().joinToString(" \u00b7 "),
-                style = MaterialTheme.typography.bodyMedium.copy(shadow = textShadow),
+                text = metaLine,
+                style = MaterialTheme.typography.bodyMedium.copy(
+                    fontSize = brandSp(13), lineHeight = brandSp(18),
+                    shadow = textShadow,
+                ),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -4124,9 +4586,83 @@ internal fun detailLanguageChipSelected(
     }
 }
 
-/** Mockup Detail language chips: selected jade, others dark outline. */
+/**
+ * v8 dropdown pill: icon 20dp + label + chevron, 44dp tall, dark
+ * surface. One shape for Language / Quality / Season so the row
+ * reads as one control family. [trailing] replaces the chevron
+ * (locked-quality crown/lock door).
+ */
 @Composable
-private fun DetailLanguageChips(
+private fun DetailDropdownPill(
+    iconRes: Int,
+    label: String,
+    contentDescription: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    trailing: (@Composable () -> Unit)? = null,
+) {
+    Row(
+        modifier = modifier
+            .height(44.dp) // token-exempt: v8 dropdown height
+            .clip(RaddTokens.Shape.Input)
+            .background(MaterialTheme.colorScheme.surface)
+            .clickable(role = Role.Button, onClick = onClick)
+            .semantics { this.contentDescription = contentDescription }
+            .padding(horizontal = RaddTokens.Space.Md),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm),
+    ) {
+        Icon(
+            painterResource(iconRes),
+            contentDescription = null,
+            modifier = Modifier.size(RaddTokens.Icon.Lg),
+            tint = MaterialTheme.colorScheme.primary,
+        )
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodyMedium.copy(
+                fontSize = brandSp(14), lineHeight = brandSp(20),
+            ),
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        if (trailing != null) {
+            trailing()
+        } else {
+            Icon(
+                painterResource(R.drawable.ic_action_keyboard_arrow_down),
+                contentDescription = null,
+                modifier = Modifier.size(RaddTokens.Icon.Lg),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+/** Language pill label: the selected chip, else the first honest chip. Pure. */
+internal fun detailLanguageDropdownLabel(
+    chips: List<DetailLanguageChip>,
+    selectedAudio: String?,
+    selectedSubtitle: String?,
+    tappedLabel: String?,
+): String = chips.firstOrNull { chip ->
+    detailLanguageChipSelected(
+        chip, chips, selectedAudio, selectedSubtitle, tappedLabel,
+    )
+}?.label ?: chips.firstOrNull()?.label.orEmpty()
+
+/**
+ * Language dropdown (v8): globe pill naming the selected audio;
+ * tap opens a bottom sheet with every honest language chip as a
+ * row, selected ticked. Same selection doors as the old chips:
+ * Eng Sub locks English subtitles, others lock that audio.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun DetailLanguageDropdown(
     chips: List<DetailLanguageChip>,
     selectedAudio: String?,
     selectedSubtitle: String? = null,
@@ -4136,58 +4672,101 @@ private fun DetailLanguageChips(
     onSelectEngSub: (String) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
-    LazyRow(
-        modifier = modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm),
-    ) {
-        items(chips, key = { "detail-lang-${it.label}" }) { chip ->
-            val language = chip.audio
-            val isSelected = detailLanguageChipSelected(
-                chip = chip,
-                chips = chips,
-                selectedAudio = selectedAudio,
-                selectedSubtitle = selectedSubtitle,
-                tappedLabel = tappedLabel,
-            )
-            Box(
+    var showSheet by remember { mutableStateOf(false) }
+    val label = detailLanguageDropdownLabel(
+        chips, selectedAudio, selectedSubtitle, tappedLabel,
+    )
+    DetailDropdownPill(
+        iconRes = R.drawable.ic_action_globe,
+        label = label,
+        contentDescription = "Language, $label",
+        onClick = { showSheet = true },
+        modifier = modifier,
+    )
+    if (showSheet) {
+        ModalBottomSheet(
+            onDismissRequest = { showSheet = false },
+            sheetState = rememberModalBottomSheetState(
+                skipPartiallyExpanded = true,
+            ),
+            containerColor = MaterialTheme.colorScheme.background,
+        ) {
+            Column(
                 modifier = Modifier
-                    .heightIn(min = 48.dp)
-                    .clip(RaddTokens.Shape.Pill)
-                    .background(
-                        if (isSelected) MaterialTheme.colorScheme.primary
-                        else MaterialTheme.colorScheme.surface,
-                    )
-                    .border(
-                        RaddTokens.Border.Hairline,
-                        if (isSelected) MaterialTheme.colorScheme.primary
-                        else MaterialTheme.colorScheme.outlineVariant,
-                        RaddTokens.Shape.Pill,
-                    )
-                    .clickable(role = Role.Button) {
-                        onChipTapped(chip.label)
-                        if (chip.subtitle != null) onSelectEngSub(language) else onSelectAudio(language)
-                    }
-                    .semantics {
-                        contentDescription = "Audio language ${chip.label}" +
-                            if (isSelected) ", selected" else ""
-                    }
-                    .padding(horizontal = RaddTokens.Space.Lg, vertical = RaddTokens.Space.Md),
-                contentAlignment = Alignment.Center,
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .padding(horizontal = RaddTokens.Space.Lg)
+                    .padding(bottom = RaddTokens.Space.Lg),
+                verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm),
             ) {
                 Text(
-                    text = chip.label,
-                    style = MaterialTheme.typography.labelLarge,
+                    text = "Language",
+                    style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold,
-                    color = if (isSelected) MaterialTheme.colorScheme.onPrimary
-                    else MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
+                    color = MaterialTheme.colorScheme.onSurface,
                 )
+                chips.forEach { chip ->
+                    val isSelected = detailLanguageChipSelected(
+                        chip, chips, selectedAudio, selectedSubtitle, tappedLabel,
+                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .clip(RaddTokens.Shape.Input)
+                            .background(
+                                if (isSelected) {
+                                    MaterialTheme.colorScheme.primary.copy(alpha = 0.28f)
+                                } else {
+                                    MaterialTheme.colorScheme.surface
+                                },
+                            )
+                            .clickable(role = Role.Button) {
+                                onChipTapped(chip.label)
+                                if (chip.subtitle != null) {
+                                    onSelectEngSub(chip.audio)
+                                } else {
+                                    onSelectAudio(chip.audio)
+                                }
+                                showSheet = false
+                            }
+                            .semantics {
+                                contentDescription = "Audio language ${chip.label}" +
+                                    if (isSelected) ", selected" else ""
+                            }
+                            .padding(horizontal = RaddTokens.Space.Md),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = chip.label,
+                            style = MaterialTheme.typography.bodyMedium.copy(
+                                fontSize = brandSp(14), lineHeight = brandSp(20),
+                            ),
+                            fontWeight = FontWeight.SemiBold,
+                            color = if (isSelected) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme.onSurface
+                            },
+                            modifier = Modifier.weight(1f),
+                            maxLines = 1,
+                        )
+                        if (isSelected) {
+                            Icon(
+                                painterResource(R.drawable.ic_action_check),
+                                contentDescription = null,
+                                modifier = Modifier.size(RaddTokens.Icon.Lg),
+                                tint = MaterialTheme.colorScheme.primary,
+                            )
+                        }
+                    }
+                }
             }
         }
     }
 }
 
-/** Mockup Detail footer: Save/Follow/Report/Restart below Top Cast. */
+/** v8 footer below More Like This: Follow/All episodes/Restart/Report. Save rides the actions row, never repeated here. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun DetailFooterActions(
@@ -4207,20 +4786,10 @@ private fun DetailFooterActions(
         horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm),
         verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm),
     ) {
-        OutlinedButton(
-                onClick = onToggleFavorite,
-                modifier = Modifier.heightIn(min = 48.dp),
-                contentPadding = PaddingValues(
-                    horizontal = RaddTokens.Space.Md,
-                    vertical = RaddTokens.Space.Sm,
-                ),
-            ) {
-            Text(if (isFavorite) "Saved" else "Save")
-        }
         if (isSeries) {
             OutlinedButton(
                 onClick = onToggleFollow,
-                modifier = Modifier.heightIn(min = 48.dp),
+                modifier = Modifier.height(44.dp) // token-exempt: v8 button height,
                 contentPadding = PaddingValues(
                     horizontal = RaddTokens.Space.Md,
                     vertical = RaddTokens.Space.Sm,
@@ -4231,7 +4800,7 @@ private fun DetailFooterActions(
             onOpenSeason?.let { open ->
                 OutlinedButton(
                 onClick = open,
-                modifier = Modifier.heightIn(min = 48.dp),
+                modifier = Modifier.height(44.dp) // token-exempt: v8 button height,
                 contentPadding = PaddingValues(
                     horizontal = RaddTokens.Space.Md,
                     vertical = RaddTokens.Space.Sm,
@@ -4244,7 +4813,7 @@ private fun DetailFooterActions(
         if (showRestart) {
             OutlinedButton(
                 onClick = onRestart,
-                modifier = Modifier.heightIn(min = 48.dp),
+                modifier = Modifier.height(44.dp) // token-exempt: v8 button height,
                 contentPadding = PaddingValues(
                     horizontal = RaddTokens.Space.Md,
                     vertical = RaddTokens.Space.Sm,
@@ -4255,7 +4824,7 @@ private fun DetailFooterActions(
         }
         OutlinedButton(
                 onClick = onReport,
-                modifier = Modifier.heightIn(min = 48.dp),
+                modifier = Modifier.height(44.dp) // token-exempt: v8 button height,
                 contentPadding = PaddingValues(
                     horizontal = RaddTokens.Space.Md,
                     vertical = RaddTokens.Space.Sm,
@@ -4382,20 +4951,19 @@ private fun PrimaryActions(
         val playDisplayLabel = detailPlayDisplayLabel(playLabel)
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Md),
+            horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            // Owner reject 23:47: Play was unclear (unlabelled hero disc
-            // only, Download the sole shiny jade button). Big labelled
-            // Play is the primary; Download is quiet beside it. Hero
-            // disc stays (poster + big Play mockup), same onPlayPrimary.
+            // v8 exact copy: Play Now / Download / Save, 44dp pills,
+            // gap 8dp, icon 20dp. Hero disc stays (poster + big Play
+            // mockup), same selected-episode play door.
             FilledTonalButton(
                 onClick = onPlayPrimary,
                 enabled = playEnabled && !playStarting,
                 interactionSource = playSource,
                 modifier = Modifier
-                    .weight(1.75f)
-                    .heightIn(min = RaddTokens.Component.DetailPrimaryActionMinHeight)
+                    .weight(1.45f)
+                    .height(44.dp) // token-exempt: v8 button height
                     .shinyJadeBackground(RaddTokens.Shape.Pill, enabled = playEnabled)
                     .pressScale(playSource)
                     .testTag(PrimaryPlayPillTag), // visible Play/Resume text is the label; hero disc keeps its Play description
@@ -4415,11 +4983,11 @@ private fun PrimaryActions(
                         strokeWidth = RaddTokens.Spinner.StrokeInline,
                     )
                 } else {
-                    Icon(painterResource(R.drawable.ic_player_play_filled), contentDescription = null, modifier = Modifier.size(RaddTokens.Icon.Md))
+                    Icon(painterResource(R.drawable.ic_player_play_filled), contentDescription = null, modifier = Modifier.size(RaddTokens.Icon.Lg))
                 }
                 Spacer(Modifier.width(RaddTokens.Space.Xxs))
                 Text(
-                    text = playDisplayLabel.ifBlank { "Play" },
+                    text = playDisplayLabel.ifBlank { "Play Now" },
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.ExtraBold,
                     maxLines = 1,
@@ -4432,8 +5000,8 @@ private fun PrimaryActions(
                 enabled = downloadEnabled,
                 interactionSource = downloadSource,
                 modifier = Modifier
-                    .weight(1.25f)
-                    .heightIn(min = RaddTokens.Component.DetailPrimaryActionMinHeight)
+                    .weight(1.05f)
+                    .height(44.dp) // token-exempt: v8 button height
                     .graphicsLayer {
                         scaleX = downloadPulseScale
                         scaleY = downloadPulseScale
@@ -4550,10 +5118,58 @@ private fun PrimaryActions(
                         }
                     }
                 } else {
-                    Icon(painterResource(R.drawable.ic_action_download_filled), contentDescription = null, modifier = Modifier.size(RaddTokens.Icon.Md))
+                    Icon(painterResource(R.drawable.ic_action_download_filled), contentDescription = null, modifier = Modifier.size(RaddTokens.Icon.Lg))
                     Spacer(Modifier.width(RaddTokens.Space.Xxs))
                     Text(
                         text = downloadDisplayLabel,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+            if (showAddAction) {
+                FilledTonalButton(
+                    onClick = onToggleFavorite,
+                    interactionSource = addSource,
+                    modifier = Modifier
+                        .weight(0.78f)
+                        .height(44.dp) // token-exempt: v8 button height
+                        .pressScale(addSource)
+                        .testTag("detail-save-action")
+                        .semantics {
+                            contentDescription =
+                                if (isFavorite) "Saved" else "Save"
+                        },
+                    shape = CircleShape,
+                    colors = ButtonDefaults.filledTonalButtonColors(
+                        containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                        contentColor = MaterialTheme.colorScheme.onSurface,
+                    ),
+                    contentPadding = PaddingValues(
+                        horizontal = RaddTokens.Space.Sm,
+                        vertical = RaddTokens.Space.Sm,
+                    ),
+                ) {
+                    Icon(
+                        painterResource(
+                            if (isFavorite) {
+                                R.drawable.ic_action_favorite_filled
+                            } else {
+                                R.drawable.ic_action_favorite_border
+                            },
+                        ),
+                        contentDescription = null,
+                        modifier = Modifier.size(RaddTokens.Icon.Lg),
+                        tint = if (isFavorite) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.onSurface
+                        },
+                    )
+                    Spacer(Modifier.width(RaddTokens.Space.Xxs))
+                    Text(
+                        text = if (isFavorite) "Saved" else "Save",
                         maxLines = 1,
                         softWrap = false,
                         overflow = TextOverflow.Ellipsis,
@@ -4647,6 +5263,7 @@ internal fun DetailQualitySelector(
     // material3 1.5.0 (CI 45641979193).
     AnimatedVisibility(
         visible = playable.isNotEmpty(),
+        modifier = modifier,
         enter = fadeIn(
             animationSpec = RaddMotion.defaultEffects(),
         ) + slideInVertically(
@@ -4660,78 +5277,49 @@ internal fun DetailQualitySelector(
             animationSpec = RaddMotion.defaultSpatial(),
         ),
     ) {
-        // Spacious pass (Dec 2026): ONE 48dp row now — the Video pick on
-        // the left, the "🔒 4K" upgrade chip trailing when a band is
-        // locked. The chip is its own tap target inside the row (the
-        // row opens the browse sheet, the chip answers with the upsell),
-        // so both stay one tap and the selector is 48dp tall instead of
-        // 96dp. Auto names its ceiling ("Video: Auto · up to 1080p");
-        // a picked band names itself, as before. The chevron only
-        // shows when there is no chip — the chip is the trailing
-        // element then.
-        // 3889: quality category only — hosts hidden background.
-        val videoText = "Quality · $selection"
-        Row(
-            modifier = modifier
-                .fillMaxWidth()
-                .heightIn(min = 48.dp)
-                .clickable(onClick = onOpenQualitySheet, role = Role.Button),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm),
-        ) {
-            Text(
-                text = videoText,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.weight(1f),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            // Lane6: no music/audiotrack icon on the Quality row —
-            // it read as a Languages door inside Quality. Language
-            // chips sit above this row; the Details Languages row
-            // keeps the full panel.
-            topLockedBand?.let { band ->
-                // The single upsell on this page: a lock + the top
-                // locked band, in the primary colour so it reads as an
-                // action, not a muted label. The tap answers with the
-                // upsell line; it never changes the pick. The full
-                // sentence is the spoken name, so TalkBack hears what
-                // the tap unlocks.
-                Surface(
-                    onClick = onLockedQualityBand,
-                    shape = CircleShape,
-                    color = MaterialTheme.colorScheme.primaryContainer,
-                    modifier = Modifier
-                        .heightIn(min = 48.dp)
-                        .semantics { contentDescription = "Upgrade to unlock ${upgradeBandShortName(band)}" },
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Xs),
-                        modifier = Modifier.fillMaxHeight().padding(horizontal = RaddTokens.Space.Md),
+        // v8: gauge pill in the dropdown row — "Auto" or the picked
+        // band short name. Tap opens the existing quality bottom
+        // sheet (browse mode: pick, re-warm, never play). A locked
+        // top band rides as the crown/lock trailing door instead
+        // of the chevron; its tap answers with the upsell.
+        val pillLabel = if (isAuto) {
+            selection
+        } else {
+            upgradeBandShortName(selectedBand.orEmpty())
+        }
+        DetailDropdownPill(
+            iconRes = R.drawable.ic_action_sliders,
+            label = pillLabel,
+            contentDescription = "Quality, $selection",
+            onClick = onOpenQualitySheet,
+            modifier = Modifier.fillMaxWidth(),
+            trailing = topLockedBand?.let { band ->
+                {
+                    Box(
+                        modifier = Modifier
+                            .size(44.dp) // token-exempt: v8 dropdown height
+                            .clickable(role = Role.Button) {
+                                onLockedQualityBand()
+                            }
+                            .semantics {
+                                contentDescription =
+                                    "Upgrade to unlock ${upgradeBandShortName(band)}"
+                            },
+                        contentAlignment = Alignment.Center,
                     ) {
-                        Icon(
-                            painterResource(R.drawable.ic_action_lock),
-                            contentDescription = null,
-                            modifier = Modifier.size(RaddTokens.Icon.Sm),
-                            tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                        )
                         Text(
-                            text = upgradeBandShortName(band),
-                            style = MaterialTheme.typography.bodySmall,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                            text = "\u265b",
+                            style = MaterialTheme.typography.bodyMedium.copy(
+                                fontSize = brandSp(14), lineHeight = brandSp(20),
+                            ),
+                            color = Color(0xFFFFC24B),
+                            maxLines = 1,
+                            modifier = Modifier.clearAndSetSemantics { },
                         )
                     }
                 }
-            } ?: Icon(
-                painterResource(R.drawable.ic_action_chevron_right),
-                contentDescription = null,
-                modifier = Modifier.size(RaddTokens.Icon.Lg),
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
+            },
+        )
     }
 }
 
@@ -4880,7 +5468,18 @@ internal fun DetailQualitySheetContent(
         sheetScrollState.scrollTo(0)
     }
     var seriesTab by remember { mutableStateOf("whole") }
-    var selectedEpisodes by remember { mutableStateOf<Set<Int>>(emptySet()) }
+    var selectedEpisodes by remember(sheet.season, sheet.wholeSeasonNumber, seasonEpisodes) {
+        // Season download card: downloadable episodes start checked;
+        // the viewer unticks what they do not want.
+        mutableStateOf(
+            seasonEpisodes.filter { episode ->
+                episodeDownloadable(
+                    sheet.wholeSeasonNumber ?: sheet.season ?: 0,
+                    episode.numberWithinSeason,
+                )
+            }.map { it.numberWithinSeason }.toSet(),
+        )
+    }
     // MovieBox chips (24 Dec): null pick = Auto (the VM's recommended
     // band). Effective band reprices every episode row + footer total
     // from the VM's proven per-episode band sizes, and the CTA starts
@@ -4945,6 +5544,12 @@ internal fun DetailQualitySheetContent(
             sheet.batchBands == null &&
             sheet.nextEpisodeRow == null && sheet.wholeSeasonRow == null
         ) {
+            Text(
+                text = "Download Movie",
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(modifier = Modifier.weight(1f)) {
                     DownloadQualitySelectorHeader(
@@ -4968,9 +5573,13 @@ internal fun DetailQualitySheetContent(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = "Download",
+                    text = if (seasonNumber > 0) {
+                        "Download Season $seasonNumber"
+                    } else {
+                        "Download"
+                    },
                     style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.SemiBold,
+                    fontWeight = FontWeight.Bold,
                     modifier = Modifier.weight(1f),
                 )
                 IconButton(
@@ -5056,39 +5665,80 @@ internal fun DetailQualitySheetContent(
         // Season scope is the only question: This / Select / Whole.
         // Then download starts in-app at remembered quality.
         if (sheet.nextEpisodeRow != null || sheet.wholeSeasonRow != null) {
-            // MovieBox resource card, cleaned: season + this season's
-            // audio/subtitle truth + episode count. No uploader jargon,
-            // no quality claim here — quality is the next sheet, from
-            // the same proven copies Play uses.
-            Surface(
-                shape = RaddTokens.Shape.Thumb,
-                color = MaterialTheme.colorScheme.surfaceVariant,
-                modifier = Modifier.fillMaxWidth(),
+            // Season download card (exact-copy mockup): real poster,
+            // title, season/episode count, language truth, and the
+            // picked quality + honest total in jade.
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Md),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Row(
-                    modifier = Modifier.padding(RaddTokens.Space.Md),
-                    verticalAlignment = Alignment.CenterVertically,
+                Box(
+                    modifier = Modifier
+                        .width(56.dp) // token-exempt: download card poster
+                        .aspectRatio(CardGeometry.POSTER_ASPECT)
+                        .clip(RaddTokens.Shape.Poster)
+                        .background(MaterialTheme.colorScheme.surfaceContainer),
                 ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "Season $seasonNumber",
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.SemiBold,
-                        )
-                        Text(
-                            text = downloadSheetLanguageSummary(seasonEpisodes),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
+                    if (!posterUrl.isNullOrBlank()) {
+                        CatalogImage(
+                            url = posterUrl,
+                            contentDescription = null,
+                            modifier = Modifier.fillMaxSize(),
+                            contentScale = ContentScale.Crop,
+                            alignment = Alignment.TopCenter,
+                            surface = ImageSurface.DetailPoster,
+                            fallbackLabel = posterTitle,
                         )
                     }
+                }
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Xxs),
+                    modifier = Modifier.weight(1f),
+                ) {
                     Text(
-                        text = "${downloadableEpisodes.size} episodes",
-                        style = MaterialTheme.typography.bodySmall,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        text = posterTitle ?: sheet.title.orEmpty(),
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
+                    Text(
+                        text = "Season $seasonNumber \u00b7 ${seasonEpisodes.size} Episodes",
+                        style = MaterialTheme.typography.bodyMedium.copy(
+                            fontSize = brandSp(13), lineHeight = brandSp(18),
+                        ),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                    )
+                    Text(
+                        text = downloadSheetLanguageSummary(seasonEpisodes),
+                        style = MaterialTheme.typography.bodyMedium.copy(
+                            fontSize = brandSp(13), lineHeight = brandSp(18),
+                        ),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    val qualityTotal = listOfNotNull(
+                        effectiveBand?.let {
+                            com.raddstream.app.viewmodel.shortBandLabel(it)
+                        },
+                        wholeSeasonChipTotalBytes?.let {
+                            "Total ${formatMiB(it)}"
+                        },
+                    ).joinToString(" \u00b7 ")
+                    if (qualityTotal.isNotBlank()) {
+                        Text(
+                            text = qualityTotal,
+                            style = MaterialTheme.typography.bodyMedium.copy(
+                                fontSize = brandSp(13), lineHeight = brandSp(18),
+                            ),
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.primary,
+                            maxLines = 1,
+                        )
+                    }
                 }
             }
             // Segmented Whole season | Choose episodes (24 Dec spec):
@@ -5150,6 +5800,12 @@ internal fun DetailQualitySheetContent(
             val chipBands = com.raddstream.app.viewmodel
                 .seasonChipBands(sheet.seasonQualityBands)
             if (chipBands.isNotEmpty()) {
+                Text(
+                    text = "Quality",
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
                 LazyRow(
                     horizontalArrangement = Arrangement.spacedBy(
                         RaddTokens.Space.Sm,
@@ -5201,11 +5857,37 @@ internal fun DetailQualitySheetContent(
             }
             when (seriesTab) {
                 "choose" -> {
-                    Text(
-                        "Select episodes",
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold,
-                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            "Episodes",
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Text(
+                            text = "Select all",
+                            style = MaterialTheme.typography.bodyMedium.copy(
+                                fontSize = brandSp(14), lineHeight = brandSp(20),
+                            ),
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier
+                                .heightIn(min = 44.dp) // token-exempt: v8 tap row
+                                .clickable(role = Role.Button) {
+                                    selectedEpisodes = downloadableEpisodes
+                                        .map { it.numberWithinSeason }.toSet()
+                                }
+                                .padding(
+                                    start = RaddTokens.Space.Md,
+                                    top = RaddTokens.Space.Md,
+                                    bottom = RaddTokens.Space.Md,
+                                ),
+                        )
+                    }
                     seasonMissingNote?.let { note ->
                         Text(
                             note,
@@ -5256,37 +5938,31 @@ internal fun DetailQualitySheetContent(
                             ) {
                                 Box(
                                     modifier = Modifier
-                                        .size(RaddTokens.Component.DownloadSheetSelectCircleSize)
-                                        .border(
-                                            width = RaddTokens.Border.Emphasis,
-                                            color = if (checked) {
+                                        .size(24.dp) // token-exempt: download select box
+                                        .clip(RaddTokens.Shape.Chip)
+                                        .background(
+                                            if (checked) {
                                                 MaterialTheme.colorScheme.primary
                                             } else {
-                                                MaterialTheme.colorScheme.onSurfaceVariant
+                                                MaterialTheme.colorScheme.surfaceVariant
                                             },
-                                            shape = CircleShape,
                                         )
                                         .clearAndSetSemantics { },
                                     contentAlignment = Alignment.Center,
                                 ) {
                                     if (checked) {
-                                        Box(
-                                            modifier = Modifier
-                                                .size(RaddTokens.Component.DownloadSheetSelectDotSize)
-                                                .background(
-                                                    MaterialTheme.colorScheme.primary,
-                                                    CircleShape,
-                                                ),
+                                        Icon(
+                                            painterResource(R.drawable.ic_action_check),
+                                            contentDescription = null,
+                                            modifier = Modifier.size(RaddTokens.Icon.Sm),
+                                            tint = MaterialTheme.colorScheme.onPrimary,
                                         )
                                     }
                                 }
                                 Spacer(Modifier.width(RaddTokens.Space.Md))
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
-                                        "S${seasonNumber.toString().padStart(2, '0')} " +
-                                            "E${episode.numberWithinSeason.toString().padStart(2, '0')}" +
-                                            (episode.title?.takeIf { it.isNotBlank() }
-                                                ?.let { " · $it" } ?: ""),
+                                        "Season $seasonNumber E${episode.numberWithinSeason}",
                                         style = MaterialTheme.typography.bodyMedium,
                                         fontWeight = FontWeight.SemiBold,
                                         maxLines = 1,
@@ -5316,6 +5992,31 @@ internal fun DetailQualitySheetContent(
                                         )
                                     }
                                 }
+                                Spacer(Modifier.width(RaddTokens.Space.Md))
+                                Text(
+                                    text = seasonEpisodeSizeText(
+                                        episodeChipSizeBytes(episode),
+                                    ),
+                                    style = MaterialTheme.typography.bodyMedium.copy(
+                                        fontSize = brandSp(13), lineHeight = brandSp(18),
+                                    ),
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                )
+                                Spacer(Modifier.width(RaddTokens.Space.Md))
+                                Text(
+                                    text = if (downloadable) "Ready" else "Skipped",
+                                    style = MaterialTheme.typography.bodyMedium.copy(
+                                        fontSize = brandSp(13), lineHeight = brandSp(18),
+                                    ),
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (downloadable) {
+                                        MaterialTheme.colorScheme.primary
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                    },
+                                    maxLines = 1,
+                                )
                             }
                         }
                     }
@@ -6150,8 +6851,10 @@ private fun DetailQualityBatchRow(
 }
 
 /** Short visible Play label: "Resume S1:E3" (spoken name keeps minutes left). Pure. */
-internal fun detailPlayDisplayLabel(playLabel: String): String =
-    playLabel.substringBefore(" · ").trim().ifBlank { playLabel }
+internal fun detailPlayDisplayLabel(playLabel: String): String {
+    val short = playLabel.substringBefore(" · ").trim().ifBlank { playLabel }
+    return if (short == "Play") "Play Now" else short
+}
 
 /** Action label for the My List toggle button under Play. */
 internal fun favoriteActionLabel(isFavorite: Boolean): String =
@@ -6162,53 +6865,6 @@ internal fun wordBoundaryEllipsis(text: String, visibleEnd: Int): String {
     val cut = text.take(visibleEnd.coerceIn(0, text.length))
     val lastSpace = cut.lastIndexOf(' ')
     return (if (lastSpace > 0) cut.take(lastSpace) else cut).trimEnd() + "\u2026"
-}
-
-@Composable
-private fun ExpandableSynopsis(text: String) {
-    // Keyed by the story itself: a new title (or a live-filled
-    // synopsis replacing the first paint) starts collapsed with
-    // its own overflow truth, never the previous story's
-    // expanded state / "Read more" carried over (APK4673
-    // storyline mismatch).
-    var expanded by remember(text) { mutableStateOf(false) }
-    var hasOverflow by remember(text) { mutableStateOf(false) }
-    var collapsedText by remember(text) { mutableStateOf<String?>(null) }
-    Column {
-        RaddTextSelection {
-        SelectionContainer {
-        Text(
-            text = if (expanded) text else (collapsedText ?: text),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurface,
-            maxLines = if (expanded) Int.MAX_VALUE else 3,
-            overflow = if (collapsedText != null && !expanded) TextOverflow.Clip else TextOverflow.Ellipsis,
-            // D-31: the "Read more" affordance appears exactly when the text
-            // is actually cut — a length gate hid it on short-but-tall text
-            // and showed it on long-but-fitting text. The layout result is
-            // the truth; a short synopsis that fits shows no button at all.
-            onTextLayout = { result ->
-                hasOverflow = result.hasVisualOverflow || collapsedText != null
-                if (!expanded && collapsedText == null && result.hasVisualOverflow && result.lineCount >= 3) {
-                    val end = result.getLineEnd(2, visibleEnd = true)
-                    val cut = wordBoundaryEllipsis(text, end)
-                    if (cut != collapsedText) collapsedText = cut
-                }
-            },
-        )
-        }
-        }
-        if (expanded || hasOverflow) {
-            TextButton(
-                onClick = { expanded = !expanded },
-                // Detail review (Nov 2026, P1): the 48dp touch-target floor.
-                modifier = Modifier.heightIn(min = 48.dp),
-                contentPadding = PaddingValues(0.dp),
-            ) {
-                Text(if (expanded) "Show less" else "Read more")
-            }
-        }
-    }
 }
 
 /**
@@ -6288,23 +6944,21 @@ private fun DetailEntrance(
 }
 
 /**
- * P1-8 (Nov 2026): the one season control — a dropdown, Netflix
- * shape. One row names the season on screen ("Season 1 · 2
- * episodes"); tapping it opens the menu with every season, the
- * current one ticked. A single-season title shows the row with no
- * menu — there is nothing to switch between, so no chevron and no
- * tap target. The selection itself lives in the ViewModel
- * ([DetailContent]'s episodeRowSeason); this composable only paints
- * it. The old season chips + swipeable episode row are gone with
- * the two-paths problem they were.
+ * The one season control. Compact (Detail v8 dropdown row):
+ * layers pill "Season 5", tap opens a bottom sheet with every
+ * season, current ticked, episode count beside each. A
+ * single-season title still shows the pill; its sheet names the
+ * one season (nothing to switch, no dead tap). Non-compact keeps
+ * the counted label + fast season rail for previews/sub-pages.
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun SeasonDropdown(
     seasons: List<SeasonGroup>,
     selectedSeason: Int,
     onSelectSeason: (Int) -> Unit,
     modifier: Modifier = Modifier,
-    /** Mockup Detail: Season label left, this pill right, no rail/count. */
+    /** v8 dropdown row: layers pill, no rail/count. */
     compact: Boolean = false,
 ) {
     var expanded by remember { mutableStateOf(false) }
@@ -6313,135 +6967,147 @@ internal fun SeasonDropdown(
         modifier = if (compact) modifier else modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm),
     ) {
-    Box(modifier = if (compact) Modifier else Modifier.fillMaxWidth()) {
-        Row(
-            modifier = Modifier
-                .then(if (compact) Modifier else Modifier.fillMaxWidth())
-                .heightIn(min = 48.dp)
-                .clip(RaddTokens.Shape.Input)
-                .background(MaterialTheme.colorScheme.surface)
-                .then(
-                    if (seasons.size > 1) {
-                        Modifier.clickable(onClick = { expanded = true }, role = Role.Button)
-                            .semantics { contentDescription = "Choose season, Season ${selected.number}" }
-                    } else {
-                        Modifier
-                    },
-                )
-                .padding(horizontal = RaddTokens.Space.Md, vertical = RaddTokens.Component.DetailSeasonSelectorPaddingVertical),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm),
-        ) {
-            Text(
-                // Spacious pass (Dec 2026): the count rides inline
-                // after the name in ONE Text — "Season 1 · 2 episodes"
-                // — instead of a second Text that could wrap or drift
-                // apart from the name at large font scales.
-                text = if (compact) "Season ${selected.number}" else "Season ${selected.number} · ${selected.episodeCountLabel}",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onSurface,
-                modifier = if (compact) Modifier else Modifier.weight(1f),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            if (seasons.size > 1) {
-                Icon(
-                    painterResource(R.drawable.ic_action_keyboard_arrow_down),
-                    contentDescription = null,
-                    modifier = Modifier.size(RaddTokens.Icon.Lg),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+        DetailDropdownPill(
+            iconRes = R.drawable.ic_player_quality,
+            label = if (compact) {
+                "Season ${selected.number}"
+            } else {
+                "Season ${selected.number} \u00b7 ${selected.episodeCountLabel}"
+            },
+            contentDescription = "Choose season, Season ${selected.number}",
+            onClick = { expanded = true },
+            modifier = Modifier.fillMaxWidth(),
+        )
+        if (!compact && seasons.size > 1) {
+            val ordered = seasons.sortedBy { it.number }
+            val railState = rememberLazyListState()
+            LaunchedEffect(selectedSeason) {
+                val index = ordered.indexOfFirst { it.number == selectedSeason }
+                if (index > 0) railState.animateScrollToItem(index)
             }
-        }
-        if (seasons.size > 1) {
-            DropdownMenu(
-                expanded = expanded,
-                onDismissRequest = { expanded = false },
+            LazyRow(
+                state = railState,
+                horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm),
+                modifier = Modifier.fillMaxWidth(),
             ) {
-                // 3694: menu reads Season 1, 2, 3… — layout order is
-                // newest-first, which listed S2 before S1.
-                seasons.sortedBy { it.number }.forEach { season ->
-                    DropdownMenuItem(
-                        text = { Text("Season ${season.number} · ${season.episodeCountLabel}") },
-                        onClick = {
-                            expanded = false
-                            onSelectSeason(season.number)
-                        },
-                        trailingIcon = if (season.number == selectedSeason) {
-                            {
-                                Icon(
-                                    painterResource(R.drawable.ic_action_check),
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.primary,
-                                )
+                items(ordered, key = { "season-chip-${it.number}" }) { season ->
+                    val isSelected = season.number == selectedSeason
+                    Box(
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .clip(RaddTokens.Shape.Pill)
+                            .background(
+                                if (isSelected) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    MaterialTheme.colorScheme.surface
+                                },
+                            )
+                            .clickable(role = Role.Button) {
+                                onSelectSeason(season.number)
                             }
-                        } else {
-                            null
-                        },
-                    )
+                            .semantics {
+                                contentDescription =
+                                    "Open Season ${season.number}" +
+                                        if (isSelected) ", selected" else ""
+                            }
+                            .padding(
+                                horizontal = RaddTokens.Space.Md,
+                                vertical = RaddTokens.Space.Sm,
+                            ),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = "Season ${season.number}",
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold,
+                            color = if (isSelected) {
+                                MaterialTheme.colorScheme.onPrimary
+                            } else {
+                                MaterialTheme.colorScheme.onSurface
+                            },
+                            maxLines = 1,
+                        )
+                    }
                 }
             }
         }
     }
-    // Season-search family rail (24 Dec 2026): every season one
-    // tap away, right here — switching Season 2 to Season 3 never
-    // means Back to Search. The dropdown above stays the counted
-    // label ("Season 2 · 13 episodes"); the rail is the fast path.
-    // Selected chip is jade, every chip is a 48dp target, and the
-    // rail scrolls so a 20-season show stays one row.
-    if (!compact && seasons.size > 1) {
-        val ordered = seasons.sortedBy { it.number }
-        val railState = rememberLazyListState()
-        LaunchedEffect(selectedSeason) {
-            val index = ordered.indexOfFirst { it.number == selectedSeason }
-            if (index > 0) railState.animateScrollToItem(index)
-        }
-        LazyRow(
-            state = railState,
-            horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm),
-            modifier = Modifier.fillMaxWidth(),
+    if (expanded) {
+        ModalBottomSheet(
+            onDismissRequest = { expanded = false },
+            sheetState = rememberModalBottomSheetState(
+                skipPartiallyExpanded = true,
+            ),
+            containerColor = MaterialTheme.colorScheme.background,
         ) {
-            items(ordered, key = { "season-chip-${it.number}" }) { season ->
-                val isSelected = season.number == selectedSeason
-                Box(
-                    modifier = Modifier
-                        .heightIn(min = 48.dp)
-                        .clip(RaddTokens.Shape.Pill)
-                        .background(
-                            if (isSelected) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .padding(horizontal = RaddTokens.Space.Lg)
+                    .padding(bottom = RaddTokens.Space.Lg),
+                verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm),
+            ) {
+                Text(
+                    text = "Season",
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                seasons.sortedBy { it.number }.forEach { season ->
+                    val isSelected = season.number == selectedSeason
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .clip(RaddTokens.Shape.Input)
+                            .background(
+                                if (isSelected) {
+                                    MaterialTheme.colorScheme.primary.copy(alpha = 0.28f)
+                                } else {
+                                    MaterialTheme.colorScheme.surface
+                                },
+                            )
+                            .clickable(role = Role.Button) {
+                                expanded = false
+                                onSelectSeason(season.number)
+                            }
+                            .semantics {
+                                contentDescription =
+                                    "Season ${season.number}, ${season.episodeCountLabel}" +
+                                        if (isSelected) ", selected" else ""
+                            }
+                            .padding(horizontal = RaddTokens.Space.Md),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = "Season ${season.number} \u00b7 ${season.episodeCountLabel}",
+                            style = MaterialTheme.typography.bodyMedium.copy(
+                                fontSize = brandSp(14), lineHeight = brandSp(20),
+                            ),
+                            fontWeight = FontWeight.SemiBold,
+                            color = if (isSelected) {
                                 MaterialTheme.colorScheme.primary
                             } else {
-                                MaterialTheme.colorScheme.surface
+                                MaterialTheme.colorScheme.onSurface
                             },
+                            modifier = Modifier.weight(1f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
-                        .clickable(role = Role.Button) { onSelectSeason(season.number) }
-                        .semantics {
-                            contentDescription =
-                                "Open Season ${season.number}" +
-                                    if (isSelected) ", selected" else ""
+                        if (isSelected) {
+                            Icon(
+                                painterResource(R.drawable.ic_action_check),
+                                contentDescription = null,
+                                modifier = Modifier.size(RaddTokens.Icon.Lg),
+                                tint = MaterialTheme.colorScheme.primary,
+                            )
                         }
-                        .padding(
-                            horizontal = RaddTokens.Space.Md,
-                            vertical = RaddTokens.Space.Sm,
-                        ),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        text = "Season ${season.number}",
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.Bold,
-                        color = if (isSelected) {
-                            MaterialTheme.colorScheme.onPrimary
-                        } else {
-                            MaterialTheme.colorScheme.onSurface
-                        },
-                        maxLines = 1,
-                    )
+                    }
                 }
             }
         }
-    }
     }
 }
 
@@ -6831,146 +7497,6 @@ internal fun detailGenreChips(genres: List<String>): List<String> {
     }
 }
 
-@Composable
-private fun DetailsSection(
-    genres: List<String>,
-    audioLine: String?,
-    matchPercent: Int?,
-    onOpenLanguages: () -> Unit,
-    modifier: Modifier = Modifier,
-    onGenreClick: (String) -> Unit = {},
-) {
-    var showMatchInfo by remember { mutableStateOf(false) }
-    Column(
-        modifier = modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Md),
-    ) {
-        // Audit Q4 (2 Dec 2026): genres only — the capability chips
-        // ("Available to watch", "Downloadable", "1080p", ...) left this
-        // block; capabilities live in the Play/Download area now.
-        val genreChips = detailGenreChips(genres)
-        if (genreChips.isNotEmpty()) {
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Xxs),
-                verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Xxs),
-            ) {
-                genreChips.forEach { genre ->
-                    // 3902: a genre chip is a doorway, not a dead label.
-                    CapabilityChip(
-                        genre,
-                        modifier = Modifier
-                            .heightIn(min = 48.dp)
-                            .clickable(onClick = { onGenreClick(genre) }, role = Role.Button)
-                            .semantics { contentDescription = "More $genre titles" },
-                    )
-                }
-            }
-        }
-        audioLine?.let { line ->
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 48.dp)
-                    .clip(RaddTokens.Shape.Input)
-                    .background(MaterialTheme.colorScheme.surface)
-                    .clickable(onClick = onOpenLanguages, role = Role.Button)
-                    .padding(horizontal = RaddTokens.Space.Md, vertical = RaddTokens.Component.DetailAudioLanguageRowPaddingVertical),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm),
-            ) {
-                Icon(
-                    painterResource(R.drawable.ic_player_audiotrack),
-                    contentDescription = null,
-                    modifier = Modifier.size(RaddTokens.Icon.Lg),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Icon(
-                    painterResource(R.drawable.ic_player_subtitles),
-                    contentDescription = null,
-                    modifier = Modifier.size(RaddTokens.Icon.Lg),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "Languages",
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
-                    Text(
-                        text = line,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                Icon(
-                    painterResource(R.drawable.ic_action_chevron_right),
-                    contentDescription = null,
-                    modifier = Modifier.size(RaddTokens.Icon.Lg),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        }
-        matchPercent?.let { percent ->
-            Column(verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Xs)) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 48.dp)
-                        .clip(RaddTokens.Shape.Input)
-                        .background(MaterialTheme.colorScheme.surface)
-                        .clickable(
-                            onClick = { showMatchInfo = !showMatchInfo },
-                            role = Role.Button,
-                        )
-                        .padding(horizontal = RaddTokens.Component.DetailMatchRowPaddingHorizontal, vertical = RaddTokens.Space.Md),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm),
-                ) {
-                    Text(
-                        text = "Match score",
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.weight(1f),
-                    )
-                    Text(
-                        text = "$percent%",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.primary,
-                    )
-                    Icon(
-                        painterResource(R.drawable.ic_action_keyboard_arrow_down),
-                        contentDescription = null,
-                        modifier = Modifier.size(RaddTokens.Icon.Lg),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                AnimatedVisibility(visible = showMatchInfo) {
-                    Text(
-                        text = "Based on titles you've watched, saved or liked.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = RaddTokens.Space.Xs),
-                    )
-                }
-            }
-        }
-    }
-}
-
-// P1-8 (Nov 2026): EpisodeCard is gone with the swipeable row —
-// its still + number + title + tick + "Next" + download live on in
-// [EpisodeListRow], laid out as a row instead of a card.
-
-/**
- * The spoken name for a print card's best-option line. The painted text is
- * the tier plus the playability ("Standard · Plays here"), and two prints at
- * one quality share it — so the spoken line carries the print's own facts
- * (its codec/size detail line) and its version number, and each card speaks
- * differently while the painted text stays the short label. Robo run 6.
- * Pure, so PrintCardSpokenLabelTest pins it.
- */
 internal fun printSpokenLabel(print: RankedPrint, copyIndex: Int, copyTotal: Int): String =
     buildString {
         append(print.bestOptionLabel.orEmpty())

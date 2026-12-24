@@ -75,19 +75,21 @@ class DetailLane4LeftoversTest {
     }
 
     @Test
-    fun seasonBeforeQualityBeforeEpisodeBoxes() {
+    fun dropdownRowBeforeEpisodeBoxes() {
         val detail = File(
             "src/main/kotlin/com/raddstream/app/ui/screens/DetailScreen.kt",
         ).readText()
-        val language = detail.indexOf("key = \"detail-languages\"")
-        val season = detail.indexOf("key = \"detail-seasons-header\"")
-        val quality = detail.indexOf("key = \"detail-quality\"")
-        val episodes = detail.indexOf("EpisodeListRow(")
+        val dropdowns = detail.indexOf("key = \"detail-dropdowns\"")
+        val episodes = detail.indexOf("key = \"detail-episodes\"")
         val storyline = detail.indexOf("key = detailStorylineItemKey")
-        assertTrue(language in 0 until season)
-        assertTrue(season < quality)
-        assertTrue(quality < episodes)
+        assertTrue(dropdowns in 0 until episodes)
         assertTrue(episodes < storyline)
+        // One row: Language, then Quality, then Season in source order.
+        val language = detail.indexOf("DetailLanguageDropdown(", dropdowns)
+        val quality = detail.indexOf("DetailQualitySelector(", dropdowns)
+        val season = detail.indexOf("SeasonDropdown(", dropdowns)
+        assertTrue(language in dropdowns until quality)
+        assertTrue(quality < season && season < episodes)
         // Panel poster-header Play is the same 72dp disc, tagged.
         assertTrue(detail.contains("detail-poster-header-play"))
         val posterHeader = detail.substring(

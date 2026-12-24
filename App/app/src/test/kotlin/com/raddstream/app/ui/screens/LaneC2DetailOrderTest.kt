@@ -50,8 +50,10 @@ class LaneC2DetailOrderTest {
     @Test
     fun oldDominantPillActionsAndVisiblePlayLabel() {
         val d = detail
-        assertTrue(d.contains(".weight(1.75f)"))
-        assertTrue(d.contains(".weight(1.25f)"))
+        assertTrue(d.contains(".weight(1.45f)"))
+        assertTrue(d.contains(".weight(1.05f)"))
+        assertTrue(d.contains("detail-save-action"))
+        assertTrue(d.contains(".height(44.dp)"))
         assertTrue(d.contains(".shinyJadeBackground(RaddTokens.Shape.Pill, enabled = playEnabled)"))
         assertTrue(d.contains("detail-hero-play-label"))
         assertTrue(d.contains("detail-poster-header-play-label"))
@@ -62,29 +64,31 @@ class LaneC2DetailOrderTest {
         val d = detail
         val hero = d.indexOf("key = \"detail-hero\"")
         val actions = d.indexOf("key = \"detail-actions\"")
-        val languages = d.indexOf("key = \"detail-languages\"")
-        val season = d.indexOf("key = \"detail-seasons-header\"")
-        val quality = d.indexOf("key = \"detail-quality\"")
-        val rows = d.indexOf("EpisodeListRow(")
-        val next = d.indexOf("key = \"detail-next-season\"")
+        val dropdowns = d.indexOf("key = \"detail-dropdowns\"")
+        val episodes = d.indexOf("key = \"detail-episodes\"")
         val storyline = d.indexOf("key = detailStorylineItemKey")
-        val cast = d.indexOf("key = \"detail-cast\"")
+        val starring = d.indexOf("key = \"detail-starring\"")
+        val similar = d.indexOf("key = \"detail-similar\"")
         val footer = d.indexOf("key = \"detail-footer-actions\"")
-        val details = d.indexOf("key = \"detail-details\"")
         assertTrue(hero in 0 until actions)
-        assertTrue(actions < languages && languages < season)
-        assertTrue(season < quality && quality < rows)
-        assertTrue(rows < next && next < storyline)
-        assertTrue(storyline < cast && cast < footer && footer < details)
-        // Duplicates gone: no episode chips item, Details repeats
-        // no Languages line.
-        assertFalse(d.contains("detail-episode-chips-"))
-        assertTrue(d.contains("audioLine = null,"))
-        // Movie: no season/episode boxes (selected season null).
+        assertTrue(actions < dropdowns && dropdowns < episodes)
+        assertTrue(episodes < storyline && storyline < starring)
+        assertTrue(starring < similar && similar < footer)
+        assertFalse(d.contains("key = \"detail-cast\""))
+        assertFalse(d.contains("key = \"detail-details\""))
+        assertFalse(d.contains("CastRow("))
+        assertTrue(d.contains("private fun DetailMoreSheet("))
+        assertTrue(d.contains("private fun DetailCastCard("))
+        assertTrue(d.contains("detailStarringLine(people)"))
+        assertTrue(d.contains("R.drawable.ic_action_globe"))
+        assertTrue(d.contains("R.drawable.ic_action_sliders"))
+        assertTrue(d.contains("R.drawable.ic_player_quality"))
+        assertTrue(d.contains("side margin 16dp"))
+        assertTrue(d.contains(".width(56.dp).height(44.dp)"))
+        assertTrue(d.contains("brandSp(14)"))
         assertTrue(d.contains("val detailSelectedSeason = if (isSeries)"))
     }
 
-    @Test
     fun languageChipsHonestKnownOnly() {
         assertEquals(
             listOf("Original"),

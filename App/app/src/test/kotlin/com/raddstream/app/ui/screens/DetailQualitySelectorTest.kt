@@ -134,7 +134,7 @@ class DetailQualitySelectorTest {
         compose.onNodeWithText("1080p Full HD").assertDoesNotExist()
         compose.onNodeWithText("720p HD").assertDoesNotExist()
         compose.onNodeWithText("480p").assertDoesNotExist()
-        compose.onNodeWithText("Quality · Auto").assertIsDisplayed()
+        compose.onNodeWithText("Auto").assertIsDisplayed()
         compose.onNodeWithText("Download").assertIsDisplayed()
     }
 
@@ -193,35 +193,35 @@ class DetailQualitySelectorTest {
     }
 
     @Test
-    fun upgradeAffordanceIs48dp() {
+    fun upgradeAffordanceIs44dp() {
         content(lockedQualityBands = setOf("1080p"))
-        compose.onNodeWithText("Download").assertHeightIsAtLeast(48.dp)
+        compose.onNodeWithText("Download").assertHeightIsAtLeast(44.dp)
     }
 
     @Test
     fun videoRowNamesTheSelectedBand() {
         content(selectedBand = "720p")
-        compose.onNodeWithText("Quality · 720p HD").assertIsDisplayed()
+        compose.onNodeWithText("720p").assertIsDisplayed()
     }
 
     @Test
     fun videoRowNamesAutoWhenNothingPicked() {
         content(selectedBand = null)
-        compose.onNodeWithText("Quality · Auto").assertIsDisplayed()
+        compose.onNodeWithText("Auto").assertIsDisplayed()
     }
 
     @Test
     fun videoRowOpensTheBrowseSheet() {
         var opened = false
         content(onOpenQualitySheet = { opened = true })
-        compose.onNodeWithText("Quality · Auto").performScrollTo().performClick()
+        compose.onNodeWithText("Auto").performScrollTo().performClick()
         assertEquals(true, opened)
     }
 
     @Test
     fun emptyOptionsHideTheSelectorEntirely() {
         content(qualityOptions = emptyList())
-        compose.onNodeWithText("Quality · Auto").assertDoesNotExist()
+        compose.onNodeWithText("Auto").assertDoesNotExist()
         compose.onNodeWithText("720p HD").assertDoesNotExist()
     }
 

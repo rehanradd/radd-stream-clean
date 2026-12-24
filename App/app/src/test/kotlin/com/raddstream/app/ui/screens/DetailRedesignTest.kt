@@ -183,7 +183,7 @@ class DetailRedesignTest {
     }
 
     @Test
-    fun seasonsAreOneDropdownPlusInlineEpisodeList() {
+    fun seasonsAreOneDropdownPlusEpisodeBoxes() {
         // P1-8 (Nov 2026): one path to the episodes — a season
         // dropdown + an inline episode list on this page. No season
         // rows, no sub-page: six seasons read as one dropdown, and
@@ -261,16 +261,11 @@ class DetailRedesignTest {
         }
         compose.onNodeWithText("Season 2 · 1 episode").performClick()
         compose.onNodeWithText("Season 2").performScrollTo().assertIsDisplayed()
-        for (i in 0 until 6) {
-            if (compose.onAllNodesWithText("Hindi audio").fetchSemanticsNodes().isNotEmpty()) break
-            compose.onRoot().performTouchInput { swipeUp() }
-        }
-        compose.onNodeWithText("Hindi audio").performScrollTo().assertIsDisplayed()
-        compose.onNodeWithText("Hindi audio · English subtitles").assertDoesNotExist()
-        // Tapping an episode row plays it. Invoke the row's own click
-        // semantics: a touch at the sub-line's centre can land outside
-        // the short test window after the scroll.
-        compose.onNodeWithContentDescription("Episode 1", substring = true)
+        compose.onNodeWithContentDescription("Episode 1, selected")
+            .performScrollTo().assertIsDisplayed()
+            .performSemanticsAction(SemanticsActions.OnClick)
+        assertEquals(null, played)
+        compose.onNodeWithText("Play Now")
             .performScrollTo().performSemanticsAction(SemanticsActions.OnClick)
         assertEquals(2 to 1, played)
     }
@@ -337,46 +332,15 @@ class DetailRedesignTest {
     )
 
     @Test
-    fun genresLiveInTheDetailsBlockNotTheHero() {
-        // P1-8 (Nov 2026): the genre chips left the hero — chips on
-        // a backdrop read as a filter affordance. They live in the
-        // Details block now, as wrapping chips under a "Details"
-        // header, and the hero carries no chip fade any more.
+    fun genresLiveInTheMoreSheetNotTheHero() {
         content()
-        // P1-8 fixup 4: the swipe loop never reliably composes the
-        // Details item — the block sits below the fold and five swipes
-        // do not deterministically bring it into the LazyColumn's
-        // composition range, so performScrollTo cannot find it at all
-        // (Android 45814176899 attempt 2: third failure on this test).
-        // Scroll by index instead — the repo's own deterministic
-        // pattern (PickThreeVisitTest: "performScrollToIndex is
-        // deterministic"). This fixture's page is hero(0), actions(1),
-        // quality selector(2, empty), synopsis(3), cast(4), details(5) —
-        // the utility row the map used to list at (4) is gone (spacious
-        // pass, Dec 2026: Save/Share moved to the top-bar corner), so
-        // every item below it shifted up one.
-        // P1-8 resume: scroll the LIST, not the root — onRoot() is a
-        // 320×470 wrapper with 1 child, not the LazyColumn, so the
-        // index scroll could never find the item (Android 45810913696,
-        // 45814176899, 45822497145: "Failed to scroll to index 6, the
-        // node is missing"). The tag is DetailContentListTag.
-        compose.onNodeWithTag(DetailContentListTag).performScrollToIndex(5)
-        // The rows still ride DetailEntrance (index 7) — settle it
-        // before asserting the chips; the header sits outside the
-        // entrance since fixup 3, so it is placed as soon as the item
-        // composes.
-        // P1-8 resume 3: the chips are born below the fold. The index
-        // scroll above ran while DetailEntrance(7) was still closed, so
-        // the scroll offset was computed from the closed item height
-        // (header + 12dp gap). After the 420ms stagger fires, the item
-        // grows ~22dp downward and the LazyColumn never re-scrolls —
-        // the chips land at y ≈ 470–492 in a 320×470 viewport, entirely
-        // below the fold, so no amount of waiting (run 5: 8000ms of
-        // virtual time) can ever display them. Scroll the chip node
-        // itself into view now that it exists — the pattern the sibling
-        // tests already use. Production code untouched: on a real device
-        // the user scrolls after the content is there.
+        compose.onNodeWithTag(DetailContentListTag).performScrollToIndex(3)
         compose.mainClock.advanceTimeBy(3000L)
+        compose.onNodeWithContentDescription("More details")
+            .performScrollTo().performSemanticsAction(SemanticsActions.OnClick)
+        compose.waitUntil(timeoutMillis = 5_000) {
+            compose.onAllNodesWithText("Details").fetchSemanticsNodes().isNotEmpty()
+        }
         compose.onNodeWithText("Details").assertIsDisplayed()
         compose.onNodeWithText("Action").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("Thriller").assertIsDisplayed()

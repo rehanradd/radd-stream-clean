@@ -888,10 +888,10 @@ fun DetailSkeleton(modifier: Modifier = Modifier) {
 @Composable
 fun DetailBodySkeleton(modifier: Modifier = Modifier) {
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        // Play — 48dp, the same min the real hero button carries
+        // Play — 44dp, the same height the real v8 button carries
         // ([SkeletonParityTest] pins the two together).
         SkeletonBox(
-            Modifier.fillMaxWidth().height(48.dp).testTag("detailPlaySkeleton"),
+            Modifier.fillMaxWidth().height(44.dp).testTag("detailPlaySkeleton"),
             shape = RaddTokens.Shape.Group,
         )
         // Synopsis: four bodyMedium lines — the story comes first on the
