@@ -2746,13 +2746,22 @@ private fun DetailHeroSection(
                     // Lane C2: disc alone read as decoration and the
                     // labelled pill below looked like a second Play.
                     // Visible Play word under the disc, same tap.
+                    // CI fix (25 Dec): the disc above is the ONE Play
+                    // semantics node (contentDescription "Play",
+                    // enabled state and click all on it). This label
+                    // is its visual caption, not a second Play
+                    // control, so it is paint + touch only:
+                    // clearAndSetSemantics wipes the clickable/Text
+                    // semantics below it in the chain (touch still
+                    // fires onPlayPrimary), and the tag sits before
+                    // the clear so it survives (NavGraph trap).
                     Box(
                         modifier = Modifier
+                            .testTag("detail-hero-play-label")
+                            .clearAndSetSemantics { }
                             .clip(RaddTokens.Shape.Pill)
                             .background(Color.Black.copy(alpha = 0.55f))
-                            .clickable(enabled = playEnabled, role = Role.Button) { onPlayPrimary() }
-                            .semantics { contentDescription = "Play" }
-                            .testTag("detail-hero-play-label")
+                            .clickable(enabled = playEnabled) { onPlayPrimary() }
                             .padding(horizontal = RaddTokens.Space.Md, vertical = RaddTokens.Space.Xs),
                         contentAlignment = Alignment.Center,
                     ) {
@@ -3375,7 +3384,17 @@ internal fun detailHeroPlaceholderUrl(post: PostDetail): String? =
 @Composable
 private fun DetailHeroPosterPlaceholder(post: PostDetail) {
     val poster = detailHeroPlaceholderUrl(post)
-    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceContainer)) {
+    // CI fix (25 Dec): the fallback card paints the title inside the
+    // hero, and DetailTitleBlock directly below/beside the hero
+    // paints it again as the page's title. The placeholder copy is
+    // artwork, not a second title, so the whole placeholder is
+    // paint-only semantics; the title block stays the one title
+    // node TalkBack and tests read. Visuals unchanged.
+    Box(
+        Modifier.fillMaxSize()
+            .background(MaterialTheme.colorScheme.surfaceContainer)
+            .clearAndSetSemantics { },
+    ) {
         if (poster != null) {
             CatalogImage(
                 url = poster,
@@ -3704,11 +3723,16 @@ private fun PosterHeader(
                             modifier = Modifier.size(36.dp), // token-exempt: mockup big Play glyph
                         )
                     }
+                    // Paint-only caption, same rule as the hero
+                    // label: the poster Box above is this branch's
+                    // one Play semantics node, so this visible
+                    // "Play" word must not add a second one.
                     Box(
                         modifier = Modifier
+                            .testTag("detail-poster-header-play-label")
+                            .clearAndSetSemantics { }
                             .clip(RaddTokens.Shape.Pill)
                             .background(Color.Black.copy(alpha = 0.55f))
-                            .testTag("detail-poster-header-play-label")
                             .padding(horizontal = RaddTokens.Space.Md, vertical = RaddTokens.Space.Xs),
                         contentAlignment = Alignment.Center,
                     ) {
