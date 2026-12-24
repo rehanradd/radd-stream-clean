@@ -5,7 +5,10 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.hasScrollAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
 import com.raddstream.app.network.models.Post
 import com.raddstream.app.ui.components.heroHeightDp
 import com.raddstream.app.ui.components.heroStripMetaLine
@@ -148,7 +151,8 @@ class HomeV4ExactTest {
         listOf("All", "Punjabi", "Hindi", "Urdu", "Pakistan", "Action").forEach {
             compose.onNodeWithTag("homeCategory_$it").assertExists()
         }
-        compose.onNodeWithText("New Releases", useUnmergedTree = true).assertExists()
+        compose.onNode(hasScrollAction()).performScrollToNode(hasText("New Releases"))
+        compose.onNodeWithText("New Releases").assertExists()
         compose.onNodeWithContentDescription("Watch Dhurandhar now").assertExists()
         compose.onNodeWithTag("heroNextPeek").assertExists()
         compose.onNodeWithText("WATCH NOW").assertDoesNotExist()

@@ -170,8 +170,8 @@ class TwoButtonDetailTest {
             val bands = rows.map { it.band }
             assertTrue(bands.containsAll(listOf("1080p", "720p", "480p")))
             assertEquals("≈ 1.1 GB · Audio: Original", rows.first { it.band == "1080p" }.detailLine)
-            assertEquals("", rows.first { it.band == "720p" }.detailLine)
-            assertEquals("≈ 400 MB", rows.first { it.band == "480p" }.detailLine)
+            assertEquals("Audio: Original", rows.first { it.band == "720p" }.detailLine)
+            assertEquals("≈ 400 MB · Audio: Original", rows.first { it.band == "480p" }.detailLine)
         }
         val browse = sheetRowsFor(hosted, QualitySheetMode.BROWSE, premiumAccess = true, freeQualityCap = "720p")
         assertEquals(listOf("auto", "1080p", "720p", "480p"), browse.map { it.band })
