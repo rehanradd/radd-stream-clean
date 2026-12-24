@@ -76,6 +76,7 @@ import androidx.compose.ui.res.stringResource
 import com.raddstream.app.player.PlayerSessionStore
 import com.raddstream.app.player.classifyOfflineSidecars
 import com.raddstream.app.R
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.draw.alpha
 import androidx.compose.foundation.layout.aspectRatio
@@ -269,7 +270,14 @@ fun DownloadsScreen(
             TopAppBar(
                 // D18: the screen title is a display-bold headline, not a
                 // default-weight title.
-                title = { Text("Downloads", style = MaterialTheme.typography.headlineSmall) },
+                title = {
+                    Column {
+                        Text("Downloads", style = MaterialTheme.typography.headlineSmall)
+                        downloadsSummaryLabel(state.allDownloads)?.let { summary ->
+                            Text(summary, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.testTag("downloadsSummary"))
+                        }
+                    }
+                },
                 navigationIcon = {
                     if (showBack) IconButton(onClick = onBackClick) {
                         Icon(
@@ -2484,6 +2492,21 @@ private fun SwipeableDownloadRow(
 
 /** Storage sizes read exactly like download sizes (3856 one format). */
 private fun formatGib(bytes: Long): String = formatMiB(bytes)
+
+/** Mockup header summary: item count + known size. Both = one copy, counted once. Pure. */
+internal fun downloadsSummaryLabel(rows: List<DownloadRow>): String? {
+    if (rows.isEmpty()) return null
+    val total = rows.sumOf { row ->
+        val (downloaded, totalBytes) = when (row) {
+            is DownloadRow.Device -> row.download.bytesDownloaded to row.download.bytesTotal
+            is DownloadRow.Keep -> row.item.bytesDownloaded to row.item.bytesTotal
+            is DownloadRow.Both -> row.download.bytesDownloaded to row.download.bytesTotal
+        }
+        if (totalBytes > 0L) totalBytes else downloaded.coerceAtLeast(0L)
+    }
+    val items = if (rows.size == 1) "1 item" else "${rows.size} items"
+    return if (total > 0L) "$items \u2022 ${formatMiB(total)}" else items
+}
 internal fun formatMiB(bytes: Long): String = when {
     bytes >= 1_000_000_000 -> "%.1f GB".format(java.util.Locale.US, bytes / 1_000_000_000.0)
     bytes >= 1_000_000 -> "%.0f MB".format(java.util.Locale.US, bytes / 1_000_000.0)

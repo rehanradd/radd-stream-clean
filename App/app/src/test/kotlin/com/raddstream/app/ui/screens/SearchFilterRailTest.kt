@@ -249,8 +249,8 @@ class SearchFilterRailTest {
         }
         compose.onNodeWithTag("${ActiveFilterChipTagPrefix}genre").assertIsDisplayed()
         compose.onNodeWithText("Action").assertIsDisplayed()
-        compose.onNodeWithTag("${ActiveFilterChipTagPrefix}language").performScrollTo().assertIsDisplayed()
-        compose.onNodeWithText("Hindi", substring = true).assertIsDisplayed()
+        compose.onNodeWithTag("searchLanguageChip_HINDI").assertIsDisplayed()
+        compose.onNodeWithText("Hindi").assertIsDisplayed()
         compose.onNodeWithTag("${ActiveFilterChipTagPrefix}genre").performClick()
         assertTrue("Facet chip must open the sheet", opened)
     }
@@ -267,8 +267,9 @@ class SearchFilterRailTest {
         compose.onNodeWithText("Genre").assertIsDisplayed()
         compose.onNodeWithText("Industry").assertIsDisplayed()
         compose.onNodeWithText("Year").assertIsDisplayed()
-        compose.onNodeWithTag("${ActiveFilterChipTagPrefix}language").performScrollTo().assertIsDisplayed()
-        compose.onNodeWithText("Language").assertIsDisplayed()
+        compose.onNodeWithTag("searchLanguageChip_HINDI").assertIsDisplayed()
+        compose.onNodeWithTag("searchLanguageChip_ENG_SUB").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Language").assertDoesNotExist()
     }
 
     @Test
@@ -300,5 +301,27 @@ class SearchFilterRailTest {
                 )
             }
         }
+    }
+    @Test
+    fun mockupLanguageChipsSelectAndClear() {
+        var language by mutableStateOf(LanguageFilter.ALL)
+        compose.setContent {
+            RaddStreamTheme {
+                Box(Modifier.size(width = 480.dp, height = 220.dp)) {
+                    FilterRail(
+                        state = SearchUiState(filters = SearchFilters(language = language)),
+                        onSelectType = {},
+                        onSelectLanguage = { language = it },
+                        onOpenFilters = {},
+                    )
+                }
+            }
+        }
+        compose.onNodeWithTag("searchLanguageChip_HINDI").performClick()
+        assertEquals(LanguageFilter.HINDI, language)
+        compose.onNodeWithTag("searchLanguageChip_HINDI").assertIsSelected()
+        compose.onNodeWithTag("searchLanguageChip_HINDI").performClick()
+        assertEquals(LanguageFilter.ALL, language)
+        compose.onNodeWithText("Dual").assertDoesNotExist()
     }
 }

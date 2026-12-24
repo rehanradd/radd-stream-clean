@@ -14,7 +14,10 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.safeDrawing
@@ -91,6 +94,9 @@ private fun PlayerSheetBody(
             // 3710: partial expansion clipped Save rows below fold.
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
             containerColor = containerColor,
+            dragHandle = {
+                Box(Modifier.padding(top = 10.dp).width(44.dp).height(4.dp).clip(RaddTokens.Shape.Pill).background(MxBlue))
+            },
         ) {
             // Overflow inset: sheet rows must clear the navigation bar —
             // the last row (lock/report) sat under 3-button nav.

@@ -697,6 +697,7 @@ fun SearchScreen(
                 state = state,
                 groups = groups,
                 onSelectType = viewModel::selectType,
+                onSelectLanguage = viewModel::selectLanguage,
                 onResetFilters = viewModel::clearSearchAndFilters,
                 onOpenFilters = { showSheet = true },
             )
@@ -1468,6 +1469,7 @@ internal fun FilterRail(
     state: SearchUiState,
     groups: List<TypeGroup> = emptyList(),
     onSelectType: (String?) -> Unit,
+    onSelectLanguage: (LanguageFilter) -> Unit = {},
     onOpenFilters: () -> Unit,
     // Batch6: rail "All" means reset everything, not type-only.
     onResetFilters: () -> Unit = {},
@@ -1608,7 +1610,35 @@ internal fun FilterRail(
             }
         }
     }
-    // Facet row: Genre / Industry / Year / Language value chips, then
+    // Approved mockup: direct language chips under search — Hindi /
+    // Urdu / Punjabi / Eng Sub, jade-filled with a check when chosen.
+    // Tapping the chosen chip clears back to All. Never Dual.
+    ScrollingChipRow(
+        modifier = Modifier.bleedEndByGutter(),
+        contentPadding = PaddingValues(start = 0.dp, end = RaddTokens.Space.Lg, top = RaddTokens.Space.Xs, bottom = RaddTokens.Space.Xs),
+        verticalAlignment = Alignment.CenterVertically,
+        rowTestTag = "searchLanguageRow",
+    ) {
+        items(listOf(LanguageFilter.HINDI, LanguageFilter.URDU, LanguageFilter.PUNJABI, LanguageFilter.ENG_SUB)) { language ->
+            val selected = state.filters.language == language
+            RaddChip(
+                colors = FilterChipDefaults.filterChipColors(
+                    selectedContainerColor = MaterialTheme.colorScheme.primary,
+                    selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
+                    selectedLeadingIconColor = MaterialTheme.colorScheme.onPrimary,
+                    containerColor = MaterialTheme.colorScheme.surfaceContainer,
+                    labelColor = MaterialTheme.colorScheme.onSurface,
+                ),
+                selected = selected,
+                onClick = { chipTick(); onSelectLanguage(if (selected) LanguageFilter.ALL else language) },
+                label = { Text(language.label, fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal, style = MaterialTheme.typography.labelMedium) },
+                shape = RaddTokens.Shape.Pill,
+                showSelectedCheck = true,
+                modifier = Modifier.testTag("searchLanguageChip_${language.name}"),
+            )
+        }
+    }
+    // Facet row: Genre / Industry / Year value chips, then
     // the Filters door. One scrolling row, shared fade, same chip
     // family as the type row above it.
     ScrollingChipRow(
@@ -1647,15 +1677,6 @@ internal fun FilterRail(
                 facet = "Year",
                 value = yearRangeLabel(state.filters.yearFrom, state.filters.yearTo),
                 tag = "${ActiveFilterChipTagPrefix}year",
-                onClick = { chipTick(); onOpenFilters() },
-            )
-        }
-        item {
-            FilterFacetChip(
-                facet = "Language",
-                value = state.filters.language.takeIf { it != LanguageFilter.ALL }
-                    ?.let { displayLanguageName(it.label) },
-                tag = "${ActiveFilterChipTagPrefix}language",
                 onClick = { chipTick(); onOpenFilters() },
             )
         }

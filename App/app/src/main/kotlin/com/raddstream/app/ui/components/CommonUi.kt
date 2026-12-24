@@ -911,32 +911,8 @@ fun DetailBodySkeleton(modifier: Modifier = Modifier) {
                 shape = RaddTokens.Skeleton.BarShape,
             )
         }
-        // Utility row: Save / Share / Similar / Report — four borderless
-        // icon + label actions, each 48dp min. The skeleton mirrors the
-        // real row's shape (24dp icon over a short label), not the old
-        // three outlined buttons the redesign removed.
-        Row(
-            Modifier.fillMaxWidth().testTag("detailSkeletonUtilityRow"),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            repeat(4) {
-                Column(
-                    Modifier.weight(1f).height(48.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center,
-                ) {
-                    SkeletonBox(
-                        Modifier.size(24.dp),
-                        shape = RoundedCornerShape(4.dp),
-                    )
-                    Spacer(Modifier.height(2.dp))
-                    SkeletonBox(
-                        Modifier.width(48.dp).height(12.dp),
-                        shape = RaddTokens.Skeleton.BarShape,
-                    )
-                }
-            }
-        }
+        // No utility row: Like/Share removed by owner order; the
+        // skeleton must not promise buttons the real page lacks.
         // Quality rungs: "Quality" + subtitle + three rung rows. The
         // section carries its own tag at the call site — the helper's
         // inner tag reads after "similar" in a raw source scan (the

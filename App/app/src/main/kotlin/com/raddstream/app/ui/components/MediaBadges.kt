@@ -193,9 +193,8 @@ internal fun sourceBadgeText(tag: SourceTag): String? = when (tag) {
 }
 
 /**
- * The audio axis: "Dual Audio Hindi + English" only when the label really named two
- * tracks, a plain "Hindi + English audio" otherwise. No invented "Multi-audio" — a
- * print that names no language simply gets no badge.
+ * The audio axis: direct language names only ("Hindi + English audio").
+ * Owner 24 Dec: never Dual — a print that names no language gets no badge.
  */
 @Composable
 fun AudioBadge(print: RankedPrint, modifier: Modifier = Modifier) {
@@ -215,9 +214,8 @@ internal fun audioBadgeText(
     maxLanguages: Int = 2,
 ): String? {
     val names = languages.map { it.trim() }.filter(::isKnownLanguage).distinctBy { it.lowercase() }.take(maxLanguages)
-    if (names.isEmpty()) return if (dualAudio) "Dual Audio" else null
-    val joined = names.joinToString(" + ")
-    return if (dualAudio) "Dual Audio $joined" else "$joined audio"
+    if (names.isEmpty()) return null
+    return names.joinToString(" + ") + " audio"
 }
 
 /**

@@ -964,7 +964,6 @@ internal fun HomeContent(
             scrolled = listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0,
             onSearchClick = onSearchClick,
             onProfileClick = onProfileClick,
-            onLiveTvClick = onLiveTvClick,
             onDownloadsClick = onDownloadsClick,
             kidsMode = kidsMode,
         )
@@ -1594,9 +1593,7 @@ internal fun HomeHeader(
     scrolled: Boolean = false,
     onSearchClick: () -> Unit = {},
     onProfileClick: () -> Unit = {},
-    /** Live TV door — painted only when the panel arms it (below). */
-    onLiveTvClick: () -> Unit = {},
-    /** Downloads door — off the bottom bar since 13 Dec 2026. */
+    /** Downloads door — kids only; normal Home uses the bottom bar. */
     onDownloadsClick: () -> Unit = {},
     /** Kids: Live TV channels are unfiltered — no door, no rail (below). */
     kidsMode: Boolean = false,
@@ -1616,10 +1613,9 @@ internal fun HomeHeader(
         horizontalArrangement = Arrangement.spacedBy(10.dp), // token-exempt: MovieBox header geometry
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        // Compact sticky header: mark only (brand name in semantics,
-        // sentence case), search pill takes the width, Live +
-        // Downloads + Profile are real rendered doors — the
-        // profile/downloads callbacks were passed but never painted.
+        // Approved mockup: mark + Radd Stream wordmark, then search.
+        // No Live word and no Downloads/Profile duplicates here —
+        // the bottom bar owns those doors (kids keeps its doors).
         Row(
             modifier = Modifier
                 .testTag(HomeLogoTag)
@@ -1640,6 +1636,14 @@ internal fun HomeHeader(
                     diameter = 26.dp, // token-exempt: logo cap height, fixed brand geometry
                     color = MaterialTheme.colorScheme.primary,
                 )
+            }
+            Spacer(Modifier.width(RaddTokens.Space.Sm))
+            val wordmark = design.headerTitle.ifBlank { design.appName.ifBlank { Brand.name } }
+            if (wordmark == "Radd Stream") {
+                Text("Radd ", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold, color = MaterialTheme.colorScheme.onBackground, maxLines = 1)
+                Text("Stream", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold, color = MaterialTheme.colorScheme.primary, maxLines = 1)
+            } else {
+                Text(wordmark, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold, color = MaterialTheme.colorScheme.onBackground, maxLines = 1)
             }
         }
         // MovieBox benchmark (24 Dec 2026): search is a visible pill
@@ -1673,38 +1677,7 @@ internal fun HomeHeader(
                 modifier = Modifier.weight(1f),
             )
         }
-        // Owner 24 Dec 16:15: no green Live word in header —
-        // bottom nav already has Live TV, duplicate spoils structure.
-        // Panel feature_show_home_live_header (default OFF) is the
-        // only way back; Live rail + bottom nav remain the doors.
-        if (!kidsMode && design.featureShown("live_tv") &&
-            design.featureArmed("home_live_header")
-        ) Row(
-            modifier = Modifier
-                .height(48.dp)
-                .clickable(onClick = onLiveTvClick)
-                .padding(vertical = 12.dp) // token-exempt: b3753 exact-copy geometry
-                .clip(RaddTokens.Shape.Pill)
-                .border(RaddTokens.Border.Hairline, MaterialTheme.colorScheme.primary, RaddTokens.Shape.Pill)
-                .padding(horizontal = 10.dp) // token-exempt: b3753 exact-copy geometry
-                .testTag("homeLiveTvPill")
-                .semantics { contentDescription = "Live TV" },
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Xs),
-        ) {
-            Box(
-                Modifier.size(6.dp).clip(CircleShape) // token-exempt: b3753 exact-copy geometry
-                    .background(MaterialTheme.colorScheme.primary),
-            )
-            Text(
-                "Live",
-                style = MaterialTheme.typography.labelMedium.copy(fontSize = androidx.compose.ui.unit.TextUnit(12f, androidx.compose.ui.unit.TextUnitType.Sp)),
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.primary,
-                maxLines = 1,
-            )
-        }
-        if (!kidsMode) {
+        if (kidsMode) {
             IconButton(
                 onClick = onDownloadsClick,
                 modifier = Modifier.size(RaddTokens.Touch.MinTarget).testTag("homeDownloadsButton"),
@@ -1717,7 +1690,7 @@ internal fun HomeHeader(
                 )
             }
         }
-        IconButton(
+        if (kidsMode) IconButton(
             onClick = onProfileClick,
             modifier = Modifier.size(RaddTokens.Touch.MinTarget).testTag("homeProfileButton"),
         ) {

@@ -1,6 +1,7 @@
 package com.raddstream.app.ui.screens
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -574,6 +575,7 @@ private fun ProfileQuickTile(
         modifier = modifier
             .clip(RaddTokens.Shape.Group)
             .background(MaterialTheme.colorScheme.surfaceContainer)
+            .border(RaddTokens.Border.Hairline, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f), RaddTokens.Shape.Group)
             .clickable(interactionSource = source, role = Role.Button, onClick = onClick)
             .pressScale(source)
             .semantics { contentDescription = label }

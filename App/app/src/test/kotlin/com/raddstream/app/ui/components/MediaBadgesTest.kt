@@ -14,7 +14,7 @@ class MediaBadgesTest {
 
     @Test
     fun `an unknown audio language is not a badge word`() {
-        assertEquals("Dual Audio", audioBadgeText(dualAudio = true, languages = listOf("Unknown")))
+        assertNull(audioBadgeText(dualAudio = true, languages = listOf("Unknown"))) // never Dual
         assertNull(audioBadgeText(dualAudio = false, languages = listOf("Unknown")))
         assertEquals(
             "Hindi audio",
@@ -25,7 +25,7 @@ class MediaBadgesTest {
     @Test
     fun `known audio languages still read as before`() {
         assertEquals(
-            "Dual Audio Hindi + English",
+            "Hindi + English audio",
             audioBadgeText(dualAudio = true, languages = listOf("Hindi", "English")),
         )
         assertEquals("Hindi audio", audioBadgeText(dualAudio = false, languages = listOf("Hindi")))

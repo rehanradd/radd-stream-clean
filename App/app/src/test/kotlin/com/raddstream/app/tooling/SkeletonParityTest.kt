@@ -71,8 +71,7 @@ class SkeletonParityTest {
         // 2026): the audio line moved into the Details block after
         // Cast, so its skeleton tag moves with it. The section tags
         // below are the skeleton's own testTags; the order is
-        // DetailContent's item order (hero, Play, synopsis, utility
-        // row, quality, cast, Details, print summary, similar),
+        // DetailContent's item order (hero, Play, synopsis, quality, cast, Details, print summary, similar),
         // minus the lists the skeleton cannot know at load time —
         // episodes/files need movie-vs-series, which only the load
         // itself answers. The quality section is the wrapped
@@ -86,7 +85,6 @@ class SkeletonParityTest {
             "detailSkeletonHero",
             "detailPlaySkeleton",
             "detailSkeletonSynopsis",
-            "detailSkeletonUtilityRow",
             "detailSkeletonQuality",
             "detailSkeletonCast",
             "detailSkeletonAudioLine",

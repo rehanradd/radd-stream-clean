@@ -47,14 +47,15 @@ class HomeHeaderTest {
             }
         }
         compose.onNodeWithTag(HomeLogoTag).assertIsDisplayed()
-        // MovieBox benchmark (24 Dec 2026): header doors actually
-        // render — search pill, downloads, profile.
+        // Approved mockup: wordmark + search only. No Live header,
+        // no Downloads/Profile duplicates (bottom bar owns them).
+        compose.onNodeWithText("Radd ").assertIsDisplayed()
+        compose.onNodeWithText("Stream").assertIsDisplayed()
         compose.onNodeWithTag("homeSearchPill").assertIsDisplayed()
-        // Hint fits the squeezed pill (Live+Downloads+Profile share the
-        // row): the long drama hint truncated in the golden.
         compose.onNodeWithText("Search…").assertIsDisplayed()
-        compose.onNodeWithTag("homeDownloadsButton").assertIsDisplayed()
-        compose.onNodeWithTag("homeProfileButton").assertIsDisplayed()
+        compose.onNodeWithTag("homeLiveTvPill").assertDoesNotExist()
+        compose.onNodeWithTag("homeDownloadsButton").assertDoesNotExist()
+        compose.onNodeWithTag("homeProfileButton").assertDoesNotExist()
         // The pills are gone, not hidden: no tag, no text, in any state.
         compose.onNodeWithTag("checkInPill").assertDoesNotExist()
         compose.onNodeWithTag("coinWalletPill").assertDoesNotExist()
@@ -77,8 +78,7 @@ class HomeHeaderTest {
             }
         }
         compose.onNodeWithTag(HomeLogoTag).assertIsDisplayed()
-        // Compact header: mark only painted, brand name spoken in
-        // sentence case via semantics — never all caps anywhere.
+        // Mockup header: painted wordmark in sentence case — never all caps.
         compose.onNodeWithContentDescription("Radd Stream").assertExists()
         compose.onNodeWithText("RADD STREAM").assertDoesNotExist()
     }
@@ -86,7 +86,7 @@ class HomeHeaderTest {
     @Test
     fun headerSearchAndProfileAreLive() {
         var searched = false; var profiled = false
-        compose.setContent { RaddStreamTheme { HomeHeader(onSearchClick = { searched = true }, onProfileClick = { profiled = true }) } }
+        compose.setContent { RaddStreamTheme { HomeHeader(onSearchClick = { searched = true }, onProfileClick = { profiled = true }, kidsMode = true) } }
         compose.onNodeWithTag("homeSearchPill").performClick()
         compose.onNodeWithTag("homeProfileButton").performClick()
         assertTrue(searched); assertTrue(profiled)
