@@ -101,7 +101,7 @@ class SearchDiscoveryTest {
     fun discoverySectionsInMockupOrder() {
         setDiscovery(continueWatching = listOf(sampleTile(9, "Dune Two")))
 
-        compose.onNodeWithText("Continue watching").assertIsDisplayed()
+        compose.onNodeWithText("Continue Watching").assertIsDisplayed()
         compose.onNodeWithText("Everyone is searching", substring = true).assertExists()
         // The duplicate Everyone title chips are gone: Dune lives
         // only in its ranked hot row.
@@ -126,7 +126,7 @@ class SearchDiscoveryTest {
         // its layout position (CI 43740958870: recentsTop < recommendedTop
         // failed on the clip, not on the layout). positionInRoot is the
         // unclipped layout position, so the order holds at any scroll.
-        val continueWatchingTop = compose.onNodeWithText("Continue watching").fetchSemanticsNode().positionInRoot.y
+        val continueWatchingTop = compose.onNodeWithText("Continue Watching").fetchSemanticsNode().positionInRoot.y
         val everyoneTop = compose.onNodeWithText("Everyone is searching", substring = true).fetchSemanticsNode().positionInRoot.y
         val recentsTop = compose.onNodeWithText("Recent").fetchSemanticsNode().positionInRoot.y
         assertTrue("Continue watching must sit above Everyone is searching", continueWatchingTop < everyoneTop)
@@ -262,7 +262,7 @@ class SearchDiscoveryTest {
             trending = listOf(samplePost(9, "Dune Two"), samplePost(2, "Inception")),
             recommended = listOf(samplePost(9, "Dune Two"), samplePost(3, "Oppenheimer")),
         )
-        compose.onNodeWithText("Continue watching").assertIsDisplayed()
+        compose.onNodeWithText("Continue Watching").assertIsDisplayed()
         // Hot list: Inception ranks, the Continue title does not.
         compose.onNode(hasScrollAction())
             .performScrollToNode(hasTestTag("${HotSearchRowTagPrefix}2"))

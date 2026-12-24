@@ -46,7 +46,7 @@ class HomeSectionMarginsTest {
                 BrowseSection(facets = facets, onFacetSelected = { _, _, _ -> })
             }
         }
-        compose.onNodeWithText("Browse").assertLeftPositionInRootIsEqualTo(12.dp)
+        compose.onNodeWithText("Networks").assertLeftPositionInRootIsEqualTo(12.dp)
     }
 
     @Test
@@ -63,8 +63,8 @@ class HomeSectionMarginsTest {
                 BrowseSection(facets = facets, onFacetSelected = { _, _, _ -> })
             }
         }
-        compose.onNodeWithText("Browse").assertExists()
-        compose.onNodeWithText("Action · 12").assertExists()
+        compose.onNodeWithText("Networks").assertExists()
+        compose.onNodeWithText("Action").assertExists()
         // assertDoesNotExist() exists only on node COLLECTIONS, not on the
         // single node onNodeWithText returns (it never resolves there) —
         // count the matches instead: zero means the jump-offs are gone.

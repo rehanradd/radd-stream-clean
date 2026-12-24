@@ -2,18 +2,22 @@ package com.raddstream.app.ui.components
 
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -29,6 +33,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.contentDescription
@@ -43,6 +50,7 @@ import com.raddstream.app.ui.layout.CardGeometry
 import com.raddstream.app.ui.theme.RaddContinueCard
 import com.raddstream.app.ui.theme.RaddMotion
 import com.raddstream.app.ui.theme.RaddTokens
+import com.raddstream.app.ui.theme.brandSp
 import com.raddstream.app.viewmodel.ResumeTile
 
 /**
@@ -204,7 +212,13 @@ internal fun ContinueWatchingCard(
     onRemove: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
     cardWidth: Dp = 164.dp,
+    /** Home v4 exact mockup backdrop card; Dashboard keeps the row. */
+    homeV4Style: Boolean = false,
 ) {
+    if (homeV4Style) {
+        HomeV4ContinueCard(tile, onClick, onRemove, modifier, cardWidth)
+        return
+    }
     Surface(
         onClick = onClick,
         modifier = modifier.width(cardWidth).heightIn(min = 62.dp).pressPrefetch(tile.post), // 3797: 50dp read tiny, bar clipped-feeling
@@ -281,6 +295,118 @@ internal fun ContinueWatchingCard(
                 )
             }
         }
+        }
+    }
+}
+
+/**
+ * Home v4 exact mockup Continue Watching card: 166x94dp backdrop,
+ * centre play circle, title + resume label bottom-left, jade
+ * progress bar, remove × top-right. Real backdrop replaces the
+ * mockup placeholder gradient; missing backdrop falls back to
+ * the poster, then the branded placeholder — never a blank card.
+ */
+@Composable
+private fun HomeV4ContinueCard(
+    tile: ResumeTile,
+    onClick: () -> Unit,
+    onRemove: (() -> Unit)?,
+    modifier: Modifier,
+    cardWidth: Dp,
+) {
+    Surface(
+        onClick = onClick,
+        modifier = modifier.width(cardWidth).height(94.dp).pressPrefetch(tile.post), // token-exempt: Home v4 mockup CW card height
+        shape = RoundedCornerShape(8.dp), // token-exempt: Home v4 mockup CW radius
+        color = RaddContinueCard,
+    ) {
+        Box {
+            val art = tile.post.heroArtUrl ?: tile.post.posterUrl?.trim()?.takeIf { it.isNotBlank() }
+            if (art != null) {
+                CatalogImage(
+                    url = art,
+                    contentDescription = null,
+                    modifier = Modifier.fillMaxSize(),
+                    contentScale = ContentScale.Crop,
+                    fallbackLabel = null,
+                )
+            }
+            Box(
+                Modifier.fillMaxSize().background(
+                    Brush.verticalGradient(
+                        0f to Color.Transparent,
+                        0.55f to Color.Black.copy(alpha = 0.25f),
+                        1f to Color.Black.copy(alpha = 0.78f),
+                    ),
+                ),
+            )
+            Box(
+                modifier = Modifier.align(Alignment.Center).size(25.dp) // token-exempt: Home v4 mockup CW play circle
+                    .clip(CircleShape).background(Color.Black.copy(alpha = 0.55f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_player_play_filled),
+                    contentDescription = null,
+                    tint = Color.White,
+                    modifier = Modifier.size(13.dp), // token-exempt: Home v4 mockup CW play glyph
+                )
+            }
+            Column(
+                modifier = Modifier.align(Alignment.BottomStart)
+                    .fillMaxWidth()
+                    .padding(start = 8.dp, end = 8.dp, bottom = 7.dp), // token-exempt: Home v4 mockup CW geometry
+            ) {
+                Text(
+                    text = UserWords.detailTitle(
+                        displayTitle = tile.post.displayTitleWire,
+                        cleanTitle = tile.post.cleanTitle,
+                        title = tile.post.title,
+                        year = tile.post.year,
+                        contentType = tile.post.contentType,
+                        languages = emptyList(),
+                    ),
+                    style = MaterialTheme.typography.labelMedium.copy(fontSize = brandSp(12), lineHeight = brandSp(14)),
+                    fontWeight = FontWeight.Bold,
+                    color = Color.White,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                tile.resumeLabel?.let { label ->
+                    Text(
+                        text = label,
+                        style = MaterialTheme.typography.labelSmall.copy(fontSize = brandSp(10), lineHeight = brandSp(12)),
+                        color = Color(0xFFD7DCDA),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                tile.progressFraction?.let { fraction ->
+                    Spacer(Modifier.height(3.dp)) // token-exempt: Home v4 mockup CW geometry
+                    LinearProgressIndicator(
+                        progress = { fraction.coerceIn(0.03f, 1f) },
+                        modifier = Modifier.fillMaxWidth().height(3.dp) // token-exempt: Home v4 mockup CW progress
+                            .clip(RoundedCornerShape(50))
+                            .semantics {
+                                progressBarRangeInfo = ProgressBarRangeInfo(fraction, 0f..1f)
+                                contentDescription = tile.resumeLabel ?: "Continue watching progress"
+                            },
+                        color = MaterialTheme.colorScheme.primary,
+                        trackColor = Color.White.copy(alpha = 0.28f),
+                        drawStopIndicator = {},
+                    )
+                }
+            }
+            if (onRemove != null) {
+                IconButton(onClick = onRemove, modifier = Modifier.size(48.dp).align(Alignment.TopEnd)) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_action_close),
+                        contentDescription = "Remove ${tile.post.displayTitle} from Continue Watching",
+                        tint = Color.White,
+                        modifier = Modifier.size(14.dp), // token-exempt: Home v4 mockup CW remove glyph
+                    )
+                }
+            }
         }
     }
 }

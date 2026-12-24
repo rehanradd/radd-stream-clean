@@ -474,7 +474,7 @@ class ScreenSnapshotTest {
         // asserted below, it does not paint.
         compose.onNodeWithText("Jawan").assertExists()
         compose.onNodeWithText("2023", substring = true).assertExists() // small DB meta under hero title (23 Dec)
-        compose.onNodeWithText("WATCH NOW").assertExists()
+        compose.onNodeWithTag("heroPlayButton").assertExists()
         compose.onNodeWithText("My list").assertDoesNotExist()
         // The dots are the hero's only visible chrome: two slides, so the
         // indicator renders, and the first dot names its slide.

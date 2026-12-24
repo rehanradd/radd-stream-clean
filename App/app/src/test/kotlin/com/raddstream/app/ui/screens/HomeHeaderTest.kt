@@ -47,12 +47,11 @@ class HomeHeaderTest {
             }
         }
         compose.onNodeWithTag(HomeLogoTag).assertIsDisplayed()
-        // Approved mockup: wordmark + search only. No Live header,
-        // no Downloads/Profile duplicates (bottom bar owns them).
-        compose.onNodeWithText("Radd ").assertIsDisplayed()
-        compose.onNodeWithText("Stream").assertIsDisplayed()
+        // Home v4 exact mockup: R logo only + wide search + crown.
+        compose.onNodeWithText("R").assertIsDisplayed()
         compose.onNodeWithTag("homeSearchPill").assertIsDisplayed()
-        compose.onNodeWithText("Search…").assertIsDisplayed()
+        compose.onNodeWithText("Search").assertIsDisplayed()
+        compose.onNodeWithTag("homePremiumCrown").assertIsDisplayed()
         compose.onNodeWithTag("homeLiveTvPill").assertDoesNotExist()
         compose.onNodeWithTag("homeDownloadsButton").assertDoesNotExist()
         compose.onNodeWithTag("homeProfileButton").assertDoesNotExist()
@@ -78,9 +77,10 @@ class HomeHeaderTest {
             }
         }
         compose.onNodeWithTag(HomeLogoTag).assertIsDisplayed()
-        // Mockup header: painted wordmark in sentence case — never all caps.
+        // R logo only; brand name survives in semantics, never all caps.
         compose.onNodeWithContentDescription("Radd Stream").assertExists()
         compose.onNodeWithText("RADD STREAM").assertDoesNotExist()
+        compose.onNodeWithText("Radd ").assertDoesNotExist()
     }
 
     @Test
@@ -188,19 +188,19 @@ class HomeHeaderTest {
             RaddStreamTheme { HomeContent(state = filterState(), heroAutoplay = false) }
         }
         compose.onNodeWithTag(HomeFilterRowTag).assertIsDisplayed()
-        listOf("All", "Movies", "Series", "Anime", "Hindi").forEach {
-            compose.onNodeWithText(it).assertIsDisplayed()
+        // Home v4 exact mockup tabs + Categories cards.
+        listOf("Trending", "Movies", "Series", "Asian", "Anime", "Live TV").forEach {
+            compose.onNodeWithText(it).assertExists()
         }
-        // Language chips continue in the lazy scrolling row: scroll
-        // each into composition, then it must display.
-        // Owner: no Dual chip.
-        listOf("Urdu", "Punjabi", "Eng Sub", "Original").forEach { label ->
-            compose.onNodeWithTag(HomeLanguageRowTag).performScrollToNode(hasText(label))
-            compose.onNodeWithText(label).assertIsDisplayed()
+        compose.onNodeWithText("Categories").assertExists()
+        listOf("All", "Punjabi", "Hindi", "Urdu", "Pakistan", "Action").forEach { label ->
+            compose.onNodeWithTag("homeCategory_$label").assertExists()
         }
+        compose.onNodeWithText("Dual").assertDoesNotExist()
         val bounds = compose.onNodeWithTag("filterChip_All").fetchSemanticsNode().boundsInRoot
         with(compose.density) {
-            assertTrue("ALL chip below 48dp touch target", bounds.height.toDp() >= 48.dp)
+            // Mockup tab row is 26dp tall, exact scale.
+            assertTrue("Trending tab not mockup height", bounds.height.toDp() >= 26.dp)
         }
     }
 
@@ -295,7 +295,8 @@ class HomeHeaderTest {
         // Clean hero (user direction, 21:51 PKT 27 Nov 2026): artwork +
         // dots only — no title text, no Watch Now / My List buttons. The
         // words live only in the slide's spoken sentence.
-        compose.onNodeWithText("WATCH NOW").assertExists()
+        compose.onNodeWithText("WATCH NOW").assertDoesNotExist()
+        compose.onNodeWithTag("heroPlayButton").assertExists()
         compose.onNodeWithText("My list").assertDoesNotExist()
         // Poster-first: the small hero title paints in its own case.
         compose.onAllNodesWithText("Hero Title")[0].assertExists()
@@ -308,10 +309,10 @@ class HomeHeaderTest {
         // Title") and the finder needs exactly one node.
         val slideBounds = compose.onNodeWithContentDescription("Hero Title, rating", substring = true)
             .fetchSemanticsNode().boundsInRoot
-        // Parallax overscales the art past both edges on purpose, so
-        // full-bleed truth is coverage: no gap at either screen edge.
         val rootWidth = compose.onRoot().fetchSemanticsNode().boundsInRoot.width
         assertTrue("hero art leaves a left gap", slideBounds.left <= 0f)
         assertTrue("hero art leaves a right gap", slideBounds.right >= rootWidth)
+        // Mockup next-title strip peeks at the right edge.
+        compose.onNodeWithTag("heroNextPeek").assertExists()
     }
 }

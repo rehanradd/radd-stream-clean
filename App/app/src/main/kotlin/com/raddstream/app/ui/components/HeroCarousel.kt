@@ -34,6 +34,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material3.Icon
@@ -489,7 +490,7 @@ fun HeroCarousel(
             // dropped/re-dealt slide never reuses another title's
             // composition (art state) at the same index.
             key = { page -> heroPagerKey(slideKeys, page) },
-            modifier = Modifier.fillMaxSize().clipToBounds(),
+            modifier = Modifier.fillMaxWidth().fillMaxHeight(180f / 203f).align(Alignment.TopStart).clipToBounds(), // token-exempt: Home v4 mockup hero geometry
         ) { page ->
             val post = slides.getOrNull(heroSlideIndexForPage(page, slides.size)) ?: return@HorizontalPager
             val pageOffset = pagerState.getOffsetDistanceInPages(page)
@@ -570,9 +571,9 @@ fun HeroCarousel(
         val pageBackground = MaterialTheme.colorScheme.background
         Box(
             Modifier
-                .align(Alignment.BottomStart)
+                .align(Alignment.TopStart)
                 .fillMaxWidth()
-                .fillMaxHeight(0.66f)
+                .fillMaxHeight(180f / 203f)
                 .background(
                     Brush.verticalGradient(
                         0f to Color.Transparent,
@@ -583,30 +584,43 @@ fun HeroCarousel(
         )
         if (heroPost != null) {
             val heroName = heroTitle(heroPost)
-            // MovieBox benchmark: title lives on the art, WATCH NOW
-            // stays the one jade action. Weight keeps long titles from
-            // ever covering Play at any phone width.
-            Row(
-                modifier = Modifier
-                    .align(Alignment.BottomStart)
-                    .fillMaxWidth()
-                    .padding(start = 16.dp, end = 16.dp, bottom = 20.dp), // token-exempt: hero overlay geometry
-                verticalAlignment = Alignment.Bottom,
-                horizontalArrangement = Arrangement.spacedBy(12.dp), // token-exempt: mockup 16 Dec geometry
+            val currentIndex = heroSlideIndexForPage(pagerState.currentPage, slides.size)
+            val nextPost = if (slides.size > 1) slides[(currentIndex + 1) % slides.size] else null
+            // Home v4 exact mockup: language badge + 23sp title on the
+            // backdrop, then the dark info strip overlapping below it —
+            // small poster, title, year • language, jade play circle —
+            // with the next title's strip peeking at the right edge.
+            // No rating, no genre, no WATCH NOW pill, no dots.
+            Column(
+                modifier = Modifier.align(Alignment.BottomStart).fillMaxWidth(),
             ) {
+                val badgeLabel = TileAudioBadges.labelForPost(
+                    heroPost, LocalCardAudioPreference.current,
+                )
+                if (!badgeLabel.isNullOrBlank()) {
+                    Box(
+                        modifier = Modifier
+                            .padding(start = 12.dp) // token-exempt: Home v4 mockup hero geometry
+                            .clip(RoundedCornerShape(7.dp)) // token-exempt: Home v4 mockup badge radius
+                            .background(Color(0xFF145A46))
+                            .padding(horizontal = 8.dp, vertical = 2.dp), // token-exempt: Home v4 mockup badge geometry
+                    ) {
+                        Text(
+                            text = badgeLabel,
+                            color = Color.White,
+                            fontSize = brandSp(9),
+                            lineHeight = brandSp(11),
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                        )
+                    }
+                    Spacer(Modifier.height(3.dp)) // token-exempt: Home v4 mockup hero geometry
+                }
                 if (heroName.isNotBlank()) {
-                    // Title/meta crossfade with the slide travel instead
-                    // of swapping in one frame at the halfway point.
                     AnimatedContent(
                         targetState = heroPost,
                         contentKey = { heroSlideKey(it) },
                         transitionSpec = {
-                            // APK4625 ghost titles: the old 420ms
-                            // fade+slide-in over a 250ms fade+slide-out
-                            // painted Frisco and Avengers on top of
-                            // each other mid-swipe. Sequential now:
-                            // old title leaves fast, new title fades
-                            // in only after it is gone. No slide.
                             if (reduceMotion) {
                                 fadeIn(tween(RaddMotion.FadeWhenReduced)) togetherWith
                                     fadeOut(tween(RaddMotion.FadeWhenReduced))
@@ -619,118 +633,149 @@ fun HeroCarousel(
                                 ) togetherWith fadeOut(tween(HERO_TITLE_EXIT_MS))
                             }
                         },
-                        modifier = Modifier.weight(1f),
                         label = "heroTitleMotion",
                     ) { shownPost ->
-                    Column(
+                        Text(
+                            text = heroTitle(shownPost),
+                            color = Color.White,
+                            fontSize = brandSp(23),
+                            lineHeight = brandSp(27),
+                            fontWeight = FontWeight.ExtraBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier
+                                .padding(start = 12.dp, end = 12.dp) // token-exempt: Home v4 mockup hero geometry
+                                .clickable { onPostClick(shownPost) },
+                        )
+                    }
+                    Spacer(Modifier.height(2.dp)) // token-exempt: Home v4 mockup hero geometry
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(start = 12.dp), // token-exempt: Home v4 mockup hero geometry
+                    horizontalArrangement = Arrangement.spacedBy(8.dp), // token-exempt: Home v4 mockup hero geometry
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Row(
                         modifier = Modifier
-                            .clickable { onPostClick(shownPost) }
-                            .padding(end = 4.dp), // token-exempt: hero overlay geometry
-                        verticalArrangement = Arrangement.spacedBy(4.dp), // token-exempt: hero overlay geometry
+                            .weight(280f)
+                            .height(38.dp) // token-exempt: Home v4 mockup strip height
+                            .clip(RoundedCornerShape(7.dp)) // token-exempt: Home v4 mockup strip radius
+                            .background(Color(0xE6121816))
+                            .clickable { onPostClick(heroPost) }
+                            .padding(horizontal = 6.dp), // token-exempt: Home v4 mockup strip geometry
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(7.dp), // token-exempt: Home v4 mockup strip geometry
                     ) {
-                        val shownName = heroTitle(shownPost)
-                        if (shownName.isNotBlank()) {
+                        CatalogImage(
+                            url = heroPost.posterUrl?.trim()
+                                ?.takeIf { isUsableArtUrl(it) && !isHeroPlaceholderArtUrl(it) }
+                                ?: heroPost.heroArtUrl,
+                            contentDescription = null,
+                            modifier = Modifier
+                                .width(24.dp) // token-exempt: Home v4 mockup strip poster
+                                .height(28.dp) // token-exempt: Home v4 mockup strip poster
+                                .clip(RoundedCornerShape(4.dp)), // token-exempt: Home v4 mockup strip poster radius
+                            contentScale = ContentScale.Crop,
+                            fallbackLabel = null,
+                        )
+                        Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = shownName,
+                                text = heroName,
                                 color = Color.White,
-                                style = MaterialTheme.typography.displaySmall,
-                                fontWeight = FontWeight.ExtraBold,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                        // DB detail, small: rating/year/language/genre
-                        // under the title, poster stays hero.
-                        val heroMeta = heroMetaLine(shownPost, preference = LocalCardAudioPreference.current)
-                        if (heroMeta.isNotBlank()) {
-                            Text(
-                                text = heroMeta,
-                                color = Color.White.copy(alpha = 0.82f),
                                 fontSize = brandSp(12),
+                                lineHeight = brandSp(14),
+                                fontWeight = FontWeight.Bold,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
-                        }
-                    }
-                    }
-                } else {
-                    Spacer(Modifier.weight(1f))
-                }
-                Box(
-                    modifier = Modifier
-                        .semantics {
-                            contentDescription =
-                                if (heroName.isBlank()) "Watch now" else "Watch $heroName now"
-                        }
-                        .testTag("heroPlayButton")
-                        .height(48.dp)
-                        .clickable { (onPlayClick ?: onPostClick)(heroPost) },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    val design = com.raddstream.app.ui.theme.LocalAppDesign.current
-                    Row(
-                        modifier = Modifier
-                            .height(if (design.buttonHeightDp != 52)
-                                design.buttonHeightDp.dp else 44.dp) // token-exempt: panel button height default geometry
-                            .shinyJadeBackground(
-                                if (design.buttonRadiusDp != 14)
-                                    androidx.compose.foundation.shape.RoundedCornerShape(
-                                        design.buttonRadiusDp.dp)
-                                else RaddTokens.Shape.Pill,
+                            val stripMeta = heroStripMetaLine(
+                                heroPost, LocalCardAudioPreference.current,
                             )
-                            .padding(horizontal = if (design.buttonPaddingHDp != 20)
-                                design.buttonPaddingHDp.dp else 14.dp), // token-exempt: panel button padding default geometry
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp), // token-exempt: mockup 16 Dec geometry
-                    ) {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_player_play_filled),
-                            contentDescription = null,
-                            tint = Color.Black,
-                            modifier = Modifier.size(16.dp), // token-exempt: mockup 16 Dec geometry
-                        )
-                        Text(
-                            text = "WATCH NOW",
-                            color = MaterialTheme.colorScheme.onPrimary,
-                            fontSize = brandSp(if (design.buttonTextSp != 16)
-                                design.buttonTextSp else 12),
-                            fontWeight = FontWeight.ExtraBold,
-                            maxLines = 1,
-                        )
+                            if (stripMeta.isNotBlank()) {
+                                Text(
+                                    text = stripMeta,
+                                    color = Color(0xFFA0AAA7),
+                                    fontSize = brandSp(10),
+                                    lineHeight = brandSp(12),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                        Box(
+                            modifier = Modifier
+                                .size(38.dp) // token-exempt: Home v4 mockup play touch area
+                                .semantics {
+                                    contentDescription =
+                                        if (heroName.isBlank()) "Watch now" else "Watch $heroName now"
+                                    role = Role.Button
+                                }
+                                .testTag("heroPlayButton")
+                                .clickable { (onPlayClick ?: onPostClick)(heroPost) },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(24.dp) // token-exempt: Home v4 mockup play circle
+                                    .clip(CircleShape)
+                                    .background(MaterialTheme.colorScheme.primary),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(
+                                    painter = painterResource(R.drawable.ic_player_play_filled),
+                                    contentDescription = null,
+                                    tint = Color(0xFF051914),
+                                    modifier = Modifier.size(12.dp), // token-exempt: Home v4 mockup play glyph
+                                )
+                            }
+                        }
+                    }
+                    if (nextPost != null) {
+                        Column(
+                            modifier = Modifier
+                                .weight(68f)
+                                .height(38.dp) // token-exempt: Home v4 mockup strip height
+                                .clip(RoundedCornerShape(7.dp)) // token-exempt: Home v4 mockup strip radius
+                                .background(Color(0xE6121816))
+                                .clickable {
+                                    lastChangeMs = SystemClock.uptimeMillis()
+                                    scrollScope.launch {
+                                        pagerState.animateScrollToPage(
+                                            heroNextPagerPage(pagerState.currentPage, slides.size),
+                                            animationSpec = heroSlideSpec(),
+                                        )
+                                    }
+                                }
+                                .padding(start = 8.dp, top = 6.dp) // token-exempt: Home v4 mockup peek geometry
+                                .testTag("heroNextPeek"),
+                        ) {
+                            Text(
+                                text = heroTitle(nextPost),
+                                color = Color.White,
+                                fontSize = brandSp(11),
+                                lineHeight = brandSp(12),
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            val nextMeta = heroStripMetaLine(
+                                nextPost, LocalCardAudioPreference.current,
+                            )
+                            if (nextMeta.isNotBlank()) {
+                                Text(
+                                    text = nextMeta,
+                                    color = Color(0xFFA0AAA7),
+                                    fontSize = brandSp(10),
+                                    lineHeight = brandSp(12),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                    } else {
+                        Spacer(Modifier.weight(68f))
                     }
                 }
-            }
-        }
-        if (slides.size > 1) {
-            // MovieBox benchmark: carousel position rides quietly on
-            // the art; no dead dot strip between hero and first rail.
-            Row(
-                modifier = Modifier.align(Alignment.TopEnd).padding(top = 6.dp, end = 8.dp), // token-exempt: hero indicator geometry
-                horizontalArrangement = Arrangement.End,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-            HeroIndicator(
-                count = slides.size,
-                current = heroSlideIndexForPage(pagerState.currentPage, slides.size),
-                // Clean names only — the raw display title can carry
-                // scrape suffixes the spoken dot must never read out.
-                titles = slides.map { heroTitle(it) },
-                onSelect = { index ->
-                    lastChangeMs = SystemClock.uptimeMillis()
-                    // P0-7: resolve the tapped dot by slide identity at
-                    // launch time — a failed slide dropping between
-                    // the tap and the animation must not land the
-                    // pager on the next title.
-                    val key = slideKeys.getOrNull(index)
-                    scrollScope.launch {
-                        val target = heroPageForSlideKey(
-                            latestSlides.map { heroSlideKey(it) }, key, index,
-                        )
-                        pagerState.animateScrollToPage(target, animationSpec = heroSlideSpec())
-                    }
-                },
-                background = true,
-                )
             }
         }
     }
@@ -1034,6 +1079,18 @@ internal fun heroMetaLine(
         .joinToString(" \u00b7 ")
 }
 
+/**
+ * Home v4 exact mockup strip meta: year \u2022 language only — clean, no
+ * rating and no genre clutter under the hero title. Pure.
+ */
+internal fun heroStripMetaLine(
+    post: Post,
+    preference: CardAudioPreference = CardAudioPreference.DEFAULT,
+): String = listOfNotNull(
+    post.yearLabel,
+    TileAudioBadges.labelForPost(post, preference),
+).joinToString(" \u00b7 ")
+
 /** The row itself says Hindi (language field or a dubbed title) — the
  *  same signal the Hindi Dubbed chip reads, never a genre guess. */
 /** Desi industry/country/language proof on the row itself. Pure. */
@@ -1169,33 +1226,21 @@ fun HeroSkeleton(modifier: Modifier = Modifier) {
             // reads in dark and light alike.
             val barBase = MaterialTheme.colorScheme.onSurfaceVariant
                 .copy(alpha = HERO_SKELETON_BAR_ALPHA)
+            // Home v4 skeleton mirrors badge + title + info strip, so
+            // load -> loaded never shifts the feed and never paints a
+            // bare black hero (APK4684 blank-hero flaw).
             Column(
                 modifier = Modifier
                     .align(Alignment.BottomStart)
                     .fillMaxWidth()
-                    .padding(start = 16.dp, end = 16.dp, bottom = 20.dp), // token-exempt: skeleton mirrors hero overlay
-                verticalArrangement = Arrangement.spacedBy(6.dp), // token-exempt: skeleton mirrors hero overlay
+                    .padding(start = 12.dp), // token-exempt: skeleton mirrors Home v4 hero
+                verticalArrangement = Arrangement.spacedBy(3.dp), // token-exempt: skeleton mirrors Home v4 hero
             ) {
-                ShimmerBox(Modifier.fillMaxWidth(0.55f).height(32.dp), shape = RaddTokens.Shape.Pill, highlightAlpha = HERO_SKELETON_SHIMMER_ALPHA, baseColor = barBase) // token-exempt: skeleton bar geometry, mirrors hero title/meta/pills
-                ShimmerBox(Modifier.fillMaxWidth(0.38f).height(12.dp), shape = RaddTokens.Shape.Pill, highlightAlpha = HERO_SKELETON_SHIMMER_ALPHA, baseColor = barBase) // token-exempt: skeleton bar geometry, mirrors hero title/meta/pills
-                ShimmerBox(Modifier.width(132.dp).height(44.dp), shape = RaddTokens.Shape.Pill, highlightAlpha = HERO_SKELETON_SHIMMER_ALPHA, baseColor = barBase) // token-exempt: skeleton bar geometry, mirrors hero title/meta/pills
-            }
-            Row(
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .padding(top = 16.dp, end = 16.dp), // token-exempt: skeleton dot geometry
-                horizontalArrangement = Arrangement.spacedBy(6.dp), // token-exempt: skeleton dot geometry
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                repeat(5) { index ->
-                    ShimmerBox(
-                        Modifier
-                            .width(if (index == 0) 14.dp else 5.dp) // token-exempt: dot geometry, not spacing
-                            .height(5.dp), // token-exempt: dot geometry, not spacing
-                        shape = RaddTokens.Shape.Pill,
-                        highlightAlpha = HERO_SKELETON_SHIMMER_ALPHA,
-                        baseColor = barBase,
-                    )
+                ShimmerBox(Modifier.width(44.dp).height(14.dp), shape = RaddTokens.Shape.Pill, highlightAlpha = HERO_SKELETON_SHIMMER_ALPHA, baseColor = barBase) // token-exempt: skeleton badge geometry
+                ShimmerBox(Modifier.fillMaxWidth(0.45f).height(27.dp), shape = RaddTokens.Shape.Pill, highlightAlpha = HERO_SKELETON_SHIMMER_ALPHA, baseColor = barBase) // token-exempt: skeleton title geometry
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { // token-exempt: skeleton strip geometry
+                    ShimmerBox(Modifier.weight(280f).height(38.dp), shape = RoundedCornerShape(7.dp), highlightAlpha = HERO_SKELETON_SHIMMER_ALPHA, baseColor = barBase) // token-exempt: skeleton strip geometry
+                    ShimmerBox(Modifier.weight(68f).height(38.dp), shape = RoundedCornerShape(7.dp), highlightAlpha = HERO_SKELETON_SHIMMER_ALPHA, baseColor = barBase) // token-exempt: skeleton peek geometry
                 }
             }
         }
@@ -1726,7 +1771,9 @@ internal fun heroHeightDp(widthDp: Int, heightDp: Int): Float {
     // of becoming a banner wall.
     val byWidth = when {
         widthDp >= 600 -> 340f
-        else -> (widthDp * 288f / 360f).coerceIn(240f, 320f)
+        // Home v4 exact mockup (720px = 360dp): 180dp backdrop with
+        // the 38dp info strip overlapping 23dp below it = 203dp block.
+        else -> (widthDp * 203f / 360f).coerceIn(170f, 240f)
     }
     val byHeight = if (heightDp > 0) heightDp * 0.55f else byWidth
     return minOf(byWidth, byHeight).coerceAtLeast(150f)

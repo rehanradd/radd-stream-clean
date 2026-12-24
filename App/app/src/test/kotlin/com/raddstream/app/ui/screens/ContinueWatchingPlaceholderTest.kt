@@ -84,7 +84,7 @@ class ContinueWatchingPlaceholderTest {
         compose.onNodeWithText("No active shows").assertIsDisplayed()
         // No heading, no big card: the old "Start watching" card is gone.
         compose.onNodeWithText("Start watching").assertDoesNotExist()
-        compose.onNodeWithText("Continue watching").assertDoesNotExist()
+        compose.onNodeWithText("Continue Watching").assertDoesNotExist()
     }
 
     @Test
@@ -96,7 +96,7 @@ class ContinueWatchingPlaceholderTest {
         setHome(HomeUiState(sections = listOf(loadedSection()), hasWatchHistory = false))
 
         compose.onNodeWithText("No active shows").assertDoesNotExist()
-        compose.onNodeWithText("Continue watching").assertDoesNotExist()
+        compose.onNodeWithText("Continue Watching").assertDoesNotExist()
     }
 
     @Test
@@ -124,7 +124,7 @@ class ContinueWatchingPlaceholderTest {
             ),
         )
 
-        compose.onNodeWithText("Continue watching").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Continue Watching").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("Start watching").assertDoesNotExist()
         compose.onNodeWithText("No active shows").assertDoesNotExist()
     }

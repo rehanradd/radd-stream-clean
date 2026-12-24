@@ -413,7 +413,8 @@ fun PosterCard(
     // painted title is one small secondary line under it, never bold.
     val titleStyle = when {
         gridStyle -> MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold) // MovieBox grid title 12sp
-        homeRailStyle -> MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold)
+        // Home v4 exact mockup: 11sp bold title under the poster.
+        homeRailStyle -> MaterialTheme.typography.labelMedium.copy(fontSize = brandSp(11), lineHeight = brandSp(12), fontWeight = FontWeight.Bold)
         else -> MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium)
     }
     val titleLineHeight = titleStyle.lineHeight
@@ -572,7 +573,7 @@ fun PosterCard(
                     com.raddstream.app.ui.theme.LocalAppDesign.current
                         .posterRadiusDp.takeIf { it != 16 }
                         ?.let { androidx.compose.foundation.shape.RoundedCornerShape(it.dp) }
-                        ?: if (homeRailStyle) androidx.compose.foundation.shape.RoundedCornerShape(10.dp) // token-exempt: MovieBox poster radius
+                        ?: if (homeRailStyle) androidx.compose.foundation.shape.RoundedCornerShape(8.dp) // token-exempt: Home v4 mockup poster radius
                         else RaddTokens.Shape.Poster)
                 // APK4625: poster slot floor is the dark branded
                 // placeholder tone in every theme — a light
@@ -929,7 +930,11 @@ fun PosterCard(
                 AudioBadgeChipRow(
                     badges = tileBadges,
                     label = TileAudioBadges.labelForPost(post, cardAudioPreference),
-                    modifier = Modifier
+                    // Home v4 exact mockup: language badge top-start.
+                    modifier = if (homeRailStyle) Modifier
+                        .align(Alignment.TopStart)
+                        .padding(start = 5.dp, top = 5.dp) // token-exempt: Home v4 mockup badge geometry
+                    else Modifier
                         .align(Alignment.TopEnd)
                         .padding(end = RaddTokens.Space.Sm, top = RaddTokens.Space.Sm),
                 )
@@ -1000,13 +1005,9 @@ fun PosterCard(
         if (!posterOnly) Row(
             // MovieBox benchmark: Home title/meta ride a quiet dark
             // title bar under the poster, readable on every artwork.
-            modifier = Modifier.fillMaxWidth().then(
-                if (homeRailStyle) Modifier
-                    .clip(androidx.compose.foundation.shape.RoundedCornerShape(bottomStart = 10.dp, bottomEnd = 10.dp)) // token-exempt: MovieBox title-bar radius
-                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f))
-                    .padding(horizontal = 8.dp, vertical = 6.dp) // token-exempt: MovieBox title-bar geometry
-                else Modifier,
-            ),
+            // Home v4 exact mockup: title/meta on the page background,
+            // no dark title bar under the poster.
+            modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.Top,
         ) {
             Column(
@@ -1079,18 +1080,17 @@ color = if (homeRailStyle || gridStyle) MaterialTheme.colorScheme.onSurface else
                 // art, year/rating live on Detail, season is the
                 // poster pill — nothing repeats in text). The
                 // For-you match % is the one meta fact a rail keeps.
-                val tileMeta = if (homeRailStyle) {
-                    matchPercent?.let { "$it% match" } ?: ""
-                } else {
-                    posterMetaLine(post, matchPercent, tileBadges)
-                }
-                // Slot reserved wherever meta can paint; a home rail
-                // with no match score reserves nothing.
-                if (!homeRailStyle || tileMeta.isNotBlank()) run {
+                // Home v4 exact mockup meta: "2025 \u2022 Movie" /
+                // "Season 5 \u2022 Series" (posterMetaLine facts only),
+                // 10sp grey; match % still leads on the For-you rail.
+                val tileMeta = posterMetaLine(post, matchPercent, tileBadges)
+                run {
                     Text(
                         text = tileMeta.ifBlank { " " },
-                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
-                        style = MaterialTheme.typography.labelSmall,
+                        color = if (homeRailStyle) androidx.compose.ui.graphics.Color(0xFFA0AAA7)
+                            else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
+                        style = if (homeRailStyle) MaterialTheme.typography.labelSmall.copy(fontSize = brandSp(10), lineHeight = brandSp(12))
+                            else MaterialTheme.typography.labelSmall,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )

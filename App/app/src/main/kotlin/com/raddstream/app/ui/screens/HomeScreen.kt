@@ -19,6 +19,7 @@ import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.slideInVertically
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.ui.input.pointer.pointerInput
@@ -83,6 +84,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -151,6 +154,7 @@ import com.raddstream.app.viewmodel.LanguageFilter
 import com.raddstream.app.ui.theme.RaddMotion
 import com.raddstream.app.ui.theme.RaddStreamMark
 import com.raddstream.app.ui.theme.RaddTokens
+import com.raddstream.app.ui.theme.brandSp
 import com.raddstream.app.update.InAppUpdate
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collect
@@ -306,12 +310,160 @@ internal fun homeTabSwipeTarget(
 ): HomeFilter {
     if (kotlin.math.abs(totalDy) > kotlin.math.abs(totalDx)) return selected
     if (kotlin.math.abs(edgeOverscrollX) > 64f) {
-        return nextHomeTab(selected, edgeOverscrollX)
+        return nextHomeV4Tab(selected, edgeOverscrollX)
     }
     if (kotlin.math.abs(childConsumedX) < 24f && kotlin.math.abs(totalDx) > 96f) {
-        return nextHomeTab(selected, totalDx)
+        return nextHomeV4Tab(selected, totalDx)
     }
     return selected
+}
+
+
+/**
+ * Home v4 exact mockup tabs, in mockup order: Trending / Movies /
+ * Series / Asian / Anime / Live TV. Trending is the All feed under
+ * its mockup name; Live TV is a destination door, not a filter, so
+ * the swipe cycle runs over the five content tabs and a tap on
+ * Live TV opens Live TV. Pure.
+ */
+internal val HomeV4Tabs: List<HomeFilter> = listOf(
+    HomeFilter.All, HomeFilter.Movies, HomeFilter.Series,
+    HomeFilter.Asian, HomeFilter.Anime,
+)
+
+internal fun homeV4TabLabel(filter: HomeFilter): String =
+    if (filter == HomeFilter.All) "Trending" else filter.label
+
+/** Swipe LEFT = next mockup tab, RIGHT = previous, clamped. Pure. */
+internal fun nextHomeV4Tab(selected: HomeFilter, dragX: Float): HomeFilter {
+    val idx = HomeV4Tabs.indexOf(selected).coerceAtLeast(0)
+    return when {
+        dragX < -64f -> HomeV4Tabs[(idx + 1).coerceAtMost(HomeV4Tabs.lastIndex)]
+        dragX > 64f -> HomeV4Tabs[(idx - 1).coerceAtLeast(0)]
+        else -> selected
+    }
+}
+
+/**
+ * Home v4 exact mockup poster width: 98dp on a 360dp phone
+ * (196px at the mockup's 2x), scaled by width on phones, the
+ * existing medium/tablet steps above. Pure.
+ */
+internal fun homeV4PosterWidthDp(screenWidthDp: Int): Int = when {
+    screenWidthDp >= 840 -> 140
+    screenWidthDp >= 600 -> 124
+    else -> (screenWidthDp * 98 / 360).coerceIn(84, 112)
+}
+
+/**
+ * Home v4 exact mockup section slot. Lower paints first:
+ * New Releases, Trending Now, [Continue Watching + Live Channels
+ * ride between], Movies, Popular Series, Asian Dramas, Anime,
+ * Top 10 Today, Because You Watched, extra real rails, Networks.
+ * Classification reads the section's own key/type/sort/title --
+ * never invented content: a slot with no real section simply
+ * does not paint. Pure.
+ */
+internal fun homeV4SectionSlot(section: HomeSection): Int {
+    val key = section.key.lowercase()
+    val title = section.title.lowercase()
+    return when {
+        key.startsWith("language:") -> 5
+        key.contains("new_release") || title == "new releases" ||
+            section.sort == "released" -> 10
+        key == "most_sources" || section.sort == "trending" ||
+            title.contains("trending") || title == "most copies" -> 20
+        key == "recent" || title == "recently added" -> 15
+        section.relatedWorkId != null || section.forYou ||
+            key.contains("because") || title.contains("because you") -> 80
+        key.contains("top10") || key.contains("top_10") ||
+            title.contains("top 10") -> 70
+        key.contains("anime") || section.type == "anime" || title == "anime" -> 60
+        key.contains("asian") || key.contains("korean") ||
+            key.contains("chinese") || key.contains("japanese") ||
+            key.contains("kdrama") || key.contains("k-drama") ||
+            title.contains("asian") -> 50
+        section.type == "series" || key == "series" || title == "series" -> 40
+        section.type == "movie" || key == "movie" || title == "movies" -> 30
+        key.contains("network") || title == "networks" -> 95
+        else -> 85
+    }
+}
+
+/** Mockup display title for a real section; other titles unchanged. Pure. */
+internal fun homeV4DisplayTitle(section: HomeSection): String {
+    val title = section.title.lowercase()
+    return when (homeV4SectionSlot(section)) {
+        10, 15 -> "New Releases"
+        20 -> "Trending Now"
+        30 -> "Movies"
+        40 -> "Popular Series"
+        50 -> "Asian Dramas"
+        60 -> "Anime"
+        70 -> "Top 10 Today"
+        80 -> if (title.contains("because")) "Because You Watched" else section.title
+        95 -> "Networks"
+        else -> section.title
+    }
+}
+
+/**
+ * Mockup order, stable for equal slots. When both a released-sort
+ * rail and a recently-added rail exist, recently-added keeps its
+ * own name below Trending instead of painting a second
+ * "New Releases" (no duplicate section titles). Pure.
+ */
+internal fun homeV4OrderedSections(rows: List<HomeSection>): List<HomeSection> {
+    val hasReleased = rows.any { homeV4SectionSlot(it) == 10 }
+    return rows.mapIndexed { index, section ->
+        val slot = homeV4SectionSlot(section)
+        val adjusted = if (slot == 15 && hasReleased) 25 else slot
+        val renamed = if (slot == 15 && hasReleased) section
+            else section.copy(title = homeV4DisplayTitle(section))
+        Triple(adjusted, index, renamed)
+    }.sortedWith(compareBy({ it.first }, { it.second })).map { it.third }
+}
+
+internal fun homeV4IsTop10(section: HomeSection): Boolean =
+    homeV4SectionSlot(section) == 70
+
+/** One mockup Categories card and the door it opens. */
+internal data class HomeCategory(
+    val label: String,
+    val filter: HomeFilter?,
+    val genre: String? = null,
+    val industry: String? = null,
+)
+
+/** Mockup Categories, exact order: All/Punjabi/Hindi/Urdu/Pakistan/Action. */
+internal val HomeV4Categories: List<HomeCategory> = listOf(
+    HomeCategory("All", HomeFilter.All),
+    HomeCategory("Punjabi", HomeFilter.Punjabi),
+    HomeCategory("Hindi", HomeFilter.HindiDubbed),
+    HomeCategory("Urdu", HomeFilter.Urdu),
+    HomeCategory("Pakistan", null, industry = "pakistani"),
+    HomeCategory("Action", null, genre = "action"),
+)
+
+/**
+ * Real poster art for a category card: first pool title that
+ * actually matches the category, else any pool art, else null
+ * (the card then paints its mockup gradient). Pure.
+ */
+internal fun homeCategoryArtPost(pool: List<Post>, category: HomeCategory): Post? {
+    val withArt = pool.filter { it.posterUrl?.isNotBlank() == true || it.heroArtUrl != null }
+    val match = when {
+        category.filter != null && category.filter != HomeFilter.All ->
+            withArt.firstOrNull { homeFilterMatchesPost(it, category.filter) }
+        category.industry != null -> withArt.firstOrNull {
+            it.industry?.lowercase()?.contains(category.industry) == true
+        }
+        category.genre != null -> withArt.firstOrNull {
+            it.genres?.lowercase()?.contains(category.genre) == true
+        }
+        else -> null
+    }
+    return match ?: withArt.firstOrNull()
 }
 
 @OptIn(ExperimentalSharedTransitionApi::class)
@@ -357,6 +509,12 @@ fun HomeScreen(
      * the Settings door, so the header needs no new NavGraph wiring.
      */
     onProfileClick: () -> Unit = onOpenSettingsClick,
+    /**
+     * Home v4 mockup premium crown. Integrator wires this to the
+     * Premium/VipUpgrade route; until then it opens Profile, where
+     * premium already lives -- never a dead tap.
+     */
+    onPremiumClick: () -> Unit = onProfileClick,
     /**
      * P0-2 (2027 Home fix): the Live TV rail's destination. NavGraph wires
      * this to Screen.LiveTv; until then it is a no-op and the rail still
@@ -484,6 +642,7 @@ fun HomeScreen(
             onOpenSettingsClick = onOpenSettingsClick,
             onSearchClick = onSearchClick,
             onProfileClick = onProfileClick,
+            onPremiumClick = onPremiumClick,
             onLiveTvClick = onLiveTvClick,
             onPlayLiveChannel = { streamId, title ->
                 // Same tap contract as the Live TV grid: dead channels
@@ -612,6 +771,8 @@ internal fun HomeContent(
     onSearchClick: () -> Unit = {},
     /** P0-4: the header avatar — see [HomeScreen.onProfileClick]. */
     onProfileClick: () -> Unit = {},
+    /** Home v4 premium crown — see [HomeScreen.onPremiumClick]. */
+    onPremiumClick: () -> Unit = onProfileClick,
     /** P0-2: the Live TV rail's destination — see [HomeScreen.onLiveTvClick]. */
     onLiveTvClick: () -> Unit = {},
     /** Rail tap: play the channel (streamId, title) without the list. */
@@ -730,7 +891,7 @@ internal fun HomeContent(
     // one place (CardGeometry.homeRailCardWidthDp) — larger, calmer
     // posters on phones, no 100→180dp jump on tablets.
     val screenWidthDp = LocalConfiguration.current.screenWidthDp
-    val railCardWidthDp = CardGeometry.homeRailCardWidthDp(screenWidthDp)
+    val railCardWidthDp = homeV4PosterWidthDp(screenWidthDp)
 
     // The feed's shared facts, computed once per state/filter — not per
     // item, and not inside the lazy list (a LaunchedEffect inside a lazy
@@ -1020,6 +1181,43 @@ internal fun HomeContent(
     // nothing to dismiss by hand. The pull indicator replaces the top
     // progress bar.
 
+    // Home v4 exact mockup order: head rails (New Releases +
+    // Trending Now) paint before Continue Watching / Live
+    // Channels; every other real rail keeps mockup slot order
+    // after them. No section is invented or dropped here.
+    val orderedRows = remember(displayRows) { homeV4OrderedSections(displayRows) }
+    val headRows = orderedRows.filter { homeV4SectionSlot(it) <= 25 }
+    val tailRows = orderedRows.filter { homeV4SectionSlot(it) > 25 }
+    val homeRailItem: @Composable (HomeSection, Int) -> Unit = { section, index ->
+        HomeRailSection(
+            section = section,
+            railCards = state.railCards,
+            index = index,
+            onPostClick = onPostClick,
+            onPlayClick = onPlayClick,
+            itemWidthDp = railCardWidthDp,
+            enteredIds = enteredRailKeys,
+            onEntered = { enteredRailKeys = enteredRailKeys + it },
+            onSeeAll = {
+                if (section.industry != null) {
+                    onFacetSelected(null, section.industry, null)
+                } else {
+                    onBrowseType(section.type, section.sort)
+                }
+            },
+            showSeeAll = section.browseEquivalent,
+            onRetry = { onRetrySection(section.key) },
+            onPlaySomething = if (section.forYou) onPlaySomething else null,
+            isInMyList = { post ->
+                post.id in favoriteIds ||
+                    (post.workRef != null && post.workRef in favoriteWorkRefs)
+            },
+            onToggleMyList = { post -> onToggleFavorite(post) },
+            sharedTransitionScope = sharedTransitionScope,
+            animatedVisibilityScope = animatedVisibilityScope,
+        )
+    }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -1030,8 +1228,10 @@ internal fun HomeContent(
             scrolled = listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0,
             onSearchClick = onSearchClick,
             onProfileClick = onProfileClick,
+            onPremiumClick = onPremiumClick,
             onDownloadsClick = onDownloadsClick,
             kidsMode = kidsMode,
+            searchHint = displayHeroItems.firstOrNull()?.displayTitle,
         )
         // MX #7 — Kids Lock: the slim banner that says the mode is on and
         // offers the PIN-guarded way out. It sits above the scroll, next to
@@ -1050,6 +1250,7 @@ internal fun HomeContent(
                 filterName = next.name
                 filterPrefs.edit().putString("language_filter", next.name).apply()
             },
+            onLiveTvClick = onLiveTvClick,
             modifier = Modifier.background(MaterialTheme.colorScheme.background),
         )
         // Pull-to-refresh: PullToRefreshBox (material3 1.3.0+, here via the
@@ -1236,7 +1437,7 @@ internal fun HomeContent(
                 // gap between the dots and the next row was the second
                 // dead gap in the hero stack.
                 item(key = "heroSpacer") {
-                    Spacer(Modifier.height(RaddTokens.Space.Xxs))
+                    Spacer(Modifier.height(11.dp)) // token-exempt: Home v4 mockup hero-to-categories gap
                 }
             } else if (homeHeroSkeletonVisible(
                     heroEmpty = displayHeroItems.isEmpty(),
@@ -1255,21 +1456,28 @@ internal fun HomeContent(
                 // D7: same 6dp as the loaded hero — the skeleton must
                 // hold the same footprint, not a taller one.
                 item(key = "heroSkeletonSpacer") {
-                    Spacer(Modifier.height(RaddTokens.Space.Xxs))
+                    Spacer(Modifier.height(11.dp)) // token-exempt: Home v4 mockup hero-to-categories gap
                 }
             }
         }
-        item(key = "languageFilter") {
-            HomeLanguageRow(
+        item(key = "categories") {
+            HomeCategoriesRow(
                 selected = filter,
-                onOpenFilters = onSearchClick,
+                pool = displayHeroItems + displayRows.flatMap { it.items },
                 onSelect = { chosen ->
-                    val next = if (chosen == filter) HomeFilter.All else chosen
-                    filterName = next.name
-                    filterPrefs.edit().putString("language_filter", next.name).apply()
+                    filterName = chosen.name
+                    filterPrefs.edit().putString("language_filter", chosen.name).apply()
                 },
+                onFacetSelected = onFacetSelected,
                 modifier = Modifier.background(MaterialTheme.colorScheme.background),
             )
+            Spacer(Modifier.height(16.dp)) // token-exempt: Home v4 mockup categories-to-rail gap
+        }
+        // Head rails first content after Categories (mockup order).
+        if (!isFatal) {
+            headRows.forEachIndexed { index, section ->
+                item(key = "rail:${section.key}") { homeRailItem(section, index) }
+            }
         }
         // H3 (2027 Home fix, round 2): the filter chips are sticky now —
         // they sit directly under the hero and stay pinned under the
@@ -1301,53 +1509,31 @@ internal fun HomeContent(
             design.featureShown("continue_watching")) {
             item(key = "continueWatching") {
                 Column {
-                    SectionHeader(
-                        title = "Continue watching",
-                        titleStyle = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.ExtraBold),
-                        modifier = Modifier.padding(start = 12.dp, end = 12.dp, top = RaddTokens.Space.Sm), // token-exempt: MovieBox rail geometry
-                        action = if (onMyListClick != null && !kidsMode) {
-                            {
-                                Text(
-                                    text = "View all \u203a",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    // Lane5: 48dp tap target + button role —
-                                    // 4dp-padded text was a ~24dp dead-ish tap.
-                                    modifier = Modifier
-                                        .heightIn(min = 48.dp)
-                                        .semantics { role = Role.Button; contentDescription = "View all Continue watching" }
-                                        .clickable { onMyListClick.invoke() }
-                                        .padding(horizontal = 8.dp, vertical = 12.dp), // token-exempt: 48dp tap-target padding geometry
-                                )
-                            }
+                    HomeV4SectionHeader(
+                        title = "Continue Watching",
+                        onSeeAll = if (onMyListClick != null && !kidsMode) {
+                            { onMyListClick.invoke() }
                         } else {
                             null
                         },
+                        seeAllDescription = "View all Continue watching",
                     )
                     LazyRow(
-                        contentPadding = PaddingValues(horizontal = 12.dp), // token-exempt: MovieBox rail geometry
-                        horizontalArrangement = Arrangement.spacedBy(8.dp), // token-exempt: b3753 exact-copy geometry
+                        contentPadding = PaddingValues(horizontal = 12.dp), // token-exempt: Home v4 mockup CW geometry
+                        horizontalArrangement = Arrangement.spacedBy(8.dp), // token-exempt: Home v4 mockup CW gap
                     ) {
                         items(displayContinueWatching, key = { it.post.id.toString() + it.resumeLabel }) { tile ->
                             ContinueWatchingCard(
-                                // b3765: 2 cards + third peek at any phone width.
-                                // 3769: with only 1-2 tiles there is no third
-                                // to peek — fill the row instead of leaving
-                                // dead space and truncating the resume label.
-                                // 3791: always 2 + peek width, even with
-                                // 2 tiles — full-width pair read as no-peek
-                                // and truncated nothing; mockup peek wins.
-                                cardWidth = continueCardWidthDp(
-                                    screenWidthDp.toFloat(),
-                                    displayContinueWatching.size,
-                                ).dp,
+                                // Home v4 exact mockup: 166dp card at 360dp.
+                                cardWidth = (screenWidthDp * 166 / 360).dp, // token-exempt: Home v4 mockup CW width
                                 tile = tile,
                                 onClick = { onPostClick(tile.post) },
                                 onRemove = { onRemoveFromContinueWatching(tile) },
+                                homeV4Style = true,
                             )
                         }
                     }
-                    Spacer(Modifier.height(RaddTokens.Space.Sm))
+                    Spacer(Modifier.height(19.dp)) // token-exempt: Home v4 mockup CW-to-Live gap
                 }
             }
         }
@@ -1433,6 +1619,24 @@ internal fun HomeContent(
             // has saved something; an empty My List is no strip, not an
             // empty rail. No dedupe against the rails below: the same title
             // legitimate, like Netflix.
+            // b3718: Live rail after rail 1 (feed indices for
+            // skeleton stay pinned); discoverability is the
+            // labelled header pill + search entry, and this rail/entry
+            // no longer vanishes while channels load or after a failed
+            // fetch — tapping it opens Live TV, which owns retry.
+            if (!kidsMode && filter == HomeFilter.All &&
+                design.featureShown("live_tv")) {
+                item(key = "liveTvRail") {
+                    LiveTvRail(
+                        channels = liveTvChannels,
+                        favoriteChannelIds = liveTvFavoriteIds,
+                        deadChannelIds = liveTvDeadChannelIds,
+                        onLiveTvClick = onLiveTvClick,
+                        onPlayChannel = { channel -> onPlayLiveChannel(channel.streamId, channel.name) },
+                        onToggleFavorite = onToggleLiveTvFavorite,
+                    )
+                }
+            }
             if (visibleSavedPosts.isNotEmpty() &&
                 design.featureShown("my_list")) {
                 item(key = "myListStrip") {
@@ -1464,121 +1668,12 @@ internal fun HomeContent(
                     )
                 }
             }
-            // First rail is first content; Live TV rail follows it.
-            displayRows.firstOrNull()?.let { section ->
+            // Tail rails in mockup slot order: Movies, Popular
+            // Series, Asian Dramas, Anime, Top 10 Today, Because
+            // You Watched, extra real rails, then Networks below.
+            tailRows.forEachIndexed { tailIndex, section ->
                 item(key = "rail:${section.key}") {
-                    HomeRailSection(
-                        section = section,
-                        railCards = state.railCards,
-                        index = 0,
-                        onPostClick = onPostClick,
-                        onPlayClick = onPlayClick,
-                        itemWidthDp = railCardWidthDp,
-                        // P2-12 (audit B-43): the rail's entered set —
-                        // the My List pattern. The key is already in the
-                        // set when the rail scrolls back, so the stagger
-                        // does not replay.
-                        enteredIds = enteredRailKeys,
-                        onEntered = { enteredRailKeys = enteredRailKeys + it },
-                        onSeeAll = {
-                            if (section.industry != null) {
-                                onFacetSelected(null, section.industry, null)
-                            } else {
-                                onBrowseType(section.type, section.sort)
-                            }
-                        },
-                        // H10: a rail ordered by a sort Browse cannot reproduce
-                        // has no "See all" — it would silently re-sort to
-                        // freshest-first. The trending sort IS reproducible
-                        // (Browse takes a sort now), so that rail keeps its
-                        // "See all". Offer it only where the order survives
-                        // the jump.
-                        showSeeAll = section.browseEquivalent,
-                        onRetry = { onRetrySection(section.key) },
-                        // REA #4: the shuffle rides only the "For you" header —
-                        // the pool it draws from. Every other rail passes null
-                        // and keeps its header exactly as it was.
-                        onPlaySomething = if (section.forYou) onPlaySomething else null,
-                        isInMyList = { post ->
-                            post.id in favoriteIds ||
-                                (post.workRef != null && post.workRef in favoriteWorkRefs)
-                        },
-                        onToggleMyList = { post -> onToggleFavorite(post) },
-                        sharedTransitionScope = sharedTransitionScope,
-                        animatedVisibilityScope = animatedVisibilityScope,
-                    )
-                }
-            }
-            // b3718: Live rail after rail 1 (feed indices for
-            // skeleton stay pinned); discoverability is the
-            // labelled header pill + search entry, and this rail/entry
-            // no longer vanishes while channels load or after a failed
-            // fetch — tapping it opens Live TV, which owns retry.
-            if (!kidsMode && filter == HomeFilter.All &&
-                design.featureShown("live_tv")) {
-                item(key = "liveTvRail") {
-                    LiveTvRail(
-                        channels = liveTvChannels,
-                        favoriteChannelIds = liveTvFavoriteIds,
-                        deadChannelIds = liveTvDeadChannelIds,
-                        onLiveTvClick = onLiveTvClick,
-                        onPlayChannel = { channel -> onPlayLiveChannel(channel.streamId, channel.name) },
-                        onToggleFavorite = onToggleLiveTvFavorite,
-                    )
-                }
-            }
-            // P0-5: the trial note lives in the status strip above the hero
-            // now — it is not a feed row. The Browse row is the LAST row
-            // now (below the rails, see below) — facets are the way out of
-            // the feed, not a row in the middle of it.
-            // The remaining rails (rail 2 onward) — the first rail was
-            // emitted above, so the Live TV rail sits between
-            // rail 1 and rail 2. The category filter already narrowed them
-            // above. The density rule is one fixed 100dp rail card
-            // everywhere — the old 150dp spotlight tier (trending rail)
-            // and the 120dp baseline are both gone.
-            // The stagger index continues from 1, so the entrance
-            // animation does not restart at the first rail.
-            displayRows.drop(1).forEachIndexed { dropIndex, section ->
-                val index = dropIndex + 1
-                item(key = "rail:${section.key}") {
-                    HomeRailSection(
-                        section = section,
-                        railCards = state.railCards,
-                        index = index,
-                        onPostClick = onPostClick,
-                        onPlayClick = onPlayClick,
-                        itemWidthDp = railCardWidthDp,
-                        // P2-12 (audit B-43): see rail 1 above.
-                        enteredIds = enteredRailKeys,
-                        onEntered = { enteredRailKeys = enteredRailKeys + it },
-                        onSeeAll = {
-                            if (section.industry != null) {
-                                onFacetSelected(null, section.industry, null)
-                            } else {
-                                onBrowseType(section.type, section.sort)
-                            }
-                        },
-                        // H10: a rail ordered by a sort Browse cannot reproduce
-                        // has no "See all" — it would silently re-sort to
-                        // freshest-first. The trending sort IS reproducible
-                        // (Browse takes a sort now), so that rail keeps its
-                        // "See all". Offer it only where the order survives
-                        // the jump.
-                        showSeeAll = section.browseEquivalent,
-                        onRetry = { onRetrySection(section.key) },
-                        // REA #4: the shuffle rides only the "For you" header —
-                        // the pool it draws from. Every other rail passes null
-                        // and keeps its header exactly as it was.
-                        onPlaySomething = if (section.forYou) onPlaySomething else null,
-                        isInMyList = { post ->
-                            post.id in favoriteIds ||
-                                (post.workRef != null && post.workRef in favoriteWorkRefs)
-                        },
-                        onToggleMyList = { post -> onToggleFavorite(post) },
-                        sharedTransitionScope = sharedTransitionScope,
-                        animatedVisibilityScope = animatedVisibilityScope,
-                    )
+                    homeRailItem(section, headRows.size + tailIndex)
                 }
             }
             // P0-5: the Browse row is the LAST row — the facets are the way
@@ -1710,6 +1805,7 @@ internal fun homeRailItemsWithArt(items: List<Post>): List<Post> {
 internal const val HomeLogoTag = "homeLogo"
 internal const val HomeFilterRowTag = "homeFilterRow"
 internal const val HomeLanguageRowTag = "homeLanguageRow"
+internal const val HomeCategoriesTag = "homeCategories"
 /** The feed itself, so tests can scroll it deterministically by index. */
 internal const val HomeFeedTag = "homeFeed"
 
@@ -1727,88 +1823,95 @@ internal fun HomeHeader(
     scrolled: Boolean = false,
     onSearchClick: () -> Unit = {},
     onProfileClick: () -> Unit = {},
+    /** Home v4 mockup premium crown door. */
+    onPremiumClick: () -> Unit = onProfileClick,
     /** Downloads door — kids only; normal Home uses the bottom bar. */
     onDownloadsClick: () -> Unit = {},
     /** Kids: Live TV channels are unfiltered — no door, no rail (below). */
     kidsMode: Boolean = false,
+    /** Mockup search hint: the hero title, like MovieBox's trending query. */
+    searchHint: String? = null,
 ) {
     val design = com.raddstream.app.ui.theme.LocalAppDesign.current
+    // Home v4 exact mockup header (720px = 360dp): R logo box 26dp,
+    // wide search bar 27dp with green "Search" text, gold premium
+    // crown. No wordmark, no extra icons in normal mode.
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            // 3570: always opaque — scrolled Continue heading clipped
-            // half under a transparent header read as overlap.
-            // Scrolled, it lifts to the surface tone (sticky chrome).
             .background(
                 if (scrolled) MaterialTheme.colorScheme.surface
                 else MaterialTheme.colorScheme.background,
             )
-            .padding(horizontal = 12.dp, vertical = 4.dp), // token-exempt: MovieBox header geometry
-        horizontalArrangement = Arrangement.spacedBy(10.dp), // token-exempt: MovieBox header geometry
+            .padding(start = 8.dp, end = 4.dp, top = 7.dp, bottom = 6.dp), // token-exempt: Home v4 mockup header geometry
+        horizontalArrangement = Arrangement.spacedBy(7.dp), // token-exempt: Home v4 mockup header geometry
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        // Approved mockup: mark + Radd Stream wordmark, then search.
-        // No Live word and no Downloads/Profile duplicates here —
-        // the bottom bar owns those doors (kids keeps its doors).
-        Row(
+        Box(
             modifier = Modifier
+                .size(26.dp) // token-exempt: Home v4 mockup logo box
+                .clip(RoundedCornerShape(7.dp)) // token-exempt: Home v4 mockup logo radius
+                .background(Color(0xFF123C32))
                 .testTag(HomeLogoTag)
                 .semantics {
                     contentDescription =
                         design.headerTitle.ifBlank { design.appName.ifBlank { Brand.name } }
                 },
-            verticalAlignment = Alignment.CenterVertically,
+            contentAlignment = Alignment.Center,
         ) {
             if (design.headerLogoUrl.isNotBlank()) {
                 coil3.compose.AsyncImage(
                     model = design.headerLogoUrl,
                     contentDescription = null,
-                    modifier = Modifier.size(26.dp), // token-exempt: logo cap height, fixed brand geometry
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
                 )
             } else {
-                RaddStreamMark(
-                    diameter = 26.dp, // token-exempt: logo cap height, fixed brand geometry
+                Text(
+                    text = "R",
                     color = MaterialTheme.colorScheme.primary,
+                    fontSize = brandSp(17),
+                    lineHeight = brandSp(19),
+                    fontWeight = FontWeight.ExtraBold,
+                    maxLines = 1,
                 )
-            }
-            Spacer(Modifier.width(RaddTokens.Space.Sm))
-            val wordmark = design.headerTitle.ifBlank { design.appName.ifBlank { Brand.name } }
-            if (wordmark == Brand.name && wordmark.contains(" ")) {
-                Text(wordmark.substringBefore(" ") + " ", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold, color = MaterialTheme.colorScheme.onBackground, maxLines = 1)
-                Text(wordmark.substringAfter(" "), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold, color = MaterialTheme.colorScheme.primary, maxLines = 1)
-            } else {
-                Text(wordmark, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold, color = MaterialTheme.colorScheme.onBackground, maxLines = 1)
             }
         }
-        // MovieBox benchmark (24 Dec 2026): search is a visible pill
-        // at the top, not a hidden tab-only door. It reuses the same
-        // Search callback; no second search surface is created.
         Row(
             modifier = Modifier
                 .weight(1f)
-                .height(RaddTokens.Touch.MinTarget)
-                .clip(RaddTokens.Shape.Pill)
-                .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f))
+                .height(27.dp) // token-exempt: Home v4 mockup search bar height
+                .clip(RoundedCornerShape(6.dp)) // token-exempt: Home v4 mockup search radius
+                .background(Color(0xFF262C2A))
                 .clickable(onClick = onSearchClick)
-                .padding(horizontal = 14.dp) // token-exempt: header search geometry
+                .padding(start = 11.dp, end = 11.dp) // token-exempt: Home v4 mockup search geometry
                 .testTag("homeSearchPill")
                 .semantics { contentDescription = "Search movies and shows" },
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm),
+            horizontalArrangement = Arrangement.spacedBy(6.dp), // token-exempt: Home v4 mockup search geometry
         ) {
             Icon(
                 painter = painterResource(R.drawable.ic_action_search),
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(18.dp), // token-exempt: header search icon
+                tint = Color(0xFFA0AAA7),
+                modifier = Modifier.size(12.dp), // token-exempt: Home v4 mockup search glyph
             )
             Text(
-                text = "Search…",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                text = searchHint?.takeIf { it.isNotBlank() } ?: "Search movies and shows",
+                color = Color(0xFFA0AAA7),
+                fontSize = brandSp(11),
+                lineHeight = brandSp(12),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f),
+            )
+            Text(
+                text = "Search",
+                color = MaterialTheme.colorScheme.primary,
+                fontSize = brandSp(12),
+                lineHeight = brandSp(14),
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
             )
         }
         if (kidsMode) {
@@ -1820,21 +1923,60 @@ internal fun HomeHeader(
                     painter = painterResource(R.drawable.ic_action_download),
                     contentDescription = "Downloads",
                     tint = MaterialTheme.colorScheme.onBackground,
-                    modifier = Modifier.size(RaddTokens.Icon.Standard),
+                    modifier = Modifier.size(RaddTokens.Icon.Lg),
                 )
             }
+            IconButton(
+                onClick = onProfileClick,
+                modifier = Modifier.size(RaddTokens.Touch.MinTarget).testTag("homeProfileButton"),
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_action_user),
+                    contentDescription = "Profile",
+                    tint = MaterialTheme.colorScheme.onBackground,
+                    modifier = Modifier.size(RaddTokens.Icon.Lg),
+                )
+            }
+        } else {
+            Box(
+                modifier = Modifier
+                    .size(width = 40.dp, height = 27.dp) // token-exempt: Home v4 mockup crown zone
+                    .clickable(onClick = onPremiumClick)
+                    .testTag("homePremiumCrown")
+                    .semantics {
+                        contentDescription = "Premium"
+                        role = Role.Button
+                    },
+                contentAlignment = Alignment.Center,
+            ) {
+                PremiumCrownGlyph()
+            }
         }
-        if (kidsMode) IconButton(
-            onClick = onProfileClick,
-            modifier = Modifier.size(RaddTokens.Touch.MinTarget).testTag("homeProfileButton"),
-        ) {
-            Icon(
-                painter = painterResource(R.drawable.ic_action_user),
-                contentDescription = "Profile",
-                tint = MaterialTheme.colorScheme.onBackground,
-                modifier = Modifier.size(RaddTokens.Icon.Standard),
-            )
+    }
+}
+
+/** Gold premium crown, drawn (no crown drawable in the app yet). */
+@Composable
+private fun PremiumCrownGlyph() {
+    Canvas(modifier = Modifier.size(20.dp)) { // token-exempt: Home v4 mockup crown glyph
+        val w = size.width
+        val h = size.height
+        val crown = Path().apply {
+            moveTo(w * 0.08f, h * 0.78f)
+            lineTo(w * 0.04f, h * 0.30f)
+            lineTo(w * 0.34f, h * 0.52f)
+            lineTo(w * 0.50f, h * 0.18f)
+            lineTo(w * 0.66f, h * 0.52f)
+            lineTo(w * 0.96f, h * 0.30f)
+            lineTo(w * 0.92f, h * 0.78f)
+            close()
         }
+        drawPath(crown, color = Color(0xFFFFBE46))
+        drawRect(
+            color = Color(0xFFFFBE46),
+            topLeft = Offset(w * 0.10f, h * 0.82f),
+            size = androidx.compose.ui.geometry.Size(w * 0.80f, h * 0.10f),
+        )
     }
 }
 
@@ -1937,7 +2079,7 @@ internal const val LiveTvRailTag = "homeLiveTvRail"
 private const val LIVE_TV_RAIL_LIMIT = 10
 
 /** P0-2: the rail's channel-card width — a 16:9 logo plate + name + meta. */
-private const val LIVE_TV_RAIL_CARD_WIDTH_DP = 156
+private const val LIVE_TV_RAIL_CARD_WIDTH_DP = 82 // Home v4 mockup Live card width
 
 /**
  * P0-2 (2027 Home fix): the Live TV rail — the replacement destination
@@ -1990,13 +2132,10 @@ internal fun LiveTvRail(
         // b3718: never vanish — a compact door while channels load or
         // after a failed fetch (Live TV screen owns retry).
         Column(modifier = modifier.testTag(LiveTvRailTag)) {
-            SectionHeader(
-                title = "Live TV",
-                modifier = Modifier.padding(horizontal = CardGeometry.HOME_RAIL_MARGIN_DP.dp),
-                titleStyle = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.ExtraBold),
-                action = {
-                    SeeAllButton(onClick = onLiveTvClick, contentDescription = "View all Live TV")
-                },
+            HomeV4SectionHeader(
+                title = "Live Channels",
+                onSeeAll = onLiveTvClick,
+                seeAllDescription = "View all Live TV",
             )
             Row(
                 modifier = Modifier.fillMaxWidth()
@@ -2020,7 +2159,7 @@ internal fun LiveTvRail(
                     color = MaterialTheme.colorScheme.onSurface,
                 )
             }
-            Spacer(Modifier.height(RaddTokens.Space.Sm))
+            Spacer(Modifier.height(16.dp)) // token-exempt: Home v4 mockup Live-to-next gap
         }
         return
     }
@@ -2034,22 +2173,17 @@ internal fun LiveTvRail(
         liveTvRailOrder(channels, favoriteChannelIds, shuffleSeed, LIVE_TV_RAIL_LIMIT, deadChannelIds)
     }
     Column(modifier = modifier.testTag(LiveTvRailTag)) {
-        SectionHeader(
-            title = "Live TV",
-            modifier = Modifier.padding(horizontal = CardGeometry.HOME_RAIL_MARGIN_DP.dp),
-            titleStyle = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.ExtraBold),
-            action = {
-                SeeAllButton(
-                    onClick = onLiveTvClick,
-                    contentDescription = "View all Live TV",
-                )
-            },
+        HomeV4SectionHeader(
+            title = "Live Channels",
+            onSeeAll = onLiveTvClick,
+            seeAllDescription = "View all Live TV",
         )
         MediaRail(
             items = railChannels,
             key = { channel -> channel.id },
             itemWidthDp = LIVE_TV_RAIL_CARD_WIDTH_DP,
             edgeFade = true,
+            itemGapDp = 6, // Home v4 mockup Live gap
         ) { channel ->
             LiveTvChannelCard(
                 channel = channel,
@@ -2060,7 +2194,7 @@ internal fun LiveTvRail(
                 homeRail = true,
             )
         }
-        Spacer(Modifier.height(RaddTokens.Space.Sm))
+        Spacer(Modifier.height(16.dp)) // token-exempt: Home v4 mockup Live-to-next gap
     }
 }
 
@@ -2077,98 +2211,200 @@ internal fun HomeFilterRow(
     selected: HomeFilter,
     onSelect: (HomeFilter) -> Unit,
     modifier: Modifier = Modifier,
+    onLiveTvClick: () -> Unit = {},
 ) {
-    // Video-audit #14 (Nov 2026): the last chip must clear the screen
-    // edge. The row is scrollable by design — five chips cannot fit a
-    // 360dp phone at rest, so a partial ANIME is the standard scroll hint
-    // (the audit's own note) — but when the row is scrolled to the end the
-    // last chip (KPOP) must sit fully visible with breathing room, not
-    // hard against the edge. The default content padding ends at the
-    // gutter (16dp); this row ends a spacing unit further out (24dp).
-    // Owner 24 Dec swipe tabs: swipe on the tab row moves one tab
-    // (All/Movies/Series/Anime/Asian/Chinese/Japanese/Netflix/Amazon).
-    // Lane6: no drag detector on the tab row — it raced the chip
-    // row's own scroll (swipe left scrolled chips AND changed tab).
-    // Tab row scrolls/taps; page swipe changes tab (homeTabSwipeTarget).
+    // Home v4 exact mockup tabs directly under search:
+    // Trending / Movies / Series / Asian / Anime / Live TV.
+    // Selected = bold white, others grey, no underline, no pills.
+    // Live TV is a door, never a selected filter state.
     ScrollingChipRow(
         modifier = modifier,
-        contentPadding = PaddingValues(start = 12.dp, end = 24.dp), // token-exempt: MovieBox tab geometry
-        horizontalSpacing = 18.dp, // token-exempt: MovieBox tab geometry
-        fadeHeight = 36.dp, // token-exempt: b3753 exact-copy geometry
+        contentPadding = PaddingValues(start = 12.dp, end = 12.dp), // token-exempt: Home v4 mockup tab geometry
+        horizontalSpacing = 18.dp, // token-exempt: Home v4 mockup tab gap
+        fadeHeight = 26.dp, // token-exempt: Home v4 mockup tab row height
         rowTestTag = HomeFilterRowTag,
     ) {
-        items(HomeTabFilters) { filter ->
+        items(HomeV4Tabs) { filter ->
             val isSelected = filter == selected
-            // b3753 exact-copy chip: 28dp pill, 12sp, tight padding so
-            // the next chip peeks at 360dp (M3 FilterChip padding hid it).
-            // MovieBox benchmark: category words, not website pills.
-            // Selected = white bold + jade underline; 48dp touch stays.
-            Column(
-                modifier = Modifier.height(RaddTokens.Touch.MinTarget).selectable(selected = isSelected, role = Role.Tab) { onSelect(filter) }
+            Box(
+                modifier = Modifier
+                    .height(26.dp) // token-exempt: Home v4 mockup tab row height
+                    .selectable(selected = isSelected, role = Role.Tab) { onSelect(filter) }
                     .testTag("filterChip_${filter.name}"),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center,
+                contentAlignment = Alignment.Center,
             ) {
                 Text(
-                    filter.label,
+                    homeV4TabLabel(filter),
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.Medium,
-                    color = if (isSelected) MaterialTheme.colorScheme.onBackground else MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = if (isSelected) Color.White else Color(0xFFA0AAA7),
                     maxLines = 1,
                 )
-                Spacer(Modifier.height(5.dp)) // token-exempt: tab underline geometry
-                val underlineWidth by animateDpAsState(
-                    targetValue = if (isSelected) 22.dp else 0.dp, // token-exempt: tab underline geometry
-                    animationSpec = tween(220),
-                    label = "homeTabUnderline",
-                )
-                Box(
-                    Modifier
-                        .width(underlineWidth) // token-exempt: tab underline geometry
-                        .height(3.dp) // token-exempt: tab underline geometry
-                        .clip(RaddTokens.Shape.Pill)
-                        .background(MaterialTheme.colorScheme.primary),
+            }
+        }
+        item {
+            Box(
+                modifier = Modifier
+                    .height(26.dp) // token-exempt: Home v4 mockup tab row height
+                    .clickable { onLiveTvClick() }
+                    .testTag("filterChip_LiveTv")
+                    .semantics { contentDescription = "Live TV" },
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    "Live TV",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Medium,
+                    color = Color(0xFFA0AAA7),
+                    maxLines = 1,
                 )
             }
         }
     }
 }
 
+/**
+ * Home v4 exact mockup section header: 15sp bold title at 12dp,
+ * green "See all ›" 10sp at the right edge, 24dp to the rail.
+ */
 @Composable
-internal fun HomeLanguageRow(selected: HomeFilter, onSelect: (HomeFilter) -> Unit, onOpenFilters: () -> Unit = {}, modifier: Modifier = Modifier) {
-    // MovieBox audit: language is its own row below hero; Filters is
-    // the one door to the Search filter sheet.
-    ScrollingChipRow(
-        modifier = modifier,
-        contentPadding = PaddingValues(start = 12.dp, end = 24.dp), // token-exempt: MovieBox tab geometry
-        horizontalSpacing = 18.dp, // token-exempt: MovieBox tab geometry
-        fadeHeight = 36.dp, // token-exempt: b3753 exact-copy geometry
-        rowTestTag = HomeLanguageRowTag,
+internal fun HomeV4SectionHeader(
+    title: String,
+    onSeeAll: (() -> Unit)? = null,
+    seeAllDescription: String = "See all $title",
+    action: (@Composable () -> Unit)? = null,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth()
+            .padding(start = 12.dp, end = 12.dp), // token-exempt: Home v4 mockup section geometry
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        // Owner 15:33: no Dual chip, direct language only.
-        items(listOf(HomeFilter.HindiDubbed, HomeFilter.Urdu, HomeFilter.Punjabi, HomeFilter.EngSub, HomeFilter.Original)) { filter ->
-            val isSelected = filter == selected
-            Column(
-                modifier = Modifier.height(RaddTokens.Touch.MinTarget).selectable(selected = isSelected, role = Role.Tab) { onSelect(filter) }
-                    .testTag("filterChip_${filter.name}"),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center,
-            ) {
-                Text(filter.label, style = MaterialTheme.typography.titleSmall, fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.Medium, color = if (isSelected) MaterialTheme.colorScheme.onBackground else MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
-                Spacer(Modifier.height(5.dp)) // token-exempt: tab underline geometry
-                Box(Modifier.width(if (isSelected) 22.dp else 0.dp).height(3.dp).clip(RaddTokens.Shape.Pill).background(MaterialTheme.colorScheme.primary)) // token-exempt: tab underline geometry
-            }
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.Bold,
+            color = Color.White,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        action?.invoke()
+        if (onSeeAll != null) {
+            Text(
+                text = "See all ›",
+                fontSize = brandSp(10),
+                lineHeight = brandSp(12),
+                color = MaterialTheme.colorScheme.primary,
+                maxLines = 1,
+                modifier = Modifier
+                    .clickable { onSeeAll() }
+                    .padding(start = 8.dp, top = 4.dp, bottom = 4.dp) // token-exempt: Home v4 mockup see-all geometry
+                    .semantics {
+                        contentDescription = seeAllDescription
+                        role = Role.Button
+                    },
+            )
         }
-        item {
-            Column(
-                modifier = Modifier.height(RaddTokens.Touch.MinTarget).clickable { onOpenFilters() }.testTag("homeFiltersDoor")
-                    .semantics { contentDescription = "Filters" },
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center,
-            ) {
-                Text("Filters", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary, maxLines = 1)
-                Spacer(Modifier.height(5.dp)) // token-exempt: tab underline geometry
-                Box(Modifier.width(0.dp).height(3.dp)) // token-exempt: tab underline geometry
+    }
+    Spacer(Modifier.height(6.dp)) // token-exempt: Home v4 mockup header-to-rail gap
+}
+
+/** Mockup category gradient palettes, in card order. */
+private val HomeCategoryPalettes = listOf(
+    Color(0xFF78501E) to Color(0xFF1E140F),
+    Color(0xFF145A6E) to Color(0xFF0A192D),
+    Color(0xFF821E23) to Color(0xFF230A0F),
+    Color(0xFF2D4678) to Color(0xFF0F1428),
+    Color(0xFF5A3282) to Color(0xFF190F2D),
+    Color(0xFF146E50) to Color(0xFF0A231E),
+)
+
+/**
+ * Home v4 exact mockup Categories: title, then 75x32dp image
+ * cards All/Punjabi/Hindi/Urdu/Pakistan/Action. Real poster art
+ * (darkened) replaces the placeholder gradient when a matching
+ * title exists; the gradient is the honest fallback, never blank.
+ */
+@Composable
+internal fun HomeCategoriesRow(
+    selected: HomeFilter,
+    pool: List<Post>,
+    onSelect: (HomeFilter) -> Unit,
+    onFacetSelected: (genre: String?, industry: String?, language: String?) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(modifier = modifier.testTag(HomeCategoriesTag)) {
+        Text(
+            text = "Categories",
+            fontSize = brandSp(14),
+            lineHeight = brandSp(17),
+            fontWeight = FontWeight.Bold,
+            color = Color.White,
+            modifier = Modifier.padding(start = 12.dp), // token-exempt: Home v4 mockup categories geometry
+        )
+        Spacer(Modifier.height(5.dp)) // token-exempt: Home v4 mockup categories geometry
+        LazyRow(
+            contentPadding = PaddingValues(horizontal = 12.dp), // token-exempt: Home v4 mockup categories geometry
+            horizontalArrangement = Arrangement.spacedBy(7.dp), // token-exempt: Home v4 mockup category gap
+        ) {
+            items(HomeV4Categories, key = { it.label }) { category ->
+                val isSelected = category.filter != null && category.filter == selected
+                val artPost = remember(pool, category) { homeCategoryArtPost(pool, category) }
+                val palette = HomeCategoryPalettes[
+                    HomeV4Categories.indexOf(category) % HomeCategoryPalettes.size
+                ]
+                Box(
+                    modifier = Modifier
+                        .width(75.dp) // token-exempt: Home v4 mockup category card
+                        .height(32.dp) // token-exempt: Home v4 mockup category card
+                        .clip(RoundedCornerShape(6.dp)) // token-exempt: Home v4 mockup category radius
+                        .background(
+                            androidx.compose.ui.graphics.Brush.verticalGradient(
+                                listOf(palette.first, palette.second),
+                            ),
+                        )
+                        .then(
+                            if (isSelected) Modifier.border(
+                                1.5.dp, MaterialTheme.colorScheme.primary, // token-exempt: Home v4 selected category outline
+                                RoundedCornerShape(6.dp), // token-exempt: Home v4 mockup category radius
+                            ) else Modifier,
+                        )
+                        .clickable {
+                            val filter = category.filter
+                            if (filter != null) onSelect(filter)
+                            else onFacetSelected(category.genre, category.industry, null)
+                        }
+                        .testTag("homeCategory_${category.label}")
+                        .semantics {
+                            contentDescription = "${category.label} category"
+                            role = Role.Button
+                        },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    val art = artPost?.posterUrl?.takeIf { it.isNotBlank() }
+                        ?: artPost?.heroArtUrl
+                    if (art != null) {
+                        coil3.compose.AsyncImage(
+                            model = art,
+                            contentDescription = null,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                        Box(
+                            Modifier.fillMaxSize().background(
+                                Color.Black.copy(alpha = 0.45f),
+                            ),
+                        )
+                    }
+                    Text(
+                        text = category.label,
+                        fontSize = brandSp(11),
+                        lineHeight = brandSp(12),
+                        fontWeight = FontWeight.Bold,
+                        color = Color.White,
+                        maxLines = 1,
+                    )
+                }
             }
         }
     }
@@ -2251,18 +2487,10 @@ internal fun MyListStrip(
         },
     ) {
         Column(modifier = modifier.testTag(MyListStripTag)) {
-            SectionHeader(
+            HomeV4SectionHeader(
                 title = "My List",
-                modifier = Modifier.padding(horizontal = CardGeometry.HOME_RAIL_MARGIN_DP.dp),
-                titleStyle = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.ExtraBold),
-                action = onSeeAll?.let { seeAll ->
-                    {
-                        SeeAllButton(
-                            onClick = seeAll,
-                            contentDescription = "View all My List",
-                        )
-                    }
-                },
+                onSeeAll = onSeeAll,
+                seeAllDescription = "View all My List",
             )
             MediaRail(
                 items = homeRailItemsWithArt(savedPosts),
@@ -2297,7 +2525,7 @@ internal fun MyListStrip(
                     progressLabel = match?.resumeLabel,
                 )
             }
-            Spacer(Modifier.height(RaddTokens.Space.Sm))
+            Spacer(Modifier.height(13.dp)) // token-exempt: Home v4 mockup section gap
         }
     }
 }
@@ -2604,50 +2832,53 @@ internal fun BrowseSection(
     onFacetSelected: (genre: String?, industry: String?, language: String?) -> Unit,
 ) {
     val chips = remember(facets) { browseFacetChips(facets) }
-    // APK4634: facets missing/failed/all-filtered painted a lone
-    // "Browse" header over black. No chips = no section; the rails
-    // and Search remain the way in, never an empty promise.
+    // No chips = no section; never an empty black header (APK4634).
     if (!browseSectionVisible(chips.size)) return
-    Column(Modifier.padding(top = RaddTokens.Space.Xs)) {
-        // Audit #15: every section heading carries the 16 dp phone margin.
-        SectionHeader(title = "Browse", modifier = Modifier.padding(horizontal = RaddTokens.Space.Gutter))
-        // Density (2026-11-15), revised by the home review: one scrollable
-        // pill row, not two. The type jump-offs and the facet chips were two
-        // 48 dp rows with an 8 dp spacer between them (104 dp); they are
-        // all navigation links to the same Browse destination, so they ride
-        // one row now (48 dp). The pills stay 48 dp tall on purpose: the
-        // touch target is the layout size in Compose (E-T4 — 16 dp of
-        // vertical padding takes the tile to >= 48 dp with the smaller
-        // labelMedium text), and the Robo a11y runs pin 48 dp targets.
-        // A 32 dp visual with a 48 dp hit area needs a TouchDelegate-style
-        // mechanism this codebase does not have; shrinking the hit area
-        // would regress E-T4. The shape is a true pill now (24 dp radius
-        // on a 48 dp pill). There is no selected state to invert — every
-        // chip navigates away, none filters in place.
-        // Review redesign (Nov 2026): the chips are unfilled — transparent
-        // with a 1 dp outline — so this row reads as navigation links and
-        // never as a second filter system next to the filled filter row
-        // above it. The right edge fades instead of hard-clipping the
-        // last chip mid-word. A4-F3: rides [ScrollingChipRow] +
-        // [RaddChip] (Navigation) now — the fade and the row are the
-        // shared component, not a hand-rolled copy.
-        ScrollingChipRow {
+    // Home v4 exact mockup Networks at the bottom: 82x52dp cards.
+    // Real facet names replace the mockup network placeholders;
+    // a tap lands on Search with that facet applied.
+    Column {
+        HomeV4SectionHeader(title = "Networks")
+        LazyRow(
+            contentPadding = PaddingValues(horizontal = 12.dp), // token-exempt: Home v4 mockup Networks geometry
+            horizontalArrangement = Arrangement.spacedBy(6.dp), // token-exempt: Home v4 mockup Networks gap
+        ) {
             items(chips, key = { listOf(it.genre, it.industry, it.language).toString() }) { chip ->
-                RaddChip(
-                    selected = false,
-                    onClick = { onFacetSelected(chip.genre, chip.industry, chip.language) },
-                    label = {
-                        Text(
-                            text = chip.label,
-                            style = MaterialTheme.typography.labelMedium,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
+                val palette = HomeCategoryPalettes[
+                    (chip.label.hashCode() and Int.MAX_VALUE) % HomeCategoryPalettes.size
+                ]
+                Box(
+                    modifier = Modifier
+                        .width(82.dp) // token-exempt: Home v4 mockup Network card
+                        .height(52.dp) // token-exempt: Home v4 mockup Network card
+                        .clip(RoundedCornerShape(7.dp)) // token-exempt: Home v4 mockup Network radius
+                        .background(
+                            androidx.compose.ui.graphics.Brush.verticalGradient(
+                                listOf(palette.first, palette.second),
+                            ),
                         )
-                    },
-                    style = RaddChipStyle.Navigation,
-                )
+                        .clickable { onFacetSelected(chip.genre, chip.industry, chip.language) }
+                        .padding(horizontal = 6.dp) // token-exempt: Home v4 mockup Network geometry
+                        .semantics {
+                            contentDescription = chip.label.substringBefore(" \u00b7")
+                            role = Role.Button
+                        },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = chip.label.substringBefore(" \u00b7"),
+                        fontSize = brandSp(12),
+                        lineHeight = brandSp(14),
+                        fontWeight = FontWeight.Bold,
+                        color = Color.White,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        textAlign = TextAlign.Center,
+                    )
+                }
             }
         }
+        Spacer(Modifier.height(13.dp)) // token-exempt: Home v4 mockup section gap
     }
 }
 
@@ -2861,87 +3092,77 @@ private fun HomeRailSection(
     ) {
     when {
         section.error != null && section.items.isEmpty() -> {
-            Column(Modifier.fillMaxWidth().padding(horizontal = CardGeometry.HOME_RAIL_MARGIN_DP.dp, vertical = RaddTokens.Space.Md)) {
-                SectionHeader(
-                    title = section.title,
-                    titleStyle = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.ExtraBold),
-                )
+            Column(Modifier.fillMaxWidth()) {
+                HomeV4SectionHeader(title = section.title)
                 Text(
+                    modifier = Modifier.padding(horizontal = 12.dp), // token-exempt: Home v4 mockup rail geometry
                     text = section.error ?: "Row failed to load.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                Spacer(Modifier.height(RaddTokens.Space.Sm))
+                Spacer(Modifier.height(13.dp)) // token-exempt: Home v4 mockup section gap
                 OutlinedButton(onClick = onRetry) { Text("Retry") }
             }
         }
         section.loading && section.items.isEmpty() -> {
             Column {
-                SectionHeader(
-                    title = section.title,
-                    modifier = Modifier.padding(horizontal = CardGeometry.HOME_RAIL_MARGIN_DP.dp),
-                    titleStyle = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.ExtraBold),
-                )
+                HomeV4SectionHeader(title = section.title)
                 PosterRailSkeleton(showRatingPill = true, itemWidthDp = itemWidthDp, showMetaLine = false)
                 // The loaded rail ends with this 8dp spacer — without it the
                 // page grows 8dp at this rail when its rows arrive.
-                Spacer(Modifier.height(RaddTokens.Space.Sm))
+                Spacer(Modifier.height(13.dp)) // token-exempt: Home v4 mockup section gap
             }
         }
         section.items.isNotEmpty() -> {
             Column {
-                SectionHeader(
+                HomeV4SectionHeader(
                     title = section.title,
-                    modifier = Modifier.padding(horizontal = CardGeometry.HOME_RAIL_MARGIN_DP.dp),
-                    titleStyle = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.ExtraBold),
-                    // E2 "For you": the reason line under the rail title
-                    // ("Because you watched One Piece"). Ordinary rails
-                    // carry no subtitle, so nothing else moves.
-                    // HM-4 (sweep, 7 Dec 2026): a rail with no "See all"
-                    // says so under its title instead of leaving the
-                    // viewer guessing why the header has no action — the
-                    // order Browse cannot reproduce (a release-date sort,
-                    // a taste-ranked row) lives only on this page, and
-                    // the full catalog is one tab away in Search.
-                    subtitle = section.subtitle,
-                    // Robo run 6: every rail's "See all" announced identically.
-                    // The button speaks its section, so Movies and Series are
-                    // distinct; the painted text stays the short "See all".
-                    // H10: a rail ordered by a sort Browse cannot reproduce
-                    // gets no "See all" at all — the trending sort is
-                    // reproducible, so that rail keeps its.
-                    // REA #4: the "For you" header also carries the shuffle —
-                    // the pool it draws from — beside "See all" when the row
-                    // has one; other rails keep the single action they had.
-                    action = when {
-                        section.forYou && onPlaySomething != null -> {
-                            {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    PlaySomethingButton(onClick = onPlaySomething)
-                                    if (showSeeAll) {
-                                        SeeAllButton(
-                                            onClick = onSeeAll,
-                                            contentDescription = "View all ${section.title}",
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                        showSeeAll -> {
-                            { SeeAllButton(onClick = onSeeAll, contentDescription = "View all ${section.title}") }
-                        }
-                        else -> null
+                    onSeeAll = if (showSeeAll) onSeeAll else null,
+                    seeAllDescription = "View all ${section.title}",
+                    action = if (section.forYou && onPlaySomething != null) {
+                        { PlaySomethingButton(onClick = onPlaySomething) }
+                    } else {
+                        null
                     },
                 )
+                section.subtitle?.takeIf { it.isNotBlank() }?.let { subtitle ->
+                    Text(
+                        text = subtitle,
+                        fontSize = brandSp(10),
+                        lineHeight = brandSp(12),
+                        color = Color(0xFFA0AAA7),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(start = 12.dp, bottom = 4.dp), // token-exempt: Home v4 rail subtitle geometry
+                    )
+                }
+                val railItems = homeRailItemsWithArt(section.items)
+                    .take(if (homeV4IsTop10(section)) 10 else railCards.coerceIn(3, 50))
                 MediaRail(
-                    items = homeRailItemsWithArt(section.items).take(railCards.coerceIn(3, 50)),
+                    items = railItems,
                     key = { post -> post.listKey },
-                    contentPadding = PaddingValues(horizontal = CardGeometry.HOME_RAIL_MARGIN_DP.dp),
-                    itemWidthDp = itemWidthDp,
+                    contentPadding = PaddingValues(horizontal = 12.dp), // token-exempt: Home v4 mockup rail margin
+                    // Top 10 mockup cell: 39dp number + 75dp poster.
+                    itemWidthDp = if (homeV4IsTop10(section)) 114 else itemWidthDp,
                     edgeFade = true,
                     itemGapDp = CardGeometry.HOME_RAIL_GAP_DP,
                     autoAdvance = true,
                 ) { post ->
+                    if (homeV4IsTop10(section)) {
+                        val rank = railItems.indexOf(post) + 1
+                        Box(modifier = Modifier.width(114.dp)) { // token-exempt: Home v4 Top 10 cell
+                            Text(
+                                text = "$rank",
+                                fontSize = brandSp(75),
+                                lineHeight = brandSp(75),
+                                fontWeight = FontWeight.ExtraBold,
+                                color = Color(0xFF143C32),
+                                maxLines = 1,
+                                modifier = Modifier.align(Alignment.BottomStart)
+                                    .padding(bottom = 34.dp) // token-exempt: Home v4 Top 10 number geometry
+                                    .semantics { contentDescription = "Rank $rank" },
+                            )
+                            Box(modifier = Modifier.padding(start = 39.dp)) { // token-exempt: Home v4 Top 10 poster offset
                     PosterCard(
                         post = post,
                         onClick = { onPostClick(post) },
@@ -2982,7 +3203,24 @@ private fun HomeRailSection(
                         // rows (the resume line lives there), and the
                         // search grids keep theirs.
                         posterOnly = false, // visual overhaul: title + year/genre under every poster
+                        modifier = if (homeV4IsTop10(section)) Modifier.width(75.dp) else Modifier, // token-exempt: Home v4 Top 10 poster width
                     )
+                            }
+                        }
+                    } else {
+                    PosterCard(
+                        post = post,
+                        onClick = { onPostClick(post) },
+                        onPlayClick = { onPlayClick(post) },
+                        sharedTransitionScope = sharedTransitionScope,
+                        animatedVisibilityScope = animatedVisibilityScope,
+                        titleMaxLines = 1,
+                        homeRailStyle = true,
+                        isInMyList = isInMyList(post),
+                        matchPercent = section.matchScores[post.id],
+                        posterOnly = false,
+                    )
+                    }
                 }
                 // The rows here are real and from this page; the refresh that failed is a
                 // separate fact and has to be said, or the screen claims a freshness it
@@ -2990,7 +3228,7 @@ private fun HomeRailSection(
                 section.refreshFailure?.let { reason ->
                     InlineLoadFailure(message = reason, onRetry = onRetry)
                 }
-                Spacer(Modifier.height(RaddTokens.Space.Sm))
+                Spacer(Modifier.height(13.dp)) // token-exempt: Home v4 mockup section gap
             }
         }
     }
