@@ -180,7 +180,10 @@ object WireText {
             desi != null && originals.isNotEmpty() && desi !in originals -> "$name dubbed"
             // Plain desi audio needs no lead: the Audio line says it.
             desi != null -> return null
-            subtitled == true && audio.isNotEmpty() -> "Subtitles only"
+            // Chinese/Korean/Thai audio + English subtitles is NOT
+            // "subtitles only" — the Audio/Subtitles lines say it plain:
+            // "Audio: Chinese · Subtitles: English" (owner 24 Dec).
+            subtitled == true && audio.isNotEmpty() -> return null
             subtitled == true -> "Subtitles available"
             else -> return null
         }

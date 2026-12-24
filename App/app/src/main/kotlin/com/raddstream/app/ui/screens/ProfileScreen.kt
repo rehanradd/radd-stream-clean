@@ -439,6 +439,24 @@ fun ProfileContent(
                 }
                 }
             }
+            // MovieBox lesson (24 Dec clips): the three doors a viewer
+            // uses daily are big tappable tiles, not buried list rows.
+            // Same destinations as the old hub rows — those rows are gone,
+            // no duplicate doors.
+            if (!kidsMode) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm),
+                ) {
+                    ProfileQuickTile("Downloads", R.drawable.ic_action_download, null, onOpenDownloads, Modifier.weight(1f))
+                    ProfileQuickTile(
+                        "My List", R.drawable.ic_tab_my_list,
+                        if (state.isLoading) null else state.myList.size,
+                        onOpenMyList, Modifier.weight(1f),
+                    )
+                    ProfileQuickTile("History", R.drawable.ic_action_history, null, onOpenWatchHistory, Modifier.weight(1f))
+                }
+            }
             // P0-1: the hub rows — every secondary destination lives one
             // push deep from here, never in the tab bar. VIP hides while
             // the quality gate is OFF (nothing to sell — same rule as
@@ -472,32 +490,12 @@ fun ProfileContent(
                         onClick = onOpenVipUpgrade,
                     )
                 }
-                if (!kidsMode) {
-                    ProfileHubRow(
-                        label = "Downloads",
-                        iconRes = R.drawable.ic_action_download,
-                        onClick = onOpenDownloads,
-                    )
-                }
                 // Audit Q12 (Dec 2026): the saved list gets a door on the
                 // hub, not only inside Dashboard — same row pattern as
                 // Downloads / Watch history, with the live count from the
                 // same AccountOverviewUiState the Dashboard's Library door
                 // reads. A count of 0 reads as an empty list, not a broken
                 // one — the door is always there.
-                if (!kidsMode) ProfileHubRow(
-                    label = "My List",
-                    iconRes = R.drawable.ic_tab_my_list,
-                    onClick = onOpenMyList,
-                    // Lane5: while loading the count is unknown — a
-                    // painted 0 claimed an empty list not yet read.
-                    count = if (state.isLoading) null else state.myList.size,
-                )
-                if (!kidsMode) ProfileHubRow(
-                    label = "Watch history",
-                    iconRes = R.drawable.ic_action_history,
-                    onClick = onOpenWatchHistory,
-                )
                 ProfileHubRow(
                     label = "Settings",
                     iconRes = R.drawable.ic_tab_settings,
@@ -564,6 +562,44 @@ fun ProfileContent(
 }
 
 /** One hub row: a leading house icon, a label, an optional live count, and a chevron — 56 dp min, full-width tap. The count (when present) reads bodyMedium onSurfaceVariant, the Dashboard LibraryDoorRow pattern. UI2027: the shared press feedback (scale + haptic) on the same source the row's clickable owns, so a tap reads as a tap. */
+@Composable
+private fun ProfileQuickTile(
+    label: String,
+    iconRes: Int,
+    count: Int?,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val source = remember { MutableInteractionSource() }
+    Column(
+        modifier = modifier
+            .clip(RaddTokens.Shape.Group)
+            .background(MaterialTheme.colorScheme.surfaceContainer)
+            .clickable(interactionSource = source, role = Role.Button, onClick = onClick)
+            .pressScale(source)
+            .semantics { contentDescription = label }
+            .padding(vertical = RaddTokens.Space.Md),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Xs),
+    ) {
+        Icon(
+            painter = painterResource(iconRes),
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.size(RaddTokens.Icon.Lg),
+        )
+        Text(label, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, maxLines = 1)
+        if (count != null) {
+            Text(
+                count.toString(),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+    PressHaptics(source)
+}
+
 @Composable
 private fun ProfileHubRow(
     label: String,

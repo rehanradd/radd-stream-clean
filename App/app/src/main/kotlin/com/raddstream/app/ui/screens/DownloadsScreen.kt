@@ -33,6 +33,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -441,6 +442,26 @@ fun DownloadsScreen(
             if (state.hasAnything) {
                 // Storage strip first (24 Dec spec frame 4), then rows.
                 item { StorageCard(state.storage, keepsBudget = state.keepsBudget, onFreeUpSpace = viewModel::freeUpSpace) }
+                // MovieBox lesson: Downloaded / Local files as two clear
+                // tabs at the top, not a buried row at the list's end.
+                item {
+                    Row(horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm)) {
+                        Surface(shape = RaddTokens.Shape.Pill, color = MaterialTheme.colorScheme.primary) {
+                            Text(
+                                "Downloaded ${state.allDownloads.size}",
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onPrimary,
+                                modifier = Modifier.padding(horizontal = RaddTokens.Space.Md, vertical = RaddTokens.Space.Sm),
+                            )
+                        }
+                        OutlinedButton(
+                            onClick = onOpenLocalFiles,
+                            shape = RaddTokens.Shape.Pill,
+                            modifier = Modifier.heightIn(min = 48.dp),
+                        ) { Text("Local files") }
+                    }
+                }
                 if (pausableDownloadCount(state) >= 2) {
                     item {
                         Row(
@@ -743,7 +764,7 @@ fun DownloadsScreen(
             if (!state.hasAnything) {
                 item { StorageCard(state.storage, keepsBudget = state.keepsBudget, onFreeUpSpace = viewModel::freeUpSpace) }
             }
-            item { LocalFilesEntry(onOpenLocalFiles) }
+            if (!state.hasAnything) item { LocalFilesEntry(onOpenLocalFiles) }
             if (adDesign.adPlacementVisible(AdPlacements.DOWNLOADS, adViewer)) {
                 item(key = "downloadsAd") { PanelAdCard(AdPlacements.DOWNLOADS, adViewer) }
             }
@@ -1103,6 +1124,29 @@ private fun SimpleIconAction(
     }
 }
 
+/** MovieBox lesson (24 Dec clips): a finished download's action is a
+ * small jade Play pill the eye finds at once — not a bare glyph. 48dp
+ * touch height stays; the pill itself is compact. */
+@Composable
+internal fun DownloadPlayPill(description: String, source: MutableInteractionSource, onClick: () -> Unit) {
+    Button(
+        onClick = onClick,
+        interactionSource = source,
+        shape = RaddTokens.Shape.Pill,
+        contentPadding = PaddingValues(horizontal = RaddTokens.Space.Md, vertical = RaddTokens.Space.Xs),
+        modifier = Modifier.heightIn(min = 48.dp).pressScale(source)
+            .semantics { contentDescription = description },
+    ) {
+        Icon(
+            painter = painterResource(R.drawable.ic_player_play_filled),
+            contentDescription = null,
+            modifier = Modifier.size(RaddTokens.Icon.Sm),
+        )
+        Spacer(Modifier.width(RaddTokens.Space.Xs))
+        Text("Play", fontWeight = FontWeight.Bold, maxLines = 1)
+    }
+}
+
 @Composable
 private fun EpisodeTag(label: String?) {
     label?.let {
@@ -1325,9 +1369,7 @@ internal fun DeviceDownloadRow(
                     onClick = onRemove,
                 )
                 when {
-                    item.playing -> SimpleIconAction(
-                        R.drawable.ic_player_play_filled, "Play $cleanTitle", playSource, onPlay,
-                    )
+                    item.playing -> DownloadPlayPill("Play $cleanTitle", playSource, onPlay)
                     item.state == DeviceDownloadState.DOWNLOADING && item.stalled ->
                         SimpleIconAction(
                             R.drawable.ic_action_refresh, "Retry $cleanTitle", resumeSource, onRestart,
@@ -1676,9 +1718,8 @@ internal fun KeptItemRow(
                     onClick = onCancel,
                 )
                 when (item.state) {
-                    KeepState.READY, KeepState.EXPIRING -> SimpleIconAction(
-                        R.drawable.ic_player_play_filled, "Play $cleanTitle", playSource, onPlay,
-                    )
+                    KeepState.READY, KeepState.EXPIRING ->
+                        DownloadPlayPill("Play $cleanTitle", playSource, onPlay)
                     KeepState.DOWNLOADING, KeepState.QUEUED -> SimpleIconAction(
                         R.drawable.ic_player_pause, "Pause $cleanTitle", pauseSource, onPause,
                     )

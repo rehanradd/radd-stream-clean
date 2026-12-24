@@ -4158,6 +4158,19 @@ internal fun DetailQualitySheetContent(
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
                                     )
+                                    // MovieBox lesson: each episode row says
+                                    // its language/subtitle truth + size, so
+                                    // a Chinese Eng Sub season reads clear
+                                    // before downloading (existing sub-line).
+                                    episodeSubLine(episode)?.let { meta ->
+                                        Text(
+                                            meta,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
                                     if (!downloadable) {
                                         Text(
                                             "Not available — skipped",
