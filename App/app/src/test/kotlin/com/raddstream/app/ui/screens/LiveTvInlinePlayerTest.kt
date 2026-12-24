@@ -12,7 +12,6 @@ import com.raddstream.app.ui.navigation.Screen
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
-import androidx.compose.ui.test.assertDoesNotExist
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
