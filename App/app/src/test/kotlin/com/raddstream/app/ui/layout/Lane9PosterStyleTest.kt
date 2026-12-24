@@ -380,16 +380,16 @@ class Lane9PosterStyleTest {
     @Test
     fun liveTvSmPairReadsSpaceTokenAndKeepsChannelArtGeometry() {
         val liveTv = uiSource("screens/LiveTvScreen.kt")
-        // Cached-notice gap and channel-card meta top padding were
-        // 2 raw 8dp literals. Space.Sm holds the exact shipped
-        // value (8), so nothing moves on screen.
+        // Cached-notice gap was a raw 8dp literal (Space.Sm exact).
+        // Channel-card name top padding is the Home v4 mockup 4dp,
+        // now Space.Xs exact — nothing moves on screen.
         assertFalse(
             "liveTv cached-notice raw 8dp gap is back",
             "spacedBy(8.dp)" in liveTv,
         )
         assertFalse(
-            "liveTv channel-card meta raw 8dp top padding is back",
-            "padding(top = 8.dp)" in liveTv,
+            "liveTv channel-card meta raw top padding is back",
+            "padding(top = 8.dp)" in liveTv || "padding(top = 4.dp)" in liveTv,
         )
         // Shiny/inline pass added two true Space.Sm gaps: title row
         // and inline-player meta row, beside cached-notice + grid
@@ -402,8 +402,8 @@ class Lane9PosterStyleTest {
             ).findAll(liveTv).count(),
         )
         assertTrue(
-            "liveTv channel-card meta top padding reads Space.Sm",
-            "padding(top = RaddTokens.Space.Sm)" in liveTv,
+            "liveTv channel-card name top padding reads mockup Space.Xs",
+            "padding(top = RaddTokens.Space.Xs)" in liveTv,
         )
         // Channel art geometry preserved, same as the shapes guard:
         // 52dp home-rail plate via LiveLogoPlateHeight token, shiny compact 64dp plate.

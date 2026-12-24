@@ -207,6 +207,7 @@ import com.raddstream.app.ui.components.showRaddSnackbar
 import com.raddstream.app.ui.layout.CardGeometry
 import com.raddstream.app.player.LadderForScope
 import com.raddstream.app.player.QualityOption
+import com.raddstream.app.ui.theme.RaddMockupPremiumGold
 import com.raddstream.app.ui.theme.RaddTokens
 import com.raddstream.app.ui.theme.PressHaptics
 import com.raddstream.app.ui.theme.RaddMotion
@@ -2714,7 +2715,7 @@ private fun DetailMoreSheet(
                 Row(horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Md)) {
                     Box(
                         modifier = Modifier.width(75.dp) // token-exempt: cast sheet photo
-                            .aspectRatio(0.79f)
+                            .aspectRatio(CardGeometry.CAST_SHEET_PHOTO_ASPECT)
                             .clip(RaddTokens.Shape.Poster)
                             .background(MaterialTheme.colorScheme.surfaceContainer),
                         contentAlignment = Alignment.Center,
@@ -3060,7 +3061,7 @@ internal fun EpisodeQuickChips(
                                 style = MaterialTheme.typography.labelSmall.copy(
                                     fontSize = brandSp(10), lineHeight = brandSp(12),
                                 ),
-                                color = Color(0xFFFFC24B),
+                                color = RaddMockupPremiumGold,
                                 maxLines = 1,
                                 modifier = Modifier
                                     .align(Alignment.TopEnd)
@@ -5404,7 +5405,7 @@ internal fun DetailQualitySelector(
                             style = MaterialTheme.typography.bodyMedium.copy(
                                 fontSize = brandSp(14), lineHeight = brandSp(20),
                             ),
-                            color = Color(0xFFFFC24B),
+                            color = RaddMockupPremiumGold,
                             maxLines = 1,
                             modifier = Modifier.clearAndSetSemantics { },
                         )
@@ -5944,7 +5945,7 @@ internal fun DetailQualitySheetContent(
                                 MaterialTheme.colorScheme.surfaceVariant
                             },
                             border = if (scopeSelected) {
-                                androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.primary) // token-exempt: scope card border
+                                androidx.compose.foundation.BorderStroke(RaddTokens.Border.Hairline, MaterialTheme.colorScheme.primary)
                             } else {
                                 null
                             },

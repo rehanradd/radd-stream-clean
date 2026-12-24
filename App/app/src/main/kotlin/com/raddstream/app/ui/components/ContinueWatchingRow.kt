@@ -48,6 +48,7 @@ import androidx.compose.ui.unit.dp
 import com.raddstream.app.R
 import com.raddstream.app.ui.layout.CardGeometry
 import com.raddstream.app.ui.theme.RaddContinueCard
+import com.raddstream.app.ui.theme.RaddMockupResumeText
 import com.raddstream.app.ui.theme.RaddMotion
 import com.raddstream.app.ui.theme.RaddTokens
 import com.raddstream.app.ui.theme.brandSp
@@ -376,7 +377,7 @@ private fun HomeV4ContinueCard(
                     Text(
                         text = label,
                         style = MaterialTheme.typography.labelSmall.copy(fontSize = brandSp(10), lineHeight = brandSp(12)),
-                        color = Color(0xFFD7DCDA),
+                        color = RaddMockupResumeText,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -385,7 +386,7 @@ private fun HomeV4ContinueCard(
                     Spacer(Modifier.height(3.dp)) // token-exempt: Home v4 mockup CW geometry
                     LinearProgressIndicator(
                         progress = { fraction.coerceIn(0.03f, 1f) },
-                        modifier = Modifier.fillMaxWidth().height(3.dp) // token-exempt: Home v4 mockup CW progress
+                        modifier = Modifier.fillMaxWidth().height(RaddTokens.ProgressBar.Poster)
                             .clip(RoundedCornerShape(50))
                             .semantics {
                                 progressBarRangeInfo = ProgressBarRangeInfo(fraction, 0f..1f)

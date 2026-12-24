@@ -72,6 +72,9 @@ object CardGeometry {
     /** More-details Starring grid person photo: 3:4 portrait (MovieBox 24 Dec). */
     const val PERSON_PHOTO_ASPECT: Float = 3f / 4f
 
+    /** Detail cast-tap sheet photo: exact mockup 75dp-wide 0.79 portrait. */
+    const val CAST_SHEET_PHOTO_ASPECT: Float = 0.79f
+
     /** Actor page hero: full-bleed portrait, ~62% frame height (MovieBox 24 Dec). */
     const val ACTOR_HERO_HEIGHT_DP: Int = 460
 

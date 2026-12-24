@@ -2,9 +2,10 @@ package com.raddstream.app.ui.components
 
 import androidx.compose.foundation.layout.width
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.test.assertHeightIsAtLeast
+import androidx.compose.ui.test.assertHeightIsEqualTo
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -52,14 +53,19 @@ class HeroDirectPlayTest {
                 )
             }
         }
+        // Home v4 exact mockup: 38dp info strip, play touch area fills
+        // it (24dp painted circle). Exact scale wins over the old 44dp
+        // pill floor; the whole strip beside it opens Detail.
         compose.onNodeWithContentDescription("Watch Dune now")
-            .assertHeightIsAtLeast(44.dp)
+            .assertHeightIsEqualTo(38.dp)
+            .assertWidthIsAtLeast(38.dp)
             .performClick()
         assertEquals(1, played)
         assertEquals(0, opened)
         // Owner 15 Dec: no Info button; title tap opens Detail.
         // Poster-first: the small title paints in its own case.
-        compose.onNodeWithText("Dune").performClick()
+        // Big backdrop title + strip title both paint "Dune".
+        compose.onAllNodesWithText("Dune")[0].performClick()
         assertEquals(1, opened)
     }
 

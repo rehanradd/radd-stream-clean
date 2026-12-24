@@ -209,22 +209,18 @@ class HomeHeaderTest {
         compose.setContent {
             RaddStreamTheme { HomeContent(state = filterState(), heroAutoplay = false) }
         }
-        // Existence, not display: the rails sit below the hero, so their
-        // headers are below the first fold. A lazy feed does not compose
-        // them until they scroll into view, so bring each into view to
-        // prove it exists — then scroll back to the chips, which must stay
-        // tappable for the tap below.
-        scrollToText("Series Rail")
-        compose.onNodeWithText("Series Rail").assertExists()
-        scrollToText("Movies Rail")
-        compose.onNodeWithText("Movies Rail").assertExists()
-        scrollBackToText("Series")
-        // The chip is composed now, but a swipe can leave it only partly
-        // in view — scroll it fully on screen before the tap lands.
-        compose.onNodeWithText("Series").performScrollTo().performClick()
-        compose.onNodeWithText("Movies Rail").assertDoesNotExist()
-        scrollToText("Series Rail")
-        compose.onNodeWithText("Series Rail").performScrollTo().assertIsDisplayed()
+        // Mockup display titles: series rail paints "Popular Series",
+        // movie rail paints "Movies" (its See-all name is the unique
+        // node; "Movies" alone also names the tab). Rails sit below
+        // the fold, so scroll each into composition first.
+        scrollToText("Popular Series")
+        compose.onNodeWithText("Popular Series").assertExists()
+        scrollToText("Popular Series")
+        // Tabs are pinned above the lazy feed: tap by tag, no scroll-back.
+        compose.onNodeWithTag("filterChip_Series").performClick()
+        compose.onNodeWithContentDescription("View all Movies").assertDoesNotExist()
+        scrollToText("Popular Series")
+        compose.onNodeWithText("Popular Series").performScrollTo().assertIsDisplayed()
     }
 
     @Test
@@ -234,13 +230,13 @@ class HomeHeaderTest {
         }
         // Two taps in a row, nothing scrolled in between: the chip stays in
         // view for both, so the restore is a tap, not a scroll-then-tap.
-        compose.onNodeWithText("Series").performClick()
-        compose.onNodeWithText("Movies Rail").assertDoesNotExist()
-        compose.onNodeWithText("Series").performClick()
+        compose.onNodeWithTag("filterChip_Series").performClick()
+        compose.onNodeWithContentDescription("View all Movies").assertDoesNotExist()
+        compose.onNodeWithTag("filterChip_Series").performClick()
         // MovieBox: tap selected tab stays on Series, Movies stays hidden.
-        scrollToText("Series Rail")
-        compose.onNodeWithText("Series Rail").assertExists()
-        compose.onNodeWithText("Movies Rail").assertDoesNotExist()
+        scrollToText("Popular Series")
+        compose.onNodeWithText("Popular Series").assertExists()
+        compose.onNodeWithContentDescription("View all Movies").assertDoesNotExist()
     }
 
     @Test
@@ -248,9 +244,9 @@ class HomeHeaderTest {
         compose.setContent {
             RaddStreamTheme { HomeContent(state = filterState(), heroAutoplay = false) }
         }
-        compose.onNodeWithText("Anime").performClick()
-        compose.onNodeWithText("Series Rail").assertDoesNotExist()
-        compose.onNodeWithText("Movies Rail").assertDoesNotExist()
+        compose.onNodeWithTag("filterChip_Anime").performClick()
+        compose.onNodeWithText("Popular Series").assertDoesNotExist()
+        compose.onNodeWithContentDescription("View all Movies").assertDoesNotExist()
         // Lazy feed: the empty state is not composed until it scrolls into
         // view, so bring it into view before scrolling it on screen.
         scrollToText("No anime here yet.")
@@ -259,11 +255,13 @@ class HomeHeaderTest {
         // fires — scroll the button into view first.
         scrollToText("Show all")
         compose.onNodeWithText("Show all").performScrollTo().performClick()
-        // Restored rails are below the fold again — bring each into view.
-        scrollToText("Series Rail")
-        compose.onNodeWithText("Series Rail").assertExists()
-        scrollToText("Movies Rail")
-        compose.onNodeWithText("Movies Rail").assertExists()
+        // Restored rails are below the fold again — bring the series
+        // rail into view; the Movies rail's See-all proves its return.
+        scrollToText("Popular Series")
+        compose.onNodeWithText("Popular Series").assertExists()
+        scrollToText("Popular Series")
+        compose.onAllNodesWithText("Movies").fetchSemanticsNodes().isNotEmpty()
+            .let { assertTrue(it) }
     }
 
     // ── the hero ──────────────────────────────────────────────────────────

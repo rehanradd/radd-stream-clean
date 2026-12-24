@@ -78,6 +78,7 @@ import com.raddstream.app.network.models.seasonCardMeta
 import com.raddstream.app.network.models.seasonsCountLabel
 import com.raddstream.app.ui.layout.CardGeometry
 import com.raddstream.app.ui.theme.PressHaptics
+import com.raddstream.app.ui.theme.RaddMockupMuted
 import com.raddstream.app.ui.theme.RaddMotion
 import com.raddstream.app.ui.theme.RaddSignalGold
 import com.raddstream.app.ui.theme.RaddTokens
@@ -1090,7 +1091,7 @@ color = if (homeRailStyle || gridStyle) MaterialTheme.colorScheme.onSurface else
                 run {
                     Text(
                         text = tileMeta.ifBlank { " " },
-                        color = if (homeRailStyle) androidx.compose.ui.graphics.Color(0xFFA0AAA7)
+                        color = if (homeRailStyle) RaddMockupMuted
                             else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
                         style = if (homeRailStyle) MaterialTheme.typography.labelSmall.copy(fontSize = brandSp(10), lineHeight = brandSp(12))
                             else MaterialTheme.typography.labelSmall,

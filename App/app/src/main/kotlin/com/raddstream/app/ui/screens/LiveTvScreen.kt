@@ -1321,7 +1321,7 @@ internal fun LiveTvChannelCard(
         "starred".takeIf { isFavorite },
         metaLine.takeIf { it.isNotBlank() },
     ).joinToString(" · ")
-    val cardShape = if (homeRail) androidx.compose.foundation.shape.RoundedCornerShape(8.dp) else RaddTokens.Shape.Card // token-exempt: Home v4 Live radius
+    val cardShape = if (homeRail) RaddTokens.Shape.Thumb else RaddTokens.Shape.Card
     Card(
         shape = cardShape, // channel card family, exact radii kept
         colors = CardDefaults.cardColors(containerColor = Color.Transparent),
@@ -1388,11 +1388,11 @@ internal fun LiveTvChannelCard(
                     modifier = Modifier.fillMaxWidth().height(RaddTokens.Component.LiveLogoPlateHeight)
                         .shadow(
                             elevation = RaddTokens.Elevation.Glow,
-                            shape = androidx.compose.foundation.shape.RoundedCornerShape(8.dp), // token-exempt: Home v4 Live radius
+                            shape = RaddTokens.Shape.Thumb,
                             ambientColor = glow.copy(alpha = LIVE_TV_GLOW_ALPHA),
                             spotColor = glow.copy(alpha = LIVE_TV_GLOW_ALPHA),
                         )
-                        .clip(androidx.compose.foundation.shape.RoundedCornerShape(8.dp)) // token-exempt: Home v4 Live radius
+                        .clip(RaddTokens.Shape.Thumb)
                         // APK4625: white plate only once the logo has
                         // landed (dark logos need it); before that a
                         // blank white box read as a broken thumbnail.
@@ -1446,15 +1446,15 @@ internal fun LiveTvChannelCard(
                         overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                         modifier = Modifier.align(Alignment.Center)
                             .padding(start = 6.dp, end = 6.dp, top = 14.dp) // token-exempt: Home v4 Live centred name
-                            .background(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.35f), androidx.compose.foundation.shape.RoundedCornerShape(4.dp))
-                            .padding(horizontal = 4.dp, vertical = 1.dp)
+                            .background(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.35f), RaddTokens.Shape.Xs)
+                            .padding(horizontal = RaddTokens.Space.Xs, vertical = RaddTokens.Space.Hairline)
                             .clearAndSetSemantics { },
                     )
                     // Home v4 mockup: LIVE pill inside art top-left.
                     Row(
                         modifier = Modifier.align(Alignment.TopStart)
                             .padding(4.dp) // token-exempt: Home v4 LIVE pill inset
-                            .clip(androidx.compose.foundation.shape.RoundedCornerShape(50))
+                            .clip(RaddTokens.Shape.Pill)
                             .background(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.55f))
                             .padding(horizontal = 6.dp, vertical = 2.dp) // token-exempt: Home v4 LIVE pill
                             .clearAndSetSemantics { },
@@ -1482,7 +1482,7 @@ internal fun LiveTvChannelCard(
                     color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 1,
                     overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                    modifier = Modifier.fillMaxWidth().padding(top = 4.dp).clearAndSetSemantics { }, // token-exempt: Home v4 Live name gap
+                    modifier = Modifier.fillMaxWidth().padding(top = RaddTokens.Space.Xs).clearAndSetSemantics { },
                 )
             }
             return@Card

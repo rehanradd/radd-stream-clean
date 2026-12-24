@@ -125,9 +125,9 @@ class SkeletonPlaceholderTest {
     }
 
     /**
-     * The detail Play placeholder must be the real Play button's 48dp min
-     * ([SkeletonParityTest] pins the two numbers together in source); the
-     * old skeleton drew 44dp.
+     * The detail Play placeholder must be the real Play button's v8
+     * 44dp height ([SkeletonParityTest] pins the two numbers together
+     * in source).
      */
     @Test
     fun detailPlaySkeletonMatchesRealButtonHeight() {
@@ -140,7 +140,7 @@ class SkeletonPlaceholderTest {
         // B-42 (P2-11): the skeleton mounts only after the 200 ms delay
         // gate — advance past it before measuring.
         compose.mainClock.advanceTimeBy(SKELETON_DELAY_MS + 50)
-        compose.onNodeWithTag("detailPlaySkeleton").assertHeightIsEqualTo(48.dp)
+        compose.onNodeWithTag("detailPlaySkeleton").assertHeightIsEqualTo(44.dp)
     }
 
     /**

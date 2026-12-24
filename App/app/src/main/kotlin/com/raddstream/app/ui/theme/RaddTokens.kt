@@ -34,6 +34,8 @@ object RaddTokens {
         val Xxs: Dp = 6.dp
         /** Half-step 2dp: hairline gaps and thin dividers. */
         val Micro: Dp = 2.dp
+        /** Hairline 1dp inset: exact mockup label padding (Live channel name). */
+        val Hairline: Dp = 1.dp
         val Sm: Dp = RaddSpacing.sm
         val Md: Dp = RaddSpacing.md
         val Lg: Dp = RaddSpacing.lg
