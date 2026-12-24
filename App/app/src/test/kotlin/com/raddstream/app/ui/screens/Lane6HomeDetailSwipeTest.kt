@@ -152,9 +152,13 @@ class Lane6HomeDetailSwipeTest {
         val detail = File(
             "src/main/kotlin/com/raddstream/app/ui/screens/DetailScreen.kt",
         ).readText()
-        // Poster cycles candidates, placeholder titled, no black box.
+        // Poster cycles candidates, no black box. Placeholder is
+        // mark-only (44079e61): the hero fallback title sat under
+        // the big Play disc and duplicated DetailTitleBlock below,
+        // so the one painted title lives below the hero.
         assertTrue(detail.contains("detailPosterCandidates(post) +"))
-        assertTrue(detail.contains("label = detailDisplayTitle(post)"))
+        assertFalse(detail.contains("label = detailDisplayTitle(post)"))
+        assertTrue(detail.contains("label = null"))
         assertFalse(detail.contains(".background(RaddTokens.Color.Ink950)"))
         // Quality row carries no music/audiotrack icon.
         val quality = detail.substring(

@@ -35,7 +35,10 @@ class HomeV4ExactTest {
     private fun post(id: Int, title: String, type: String = "movie") = Post(
         id = id, title = title, cleanTitle = title, year = 2025,
         contentType = type, posterUrl = "https://example.com/p$id.jpg",
-        backdropUrls = "[\"https://example.com/b$id.jpg\"]",
+        // 3487: hero rows need real art - a fake network backdrop
+        // fails offline and drops the first slide (Dhurandhar), so
+        // the bundled seed backdrop decodes in the test instead.
+        backdropUrls = "file:///android_asset/bundled_posters/b3831.webp",
         imdbRating = "8.4", genres = "Action", industry = "Bollywood",
         language = "Hindi",
     )

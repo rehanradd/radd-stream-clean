@@ -12,6 +12,7 @@ import com.raddstream.app.network.models.Playability
 import com.raddstream.app.network.models.ReleaseLabelParsing
 import com.raddstream.app.network.models.VerifiedDownloadQuality
 import com.raddstream.app.network.models.WireRecipe
+import com.raddstream.app.network.models.WireTrack
 import com.raddstream.app.player.LadderForScope
 import com.raddstream.app.player.QualityOption
 import com.raddstream.app.player.StreamCategory
@@ -1693,6 +1694,17 @@ class TwoButtonDetailTest {
         // Locked band is never the selected copy; unknown audio is Original.
         assertEquals("720p", selectedCopyOption(options, "1080p", setOf("1080p"))?.band)
         assertEquals("Audio: Original", copyAudioSubtitleLine(option("480p")))
+        // Unknown-language tracks prove nothing: the same copy
+        // stored Hindi audio names the sound, never fake Original.
+        assertEquals(
+            "Audio: Hindi",
+            copyAudioSubtitleLine(
+                option("480p").copy(
+                    audioLanguages = listOf("Hindi"),
+                    audioTracks = listOf(WireTrack(language = "und")),
+                ),
+            ),
+        )
         assertNull(selectedCopyOption(emptyList(), "720p"))
     }
 
@@ -1738,6 +1750,18 @@ class TwoButtonDetailTest {
             guideUnitId = 1, guideBands = listOf("720p"),
         )
         assertEquals("Audio: Original", copyAudioSubtitleLine(unknown.options.first()))
+        // Guide copy with unknown tracks but stored audio: stored
+        // same-copy language wins over Original.
+        assertEquals(
+            "Audio: Korean",
+            copyAudioSubtitleLine(
+                unknown.options.first().copy(
+                    audioLanguages = listOf("Korean"),
+                    audioTracks = listOf(WireTrack(language = null)),
+                ),
+                listOf("Korean"),
+            ),
+        )
     }
 
     @Test

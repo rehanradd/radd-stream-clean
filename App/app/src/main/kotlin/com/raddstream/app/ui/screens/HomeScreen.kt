@@ -379,7 +379,8 @@ internal fun homeV4SectionSlot(section: HomeSection): Int {
         key.startsWith("language:") -> 5
         key.contains("new_release") || title == "new releases" ||
             section.sort == "released" -> 10
-        key == "most_sources" || section.sort == "trending" ||
+        key.contains("trending") || key == "most_sources" ||
+            key == "most-copies" || section.sort == "trending" ||
             title.contains("trending") || title == "most copies" -> 20
         key == "recent" || title == "recently added" -> 15
         section.relatedWorkId != null || section.forYou ||

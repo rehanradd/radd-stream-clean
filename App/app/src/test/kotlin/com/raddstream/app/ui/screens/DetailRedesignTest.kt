@@ -1,8 +1,15 @@
 package com.raddstream.app.ui.screens
 
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.State
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -21,6 +28,7 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeUp
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import com.raddstream.app.network.models.CoverageType
 import com.raddstream.app.network.models.LinkState
@@ -111,10 +119,30 @@ class DetailRedesignTest {
         // call, so a later menu pick never recomposes the list (the
         // fixup-2 shape — Android 45810913696 failed the same way).
         episodeRowSeason: State<Int?>? = null,
+        tallContainer: Boolean = false,
         onSelectEpisodeRowSeason: (Int) -> Unit = {},
     ) {
         compose.setContent {
             RaddStreamTheme {
+              // Tall container at low density: a plain 1600dp box
+              // is coerced to the small test window, so the
+              // LazyColumn viewport stays short and Storyline
+              // never composes. 0.35 density makes the viewport
+              // over 1300dp tall in layout units.
+              val baseDensity = LocalDensity.current
+              CompositionLocalProvider(
+                LocalDensity provides Density(
+                    density = if (tallContainer) 0.35f else baseDensity.density,
+                    fontScale = baseDensity.fontScale,
+                ),
+              ) {
+              Box(
+                if (tallContainer) {
+                    Modifier.width(360.dp).height(1600.dp)
+                } else {
+                    Modifier.fillMaxSize()
+                },
+              ) {
                 DetailContent(
                     post = postDetail,
                     seasons = seasons,
@@ -148,6 +176,8 @@ class DetailRedesignTest {
                     onToggleFavorite = {},
                     contentPadding = PaddingValues(0.dp),
                 )
+              }
+              }
             }
         }
     }
@@ -157,9 +187,13 @@ class DetailRedesignTest {
         // 2-button detail (Nov 2026): the two buttons come first — Play,
         // then Download — and the synopsis sits directly under them. The
         // quality ladder the old test pinned here is gone with its cards.
-        content()
+        content(tallContainer = true)
         // Owner reject 23:47: labelled Play + Download above Storyline.
-        compose.onNodeWithText("Download").performScrollTo()
+        // Tall container: hero + title + responsive actions +
+        // dropdowns push Storyline below a small test viewport, so
+        // the synopsis node was not composed at all (CI 97c9e402).
+        // Order is still pinned by real bounds in one composition.
+        compose.onNodeWithText("Download").assertIsDisplayed()
         val playTop = compose.onNodeWithText("Download")
             .fetchSemanticsNode().boundsInRoot.top
         val synopsisTop = compose.onNodeWithText(synopsis)
