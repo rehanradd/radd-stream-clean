@@ -78,6 +78,7 @@ import com.raddstream.app.network.models.seasonsCountLabel
 import com.raddstream.app.ui.layout.CardGeometry
 import com.raddstream.app.ui.theme.PressHaptics
 import com.raddstream.app.ui.theme.RaddMotion
+import com.raddstream.app.ui.theme.RaddSignalGold
 import com.raddstream.app.ui.theme.RaddTokens
 import com.raddstream.app.ui.theme.brandSp
 import com.raddstream.app.ui.theme.RaddStreamTheme
@@ -881,7 +882,7 @@ fun PosterCard(
                 post.imdbRating?.let { UserWords.displayRating(it) }?.let { rating ->
                     Text(
                         text = "\u2605 $rating",
-                        color = androidx.compose.ui.graphics.Color(0xFFFFC94D),
+                        color = RaddSignalGold,
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.Bold,
                         maxLines = 1,

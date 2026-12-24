@@ -526,7 +526,7 @@ fun HeroCarousel(
             Modifier
                 .align(Alignment.BottomStart)
                 .fillMaxWidth()
-                .height(190.dp) // token-exempt: hero scrim geometry
+                .fillMaxHeight(0.66f)
                 .background(
                     Brush.verticalGradient(
                         0f to Color.Transparent,

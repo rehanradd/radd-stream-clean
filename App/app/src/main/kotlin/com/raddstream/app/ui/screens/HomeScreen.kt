@@ -1625,7 +1625,7 @@ internal fun HomeHeader(
                     painter = painterResource(R.drawable.ic_action_download),
                     contentDescription = "Downloads",
                     tint = MaterialTheme.colorScheme.onBackground,
-                    modifier = Modifier.size(22.dp), // token-exempt: header icon geometry
+                    modifier = Modifier.size(RaddTokens.Icon.Standard),
                 )
             }
         }
@@ -1637,7 +1637,7 @@ internal fun HomeHeader(
                 painter = painterResource(R.drawable.ic_action_user),
                 contentDescription = "Profile",
                 tint = MaterialTheme.colorScheme.onBackground,
-                modifier = Modifier.size(22.dp), // token-exempt: header icon geometry
+                modifier = Modifier.size(RaddTokens.Icon.Standard),
             )
         }
     }

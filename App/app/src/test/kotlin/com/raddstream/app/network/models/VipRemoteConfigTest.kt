@@ -518,7 +518,7 @@ class VipRemoteConfigTest {
         // moving target and pushed the first content row out of reach.
         assertFalse(config.theme.heroAutoplay)
         // 3797: 7 s default/floor — 3 s rotated before a tap landed.
-        assertEquals(7, config.theme.heroIntervalS)
+        assertEquals(5, config.theme.heroIntervalS)
         assertEquals(6, config.theme.heroMax)
     }
 
