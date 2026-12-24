@@ -193,7 +193,7 @@ class MyListEmptyContentTest {
         }
         // The tile's own sentence is its click target; the heart eats only
         // its own tap, so opening the title never also saves it.
-        compose.onNodeWithContentDescription("Inception, 2024 · Movie").performClick()
+        compose.onNodeWithContentDescription("Inception, 2024 · Movie, Original audio").performClick()
         assertEquals(listOf(1), opened.map { it.id })
         assertTrue("opening the title must not save it", toggled.isEmpty())
     }

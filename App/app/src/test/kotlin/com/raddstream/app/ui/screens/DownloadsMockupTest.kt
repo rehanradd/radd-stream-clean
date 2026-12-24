@@ -144,7 +144,7 @@ class DownloadsMockupTest {
         compose.onNodeWithText("45%").assertIsDisplayed()
         compose.onNodeWithText("12.0 MB/s").assertIsDisplayed()
         compose.onNodeWithText("1 min left").assertIsDisplayed()
-        compose.onNodeWithText("S1 E3 · 1080p · 1.0 GB").assertIsDisplayed()
+        compose.onNodeWithText("S1 E3 · Original · 1080p · 1.0 GB").assertIsDisplayed()
         compose.onAllNodes(hasText("Echoes of Silence")).assertCountEquals(1)
         compose.onNode(hasContentDescription("Echoes of Silence")).assertIsDisplayed()
         compose.onNode(hasContentDescription("Pause Echoes of Silence")).assertIsDisplayed()
@@ -208,7 +208,7 @@ class DownloadsMockupTest {
         // sentence paints.
         val startingTexts = compose.onNode(hasText("Starting"))
             .fetchSemanticsNode().config[SemanticsProperties.Text].map { it.text }
-        assertEquals(listOf("Echoes of Silence", "1080p", "Starting", "·", "Waiting"), startingTexts)
+        assertEquals(listOf("Echoes of Silence", "Original · 1080p", "Starting", "·", "Waiting"), startingTexts)
         compose.onAllNodes(hasText("Starting…", substring = true)).assertCountEquals(0)
         compose.onNode(hasContentDescription("Echoes of Silence")).assertIsDisplayed()
         compose.onNode(hasContentDescription("Pause Echoes of Silence")).assertIsDisplayed()
@@ -324,7 +324,7 @@ class DownloadsMockupTest {
         compose.onAllNodes(hasText("0%")).assertCountEquals(0)
         compose.onAllNodes(hasText("Downloading")).assertCountEquals(0)
         // Team D3: saved quality paints once beside the title.
-        compose.onNodeWithText("1080p").assertIsDisplayed()
+        compose.onNodeWithText("Original · 1080p").assertIsDisplayed()
         compose.onNode(hasContentDescription("Echoes of Silence")).assertIsDisplayed()
     }
 
@@ -381,7 +381,7 @@ class DownloadsMockupTest {
         compose.onAllNodes(hasText("Severance")).assertCountEquals(1)
         compose.onNode(hasContentDescription("Severance")).assertIsDisplayed()
         compose.onAllNodes(hasText("High bitrate")).assertCountEquals(0)
-        compose.onNodeWithText("1080p · 1.3 GB").assertIsDisplayed()
+        compose.onNodeWithText("Original · 1080p · 1.3 GB").assertIsDisplayed()
         compose.onAllNodes(hasText("1.3 GB", substring = true)).assertCountEquals(1)
     }
 

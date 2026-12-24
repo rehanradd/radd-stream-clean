@@ -118,7 +118,7 @@ class SubtitleTruth4643Test {
     }
 
     @Test
-    fun autoQualityRowCarriesSameCopySubtitleClaim() {
+    fun autoQualityRowCarriesSameCopyAudioClaim() {
         val option = QualityOption(
             band = "720p", title = "720p", streamId = "copy-1",
             playUrl = null, sizeBytes = null, backupHandles = emptyList(),
@@ -137,7 +137,14 @@ class SubtitleTruth4643Test {
             premiumAccess = true, freeQualityCap = "1080p",
         )
         val auto = rows.first { it.isAuto }
+        // Same copy whole: its subtitle truth reaches player CC
+        // through this option, never a different copy's claim.
         assertEquals(option, auto.option)
-        assertTrue(auto.detailLine.contains("Subtitles: English, Hindi"))
+        assertEquals("manifest_proven", auto.option?.subtitleTruth)
+        assertEquals(listOf("en", "hi"), auto.option?.subtitleLanguages)
+        // Owner 25 Dec: the quality row names actual audio only;
+        // subtitles live in player CC, not on Detail/quality rows.
+        assertEquals("Audio: Hindi", auto.detailLine)
+        assertFalse(auto.detailLine.contains("Subtitles"))
     }
 }

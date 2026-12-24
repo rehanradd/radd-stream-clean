@@ -108,7 +108,7 @@ class PosterCardSearchGridTest {
         )
         assertEquals("meta changed tile height", noMeta, withMeta, 0.01f)
         compose.onNode(
-            hasContentDescription("Beta Title, 2023 · Series, rating 8.6 out of 10"),
+            hasContentDescription("Beta Title, 2023 · Series, rating 8.6 out of 10, Original audio"),
         ).assertExists()
     }
 

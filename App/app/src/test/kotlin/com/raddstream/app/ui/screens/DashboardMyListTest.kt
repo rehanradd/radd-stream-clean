@@ -69,8 +69,9 @@ class DashboardMyListTest {
         // the title into the tile's semantics and clears the painted
         // title row, so the unmerged title node is composed below the
         // fold but never displayed — scrolling to it cannot land it.
-        // A bare Post carries no year/type/rating/badges, so the tile's
-        // sentence is exactly the title.
+        // A bare Post carries no year/type/rating, so the tile's
+        // sentence is the title plus its audio name (owner 25 Dec:
+        // unknown audio reads Original, never None/blank).
         //
         // Screenshot pass 4 (1 Dec 2026), fresh diagnosis from the
         // attempt-5 job log (run 46406203133, job 141805066936): the
@@ -85,8 +86,8 @@ class DashboardMyListTest {
         // scrolling back to it (it may have ridden off the top edge),
         // not by assuming it stayed visible.
         compose.onNodeWithText("Your profile").performScrollTo().assertIsDisplayed()
-        compose.onNodeWithContentDescription("Jawan").assertIsDisplayed()
-        compose.onNodeWithContentDescription("Money Heist").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Jawan, Original audio").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Money Heist, Original audio").assertIsDisplayed()
         // The See all speaks its section, so a screen reader can tell it
         // from any other See all on the way here.
         compose.onNodeWithContentDescription("View all My List").performScrollTo().assertIsDisplayed()

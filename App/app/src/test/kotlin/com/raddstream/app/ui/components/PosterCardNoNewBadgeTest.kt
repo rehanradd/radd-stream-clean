@@ -62,7 +62,7 @@ class PosterCardNoNewBadgeTest {
     fun `a current-year title says nothing about new`() {
         showTile(post(year = thisYear))
         compose.onNode(
-            hasContentDescription("Inception, $thisYear · Movie", substring = false)
+            hasContentDescription("Inception, $thisYear · Movie, Original audio", substring = false)
         ).assertIsDisplayed()
         compose.onNode(hasText("NEW")).assertDoesNotExist()
     }
@@ -72,7 +72,7 @@ class PosterCardNoNewBadgeTest {
         val oldYear = thisYear - 3
         showTile(post(year = oldYear))
         compose.onNode(
-            hasContentDescription("Inception, $oldYear · Movie", substring = false)
+            hasContentDescription("Inception, $oldYear · Movie, Original audio", substring = false)
         ).assertIsDisplayed()
         compose.onNode(hasText("NEW")).assertDoesNotExist()
     }

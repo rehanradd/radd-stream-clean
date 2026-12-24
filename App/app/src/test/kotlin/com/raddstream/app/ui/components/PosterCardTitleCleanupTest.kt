@@ -82,7 +82,7 @@ class PosterCardTitleCleanupTest {
                 language = "English",
             )
         )
-        assertTileSays("No Hard Feelings, 2023 · Movie")
+        assertTileSays("No Hard Feelings, 2023 · Movie, English audio")
     }
 
     @Test
@@ -97,7 +97,7 @@ class PosterCardTitleCleanupTest {
                 language = "English",
             )
         )
-        assertTileSays("No Hard Feelings, 2023 · Movie")
+        assertTileSays("No Hard Feelings, 2023 · Movie, English audio")
     }
 
     @Test
@@ -109,7 +109,7 @@ class PosterCardTitleCleanupTest {
                 contentType = "series",
             )
         )
-        assertTileSays("Breaking Bad, Series")
+        assertTileSays("Breaking Bad, Series, Original audio")
     }
 
     @Test
@@ -122,7 +122,7 @@ class PosterCardTitleCleanupTest {
                 contentType = "series",
             )
         )
-        assertTileSays("Show, 2023 · Series")
+        assertTileSays("Show, 2023 · Series, Original audio")
     }
 
     // UI/UX audit Library #1 / Home #9 (Nov 2026): the fallback poster
@@ -169,7 +169,7 @@ class PosterCardTitleCleanupTest {
                 language = "English",
             )
         )
-        assertTileSays("The English Patient, 1996 · Movie")
+        assertTileSays("The English Patient, 1996 · Movie, English audio")
     }
 
     @Test
@@ -183,6 +183,6 @@ class PosterCardTitleCleanupTest {
                 language = "English",
             )
         )
-        assertTileSays("1917, 2019 · Movie")
+        assertTileSays("1917, 2019 · Movie, English audio")
     }
 }

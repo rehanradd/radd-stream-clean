@@ -470,7 +470,7 @@ class MyListMockupScreenTest {
         // The tile's one spoken sentence carries the words now — the
         // review's mute grey bar said nothing about which episode or
         // how much was left.
-        compose.onNodeWithContentDescription("Inception, 2024 · Movie, S2:E5 · 23 min left")
+        compose.onNodeWithContentDescription("Inception, 2024 · Movie, Original audio, S2:E5 · 23 min left")
             .assertIsDisplayed()
     }
 
@@ -554,7 +554,7 @@ class MyListMockupScreenTest {
             loadedState(listOf(post(1, "Inception"), post(2, "Dune"))),
             onPostClick = { opened += it },
         )
-        compose.onNodeWithContentDescription("Inception, 2024 · Movie").performClick()
+        compose.onNodeWithContentDescription("Inception, 2024 · Movie, Original audio").performClick()
         assertEquals(listOf("Inception"), opened.map { it.title })
     }
 
@@ -597,8 +597,8 @@ class MyListMockupScreenTest {
             ),
         )
         tapFilterAndSettle(MyListFilter.MOVIES)
-        compose.onNodeWithContentDescription("Inception, 2024 · Movie").assertIsDisplayed()
-        compose.onNodeWithContentDescription("Gen V, 2024 · Series").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Inception, 2024 · Movie, Original audio").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Gen V, 2024 · Series, Original audio").assertDoesNotExist()
         compose.onNodeWithText("2 titles").assertIsDisplayed()
     }
 
@@ -622,7 +622,7 @@ class MyListMockupScreenTest {
         // performScrollTo on the node is the lane2c-proven shape.
         compose.onNodeWithTag(MyListGridTag).performScrollToIndex(1)
         compose.mainClock.advanceTimeBy(1000)
-        compose.onNodeWithContentDescription("Dune, 2024 · Movie, downloaded")
+        compose.onNodeWithContentDescription("Dune, 2024 · Movie, Original audio, downloaded")
             .performScrollTo().assertIsDisplayed()
     }
 
@@ -646,7 +646,7 @@ class MyListMockupScreenTest {
                 downloadedPostIds = setOf(1),
             ),
         )
-        compose.onNodeWithContentDescription("Inception, 2024 · Movie, downloaded")
+        compose.onNodeWithContentDescription("Inception, 2024 · Movie, Original audio, downloaded")
             .assertIsDisplayed()
     }
 

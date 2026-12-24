@@ -235,11 +235,10 @@ class LanguageRuleTrackSwitchTest {
         assertTrue(CcSheetPolicy.Row.NO_SUBTITLES in plan.rows)
         val strings = src("app/src/main/res/values/strings.xml")
         assertTrue(strings.contains("<string name=\"player_subtitle_none\">None</string>"))
-        assertTrue(
-            strings.contains(
-                "<string name=\"player_subtitles_unavailable\">None</string>",
-            ),
-        )
+        // One None name only: duplicate player_* values drift
+        // (PlayerChromeCopyTest uniqueness rule).
+        assertFalse(strings.contains("player_subtitle_none_copy"))
+        assertFalse(strings.contains("player_subtitles_unavailable"))
         // Sole unlabeled audio track: Original, never None/Sound 1.
         assertEquals(
             "Original",

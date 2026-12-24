@@ -1000,23 +1000,17 @@ internal fun SubtitleSettingsSheet(state: PlayerUiState, vm: PlayerViewModel) {
                         }
                     }
                     com.raddstream.app.player.CcSheetPolicy.Row.NO_SUBTITLES -> Text(
-                        // Proven-none wording only on server proof;
-                        // a known-empty Media3 report keeps the plain
-                        // line. Terminal load = unavailable.
-                        when {
-                            tracksTerminal(state) || ccPlan.checkingExpired ->
-                                stringResource(R.string.player_subtitles_unavailable)
-                            ccPlan.provenNone ->
-                                stringResource(R.string.player_subtitle_none_copy)
-                            else -> stringResource(R.string.player_subtitle_none)
-                        },
+                        // Owner 25 Dec: no subtitle track in the
+                        // player CC sheet reads None in every state
+                        // (proven-none, known-empty, terminal load).
+                        stringResource(R.string.player_subtitle_none),
                         color = Color.White.copy(alpha = 0.6f),
                         fontSize = brandSp(12),
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
                     )
                     com.raddstream.app.player.CcSheetPolicy.Row.CHECKING -> Text(
                         if (tracksTerminal(state)) {
-                            stringResource(R.string.player_subtitles_unavailable)
+                            stringResource(R.string.player_subtitle_none)
                         } else {
                             stringResource(R.string.player_tracks_checking)
                         },

@@ -70,19 +70,21 @@ class DownloadQualitySelectorCardTest {
         val model = downloadQualityCardModel(row())
         assertEquals("720p", model.qualityTitle)
         assertEquals("≈ 1.4 GB", model.sizeText)
-        assertEquals("Dual audio · Hindi · Audio: Hindi, English · Subtitles: English", model.tracksText)
+        assertEquals("Audio: Hindi, English", model.tracksText)
         assertEquals("RECOMMENDED", model.badgeText)
         assertTrue(model.spokenText.contains("recommended"))
     }
 
     @Test
-    fun `unknown size says shown while saving and tracks are omitted never invented`() {
+    fun `unknown size says shown while saving and audio reads Original never None`() {
         val model = downloadQualityCardModel(
             row(sizeLine = null, recommended = false, audio = emptyList(), subtitles = emptyList()),
         )
         assertEquals("Size shown while saving", model.sizeText)
         assertNull(model.timeText)
-        assertNull(model.tracksText)
+        // Owner 25 Dec: unknown inside audio reads Original,
+        // never None and never a bare Eng Sub / Dual word.
+        assertEquals("Audio: Original", model.tracksText)
         assertNull(model.badgeText)
     }
 
@@ -111,10 +113,10 @@ class DownloadQualitySelectorCardTest {
         }
         compose.onNodeWithText("720p").assertIsDisplayed()
         compose.onNodeWithText("RECOMMENDED").assertIsDisplayed()
-        compose.onNodeWithText("≈ 1.4 GB · Dual audio · Hindi · Audio: Hindi, English · Subtitles: English")
+        compose.onNodeWithText("≈ 1.4 GB · Audio: Hindi, English")
             .assertIsDisplayed()
         compose.onNodeWithContentDescription(
-            "Download 720p, recommended, ≈ 1.4 GB, Dual audio · Hindi · Audio: Hindi, English · Subtitles: English",
+            "Download 720p, recommended, ≈ 1.4 GB, Audio: Hindi, English",
         ).performClick()
         assertEquals(1, taps)
     }
