@@ -90,7 +90,15 @@ val Post.seasonsCountEffective: Int?
  * a one-season show needs no count.
  */
 val Post.seasonsCountLabel: String?
-    get() = seasonsCountEffective?.takeIf { it >= 2 }?.let { "$it Seasons" }
+    get() {
+        val ready = seasonsCountEffective?.takeIf { it >= 2 } ?: return null
+        // Count truth (APK4625): seasons_count is READY seasons (15)
+        // while the legacy source text names every season (23) and
+        // Detail's rail lists them all. "15 Seasons" beside a
+        // 23-season rail read as a lie; name both numbers.
+        val source = legacySeasonNumbers(seasons).size
+        return if (source > ready) "$ready of $source seasons ready" else "$ready Seasons"
+    }
 
 /** Simple words for a season card: the server's label when it names the season, else "Season N". */
 val Post.seasonCardLabel: String?
@@ -100,12 +108,25 @@ val Post.seasonCardLabel: String?
         return if (label.startsWith("season", ignoreCase = true)) label else "Season $number"
     }
 
-/** "13 Episodes · 2009" — only the facts the server sent; empty when it sent neither. */
+/**
+ * "13 Episodes · 2009" — only the facts the server sent; empty when
+ * it sent neither. Count truth (APK4625): episode_count is the
+ * READY count (One Piece S3: 10 ready of 14), so a bare
+ * "10 Episodes" beside Detail's 14 rows read implausible. When the
+ * server names a larger total, say both: "10 of 14 episodes ready".
+ */
 val Post.seasonCardMeta: String
-    get() = listOfNotNull(
-        episodeCount?.takeIf { it > 0 }?.let { if (it == 1) "1 Episode" else "$it Episodes" },
-        yearLabel,
-    ).joinToString(" · ")
+    get() {
+        val ready = (readyEpisodeCount ?: episodeCount)?.takeIf { it > 0 }
+        val total = totalEpisodeCount?.takeIf { it > 0 }
+        val episodes = when {
+            ready != null && total != null && total > ready ->
+                "$ready of $total episodes ready"
+            ready != null -> if (ready == 1) "1 Episode" else "$ready Episodes"
+            else -> null
+        }
+        return listOfNotNull(episodes, yearLabel).joinToString(" · ")
+    }
 
 /**
  * Which family a card belongs to, for grouping season cards and
@@ -137,6 +158,8 @@ private fun Post.asSeasonCard(option: SeasonOption, firstSeason: Int?): Post = c
     seasonLabel = option.label ?: "Season ${option.seasonNumber}",
     openSeason = option.openSeason ?: option.seasonNumber,
     episodeCount = option.episodeCount,
+    readyEpisodeCount = option.readyEpisodeCount,
+    totalEpisodeCount = option.totalEpisodeCount,
     // The family year is season 1's year; painting it on Season 5
     // would be a wrong fact. Only the option's own year (or the
     // first season's) may show.

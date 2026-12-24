@@ -7,6 +7,7 @@ import com.raddstream.app.network.models.listKey
 import com.raddstream.app.network.models.seasonOptionsEffective
 import com.raddstream.app.network.models.seasonsCountEffective
 import com.raddstream.app.network.models.SeasonOption
+import com.raddstream.app.network.models.SuggestItem
 import com.raddstream.app.network.models.detailSeasonIdentityTitle
 import com.raddstream.app.network.models.expandSearchSeasonCards
 import com.raddstream.app.network.models.isSeasonResult
@@ -338,5 +339,68 @@ class SeasonSearchCardsTest {
             qualities = emptyList(), verifiedEpisode = 2 to 4, targetEpisode = 2 to 1,
         )
         assertFalse(prepareVerdictStaleForScope(fallback, 2 to 1))
+    }
+
+    @Test
+    fun `APK4625 picked season survives pre-layout publish, never demotes to Season 1`() {
+        // Search Season 3 card: Detail publishes before layout lands
+        // (publishedNext/default both null), then with a partial
+        // layout whose default is Season 1. The pick stands both times.
+        assertEquals(3, resolveEpisodeRowSeason(true, 3, null, null))
+        assertEquals(3, resolveEpisodeRowSeason(true, 3, 1, 1))
+        // Rail chip pick likewise; no pick keeps the old rule.
+        assertEquals(2, resolveEpisodeRowSeason(true, 2, 1, 1))
+        assertEquals(1, resolveEpisodeRowSeason(false, null, 1, 1))
+        assertEquals(4, resolveEpisodeRowSeason(false, null, null, 4))
+    }
+
+    @Test
+    fun `APK4625 counts name ready of total, never ready as total`() {
+        // Live One Piece shape: S3 card 10 ready of 14, family
+        // 15 ready seasons of 23 source seasons.
+        val seasonThree = Post(
+            id = 6609, title = "One Piece", contentType = "series",
+            resultKind = "season", seasonNumber = 3, openSeason = 3,
+            episodeCount = 10, readyEpisodeCount = 10, totalEpisodeCount = 14,
+            seasons = "23", seasonsCount = 15,
+        )
+        assertEquals("10 of 14 episodes ready", seasonThree.seasonCardMeta)
+        val family = seasonThree.copy(
+            resultKind = "title", seasonNumber = null, openSeason = null,
+        )
+        assertEquals("15 of 23 seasons ready", family.seasonsCountLabel)
+        // Fully ready keeps the plain words.
+        val full = seasonThree.copy(
+            episodeCount = 14, readyEpisodeCount = 14, seasons = "15",
+        )
+        assertEquals("14 Episodes", full.seasonCardMeta)
+        assertEquals("15 Seasons", full.copy(
+            resultKind = "title", seasonNumber = null, openSeason = null,
+        ).seasonsCountLabel)
+        // Wire carries ready/total through v2 browse parsing.
+        val wire = Gson().fromJson(
+            """{"ok":true,"items":[{"id":6609,"title":"One Piece",
+               "work_type":"anime","seasons":23,"result_kind":"season",
+               "season_number":3,"open_season":3,"episode_count":10,
+               "ready_episode_count":10,"total_episode_count":14,
+               "seasons_count":15}]}""",
+            WireBrowseResponse::class.java,
+        ).items.single().toPost()
+        assertEquals("10 of 14 episodes ready", wire.seasonCardMeta)
+        assertEquals(3, wire.openSeasonEffective)
+    }
+
+    @Test
+    fun `APK4625 season suggestion keeps identity through chip tap`() {
+        val season = SuggestItem(
+            id = 6609, title = "One Piece", resultKind = "season",
+            seasonNumber = 2, seasonLabel = "Season 2", openSeason = 2,
+        )
+        assertEquals("One Piece — Season 2", season.displayLabel)
+        assertEquals("One Piece Season 2", season.searchQuery)
+        // A real title that merely contains the words stays itself.
+        val movie = SuggestItem(id = 3856, title = "Open Season 2", resultKind = "title")
+        assertEquals("Open Season 2", movie.displayLabel)
+        assertEquals("Open Season 2", movie.searchQuery)
     }
 }

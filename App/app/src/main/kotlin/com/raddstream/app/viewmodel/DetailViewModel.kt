@@ -1948,11 +1948,16 @@ class DetailViewModel @Inject constructor(
         return if (episodeLadder.isEmpty) state.ladder else episodeLadder
     }
 
-    /** Picked season carried by the layout, or null (no pick / unproven season). */
+    /**
+     * Picked season, or null (no pick). APK4625: the pick is identity,
+     * not a layout guess — a layout that does not carry it yet (not
+     * loaded, or partial) must not demote Play/Download to Season 1.
+     * Scope helpers answer null for a season with no playable row,
+     * which is the honest state until the full layout lands.
+     */
     private fun pickedSeason(layout: ReleaseLayout?, state: DetailUiState): Int? {
         if (!episodeRowSeasonUserPicked) return null
-        val picked = state.episodeRowSeason?.takeIf { it > 0 } ?: return null
-        return picked.takeIf { layout == null || layout.seasons.any { s -> s.number == it } }
+        return state.episodeRowSeason?.takeIf { it > 0 }
     }
 
     /** Resume allowed to drive primary buttons under the picked-season scope. */
@@ -2236,24 +2241,18 @@ class DetailViewModel @Inject constructor(
                 // season the layout no longer carries falls back to the
                 // default instead of stranding the row.
                 nextEpisode = publishedNext,
-                // A requested season the loaded layout does not
-                // carry (unproven season) must not paint its name
-                // over another season's episodes.
-                seasonIdentity = state.seasonIdentity?.takeIf { identity ->
-                    val carried = layout?.seasons?.map { it.number }.orEmpty()
-                    carried.isEmpty() || identity in carried
-                },
-                episodeRowSeason = if (episodeRowSeasonUserPicked) {
-                    state.episodeRowSeason?.takeIf { season ->
-                        layout?.seasons?.any { it.number == season } == true
-                    } ?: defaultEpisodeRowSeason(layout, state.episodeProgress, resume)
-                } else {
-                    // The row opens on the published next episode's
-                    // season (resume/picked truth above), so the Next
-                    // mark is visible without hunting seasons.
-                    publishedNext?.first
-                        ?: defaultEpisodeRowSeason(layout, state.episodeProgress, resume)
-                },
+                // APK4625: identity follows the pick, never the
+                // layout's current contents — dropping it here made
+                // a Season 3 open paint as Season 1.
+                seasonIdentity = state.seasonIdentity,
+                episodeRowSeason = resolveEpisodeRowSeason(
+                    userPicked = episodeRowSeasonUserPicked,
+                    pickedSeason = state.episodeRowSeason,
+                    publishedNextSeason = publishedNext?.first,
+                    defaultSeason = defaultEpisodeRowSeason(
+                        layout, state.episodeProgress, resume,
+                    ),
+                ),
                 // APP-02: the selector's chips and the re-validated
                 // selection — published beside the labels, from the same
                 // inputs, so the chips and the buttons can never disagree.

@@ -136,6 +136,10 @@ data class WireBrowseItem(
     val openSeason: Int? = null,
     @SerializedName("episode_count")
     val episodeCount: Int? = null,
+    @SerializedName("ready_episode_count")
+    val readyEpisodeCount: Int? = null,
+    @SerializedName("total_episode_count")
+    val totalEpisodeCount: Int? = null,
     @SerializedName("seasons_count")
     val seasonsCount: Int? = null,
     @SerializedName("season_options")
@@ -210,6 +214,8 @@ data class WireBrowseItem(
         seasonLabel = seasonLabel,
         openSeason = openSeason,
         episodeCount = episodeCount,
+        readyEpisodeCount = readyEpisodeCount,
+        totalEpisodeCount = totalEpisodeCount,
         seasonsCount = seasonsCount,
         seasonOptions = seasonOptions,
         familyId = familyId,

@@ -266,6 +266,12 @@ object UserWords {
         // off past the only word that fit. Keep the layout's own cut
         // instead; the mid-word ellipsis shows strictly more of the title.
         if (stubGuard && !kept.contains(' ') && !kept.contains('\u00A0') && kept.length < 8) return text
+        // APK4625: never trim away the identity tail — "Open Season 2"
+        // backed off to "Open…" and the season that names the title
+        // vanished. When the dropped words carry a season/number
+        // identity, the layout's own mid-word ellipsis shows more.
+        val dropped = text.substring(boundary).trim()
+        if (stubGuard && Regex("""(?i)^(season\s*)?\d+\b""").containsMatchIn(dropped)) return text
         return "$kept…"
     }
 

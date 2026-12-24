@@ -1779,6 +1779,27 @@ internal fun pickedPrimaryScope(
     else resumeScope?.takeIf { it.first == pickedSeason }
         ?: primaryNext?.takeIf { it.first == pickedSeason }
 
+/**
+ * Episode-row season after a publish (APK4625 root): a picked
+ * season (Search Season 3 card, rail chip) survives publishes that
+ * land BEFORE the layout — the old rule required the layout to
+ * already carry the season, so the first pre-layout publish nulled
+ * the pick and Detail settled on Season 1 for header, Play and
+ * Download. The pick also survives a partial layout that does not
+ * carry it yet: identity never silently becomes another season.
+ * No pick = published next season, else the default.
+ */
+internal fun resolveEpisodeRowSeason(
+    userPicked: Boolean,
+    pickedSeason: Int?,
+    publishedNextSeason: Int?,
+    defaultSeason: Int?,
+): Int? = when {
+    userPicked && pickedSeason != null && pickedSeason > 0 -> pickedSeason
+    userPicked -> defaultSeason
+    else -> publishedNextSeason ?: defaultSeason
+}
+
 /** True when a resume may drive the primary buttons under [pickedSeason]. */
 internal fun resumeInPickedScope(pickedSeason: Int?, resumeSeason: Int): Boolean =
     pickedSeason == null || resumeSeason == pickedSeason

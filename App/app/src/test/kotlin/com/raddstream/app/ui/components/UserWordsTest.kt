@@ -419,6 +419,16 @@ class UserWordsTest {
     }
 
     @Test
+    @Test
+    fun trimToWordBoundaryNeverDropsSeasonIdentity() {
+        // APK4625: "Open Season 2" backed off to "Open…" — the
+        // season naming the title vanished. Keep the layout cut.
+        val title = "Open Season 2"
+        assertEquals(title, UserWords.trimToWordBoundary(title, 11))
+        assertEquals(title, UserWords.trimToWordBoundary(title, 7))
+    }
+
+    @Test
     fun trimToWordBoundaryStillTrimsARealFragment() {
         // The M2 rule survives the stub guard: two or more words, or one
         // long word, still trim to a clean boundary.

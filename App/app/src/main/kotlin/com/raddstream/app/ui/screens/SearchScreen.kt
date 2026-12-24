@@ -734,15 +734,15 @@ fun SearchScreen(
                                 RaddChip(
                                     colors = raddFilterChipColors(),
                                     selected = false,
-                                    onClick = { viewModel.runSuggestion(suggestion.title) },
+                                    onClick = { viewModel.runSuggestion(suggestion.searchQuery) },
                                     label = {
                                         Text(
                                             // M3 (home review, Nov 2026): the year
                                             // comes from the guarded yearLabel, so
                                             // an impossible year never prints here.
                                             suggestion.yearLabel?.let {
-                                                "${suggestion.title} ($it)"
-                                            } ?: suggestion.title,
+                                                "${suggestion.displayLabel} ($it)"
+                                            } ?: suggestion.displayLabel,
                                             // Design direction (Nov 2026): chip
                                             // labels read one step smaller.
                                             style = MaterialTheme.typography.labelMedium,

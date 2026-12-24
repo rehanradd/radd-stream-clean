@@ -295,6 +295,12 @@ data class Post(
     /** Episodes in this card's season, when the server counted them; null = unknown, never guessed. */
     @SerializedName("episode_count")
     val episodeCount: Int? = null,
+    /** Ready-proven episodes in this season; [episodeCount] is this same ready count on the live wire. */
+    @SerializedName("ready_episode_count")
+    val readyEpisodeCount: Int? = null,
+    /** All episodes the season has, ready or not; null = unknown, never guessed. */
+    @SerializedName("total_episode_count")
+    val totalEpisodeCount: Int? = null,
     /** How many seasons the family has; null on an old server (legacy [seasons] is the fallback). */
     @SerializedName("seasons_count")
     val seasonsCount: Int? = null,
@@ -396,6 +402,10 @@ data class SeasonOption(
     val label: String? = null,
     @SerializedName(value = "episode_count", alternate = ["episodes"])
     val episodeCount: Int? = null,
+    @SerializedName("ready_episode_count")
+    val readyEpisodeCount: Int? = null,
+    @SerializedName("total_episode_count")
+    val totalEpisodeCount: Int? = null,
     val year: Int? = null,
     /** Season's own art (first episode still today); null = family poster fallback. */
     @SerializedName(value = "poster_url", alternate = ["artwork_url", "season_poster_url"])
