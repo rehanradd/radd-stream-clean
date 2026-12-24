@@ -56,8 +56,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.viewinterop.AndroidView
-import androidx.media3.common.MediaItem
-import androidx.media3.common.MimeTypes
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.exoplayer.ExoPlayer
@@ -98,6 +96,7 @@ import com.raddstream.app.R
 import com.raddstream.app.images.ImageSurface
 import com.raddstream.app.network.models.LiveTvChannel
 import com.raddstream.app.network.models.WireText
+import com.raddstream.app.player.PlaybackMediaItemFactory
 import com.raddstream.app.ui.components.AdPlacements
 import com.raddstream.app.ui.components.CatalogGridColumns
 import com.raddstream.app.ui.components.CatalogImage
@@ -1346,7 +1345,7 @@ internal fun LiveTvInlinePlayer(
     LaunchedEffect(player, url) {
         if (player != null && url != null) {
             player.setMediaItem(
-                MediaItem.Builder().setUri(url).setMimeType(MimeTypes.APPLICATION_M3U8).build(),
+                PlaybackMediaItemFactory.liveHlsItem(url),
             )
             player.prepare()
             player.playWhenReady = true
@@ -1373,7 +1372,11 @@ internal fun LiveTvInlinePlayer(
                 )
             } else {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(RaddTokens.Spinner.Page),
+                        color = MaterialTheme.colorScheme.primary,
+                        strokeWidth = RaddTokens.Spinner.StrokeLarge,
+                    )
                     Text(
                         channel.name,
                         style = MaterialTheme.typography.titleMedium,

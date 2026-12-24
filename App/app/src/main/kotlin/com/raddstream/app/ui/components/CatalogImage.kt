@@ -63,6 +63,7 @@ import com.raddstream.app.images.ImageSizingHolder
 import com.raddstream.app.images.ImageSizingPolicy
 import com.raddstream.app.images.ImageSurface
 import com.raddstream.app.images.PosterUrlPolicy
+import com.raddstream.app.ui.layout.CardGeometry
 import com.raddstream.app.ui.theme.RaddHeroPlaceholderHigh
 import com.raddstream.app.ui.theme.RaddHeroPlaceholderLow
 import com.raddstream.app.ui.theme.RaddPlaceholderHigh
@@ -602,7 +603,7 @@ fun CatalogImage(
     // Remembered, so the wrapper is built once per bitmap, not per draw.
     val blurredFillImage = remember(wideBitmap, slotAspect) {
         val bitmap = wideBitmap ?: return@remember null
-        val aspect = slotAspect?.takeIf { it > 0f } ?: (2f / 3f)
+        val aspect = slotAspect?.takeIf { it > 0f } ?: CardGeometry.POSTER_ASPECT
         blurredFillBitmap(bitmap, aspect).asImageBitmap()
     }
 

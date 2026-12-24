@@ -315,6 +315,16 @@ object PlaybackMediaItemFactory {
             )
             .build()
 
+    /**
+     * Live TV inline player (24 Dec 2026): a live channel address is
+     * always HLS, declared up front so Media3 picks the manifest
+     * reader without guessing from an extensionless redirector URL.
+     * Lives here so this file stays the one MediaItem composer
+     * (UniversalSourceTest census).
+     */
+    fun liveHlsItem(url: String): MediaItem =
+        MediaItem.Builder().setUri(url).setMimeType(MimeTypes.APPLICATION_M3U8).build()
+
     fun externalsFromTracks(tracks: TracksInfo): List<ExternalSubtitle> =
         tracks.subtitles.mapNotNull { track ->
             val url = track.url?.takeIf { it.isNotBlank() } ?: return@mapNotNull null

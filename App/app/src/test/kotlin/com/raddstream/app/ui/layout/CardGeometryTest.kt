@@ -95,10 +95,13 @@ class CardGeometryTest {
                 (!excludeGeometry || path != geometryPath) && needle.containsMatchIn(body)
             }.keys.sorted()
 
+        // Poster ratio truth moved 0.68f -> 2f/3f (CardGeometry
+        // POSTER_ASPECT); the old needle only caught an unrelated
+        // ShinyArt moon offset. Pin the current ratio spelling.
         assertEquals(
             "the poster ratio must be written once, in CardGeometry",
             emptyList<String>(),
-            pathsMatching(Regex("""0\.68f""")),
+            pathsMatching(Regex("""2f\s*/\s*3f""")),
         )
         assertEquals(
             "rail tile width must come from CardGeometry.RAIL_CARD_WIDTH_DP, not a per-screen dp",
