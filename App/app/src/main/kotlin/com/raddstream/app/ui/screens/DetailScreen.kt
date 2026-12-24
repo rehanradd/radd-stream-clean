@@ -1865,6 +1865,17 @@ internal fun DetailContent(
                     }
                 }
                 if (selectedSeason.episodes.isNotEmpty()) {
+                    // MovieBox benchmark (24 Dec 2026): episode number
+                    // chips above the list — one tap plays that episode,
+                    // no scrolling a long list to reach E12. Reuses the
+                    // same onPlayEpisode path as the rows below.
+                    item(key = "detail-episode-chips", contentType = "episode-chips") {
+                        EpisodeQuickChips(
+                            episodes = selectedSeason.episodes.map { it.numberWithinSeason },
+                            nextEpisode = nextEpisode?.takeIf { it.first == selectedSeason.number }?.second,
+                            onPlayEpisode = { ep -> onPlayEpisode(selectedSeason.number, ep) },
+                        )
+                    }
                     // Screenshot pass 2, issue 8 (30 Nov 2026): name the
                     // holes instead of leaving the jump unexplained — the
                     // rows come from the prints' ranges, so an episode no
@@ -2232,6 +2243,53 @@ private fun heroSharedElementModifier(
             sharedContentState = rememberSharedContentState(key = key),
             animatedVisibilityScope = animatedVisibilityScope,
         )
+    }
+}
+
+/** MovieBox benchmark: chip label, zero-padded like the reference. */
+internal fun episodeChipLabel(episode: Int): String =
+    episode.toString().padStart(2, '0')
+
+/**
+ * MovieBox benchmark (24 Dec 2026): horizontal episode number chips.
+ * Dark glass pill, jade border + fill for the next episode, white bold
+ * text — readable on any backdrop. Tap plays that episode directly.
+ */
+@Composable
+internal fun EpisodeQuickChips(
+    episodes: List<Int>,
+    nextEpisode: Int?,
+    onPlayEpisode: (Int) -> Unit,
+) {
+    LazyRow(
+        contentPadding = PaddingValues(horizontal = RaddTokens.Space.Gutter),
+        horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm),
+    ) {
+        items(episodes, key = { "ep-chip-$it" }) { ep ->
+            val selected = ep == nextEpisode
+            Box(
+                modifier = Modifier
+                    .heightIn(min = 40.dp)
+                    .clip(RaddTokens.Shape.Input)
+                    .background(
+                        if (selected) MaterialTheme.colorScheme.primary
+                        else MaterialTheme.colorScheme.surface,
+                    )
+                    .clickable(role = Role.Button) { onPlayEpisode(ep) }
+                    .semantics { contentDescription = "Play episode $ep" }
+                    .padding(horizontal = RaddTokens.Space.Md, vertical = RaddTokens.Space.Sm),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = episodeChipLabel(ep),
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = if (selected) MaterialTheme.colorScheme.onPrimary
+                    else MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                )
+            }
+        }
     }
 }
 
