@@ -1209,10 +1209,11 @@ private fun DownloadedBadge(modifier: Modifier = Modifier) {
         Text(
             text = stringResource(R.string.poster_downloaded),
             color = MaterialTheme.colorScheme.onPrimary,
-            // 10sp like the audio pill: "Downloaded" at labelSmall
-            // clipped to "Downlo" on a 106dp card at 1.3x font
-            // (record 51508251463 large-font golden).
-            style = MaterialTheme.typography.labelSmall.copy(fontSize = brandSp(10), lineHeight = brandSp(12)),
+            // 9sp, no letter spacing: "Downloaded" at labelSmall
+            // clipped to "Downlo", at 10sp to "Downloade", on a
+            // 106dp card at 1.3x font (records 51508251463,
+            // 51510578232 large-font goldens).
+            style = MaterialTheme.typography.labelSmall.copy(fontSize = brandSp(9), lineHeight = brandSp(11), letterSpacing = brandSp(0)),
             fontWeight = FontWeight.Bold,
             maxLines = 1,
         )
