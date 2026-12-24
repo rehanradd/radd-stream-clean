@@ -166,6 +166,7 @@ import com.raddstream.app.ui.components.InlineLoadFailure
 import com.raddstream.app.ui.components.PosterRailSkeleton
 import com.raddstream.app.ui.components.RaddSnackbarHost
 import com.raddstream.app.ui.components.detailPrefetchUrls
+import com.raddstream.app.ui.components.raddChipTextStyle
 import com.raddstream.app.ui.components.IMAGE_LOADING_DEADLINE_MS
 import com.raddstream.app.ui.components.MAX_IMAGE_AUTO_RETRIES
 import com.raddstream.app.ui.components.MAX_POSTER_CANDIDATES
@@ -980,6 +981,11 @@ fun DetailScreen(
                 }?.missingEpisodesNote,
             episodeDownloadable = viewModel::episodeHasDownloadCopy,
             onSelectEpisodes = viewModel::openBatchDownloadSheet,
+            onStartBatch = { band, targets ->
+                downloadWithStoragePermission {
+                    viewModel.startBatchDownload(band, targets)
+                }
+            },
             posterUrl = state.post?.posterUrl,
             posterTitle = sheet.title ?: state.post?.title,
         )
@@ -4037,6 +4043,8 @@ internal fun DetailQualitySheet(
     seasonMissingNote: String? = null,
     episodeDownloadable: (Int, Int) -> Boolean = { _, _ -> true },
     onSelectEpisodes: (List<BatchEpisodeTarget>) -> Unit = {},
+    /** MovieBox chips: CTA starts the batch at the chip band directly. */
+    onStartBatch: (String, List<BatchEpisodeTarget>) -> Unit = { _, _ -> },
     /** Lane A: poster + title for the DOWNLOAD selector header. */
     posterUrl: String? = null,
     posterTitle: String? = null,
@@ -4068,6 +4076,7 @@ internal fun DetailQualitySheet(
             seasonMissingNote = seasonMissingNote,
             episodeDownloadable = episodeDownloadable,
             onSelectEpisodes = onSelectEpisodes,
+            onStartBatch = onStartBatch,
             posterUrl = posterUrl,
             posterTitle = posterTitle,
         )
@@ -4105,6 +4114,7 @@ internal fun DetailQualitySheetContent(
     seasonMissingNote: String? = null,
     episodeDownloadable: (Int, Int) -> Boolean = { _, _ -> true },
     onSelectEpisodes: (List<BatchEpisodeTarget>) -> Unit = {},
+    onStartBatch: (String, List<BatchEpisodeTarget>) -> Unit = { _, _ -> },
     posterUrl: String? = null,
     posterTitle: String? = null,
 ) {
@@ -4123,6 +4133,23 @@ internal fun DetailQualitySheetContent(
     }
     var seriesTab by remember { mutableStateOf("whole") }
     var selectedEpisodes by remember { mutableStateOf<Set<Int>>(emptySet()) }
+    // MovieBox chips (24 Dec): null pick = Auto (the VM's recommended
+    // band). Effective band reprices every episode row + footer total
+    // from the VM's proven per-episode band sizes, and the CTA starts
+    // the batch at that band — no second quality sheet.
+    var pickedBand by remember(sheet.season, sheet.wholeSeasonNumber) {
+        mutableStateOf<String?>(null)
+    }
+    val effectiveBand = pickedBand ?: sheet.seasonRecommendedBand
+        ?: sheet.seasonQualityBands.firstOrNull()
+    fun episodeChipSizeBytes(episode: EpisodeGroup): Long? {
+        val bandSizes = sheet.seasonEpisodeBandSizes[episode.numberWithinSeason]
+        return if (!bandSizes.isNullOrEmpty() && effectiveBand != null) {
+            com.raddstream.app.viewmodel.episodeBandSizeBytes(bandSizes, effectiveBand)
+        } else {
+            episodeSelectSizeBytes(episode)
+        }
+    }
     val seasonNumber = sheet.wholeSeasonNumber ?: sheet.season ?: 0
     val downloadableEpisodes = seasonEpisodes.filter {
         episodeDownloadable(seasonNumber, it.numberWithinSeason)
@@ -4340,6 +4367,53 @@ internal fun DetailQualitySheetContent(
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.SemiBold,
                     )
+                    // MovieBox quality chips: Auto first (names the
+                    // band it saves), then the season's real bands.
+                    // A tap reprices every row + the footer total at
+                    // once; no dead chip — bands come from the VM's
+                    // proven copies only.
+                    if (sheet.seasonQualityBands.isNotEmpty()) {
+                        LazyRow(
+                            horizontalArrangement = Arrangement.spacedBy(
+                                RaddTokens.Space.Sm,
+                            ),
+                        ) {
+                            item(key = "dl-chip-auto") {
+                                FilterChip(
+                                    selected = pickedBand == null,
+                                    onClick = { pickedBand = null },
+                                    label = {
+                                        Text(
+                                            text = "Auto" + (sheet.seasonRecommendedBand
+                                                ?.let {
+                                                    " · " + com.raddstream.app
+                                                        .viewmodel.shortBandLabel(it)
+                                                } ?: ""),
+                                            style = raddChipTextStyle(),
+                                            maxLines = 1,
+                                        )
+                                    },
+                                )
+                            }
+                            items(
+                                sheet.seasonQualityBands,
+                                key = { "dl-chip-$it" },
+                            ) { band ->
+                                FilterChip(
+                                    selected = pickedBand == band,
+                                    onClick = { pickedBand = band },
+                                    label = {
+                                        Text(
+                                            text = com.raddstream.app.viewmodel
+                                                .shortBandLabel(band),
+                                            style = raddChipTextStyle(),
+                                            maxLines = 1,
+                                        )
+                                    },
+                                )
+                            }
+                        }
+                    }
                     seasonMissingNote?.let { note ->
                         Text(
                             note,
@@ -4433,7 +4507,7 @@ internal fun DetailQualitySheetContent(
                                     Text(
                                         text = listOfNotNull(
                                             seasonEpisodeSizeText(
-                                                episodeSelectSizeBytes(episode),
+                                                episodeChipSizeBytes(episode),
                                             ),
                                             episodeSubLine(episode),
                                         ).joinToString(" | "),
@@ -4616,11 +4690,18 @@ internal fun DetailQualitySheetContent(
                 }
                 Button(
                     onClick = {
-                        onSelectEpisodes(
-                            selectedEpisodes.sorted().map {
-                                BatchEpisodeTarget(seasonNumber, it)
-                            },
-                        )
+                        val targets = selectedEpisodes.sorted().map {
+                            BatchEpisodeTarget(seasonNumber, it)
+                        }
+                        // Chips wired: start at the chip band now.
+                        // No bands (guide-only season) keeps the old
+                        // batch sheet path — never a dead CTA.
+                        val band = effectiveBand
+                        if (band != null && sheet.seasonQualityBands.isNotEmpty()) {
+                            onStartBatch(band, targets)
+                        } else {
+                            onSelectEpisodes(targets)
+                        }
                     },
                     enabled = selectedEpisodes.isNotEmpty(),
                     shape = RaddTokens.Shape.Thumb,
@@ -4633,7 +4714,7 @@ internal fun DetailQualitySheetContent(
                             selectedEpisodes.size,
                             seasonEpisodes
                                 .filter { it.numberWithinSeason in selectedEpisodes }
-                                .map { episodeSelectSizeBytes(it) },
+                                .map { episodeChipSizeBytes(it) },
                         ),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,

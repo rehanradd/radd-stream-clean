@@ -3194,6 +3194,27 @@ class DetailViewModel @Inject constructor(
                 _uiState.update { it.copy(actionMessage = "Nothing to save for this title.") }
                 return
             }
+            // MovieBox chips (24 Dec): quality chips live INSIDE the
+            // choose-episodes sheet, so the VM hands the sheet the
+            // same proven per-episode band sizes the batch sheet
+            // priced from — chip tap reprices rows + footer from
+            // these, and the CTA starts the batch at the chip band
+            // directly (no second sheet). Same filter as
+            // openBatchDownloadSheet: keepable copies only.
+            val seasonEpisodeBandSizes = season.episodes.associate { episode ->
+                val options = ladderForEpisode(season.number, episode.numberWithinSeason)
+                    .options.filter { it.streamId.isNotBlank() && !it.isProviderPage }
+                episode.numberWithinSeason to options.map { it.band }.distinct()
+                    .associateWith { band -> exactBandOption(options, band)?.sizeBytes }
+            }
+            val seasonQualityBands = batchOfferedBands(
+                seasonEpisodeBandSizes.values
+                    .filter { it.isNotEmpty() }.map { it.keys },
+            ).first
+            val seasonRecommendedBand = directBatchBand(
+                seasonQualityBands, state.selectedBand, dataSaver, onWifi,
+                panelDownloadDefaultQuality,
+            )
             _uiState.update {
                 it.copy(
                     qualitySheet = QualitySheetState(
@@ -3206,6 +3227,9 @@ class DetailViewModel @Inject constructor(
                         nextEpisodeVerified = nextVerified,
                         wholeSeasonRow = wholeRow,
                         wholeSeasonNumber = next.first,
+                        seasonQualityBands = seasonQualityBands,
+                        seasonRecommendedBand = seasonRecommendedBand,
+                        seasonEpisodeBandSizes = seasonEpisodeBandSizes,
                         title = state.post?.let { post -> post.cleanTitle ?: post.title },
                     ),
                 )

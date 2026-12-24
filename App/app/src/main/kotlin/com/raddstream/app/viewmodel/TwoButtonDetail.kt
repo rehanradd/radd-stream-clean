@@ -243,6 +243,12 @@ data class QualitySheetState(
     val batchBandSizes: Map<String, Long?> = emptyMap(),
     /** Team B: season episode count a batch sheet tap must carry into start. */
     val batchSeasonTotal: Int? = null,
+    /** MovieBox chips (24 Dec): bands the season sheet offers as quality chips. */
+    val seasonQualityBands: List<String> = emptyList(),
+    /** Chip the sheet opens on (remembered/panel/Data-Saver truth); null = no chips. */
+    val seasonRecommendedBand: String? = null,
+    /** Episode -> band -> proven copy size (null = size unknown, never invented). */
+    val seasonEpisodeBandSizes: Map<Int, Map<String, Long?>> = emptyMap(),
     /**
      * The quality rows, computed when the sheet opens from the ladder,
      * the mode and the viewer's entitlement — empty for series and
@@ -1593,6 +1599,22 @@ fun batchOfferedBands(episodeBands: List<Set<String>>): Pair<List<String>, Boole
 fun batchBandAtOrBelow(available: Collection<String>, picked: String): String? =
     com.raddstream.app.player.PlayerAuditPolicy.manualBandCarry(picked, available.toList())
         ?: available.firstOrNull { sameBand(it, picked) }
+
+/**
+ * MovieBox chips (24 Dec): one episode's size at the picked chip —
+ * the same per-episode carry [startBatchDownload] applies (exact
+ * band, else nearest lower, else nearest higher), so the row size,
+ * the footer total and the copy that actually saves always agree.
+ * Unknown size stays null; the sheet says Size checking, never a
+ * guessed number. Pure.
+ */
+fun episodeBandSizeBytes(bandSizes: Map<String, Long?>, picked: String): Long? {
+    if (bandSizes.isEmpty()) return null
+    val band = batchBandAtOrBelow(bandSizes.keys, picked) ?: return null
+    return (bandSizes[band]
+        ?: bandSizes.entries.firstOrNull { sameBand(it.key, band) }?.value)
+        ?.takeIf { it >= 1_000_000 }
+}
 
 fun batchRecommendedBand(
     bands: List<String>,

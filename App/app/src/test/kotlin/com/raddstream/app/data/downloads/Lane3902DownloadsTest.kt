@@ -9,6 +9,7 @@ import com.raddstream.app.ui.screens.dataSaverSubtitle
 import com.raddstream.app.ui.screens.seasonDownloadSummary
 import com.raddstream.app.ui.screens.sidecarLine
 import com.raddstream.app.ui.screens.totalSizeLabel
+import com.raddstream.app.viewmodel.episodeBandSizeBytes
 import com.raddstream.app.viewmodel.shouldRefreshStorage
 import java.io.ByteArrayOutputStream
 import kotlinx.coroutines.runBlocking
@@ -125,6 +126,25 @@ class Lane3902DownloadsTest {
         // Unknown size stays unknown.
         val unknown = batchQualityOptions(listOf("720p"), mapOf("720p" to null), "720p")
         assertNull(unknown.first().sizeBytes)
+    }
+
+    @Test
+    fun `download quality chip reprices episode size honestly`() {
+        val sizes = mapOf<String, Long?>(
+            "1080p" to 2_000_000_000L,
+            "720p" to 1_000_000_000L,
+            "480p" to 500_000_000L,
+        )
+        // Chip tap = new price, same carry the batch start applies.
+        assertEquals(2_000_000_000L, episodeBandSizeBytes(sizes, "1080p"))
+        assertEquals(1_000_000_000L, episodeBandSizeBytes(sizes, "720p"))
+        assertEquals(500_000_000L, episodeBandSizeBytes(sizes, "480p"))
+        // A chip above every copy carries to the best copy below it,
+        // never invents a 2160p size.
+        assertEquals(2_000_000_000L, episodeBandSizeBytes(sizes, "2160p"))
+        // Unknown size stays unknown; no bands = no price.
+        assertNull(episodeBandSizeBytes(mapOf("720p" to null), "720p"))
+        assertNull(episodeBandSizeBytes(emptyMap(), "720p"))
     }
 
     @Test
