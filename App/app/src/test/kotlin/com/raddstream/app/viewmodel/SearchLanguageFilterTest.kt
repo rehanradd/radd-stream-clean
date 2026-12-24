@@ -1,5 +1,7 @@
 package com.raddstream.app.viewmodel
 
+import com.raddstream.app.network.models.Post
+
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -27,6 +29,25 @@ class SearchLanguageFilterTest {
     fun `no language selected is the default`() {
         assertEquals(LanguageFilter.ALL, SearchFilters().language)
         assertFalse(SearchFilters().anyServerFilterActive)
+    }
+
+    @Test
+    fun `dual eng sub original have no wire value and filter by badge truth`() {
+        // MovieBox lane (24 Dec 2026): no unproven wire value is sent;
+        // the same client truth as Home/badge decides.
+        assertNull(LanguageFilter.DUAL.wireValue)
+        assertNull(LanguageFilter.ENG_SUB.wireValue)
+        assertNull(LanguageFilter.ORIGINAL.wireValue)
+        val dual = Post(id = 1, title = "Dual", language = "Hindi, English")
+        val engSub = Post(id = 2, title = "Korean", language = "Korean", englishSubtitled = true)
+        val original = Post(id = 3, title = "Original", language = "Korean", originalLanguage = "Korean")
+        val rows = listOf(dual, engSub, original)
+        assertEquals(listOf(1), filterSearchFilters(rows, SearchFilters(language = LanguageFilter.DUAL)).map { it.id })
+        assertEquals(listOf(2), filterSearchFilters(rows, SearchFilters(language = LanguageFilter.ENG_SUB)).map { it.id })
+        assertEquals(listOf(3), filterSearchFilters(rows, SearchFilters(language = LanguageFilter.ORIGINAL)).map { it.id })
+        // Remembered like every facet: saved filters persist by name.
+        val saved = SavedSearchFilter(SearchFilters(language = LanguageFilter.DUAL))
+        assertEquals(LanguageFilter.DUAL, decodeSavedSearchFilter(saved.encoded)?.filters?.language)
     }
 
     @Test

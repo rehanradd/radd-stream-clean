@@ -29,6 +29,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -669,12 +670,12 @@ fun rememberDelayedVisible(
  * own column count is a placeholder whose cells jump sideways the moment
  * the cards replace them.
  *
- * Poster-first (23 Dec 2026): two big posters on a phone. The min is
- * 136dp, not 148dp: at 148dp a 320dp phone (288dp inside the 16dp
- * gutters) fits only ONE column — a single giant poster per row — while
- * 136dp keeps two columns there (138dp cells) and still two on a 360dp
- * phone (158dp cells, the same width Search discovery hands its cards).
- * Wider screens step up a column only when a cell stays poster-sized.
+ * MovieBox lane (24 Dec 2026): 100dp minimum inside the shared 12dp
+ * gutter is three poster columns on a 360dp phone (106dp cells, 8dp
+ * gaps) for Search results, Search discovery, local results and
+ * Browse alike — one grid, one geometry. A 320dp phone steps down to
+ * two readable columns instead of three crushed ones; wider screens
+ * step up only while a cell stays poster-sized.
  */
 val CatalogGridColumns: GridCells = GridCells.Adaptive(minSize = 100.dp)
 
@@ -699,14 +700,14 @@ val CatalogGridColumns: GridCells = GridCells.Adaptive(minSize = 100.dp)
  */
 fun PosterGridSkeleton(
     modifier: Modifier = Modifier,
-    contentPadding: PaddingValues = PaddingValues(top = 8.dp, bottom = 24.dp, start = 16.dp, end = 16.dp),
+    contentPadding: PaddingValues = PaddingValues(top = 8.dp, bottom = 24.dp, start = 12.dp, end = 12.dp),
 ) {
     LazyVerticalGrid(
         columns = CatalogGridColumns,
         modifier = modifier.fillMaxSize(),
         contentPadding = contentPadding,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
         userScrollEnabled = false,
     ) {
         items(SKELETON_CELLS) {
@@ -1042,27 +1043,22 @@ fun ChipRowSkeleton(widths: List<Int>) {
 }
 
 /**
- * The search loading state as the results list draws it: a "Searching…"
- * line (MM UI/UX top-10 #7 — the immediate feedback that makes a ~0.6 s
- * server search feel instant, alongside the 150 ms debounce, the
- * in-flight abort and the local rows that paint at once), then the results
- * summary line (bodyMedium, 20dp, 8dp vertical padding), one group header
- * ([SectionHeader]: 24dp title, 8dp top and bottom) and fixed 2-wide rows
- * of poster cells — the real results are `chunked(2)` rows in a LazyColumn,
- * so the skeleton is the same shape instead of the adaptive grid, which
- * lays 3+ narrow columns on a wide phone while the real results stay two
- * wide. The old skeleton also drew a phantom 16dp subtitle under the
- * header — the real header names the section and nothing more (A4-F4).
- * The "Searching…" line is real words, not a skeleton bar, so the viewer
+ * The search-results loading state: the same 3-column poster grid the
+ * results land in ([CatalogGridColumns], 8dp gaps), never the old
+ * 2-wide hand rows that reflowed sideways when cards arrived. The
+ * "Searching…" line is real words, not a skeleton bar, so the viewer
  * knows the search is running, not stuck.
  */
 @Composable
 fun SearchResultsSkeleton(modifier: Modifier = Modifier) {
-    LazyColumn(
+    LazyVerticalGrid(
+        columns = CatalogGridColumns,
         modifier = modifier.fillMaxSize(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
         userScrollEnabled = false,
     ) {
-        item {
+        item(span = { GridItemSpan(maxLineSpan) }) {
             Text(
                 text = "Searching…",
                 style = MaterialTheme.typography.bodySmall,
@@ -1070,36 +1066,14 @@ fun SearchResultsSkeleton(modifier: Modifier = Modifier) {
                 modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
             )
         }
-        item {
-            Box(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
-                SkeletonBox(
-                    Modifier.fillMaxWidth(0.55f).height(RaddTokens.Skeleton.LineMedium),
-                    shape = RaddTokens.Skeleton.BarShape,
-                )
-            }
-        }
-        item {
-            Box(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
-                SkeletonBox(
-                    Modifier.fillMaxWidth(0.4f).height(RaddTokens.Skeleton.LineLarge),
-                    shape = RaddTokens.Skeleton.BarShape,
-                )
-            }
-        }
-        items(SEARCH_RESULTS_SKELETON_ROWS) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                repeat(2) { PosterCellSkeleton(Modifier.weight(1f)) }
-            }
-            Spacer(Modifier.height(12.dp))
+        items(SEARCH_RESULTS_SKELETON_CELLS) {
+            PosterCellSkeleton()
         }
     }
 }
 
-/** Rows of poster cells the search-results skeleton stands in with — the first screen's worth. */
-private const val SEARCH_RESULTS_SKELETON_ROWS = 4
+/** Poster cells the search-results skeleton stands in with — three 3-wide rows. */
+private const val SEARCH_RESULTS_SKELETON_CELLS = 9
 
 /**
  * The Live TV loading state as the screen draws it: the channel search

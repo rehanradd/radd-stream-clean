@@ -79,34 +79,26 @@ class SearchFilterRailTest {
     }
 
     @Test
-    fun filtersButtonIsFixedAtRest() {
-        // Search review (Nov 2026): the Filters button is the sheet's only
-        // entry — it used to be the 6th item in the scrolling row and sat
-        // fully off-screen on a 360dp phone. Fixed at the row's left edge,
-        // it is displayed at rest with no scroll, and its left edge is the
-        // row's left edge. The chip itself carries the "Filters"
-        // contentDescription; the Text inside it is inset by the icon and
-        // the chip padding, so the bounds are read off the chip node.
+    fun filtersDoorAndFacetChipsAreReachable() {
+        // MovieBox lane (24 Dec 2026): one filter system — type row,
+        // then Genre/Industry/Year/Language value chips and the
+        // Filters door in one scrolling facet row. The door is
+        // reachable by scrolling the facet row, never buried.
+        var opened = false
         compose.setContent {
             RaddStreamTheme {
-                Box(Modifier.size(width = 360.dp, height = 120.dp)) {
-                    FilterRail(state = SearchUiState(), onSelectType = {}, onOpenFilters = {})
+                Box(Modifier.size(width = 360.dp, height = 160.dp)) {
+                    FilterRail(state = SearchUiState(), onSelectType = {}, onOpenFilters = { opened = true })
                 }
             }
         }
+        compose.onNodeWithText("Genre").assertIsDisplayed()
+        compose.onNodeWithText("Industry").assertIsDisplayed()
         val filters = compose.onNodeWithContentDescription("Filters")
+        filters.performScrollTo()
         filters.assertIsDisplayed()
-        val filtersBounds = filters.fetchSemanticsNode().boundsInRoot
-        with(compose.density) {
-            assertTrue(
-                "Filters button not at the row's left edge",
-                filtersBounds.left.toDp() == 0.dp,
-            )
-            assertTrue(
-                "Filters button past the right edge at rest",
-                filtersBounds.right.toDp() <= 360.dp,
-            )
-        }
+        filters.performClick()
+        assertTrue("Filters door must open the sheet", opened)
     }
 
     @Test
@@ -230,13 +222,11 @@ class SearchFilterRailTest {
     }
 
     @Test
-    fun activeFilterChipsClearOneFilterEach() {
-        // P2-chip2027: the live filters ride under the rail as removable
-        // input chips — one chip per facet, and tapping one clears just
-        // that facet back to All (the Filters button keeps only the
-        // count). The box is 200dp tall so the second row fits.
-        var clearedGenre: GenreFilter? = null
-        var clearedLanguage: LanguageFilter? = null
+    fun facetChipsWearLiveValuesAndOpenTheSheet() {
+        // One system: a live facet reads on its own chip ("Action",
+        // "Hindi") in the facet row — no second removable-chips row —
+        // and tapping it opens the one sheet where it can change.
+        var opened = false
         compose.setContent {
             RaddStreamTheme {
                 Box(Modifier.size(width = 360.dp, height = 200.dp)) {
@@ -248,24 +238,21 @@ class SearchFilterRailTest {
                             ),
                         ),
                         onSelectType = {},
-                        onOpenFilters = {},
-                        onSelectGenre = { clearedGenre = it },
-                        onSelectLanguage = { clearedLanguage = it },
+                        onOpenFilters = { opened = true },
                     )
                 }
             }
         }
         compose.onNodeWithTag("${ActiveFilterChipTagPrefix}genre").assertIsDisplayed()
-        compose.onNodeWithTag("${ActiveFilterChipTagPrefix}language").assertIsDisplayed()
+        compose.onNodeWithText("Action").assertIsDisplayed()
+        compose.onNodeWithTag("${ActiveFilterChipTagPrefix}language").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Hindi").assertIsDisplayed()
         compose.onNodeWithTag("${ActiveFilterChipTagPrefix}genre").performClick()
-        assertEquals(GenreFilter.ALL, clearedGenre)
-        assertEquals(null, clearedLanguage)
+        assertTrue("Facet chip must open the sheet", opened)
     }
 
     @Test
-    fun noActiveFilterChipsWhenNothingIsActive() {
-        // P2-chip2027: with no filter live the rail is exactly what it
-        // was — no second row, no removable chips.
+    fun facetChipsNameTheFacetWhenNothingIsActive() {
         compose.setContent {
             RaddStreamTheme {
                 Box(Modifier.size(width = 360.dp, height = 200.dp)) {
@@ -273,8 +260,11 @@ class SearchFilterRailTest {
                 }
             }
         }
-        compose.onNodeWithTag("${ActiveFilterChipTagPrefix}genre").assertDoesNotExist()
-        compose.onNodeWithTag("${ActiveFilterChipTagPrefix}sort").assertDoesNotExist()
+        compose.onNodeWithText("Genre").assertIsDisplayed()
+        compose.onNodeWithText("Industry").assertIsDisplayed()
+        compose.onNodeWithText("Year").assertIsDisplayed()
+        compose.onNodeWithTag("${ActiveFilterChipTagPrefix}language").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Language").assertIsDisplayed()
     }
 
     @Test

@@ -130,7 +130,7 @@ class SearchFilterSheetTest {
                 }
             }
         }
-        compose.onNodeWithText("Type").assertExists()
+        compose.onNodeWithText("Genre").assertExists()
         compose.onNodeWithText("Reset").assertExists()
         compose.onNodeWithText("Apply").assertExists()
     }

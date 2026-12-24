@@ -7,17 +7,10 @@ import android.speech.RecognizerIntent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.DrawableRes
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -41,16 +34,17 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.gestures.animateScrollBy
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.scrollBy
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items as gridItems
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardActions
@@ -66,7 +60,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
@@ -74,15 +67,12 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Switch
-import androidx.compose.material3.Tab
-import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -113,7 +103,6 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -161,9 +150,8 @@ import com.raddstream.app.network.models.displayYearLabel
 import com.raddstream.app.network.models.openSeasonEffective
 import com.raddstream.app.player.PastedText
 import com.raddstream.app.player.classifyPastedText
-import com.raddstream.app.ui.components.AdPlacements
+import com.raddstream.app.ui.components.CatalogGridColumns
 import com.raddstream.app.ui.components.CatalogImage
-import com.raddstream.app.ui.components.PanelAdCard
 import com.raddstream.app.ui.components.EmptyState
 import com.raddstream.app.ui.components.InlineLoadFailure
 import com.raddstream.app.ui.components.ErrorState
@@ -196,7 +184,6 @@ import com.raddstream.app.viewmodel.LocalSearchResult
 import com.raddstream.app.viewmodel.MaxSavedFilters
 import com.raddstream.app.viewmodel.QualityFilter
 import com.raddstream.app.viewmodel.SavedSearchFilter
-import com.raddstream.app.viewmodel.SearchFilters
 import com.raddstream.app.viewmodel.SearchSort
 import com.raddstream.app.viewmodel.SearchUiState
 import com.raddstream.app.viewmodel.LiveTvViewModel
@@ -210,17 +197,6 @@ import com.raddstream.app.viewmodel.groupSearchResults
 import com.raddstream.app.viewmodel.normalizeTypeLabel
 import com.raddstream.app.viewmodel.TypeGroup
 
-private val typeChips = listOf(
-    "All" to null,
-    "Movies" to "movie",
-    "Series" to "series",
-    // Not a `content_type`: the server answers `type=anime` from the `is_animated` flag.
-    "Anime" to "anime",
-    // Audit Search #9 (Nov 2026): "Complete series" is a type value
-    // (`complete_season`), not a fifth chip — it wrapped alone onto a
-    // second row inside this grid. It lives below as a switch that
-    // refines Series, not here.
-)
 
 /**
  * Mockup (Nov 2026): the rail's own chips — All / Movies / Series / Anime /
@@ -266,9 +242,6 @@ internal const val SeeAllRecommendedTag = "see-all-recommended"
 /** Test tag on the filter rail's right-edge fade mask. */
 internal const val FilterRailFadeTag = "filter-rail-fade"
 internal const val FilterRailRowTag = "filter-rail-row"
-
-/** Test tag on the quick-chips row's right-edge fade mask (S3, round 5). */
-internal const val QuickChipsFadeTag = "quick-chips-fade"
 
 /** Test tags for the single fuzzy banner (P1-11) and its inline exact-only link. */
 internal const val FuzzyBannerTag = "searchFuzzyBanner"
@@ -335,7 +308,7 @@ internal fun FuzzyBanner(
     }
 }
 
-/** Test tag on the results LazyColumn, so a test can scroll it to the append footer. */
+/** Test tag on the results grid, so a test can scroll it to the append footer. */
 internal const val SearchResultsListTag = "searchResultsList"
 
 /** Test tag on one search-result poster card, so a test can count results. */
@@ -655,17 +628,6 @@ fun SearchScreen(
                 .padding(horizontal = RaddTokens.Space.Gutter),
         ) {
             Spacer(Modifier.height(RaddTokens.Space.Md))
-            // SE-2 (round 2): the saved-filter row — one tap re-applies a
-            // filter combination this viewer kept. It sits above the rail,
-            // and only while at least one filter is saved.
-            if (state.visibleSavedFilters.isNotEmpty()) {
-                SavedFilterRow(
-                    savedFilters = state.visibleSavedFilters,
-                    onApply = viewModel::applySavedFilter,
-                    onRemove = viewModel::removeSavedFilter,
-                    modifier = Modifier.padding(bottom = RaddTokens.Space.Sm),
-                )
-            }
             val pasted = classifyPastedText(state.query)
             when (pasted) {
                 is PastedText.DirectVideo -> {
@@ -710,22 +672,19 @@ fun SearchScreen(
             }
             // The rail stays up whatever is pasted: a link replaces the
             // results, never the whole search UI.
+            // MovieBox lane (24 Dec 2026): ONE filter system — type
+            // chips, then Genre/Industry/Year/Language value chips and
+            // the Filters door, all opening the one sheet. The saved
+            // row and the removable active chips that used to stack
+            // above/below this rail are gone from the screen: saved
+            // combinations live inside the sheet, and a live facet
+            // reads on its own chip.
             FilterRail(
                 state = state,
                 groups = groups,
                 onSelectType = viewModel::selectType,
                 onResetFilters = viewModel::clearSearchAndFilters,
                 onOpenFilters = { showSheet = true },
-                // P2-chip2027: the removable active-filter chips clear
-                // one facet each through the same ViewModel calls the
-                // sheet and the quick chips use.
-                onSelectIndustry = viewModel::selectIndustry,
-                onSelectGenre = viewModel::selectGenre,
-                onSelectQuality = viewModel::selectQuality,
-                onSelectLanguage = viewModel::selectLanguage,
-                onSetYearRange = viewModel::setYearRange,
-                onSetIncludedOnly = viewModel::setIncludedOnly,
-                onSetSort = viewModel::setSort,
             )
 
             if (pasted is PastedText.NotAUrl) {
@@ -813,11 +772,6 @@ fun SearchScreen(
                     onPlayLiveChannel = { id, title -> dismissKeyboard(); onPlayLiveChannel(id, title) },
                     onSeeAllTrending = { dismissKeyboard(); onBrowse(browseTypeForSeeAll(state.filters.type)) },
                     onSeeAllRecommended = { dismissKeyboard(); onBrowse(browseTypeForSeeAll(state.filters.type)) },
-                    // SE-1 (round 2): the category tabs scope the results —
-                    // genre, language and year, one tap each.
-                    onSelectGenre = viewModel::selectGenre,
-                    onSelectLanguage = viewModel::selectLanguage,
-                    onSetYearRange = viewModel::setYearRange,
                     // MM top-10 #7: Surprise me — a random pick from the
                     // discovery pool, opened straight on Detail.
                     onSurpriseMe = { viewModel.surprisePick()?.let { post -> dismissKeyboard(); onPostClick(post) } },
@@ -865,6 +819,8 @@ fun SearchScreen(
                     // gets saved — the Save action reads the live state.
                     savedFilters = state.visibleSavedFilters,
                     onSaveFilter = viewModel::saveCurrentFilters,
+                    onApplySavedFilter = viewModel::applySavedFilter,
+                    onRemoveSavedFilter = viewModel::removeSavedFilter,
                 )
             }
         }
@@ -1246,59 +1202,6 @@ internal const val CategoryTabYearTag = "searchCategoryTabYear"
  * live filter value — tapping the selected chip again clears it back to All.
  */
 /**
- * Round 6 (motion): the quick chip — an M3 FilterChip that scales to 0.96
- * while pressed, on the expressive effects spring, and springs back on
- * release. The press comes from the chip's own interactionSource, so a
- * scroll swipe never triggers it. Reduce-motion holds the scale at 1 (the
- * haptic tick still confirms the press). Scope: the quick chips only — the
- * RaddChip-based chips (filter rail, suggestions) get press scale from the
- * Home branch's RaddChip change, which the mega-merge takes once.
- */
-@Composable
-private fun QuickFilterChip(
-    selected: Boolean,
-    onClick: () -> Unit,
-    label: @Composable () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val interactionSource = remember { MutableInteractionSource() }
-    val pressed by interactionSource.collectIsPressedAsState()
-    val reduceMotion = rememberReduceMotion()
-    val scale by animateFloatAsState(
-        targetValue = if (pressed && !reduceMotion) 0.96f else 1f,
-        animationSpec = RaddMotion.defaultEffects(),
-        label = "quickChipPressScale",
-    )
-    // Screens batch: 48dp touch row, 34dp visual chip centred in it.
-    Box(modifier = modifier.heightIn(min = 48.dp).clickable(onClick = onClick), contentAlignment = androidx.compose.ui.Alignment.Center) {
-    FilterChip(
-        colors = raddFilterChipColors(),
-        selected = selected,
-        onClick = onClick,
-        // Video-audit #38: the label is labelMedium (12sp), like RaddChip
-        // — a bare Text inherits FilterChip's labelLarge.
-        label = {
-            CompositionLocalProvider(LocalTextStyle provides MaterialTheme.typography.labelMedium) {
-                label()
-            }
-        },
-        // P2-chip2027: the selected check — the M3 Expressive mark, the
-        // same one RaddChip shows (this chip keeps its own 0.96 press
-        // scale instead of RaddChip's 0.97, so it takes the shared icon
-        // rather than the shared chip).
-        leadingIcon = if (selected) ({ SelectedCheckIcon() }) else null,
-        shape = RaddTokens.Shape.Pill,
-        interactionSource = interactionSource,
-        // Video-audit #38: 36dp, not the 48dp floor — same smaller-chip
-        // direction as RaddChip.
-        modifier = Modifier
-            .heightIn(min = RaddTokens.Component.QuickChipMinHeight)
-            .graphicsLayer { scaleX = scale; scaleY = scale },
-    )
-    }
-}
-
-/**
  * 2027 Search fix: Surprise me with press feedback — the button scales
  * to 0.96 and gains a jade ring plus a jade wash while pressed, on the
  * expressive effects spring, and springs back on release. A tap with no
@@ -1354,136 +1257,6 @@ private fun SurpriseMeButton(
         )
         Spacer(Modifier.width(RaddTokens.Space.Xxs))
         Text("Surprise me", style = MaterialTheme.typography.labelMedium)
-    }
-}
-
-@Composable
-internal fun CategoryTabs(
-    state: SearchUiState,
-    onSelectGenre: (GenreFilter) -> Unit,
-    onSelectLanguage: (LanguageFilter) -> Unit,
-    onSetYearRange: (Int?, Int?) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    var selectedTab by remember { mutableStateOf(SearchCategoryTab.GENRE) }
-    var swipeDragX by remember { mutableStateOf(0f) }
-    Column(
-        modifier = modifier.fillMaxWidth().pointerInput(Unit) {
-            detectHorizontalDragGestures(
-                onDragStart = { swipeDragX = 0f },
-                onDragEnd = { selectedTab = nextCategoryTab(selectedTab, swipeDragX) },
-                onHorizontalDrag = { _, amount -> swipeDragX += amount },
-            )
-        },
-    ) {
-        TabRow(selectedTabIndex = selectedTab.ordinal) {
-            Tab(
-                selected = selectedTab == SearchCategoryTab.GENRE,
-                onClick = { selectedTab = SearchCategoryTab.GENRE },
-                text = { Text("Genre", style = MaterialTheme.typography.labelMedium) },
-                modifier = Modifier.testTag(CategoryTabGenreTag),
-            )
-            Tab(
-                selected = selectedTab == SearchCategoryTab.LANGUAGE,
-                onClick = { selectedTab = SearchCategoryTab.LANGUAGE },
-                text = { Text("Language", style = MaterialTheme.typography.labelMedium) },
-                modifier = Modifier.testTag(CategoryTabLanguageTag),
-            )
-            Tab(
-                selected = selectedTab == SearchCategoryTab.YEAR,
-                onClick = { selectedTab = SearchCategoryTab.YEAR },
-                text = { Text("Year", style = MaterialTheme.typography.labelMedium) },
-                modifier = Modifier.testTag(CategoryTabYearTag),
-            )
-        }
-        Spacer(Modifier.height(RaddTokens.Space.Sm))
-        // S3 (round 5): the last quick chip hard-clipped at the right edge
-        // ("Thrill…") — the row rides ScrollingChipRow now, so the shared
-        // RowEndFade replaces the hard clip. Start stays 0 because the
-        // outer column already pads 16dp (same as the filter rail); end is
-        // 16dp so the last chip never rests flush against the edge.
-        // Round 6 (motion): switching tabs animates the rail — the chip row
-        // cross-fades and rises on the expressive specs instead of swapping
-        // instantly. AnimatedContent wraps the whole row; each tab's chips
-        // stay individual Lazy items inside their own ScrollingChipRow.
-        // Under inspection mode (Paparazzi) the target state shows settled,
-        // so goldens are unchanged; reduce-motion cross-fades with no rise.
-        val reduceMotion = rememberReduceMotion()
-        AnimatedContent(
-            targetState = selectedTab,
-            transitionSpec = {
-                if (reduceMotion) {
-                    fadeIn(tween(RaddMotion.FadeWhenReduced)) togetherWith
-                        fadeOut(tween(RaddMotion.FadeWhenReduced))
-                } else {
-                    (fadeIn(animationSpec = RaddMotion.defaultEffects()) +
-                        slideInVertically(
-                            animationSpec = RaddMotion.defaultSpatial(),
-                        ) { it / 4 }) togetherWith
-                        fadeOut(animationSpec = RaddMotion.defaultEffects())
-                }
-            },
-            label = "categoryTabChips",
-        ) { tab ->
-            ScrollingChipRow(
-                modifier = Modifier.bleedEndByGutter(),
-                contentPadding = PaddingValues(start = 0.dp, end = RaddTokens.Space.Lg, top = RaddTokens.Space.Xs, bottom = RaddTokens.Space.Xs),
-                fadeTestTag = QuickChipsFadeTag,
-            ) {
-                when (tab) {
-                    SearchCategoryTab.GENRE -> {
-                        quickGenreFilters(state.kidsMode).forEach { genre ->
-                            item {
-                                QuickFilterChip(
-                                    selected = state.filters.genre == genre,
-                                    onClick = {
-                                        onSelectGenre(if (state.filters.genre == genre) GenreFilter.ALL else genre)
-                                    },
-                                    label = { Text(genre.label, style = MaterialTheme.typography.labelMedium) },
-                                )
-                            }
-                        }
-                    }
-                    SearchCategoryTab.LANGUAGE -> {
-                        listOf(
-                            LanguageFilter.HINDI, LanguageFilter.URDU, LanguageFilter.PUNJABI,
-                            LanguageFilter.TAMIL, LanguageFilter.TELUGU, LanguageFilter.ENGLISH,
-                        ).forEach { language ->
-                            item {
-                                QuickFilterChip(
-                                    selected = state.filters.language == language,
-                                    onClick = {
-                                        onSelectLanguage(if (state.filters.language == language) LanguageFilter.ALL else language)
-                                    },
-                                    label = { Text(displayLanguageName(language.label), style = MaterialTheme.typography.labelMedium) },
-                                )
-                            }
-                        }
-                    }
-                    SearchCategoryTab.YEAR -> {
-                        listOf(
-                            "2025" to (2025 to 2025),
-                            "2024" to (2024 to 2024),
-                            "2023" to (2023 to 2023),
-                            "2020s" to (2020 to 2029),
-                        ).forEach { (label, range) ->
-                            val selected = state.filters.yearFrom == range.first &&
-                                state.filters.yearTo == range.second
-                            item {
-                                QuickFilterChip(
-                                    selected = selected,
-                                    onClick = {
-                                        if (selected) onSetYearRange(null, null)
-                                        else onSetYearRange(range.first, range.second)
-                                    },
-                                    label = { Text(label, style = MaterialTheme.typography.labelMedium) },
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-        }
     }
 }
 
@@ -1606,37 +1379,23 @@ private fun DirectVideoRow(url: String, title: String, onPlay: () -> Unit) {
 }
 
 /**
- * The rail in one line: the Filters button first, then the Type chips the
- * viewer reaches for most (industry, genre, quality, plan, sort, years
- * live in the sheet the Filters button opens). One ungrouped ~30-chip
- * scroll buried the type choice behind captions; the sheet owns the rest.
- * Mockup (Nov 2026): All / Movies / Series / Anime / K-Pop — 48dp tall,
- * pill-shaped, Title Case like the sheet's Type group. The selected chip
- * wears the nav pill's tokens (bright-teal text on a dark-teal pill)
- * instead of the old jade fill with black text, so the active state
- * reads the same as the selected tab below it (Gemini review, Nov 2026).
- * The selected-chip scroll (merged 3bcd64de) stays: the rail scrolls just
- * enough to bring its own selection fully into view.
- * Search review (Nov 2026): the Filters button used to be the 6th item
- * in the scrolling row — fully off-screen on a 360dp phone, so the sheet
- * was undiscoverable without a swipe. It is fixed at the row's left edge
- * now, so it can never clip; the type chips scroll in the space that is
- * left, under the shared [ScrollingChipRow] fade.
+ * MovieBox filter lane (24 Dec 2026): ONE filter system, two clean
+ * rows. Row one is the type — All / Movies / Series / Anime / K-Pop,
+ * All pinned, the rest scrolling with the shared edge fade and the
+ * reveal-scroll that brings a selected chip fully into view. Row two
+ * is the facets a viewer scopes by — Genre, Industry, Year, Language —
+ * each chip wearing its live value in jade tint when set ("Action",
+ * "Hindi", "2024") and its facet name when not, plus the Filters door
+ * for quality/plan/sort/saved combinations. Every facet chip opens
+ * the one filter sheet; there is no second active-chips row and no
+ * saved-filter row stacked on the screen any more.
+ *
+ * Industry is the honest name for the country facet the server
+ * answers (Bollywood/Hollywood/Pakistani/Korean…): no country wire
+ * parameter exists, so the chip is never labelled with a fact the
+ * catalog cannot honour.
  */
-/**
- * P2-chip2027: one live filter as one removable input chip (Netflix
- * pattern) — the kind keys the row, the label is what the viewer reads,
- * and [onClear] drops just that facet back to All. The chip itself is
- * a selected RaddChip with a trailing × and no check: it is a remove
- * control wearing the active fill, not a filter selection.
- */
-private data class ActiveFilterChip(
-    val kind: String,
-    val label: String,
-    val onClear: () -> Unit,
-)
-
-/** Test-tag prefix for the removable active-filter chips (`activeFilter:genre`, …). */
+/** Test-tag prefix for the facet value chips (`activeFilter:genre`, …). */
 internal const val ActiveFilterChipTagPrefix = "activeFilter:"
 
 /** The year facet as one short label: a single year, or a range. */
@@ -1648,39 +1407,57 @@ private fun yearRangeLabel(from: Int?, to: Int?): String? = when {
     else -> "To $to"
 }
 
+/** One facet door: facet name when unset, live value in jade when set. */
+@Composable
+private fun FilterFacetChip(
+    facet: String,
+    value: String?,
+    tag: String,
+    onClick: () -> Unit,
+) {
+    RaddChip(
+        colors = FilterChipDefaults.filterChipColors(
+            selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+            selectedLabelColor = MaterialTheme.colorScheme.primary,
+            containerColor = MaterialTheme.colorScheme.surfaceContainer,
+            labelColor = MaterialTheme.colorScheme.onSurface,
+        ),
+        selected = value != null,
+        onClick = onClick,
+        label = {
+            Text(
+                value ?: facet,
+                fontWeight = if (value != null) FontWeight.Bold else FontWeight.Normal,
+                style = MaterialTheme.typography.labelMedium,
+            )
+        },
+        trailingIcon = {
+            Icon(
+                painterResource(R.drawable.ic_action_chevron_right),
+                contentDescription = null,
+                modifier = Modifier
+                    .size(RaddTokens.Icon.Md)
+                    .graphicsLayer { rotationZ = 90f },
+            )
+        },
+        showSelectedCheck = false,
+        modifier = Modifier
+            .testTag(tag)
+            .semantics {
+                contentDescription = if (value != null) "$facet: $value" else facet
+            },
+    )
+}
+
 @Composable
 internal fun FilterRail(
     state: SearchUiState,
     groups: List<TypeGroup> = emptyList(),
     onSelectType: (String?) -> Unit,
     onOpenFilters: () -> Unit,
-    // P2-chip2027: the per-facet clears behind the removable active-filter
-    // chips below. Defaulted so the rail's unit tests keep compiling with
-    // the old four-arg call — the real screen wires the ViewModel.
-    onSelectIndustry: (IndustryFilter) -> Unit = {},
-    onSelectGenre: (GenreFilter) -> Unit = {},
-    onSelectQuality: (QualityFilter) -> Unit = {},
-    onSelectLanguage: (LanguageFilter) -> Unit = {},
-    onSetYearRange: (Int?, Int?) -> Unit = { _, _ -> },
-    onSetIncludedOnly: (Boolean) -> Unit = {},
-    onSetSort: (SearchSort) -> Unit = {},
     // Batch6: rail "All" means reset everything, not type-only.
     onResetFilters: () -> Unit = {},
 ) {
-    // Robo #7: the last chip ("Complete series") was cut off at the right edge — and when it
-    // was the SELECTED chip it stayed cut off ("Comp…"), because nothing ever scrolled the
-    // rail to it. The rail already scrolls (LazyRow) with end padding (Session 121 P-29);
-    // what it never did was reveal its own selection. When the selected type changes, scroll
-    // just enough to bring that chip fully into view — nothing when it is already visible,
-    // so tapping a visible chip never moves the row.
-    // A4-F4: the rail shows the section that is actually on screen. With no
-    // type filter set, a search that answers with a single section is that
-    // section's type — "All" stays selected only while more than one section
-    // (or none yet) is showing. The reveal scroll follows the same chip, so
-    // an aligned selection is never itself clipped off-screen. The groups
-    // arrive as a parameter now (S6): the ViewModel no longer owns the list,
-    // so the screen derives them from the PagingData's snapshot and hands
-    // them down.
     val effectiveType = effectiveTypeChip(state.filters.type, groups)
     val listState = rememberLazyListState()
     val reduceMotion = rememberReduceMotion()
@@ -1724,105 +1501,27 @@ internal fun FilterRail(
             if (reduceMotion) listState.scrollBy((first.size - cut).toFloat()) else listState.animateScrollBy((first.size - cut).toFloat())
         }
     }
-    val activeFilterCount = listOf(
-        state.filters.industry != IndustryFilter.ALL,
-        state.filters.genre != GenreFilter.ALL,
+    // The Filters door counts only what its own sheet sections own
+    // beyond the four facet chips (quality, plan, sort) — a live
+    // genre/language/year/industry already reads on its chip, so
+    // counting it again on the door would say the same fact twice.
+    val doorFilterCount = listOf(
         state.filters.quality != QualityFilter.ALL,
-        state.filters.language != LanguageFilter.ALL,
-        state.filters.yearFrom != null || state.filters.yearTo != null,
         state.filters.includedOnly,
         state.sort != SearchSort.DEFAULT,
     ).count { it }
-    // P2-chip2027: the same live facets as removable chips — one per
-    // active filter, in the same order the count above tallies them, so
-    // the count and the chips can never disagree about what is active.
-    // Type is not here: it already has its own selected chip in the rail.
-    val activeFilters = listOfNotNull(
-        if (state.filters.industry != IndustryFilter.ALL) {
-            ActiveFilterChip("industry", state.filters.industry.label) { onSelectIndustry(IndustryFilter.ALL) }
-        } else null,
-        if (state.filters.genre != GenreFilter.ALL) {
-            ActiveFilterChip("genre", state.filters.genre.label) { onSelectGenre(GenreFilter.ALL) }
-        } else null,
-        if (state.filters.quality != QualityFilter.ALL) {
-            ActiveFilterChip("quality", state.filters.quality.label) { onSelectQuality(QualityFilter.ALL) }
-        } else null,
-        if (state.filters.language != LanguageFilter.ALL) {
-            ActiveFilterChip("language", displayLanguageName(state.filters.language.label)) { onSelectLanguage(LanguageFilter.ALL) }
-        } else null,
-        yearRangeLabel(state.filters.yearFrom, state.filters.yearTo)?.let { yearLabel ->
-            ActiveFilterChip("year", yearLabel) { onSetYearRange(null, null) }
-        },
-        if (state.filters.includedOnly) {
-            ActiveFilterChip("includedOnly", "Included in my plan") { onSetIncludedOnly(false) }
-        } else null,
-        if (state.sort != SearchSort.DEFAULT) {
-            ActiveFilterChip("sort", state.sort.label) { onSetSort(SearchSort.DEFAULT) }
-        } else null,
-    )
-    val filtersLabel = if (activeFilterCount > 0) "Filters ($activeFilterCount)" else "Filters"
-    val filtersA11y = if (activeFilterCount > 0) "Filters, $activeFilterCount active" else "Filters"
-    // Motion (round 2): the rail's taps tick — the same light haptic the
-    // press system uses (PressHaptics), so a chip tap feels answered.
+    val filtersLabel = if (doorFilterCount > 0) "Filters ($doorFilterCount)" else "Filters"
+    val filtersA11y = if (doorFilterCount > 0) "Filters, $doorFilterCount active" else "Filters"
     val haptics = LocalHapticFeedback.current
     val chipTick: () -> Unit = { haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove) }
-    // P2-chip2027: the rail is a column now — the Filters + type row,
-    // then the removable active-filter chips underneath when any filter
-    // is live. No active filters, no second row: the rail is exactly
-    // what it was.
     Column(modifier = Modifier.fillMaxWidth()) {
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        // Audit Search #7 (Nov 2026): this chip opens the filter sheet —
-        // it is an action, not a selection — so it never wears the filled
-        // selected style the "Movies" chip wears. Tonal fill + outline,
-        // and the count in the label is the only active signal. The
-        // spoken name still carries the count ("Filters, 3 active").
-        FilterChip(
-            colors = FilterChipDefaults.filterChipColors(
-                containerColor = MaterialTheme.colorScheme.surfaceContainer,
-                labelColor = MaterialTheme.colorScheme.onSurface,
-                // This Compose version names the unselected icon colour
-                // `iconColor`, not `leadingIconColor` — the latter does
-                // not exist and fails compileDebugKotlin (CI 43738577241).
-                iconColor = MaterialTheme.colorScheme.onSurface,
-            ),
-            selected = false,
-            onClick = { chipTick(); onOpenFilters() },
-            label = {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Xs),
-                ) {
-                    // S8 (round 2): the house sliders glyph, not the Material default Tune icon.
-                    Icon(painterResource(R.drawable.ic_action_sliders), contentDescription = "Sliders", modifier = Modifier.size(RaddTokens.Icon.Md))
-                    // Video-audit #38: labelMedium, like every other chip.
-                    Text(filtersLabel, style = MaterialTheme.typography.labelMedium)
-                }
-            },
-            // P2-chip2027: the 24dp pill stays — this chip is an action
-            // (it opens the sheet), not a filter selection, and action
-            // chips keep the pill while filter chips go 8dp.
-            shape = RaddTokens.Shape.Chip, // sharp, like filter chips
-            border = FilterChipDefaults.filterChipBorder(
-                enabled = true,
-                selected = false,
-                borderColor = MaterialTheme.colorScheme.outlineVariant,
-                selectedBorderColor = MaterialTheme.colorScheme.outlineVariant,
-                borderWidth = RaddTokens.Border.Hairline,
-                selectedBorderWidth = RaddTokens.Border.Hairline,
-            ),
-            // Audit #54: a FilterChip is 32 dp tall — the floor was 48 dp, so
-            // the chip itself carried it. Video-audit #38: 36 dp now.
-            modifier = Modifier
-                .heightIn(min = RaddTokens.Component.ChipMinHeight)
-                .semantics { contentDescription = filtersA11y },
-        )
-        // Pinned All: always visible (never scrolls away), sharp 4dp
-        // like Home chips; tap resets query + filters + sort.
+        // Pinned All: always visible (never scrolls away); tap resets
+        // query + filters + sort.
         RaddChip(
             colors = FilterChipDefaults.filterChipColors(
                 selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
@@ -1839,20 +1538,13 @@ internal fun FilterRail(
                     style = MaterialTheme.typography.labelMedium,
                 )
             },
-            shape = RaddTokens.Shape.Chip, // All chip joins the filter-chip family
+            shape = RaddTokens.Shape.Chip,
             modifier = Modifier.testTag("searchChipAllPinned")
                 .semantics { contentDescription = "All types" },
         )
-        // A4-F3: the scrolling row is ScrollingChipRow now — Home's
-        // pattern, shared: the row is fillMaxWidth inside the Box and the
-        // fade is an overlay aligned to its end — the LazyRow's own height
-        // is its content, so the Box stays 36dp.
         ScrollingChipRow(
             modifier = Modifier.weight(1f).bleedEndByGutter(),
             state = listState,
-            // Session 121 (P-29): the last chip ("Anime") was clipped at the right edge —
-            // the row needs end padding; start stays 0 because the outer column already
-            // pads 16 dp.
             contentPadding = PaddingValues(start = 0.dp, end = RaddTokens.Space.Lg, top = RaddTokens.Space.Xs, bottom = RaddTokens.Space.Xs),
             verticalAlignment = Alignment.CenterVertically,
             rowTestTag = FilterRailRowTag,
@@ -1873,52 +1565,88 @@ internal fun FilterRail(
                         Text(
                             label,
                             fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
-                            // Design direction (Nov 2026): chip labels
-                            // read one step smaller.
                             style = MaterialTheme.typography.labelMedium,
                         )
                     },
-                    // P2-chip2027: no explicit shape — these are filter
-                    // chips, so they follow RaddChip's 8dp default (the
-                    // 24dp pill they carried was the P2-2 shape).
-                    // CL-3, same as the sheet: the rail's "All" chip is the Type
-                    // group's "All", and it must SAY so — the spoken name is
-                    // "All types", not the bare label.
                     modifier = Modifier,
                 )
             }
         }
     }
-    if (activeFilters.isNotEmpty()) {
-        // P2-chip2027: the active filters as removable input chips —
-        // one chip per live filter, trailing × clears just that one
-        // (the whole chip is the clear control; the × is the sign).
-        // No check: a remove control is not a selection. The row
-        // scrolls like the rail above it and carries no fade tag of
-        // its own — FilterRailFadeTag belongs to the type row.
-        ScrollingChipRow(
-            modifier = Modifier.bleedEndByGutter(),
-            contentPadding = PaddingValues(start = 0.dp, end = RaddTokens.Space.Lg, top = RaddTokens.Space.Sm, bottom = RaddTokens.Space.Xs),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            items(activeFilters, key = { it.kind }) { active ->
-                RaddChip(
-                    selected = true,
-                    onClick = { chipTick(); active.onClear() },
-                    label = { Text(active.label, style = MaterialTheme.typography.labelMedium) },
-                    trailingIcon = {
-                        Icon(
-                            painterResource(R.drawable.ic_action_close),
-                            contentDescription = "Close",
-                            modifier = Modifier.size(RaddTokens.Icon.Md),
-                        )
-                    },
-                    showSelectedCheck = false,
-                    modifier = Modifier
-                        .testTag("$ActiveFilterChipTagPrefix${active.kind}")
-                        .semantics { contentDescription = "Remove ${active.label} filter" },
-                )
-            }
+    // Facet row: Genre / Industry / Year / Language value chips, then
+    // the Filters door. One scrolling row, shared fade, same chip
+    // family as the type row above it.
+    ScrollingChipRow(
+        modifier = Modifier.bleedEndByGutter(),
+        contentPadding = PaddingValues(start = 0.dp, end = RaddTokens.Space.Lg, top = RaddTokens.Space.Xs, bottom = RaddTokens.Space.Xs),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        item {
+            FilterFacetChip(
+                facet = "Genre",
+                value = state.filters.genre.takeIf { it != GenreFilter.ALL }?.label,
+                tag = "${ActiveFilterChipTagPrefix}genre",
+                onClick = { chipTick(); onOpenFilters() },
+            )
+        }
+        item {
+            FilterFacetChip(
+                facet = "Industry",
+                value = state.filters.industry.takeIf { it != IndustryFilter.ALL }?.label,
+                tag = "${ActiveFilterChipTagPrefix}industry",
+                onClick = { chipTick(); onOpenFilters() },
+            )
+        }
+        item {
+            FilterFacetChip(
+                facet = "Year",
+                value = yearRangeLabel(state.filters.yearFrom, state.filters.yearTo),
+                tag = "${ActiveFilterChipTagPrefix}year",
+                onClick = { chipTick(); onOpenFilters() },
+            )
+        }
+        item {
+            FilterFacetChip(
+                facet = "Language",
+                value = state.filters.language.takeIf { it != LanguageFilter.ALL }
+                    ?.let { displayLanguageName(it.label) },
+                tag = "${ActiveFilterChipTagPrefix}language",
+                onClick = { chipTick(); onOpenFilters() },
+            )
+        }
+        item {
+            // The Filters door: an action, not a selection — tonal fill
+            // + outline, count in the label is the only active signal.
+            FilterChip(
+                colors = FilterChipDefaults.filterChipColors(
+                    containerColor = MaterialTheme.colorScheme.surfaceContainer,
+                    labelColor = MaterialTheme.colorScheme.onSurface,
+                    iconColor = MaterialTheme.colorScheme.onSurface,
+                ),
+                selected = false,
+                onClick = { chipTick(); onOpenFilters() },
+                label = {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Xs),
+                    ) {
+                        Icon(painterResource(R.drawable.ic_action_sliders), contentDescription = "Sliders", modifier = Modifier.size(RaddTokens.Icon.Md))
+                        Text(filtersLabel, style = MaterialTheme.typography.labelMedium)
+                    }
+                },
+                shape = RaddTokens.Shape.Chip,
+                border = FilterChipDefaults.filterChipBorder(
+                    enabled = true,
+                    selected = false,
+                    borderColor = MaterialTheme.colorScheme.outlineVariant,
+                    selectedBorderColor = MaterialTheme.colorScheme.outlineVariant,
+                    borderWidth = RaddTokens.Border.Hairline,
+                    selectedBorderWidth = RaddTokens.Border.Hairline,
+                ),
+                modifier = Modifier
+                    .heightIn(min = RaddTokens.Component.ChipMinHeight)
+                    .semantics { contentDescription = filtersA11y },
+            )
         }
     }
     }
@@ -2017,65 +1745,53 @@ internal fun LocalSearchResults(
     onResultClick: (LocalSearchResult) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    // Poster-first (23 Dec 2026): instant answers look like the real
-    // results — 2 big posters per row, one small title under each, no
-    // "Instant results" header and no year/type line. The poster is
-    // the answer; year/type still speak for TalkBack. Whole card is
-    // the tap target, far past 48dp.
-    val cardWidthDp = searchPosterCardWidthDp(LocalConfiguration.current.screenWidthDp)
-    Column(
-        modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState()),
+    // MovieBox lane (24 Dec 2026): instant answers land in the same
+    // 3-column poster grid as real results and Browse — no hand-chunked
+    // rows, same cell geometry, white two-line title. The poster is
+    // the answer; year/type still speak for TalkBack.
+    LazyVerticalGrid(
+        columns = CatalogGridColumns,
+        modifier = modifier.fillMaxSize(),
+        contentPadding = PaddingValues(top = RaddTokens.Space.Sm, bottom = RaddTokens.Space.Xl),
+        horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm),
+        verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Lg),
     ) {
-        Spacer(Modifier.height(RaddTokens.Space.Sm))
-        results.chunked(3).forEach { pair ->
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Md),
+        gridItems(results, key = { it.title }) { result ->
+            val spoken = listOfNotNull(
+                result.title,
+                displayYearLabel(result.year, currentCalendarYear()),
+                normalizeTypeLabel(result.type).takeIf { it != "Other" },
+            ).joinToString(", ")
+            Column(
+                modifier = Modifier
+                    .heightIn(min = RaddTokens.Touch.MinTarget)
+                    .testTag("$LocalResultRowTagPrefix${result.title}")
+                    .semantics(mergeDescendants = true) { contentDescription = spoken }
+                    .clickable { onResultClick(result) },
+                verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Xxs),
             ) {
-                pair.forEach { result ->
-                    val spoken = listOfNotNull(
-                        result.title,
-                        displayYearLabel(result.year, currentCalendarYear()),
-                        normalizeTypeLabel(result.type).takeIf { it != "Other" },
-                    ).joinToString(", ")
-                    Column(
-                        modifier = Modifier
-                            .width(cardWidthDp.dp)
-                            .heightIn(min = RaddTokens.Touch.MinTarget)
-                            .testTag("$LocalResultRowTagPrefix${result.title}")
-                            .semantics(mergeDescendants = true) { contentDescription = spoken }
-                            .clickable { onResultClick(result) },
-                        verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Xxs),
-                    ) {
-                        CatalogImage(
-                            url = result.posterUrl,
-                            contentDescription = null,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .aspectRatio(CardGeometry.POSTER_ASPECT)
-                                .clip(RaddTokens.Shape.Card),
-                            surface = ImageSurface.Thumb,
-                            fallbackLabel = null,
-                            slotAspect = CardGeometry.POSTER_ASPECT,
-                            fitWideArt = true,
-                        )
-                        Text(
-                            result.title,
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.Medium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                }
-                repeat(3 - pair.size) { Spacer(Modifier.width(cardWidthDp.dp)) }
+                CatalogImage(
+                    url = result.posterUrl,
+                    contentDescription = null,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .aspectRatio(CardGeometry.POSTER_ASPECT)
+                        .clip(RaddTokens.Shape.Poster),
+                    surface = ImageSurface.Thumb,
+                    fallbackLabel = null,
+                    slotAspect = CardGeometry.POSTER_ASPECT,
+                    fitWideArt = true,
+                )
+                Text(
+                    result.title,
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
-            Spacer(Modifier.height(RaddTokens.Space.Md))
         }
-        Spacer(Modifier.height(RaddTokens.Space.Xl))
     }
 }
 
@@ -2092,7 +1808,7 @@ internal const val SearchDiscoverySkeletonTag = "search-discovery-skeleton"
  * composition.
  */
 // Mobile scale (owner, 23 Dec 2026): 3 posters per row, Netflix size.
-internal fun searchPosterCardWidthDp(screenWidthDp: Int): Int = (screenWidthDp - 48) / 3
+internal fun searchPosterCardWidthDp(screenWidthDp: Int): Int = (screenWidthDp - 40) / 3
 
 /**
  * Search review (Nov 2026), fix 4: the discovery page's loading stand-in —
@@ -2161,8 +1877,8 @@ internal fun SearchDiscoverySkeleton(modifier: Modifier = Modifier) {
             )
         }
         Spacer(Modifier.height(RaddTokens.Space.Sm))
-        Row(horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Md)) {
-            repeat(4) {
+        Row(horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm)) {
+            repeat(3) {
                 PosterCellSkeleton(Modifier.width(cardWidthDp.dp))
             }
         }
@@ -2176,15 +1892,84 @@ internal fun SearchDiscoverySkeleton(modifier: Modifier = Modifier) {
         repeat(2) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Md),
+                horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm),
             ) {
-                repeat(2) {
+                repeat(3) {
                     PosterCellSkeleton(Modifier.width(cardWidthDp.dp))
                 }
             }
-            Spacer(Modifier.height(RaddTokens.Space.Md))
+            Spacer(Modifier.height(RaddTokens.Space.Lg))
         }
         Spacer(Modifier.height(RaddTokens.Space.Xl))
+    }
+}
+
+/** Test-tag prefix for one hot/trending row (`hotSearch:<id>`). */
+internal const val HotSearchRowTagPrefix = "hotSearch:"
+
+/**
+ * MovieBox hot list, cleaned (24 Dec 2026): one ranked row per hot
+ * title — jade rank, small poster, title, one honest meta line
+ * (rating · year · genre, season named when the card is a season).
+ * No ad card, no pink/orange rank badges, no language word baked
+ * into the title. The whole row is the tap target.
+ */
+@Composable
+internal fun HotSearchRow(rank: Int, post: Post, onClick: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = RaddTokens.Touch.MinTarget)
+            .testTag("$HotSearchRowTagPrefix${post.id}")
+            .clickable(onClick = onClick)
+            .padding(vertical = RaddTokens.Space.Xs),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Md),
+    ) {
+        Text(
+            text = "$rank",
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.width(RaddTokens.Space.Xl),
+        )
+        CatalogImage(
+            url = post.posterUrl,
+            contentDescription = null,
+            modifier = Modifier
+                .width(RaddTokens.Component.HotThumbWidth)
+                .aspectRatio(CardGeometry.POSTER_ASPECT)
+                .clip(RaddTokens.Shape.Poster),
+            surface = ImageSurface.Thumb,
+            fallbackLabel = null,
+            slotAspect = CardGeometry.POSTER_ASPECT,
+            fitWideArt = true,
+        )
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Xxs)) {
+            Text(
+                text = post.displayTitle,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            val meta = listOfNotNull(
+                UserWords.displayRating(post.imdbRating)?.let { "★ $it" },
+                displayYearLabel(post.year, currentCalendarYear()),
+                post.genreList.firstOrNull(),
+                post.openSeasonEffective?.let { "Season $it" },
+            ).joinToString(" · ")
+            if (meta.isNotBlank()) {
+                Text(
+                    text = meta,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
     }
 }
 
@@ -2195,149 +1980,127 @@ internal fun SearchDiscoveryContent(
     onRunQuery: (String) -> Unit,
     onRemoveRecent: (String) -> Unit,
     onPostClick: (Post) -> Unit,
-    // SR-4: null hides the section's "See all" — the scope Browse cannot
-    // carry (K-pop). A null here never hides the no-results "Browse
-    // trending" fallback; that one lives on [SearchNoResultsContent] and
-    // keeps its own non-null callback.
     onSeeAllTrending: (() -> Unit)? = null,
     onSeeAllRecommended: (() -> Unit)? = null,
-    // P1-12: the empty state's action chips apply a genre at once — the
-    // same callback the results list's category tabs already take.
     onSelectGenre: (GenreFilter) -> Unit = {},
-    // MM top-10 #7: Surprise me — a random pick from the discovery pool,
-    // straight to Detail. Null hides the button (see below).
     onSurpriseMe: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
-    // Search review (Nov 2026), fix 4: trending + recommended load once in
-    // init and fail silent — on a slow or failed load the page used to show
-    // the bare hint at once, as if the catalog were empty. Until the first
-    // load settles (success or failure) the page shows section skeletons
-    // instead; the hint waits for the settle, so it only ever means "the
-    // catalog really has nothing to show". A section that already has data
-    // (recents are local and land first) shows its data, never the skeleton.
-    // Design direction (Nov 2026): one poster-card size on this screen —
-    // the rail and the grids share [searchPosterCardWidthDp].
-    val cardWidthDp = searchPosterCardWidthDp(LocalConfiguration.current.screenWidthDp)
+    // MovieBox lane (24 Dec 2026): discovery is one lazy 3-column
+    // poster grid — recents, continue watching and the hot list ride
+    // as full-width rows inside it, "For you" is real grid cells.
+    // No hand-chunked rows, no nested scroll column.
     if (state.discoveryLoading && state.visibleContinueWatching.isEmpty() && state.visibleTrending.isEmpty() && state.visibleRecents.isEmpty() && state.visibleRecommended.isEmpty()) {
         SearchDiscoverySkeleton(modifier)
         return
     }
-    Column(
-        modifier.fillMaxSize().verticalScroll(rememberScrollState()),
+    LazyVerticalGrid(
+        columns = CatalogGridColumns,
+        modifier = modifier.fillMaxSize(),
+        contentPadding = PaddingValues(bottom = RaddTokens.Space.Xl),
+        horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm),
+        verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Lg),
     ) {
-        // MM top-10 #7: Surprise me — a random pick from Trending + For
-        // you, straight to Detail. Only when the pool has something to
-        // pick from; a dead route hides the button instead of promising
-        // a pick it cannot make.
         if (onSurpriseMe != null && (state.visibleTrending.isNotEmpty() || state.visibleRecommended.isNotEmpty())) {
-            SurpriseMeButton(
-                onClick = onSurpriseMe,
-                modifier = Modifier.padding(top = RaddTokens.Space.Xs),
-            )
-            Spacer(Modifier.height(RaddTokens.Space.Sm))
+            item(key = "surprise", span = { GridItemSpan(maxLineSpan) }) {
+                SurpriseMeButton(
+                    onClick = onSurpriseMe,
+                    modifier = Modifier.padding(top = RaddTokens.Space.Xs),
+                )
+            }
         }
-        // P1-12 (Nov 2026): the discovery page is four sections, top to
-        // bottom — "Continue watching", "Trending now" rail, "For you"
-        // 3-column grid, "Recent searches" list. Continue Watching is the
-        // highest-CTR module in streaming, so it leads; Recent searches is
-        // a utility, not merchandising, so it sits last. The old "Trending
-        // searches" chips and "Browse by genre" are gone: the mockup has
-        // neither, and the genre filter still lives in the sheet. Each
-        // section hides when its data is empty, so a fresh install shows
-        // the hint only.
-        // 3856: Recent searches lead discovery — the viewer's own
-        // submitted searches are the fastest way back, not a footer
-        // below Trending/For you that sat under the fold.
+        // Recent searches lead discovery — the viewer's own submitted
+        // searches are the fastest way back, clean rows, one tap each.
         if (state.visibleRecents.isNotEmpty()) {
-            RecentsList(
-                recents = state.visibleRecents,
-                onRunRecent = onRunQuery,
-                onRemoveRecent = onRemoveRecent,
-            )
+            item(key = "recents", span = { GridItemSpan(maxLineSpan) }) {
+                RecentsList(
+                    recents = state.visibleRecents,
+                    onRunRecent = onRunQuery,
+                    onRemoveRecent = onRemoveRecent,
+                )
+            }
         }
         if (state.visibleContinueWatching.isNotEmpty()) {
-            SearchContinueWatchingSection(
-                tiles = state.visibleContinueWatching,
-                onPostClick = onPostClick,
-            )
+            item(key = "continueWatching", span = { GridItemSpan(maxLineSpan) }) {
+                SearchContinueWatchingSection(
+                    tiles = state.visibleContinueWatching,
+                    onPostClick = onPostClick,
+                )
+            }
         }
         if (state.visibleTrending.isNotEmpty()) {
-            SectionHeader(
-                title = "Trending now",
-                modifier = Modifier.padding(top = RaddTokens.Space.Xl),
-                action = onSeeAllTrending?.let { seeAll ->
-                    { SeeAllButton(onClick = seeAll, tag = SeeAllTrendingTag) }
-                },
-                titleStyle = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-            )
-            Spacer(Modifier.height(RaddTokens.Space.Sm))
-            // The outer column already pads 16dp: the rail starts at 0 and
-            // keeps 16dp at the end, so the last card never sits flush
-            // against the screen edge when fully scrolled.
-            MediaRail(items = state.visibleTrending, key = { it.listKey }, contentPadding = PaddingValues(start = 0.dp, end = RaddTokens.Space.Lg), itemWidthDp = cardWidthDp, edgeFade = true) { post ->
-                // Design direction (Nov 2026): a card shows poster + title
-                // + language only — the rating lives in the rich result
-                // rows and on Detail, not on cards.
-                PosterCard(post = post, onClick = { onPostClick(post) }, showLanguageBadge = true)
+            item(key = "trendingHeader", span = { GridItemSpan(maxLineSpan) }) {
+                SectionHeader(
+                    title = "Trending now",
+                    modifier = Modifier.padding(top = RaddTokens.Space.Sm),
+                    action = onSeeAllTrending?.let { seeAll ->
+                        { SeeAllButton(onClick = seeAll, tag = SeeAllTrendingTag) }
+                    },
+                    titleStyle = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                )
+            }
+            gridItems(
+                state.visibleTrending.take(5),
+                key = { "hot-${it.listKey}" },
+                span = { GridItemSpan(maxLineSpan) },
+            ) { post ->
+                HotSearchRow(
+                    rank = state.visibleTrending.indexOf(post) + 1,
+                    post = post,
+                    onClick = { onPostClick(post) },
+                )
             }
         }
         if (state.visibleRecommended.isNotEmpty()) {
-            SectionHeader(
-                title = "For you",
-                modifier = Modifier.padding(top = RaddTokens.Space.Xl),
-                action = onSeeAllRecommended?.let { seeAll ->
-                    { SeeAllButton(onClick = seeAll, tag = SeeAllRecommendedTag) }
-                },
-                titleStyle = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-            )
-            Spacer(Modifier.height(RaddTokens.Space.Sm))
-            state.visibleRecommended.chunked(3).forEach { trio ->
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Md),
-                ) {
-                    trio.forEach { post ->
-                        PosterCard(post = post, onClick = { onPostClick(post) }, modifier = Modifier.width(cardWidthDp.dp), titleMaxLines = 2, showLanguageBadge = true, gridStyle = true)
-                    }
-                    // An incomplete last row keeps the grid's columns —
-                    // spacers hold the width the missing cards would take.
-                    repeat(3 - trio.size) { Spacer(Modifier.width(cardWidthDp.dp)) }
-                }
-                Spacer(Modifier.height(RaddTokens.Space.Md))
+            item(key = "forYouHeader", span = { GridItemSpan(maxLineSpan) }) {
+                SectionHeader(
+                    title = "For you",
+                    modifier = Modifier.padding(top = RaddTokens.Space.Sm),
+                    action = onSeeAllRecommended?.let { seeAll ->
+                        { SeeAllButton(onClick = seeAll, tag = SeeAllRecommendedTag) }
+                    },
+                    titleStyle = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                )
+            }
+            gridItems(state.visibleRecommended, key = { it.listKey }) { post ->
+                PosterCard(
+                    post = post,
+                    onClick = { onPostClick(post) },
+                    titleMaxLines = 2,
+                    showLanguageBadge = true,
+                    gridStyle = true,
+                )
             }
         }
         if (state.visibleContinueWatching.isEmpty() && state.visibleTrending.isEmpty() && state.visibleRecents.isEmpty() && state.visibleRecommended.isEmpty()) {
-            Spacer(Modifier.height(RaddTokens.Component.EmptyStateTopGap))
-            // P1-12: the empty discovery state carries an action, not a
-            // decorative mark — the jade ring + 64dp search glyph is gone.
-            // The four most-picked genres are chips: a tap applies the
-            // genre and runs the search, so the page never dead-ends on a
-            // bare hint.
-            Text(
-                text = "Search titles, people or genres",
-                style = MaterialTheme.typography.titleSmall,
-                color = MaterialTheme.colorScheme.onSurface,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.fillMaxWidth(),
-            )
-            Spacer(Modifier.height(RaddTokens.Space.Lg))
-            FlowRow(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm, Alignment.CenterHorizontally),
-                verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm),
-            ) {
-                quickGenreFilters(state.kidsMode).forEach { genre ->
-                    RaddChip(
-                        colors = raddFilterChipColors(),
-                        selected = false,
-                        onClick = { onSelectGenre(genre) },
-                        label = { Text(genre.label, style = MaterialTheme.typography.labelMedium) },
+            item(key = "emptyDiscovery", span = { GridItemSpan(maxLineSpan) }) {
+                Column(Modifier.fillMaxWidth()) {
+                    Spacer(Modifier.height(RaddTokens.Component.EmptyStateTopGap))
+                    Text(
+                        text = "Search titles, people or genres",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth(),
                     )
+                    Spacer(Modifier.height(RaddTokens.Space.Lg))
+                    FlowRow(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm, Alignment.CenterHorizontally),
+                        verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm),
+                    ) {
+                        quickGenreFilters(state.kidsMode).forEach { genre ->
+                            RaddChip(
+                                colors = raddFilterChipColors(),
+                                selected = false,
+                                onClick = { onSelectGenre(genre) },
+                                label = { Text(genre.label, style = MaterialTheme.typography.labelMedium) },
+                            )
+                        }
+                    }
                 }
             }
         }
-        Spacer(Modifier.height(RaddTokens.Space.Xl))
     }
 }
 
@@ -2768,11 +2531,6 @@ internal fun SearchContent(
     onPlayLiveChannel: (streamId: String, title: String) -> Unit = { _, _ -> },
     onSeeAllTrending: () -> Unit = {},
     onSeeAllRecommended: () -> Unit = {},
-    // SE-1 (round 2): the category tabs scope the results — genre,
-    // language and year, one tap each, from the results list itself.
-    onSelectGenre: (GenreFilter) -> Unit = {},
-    onSelectLanguage: (LanguageFilter) -> Unit = {},
-    onSetYearRange: (Int?, Int?) -> Unit = { _, _ -> },
     // MM top-10 #7: Surprise me — passed through to the discovery page.
     onSurpriseMe: (() -> Unit)? = null,
     // Round 6 motion infra: the shared-transition scopes the NavHost
@@ -2785,9 +2543,7 @@ internal fun SearchContent(
     // keyboard covering the top row was the other half of the complaint (the first
     // half was submit, handled at the field). Hoisted here so the list state is
     // remembered unconditionally, not inside the branch that renders the list.
-    val listState = rememberLazyListState()
-    // Poster-first: results use the same 2-big-posters width as discovery.
-    val resultCardWidthDp = searchPosterCardWidthDp(LocalConfiguration.current.screenWidthDp)
+    val gridState = rememberLazyGridState()
     val focusManager = LocalFocusManager.current
     // Revyl 3413: leaving Search dismisses the keyboard AND clears the
     // field's focus. Opening a title used to do neither, so the field
@@ -2828,8 +2584,8 @@ internal fun SearchContent(
             surprise()
         }
     }
-    LaunchedEffect(listState.firstVisibleItemIndex, listState.firstVisibleItemScrollOffset) {
-        if (listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0) {
+    LaunchedEffect(gridState.firstVisibleItemIndex, gridState.firstVisibleItemScrollOffset) {
+        if (gridState.firstVisibleItemIndex > 0 || gridState.firstVisibleItemScrollOffset > 0) {
             focusManager.clearFocus()
         }
     }
@@ -2845,7 +2601,7 @@ internal fun SearchContent(
     // machine as every other spinner ([rememberDelayedVisible]): it mounts
     // only once the next page has been out ~200 ms, and once shown stays up
     // at least 300 ms, so a page that lands just after the delay does not
-    // flash it on and off in the same beat. Hoisted out of the LazyColumn
+    // flash it on and off in the same beat. Hoisted out of the grid
     // footer — the footer item is unmounted the moment the page lands, so
     // it could never honour the minimum itself; the state lives here and
     // the footer only renders while it says so.
@@ -2861,7 +2617,7 @@ internal fun SearchContent(
     val staggerKey = groups.firstOrNull()?.items?.firstOrNull()?.id
     // P2-12 (audit B-43): the result rows' entered set — the My List
     // pattern (MyListScreen, round 6 §4), copied exactly: the set lives
-    // here, above the LazyColumn, keyed on the stagger key like My List's
+    // here, above the grid, keyed on the stagger key like My List's
     // filter key, so a new query resets it (every row re-staggers) while
     // appends, typing and scroll-back leave settled rows settled.
     var enteredResultRowIds by remember(staggerKey) { mutableStateOf(setOf<String>()) }
@@ -2979,38 +2735,31 @@ internal fun SearchContent(
             },
         )
         else -> {
-            val adDesign = com.raddstream.app.ui.theme.LocalAppDesign.current
-            val adViewer = com.raddstream.app.ui.theme.LocalAdViewer.current
-            LazyColumn(
-                state = listState,
+            // MovieBox lane (24 Dec 2026): results are the one unified
+            // 3-column poster grid (CatalogGridColumns, 8dp gaps, same
+            // PosterCard gridStyle + badges + season pill as Browse and
+            // discovery). Headers/count/live rows span the grid. No ad
+            // card ever sits in the results.
+            LazyVerticalGrid(
+                columns = CatalogGridColumns,
+                state = gridState,
                 modifier = Modifier.fillMaxSize().testTag(SearchResultsListTag),
+                contentPadding = PaddingValues(bottom = RaddTokens.Space.Xl),
+                horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm),
+                verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Lg),
             ) {
-                if (adDesign.adPlacementVisible(AdPlacements.SEARCH_RESULTS, adViewer)) {
-                item(key = "searchResultsAd") {
-                    PanelAdCard(
-                        AdPlacements.SEARCH_RESULTS, adViewer,
-                        modifier = Modifier.padding(horizontal = RaddTokens.Space.Lg, vertical = RaddTokens.Space.Xs),
-                    )
-                }
-                }
-                // SE-1 (round 2): the category tabs sit above the results — a
-                // tab strip (Genre / Language / Year) with quick chips under it,
-                // so the viewer scopes the list without opening the sheet.
                 if (!state.kidsMode && isLiveTvSearchQuery(state.query)) {
-                    item(key = "liveTvEntry") {
+                    item(key = "liveTvEntry", span = { GridItemSpan(maxLineSpan) }) {
                         LiveTvSearchEntry(onClick = { dismissKeyboard(); onOpenLiveTv() })
                     }
                 }
                 if (!state.kidsMode) {
-                    items(liveChannelMatches(state.query, liveChannels), key = { "liveChannel_${it.streamId}" }) { channel ->
+                    gridItems(liveChannelMatches(state.query, liveChannels), key = { "liveChannel_${it.streamId}" }, span = { GridItemSpan(maxLineSpan) }) { channel ->
                         LiveChannelSearchRow(channel) { dismissKeyboard(); onPlayLiveChannel(channel.streamId, channel.name) }
                     }
                 }
-                // 3791 Queen: no CategoryTabs inside results — Genre/
-                // Language/Year chips duplicated the FilterRail above
-                // and pushed results under the keyboard, so the first
-                // screen read blank and taps hit filters. Filters live
-                // in the rail + Filters sheet; results start here.
+                // Filters live in the one filter bar + sheet above;
+                // results start here, nothing stacked over them.
                 // SR-3 (Dec 2026): the count is back — "N results", read
                 // from the first page's total only ([SearchUiState.firstPageTotal]),
                 // so appending pages never moves it. Hidden while a fresh
@@ -3037,7 +2786,7 @@ internal fun SearchContent(
                     else -> state.visibleFirstPageTotal
                 }
                 if (!isRefreshing && countTotal > 0) {
-                    item {
+                    item(span = { GridItemSpan(maxLineSpan) }) {
                         Text(
                             text = resultCountText(
                                 countTotal,
@@ -3054,7 +2803,7 @@ internal fun SearchContent(
                 // signal that they are refreshing, so the stale list below it
                 // is never mistaken for the new answer.
                 if (isRefreshing) {
-                    item {
+                    item(span = { GridItemSpan(maxLineSpan) }) {
                         SkeletonBox(
                             Modifier.fillMaxWidth(0.55f).height(RaddTokens.Space.Step20).padding(vertical = RaddTokens.Space.Sm)
                                 .testTag("searchRefreshingRow"),
@@ -3083,14 +2832,14 @@ internal fun SearchContent(
                 // untouched.
                 val suggestion = state.didYouMean?.takeIf { it.isNotBlank() && !it.equals(state.query, ignoreCase = true) }
                 if (suggestion != null) {
-                    item(key = "did-you-mean") {
+                    item(key = "did-you-mean", span = { GridItemSpan(maxLineSpan) }) {
                         TextButton(onClick = { onQueryChanged(suggestion) }) {
                             Text(text = "Did you mean $suggestion?", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
                         }
                     }
                 }
                 if (state.isFuzzy) {
-                    item {
+                    item(span = { GridItemSpan(maxLineSpan) }) {
                         FuzzyBanner(
                             query = state.query,
                             onShowExactOnly = onShowExactOnly,
@@ -3100,7 +2849,7 @@ internal fun SearchContent(
                 }
 
                 groups.forEachIndexed { groupIndex, group ->
-                    item {
+                    item(key = "group-${group.typeKey}", span = { GridItemSpan(maxLineSpan) }) {
                         // A4-F4: the header names the section, nothing more.
                         // The old "N titles" subtitle counted a third
                         // population (loaded works in this section) and read
@@ -3113,56 +2862,35 @@ internal fun SearchContent(
                             titleStyle = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
                         )
                     }
-                    // Poster-first (23 Dec 2026, owner rule: easy, not
-                    // more things): results are 2 big posters per row —
-                    // the poster identifies the movie, the title is one
-                    // small secondary line under it, and the language
-                    // pill is the only badge. The old 1-per-row rich row
-                    // left half the screen an empty box beside a floating
-                    // title (searchResults golden) and disagreed with
-                    // the 2-wide skeleton above it. Same card + width as
-                    // discovery, so nothing changes size between states.
-                    // Content keys keep a card alive across re-emission.
-                    group.items.chunked(3).forEachIndexed { rowIndex, pair ->
-                        // Season cards share one id; the season is part
-                        // of the row identity or lazy keys collide.
-                        val rowKey = group.typeKey + "-" + pair.joinToString("-") {
-                            it.id.toString() + (it.openSeasonEffective?.let { season -> "s$season" } ?: "")
-                        }
-                        item(key = rowKey) {
-                            SearchStaggeredFade(
-                                delayMillis = searchEntranceDelayMs(groupIndex * 10 + rowIndex),
-                                enterId = rowKey,
-                                enteredIds = enteredResultRowIds,
-                                onEntered = { enteredResultRowIds = enteredResultRowIds + it },
-                                staggerKey = staggerKey,
-                            ) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm),
-                                ) {
-                                    pair.forEach { post ->
-                                        PosterCard(
-                                            post = post,
-                                            onClick = { openPost(post) },
-                                            modifier = Modifier
-                                                .width(resultCardWidthDp.dp)
-                                                .testTag(SearchResultRowTag),
-                                            // Screens sprint: 3-up grid,
-                                            // one-line title, small meta.
-                                            titleMaxLines = 2,
-                                            showLanguageBadge = true,
-                                            gridStyle = true,
-                                            sharedTransitionScope = sharedTransitionScope,
-                                            animatedVisibilityScope = animatedVisibilityScope,
-                                        )
-                                    }
-                                    repeat(3 - pair.size) {
-                                        Spacer(Modifier.width(resultCardWidthDp.dp))
-                                    }
-                                }
-                            }
-                            Spacer(Modifier.height(RaddTokens.Space.Md))
+                    // One card per season stays: season cards share one
+                    // id, so the season is part of the cell key or lazy
+                    // keys collide — and opening Season 2 opens Season 2.
+                    gridItems(
+                        group.items,
+                        key = { post ->
+                            group.typeKey + "-" + post.id +
+                                (post.openSeasonEffective?.let { season -> "s$season" } ?: "")
+                        },
+                    ) { post ->
+                        val cellKey = group.typeKey + "-" + post.id +
+                            (post.openSeasonEffective?.let { season -> "s$season" } ?: "")
+                        SearchStaggeredFade(
+                            delayMillis = searchEntranceDelayMs(group.items.indexOf(post)),
+                            enterId = cellKey,
+                            enteredIds = enteredResultRowIds,
+                            onEntered = { enteredResultRowIds = enteredResultRowIds + it },
+                            staggerKey = staggerKey,
+                        ) {
+                            PosterCard(
+                                post = post,
+                                onClick = { openPost(post) },
+                                modifier = Modifier.testTag(SearchResultRowTag),
+                                titleMaxLines = 2,
+                                showLanguageBadge = true,
+                                gridStyle = true,
+                                sharedTransitionScope = sharedTransitionScope,
+                                animatedVisibilityScope = animatedVisibilityScope,
+                            )
                         }
                     }
                 }
@@ -3179,7 +2907,7 @@ internal fun SearchContent(
                 when (appendState) {
                     is LoadState.Loading -> {
                         if (showAppendSpinner) {
-                            item(key = "search-append-spinner") {
+                            item(key = "search-append-spinner", span = { GridItemSpan(maxLineSpan) }) {
                                 Box(
                                     modifier = Modifier.fillMaxWidth().padding(vertical = RaddTokens.Space.Lg),
                                     contentAlignment = Alignment.Center,
@@ -3193,7 +2921,7 @@ internal fun SearchContent(
                         }
                     }
                     is LoadState.Error -> {
-                        item {
+                        item(span = { GridItemSpan(maxLineSpan) }) {
                             InlineLoadFailure(
                                 message = friendlyNetworkError(appendState.error, "Could not load more."),
                                 onRetry = { pagingItems.retry() },
@@ -3225,6 +2953,8 @@ private fun FilterSheetContent(
     // SE-2 (round 2): the saved-filter state the footer Save action reads.
     savedFilters: List<SavedSearchFilter> = emptyList(),
     onSaveFilter: () -> Unit = {},
+    onApplySavedFilter: (SavedSearchFilter) -> Unit = {},
+    onRemoveSavedFilter: (SavedSearchFilter) -> Unit = {},
 ) {
     FilterSheetBody(
         state = state,
@@ -3240,6 +2970,8 @@ private fun FilterSheetContent(
         onDone = onDone,
         savedFilters = savedFilters,
         onSaveFilter = onSaveFilter,
+        onApplySavedFilter = onApplySavedFilter,
+        onRemoveSavedFilter = onRemoveSavedFilter,
     )
 }
 
@@ -3261,6 +2993,8 @@ internal fun FilterSheetBody(
     // SE-2 (round 2): the saved-filter state the footer Save action reads.
     savedFilters: List<SavedSearchFilter> = emptyList(),
     onSaveFilter: () -> Unit = {},
+    onApplySavedFilter: (SavedSearchFilter) -> Unit = {},
+    onRemoveSavedFilter: (SavedSearchFilter) -> Unit = {},
 ) {
     // F10 (Batch B): the sheet is two parts — a scrolling list of sections
     // and a footer that never scrolls away. The old sheet scrolled the
@@ -3290,28 +3024,21 @@ internal fun FilterSheetBody(
                 .padding(top = RaddTokens.Space.Xs),
             verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Md),
         ) {
-            // Type moved here from the rail: the rail now carries only the Type
-            // chips and the Filters button, so the sheet is the one place where
-            // every facet lives together.
-            FacetChips(
-                title = "Type",
-                options = typeChips,
-                label = { it.first },
-                isSelected = { option ->
-                    // Audit Search #9: "Complete series" is a switch below
-                    // now, and complete series are series — the Series chip
-                    // reads selected while the switch is on, so the sheet
-                    // never shows no Type active with a type filter applied.
-                    if (option.second == "series") {
-                        state.filters.type == "series" || state.filters.type == "complete_season"
-                    } else {
-                        state.filters.type == option.second
-                    }
-                },
-                onSelect = { onSelectType(it.second) },
-                allDescription = "All types",
-                icon = R.drawable.ic_action_grid,
-            )
+            // MovieBox lane (24 Dec 2026): saved combinations live
+            // here inside the one sheet — one tap re-applies, the X
+            // removes — instead of a row stacked over the results.
+            if (savedFilters.isNotEmpty()) {
+                FacetHeader(title = "Saved filters", icon = R.drawable.ic_action_grid)
+                SavedFilterRow(
+                    savedFilters = savedFilters,
+                    onApply = { saved -> onApplySavedFilter(saved); onDone() },
+                    onRemove = onRemoveSavedFilter,
+                )
+                HorizontalDivider(Modifier.padding(top = RaddTokens.Space.Xs), thickness = RaddTokens.Divider.Hairline, color = MaterialTheme.colorScheme.outlineVariant)
+            }
+            // Type lives on the filter bar (All/Movies/Series/Anime);
+            // the sheet owns the facets. Only the Complete-series
+            // refinement of Series stays here.
             // Audit Search #9: "Complete series" is a type value
             // (content_type complete_season), not a boolean — but it sat
             // as a lone wrapped row inside the Type chip grid. It is a
@@ -3355,15 +3082,6 @@ internal fun FilterSheetBody(
             }
             HorizontalDivider(Modifier.padding(top = RaddTokens.Space.Xs), thickness = RaddTokens.Divider.Hairline, color = MaterialTheme.colorScheme.outlineVariant)
             FacetChips(
-                title = "Industry",
-                options = IndustryFilter.entries,
-                label = { it.label },
-                isSelected = { state.filters.industry == it },
-                onSelect = onSelectIndustry,
-                allDescription = "All industries",
-                icon = R.drawable.ic_action_film,
-            )
-            FacetChips(
                 title = "Genre",
                 // Kids: deny genres are not offered at all.
                 options = if (state.kidsMode) KidsSafeGenreFilters else GenreFilter.entries,
@@ -3373,6 +3091,39 @@ internal fun FilterSheetBody(
                 allDescription = "All genres",
                 icon = R.drawable.ic_action_tv,
             )
+            FacetChips(
+                title = "Industry",
+                options = IndustryFilter.entries,
+                label = { it.label },
+                isSelected = { state.filters.industry == it },
+                onSelect = onSelectIndustry,
+                allDescription = "All industries",
+                icon = R.drawable.ic_action_film,
+            )
+            FacetHeader(title = "Year range", icon = R.drawable.ic_action_calendar)
+            Text(
+                stringResource(R.string.search_filters_help),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Md),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                YearField(
+                    label = "From",
+                    value = state.filters.yearFrom?.toString() ?: "",
+                    onSet = { it?.let { n -> onSetYearRange(n, state.filters.yearTo) } ?: onSetYearRange(null, state.filters.yearTo) },
+                    modifier = Modifier.weight(1f),
+                )
+                YearField(
+                    label = "To",
+                    value = state.filters.yearTo?.toString() ?: "",
+                    onSet = { it?.let { n -> onSetYearRange(state.filters.yearFrom, n) } ?: onSetYearRange(state.filters.yearFrom, null) },
+                    modifier = Modifier.weight(1f),
+                )
+            }
             // Audit Search #10 (Nov 2026): Language was a collapsed "All ⌄"
             // dropdown while every other section shows chips. The chips are
             // visible now, like the rest — eleven chips in a FlowRow, the
@@ -3433,35 +3184,11 @@ internal fun FilterSheetBody(
             }
             HorizontalDivider(Modifier.padding(top = RaddTokens.Space.Xs), thickness = RaddTokens.Divider.Hairline, color = MaterialTheme.colorScheme.outlineVariant)
 
-            FacetHeader(title = "Year range", icon = R.drawable.ic_action_calendar)
-            Text(
-                stringResource(R.string.search_filters_help),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Md),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                YearField(
-                    label = "From",
-                    value = state.filters.yearFrom?.toString() ?: "",
-                    onSet = { it?.let { n -> onSetYearRange(n, state.filters.yearTo) } ?: onSetYearRange(null, state.filters.yearTo) },
-                    modifier = Modifier.weight(1f),
-                )
-                YearField(
-                    label = "To",
-                    value = state.filters.yearTo?.toString() ?: "",
-                    onSet = { it?.let { n -> onSetYearRange(state.filters.yearFrom, n) } ?: onSetYearRange(state.filters.yearFrom, null) },
-                    modifier = Modifier.weight(1f),
-                )
-            }
             Spacer(Modifier.height(RaddTokens.Space.Sm))
         }
         HorizontalDivider(thickness = RaddTokens.Divider.Hairline, color = MaterialTheme.colorScheme.outlineVariant)
         // SE-2 (round 2): "Save this filter" — keeps the current combination
-        // as a one-tap row above the results. Disabled while nothing is
+        // as a one-tap saved filter at the top of this sheet. Disabled while nothing is
         // active (there is nothing to keep) and at the cap of 8 saved.
         // Video audit issue 37 (Nov 2026): a greyed button with no reason
         // reads as broken — the line under it always says why it is off,

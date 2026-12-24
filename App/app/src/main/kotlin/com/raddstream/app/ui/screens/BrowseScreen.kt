@@ -44,19 +44,16 @@ import com.raddstream.app.R
 import com.raddstream.app.network.friendlyNetworkError
 import com.raddstream.app.network.models.Post
 import com.raddstream.app.network.models.listKey
-import com.raddstream.app.ui.components.AdPlacements
 import com.raddstream.app.ui.components.CatalogGridColumns
 import com.raddstream.app.ui.components.EmptyState
 import com.raddstream.app.ui.components.ErrorState
 import com.raddstream.app.ui.components.InlineLoadFailure
-import com.raddstream.app.ui.components.PanelAdCard
 import com.raddstream.app.ui.components.PosterCard
 import com.raddstream.app.ui.components.PosterCellSkeleton
 import com.raddstream.app.ui.components.PosterGridSkeleton
 import com.raddstream.app.ui.components.RaddChip
 import com.raddstream.app.ui.components.prefetchPosterArt
 import com.raddstream.app.ui.components.scrollAheadPrefetchUrls
-import com.raddstream.app.ui.theme.LocalAppDesign
 import com.raddstream.app.viewmodel.BrowseViewModel
 import com.raddstream.app.viewmodel.SearchSort
 
@@ -153,7 +150,7 @@ fun BrowseScreen(
                 // The real grid's bottom breathing is 32dp, not the
                 // skeleton's 24dp default — a short category would jump
                 // 8dp at the bottom when its rows arrived.
-                contentPadding = PaddingValues(top = 8.dp, bottom = 32.dp, start = 16.dp, end = 16.dp),
+                contentPadding = PaddingValues(top = 8.dp, bottom = 32.dp, start = 12.dp, end = 12.dp),
             )
             refreshState is LoadState.Error && loadedCount == 0 ->
                 ErrorState(
@@ -210,7 +207,7 @@ internal fun BrowseSortRow(
         modifier = modifier
             .fillMaxWidth()
             .horizontalScroll(rememberScrollState())
-            .padding(horizontal = 16.dp, vertical = 8.dp)
+            .padding(horizontal = 12.dp, vertical = 8.dp)
             .testTag(BrowseSortRowTag),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
@@ -232,9 +229,11 @@ internal const val BrowseSortRowTag = "browseSortRow"
 internal const val BrowseSortChipTagPrefix = "browseSortChip:"
 
 /**
- * Flow mockup (Nov 2026): the category grid itself — two columns of the
- * canonical [PosterCard] on a phone, bold title + "year · type" meta, no
- * bottom nav. Extracted from [BrowseScreen] so the grid is testable
+ * Flow mockup (Nov 2026): the category grid itself — the canonical
+ * [PosterCard] on a phone, bold title + "year · type" meta, no
+ * bottom nav. MovieBox lane (24 Dec 2026): the same 3-column,
+ * 12dp-gutter, 8dp-gap grid Search results use, and no ad card ever
+ * sits in a poster cell. Extracted from [BrowseScreen] so the grid is testable
  * without the ViewModel: the screen keeps the Scaffold, the paging and
  * the state machine, and this renders only the rows.
  *
@@ -251,28 +250,14 @@ internal fun BrowsePosterGrid(
     onPostClick: (Post) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val adDesign = LocalAppDesign.current
-    val adViewer = com.raddstream.app.ui.theme.LocalAdViewer.current
     LazyVerticalGrid(
         state = gridState,
         columns = CatalogGridColumns,
         modifier = modifier,
-        contentPadding = PaddingValues(top = 8.dp, bottom = 32.dp, start = 16.dp, end = 16.dp),
+        contentPadding = PaddingValues(top = 8.dp, bottom = 32.dp, start = 12.dp, end = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        // Lane6: panel browse/poster grid ad placements (fail-closed
-        // in adPlacementVisible; item only exists when visible).
-        if (adDesign.adPlacementVisible(AdPlacements.BROWSE_GRID, adViewer)) {
-            item(key = "browseAd", span = { GridItemSpan(maxLineSpan) }) {
-                PanelAdCard(AdPlacements.BROWSE_GRID, adViewer)
-            }
-        }
-        if (adDesign.adPlacementVisible(AdPlacements.POSTER_GRID, adViewer)) {
-            item(key = "posterGridAd", span = { GridItemSpan(maxLineSpan) }) {
-                PanelAdCard(AdPlacements.POSTER_GRID, adViewer)
-            }
-        }
         items(
             count = pagingItems.itemCount,
             // A loaded row is keyed by its post id; a placeholder has no
@@ -326,5 +311,5 @@ internal fun BrowsePosterGrid(
     }
 }
 
-/** Poster cells the load-more footer stands in with — two rows on a phone. */
-private const val LOAD_MORE_SKELETON_CELLS = 4
+/** Poster cells the load-more footer stands in with — two 3-wide rows on a phone. */
+private const val LOAD_MORE_SKELETON_CELLS = 6

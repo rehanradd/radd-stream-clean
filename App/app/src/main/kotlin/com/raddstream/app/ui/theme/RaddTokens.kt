@@ -216,6 +216,8 @@ object RaddTokens {
         val LiveDotSize: Dp = 10.dp
         val SurprisePaddingHorizontal: Dp = 14.dp
         val LiveRowPaddingVertical: Dp = 10.dp
+        /** Search hot-row poster thumb width: 44dp (MovieBox ranked row). */
+        val HotThumbWidth: Dp = 44.dp
         // Detail component geometry (designer Detail slices, 23 Dec;
         // token-union: same one Component object, 42 members total).
         /** Trailer hero box minimum height. */

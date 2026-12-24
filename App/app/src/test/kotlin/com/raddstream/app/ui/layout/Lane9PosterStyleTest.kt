@@ -114,7 +114,7 @@ class Lane9PosterStyleTest {
         // clear thick line beside the row text.
         assertTrue(
             "search keeps three posters per row",
-            "(screenWidthDp - 48) / 3" in search,
+            "(screenWidthDp - 40) / 3" in search,
         )
         assertEquals(56, CardGeometry.DOWNLOADS_ROW_THUMB_WIDTH_DP)
         assertTrue(

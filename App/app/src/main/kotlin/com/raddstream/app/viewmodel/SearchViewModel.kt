@@ -195,6 +195,15 @@ enum class LanguageFilter(val label: String, val wireValue: String?) {
     HINDI("Hindi", "hindi"),
     URDU("Urdu", "urdu"),
     PUNJABI("Punjabi", "punjabi"),
+    // MovieBox filter lane (24 Dec 2026): the badge words a desi viewer
+    // picks by. No server wire value exists for these three facts, so
+    // wireValue stays null (nothing unproven is sent) and
+    // filterSearchFilters applies the same client truth the Home chips
+    // and the card badge read (isDualPost/isEngSubPost/isOriginalPost).
+    // Saved filters persist them by enum name, like every other facet.
+    DUAL("Dual", null),
+    ENG_SUB("Eng Sub", null),
+    ORIGINAL("Original", null),
     TAMIL("Tamil", "tamil"),
     TELUGU("Telugu", "telugu"),
     BENGALI("Bengali", "bengali"),
@@ -2104,9 +2113,12 @@ internal fun effectiveSearchWireSort(query: String, sort: SearchSort): String =
 /**
  * 3685: filters actually apply on screen even if a server route
  * ignores one (v2 industry, sci-fi spelling). Type/genre/industry
- * are checkable from the row; language/quality are not (dual-audio
- * rows, no quality column) so they stay server-only. Unknown genre
- * data keeps the row — never empty a page on missing metadata.
+ * are checkable from the row; a named language/quality are not
+ * (dual-audio rows, no quality column) so they stay server-only.
+ * Dual/Eng Sub/Original have no wire value at all, so their badge
+ * truth is checked here from the row, exactly as Home checks it.
+ * Unknown genre data keeps the row — never empty a page on missing
+ * metadata.
  */
 internal fun filterSearchFilters(posts: List<Post>, filters: SearchFilters): List<Post> =
     posts.filter { post ->
@@ -2148,6 +2160,12 @@ internal fun filterSearchFilters(posts: List<Post>, filters: SearchFilters): Lis
                 (industry == IndustryFilter.SOUTH_INDIAN &&
                     have in listOf("south indian", "south_indian"))
             if (!ok) return@filter false
+        }
+        when (filters.language) {
+            LanguageFilter.DUAL -> if (!isDualPost(post)) return@filter false
+            LanguageFilter.ENG_SUB -> if (!isEngSubPost(post)) return@filter false
+            LanguageFilter.ORIGINAL -> if (!isOriginalPost(post)) return@filter false
+            else -> Unit
         }
         true
     }

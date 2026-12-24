@@ -223,7 +223,7 @@ class SearchAuditFixesTest {
     fun filtersActionIsNeverSelectedWhileTypeChipsAre() {
         compose.setContent {
             RaddStreamTheme {
-                Box(Modifier.size(width = 360.dp, height = 120.dp)) {
+                Box(Modifier.size(width = 360.dp, height = 200.dp)) {
                     FilterRail(
                         state = SearchUiState(
                             filters = SearchFilters(
@@ -239,8 +239,10 @@ class SearchAuditFixesTest {
                 }
             }
         }
-        // Three filters active — and the action still reads as an action.
-        compose.onNodeWithContentDescription("Filters, 3 active").assertIsNotSelected()
+        // Genre/Industry read on their own facet chips; the door counts
+        // only its own sections (sort here) — and still reads as an action.
+        compose.onNodeWithText("Action").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Filters, 1 active").performScrollTo().assertIsNotSelected()
         // The selected type chip keeps its fill; the contrast is the point.
         compose.onNodeWithText("Movies").assertIsSelected()
     }
