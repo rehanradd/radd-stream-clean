@@ -2159,7 +2159,7 @@ internal fun DetailContent(
                     SectionHeader(title = "More Like This")
                     MediaRail(
                         items = similarTitles,
-                        key = { it.id },
+                        key = { "${it.workRef}|${it.workId}|${it.id}|${it.title}|${it.year}" },
                         // Screens sprint (23 Dec 2026): More Like
                         // matches the Home rail — 112dp, one-line
                         // title, year · language meta (homeRailStyle).

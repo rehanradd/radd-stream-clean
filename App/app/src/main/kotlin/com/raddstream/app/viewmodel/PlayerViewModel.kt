@@ -3990,7 +3990,7 @@ class PlayerViewModel @Inject constructor(
                 _ui.update { it.copy(qualityRungs = listOf(LadderRung(band = band, streamId = handle, label = "Current version", isHls = false))) }
             }
         }
-        _ui.update { it.copy(moreSheetVisible = false, speedSheetVisible = false, tracksSheetVisible = false, subtitleSheetVisible = false, subtitleOffsetSheetVisible = false, printSheetVisible = false, sleepSheetVisible = false, eqSheetVisible = false, decoderSheetVisible = false, queueSheetVisible = false, qualitySheetVisible = true) }
+        _ui.update { it.copy(moreSheetVisible = false, speedSheetVisible = false, tracksSheetVisible = false, subtitleSheetVisible = false, subtitleOffsetSheetVisible = false, printSheetVisible = false, sleepSheetVisible = false, eqSheetVisible = false, decoderSheetVisible = false, queueSheetVisible = false, qualitySheetVisible = true, onWifi = connectivityProbe.current() == NetworkClass.WIFI) }
         // Audit 2026-12-13: warm every rung handle while the viewer
         // reads the sheet, so a quality/copy switch lands on a banked
         // resolve instead of a cold reload. The current copy keeps
@@ -4540,7 +4540,7 @@ class PlayerViewModel @Inject constructor(
         val title = _ui.value.pendingTitle?.takeIf { it.isNotBlank() } ?: "Video"
         val posterUrl = _ui.value.posterUrl?.takeIf { it.isNotBlank() }
         val rowPostId = when {
-            scope.postId > 0 -> scope.postId
+            scope.postId != 0 -> scope.postId
             scope.workId > 0L && scope.workId <= Int.MAX_VALUE -> -scope.workId.toInt()
             else -> 0
         }

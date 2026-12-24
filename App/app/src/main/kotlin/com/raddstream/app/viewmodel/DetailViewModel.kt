@@ -1779,7 +1779,7 @@ class DetailViewModel @Inject constructor(
     private fun loadResume() {
         val post = _uiState.value.post
         val workRef = post?.workRef?.takeIf { it.isNotBlank() }
-            ?: localOnlyWorkRef(post?.id ?: 0, workId)
+            ?: localOnlyWorkRef(post?.id ?: 0, workId.takeIf { it > 0L } ?: post?.workId ?: 0L)
         if (workRef == null) {
             // No work identity, so no history to look up — the lookup is
             // settled with "never watched", not left hanging.
@@ -1797,7 +1797,11 @@ class DetailViewModel @Inject constructor(
             val resume = resumePointFor(rows)
             // The button only shows when its print is still on the page:
             // a resume whose episode lost every print is a dead button.
-            val playable = _uiState.value.layout?.let { resumePrintFor(it, resume) != null } ?: false
+            val playable = _uiState.value.layout?.let { layout ->
+                resumePrintFor(layout, resume) != null ||
+                    (resume != null && resume.season > 0 && resume.episode > 0 &&
+                        guideEpisode(resume.season, resume.episode)?.guideUnitId != null)
+            } ?: false
             _uiState.update {
                 it.copy(
                     resume = resume,
@@ -1823,7 +1827,11 @@ class DetailViewModel @Inject constructor(
     /** Play the Resume button's episode: its best print, not the work's. */
     fun playResume() {
         val layout = _uiState.value.layout ?: return
-        val print = resumePrintFor(layout, _uiState.value.resume) ?: return
+        val resume = _uiState.value.resume
+        val print = resumePrintFor(layout, resume)
+            ?: resume?.takeIf { it.season > 0 && it.episode > 0 }
+                ?.let { episodePlayPrint(layout, it.season, it.episode) }
+            ?: return
         playPrint(print)
     }
 
@@ -1847,20 +1855,28 @@ class DetailViewModel @Inject constructor(
      * actually plays from, and the one [playV2Bundle] stages.
      */
     fun ladderForEpisode(season: Int, episode: Int): LadderForScope {
-        val groups = rawDetail?.optionGroups ?: return LadderForScope.EMPTY
+        val groups = rawDetail?.optionGroups.orEmpty()
         val gated = ladderForEpisodeScope(groups, season, episode, premiumAccess, freeQualityCap)
         // 3834: proven in-manifest bands join, premium still gated out.
-        val merged = withExpandedBands(gated, season, episode)
+        val expanded = withExpandedBands(gated, season, episode)
+        // APK4503: guide bands for E4+ (option_groups cap) join here so
+        // Play label, episode row, download sheet all see same choice.
+        val guide = guideEpisode(season, episode)
+        val merged = mergeGuideBands(expanded, guide?.guideUnitId, guide?.guideBands.orEmpty())
         return merged.copy(options = merged.options.filter {
             VipQualityGate.allowsBand(it.band, premiumAccess, freeQualityCap)
         })
     }
 
+    private fun guideEpisode(season: Int, episode: Int): EpisodeGroup? =
+        _uiState.value.layout?.seasons?.firstOrNull { it.number == season }
+            ?.episodes?.firstOrNull { it.numberWithinSeason == episode }
+
     /** 3834 Lane A: merge player-proven in-manifest bands for this scope. */
     private fun expandedScopeKey(season: Int?, episode: Int?): String? {
         val post = _uiState.value.post
         val workRef = post?.workRef?.takeIf { it.isNotBlank() } ?: rawDetail?.workRef?.takeIf { it.isNotBlank() }
-            ?: localOnlyWorkRef(post?.id ?: 0, workId)
+            ?: localOnlyWorkRef(post?.id ?: 0, workId.takeIf { it > 0L } ?: post?.workId ?: 0L)
         return PlayerSessionStore.expandedBandsKey(workRef, season, episode)
     }
 
@@ -1939,7 +1955,7 @@ class DetailViewModel @Inject constructor(
                 it.seasons.flatMap { season -> season.episodes.flatMap { e -> e.prints } + season.packedPrints }
         }.orEmpty()
         val providerOnly = bestPrint == null && allPrints.any { it.opensProviderPage }
-        val canPlay = resume != null || bestPrint != null
+        val canPlay = resume != null || bestPrint != null || primaryNext != null
         // b3729 truth consistency: ONE next-episode value feeds the
         // Play label, the episode row's Next mark, the download target
         // and the default row season. Before, Play followed the picked
@@ -2074,6 +2090,7 @@ class DetailViewModel @Inject constructor(
                 next != null && (
                     ladderForEpisode(next.first, next.second).options
                         .any { it.streamId.isNotBlank() && !it.isProviderPage } ||
+                        guideEpisode(next.first, next.second)?.guideUnitId != null ||
                         episodeHasKeepable(layout, next.first, next.second)
                     )
             }
@@ -2493,6 +2510,7 @@ class DetailViewModel @Inject constructor(
      * has none, instead of opening a sheet with nothing in it.
      */
     fun episodeHasDownloadCopy(season: Int, episode: Int): Boolean {
+        if (guideEpisode(season, episode)?.guideUnitId != null) return true
         val ladder = ladderForEpisode(season, episode)
         return ladder.options.any { !it.isProviderPage && it.streamId.isNotBlank() }
     }
@@ -2516,9 +2534,13 @@ class DetailViewModel @Inject constructor(
      * for THIS episode. Nothing invented: proof only.
      */
     private fun episodeSheetLadder(season: Int, episode: Int): LadderForScope {
-        val groups = rawDetail?.optionGroups ?: return LadderForScope.EMPTY
-        val base = withExpandedBands(
-            QualityLadder.forNumberedScope(groups, season, episode), season, episode,
+        val groups = rawDetail?.optionGroups.orEmpty()
+        val guide = guideEpisode(season, episode)
+        val base = mergeGuideBands(
+            withExpandedBands(
+                QualityLadder.forNumberedScope(groups, season, episode), season, episode,
+            ),
+            guide?.guideUnitId, guide?.guideBands.orEmpty(),
         )
         val ready = _uiState.value.downloadPrepare as? DownloadPrepareState.Ready
             ?: return base
@@ -2734,12 +2756,10 @@ class DetailViewModel @Inject constructor(
         var scope: Pair<Int, Int>? = null
         val base = if (layout?.isSeriesLike == true) {
             val next = nextUnwatchedEpisode(layout, _uiState.value.episodeProgress)
-            val episode = next?.let {
-                QualityLadder.forNumberedScope(groups, it.first, it.second)
-            }
+            val episode = next?.let { ladderForEpisode(it.first, it.second) }
             if (next != null && episode != null && !episode.isEmpty) {
                 scope = next
-                withExpandedBands(episode, next.first, next.second)
+                episode
             } else {
                 withExpandedBands(QualityLadder.forNumberedScope(groups, null, null), null, null)
             }
@@ -3445,7 +3465,7 @@ class DetailViewModel @Inject constructor(
                     val qualities = withTimeoutOrNull(DOWNLOAD_PREPARE_TIMEOUT_MS) {
                         catalogRepository.prepareDownload(
                             preparePrint.releaseId,
-                            legacyReleaseId = workId < 0,
+                            legacyReleaseId = workId < 0 || print.guideUnitId != null,
                             quality = episodeBand,
                             // Same copy Detail/Play show for this episode.
                             copyId = opt.copyId,
@@ -6919,15 +6939,19 @@ class DetailViewModel @Inject constructor(
         // need the server's handle: fall back to a device-local key
         // (localOnly, never sent to sync) so resume works on this phone.
         val serverRef = post?.workRef?.takeIf { it.isNotBlank() }
+        val effectiveWorkId = workId.takeIf { it > 0L }
+            ?: post?.workId?.takeIf { it > 0L }
+            ?: (post?.id?.takeIf { it < 0 }?.let { -it.toLong() })
+            ?: 0L
         val workRef = serverRef
-            ?: localOnlyWorkRef(post?.id ?: 0, workId) ?: return null
+            ?: localOnlyWorkRef(post?.id ?: 0, effectiveWorkId) ?: return null
         val scope = PlayerSessionStore.SyncScope(
             workRef = workRef,
             season = season ?: 0,
             episode = episode ?: 0,
             postId = post?.id ?: 0,
             workType = post?.contentType,
-            workId = workId.takeIf { it > 0L } ?: 0L,
+            workId = effectiveWorkId,
             localOnly = serverRef == null,
         )
         PlayerSessionStore.Instance.stageWorkRef(streamId = streamId, scope = scope)

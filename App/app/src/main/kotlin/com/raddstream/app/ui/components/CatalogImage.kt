@@ -489,7 +489,8 @@ fun CatalogImage(
         // caller with a fallback candidate swaps instead of stranding
         // on the placeholder (the Blue Box hero). A metered-data gate
         // is NOT refused: that load may run later, so it stays silent.
-        built to (clean != null && !allowed)
+        built to (clean != null && !allowed &&
+            !ArtUrlPolicy.isRelativeArtWaiting(url, serverUrl))
     }
     LaunchedEffect(artRefused, url) {
         if (artRefused) onLoadFailed?.invoke()

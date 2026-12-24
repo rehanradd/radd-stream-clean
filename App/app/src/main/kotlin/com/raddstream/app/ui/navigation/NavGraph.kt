@@ -614,9 +614,37 @@ private fun NavHostController.navigateToPost(
     // copy on the stack. The two onboarding navigates (Setup/Region) are
     // the only exception: their popUpTo(inclusive) already leaves the
     // source off the stack, so there is nothing to stack.
+    val current = currentBackStackEntry
+    val currentPostId = current?.arguments?.getInt(Screen.Detail.ARG_POST_ID) ?: 0
+    val currentWorkId = current?.arguments?.getLong(Screen.Detail.ARG_WORK_ID) ?: -1L
     navigate(route) {
-        launchSingleTop = true
+        launchSingleTop = shouldSingleTopDetail(
+            currentRoute = current?.destination?.route,
+            currentPostId = currentPostId,
+            currentWorkId = currentWorkId,
+            targetPostId = post.id,
+            targetWorkId = post.workId ?: -1L,
+        )
     }
+}
+
+/**
+ * APK4503 More Like root: launchSingleTop compares destination, not
+ * arguments, so Detail -> different Detail reused the same entry and
+ * the tap looked dead. Same title stays singleTop (double-tap guard);
+ * a different title pushes, so Back returns to the previous Detail.
+ */
+internal fun shouldSingleTopDetail(
+    currentRoute: String?,
+    currentPostId: Int,
+    currentWorkId: Long,
+    targetPostId: Int,
+    targetWorkId: Long,
+): Boolean {
+    if (currentRoute != Screen.Detail.route) return true
+    val sameWork = currentWorkId > 0L && targetWorkId > 0L && currentWorkId == targetWorkId
+    val samePost = currentPostId != 0 && targetPostId != 0 && currentPostId == targetPostId
+    return sameWork || samePost
 }
 
 @OptIn(ExperimentalSharedTransitionApi::class, ExperimentalLayoutApi::class)
@@ -957,6 +985,19 @@ fun RaddStreamNavGraph(
                                     // is kept, only children above it pop.
                                     if (navController.currentDestination?.route != item.route) {
                                         navController.popBackStack(item.route, false)
+                                    }
+                                    // APK4503 Home wrong: if the saved
+                                    // segment still sits above the tab,
+                                    // land on the tab root in one tap.
+                                    if (navController.currentDestination?.route != item.route) {
+                                        navController.navigate(item.navigateRoute) {
+                                            popUpTo(Screen.Home.route) {
+                                                inclusive = item.route == Screen.Home.route
+                                                saveState = false
+                                            }
+                                            launchSingleTop = true
+                                            restoreState = false
+                                        }
                                     }
                                 }
                             },

@@ -148,6 +148,8 @@ data class RankedPrint(
     val episodeFrom: Int?,
     val episodeTo: Int?,
     val links: List<RankedLink>,
+    /** Guide unit id when this print was materialised from episode_guide. */
+    val guideUnitId: Int? = null,
 ) {
     val resolution: Resolution get() = descriptor.resolution
     val sourceTag: SourceTag get() = descriptor.sourceTag
@@ -272,6 +274,9 @@ data class EpisodeGroup(
      * branded gradient card when there is no poster either.
      */
     val stillUrl: String? = null,
+    /** Server-proved guide unit + bands for this exact episode. */
+    val guideUnitId: Int? = null,
+    val guideBands: List<String> = emptyList(),
 ) {
     val bestPrint: RankedPrint? get() = prints.maxByOrNull { it.rankKey }
     val onlyPacked: Boolean get() = prints.isNotEmpty() && prints.all { it.isPacked }
@@ -513,6 +518,13 @@ object ReleaseLayoutBuilder {
         // releases already showed. Without a guide this is exactly the
         // old grouping: the print seasons, nothing else.
         val guideBySeason = episodeGuide.associate { it.season to it }
+        // APK4503: guide is per-episode rows (Stranger 42, Naruto 96)
+        // while releases/option_groups cap at 4. Collapsing guide by
+        // season hid E4-E6+. Keep every guide episode row.
+        val guideEpisodes = episodeGuide
+            .filter { it.episode > 0 }
+            .groupBy { it.season }
+            .mapValues { (_, rows) -> rows.associateBy { it.episode } }
         val seasonNumbers = if (episodeGuide.isEmpty()) {
             bySeason.keys.sorted()
         } else {
@@ -523,6 +535,7 @@ object ReleaseLayoutBuilder {
             val packed = seasonPrints.filter { it.isPacked }
             val perEpisode = seasonPrints.filterNot { it.isPacked }
             val epNumbers = sortedSetOf<Int>()
+            guideEpisodes[seasonNum]?.keys?.let { epNumbers.addAll(it) }
             perEpisode.forEach { p ->
                 val from = p.episodeFrom ?: return@forEach
                 val to = (p.episodeTo ?: from).coerceAtLeast(from).coerceAtMost(from + 500)
@@ -535,13 +548,24 @@ object ReleaseLayoutBuilder {
                     val to = (p.episodeTo ?: from).coerceAtLeast(from)
                     num in from..to
                 }
+                val guide = guideEpisodes[seasonNum]?.get(num)
+                val guidePrint = guide?.let { guidePrintFor(it) }
                 EpisodeGroup(
                     season = seasonNum,
                     numberWithinSeason = num,
                     absoluteNumber = num,
-                    title = covering.firstNotNullOfOrNull { it.rawTitle?.takeIf(String::isNotBlank) },
-                    prints = orderPrints(covering + packed, region),
-                    stillUrl = publishedStills[seasonNum to num],
+                    title = guide?.title?.takeIf(String::isNotBlank)
+                        ?: covering.firstNotNullOfOrNull { it.rawTitle?.takeIf(String::isNotBlank) },
+                    prints = orderPrints(
+                        covering + packed + listOfNotNull(
+                            guidePrint?.takeIf { covering.isEmpty() },
+                        ),
+                        region,
+                    ),
+                    stillUrl = publishedStills[seasonNum to num] ?: guide?.stillUrl,
+                    guideUnitId = guide?.unitId,
+                    guideBands = guide?.qualityOptions.orEmpty()
+                        .map { it.trim() }.filter { it.isNotBlank() }.distinct(),
                 )
             }
             SeasonGroup(
@@ -550,7 +574,9 @@ object ReleaseLayoutBuilder {
                 packedPrints = orderPrints(packed, region),
                 artworkUrl = publishedPosters[seasonNum]
                     ?: artworkAt(pool, seasonIndex),
-                totalEpisodes = guideBySeason[seasonNum]?.episodeCount,
+                totalEpisodes = guideBySeason[seasonNum]?.episodeCount
+                    ?.takeIf { it > 0 }
+                    ?: guideEpisodes[seasonNum]?.size,
                 packOnly = guideBySeason[seasonNum]?.packOnly ?: false,
             )
         }
@@ -635,6 +661,52 @@ object ReleaseLayoutBuilder {
         val langs = prints.flatMap { it.languages }.distinct()
         if (langs.isNotEmpty()) out.add(langs.joinToString("/") + " audio")
         return out.toList()
+    }
+
+    /**
+     * APK4503: a guide-only episode still plays/downloads by its proved
+     * unit id (player Next already used playV2(unit, legacy=true)).
+     * One synthetic print carries that identity; no size/host invented.
+     */
+    private fun guidePrintFor(guide: EpisodeGuideEntry): RankedPrint? {
+        val unitId = guide.unitId?.takeIf { it > 0 } ?: return null
+        val bands = guide.qualityOptions.orEmpty()
+            .map { it.trim() }.filter { it.isNotBlank() }
+        val bestBand = bands.maxByOrNull {
+            it.filter(Char::isDigit).toIntOrNull() ?: 0
+        }
+        val descriptor = ReleaseLabelParsing.describe(
+            releaseTitle = "S${guide.season} E${guide.episode}",
+            quality = bestBand,
+            season = guide.season.toString(),
+            episode = guide.episode.toString(),
+        )
+        return RankedPrint(
+            releaseId = unitId,
+            rawTitle = guide.title,
+            descriptor = descriptor,
+            languages = descriptor.audioLanguages,
+            sizeBytes = null,
+            coverage = CoverageType.SINGLE_EPISODE,
+            season = guide.season,
+            episodeFrom = guide.episode,
+            episodeTo = guide.episode,
+            links = listOf(
+                RankedLink(
+                    streamId = unitId.toString(),
+                    linkId = null,
+                    health = LinkState.ACTIVE,
+                    ephemeral = false,
+                    resumable = true,
+                    playUrl = "/api/v1/stream?id=$unitId",
+                    label = null,
+                    kind = "resolve",
+                    playability = Playability.BOTH,
+                    score = 0,
+                ),
+            ),
+            guideUnitId = unitId,
+        )
     }
 
     private fun toPrint(release: ReleaseDetail, workType: WorkType?): RankedPrint {

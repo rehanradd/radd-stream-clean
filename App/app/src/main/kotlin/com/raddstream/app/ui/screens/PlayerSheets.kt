@@ -384,7 +384,7 @@ internal fun QualitySheet(state: PlayerUiState, vm: PlayerViewModel) {
                     title = if (state.qualityAuto) state.qualityChoiceLabel ?: stringResource(R.string.player_quality_auto) else stringResource(R.string.player_quality_auto),
                     sizeText = stringResource(R.string.player_quality_auto_note),
                     selected = state.qualityAuto,
-                    badgeText = playerQualityBadge(isAuto = true, bandLabel = "auto")?.let { if (it == "DATA_SAVER") stringResource(R.string.player_quality_data_saver) else it },
+                    badgeText = playerQualityBadge(isAuto = true, bandLabel = "auto", dataSaver = state.dataSaver, cappedStart = state.dataSaverCappedStart, onWifi = state.onWifi)?.let { if (it == "DATA_SAVER") stringResource(R.string.player_quality_data_saver) else it },
                     onClick = { vm.selectQualityBand("auto") },
                 )
                 // One row per rung with an honest label (real band, else
@@ -400,7 +400,7 @@ internal fun QualitySheet(state: PlayerUiState, vm: PlayerViewModel) {
                         sizeText = rung.sizeBytes?.takeIf { it >= 1_000_000 }
                             ?.let { "≈ " + QualityOption.formatBytes(it) }
                             ?: stringResource(R.string.player_quality_size_checking),
-                        badgeText = playerQualityBadge(isAuto = false, bandLabel = label)?.let { if (it == "DATA_SAVER") stringResource(R.string.player_quality_data_saver) else it },
+                        badgeText = playerQualityBadge(isAuto = false, bandLabel = label, dataSaver = state.dataSaver, cappedStart = state.dataSaverCappedStart, onWifi = state.onWifi)?.let { if (it == "DATA_SAVER") stringResource(R.string.player_quality_data_saver) else it },
                         // Check marks the ACTUAL playing band when known
                         // (HD picked + 360p playing + Data Saver on must
                         // not check HD); fall back to the pick pre-frame.
@@ -425,8 +425,11 @@ internal fun QualitySheet(state: PlayerUiState, vm: PlayerViewModel) {
                         title = option.label,
                         sizeText = stringResource(R.string.detail_sheet_no_working_link),
                         selected = false,
-                        enabled = false,
-                        onClick = {},
+                        // APK4503 Naruto 480: a disabled row ate the
+                        // tap with no toast. Keep it tappable so the
+                        // VM explains / steps to the highest lower.
+                        enabled = true,
+                        onClick = { vm.selectQualityBand(option.label) },
                     )
                 }
             }
@@ -446,17 +449,22 @@ internal fun QualitySheet(state: PlayerUiState, vm: PlayerViewModel) {
                     // silently capped; if the playing variant differs,
                     // say so. Auto capped start says its real start.
                     Text(
-                        when {
-                            !state.qualityAuto && state.playingVideoHeight != null &&
-                                state.playingVideoHeight > 0 ->
-                                stringResource(R.string.player_playing_band, state.playingVideoHeight) +
-                                    if (state.dataSaver) stringResource(R.string.player_data_saver_suffix) else ""
-                            state.dataSaverCappedStart ->
+                        when (saveDataFooter(state.qualityAuto, state.dataSaver, state.dataSaverCappedStart, state.onWifi)) {
+                            SaveDataFooter.MANUAL ->
+                                if (state.playingVideoHeight != null && state.playingVideoHeight > 0) {
+                                    stringResource(R.string.player_playing_band, state.playingVideoHeight) +
+                                        stringResource(R.string.player_data_saver_manual_suffix)
+                                } else {
+                                    stringResource(R.string.player_data_saver_manual)
+                                }
+                            SaveDataFooter.CAPPED_AUTO ->
                                 stringResource(R.string.player_auto_starts_at, state.qualityBand ?: "480p")
-                            else -> stringResource(
-                                if (state.dataSaver) R.string.player_data_saver_on
-                                else R.string.player_off_label,
-                            )
+                            SaveDataFooter.ON_WIFI ->
+                                stringResource(R.string.player_data_saver_on_wifi)
+                            SaveDataFooter.ON_MOBILE ->
+                                stringResource(R.string.player_data_saver_on)
+                            SaveDataFooter.OFF ->
+                                stringResource(R.string.player_off_label)
                         },
                         color = Color.White.copy(alpha = 0.65f),
                         fontSize = brandSp(12),
@@ -474,11 +482,39 @@ internal fun QualitySheet(state: PlayerUiState, vm: PlayerViewModel) {
     }
 }
 
-/** Same badges as Detail cards: Auto RECOMMENDED, 480/360 DATA SAVER. Pure. */
-internal fun playerQualityBadge(isAuto: Boolean, bandLabel: String): String? = when {
+/**
+ * APK4503 Save Data truth: DATA_SAVER only when Save Data actually
+ * capped this Auto start (on, mobile data, capped). A manual 480p
+ * pick, Wi-Fi, or Save Data off never wears the badge. Pure.
+ */
+internal fun playerQualityBadge(
+    isAuto: Boolean,
+    bandLabel: String,
+    dataSaver: Boolean = false,
+    cappedStart: Boolean = false,
+    onWifi: Boolean = false,
+): String? = when {
+    isAuto && dataSaver && cappedStart && !onWifi -> "DATA_SAVER"
     isAuto -> "RECOMMENDED"
-    bandLabel.contains("480") || bandLabel.contains("360") -> "DATA_SAVER"
+    dataSaver && cappedStart && !onWifi &&
+        (bandLabel.contains("480") || bandLabel.contains("360")) -> "DATA_SAVER"
     else -> null
+}
+
+/** Footer kind so words and badge can never contradict. Pure. */
+internal enum class SaveDataFooter { MANUAL, CAPPED_AUTO, ON_WIFI, ON_MOBILE, OFF }
+
+internal fun saveDataFooter(
+    qualityAuto: Boolean,
+    dataSaver: Boolean,
+    cappedStart: Boolean,
+    onWifi: Boolean,
+): SaveDataFooter = when {
+    !qualityAuto -> SaveDataFooter.MANUAL
+    dataSaver && cappedStart && !onWifi -> SaveDataFooter.CAPPED_AUTO
+    dataSaver && onWifi -> SaveDataFooter.ON_WIFI
+    dataSaver -> SaveDataFooter.ON_MOBILE
+    else -> SaveDataFooter.OFF
 }
 
 /**

@@ -27,7 +27,23 @@ internal fun idleResumeSeekMs(rememberedMs: Long?): Long? =
 internal fun localOnlyWorkRef(postId: Int, workId: Long): String? = when {
     postId > 0 -> "local-post:$postId"
     workId > 0L -> "local-work:$workId"
+    // APK4503: v2 rows carry id = -workId. Dropping the sentinel made
+    // history save/lookup miss and Continue Watching vanish.
+    postId < 0 -> "local-work:${-postId}"
     else -> null
+}
+
+/** Route id for a history row, recovering identity from a local ref. */
+internal fun resumeRoutePostId(postId: Int, workRef: String): Int {
+    if (postId != 0) return postId
+    val ref = workRef.trim()
+    return when {
+        ref.startsWith("local-work:") ->
+            ref.removePrefix("local-work:").toIntOrNull()?.let { -it } ?: 0
+        ref.startsWith("local-post:") ->
+            ref.removePrefix("local-post:").toIntOrNull() ?: 0
+        else -> 0
+    }
 }
 
 /** True for a [localOnlyWorkRef] stand-in — never a server handle. */

@@ -50,6 +50,9 @@ object ArtUrlPolicy {
         // Lane4: TVmaze keyless cast fill person photos.
         "static.tvmaze.com",
         "s4.anilist.co",
+        // APK4503 live Home proof: Kota Factory poster is served from
+        // images.ottplay.com; refusing it blanked a real poster tile.
+        "images.ottplay.com",
     )
 
     /** Neutral upload hosts the catalog legitimately points art at. */
@@ -107,6 +110,10 @@ object ArtUrlPolicy {
      * absolute URL is already an address, and a relative non-art path is
      * still refused by [isAllowed] rather than guessed into a fetch.
      */
+    /** Relative art handle still waiting for the configured server URL. */
+    fun isRelativeArtWaiting(url: String?, serverUrl: String?): Boolean =
+        url?.trim()?.startsWith("/api/v1/art") == true && serverUrl.isNullOrBlank()
+
     fun resolveArtUrl(url: String?, serverUrl: String?): String? {
         val clean = url?.trim()?.takeIf { it.isNotBlank() } ?: return null
         if (!clean.startsWith("/api/v1/art")) return clean

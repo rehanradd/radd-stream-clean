@@ -92,7 +92,9 @@ class QualityCardsHonestExtrasTest {
 
     @Test fun playerBadgesMatchDetailCards() {
         assertEquals("RECOMMENDED", playerQualityBadge(isAuto = true, bandLabel = "auto"))
-        assertEquals("DATA_SAVER", playerQualityBadge(isAuto = false, bandLabel = "480P"))
+        // APK4503: badge only when Save Data capped Auto on mobile.
+        assertEquals("DATA_SAVER", playerQualityBadge(isAuto = false, bandLabel = "480P", dataSaver = true, cappedStart = true, onWifi = false))
+        assertNull(playerQualityBadge(isAuto = false, bandLabel = "480P"))
         assertNull(playerQualityBadge(isAuto = false, bandLabel = "720P"))
     }
 

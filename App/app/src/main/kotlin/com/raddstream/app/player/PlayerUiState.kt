@@ -479,6 +479,8 @@ data class PlayerUiState(
      * Cleared the moment the viewer picks a rung by hand.
      */
     val dataSaverCappedStart: Boolean = false,
+    /** True on Wi-Fi: Save Data does not cap Auto there. */
+    val onWifi: Boolean = false,
     /**
      * PL-10: the video's own aspect ratio (width / height) from onVideoSizeChanged —
      * PiP builds its params from this. Null until the first frame reports a size.

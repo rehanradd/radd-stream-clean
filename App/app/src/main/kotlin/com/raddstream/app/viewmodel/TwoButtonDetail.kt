@@ -505,6 +505,47 @@ fun downloadNeedsQualityChoice(ladder: LadderForScope): Boolean =
     keepableDownloadCategories(ladder).size > 1
 
 /**
+ * APK4503: guide bands join the episode ladder. Option groups cap at
+ * E1-E4, so E5 download/play showed no 480/720/1080 choice and the
+ * sheet never opened. Guide unit is the handle; size stays unknown.
+ */
+fun mergeGuideBands(
+    ladder: LadderForScope,
+    guideUnitId: Int?,
+    guideBands: List<String>,
+): LadderForScope {
+    val unitId = guideUnitId?.takeIf { it > 0 } ?: return ladder
+    val existing = ladder.options.map {
+        QualityCategory.labelOf(it.band) ?: it.band.trim().lowercase()
+    }.toSet()
+    val added = guideBands.map { it.trim() }.filter { it.isNotBlank() }
+        .distinctBy { QualityCategory.labelOf(it) ?: it.lowercase() }
+        .filter { (QualityCategory.labelOf(it) ?: it.lowercase()) !in existing }
+        .map { band ->
+            val label = if (band.endsWith("p", ignoreCase = true)) band else "${band}p"
+            QualityOption(
+                band = label,
+                title = label,
+                streamId = unitId.toString(),
+                playUrl = "/api/v1/stream?id=$unitId",
+                sizeBytes = null,
+                backupHandles = emptyList(),
+                playsHere = true,
+                resumable = true,
+                copies = 1,
+                isProviderPage = false,
+            )
+        }
+    if (added.isEmpty()) return ladder
+    val options = (ladder.options + added)
+        .sortedByDescending { bandHeight(it.band) }
+    return ladder.copy(
+        options = options,
+        autoBand = ladder.autoBand ?: options.firstOrNull()?.band,
+    )
+}
+
+/**
  * Team B (APK4480): proven tiers inside one copy become
  * selectable bands. A 1080p HLS copy whose manifest proves
  * 720p/480p tiers used to surface as a lone 1080p rung until
@@ -1663,7 +1704,8 @@ fun nextUnwatchedEpisode(
     var firstPlayable: Pair<Int, Int>? = null
     for (seasonGroup in seasons) {
         for (episode in seasonGroup.episodes) {
-            val playable = episode.prints.any { it.playableHere || it.opensProviderPage }
+            val playable = episode.guideUnitId != null ||
+                episode.prints.any { it.playableHere || it.opensProviderPage }
             if (!playable) continue
             val scope = seasonGroup.number to episode.numberWithinSeason
             if (firstPlayable == null) firstPlayable = scope

@@ -120,6 +120,9 @@
     <string name="player_data_saver_on">On · starts in low quality</string>
     <string name="player_playing_band">Now playing in %1$dp</string>
     <string name="player_data_saver_suffix">" · Save data on"</string>
+    <string name="player_data_saver_manual_suffix">" · manual quality, Save data does not cap it"</string>
+    <string name="player_data_saver_manual">Manual quality · Save data does not cap it</string>
+    <string name="player_data_saver_on_wifi">On · Wi-Fi is not capped</string>
     <string name="player_auto_starts_at">Auto starts in %1$s · Save data on</string>
     <!-- P1-16 (road to 100/100, audit B-21): the pause X-Ray is one line —
          the cast chips only appear when the viewer taps it. -->

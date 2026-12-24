@@ -2104,6 +2104,57 @@ class DownloadService : Service() {
             // offset is already at the total (3 Dec 2026, inventory 1-17): then there is no
             // remainder left to fetch, and sending an empty Range ("bytes=<total>-") earns a
             // 416, so the only correct restart is from zero.
+            // APK4503 paused-at-99 root: bytes already complete on disk
+            // restarted from zero (or sat PAUSED) instead of finishing.
+            // Offline probe first: exact length + container + extractor,
+            // then atomic rename/finalize and only then READY/100%.
+            if (completeDownloadOnDisk(downloaded, total, outputLength(target))) {
+                val gateFailure = singlePathGateFailure(
+                    downloaded, total, entry.mimeType, entry.fileName,
+                    readHeadBytes(target.uri), outputLength(target),
+                    streamEndedCleanly = true,
+                )
+                if (gateFailure != null) {
+                    markPartialKeepBytes(
+                        id, downloaded, total,
+                        gateFailure.message + " Saved part is safe; tap Continue to try again.",
+                        gateFailure.kind,
+                    )
+                    return@withContext
+                }
+                if (!extractorProvesPlayable(target.uri)) {
+                    markPartialKeepBytes(
+                        id, downloaded, total,
+                        "Saved file could not be checked. Tap Continue to try again.",
+                        DeviceDownloadErrorKind.INCOMPLETE_FILE,
+                    )
+                    return@withContext
+                }
+                val renamed = renameToProvenContainer(id, entry, target)
+                if (renamed == null) {
+                    markPartialKeepBytes(
+                        id, downloaded, total,
+                        repo.entity(id)?.renameWarning
+                            ?: "Download could not be saved the right way. Saved part is safe; tap Continue to try again.",
+                        DeviceDownloadErrorKind.SAVE_FAILED,
+                    )
+                    return@withContext
+                }
+                val (finalUri, finalMime) = renamed
+                if (!finalizeOutput(finalUri, finalMime)) {
+                    markPartialKeepBytes(
+                        id, downloaded, total,
+                        "The download could not be saved. Saved part is safe; tap Continue to try again.",
+                        DeviceDownloadErrorKind.SAVE_FAILED,
+                    )
+                    return@withContext
+                }
+                repo.markReady(id, downloaded, total, finalUri.toString())
+                dataUsageTracker.flush()
+                serverSettingsRepository.clearDownloadDeferral(id)
+                notifyCompleted(entry.title)
+                return@withContext
+            }
             if (downloaded > 0 && resumeNeedsRestart(downloaded, total, outputLength(target))) {
                 repo.resetResume(id)
                 downloaded = 0L
@@ -3095,6 +3146,10 @@ class DownloadService : Service() {
          * unmeasurable length (-1) is still trusted for a partial download.
          * Pure, so a unit test pins it.
          */
+        /** Complete bytes on disk: finish offline, never Range at EOF. */
+        internal fun completeDownloadOnDisk(downloaded: Long, total: Long, onDisk: Long): Boolean =
+            total > 0L && downloaded >= total && onDisk == total
+
         internal fun resumeNeedsRestart(downloaded: Long, total: Long, onDisk: Long): Boolean =
             when {
                 downloaded <= 0L -> false

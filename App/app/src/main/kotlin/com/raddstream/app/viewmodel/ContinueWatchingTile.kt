@@ -46,11 +46,12 @@ data class ResumeTile(
          * work id exactly like a v2 list row.
          */
         fun of(row: WatchHistoryEntity): ResumeTile? {
-            if (row.postId == 0) return null
+            val routePostId = resumeRoutePostId(row.postId, row.workRef)
+            if (routePostId == 0) return null
             return ResumeTile(
                 post = Post(
-                    id = row.postId,
-                    workId = if (row.postId < 0) -row.postId.toLong() else null,
+                    id = routePostId,
+                    workId = if (routePostId < 0) -routePostId.toLong() else null,
                     // 3677: stored rows carry the dirty scraped title
                     // ("Ramparts [S02 E03 Added]"); clean at the source
                     // so every surface paints the work's name.
