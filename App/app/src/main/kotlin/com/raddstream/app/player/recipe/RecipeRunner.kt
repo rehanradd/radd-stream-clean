@@ -184,10 +184,17 @@ class RecipeRunner(
         return coroutineScope {
             val jobs = candidates.mapIndexed { index, candidate ->
                 async {
-                    // Tiny stagger by host rank only; bands of one
-                    // host start together so speed, not order,
-                    // decides. Losers cancel on crown.
-                    delay(candidate.hostIndex * RANK_STAGGER_MS)
+                    // Host-rank stagger plus identity hedge: a
+                    // progressive copy (moov wait) starts behind
+                    // correct HLS candidates of the same race.
+                    delay(
+                        candidate.hostIndex * RANK_STAGGER_MS +
+                            raceStaggerMs(
+                                candidate.recipe,
+                                candidates.map { it.recipe },
+                                candidate.hostIndex, 0L,
+                            ),
+                    )
                     val result = try {
                         mintAndProbe(
                             plan.copy(band = candidate.band), candidate.recipe,
@@ -660,9 +667,11 @@ class RecipeRunner(
     ): MintedRecipe? = coroutineScope {
         val jobs = wave.mapIndexed { index, recipe ->
             async {
-                // Rank stagger 150ms: fast rank-1 wins, slow/refused rank-1
-                // is overtaken by the already-racing next host.
-                delay(if (index == 0) 0L else maxOf(headStartMs, index * RANK_STAGGER_MS))
+                // Identity hedge stagger: a correct HLS copy gets
+                // a head start over progressive (moov wait after
+                // crown) and unknown-duration copies (wrong-clip
+                // risk); no correct copy in wave = no added wait.
+                delay(raceStaggerMs(recipe, wave, index, headStartMs))
                 try {
                     mintAndProbe(plan, recipe, perRecipeTimeoutMs)
                 } catch (e: CancellationException) { throw e }
@@ -907,6 +916,7 @@ class RecipeRunner(
                             response.header("Content-Range") != null
                     }
                     val failure = probeBodyVerdict(minted, url, response, deep)
+                        ?: wrongSizeFailure(minted, response)
                     // Head-byte cache truth: progressive only,
                     // from byte 0 (206 Content-Range starts 0,
                     // or a plain 200), exact raw bytes present,
@@ -1007,6 +1017,58 @@ class RecipeRunner(
     }
 
     /**
+     * Wrong-content size gate: a progressive file whose total
+     * size cannot hold the expected runtime at any watchable
+     * bitrate (120 kbps floor; real 360p+ copies run far above)
+     * is a clip/trailer/dance, not this title (Dangal dance,
+     * Jawan mismatch). Unknown expected/total = no gate.
+     */
+    private fun wrongSizeFailure(
+        minted: MintedRecipe,
+        response: RecipeHttpResponse,
+    ): RecipeFailure? {
+        val expected = minted.recipe.expectedRuntimeS
+            ?.takeIf { it > 0 } ?: return null
+        val total = response.header("Content-Range")
+            ?.substringAfter('/', "")?.trim()?.toLongOrNull()
+            ?: response.header("Content-Length")?.trim()?.toLongOrNull()
+            ?: return null
+        if (total <= 0) return null
+        val isManifest = response.body.trimStart().startsWith("#EXTM3U") ||
+            response.body.contains("<MPD", ignoreCase = true)
+        if (isManifest) return null
+        return if (total < expected * MIN_VIDEO_BYTES_PER_SECOND) {
+            RecipeFailure(
+                RecipeErrorClass.INVALID_RECIPE, 0,
+                detail = "wrong_duration size=" + total +
+                    " expected_s=" + expected,
+            )
+        } else {
+            null
+        }
+    }
+
+    /** VOD playlist EXTINF total vs expected runtime gate. */
+    private fun wrongPlaylistDurationFailure(
+        minted: MintedRecipe,
+        body: String,
+    ): RecipeFailure? {
+        val expected = minted.recipe.expectedRuntimeS
+            ?.takeIf { it > 0 } ?: return null
+        val totalS = playlistDurationS(body) ?: return null
+        val diff = kotlin.math.abs(totalS - expected)
+        return if (diff > 180 && diff * 4 > expected) {
+            RecipeFailure(
+                RecipeErrorClass.INVALID_RECIPE, 0,
+                detail = "wrong_duration playlist_s=" + totalS +
+                    " expected_s=" + expected,
+            )
+        } else {
+            null
+        }
+    }
+
+    /**
      * Fetch one probe leg following redirects (variant / audio /
      * subtitle playlist, segment, init) exactly as the player
      * does. Team C 24 Dec: these legs answered 302 to another CDN
@@ -1091,6 +1153,17 @@ class RecipeRunner(
         body: String,
         what: String,
     ): RecipeFailure? = coroutineScope {
+        // Content identity (APK4503 Stranger music 3:25): a VOD
+        // playlist carries its own total duration in EXTINF sum.
+        // Grossly off the expected runtime = wrong clip, never
+        // crown it; the next copy races instead. Live playlists
+        // (no ENDLIST) and capped/truncated bodies skip the gate.
+        // Subtitle playlists can be sparse: never gate on them.
+        if (what != "subtitle") {
+            wrongPlaylistDurationFailure(minted, body)?.let {
+                return@coroutineScope it
+            }
+        }
         // fMP4 init segment: dead init = black first frame even
         // when the first media segment answers.
         val initUri = Regex("""#EXT-X-MAP:[^\n]*URI="([^"]+)"""")
@@ -1444,3 +1517,65 @@ const val DEEP_PROBE_MAX_BODY_BYTES: Int = 128 * 1024
 
 /** Lane B: progressive probe head bytes before the crown. */
 const val PROBE_EARLY_EXIT_BYTES: Int = 16 * 1024
+
+
+/** 120 kbps: below any watchable video copy, above audio-only. */
+const val MIN_VIDEO_BYTES_PER_SECOND: Long = 15_000L
+
+/** Progressive moov hedge behind a correct HLS copy in the wave. */
+const val PROGRESSIVE_HEDGE_MS: Long = 450L
+
+/** Unknown-duration hedge behind a correct copy in the wave. */
+const val UNKNOWN_DURATION_HEDGE_MS: Long = 900L
+
+/**
+ * Race start delay for [recipe] inside [wave]: rank stagger and
+ * manual head start as before, plus an identity hedge. Mint-ready
+ * is not frame-ready: a progressive copy probes fast then waits
+ * on moov (Dhurandhar >30s stuck), and an unknown-duration copy
+ * can be a wrong clip (Stranger music 3:25). When the wave holds
+ * a duration-correct HLS copy it starts first; progressive
+ * correct waits [PROGRESSIVE_HEDGE_MS], unknown-duration waits
+ * [UNKNOWN_DURATION_HEDGE_MS]. No correct copy in the wave =
+ * no added wait (play-first, unknown is not dead).
+ */
+internal fun raceStaggerMs(
+    recipe: WireRecipe,
+    wave: List<WireRecipe>,
+    index: Int,
+    headStartMs: Long,
+): Long {
+    val base = if (index == 0) 0L else maxOf(headStartMs, index * RANK_STAGGER_MS)
+    val hasCorrect = wave.any { it.durationTier() == 0 }
+    if (!hasCorrect) return base
+    val protocol = WireRecipe.normalizeProtocol(recipe.protocol)
+    val hedge = when {
+        recipe.durationTier() != 0 -> UNKNOWN_DURATION_HEDGE_MS
+        protocol == "progressive" -> PROGRESSIVE_HEDGE_MS
+        else -> 0L
+    }
+    return maxOf(base, hedge)
+}
+
+/**
+ * Total VOD duration from a media playlist EXTINF sum, or null
+ * when the playlist is live/truncated (no ENDLIST) or carries
+ * no EXTINF: unknown identity never gates a copy out.
+ */
+internal fun playlistDurationS(body: String): Long? {
+    if (!body.contains("#EXT-X-ENDLIST")) return null
+    var total = 0.0
+    var seen = false
+    for (line in body.lineSequence()) {
+        val trimmed = line.trim()
+        if (trimmed.startsWith("#EXTINF:")) {
+            val value = trimmed.removePrefix("#EXTINF:")
+                .substringBefore(',').trim().toDoubleOrNull()
+            if (value != null && value > 0) {
+                total += value
+                seen = true
+            }
+        }
+    }
+    return if (seen) total.toLong() else null
+}
