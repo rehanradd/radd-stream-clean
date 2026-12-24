@@ -20,6 +20,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -1225,6 +1226,61 @@ private fun DownloadMetaLine(percent: String, speed: String, eta: String?) {
     }
 }
 
+/**
+ * MovieBox benchmark, cleaned: ONE poster-library row system for every
+ * download — device files and kept items share this shell (poster,
+ * title, episode/quality/size tag, status body, right actions) so the
+ * two ledgers can never drift into two visual languages. Logic stays
+ * in each row; only the frame is shared. Jade progress, dark surface,
+ * no ads, no uploader/source words.
+ */
+@Composable
+private fun DownloadLibraryRowShell(
+    posterUrl: String?,
+    title: String,
+    tagLine: String?,
+    showPosterAndTitle: Boolean = true,
+    cardBackground: Boolean = true,
+    cardModifier: Modifier = Modifier,
+    body: @Composable ColumnScope.() -> Unit,
+    actions: @Composable () -> Unit,
+) {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RaddTokens.Shape.Card)
+            .then(
+                if (cardBackground) Modifier.background(MaterialTheme.colorScheme.surface) else Modifier,
+            )
+            .then(cardModifier),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(RaddTokens.Space.Md),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Md),
+        ) {
+            if (showPosterAndTitle) {
+                Box(modifier = Modifier.semantics { contentDescription = title }) {
+                    DownloadThumb(posterUrl = posterUrl)
+                }
+            }
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm),
+            ) {
+                if (showPosterAndTitle) {
+                    DownloadRowTitle(title)
+                    EpisodeTag(tagLine)
+                }
+                body()
+            }
+            actions()
+        }
+    }
+}
+
 @Composable
 internal fun DeviceDownloadRow(
     item: DeviceDownload,
@@ -1254,13 +1310,12 @@ internal fun DeviceDownloadRow(
     val downloadNowSource = remember { MutableInteractionSource() }
     val removeSource = remember { MutableInteractionSource() }
     val cardSource = remember { MutableInteractionSource() }
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RaddTokens.Shape.Card)
-            .then(
-                if (!inMergedCard) Modifier.background(MaterialTheme.colorScheme.surface) else Modifier,
-            )
+    DownloadLibraryRowShell(
+        posterUrl = item.posterUrl,
+        title = cleanTitle,
+        tagLine = downloadRowTagLine(item.scope.episodeLabel(cleanTitle, item.printLabel, forceShow = true), item.printLabel, item.bytesTotal, item.band),
+        cardBackground = !inMergedCard,
+        cardModifier = Modifier
             .clickable(
                 interactionSource = cardSource,
                 enabled = item.playing,
@@ -1268,24 +1323,7 @@ internal fun DeviceDownloadRow(
                 onClick = onPlay,
             )
             .pressScale(cardSource, enabled = item.playing),
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(RaddTokens.Space.Md),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Md),
-        ) {
-            // Poster first (56dp), then the one-line title.
-            Box(modifier = Modifier.semantics { contentDescription = cleanTitle }) {
-                DownloadThumb(posterUrl = item.posterUrl)
-            }
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm),
-            ) {
-                DownloadRowTitle(cleanTitle)
-                EpisodeTag(downloadRowTagLine(item.scope.episodeLabel(cleanTitle, item.printLabel, forceShow = true), item.printLabel, item.bytesTotal, item.band))
+        body = {
                 when (item.state) {
                     DeviceDownloadState.DOWNLOADING -> {
                         DownloadProgressBar(
@@ -1359,7 +1397,8 @@ internal fun DeviceDownloadRow(
                         }
                     }
                 }
-            }
+            },
+            actions = {
             // Simple icons only: play / pause / delete. No word pills.
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 SimpleIconAction(
@@ -1398,8 +1437,8 @@ internal fun DeviceDownloadRow(
             PressHaptics(downloadNowSource)
             PressHaptics(cardSource)
             PressHaptics(removeSource)
-        }
-    }
+            },
+        )
 }
 
 /** One honest sentence per DownloadManager state. Internal so the run-9 label test can pin the pause cause. */
@@ -1590,34 +1629,13 @@ internal fun KeptItemRow(
     val retrySource = remember { MutableInteractionSource() }
     val cancelSource = remember { MutableInteractionSource() }
     val upgradeSource = remember { MutableInteractionSource() }
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RaddTokens.Shape.Card)
-            .then(
-                if (!mergedCompact) Modifier.background(MaterialTheme.colorScheme.surface) else Modifier,
-            ),
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(RaddTokens.Space.Md),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Md),
-        ) {
-            if (!mergedCompact) {
-                Box(modifier = Modifier.semantics { contentDescription = cleanTitle }) {
-                    DownloadThumb(posterUrl = item.posterUrl)
-                }
-            }
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm),
-            ) {
-                if (!mergedCompact) {
-                    DownloadRowTitle(cleanTitle)
-                    EpisodeTag(downloadRowTagLine(item.scope.episodeLabel(cleanTitle, item.printLabel, forceShow = true), item.printLabel, item.bytesTotal, item.band))
-                }
+    DownloadLibraryRowShell(
+        posterUrl = item.posterUrl,
+        title = cleanTitle,
+        tagLine = downloadRowTagLine(item.scope.episodeLabel(cleanTitle, item.printLabel, forceShow = true), item.printLabel, item.bytesTotal, item.band),
+        showPosterAndTitle = !mergedCompact,
+        cardBackground = !mergedCompact,
+        body = {
                 when (item.state) {
                     KeepState.DOWNLOADING, KeepState.NO_SPACE -> {
                         DownloadProgressBar(
@@ -1706,7 +1724,8 @@ internal fun KeptItemRow(
                         BigPercentLine(big = "Expired")
                     }
                 }
-            }
+            },
+            actions = {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 SimpleIconAction(
                     iconRes = R.drawable.ic_action_close,
@@ -1745,8 +1764,8 @@ internal fun KeptItemRow(
             PressHaptics(retrySource)
             PressHaptics(cancelSource)
             PressHaptics(upgradeSource)
-        }
-    }
+            },
+        )
 }
 
 /**

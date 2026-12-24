@@ -11,11 +11,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -150,7 +148,7 @@ private fun CastPerson(actor: String, photoUrl: String?, character: String? = nu
     Column(
         modifier = Modifier
             .width(CardGeometry.CAST_CARD_WIDTH_DP.dp)
-            .heightIn(min = 124.dp)
+            .heightIn(min = 148.dp) // token-exempt: cast tile geometry
             .clip(RaddTokens.Shape.Group)
             .clickable(onClick = onClick, role = Role.Button)
             // The whole item is one button named for the actor; the
@@ -183,12 +181,16 @@ private fun CastPerson(actor: String, photoUrl: String?, character: String? = nu
                 errorContent = { CastInitials(actor, isLead) },
                 loadingDeadlineMs = 8_000,
                 modifier = Modifier
-                    .size((CardGeometry.CAST_PHOTO_DIAMETER_DP + if (isLead) CardGeometry.CAST_LEAD_BONUS_DP else 0).dp)
-                    .clip(CircleShape)
+                    // MovieBox benchmark: photo-first cast tile (3:4
+                    // portrait, poster radius), face fills the tile
+                    // instead of a small circle in empty space.
+                    .width((CardGeometry.CAST_PHOTO_DIAMETER_DP + if (isLead) CardGeometry.CAST_LEAD_BONUS_DP else 0).dp)
+                    .height(((CardGeometry.CAST_PHOTO_DIAMETER_DP + if (isLead) CardGeometry.CAST_LEAD_BONUS_DP else 0) * 4 / 3).dp)
+                    .clip(RaddTokens.Shape.Poster)
                     .border(
                         width = RaddTokens.Border.Hairline,
                         color = MaterialTheme.colorScheme.primary.copy(alpha = 0.35f),
-                        shape = CircleShape,
+                        shape = RaddTokens.Shape.Poster,
                     ),
             )
         } else {
@@ -235,13 +237,14 @@ private fun CastPerson(actor: String, photoUrl: String?, character: String? = nu
 private fun CastInitials(actor: String, isLead: Boolean = false) {
     Box(
         modifier = Modifier
-            .size((CardGeometry.CAST_PHOTO_DIAMETER_DP + if (isLead) CardGeometry.CAST_LEAD_BONUS_DP else 0).dp)
-            .clip(CircleShape)
+            .width((CardGeometry.CAST_PHOTO_DIAMETER_DP + if (isLead) CardGeometry.CAST_LEAD_BONUS_DP else 0).dp)
+            .height(((CardGeometry.CAST_PHOTO_DIAMETER_DP + if (isLead) CardGeometry.CAST_LEAD_BONUS_DP else 0) * 4 / 3).dp)
+            .clip(RaddTokens.Shape.Poster)
             .background(MaterialTheme.colorScheme.surfaceContainer)
             .border(
                 width = RaddTokens.Border.Hairline,
                 color = MaterialTheme.colorScheme.primary.copy(alpha = 0.35f),
-                shape = CircleShape,
+                shape = RaddTokens.Shape.Poster,
             )
             .clearAndSetSemantics { },
         contentAlignment = Alignment.Center,

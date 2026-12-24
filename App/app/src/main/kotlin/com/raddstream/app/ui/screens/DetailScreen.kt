@@ -171,7 +171,6 @@ import com.raddstream.app.ui.components.MAX_IMAGE_AUTO_RETRIES
 import com.raddstream.app.ui.components.MAX_POSTER_CANDIDATES
 import com.raddstream.app.ui.components.isKnownLanguage
 import com.raddstream.app.ui.components.posterCandidateUrls
-import com.raddstream.app.ui.components.MediaRail
 import com.raddstream.app.ui.components.Pill
 import com.raddstream.app.ui.components.AdPlacements
 import com.raddstream.app.ui.components.PanelAdCard
@@ -676,6 +675,8 @@ fun DetailScreen(
                         downloadLabel = "Download",
                         downloadEnabled = false,
                         onDownloadPrimary = {},
+                        isFavorite = state.isFavorite,
+                        onToggleFavorite = viewModel::toggleFavorite,
                     )
                     Spacer(Modifier.height(RaddTokens.Space.Lg))
                 }
@@ -1671,6 +1672,9 @@ internal fun DetailContent(
                 playHint = playHint,
                 downloadHint = downloadHint,
                 onTryAgain = onTryAgain,
+                isFavorite = isFavorite,
+                onToggleFavorite = onToggleFavorite,
+                showAddAction = design.featureShown("my_list"),
                 deadEndReason = deadEndReason,
                 )
             }
@@ -2192,24 +2196,30 @@ internal fun DetailContent(
                     verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Xxs),
                 ) {
                     SectionHeader(title = "More Like This")
-                    MediaRail(
-                        items = similarTitles,
-                        key = { "${it.workRef}|${it.workId}|${it.id}|${it.title}|${it.year}" },
-                        // Screens sprint (23 Dec 2026): More Like
-                        // matches the Home rail — 112dp, one-line
-                        // title, year · language meta (homeRailStyle).
-                        itemWidthDp = 112,
-                        contentPadding = PaddingValues(end = RaddTokens.Space.Lg),
-                        edgeFade = true,
-                    ) { similar ->
-                        // 3685: stagger hid cards up to 400ms (blank
-                        // rail). Paint at once; skeleton already waited.
-                        PosterCard(
-                            post = similar,
-                            onClick = { onPostClick(similar) },
-                            homeRailStyle = true,
-                            titleMaxLines = 1,
-                        )
+                    // MovieBox benchmark: For-you as a 3-column poster
+                    // grid (same gridStyle card as Search/Browse), not a
+                    // side-scrolling rail the viewer must hunt through.
+                    Column(verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Md)) {
+                        moreLikeGridRows(similarTitles).forEach { rowTitles ->
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm),
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                rowTitles.forEach { similar ->
+                                    PosterCard(
+                                        post = similar,
+                                        onClick = { onPostClick(similar) },
+                                        modifier = Modifier.weight(1f),
+                                        titleMaxLines = 2,
+                                        showLanguageBadge = true,
+                                        gridStyle = true,
+                                    )
+                                }
+                                repeat(3 - rowTitles.size) {
+                                    Spacer(Modifier.weight(1f))
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -2269,15 +2279,15 @@ internal fun EpisodeQuickChips(
             val selected = ep == nextEpisode
             Box(
                 modifier = Modifier
-                    .heightIn(min = 40.dp)
+                    // MovieBox benchmark: square episode cells, not pills.
+                    .size(44.dp) // token-exempt: episode square geometry
                     .clip(RaddTokens.Shape.Input)
                     .background(
                         if (selected) MaterialTheme.colorScheme.primary
                         else MaterialTheme.colorScheme.surface,
                     )
                     .clickable(role = Role.Button) { onPlayEpisode(ep) }
-                    .semantics { contentDescription = "Play episode $ep" }
-                    .padding(horizontal = RaddTokens.Space.Md, vertical = RaddTokens.Space.Sm),
+                    .semantics { contentDescription = "Play episode $ep" },
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
@@ -2534,20 +2544,12 @@ private fun DetailHeroSection(
                     }
                 },
                 onLoadFailed = { failedBackdrops = failedBackdrops + backdropUrl },
-                loadingContent = {
-                    Box(
-                        Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceContainer),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(RaddTokens.Spinner.Page),
-                            strokeWidth = RaddTokens.Spinner.StrokeLarge,
-                        )
-                    }
-                },
-                errorContent = {
-                    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceContainer))
-                },
+                // MovieBox benchmark flaw avoided: no black box with a
+                // centre spinner while art loads. The poster the viewer
+                // tapped fills the hero (dimmed under the title scrim)
+                // until the backdrop lands over it.
+                loadingContent = { DetailHeroPosterPlaceholder(post) },
+                errorContent = { DetailHeroPosterPlaceholder(post) },
             )
             // The scrim is the title block's contrast, not a lid on the
             // loading slot: full strength over a landed backdrop, half
@@ -2779,6 +2781,65 @@ internal fun detailMetaParts(post: PostDetail, seasonCount: Int, matchPercent: I
         post.qualityMax?.let { cleanQualityBadge(it) },
     )
 
+/** Poster art for the hero loading slot; null when the title has none. Pure. */
+internal fun detailHeroPlaceholderUrl(post: PostDetail): String? =
+    post.posterUrl?.trim()?.takeIf { it.isNotEmpty() }
+
+/**
+ * Hero placeholder: the tapped poster, crop-filled and dimmed, so the
+ * first Detail frame is artwork + title over gradient — never the
+ * black 00:00-style void. No poster means the branded fallback card.
+ */
+@Composable
+private fun DetailHeroPosterPlaceholder(post: PostDetail) {
+    val poster = detailHeroPlaceholderUrl(post)
+    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceContainer)) {
+        if (poster != null) {
+            CatalogImage(
+                url = poster,
+                contentDescription = null,
+                modifier = Modifier.fillMaxSize(),
+                contentScale = ContentScale.Crop,
+                surface = ImageSurface.Hero,
+                fallbackLabel = null,
+                loadingContent = { ImageFallbackCard(label = null, modifier = Modifier.fillMaxSize()) },
+                errorContent = { ImageFallbackCard(label = null, modifier = Modifier.fillMaxSize()) },
+            )
+            Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.35f)))
+        } else {
+            ImageFallbackCard(label = null, modifier = Modifier.fillMaxSize())
+        }
+    }
+}
+
+/**
+ * Clean meta chips for the hero: language truth first (same words as
+ * the card badge the viewer tapped), then the existing meta parts
+ * (rating, year, type, runtime/season, quality). One fact per chip,
+ * never a joined sentence, never language/season baked into the title.
+ * Pure.
+ */
+internal fun detailMetaChips(
+    post: PostDetail,
+    seasonCount: Int,
+    matchPercent: Int? = null,
+    quality: String? = null,
+    seasonLabel: String? = null,
+): List<String> {
+    val language = WireText.cardBadgeLabel(
+        audioLanguages = listOf(post.language),
+        englishSubtitled = post.englishSubtitled,
+        originalLanguages = listOf(post.originalLanguage),
+    )
+    return (listOfNotNull(language) +
+        detailMetaParts(post, seasonCount, matchPercent, quality, seasonLabel))
+        .distinct()
+}
+
+/** More Like grid rows: 3 poster columns, capped at 4 rows. Pure. */
+internal fun <T> moreLikeGridRows(items: List<T>, columns: Int = 3, maxItems: Int = 12): List<List<T>> =
+    items.take(maxItems).chunked(columns.coerceAtLeast(1))
+
 /**
  * Detail review (Nov 2026, P1): the title + meta + included pill +
  * rating + genre chips, shared by the full-bleed hero overlay and the
@@ -2856,16 +2917,47 @@ private fun DetailTitleBlock(
             modifier = Modifier.fillMaxWidth().padding(start = RaddTokens.Space.Micro, end = RaddTokens.Space.Sm)
                 .semantics { contentDescription = "Title: $titleText" },
         )
-        val meta = detailMetaParts(post, seasonCount, matchPercent, quality, seasonLabel)
-        if (meta.isNotEmpty()) {
-            Text(
-                meta.joinToString(" \u00b7 "),
-                style = MaterialTheme.typography.labelLarge.copy(shadow = textShadow),
-                color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.92f),
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
+        val metaChips = detailMetaChips(post, seasonCount, matchPercent, quality, seasonLabel)
+        if (metaChips.isNotEmpty()) {
+            // MovieBox benchmark, cleaned: one dark-glass chip per fact
+            // (language, rating, year, season) instead of a joined
+            // sentence. Language chip carries the jade hairline, the
+            // same family as the card badge.
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm),
+                verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm),
                 modifier = Modifier.fillMaxWidth().padding(end = RaddTokens.Space.Sm),
-            )
+            ) {
+                metaChips.forEachIndexed { index, chip ->
+                    Text(
+                        text = chip,
+                        style = MaterialTheme.typography.labelMedium.copy(shadow = textShadow),
+                        fontWeight = if (index == 0) FontWeight.Bold else FontWeight.SemiBold,
+                        color = if (index == 0 && onArtwork) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.onBackground.copy(alpha = 0.92f)
+                        },
+                        maxLines = 1,
+                        modifier = Modifier
+                            .clip(RaddTokens.Shape.Pill)
+                            .background(
+                                if (onArtwork) Color.Black.copy(alpha = 0.45f)
+                                else MaterialTheme.colorScheme.surfaceVariant,
+                            )
+                            .border(
+                                width = RaddTokens.Border.Hairline,
+                                color = if (index == 0) {
+                                    MaterialTheme.colorScheme.primary.copy(alpha = 0.65f)
+                                } else {
+                                    MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
+                                },
+                                shape = RaddTokens.Shape.Pill,
+                            )
+                            .padding(horizontal = RaddTokens.Space.Md, vertical = RaddTokens.Space.Xs),
+                    )
+                }
+            }
         }
         // Spacious pass (Dec 2026): the VIP/Free pill stands alone on
         // this row now — the ★ rating folded into the meta line above,
@@ -3338,6 +3430,10 @@ private fun PrimaryActions(
     onTryAgain: () -> Unit = {},
     /** Why this title cannot be played, in the viewer's words — null when it can. */
     deadEndReason: String? = null,
+    /** MovieBox benchmark: Add to list rides the sticky row, not only the top bar. */
+    isFavorite: Boolean = false,
+    onToggleFavorite: () -> Unit = {},
+    showAddAction: Boolean = true,
 ) {
     Column(
         modifier = modifier.fillMaxWidth(),
@@ -3356,6 +3452,8 @@ private fun PrimaryActions(
         // no banner.
         val downloadSource = remember { MutableInteractionSource() }
         PressHaptics(downloadSource)
+        val addSource = remember { MutableInteractionSource() }
+        PressHaptics(addSource)
         var downloadStartPulse by remember { mutableStateOf(false) }
         var prevDownloadState by remember { mutableStateOf<DeviceDownloadState?>(null) }
         LaunchedEffect(downloadProgress?.id, downloadProgress?.state) {
@@ -3598,6 +3696,45 @@ private fun PrimaryActions(
                         maxLines = 1,
                         softWrap = false,
                         overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+            if (showAddAction) {
+                FilledTonalButton(
+                    onClick = onToggleFavorite,
+                    interactionSource = addSource,
+                    modifier = Modifier
+                        .size(RaddTokens.Component.DetailPrimaryActionMinHeight)
+                        .pressScale(addSource)
+                        .semantics {
+                            contentDescription = if (isFavorite) {
+                                "Saved in My List. Tap to remove"
+                            } else {
+                                "Add to My List"
+                            }
+                        },
+                    shape = CircleShape,
+                    colors = ButtonDefaults.filledTonalButtonColors(
+                        containerColor = if (isFavorite) {
+                            MaterialTheme.colorScheme.primaryContainer
+                        } else {
+                            MaterialTheme.colorScheme.surfaceContainer
+                        },
+                        contentColor = if (isFavorite) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.onSurface
+                        },
+                    ),
+                    contentPadding = PaddingValues(RaddTokens.Space.Sm),
+                ) {
+                    Icon(
+                        painterResource(
+                            if (isFavorite) R.drawable.ic_action_check
+                            else R.drawable.ic_action_add,
+                        ),
+                        contentDescription = null,
+                        modifier = Modifier.size(RaddTokens.Icon.Standard),
                     )
                 }
             }
