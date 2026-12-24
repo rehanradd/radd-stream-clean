@@ -1,5 +1,6 @@
 package com.raddstream.app.ui.screens
 
+import android.content.Context
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -9,6 +10,7 @@ import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
+import androidx.test.core.app.ApplicationProvider
 import com.raddstream.app.network.models.Post
 import com.raddstream.app.ui.components.heroHeightDp
 import com.raddstream.app.ui.components.heroStripMetaLine
@@ -19,6 +21,7 @@ import com.raddstream.app.viewmodel.HomeUiState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -34,6 +37,18 @@ class HomeV4ExactTest {
 
     @get:Rule
     val compose = createComposeRule()
+
+    // Test isolation: HomeContent remembers the language chip in
+    // home_filter prefs (owner rule); an earlier class clicking
+    // Anime left filter=Anime persisted, so this fixture's movie
+    // hero pool filtered to empty and heroNextPeek never composed
+    // (CI d13694c4). Every test starts from All.
+    @Before
+    fun clearRememberedHomeFilter() {
+        ApplicationProvider.getApplicationContext<Context>()
+            .getSharedPreferences("home_filter", Context.MODE_PRIVATE)
+            .edit().clear().commit()
+    }
 
     private fun post(id: Int, title: String, type: String = "movie"): Post {
         // 3487: hero rows need real art - fake network art fails
