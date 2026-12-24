@@ -117,7 +117,7 @@ class DetailHeroPlayTest {
         // Audit Detail #1: resume names the episode and the time left,
         // never the band.
         content(playLabel = "Resume · 23 min left")
-        // Mockup: Play lives on the video; Download alone below.
+        // Owner reject 23:47: labelled Play button below hero + quiet Download.
         compose.onNodeWithContentDescription("Play").assertIsDisplayed()
         compose.onNodeWithTag(PrimaryDownloadPillTag).assertIsDisplayed()
     }

@@ -229,7 +229,7 @@ internal fun Post.normalizedSeasonCard(): Post {
         year = ownYear,
         seasonYear = option.year ?: seasonYear,
         releaseDate = option.airDate?.takeIf { it.isNotBlank() }
-            ?: releaseDate.takeIf { date ->
+            ?: releaseDate?.takeIf { date ->
                 ownYear != null && date.trim().startsWith(ownYear.toString())
             },
     )

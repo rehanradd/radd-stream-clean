@@ -158,7 +158,7 @@ class DetailRedesignTest {
         // then Download — and the synopsis sits directly under them. The
         // quality ladder the old test pinned here is gone with its cards.
         content()
-        // Mockup: Download alone above Storyline; Play on video.
+        // Owner reject 23:47: labelled Play + Download above Storyline.
         compose.onNodeWithText("Download").performScrollTo()
         val playTop = compose.onNodeWithText("Download")
             .fetchSemanticsNode().boundsInRoot.top

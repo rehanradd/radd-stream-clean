@@ -312,7 +312,7 @@ fun DetailScreen(
     val premiumIsVip = premiumViewerIsVip()
     val premiumRules = design.premiumRules()
     val premiumTitleId = ((state.post ?: state.optimisticDetail)
-        ?.let { it.workId ?: it.id.toLong() } ?: 0L).toInt()
+        ?.let { it.id.toLong() } ?: 0L).toInt()
     val premiumTitleLocked = PremiumLockPolicy.titleLocked(
         design.premiumEnabled, premiumIsVip, design.premiumForAll,
         premiumRules, premiumTitleId)
@@ -1648,7 +1648,7 @@ internal fun DetailContent(
         state = detailListState,
         modifier = Modifier.fillMaxSize().testTag(DetailContentListTag),
         contentPadding = listPadding,
-        verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Md),
+        verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm), // owner reject 23:47: 8dp mobile rhythm (MovieBox dimens 8/12/16), was 12+inner padding website stack
     ) {
         reloadError?.let { failure ->
             // InlineLoadFailure insets itself 16dp horizontally, so it
@@ -1938,6 +1938,117 @@ internal fun DetailContent(
             }
         }
 
+        // Owner reject 23:47: episode rows sit WITH the number boxes
+        // in one season block (Season -> Quality -> chips -> rows ->
+        // next season), never after Storyline/Cast/footer.
+        if (isSeries) {
+            val rowsSeason = seasons.firstOrNull { it.number == episodeRowSeason }
+                ?: seasons.minByOrNull { it.number }
+            if (rowsSeason != null && rowsSeason.episodes.isNotEmpty()) {
+                val selectedSeason = rowsSeason
+                items(
+                        selectedSeason.episodes,
+                        key = { "episode-${selectedSeason.number}-${it.numberWithinSeason}" },
+                    ) { episode ->
+                        Box(pageSides) {
+                            // Season quality switch (Dec 2026): the chip
+                            // shows the band this episode will play, or
+                            // "No copy" when it has none — but only when
+                            // the caller provides quality info at all
+                            // (episodeQualityLabel null = no chip, so
+                            // tests and previews keep their screenshots).
+                            val label = episodeQualityLabel?.invoke(
+                                selectedSeason.number,
+                                episode.numberWithinSeason,
+                            )
+                            EpisodeListRow(
+                                episode = episode,
+                                isWatched = episodeProgress[selectedSeason.number to episode.numberWithinSeason]?.watched == true,
+                                isNext = nextEpisode == (selectedSeason.number to episode.numberWithinSeason),
+                                onPlay = { onPlayEpisode(selectedSeason.number, episode.numberWithinSeason) },
+                                onDownload = { onDownloadEpisode(selectedSeason.number, episode.numberWithinSeason) },
+                                posterUrl = post.posterUrl,
+                                qualityLabel = if (episodeQualityLabel == null) null else (label ?: "Not available"),
+                                onQualityClick = label?.let {
+                                    { onEpisodeQualityClick(selectedSeason.number, episode.numberWithinSeason) }
+                                },
+                                downloadEnabled = episodeHasDownload(
+                                    selectedSeason.number,
+                                    episode.numberWithinSeason,
+                                ),
+                            )
+                            // Premium episode badge (24 Dec):
+                            // master OFF renders nothing.
+                            if (PremiumLockPolicy.episodeLocked(
+                                    design.premiumEnabled,
+                                    adViewer.isPremium ||
+                                        adViewer.isTrial,
+                                    design.premiumForAll,
+                                    design.premiumRules(),
+                                    (post.id.toLong())
+                                        .toInt(),
+                                    selectedSeason.number,
+                                    episode.numberWithinSeason)
+                            ) {
+                                PremiumLockBadge(
+                                    modifier = Modifier
+                                        .align(Alignment.TopEnd)
+                                        .padding(
+                                            end = RaddTokens.Space.Sm,
+                                            top = RaddTokens.Space.Sm,
+                                        ),
+                                )
+                            }
+                        }
+                    }
+            }
+        }
+
+        // Season-search: after this season's episodes, the next
+        // season is one clear tap — finishing Season 2 offers
+        // Season 3 here, no trip back to Search.
+        if (isSeries) {
+            val currentSeasonNumber =
+                seasons.firstOrNull { it.number == episodeRowSeason }?.number
+                    ?: seasons.minByOrNull { it.number }?.number
+            val nextSeasonNumber = currentSeasonNumber?.let { current ->
+                seasons.map { it.number }.filter { it > current }.minOrNull()
+            }
+            if (nextSeasonNumber != null) {
+                item(key = "detail-next-season", contentType = "next-season") {
+                    Box(pageSides) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 48.dp)
+                                .clip(RaddTokens.Shape.Input)
+                                .background(MaterialTheme.colorScheme.surface)
+                                .clickable(role = Role.Button) {
+                                    onSelectEpisodeRowSeason(nextSeasonNumber)
+                                }
+                                .semantics {
+                                    contentDescription =
+                                        "Open next season, Season $nextSeasonNumber"
+                                }
+                                .padding(
+                                    horizontal = RaddTokens.Space.Md,
+                                    vertical = RaddTokens.Space.Md,
+                                ),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = "Next: Season $nextSeasonNumber",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.primary,
+                                maxLines = 1,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
         // Mockup Detail: Storyline after Season/episodes.
         if (synopsis != null) {
             item(
@@ -2048,116 +2159,6 @@ internal fun DetailContent(
                     { (seasons.firstOrNull { it.number == episodeRowSeason } ?: seasons.minByOrNull { it.number })?.let { onOpenSeason(it.number) } }
                 } else null,
             )
-        }
-
-        // Mockup Detail: full episode rows live below Top Cast,
-        // never between the number boxes and Storyline.
-        if (isSeries) {
-            val rowsSeason = seasons.firstOrNull { it.number == episodeRowSeason }
-                ?: seasons.minByOrNull { it.number }
-            if (rowsSeason != null && rowsSeason.episodes.isNotEmpty()) {
-                val selectedSeason = rowsSeason
-                items(
-                        selectedSeason.episodes,
-                        key = { "episode-${selectedSeason.number}-${it.numberWithinSeason}" },
-                    ) { episode ->
-                        Box(pageSides) {
-                            // Season quality switch (Dec 2026): the chip
-                            // shows the band this episode will play, or
-                            // "No copy" when it has none — but only when
-                            // the caller provides quality info at all
-                            // (episodeQualityLabel null = no chip, so
-                            // tests and previews keep their screenshots).
-                            val label = episodeQualityLabel?.invoke(
-                                selectedSeason.number,
-                                episode.numberWithinSeason,
-                            )
-                            EpisodeListRow(
-                                episode = episode,
-                                isWatched = episodeProgress[selectedSeason.number to episode.numberWithinSeason]?.watched == true,
-                                isNext = nextEpisode == (selectedSeason.number to episode.numberWithinSeason),
-                                onPlay = { onPlayEpisode(selectedSeason.number, episode.numberWithinSeason) },
-                                onDownload = { onDownloadEpisode(selectedSeason.number, episode.numberWithinSeason) },
-                                posterUrl = post.posterUrl,
-                                qualityLabel = if (episodeQualityLabel == null) null else (label ?: "Not available"),
-                                onQualityClick = label?.let {
-                                    { onEpisodeQualityClick(selectedSeason.number, episode.numberWithinSeason) }
-                                },
-                                downloadEnabled = episodeHasDownload(
-                                    selectedSeason.number,
-                                    episode.numberWithinSeason,
-                                ),
-                            )
-                            // Premium episode badge (24 Dec):
-                            // master OFF renders nothing.
-                            if (PremiumLockPolicy.episodeLocked(
-                                    design.premiumEnabled,
-                                    adViewer.isPremium ||
-                                        adViewer.isTrial,
-                                    design.premiumForAll,
-                                    design.premiumRules(),
-                                    (post.workId ?: post.id.toLong())
-                                        .toInt(),
-                                    selectedSeason.number,
-                                    episode.numberWithinSeason)
-                            ) {
-                                PremiumLockBadge(
-                                    modifier = Modifier
-                                        .align(Alignment.TopEnd)
-                                        .padding(
-                                            end = RaddTokens.Space.Sm,
-                                            top = RaddTokens.Space.Sm,
-                                        ),
-                                )
-                            }
-                        }
-                    }
-            }
-        }
-
-        // Season-search: after this season's episodes, the next
-        // season is one clear tap — finishing Season 2 offers
-        // Season 3 here, no trip back to Search.
-        if (isSeries) {
-            val currentSeasonNumber =
-                seasons.firstOrNull { it.number == episodeRowSeason }?.number
-                    ?: seasons.minByOrNull { it.number }?.number
-            val nextSeasonNumber = currentSeasonNumber?.let { current ->
-                seasons.map { it.number }.filter { it > current }.minOrNull()
-            }
-            if (nextSeasonNumber != null) {
-                item(key = "detail-next-season", contentType = "next-season") {
-                    Box(pageSides) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .heightIn(min = 48.dp)
-                                .clip(RaddTokens.Shape.Input)
-                                .background(MaterialTheme.colorScheme.surface)
-                                .clickable(role = Role.Button) {
-                                    onSelectEpisodeRowSeason(nextSeasonNumber)
-                                }
-                                .semantics {
-                                    contentDescription =
-                                        "Open next season, Season $nextSeasonNumber"
-                                }
-                                .padding(
-                                    horizontal = RaddTokens.Space.Md,
-                                    vertical = RaddTokens.Space.Md,
-                                ),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text(
-                                text = "Next: Season $nextSeasonNumber",
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.primary,
-                                maxLines = 1,
-                            )
-                        }
-                    }
-                }
-            }
         }
 
         // P1-8 (Nov 2026): the Details block — genres, languages, and
@@ -3759,6 +3760,7 @@ private fun DetailTopBarTarget(
  * action on the page, the pill.
  */
 internal const val PrimaryDownloadPillTag = "primary-download-pill"
+internal const val PrimaryPlayPillTag = "primary-play-pill"
 
 /**
  * Test tag for [DetailContent]'s LazyColumn. P1-8 resume (Nov 2026):
@@ -4268,7 +4270,48 @@ private fun PrimaryActions(
             horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Md),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            // Mockup Detail: Play lives on the video; Download alone here.
+            // Owner reject 23:47: Play was unclear (unlabelled hero disc
+            // only, Download the sole shiny jade button). Big labelled
+            // Play is the primary; Download is quiet beside it. Hero
+            // disc stays (poster + big Play mockup), same onPlayPrimary.
+            FilledTonalButton(
+                onClick = onPlayPrimary,
+                enabled = playEnabled && !playStarting,
+                interactionSource = playSource,
+                modifier = Modifier
+                    .weight(1.35f)
+                    .heightIn(min = RaddTokens.Component.DetailPrimaryActionMinHeight)
+                    .shinyJadeBackground(RaddTokens.Shape.Input, enabled = playEnabled)
+                    .pressScale(playSource)
+                    .testTag(PrimaryPlayPillTag), // visible Play/Resume text is the label; hero disc keeps its Play description
+                shape = RaddTokens.Shape.Input,
+                colors = ButtonDefaults.filledTonalButtonColors(
+                    containerColor = Color.Transparent,
+                    contentColor = MaterialTheme.colorScheme.onPrimary,
+                    disabledContainerColor = Color.Transparent,
+                    disabledContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                ),
+                contentPadding = PaddingValues(horizontal = RaddTokens.Space.Md, vertical = RaddTokens.Space.Sm),
+            ) {
+                if (playStarting) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(RaddTokens.Spinner.Inline),
+                        color = MaterialTheme.colorScheme.onPrimary,
+                        strokeWidth = RaddTokens.Spinner.StrokeInline,
+                    )
+                } else {
+                    Icon(painterResource(R.drawable.ic_player_play_filled), contentDescription = null, modifier = Modifier.size(RaddTokens.Icon.Md))
+                }
+                Spacer(Modifier.width(RaddTokens.Space.Xxs))
+                Text(
+                    text = playDisplayLabel.ifBlank { "Play" },
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.ExtraBold,
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
             FilledTonalButton(
                 onClick = onDownloadPrimary,
                 enabled = downloadEnabled,
@@ -4276,7 +4319,6 @@ private fun PrimaryActions(
                 modifier = Modifier
                     .weight(1f)
                     .heightIn(min = RaddTokens.Component.DetailPrimaryActionMinHeight)
-                    .shinyJadeBackground(RaddTokens.Shape.Input, enabled = downloadEnabled)
                     .graphicsLayer {
                         scaleX = downloadPulseScale
                         scaleY = downloadPulseScale
@@ -4293,9 +4335,9 @@ private fun PrimaryActions(
                 // as an error. A neutral dark container with jade content
                 // keeps Download a quiet secondary next to the jade Play.
                 colors = ButtonDefaults.filledTonalButtonColors(
-                    containerColor = Color.Transparent,
-                    contentColor = MaterialTheme.colorScheme.onPrimary,
-                    disabledContainerColor = Color.Transparent,
+                    containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                    contentColor = MaterialTheme.colorScheme.onSurface,
+                    disabledContainerColor = MaterialTheme.colorScheme.surfaceVariant,
                     disabledContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
                 ),
                 // P2 (Nov 2026): the default button padding (24dp a side)

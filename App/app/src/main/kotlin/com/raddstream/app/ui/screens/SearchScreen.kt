@@ -1900,7 +1900,7 @@ internal fun LocalSearchResults(
         modifier = modifier.fillMaxSize(),
         contentPadding = PaddingValues(top = RaddTokens.Space.Sm, bottom = RaddTokens.Space.Xl),
         horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm),
-        verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Lg),
+        verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Md), // owner reject 23:47: 12dp grid rhythm, was 16 website
     ) {
         gridItems(results, key = { it.title }) { result ->
             val spoken = listOfNotNull(
@@ -2230,7 +2230,7 @@ internal fun SearchDiscoveryContent(
         modifier = modifier.fillMaxSize(),
         contentPadding = PaddingValues(bottom = RaddTokens.Space.Xl),
         horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm),
-        verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Lg),
+        verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Md), // owner reject 23:47: 12dp grid rhythm, was 16 website
     ) {
         if (onSurpriseMe != null && (trending.isNotEmpty() || recommended.isNotEmpty())) {
             item(key = "surprise", span = { GridItemSpan(maxLineSpan) }) {
@@ -3037,7 +3037,7 @@ internal fun SearchContent(
                 modifier = Modifier.fillMaxSize().testTag(SearchResultsListTag),
                 contentPadding = PaddingValues(bottom = RaddTokens.Space.Xl),
                 horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm),
-                verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Lg),
+                verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Md), // owner reject 23:47: 12dp grid rhythm, was 16 website
             ) {
                 if (!state.kidsMode && isLiveTvSearchQuery(state.query)) {
                     item(key = "liveTvEntry", span = { GridItemSpan(maxLineSpan) }) {
