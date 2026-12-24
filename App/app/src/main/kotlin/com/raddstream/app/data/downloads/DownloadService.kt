@@ -535,9 +535,16 @@ class DownloadService : Service() {
         ) != SmartGate.ALLOW
     }
 
-    /** Per-title segmented parts: panel budget shared by parallel titles. */
-    private fun partsBudget(): Int =
-        DownloadConcurrency.partsPerTitle(panelPartsMax, parallelLimit)
+    /**
+     * Per-title segmented parts: panel budget shared by the titles
+     * actually downloading right now (speed-max 24 Dec 2026 — a lone
+     * title gets the full budget and can ramp to 8 connections; the
+     * old limit-based split capped it at 4 forever).
+     */
+    private fun partsBudget(): Int {
+        val active = synchronized(pumpLock) { activeIds.size }
+        return DownloadConcurrency.partsPerActiveTitle(panelPartsMax, active, parallelLimit)
+    }
 
     private fun pump() {
         // Lane3: fill every free slot (default 2 titles), FIFO by
@@ -795,14 +802,24 @@ class DownloadService : Service() {
                             val fresh = (repo.entity(id) ?: entry)
                                 .copy(bytesTotal = probe.totalBytes, totalFrozen = true, totalApprox = false)
                             entry = fresh
-                            val segments = minOf(
+                            // Speed-max: start at the full parts budget
+                            // (8 for a lone title) instead of ramping
+                            // 4 -> 6 -> 8 over ~4 s; a host that
+                            // refuses parallel Range falls back to
+                            // single, and a 429 halves workers at
+                            // once. segmentCountFor still gates tiny
+                            // files to one connection.
+                            val segments = if (
                                 segmentCountFor(
                                     ConnectivityProbe.current(this@DownloadService),
                                     connectivityProbe.isMetered(),
                                     probe.totalBytes,
-                                ),
-                                partsBudget(),
-                            )
+                                ) <= 1
+                            ) {
+                                1
+                            } else {
+                                partsBudget()
+                            }
                             when (downloadSegmented(id, fresh, segments, allowCrossProtocol)) {
                                 SegmentedOutcome.FallbackToSingle -> fellBack = true
                                 else -> return@withContext
@@ -3084,7 +3101,9 @@ class DownloadService : Service() {
         internal fun completedNotificationText(): String =
             "Download complete · Saved in RaddStream Downloads"
         private const val SEGMENT_DIR = "segmented"
-        private const val CHUNK_BYTES = 64 * 1024
+        // Speed-max: 256 KB stream buffer (was 64 KB) — a quarter
+        // of the read/write syscalls on the single and HLS paths.
+        private const val CHUNK_BYTES = 256 * 1024
 
         /**
          * How many head bytes the container sniff reads — 4 KB covers

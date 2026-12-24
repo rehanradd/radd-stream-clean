@@ -570,10 +570,25 @@ class SegmentedDownloader(
                 states[index] = current.copy(downloadedBytes = done, done = finished)
             }
         }
-        fun report() {
+        var lastReportMs = 0L
+        fun report(finished: Boolean = false) {
             // Single-writer progress: workers report concurrently,
             // the caller's journal/usage/notify state must not race.
+            // Speed-max (24 Dec 2026): this used to fire on every
+            // 64 KB write from every worker — 16,384 snapshots for
+            // 1 GB, each sorting every chunk state under the lock
+            // while the other workers waited, plus a StateFlow
+            // update in the caller. The caller already persists at
+            // most every 250 ms, so snapshots now ride a 200 ms
+            // cadence; a finished segment always reports at once,
+            // and the outcome journal is built from the live states,
+            // never from a throttled snapshot. A pause loses at
+            // most one cadence of claimed bytes — resume re-fetches
+            // that tail, same copy, never a splice.
             synchronized(lock) {
+                val nowMs = System.currentTimeMillis()
+                if (!shouldReportProgress(lastReportMs, nowMs, finished)) return
+                lastReportMs = nowMs
                 // Preserve copy identity: dropping it here saved an
                 // unknown-owner journal over proven same-copy bytes.
                 val snapshot = SegmentJournal(
@@ -603,7 +618,7 @@ class SegmentedDownloader(
                             rateTracker.sample(totalDone.get())?.let { rate ->
                                 workerState.adjust(adaptiveWorkers(workerState.current, rate, maxWorkers = maxWorkers))
                             }
-                            report()
+                            report(finished)
                         }
                     }.getOrElse { failure ->
                         if (failure is CancellationException) throw failure
@@ -732,6 +747,12 @@ class SegmentedDownloader(
         }
     }
 }
+
+/** Progress snapshot cadence for the segmented engine. Pure. */
+const val SEGMENT_PROGRESS_REPORT_MS = 200L
+
+internal fun shouldReportProgress(lastReportMs: Long, nowMs: Long, finished: Boolean): Boolean =
+    finished || lastReportMs == 0L || nowMs - lastReportMs >= SEGMENT_PROGRESS_REPORT_MS
 
 /**
  * Live worker-slot gate: at most [current] segment fetches run at
@@ -1041,7 +1062,9 @@ class OkHttpSegmentFetcher(
     }
 
     private companion object {
-        const val CHUNK_BYTES = 64 * 1024
+        // Speed-max: 256 KB reads/writes quarter the syscalls and
+        // progress callbacks per GB vs 64 KB; 8 workers hold 2 MB.
+        const val CHUNK_BYTES = 256 * 1024
     }
 }
 

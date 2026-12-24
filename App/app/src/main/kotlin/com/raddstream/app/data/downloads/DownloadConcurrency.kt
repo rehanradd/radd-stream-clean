@@ -36,6 +36,22 @@ object DownloadConcurrency {
         return (budget / limit).coerceIn(1, 8)
     }
 
+    /**
+     * Speed-max (24 Dec 2026): the parts budget is shared by the
+     * titles ACTUALLY downloading, not by the parallel limit. Before
+     * this, one lone title still got 8/2 = 4 connections and the
+     * adaptive ramp to 8 could never happen (maxWorkers was capped
+     * at the same 4) — a per-connection-throttled host stayed at
+     * half speed for the common one-download case. A second title
+     * starting later takes its share (4); the first title's extra
+     * sockets are bounded by the OkHttp dispatcher cap and the
+     * adaptive gate halves workers at once on a host 429.
+     */
+    fun partsPerActiveTitle(panelPartsMax: Int, activeTitles: Int, parallelLimit: Int): Int {
+        val limit = parallelLimit.coerceIn(1, MAX_PARALLEL)
+        return partsPerTitle(panelPartsMax, activeTitles.coerceIn(1, limit))
+    }
+
     /** HLS segment window per title: ~12 sockets total, 6 for one title as shipped. */
     fun hlsWindowPerTitle(parallelLimit: Int): Int =
         (12 / parallelLimit.coerceIn(1, MAX_PARALLEL)).coerceIn(3, 6)
