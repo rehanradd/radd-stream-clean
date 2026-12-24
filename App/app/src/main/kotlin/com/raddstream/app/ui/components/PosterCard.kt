@@ -1192,7 +1192,7 @@ private fun DownloadedBadge(modifier: Modifier = Modifier) {
         modifier = modifier
             .clip(RaddTokens.Shape.Pill)
             .background(MaterialTheme.colorScheme.primary)
-            .padding(horizontal = RaddTokens.Space.Sm, vertical = RaddTokens.Space.Micro)
+            .padding(horizontal = RaddTokens.Space.Micro, vertical = RaddTokens.Space.Micro)
             .clearAndSetSemantics { },
         horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Micro),
         verticalAlignment = Alignment.CenterVertically,
@@ -1201,12 +1201,15 @@ private fun DownloadedBadge(modifier: Modifier = Modifier) {
             painter = painterResource(R.drawable.ic_action_check),
             contentDescription = null,
             tint = MaterialTheme.colorScheme.onPrimary,
-            modifier = Modifier.size(12.dp), // token-exempt: icon size, not spacing
+            modifier = Modifier.size(10.dp), // token-exempt: icon size, not spacing
         )
         Text(
             text = stringResource(R.string.poster_downloaded),
             color = MaterialTheme.colorScheme.onPrimary,
-            style = MaterialTheme.typography.labelSmall,
+            // 10sp like the audio pill: "Downloaded" at labelSmall
+            // clipped to "Downlo" on a 106dp card at 1.3x font
+            // (record 51508251463 large-font golden).
+            style = MaterialTheme.typography.labelSmall.copy(fontSize = brandSp(10), lineHeight = brandSp(12)),
             fontWeight = FontWeight.Bold,
             maxLines = 1,
         )
