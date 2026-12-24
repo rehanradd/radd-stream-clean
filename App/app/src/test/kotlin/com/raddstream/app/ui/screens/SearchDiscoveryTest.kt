@@ -211,11 +211,12 @@ class SearchDiscoveryTest {
         // Recent chips lead discovery at the top, already composed and
         // visible. No scroll first: performScrollTo on the lazy grid
         // shifts the already-visible first item and the tap lands on
-        // nothing (CI 51502955725: query stayed null). Tap the label:
-        // the row centre sits beside the nested remove-x clickable and
-        // the tap resolved there instead (CI 51505198838: still null).
-        compose.onNodeWithTag("${RecentRowTagPrefix}Classic Cinema").assertIsDisplayed()
-        compose.onNodeWithText("Classic Cinema").performClick()
+        // nothing (CI 51502955725: query stayed null). The label is
+        // its own clickable now, sibling of the remove-x, so its tag
+        // tap runs the search (nested clickables merged and the tap
+        // resolved to neither: CI 51505198838, 51507758848).
+        compose.onNodeWithTag("${RecentRowTagPrefix}Classic Cinema")
+            .assertIsDisplayed().performClick()
         assertEquals("Classic Cinema", clickedQuery)
     }
 

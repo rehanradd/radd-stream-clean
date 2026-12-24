@@ -1755,16 +1755,18 @@ internal fun RecentsList(
             modifier = Modifier.padding(top = RaddTokens.Space.Sm),
         ) {
             recents.forEach { recent ->
+                // Two sibling targets, never nested clickables: the
+                // label runs the search, the x removes it. Nested
+                // clickables merged into one semantics node and the
+                // chip tap resolved to neither action (CI 51505198838
+                // and 51507758848: query stayed null, x tap worked).
+                // Same chip geometry: Md ends, Xs gap, Sm vertical.
                 Row(
                     modifier = Modifier
                         .heightIn(min = RaddTokens.Component.ChipMinHeight)
                         .clip(RaddTokens.Shape.Chip)
-                        .background(MaterialTheme.colorScheme.surfaceVariant)
-                        .testTag("$RecentRowTagPrefix$recent")
-                        .clickable { onRunRecent(recent) }
-                        .padding(horizontal = RaddTokens.Space.Md, vertical = RaddTokens.Space.Sm),
+                        .background(MaterialTheme.colorScheme.surfaceVariant),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Xs),
                 ) {
                     Text(
                         recent,
@@ -1772,16 +1774,33 @@ internal fun RecentsList(
                         color = MaterialTheme.colorScheme.onSurface,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
-                    )
-                    Icon(
-                        painterResource(R.drawable.ic_action_close),
-                        contentDescription = "Remove $recent",
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier
-                            .size(RaddTokens.Icon.Micro)
-                            .testTag("$RemoveRecentTagPrefix$recent")
-                            .clickable { onRemoveRecent(recent) },
+                            .testTag("$RecentRowTagPrefix$recent")
+                            .clickable { onRunRecent(recent) }
+                            .padding(
+                                start = RaddTokens.Space.Md,
+                                end = RaddTokens.Space.Xs,
+                                top = RaddTokens.Space.Sm,
+                                bottom = RaddTokens.Space.Sm,
+                            ),
                     )
+                    Box(
+                        modifier = Modifier
+                            .testTag("$RemoveRecentTagPrefix$recent")
+                            .clickable { onRemoveRecent(recent) }
+                            .padding(
+                                end = RaddTokens.Space.Md,
+                                top = RaddTokens.Space.Sm,
+                                bottom = RaddTokens.Space.Sm,
+                            ),
+                    ) {
+                        Icon(
+                            painterResource(R.drawable.ic_action_close),
+                            contentDescription = "Remove $recent",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(RaddTokens.Icon.Micro),
+                        )
+                    }
                 }
             }
         }
