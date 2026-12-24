@@ -35,7 +35,6 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.gestures.animateScrollBy
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -106,7 +105,6 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInParent
@@ -181,6 +179,7 @@ import com.raddstream.app.ui.components.searchNextPrefetchUrls
 import com.raddstream.app.ui.components.raddFilterChipColors
 import com.raddstream.app.ui.components.RaddChip
 import com.raddstream.app.ui.components.raddChipTextStyle
+import com.raddstream.app.ui.theme.brandSp
 import com.raddstream.app.ui.components.ScrollingChipRow
 import com.raddstream.app.ui.components.SelectedCheckIcon
 import com.raddstream.app.ui.components.UserWords
@@ -678,7 +677,7 @@ fun SearchScreen(
                 .padding(contentPadding)
                 .padding(horizontal = RaddTokens.Space.Gutter),
         ) {
-            Spacer(Modifier.height(RaddTokens.Space.Md))
+            Spacer(Modifier.height(RaddTokens.Space.Sm)) // mobile rhythm 8, was 12 website gap
             val pasted = classifyPastedText(state.query)
             when (pasted) {
                 is PastedText.DirectVideo -> {
@@ -751,7 +750,7 @@ fun SearchScreen(
                         // right edge — the row needs the same end padding the rail gets.
                         contentPadding = PaddingValues(start = 0.dp, end = RaddTokens.Space.Lg, top = RaddTokens.Space.Xs, bottom = RaddTokens.Space.Xs),
                     ) {
-                        itemsIndexed(state.visibleSuggestions, key = { _, it -> it.id }) { index, suggestion ->
+                        itemsIndexed(state.visibleSuggestions, key = { _, it -> it.id.toString() + ":" + it.searchQuery }) { index, suggestion ->
                             // Round 6 (motion): the suggestion chips stagger
                             // in on focus, on the expressive spatial spec —
                             // they animate in when the field gains focus and
@@ -765,7 +764,7 @@ fun SearchScreen(
                                 // out of the row and back finds its work id
                                 // already in the set and renders settled
                                 // instead of replaying its stagger.
-                                enterId = "suggestion-${suggestion.id}",
+                                enterId = "suggestion-${suggestion.id}-${suggestion.searchQuery}",
                                 enteredIds = enteredSuggestionIds,
                                 onEntered = { enteredSuggestionIds = enteredSuggestionIds + it },
                             ) {
@@ -814,6 +813,7 @@ fun SearchScreen(
                             },
                             title = "Cast",
                             showMoreDetailsAction = false,
+                            compact = true, // Search: 14sp head, 8dp rhythm
                         )
                     }
                 }
@@ -1503,7 +1503,7 @@ private fun FilterFacetChip(
             Text(
                 value ?: facet,
                 fontWeight = if (value != null) FontWeight.Bold else FontWeight.Normal,
-                style = MaterialTheme.typography.labelMedium,
+                style = raddChipTextStyle(), // chip 12sp mobile scale
             )
         },
         trailingIcon = {
@@ -1592,29 +1592,12 @@ internal fun FilterRail(
     val filtersA11y = if (doorFilterCount > 0) "Filters, $doorFilterCount active" else "Filters"
     val haptics = LocalHapticFeedback.current
     val chipTick: () -> Unit = { haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove) }
-    var swipeDragX by remember { mutableStateOf(0f) }
-    val swipeTabs = com.raddstream.app.ui.theme.LocalAppDesign.current
-        .featureShown("swipe_tabs")
-    Column(
-        modifier = Modifier.fillMaxWidth()
-            .pointerInput(effectiveType, swipeTabs) {
-            // Panel mirror: swipe OFF = tap-only chips.
-            if (!swipeTabs) return@pointerInput
-            detectHorizontalDragGestures(
-                onDragStart = { swipeDragX = 0f },
-                onDragEnd = {
-                    val idx = railTypeChips.indexOfFirst { it.second == effectiveType }.coerceAtLeast(0)
-                    val next = when {
-                        swipeDragX < -64f -> (idx + 1).coerceAtMost(railTypeChips.lastIndex)
-                        swipeDragX > 64f -> (idx - 1).coerceAtLeast(0)
-                        else -> idx
-                    }
-                    if (next != idx) { chipTick(); onSelectType(railTypeChips[next].second) }
-                },
-                onHorizontalDrag = { _, amount -> swipeDragX += amount },
-            )
-        },
-    ) {
+    // LaneB 25 Dec: no drag detector on the rail. It raced the chip
+    // rows own horizontal scroll, so one swipe scrolled chips,
+    // changed type, or both depending where the finger landed
+    // (inverted/inconsistent, APK4684) — the same flaw Home fixed
+    // in f913. Chips scroll and tap; type changes only by tap.
+    Column(modifier = Modifier.fillMaxWidth()) {
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm),
@@ -1635,7 +1618,7 @@ internal fun FilterRail(
                 Text(
                     "All",
                     fontWeight = if (effectiveType == null) FontWeight.Bold else FontWeight.Normal,
-                    style = MaterialTheme.typography.labelMedium,
+                    style = raddChipTextStyle(),
                 )
             },
             shape = RaddTokens.Shape.Chip,
@@ -1664,7 +1647,7 @@ internal fun FilterRail(
                         Text(
                             label,
                             fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
-                            style = MaterialTheme.typography.labelMedium,
+                            style = raddChipTextStyle(),
                         )
                     },
                     modifier = Modifier,
@@ -2303,7 +2286,7 @@ internal fun SearchDiscoveryContent(
                     action = onSeeAllRecommended?.let { seeAll ->
                         { SeeAllButton(onClick = seeAll, tag = SeeAllRecommendedTag) }
                     },
-                    titleStyle = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                    titleStyle = MaterialTheme.typography.titleSmall.copy(fontSize = brandSp(14), lineHeight = brandSp(18), fontWeight = FontWeight.Bold), // tab scale 14
                 )
             }
             gridItems(recommended, key = { it.listKey }) { post ->

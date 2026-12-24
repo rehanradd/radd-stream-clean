@@ -364,8 +364,14 @@ data class Post(
             return displayYearLabel(year, currentCalendarYear(), releaseDate)
         }
         val ownYear = seasonYear ?: year
+        // LaneB 25 Dec: no own year on a later season means the
+        // releaseDate is the family (season 1) date — painting it
+        // put 2016 on every Stranger Things season. Only season 1
+        // may wear the family date; later seasons show no year
+        // until the server proves their own.
         val ownDate = releaseDate?.takeIf { date ->
-            ownYear == null || date.trim().startsWith(ownYear.toString())
+            (ownYear != null && date.trim().startsWith(ownYear.toString())) ||
+                (ownYear == null && season == 1)
         }
         return displayYearLabel(ownYear, currentCalendarYear(), ownDate)
     }

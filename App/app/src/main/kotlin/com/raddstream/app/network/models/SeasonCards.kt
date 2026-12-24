@@ -221,7 +221,17 @@ internal fun Post.normalizedSeasonCard(): Post {
     if (!isSeasonResult) return this
     val number = openSeasonEffective ?: return this
     val option = seasonOptionsEffective.firstOrNull { it.seasonNumber == number }
-        ?: return this
+        ?: return copy(
+            // No sibling option proves this season: a later season
+            // must not keep the family releaseDate (season 1 year
+            // on every season, APK4684). Season 1 keeps it; a date
+            // agreeing with the row own year keeps it too.
+            releaseDate = releaseDate?.takeIf { date ->
+                val own = seasonYear ?: year
+                number == 1 ||
+                    (own != null && date.trim().startsWith(own.toString()))
+            },
+        )
     val first = seasonOptionsEffective.first().seasonNumber
     val ownYear = option.year ?: seasonYear
         ?: year.takeIf { number == first }

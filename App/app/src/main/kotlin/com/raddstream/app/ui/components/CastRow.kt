@@ -96,10 +96,12 @@ fun CastRow(
     moreDetailsSynopsis: String? = null,
     /** Mockup Detail: heading only, no More-details button. */
     showMoreDetailsAction: Boolean = true,
+    /** Search row: smaller head + tighter rhythm; Detail keeps the roomier row. */
+    compact: Boolean = false,
 ) {
     val people = distinctCastNames(cast)
     var showMoreDetails by remember { mutableStateOf(false) }
-    Column(verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Md)) {
+    Column(verticalArrangement = Arrangement.spacedBy(if (compact) RaddTokens.Space.Sm else RaddTokens.Space.Md)) {
         Row(
             modifier = Modifier.fillMaxWidth()
                 .padding(horizontal = RaddTokens.Space.Gutter),
@@ -109,7 +111,13 @@ fun CastRow(
                 text = title,
                 // Lane4: Detail fonts smaller — section heads titleMedium,
                 // the artwork/title stay the loud part of the page.
-                style = MaterialTheme.typography.titleMedium,
+                style = if (compact) {
+                    MaterialTheme.typography.titleMedium.copy(
+                        fontSize = brandSp(14), lineHeight = brandSp(18),
+                    )
+                } else {
+                    MaterialTheme.typography.titleMedium
+                },
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.weight(1f),
