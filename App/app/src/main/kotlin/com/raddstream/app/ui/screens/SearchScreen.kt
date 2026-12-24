@@ -1960,7 +1960,7 @@ internal fun HotSearchRow(rank: Int, post: Post, onClick: () -> Unit) {
             .heightIn(min = RaddTokens.Touch.MinTarget)
             .testTag("$HotSearchRowTagPrefix${post.id}")
             .clickable(onClick = onClick)
-            .padding(vertical = RaddTokens.Space.Xs),
+            .padding(horizontal = RaddTokens.Space.Md, vertical = RaddTokens.Space.Xs),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Md),
     ) {
