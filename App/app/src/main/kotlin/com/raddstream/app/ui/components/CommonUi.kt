@@ -84,7 +84,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
 import androidx.compose.foundation.layout.ColumnScope
@@ -384,13 +383,10 @@ fun SectionHeader(
      * screen is untouched.
      */
     titleStyle: TextStyle = RaddEmphasized.titleMedium,
-    /**
-     * Multimovies layout lesson (13 Dec 2026, owner order): a small
-     * letter-spaced eyebrow above a big bold rail title. Home rails
-     * pass it; other screens keep the plain head.
-     */
-    eyebrow: String? = null,
 ) {
+    // Owner design rule 25 Dec: no eyebrow/random header words above a
+    // section title — the title alone names the group. (The old eyebrow
+    // slot had no callers; removed so it cannot come back.)
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -399,17 +395,6 @@ fun SectionHeader(
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
         Column(Modifier.weight(1f)) {
-            if (!eyebrow.isNullOrBlank()) {
-                Text(
-                    text = eyebrow,
-                    style = MaterialTheme.typography.labelSmall.copy(
-                        letterSpacing = 0.18.em,
-                        fontWeight = FontWeight.Bold,
-                    ),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.clearAndSetSemantics { },
-                )
-            }
             // Density (Nov 2026): section heads are titleMedium (16sp,
             // bold) — 22sp is the app-bar/page-title slot, and a rail head
             // at 22sp shouts over the posters below it. M3 Expressive has

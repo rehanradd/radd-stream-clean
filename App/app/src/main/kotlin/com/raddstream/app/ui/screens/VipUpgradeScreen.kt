@@ -695,7 +695,9 @@ internal fun PaymentHandleRow(
             )
             Text(
                 value.ifBlank { "Not ready yet" },
-                style = MaterialTheme.typography.bodyLarge.copy(fontFamily = FontFamily.Monospace),
+                // Mono only for the number itself; "Not ready yet" is words.
+                style = if (value.isBlank()) MaterialTheme.typography.bodyLarge
+                else MaterialTheme.typography.bodyLarge.copy(fontFamily = FontFamily.Monospace),
                 fontWeight = if (value.isBlank()) FontWeight.Normal else FontWeight.SemiBold,
                 color = if (value.isBlank()) {
                     MaterialTheme.colorScheme.onSurfaceVariant
@@ -712,7 +714,7 @@ internal fun PaymentHandleRow(
                 Icon(
                     painterResource(R.drawable.ic_action_copy),
                     contentDescription = "Copy $label",
-                    tint = RaddSignalGold,
+                    tint = MaterialTheme.colorScheme.primary,
                 )
             }
         }
@@ -858,7 +860,8 @@ private fun PendingCard(
                     "Payment number ${pending.transactionId}",
                     VipMethod.fromWire(pending.method)?.label,
                 ).joinToString(" · "),
-                style = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace),
+                // A sentence, not a number — plain type (mono is numbers/time only).
+                style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             if (pending.submittedAt > 0L) {

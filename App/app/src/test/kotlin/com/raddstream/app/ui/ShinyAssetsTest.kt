@@ -1,6 +1,7 @@
 package com.raddstream.app.ui
 
 import java.io.File
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -15,8 +16,9 @@ class ShinyAssetsTest {
         val art = src("app/src/main/kotlin/com/raddstream/app/ui/components/ShinyArt.kt")
         assertTrue(art.contains("enum class ShinyArtKind { Onboarding, Live, Empty }"))
         assertTrue(art.contains("Canvas(modifier)"))
-        assertTrue(art.contains("rememberInfiniteTransition"))
-        assertTrue(art.contains("rememberReduceMotion()"))
+        // Owner design rule 25 Dec: animation is feedback only — the
+        // shine is still, never an infinite decorative pulse.
+        assertFalse(art.contains("rememberInfiniteTransition"))
         val setup = src("app/src/main/kotlin/com/raddstream/app/ui/screens/SetupScreen.kt")
         assertTrue(setup.contains("ShinyArt(ShinyArtKind.Onboarding"))
         assertTrue(setup.contains(".shinyJadeBackground("))

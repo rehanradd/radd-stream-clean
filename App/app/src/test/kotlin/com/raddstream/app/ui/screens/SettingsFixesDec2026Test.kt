@@ -78,7 +78,7 @@ class SettingsFixesDec2026Test {
         // ST-4: the label finally has a reader — the Settings field
         // promises it is shown on this device, and here it is.
         setProfile(signedIn.copy(accountLabel = "Mum's phone")) {}
-        compose.onNodeWithText("Label: Mum's phone")
+        compose.onNodeWithText("Mum's phone")
             .performScrollTo().assertIsDisplayed()
     }
 

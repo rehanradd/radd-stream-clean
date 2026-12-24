@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -307,13 +306,13 @@ internal fun LockedTimeChip(positionMs: Long, durationMs: Long, lowRam: Boolean,
 internal fun LiveMark(paused: Boolean = false, modifier: Modifier = Modifier) {
     Row(
         modifier = modifier
-            .clip(RoundedCornerShape(percent = 50))
+            .clip(RaddTokens.Shape.Pill)
             // Cinema (Nov 2026): no outline — the solid 80% black fill is the pill.
-            .background(Color.Black.copy(alpha = 0.80f), RoundedCornerShape(percent = 50))
-            .padding(horizontal = 10.dp, vertical = 4.dp)
+            .background(Color.Black.copy(alpha = 0.80f), RaddTokens.Shape.Pill)
+            .padding(horizontal = 10.dp, vertical = RaddTokens.Space.Xs)
             .heightIn(min = 26.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Xxs),
     ) {
         Box(
             modifier = Modifier
