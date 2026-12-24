@@ -251,6 +251,11 @@ class DetailRedesignTest {
         }
         // The first season's episode is listed inline, under the dropdown.
         compose.onNodeWithText("Season 1").performScrollTo().assertIsDisplayed()
+        // Mockup: episode rows below Top Cast — swipe to compose them.
+        for (i in 0 until 6) {
+            if (compose.onAllNodesWithText("Hindi audio · English subtitles").fetchSemanticsNodes().isNotEmpty()) break
+            compose.onRoot().performTouchInput { swipeUp() }
+        }
         compose.onNodeWithText("Hindi audio · English subtitles").performScrollTo().assertIsDisplayed()
         // Picking Season 2 in the dropdown swaps the list to its episode.
         compose.onNodeWithContentDescription("Choose season, Season 1")
@@ -260,6 +265,10 @@ class DetailRedesignTest {
         }
         compose.onNodeWithText("Season 2 · 1 episode").performClick()
         compose.onNodeWithText("Season 2").performScrollTo().assertIsDisplayed()
+        for (i in 0 until 6) {
+            if (compose.onAllNodesWithText("Hindi audio").fetchSemanticsNodes().isNotEmpty()) break
+            compose.onRoot().performTouchInput { swipeUp() }
+        }
         compose.onNodeWithText("Hindi audio").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("Hindi audio · English subtitles").assertDoesNotExist()
         // Tapping an episode row plays it. Invoke the row's own click
