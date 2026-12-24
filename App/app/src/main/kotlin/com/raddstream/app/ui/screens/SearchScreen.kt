@@ -774,6 +774,7 @@ fun SearchScreen(
                     onPlayLiveChannel = { id, title -> dismissKeyboard(); onPlayLiveChannel(id, title) },
                     onSeeAllTrending = { dismissKeyboard(); onBrowse(browseTypeForSeeAll(state.filters.type)) },
                     onSeeAllRecommended = { dismissKeyboard(); onBrowse(browseTypeForSeeAll(state.filters.type)) },
+                    onSelectGenre = viewModel::selectGenre,
                     // MM top-10 #7: Surprise me — a random pick from the
                     // discovery pool, opened straight on Detail.
                     onSurpriseMe = { viewModel.surprisePick()?.let { post -> dismissKeyboard(); onPostClick(post) } },
@@ -2550,6 +2551,9 @@ internal fun SearchContent(
     onPlayLiveChannel: (streamId: String, title: String) -> Unit = { _, _ -> },
     onSeeAllTrending: () -> Unit = {},
     onSeeAllRecommended: () -> Unit = {},
+    // Empty-discovery genre chips apply a genre at once (discovery only;
+    // results scoping lives in the one filter bar + sheet).
+    onSelectGenre: (GenreFilter) -> Unit = {},
     // MM top-10 #7: Surprise me — passed through to the discovery page.
     onSurpriseMe: (() -> Unit)? = null,
     // Round 6 motion infra: the shared-transition scopes the NavHost
