@@ -2411,12 +2411,12 @@ private fun SettingsGroupHeader(
                 painter = painterResource(iconRes),
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(19.dp),
+                modifier = Modifier.size(RaddTokens.Icon.Lg),
             )
         }
         Text(
             text,
-            style = settingsGroupTitleStyle.copy(letterSpacing = brandSp(1)),
+            style = settingsGroupTitleStyle,
             color = MaterialTheme.colorScheme.onSurface,
             modifier = Modifier.weight(1f),
         )

@@ -1,14 +1,8 @@
 package com.raddstream.app.ui.components
 
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -36,18 +30,10 @@ enum class ShinyArtKind { Onboarding, Live, Empty }
 fun ShinyArt(kind: ShinyArtKind, modifier: Modifier = Modifier) {
     val jade = MaterialTheme.colorScheme.primary
     val deep = MaterialTheme.colorScheme.background
-    // Premium breathing shine: glow + sparkles pulse gently; reduced-motion stays still.
-    val reduceMotion = rememberReduceMotion()
-    val pulse = if (reduceMotion) 0.5f else {
-        val transition = rememberInfiniteTransition(label = "shinyArtPulse")
-        val value by transition.animateFloat(
-            initialValue = 0f,
-            targetValue = 1f,
-            animationSpec = infiniteRepeatable(tween(2400), RepeatMode.Reverse),
-            label = "shinyArtPulseValue",
-        )
-        value
-    }
+    // Owner design rule 25 Dec: animation is feedback only, never
+    // decoration — the shine is painted once, still. No infinite pulse
+    // on onboarding, Live or empty states; the art itself carries it.
+    val pulse = 0.5f
     Canvas(modifier) {
         val w = size.width
         val h = size.height

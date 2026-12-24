@@ -237,7 +237,7 @@ class FlowMockupTest {
             }
         }
         compose.onNode(hasText("Welcome to", substring = true)).assertIsDisplayed()
-        compose.onNodeWithText("Watch movies, shows and live TV.").assertIsDisplayed()
+        compose.onNodeWithText("Tap Play to watch now. Tap Download to watch without internet.").assertIsDisplayed()
         compose.onNodeWithText("Address").assertIsDisplayed()
         compose.onNode(hasSetTextAction()).performTextInput("https://example.com:8080")
         assertEquals("https://example.com:8080", state.serverUrl)

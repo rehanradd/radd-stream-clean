@@ -72,10 +72,10 @@ fun Pill(
         },
         color = backgroundColor,
         contentColor = contentColor,
-        shape = RoundedCornerShape(8.dp),
+        shape = RaddTokens.Shape.Chip,
     ) {
         Box(
-            Modifier.heightIn(min = 22.dp).padding(horizontal = 8.dp, vertical = 2.dp),
+            Modifier.heightIn(min = 22.dp).padding(horizontal = RaddTokens.Space.Sm, vertical = RaddTokens.Space.Micro),
             contentAlignment = Alignment.Center,
         ) {
             Text(

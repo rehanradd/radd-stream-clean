@@ -1,9 +1,7 @@
 package com.raddstream.app.ui.screens
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -19,7 +17,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -31,15 +28,12 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
-import com.raddstream.app.R
 import com.raddstream.app.brand.Brand
 import com.raddstream.app.data.AppDesignTokens
 import com.raddstream.app.viewmodel.SetupUiState
@@ -47,7 +41,6 @@ import com.raddstream.app.ui.components.AuroraBackground
 import com.raddstream.app.ui.components.ShinyArt
 import com.raddstream.app.ui.components.ShinyArtKind
 import com.raddstream.app.ui.components.shinyJadeBackground
-import androidx.compose.foundation.border
 import com.raddstream.app.ui.theme.LocalAppDesign
 import com.raddstream.app.ui.theme.RaddTokens
 import com.raddstream.app.viewmodel.SetupViewModel
@@ -105,7 +98,7 @@ internal fun onboardingWords(
     title = design.onboardingTitle.ifBlank { design.welcomeTitle }
         .ifBlank { "Welcome to $brandName" },
     text = design.onboardingText.ifBlank { design.welcomeText }
-        .ifBlank { "Watch movies, shows and live TV." },
+        .ifBlank { "Tap Play to watch now. Tap Download to watch without internet." },
     button = design.onboardingButton.ifBlank { "Continue" },
 )
 
@@ -164,40 +157,6 @@ internal fun SetupScreenContent(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,
         )
-        Spacer(Modifier.height(8.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf(
-                R.drawable.ic_action_film to "Movies",
-                R.drawable.ic_action_tv to "Shows",
-                R.drawable.ic_tab_live_tv to "Live TV",
-            ).forEach { (icon, label) ->
-                Row(
-                    modifier = Modifier
-                        .clip(RaddTokens.Shape.Pill)
-                        .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                        .border(
-                            RaddTokens.Border.Hairline,
-                            MaterialTheme.colorScheme.primary.copy(alpha = 0.45f),
-                            RaddTokens.Shape.Pill,
-                        )
-                        .padding(horizontal = 12.dp, vertical = 7.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    Icon(
-                        painter = painterResource(icon),
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(15.dp),
-                    )
-                    Text(
-                        label,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
-                }
-            }
-        }
         Spacer(Modifier.height(10.dp))
 
         // The address is never printed on first sight: Connect tests the

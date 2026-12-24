@@ -28,7 +28,7 @@ class OnboardingPanelPaintTest {
     fun blankPanelKeepsSimpleBuiltIns() {
         val words = onboardingWords(AppDesignTokens(), "Radd Stream")
         assertEquals("Welcome to Radd Stream", words.title)
-        assertEquals("Watch movies, shows and live TV.", words.text)
+        assertEquals("Tap Play to watch now. Tap Download to watch without internet.", words.text)
         assertEquals("Continue", words.button)
     }
 

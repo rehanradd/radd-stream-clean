@@ -428,7 +428,7 @@ fun ProfileContent(
                                 // account apart" — this is where it shows.
                                 if (state.accountLabel.isNotBlank()) {
                                     Text(
-                                        "Label: ${state.accountLabel}",
+                                        state.accountLabel,
                                         style = MaterialTheme.typography.bodyMedium,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
