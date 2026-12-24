@@ -56,7 +56,7 @@ class VisualFamilyTest {
         assertFalse(region.contains("RoundedCornerShape(26.dp)"))
         assertFalse(region.contains("RoundedCornerShape(18.dp)"))
         val setup = read("$mainKt/ui/screens/SetupScreen.kt")
-        assertTrue(setup.contains("RaddTokens.Shape.ChoiceCard"))
+        assertTrue(setup.contains("ShinyArt(ShinyArtKind.Onboarding"))
         assertTrue(setup.contains("RaddTokens.Shape.Pill"))
     }
 

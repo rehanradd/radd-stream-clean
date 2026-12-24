@@ -1181,8 +1181,18 @@ fun EmptyState(
     // now paints its own raised surface with a jade hairline, so the eye
     // lands on explanation + action, never a ghost card / blank screen.
     // Lane3 Artist: the one empty-state family shape/padding, from tokens.
+    // Owner AI-asset order 24 Dec: empty states wear the shiny jade
+    // glass family (gradient surface + ShinyArt orb), never a flat slab.
     val surfaceModifier = Modifier
-        .background(MaterialTheme.colorScheme.surfaceContainer, RaddTokens.Shape.Group)
+        .background(
+            Brush.verticalGradient(
+                listOf(
+                    MaterialTheme.colorScheme.surfaceContainerHigh,
+                    MaterialTheme.colorScheme.surfaceContainer,
+                ),
+            ),
+            RaddTokens.Shape.Group,
+        )
         .border(RaddTokens.Border.Hairline, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f), RaddTokens.Shape.Group)
         .padding(horizontal = RaddTokens.Space.Xl, vertical = RaddTokens.Space.Xl)
     val containerModifier = if (fillScreen) {
@@ -1193,9 +1203,31 @@ fun EmptyState(
     Box(containerModifier, contentAlignment = Alignment.Center) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             if (icon != null) {
-                icon()
-                Spacer(Modifier.height(12.dp))
+                // Caller icon on a shiny glass disc; a caller that already
+                // passes full art (Live orb) still reads clean on it.
+                Box(
+                    modifier = Modifier
+                        .size(96.dp)
+                        .clip(androidx.compose.foundation.shape.CircleShape)
+                        .background(
+                            Brush.radialGradient(
+                                listOf(
+                                    MaterialTheme.colorScheme.primary.copy(alpha = 0.30f),
+                                    MaterialTheme.colorScheme.surfaceContainerHigh,
+                                ),
+                            ),
+                        )
+                        .border(
+                            1.dp,
+                            MaterialTheme.colorScheme.primary.copy(alpha = 0.50f),
+                            androidx.compose.foundation.shape.CircleShape,
+                        ),
+                    contentAlignment = Alignment.Center,
+                ) { icon() }
+            } else {
+                ShinyArt(ShinyArtKind.Empty, Modifier.size(96.dp))
             }
+            Spacer(Modifier.height(12.dp))
             Text(
                 text = title,
                 style = MaterialTheme.typography.titleMedium,

@@ -115,6 +115,8 @@ import com.raddstream.app.ui.components.prefetchPosterArt
 import com.raddstream.app.ui.components.rememberDelayedVisible
 import com.raddstream.app.ui.components.raddFilterChipColors
 import com.raddstream.app.ui.components.showRaddSnackbar
+import com.raddstream.app.ui.components.ShinyArt
+import com.raddstream.app.ui.components.ShinyArtKind
 import com.raddstream.app.ui.components.shinyJadeBackground
 import com.raddstream.app.ui.components.rememberReduceMotion
 import com.raddstream.app.ui.theme.RaddTokens
@@ -347,13 +349,10 @@ internal fun LiveTvContent(
                 // as a bare black void — no message, no illustration. The
                 // state gets a TV mark and a Retry, so an empty list reads
                 // as a state, never as a broken screen.
+                // Owner AI-asset order 24 Dec: shiny live broadcast orb
+                // instead of the flat grey TV glyph.
                 icon = {
-                    Icon(
-                        painterResource(R.drawable.ic_action_tv),
-                        contentDescription = "Tv",
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(48.dp),
-                    )
+                    ShinyArt(ShinyArtKind.Live, Modifier.size(88.dp))
                 },
                 action = {
                     // Live TV review D6: the empty state's only way out
@@ -361,7 +360,13 @@ internal fun LiveTvContent(
                     Button(
                         shape = RaddTokens.Shape.Pill,
                         onClick = { onRefresh() },
-                        modifier = Modifier.heightIn(min = 48.dp),
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .shinyJadeBackground(RaddTokens.Shape.Pill),
+                        colors = androidx.compose.material3.ButtonDefaults.buttonColors(
+                            containerColor = androidx.compose.ui.graphics.Color.Transparent,
+                            contentColor = MaterialTheme.colorScheme.onPrimary,
+                        ),
                     ) { Text("Retry") }
                 },
                 modifier = Modifier.fillMaxSize().padding(contentPadding),

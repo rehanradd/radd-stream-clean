@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
@@ -45,6 +44,10 @@ import com.raddstream.app.brand.Brand
 import com.raddstream.app.data.AppDesignTokens
 import com.raddstream.app.viewmodel.SetupUiState
 import com.raddstream.app.ui.components.AuroraBackground
+import com.raddstream.app.ui.components.ShinyArt
+import com.raddstream.app.ui.components.ShinyArtKind
+import com.raddstream.app.ui.components.shinyJadeBackground
+import androidx.compose.foundation.border
 import com.raddstream.app.ui.theme.LocalAppDesign
 import com.raddstream.app.ui.theme.RaddTokens
 import com.raddstream.app.viewmodel.SetupViewModel
@@ -142,36 +145,11 @@ internal fun SetupScreenContent(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
-        // 2027 welcome hero: layered jade rings around the play tile —
-        // cinema glow without a poster, a gradient, or a second colour.
-        Box(contentAlignment = Alignment.Center) {
-            Box(
-                modifier = Modifier
-                    .size(84.dp)
-                    .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.07f)),
-            )
-            Box(
-                modifier = Modifier
-                    .size(70.dp)
-                    .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)),
-            )
-            Box(
-                modifier = Modifier
-                    .size(60.dp)
-                    .clip(RaddTokens.Shape.ChoiceCard)
-                    .background(MaterialTheme.colorScheme.surfaceContainerHigh),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_player_play_filled),
-                    contentDescription = null,
-                    modifier = Modifier.size(30.dp),
-                    tint = MaterialTheme.colorScheme.primary,
-                )
-            }
-        }
+        // Owner AI-asset order 24 Dec: the welcome hero is the shiny
+        // game-like asset — glass poster cards fanned behind a glowing
+        // jade play orb with sparkles (ShinyArt Canvas redraw of the AI
+        // sheet, zero bitmap weight).
+        ShinyArt(ShinyArtKind.Onboarding, Modifier.size(168.dp))
         Spacer(Modifier.height(10.dp))
         Text(
             text = words.title,
@@ -197,6 +175,11 @@ internal fun SetupScreenContent(
                     modifier = Modifier
                         .clip(RaddTokens.Shape.Pill)
                         .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                        .border(
+                            1.dp,
+                            MaterialTheme.colorScheme.primary.copy(alpha = 0.45f),
+                            RaddTokens.Shape.Pill,
+                        )
                         .padding(horizontal = 12.dp, vertical = 7.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -271,10 +254,18 @@ internal fun SetupScreenContent(
             shape = RaddTokens.Shape.Pill,
             onClick = onContinue,
             enabled = state.isConnected && !state.isChecking,
-            modifier = Modifier.fillMaxWidth().height(52.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(52.dp)
+                .shinyJadeBackground(
+                    RaddTokens.Shape.Pill,
+                    enabled = state.isConnected && !state.isChecking,
+                ),
             colors = ButtonDefaults.buttonColors(
-                containerColor = MaterialTheme.colorScheme.primary,
+                containerColor = androidx.compose.ui.graphics.Color.Transparent,
                 contentColor = MaterialTheme.colorScheme.onPrimary,
+                disabledContainerColor = androidx.compose.ui.graphics.Color.Transparent,
+                disabledContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
             ),
         ) {
             Text(words.button, style = MaterialTheme.typography.labelLarge, textAlign = TextAlign.Center)
