@@ -68,10 +68,11 @@ class PosterCardProvenanceTest {
     }
 
     /**
-     * The tile's one spoken sentence for these posts: cleaned title, then "2024 · Movie".
-     * No rating, no audio badges (the test post carries no language/industry), no progress.
+     * The tile's one spoken sentence for these posts: cleaned title, then
+     * "2024 · Movie", then the audio name (owner 25 Dec: no language on
+     * the row reads Original, never None). No rating, no progress.
      */
-    private val tileSpeech = "Inception, 2024 · Movie"
+    private val tileSpeech = "Inception, 2024 · Movie, Original audio"
 
     @Test
     fun `a cleaned title wins over the raw page title`() {

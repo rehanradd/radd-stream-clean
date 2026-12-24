@@ -59,7 +59,7 @@ data class DownloadQualityCardModel(
     val sizeText: String?,
     /** "~9 min at your speed" from a measured speed only; null = unknown, never invented. */
     val timeText: String? = null,
-    /** "Audio: Hindi · Subtitles: English"; null when unknown. */
+    /** "Audio: Hindi, English" actual inside audio; unknown reads "Audio: Original". */
     val tracksText: String?,
     /** "RECOMMENDED" / "DATA SAVER" / "Premium" on a locked one. */
     val badgeText: String?,
