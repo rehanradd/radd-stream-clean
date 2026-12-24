@@ -151,6 +151,49 @@ class DetailAudioLineTest {
             "Original audio",
             downloadSheetLanguageSummary(emptyList()),
         )
+        // Season download header is audio only: subtitle languages
+        // on the same episodes never enter the header line.
+        val subtitled = listOf(
+            EpisodeGroup(
+                season = 1, numberWithinSeason = 1, absoluteNumber = 1,
+                title = null,
+                prints = listOf(
+                    print(
+                        11, listOf("Hindi"),
+                        subtitlesAvailable = true,
+                        subtitleLangs = listOf("English", "Urdu"),
+                    ),
+                ),
+            ),
+            EpisodeGroup(
+                season = 1, numberWithinSeason = 2, absoluteNumber = 2,
+                title = null,
+                prints = listOf(
+                    print(
+                        12, listOf("Hindi"),
+                        subtitlesAvailable = true,
+                        subtitleLangs = listOf("English"),
+                    ),
+                ),
+            ),
+        )
+        assertEquals("Hindi audio", downloadSheetLanguageSummary(subtitled))
+        // Subtitles with no known audio still read Original audio,
+        // never a subtitle language in the audio slot.
+        val subsOnly = listOf(
+            EpisodeGroup(
+                season = 1, numberWithinSeason = 1, absoluteNumber = 1,
+                title = null,
+                prints = listOf(
+                    print(
+                        13, emptyList(),
+                        subtitlesAvailable = true,
+                        subtitleLangs = listOf("English"),
+                    ),
+                ),
+            ),
+        )
+        assertEquals("Original audio", downloadSheetLanguageSummary(subsOnly))
     }
 
     @Test

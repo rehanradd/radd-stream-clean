@@ -129,10 +129,16 @@ class BottomNavTouchTargetTest {
             bottomNavLabelMinFontSize(1.3f).value * 1.3f,
             0.01f,
         )
-        // Above the 1.3 cap the nominal floor stops shrinking, matching
-        // the label's own capped pre-shrink.
+        // Responsive pass: cap is 1.6, matching the label's own
+        // pre-shrink cap, so the shrink guard can still fire at
+        // large fonts; above 1.6 the nominal floor stops shrinking.
         assertEquals(
-            bottomNavLabelMinFontSize(1.3f).value,
+            brandSp(10).value,
+            bottomNavLabelMinFontSize(1.6f).value * 1.6f,
+            0.01f,
+        )
+        assertEquals(
+            bottomNavLabelMinFontSize(1.6f).value,
             bottomNavLabelMinFontSize(2f).value,
             0.01f,
         )

@@ -40,8 +40,8 @@ class SkeletonParityTest {
         val detail = mainSource("com/raddstream/app/ui/screens/DetailScreen.kt")
         val primaryActions = bodyOf(detail, "private fun PrimaryActions(")
         assertTrue(
-            "the real Play button must carry its v8 44dp height",
-            primaryActions.contains(".height(44.dp)"),
+            "the real Play button must carry its v8 44dp minimum height",
+            primaryActions.contains(".heightIn(min = 44.dp)"),
         )
         val commonUi = mainSource("com/raddstream/app/ui/components/CommonUi.kt")
         val skeleton = bodyOf(commonUi, "fun DetailSkeleton(")
