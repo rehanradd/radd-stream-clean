@@ -82,7 +82,7 @@ class DetailLane4LeftoversTest {
         val language = detail.indexOf("key = \"detail-languages\"")
         val season = detail.indexOf("key = \"detail-seasons-header\"")
         val quality = detail.indexOf("key = \"detail-quality\"")
-        val episodes = detail.indexOf("key = \"detail-episode-chips-")
+        val episodes = detail.indexOf("EpisodeListRow(")
         val storyline = detail.indexOf("key = detailStorylineItemKey")
         assertTrue(language in 0 until season)
         assertTrue(season < quality)

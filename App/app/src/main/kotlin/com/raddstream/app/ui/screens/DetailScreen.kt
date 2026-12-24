@@ -222,7 +222,6 @@ import com.raddstream.app.ui.components.RaddTextSelection
 import androidx.compose.foundation.text.selection.SelectionContainer
 import com.raddstream.app.data.downloads.DeviceDownloadPauseKind
 import com.raddstream.app.data.downloads.DeviceDownloadState
-import com.raddstream.app.viewmodel.DOWNLOAD_PREPARING_LABEL
 import com.raddstream.app.viewmodel.DetailDownloadAction
 import com.raddstream.app.viewmodel.DetailDownloadProgress
 import com.raddstream.app.viewmodel.DetailNavigationEvent
@@ -1779,7 +1778,8 @@ internal fun DetailContent(
         // No ad card on Detail first screen.
         val detailChips = detailLanguageChips(
             qualityOptions, post.originalLanguage,
-            fallbackAudioLanguages = listOfNotNull(post.language),
+            fallbackAudioLanguages = listOfNotNull(post.language) +
+                post.languages.orEmpty().filterNotNull(),
             englishSubtitled = post.englishSubtitled == true,
         )
         if (detailChips.isNotEmpty()) {
@@ -1800,17 +1800,28 @@ internal fun DetailContent(
         // header), episode boxes after Quality below.
         if (detailSelectedSeason != null && (detailSelectedSeason.episodes.isNotEmpty() || detailSelectedSeason.packedPrints.isNotEmpty())) {
             item(key = "detail-seasons-header", contentType = "seasons-header") {
+                // Lane C2: clear season block header (old structure):
+                // Season title + episode count left, counted dropdown
+                // right; Quality then episode rows follow together.
                 Row(
                     modifier = pageSides.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Md),
                 ) {
-                    Text(
-                        text = "Season",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.weight(1f),
-                    )
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Season",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                        Text(
+                            text = "Season ${detailSelectedSeason.number} · ${detailSelectedSeason.episodeCountLabel}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                        )
+                    }
                     SeasonDropdown(
                         seasons = seasons,
                         selectedSeason = detailSelectedSeason.number,
@@ -1910,27 +1921,9 @@ internal fun DetailContent(
                     }
                 }
                 if (selectedSeason.episodes.isNotEmpty()) {
-                    // MovieBox benchmark (24 Dec 2026): episode number
-                    // chips above the list — one tap plays that episode,
-                    // no scrolling a long list to reach E12. Reuses the
-                    // same onPlayEpisode path as the rows below.
-                    item(
-                        key = "detail-episode-chips-${selectedSeason.number}",
-                        contentType = "episode-chips",
-                    ) {
-                        EpisodeQuickChips(
-                            episodes = selectedSeason.episodes.map { it.numberWithinSeason },
-                            // Selected = the next unwatched episode of
-                            // THIS season only. Guessing episode 1 in
-                            // every season painted a jade "selected"
-                            // chip the viewer never chose (APK4673).
-                            nextEpisode = nextEpisode
-                                ?.takeIf { it.first == selectedSeason.number }?.second,
-                            onPlayEpisode = { ep -> onPlayEpisode(selectedSeason.number, ep) },
-                            showHeader = false,
-                            seasonNumber = selectedSeason.number,
-                        )
-                    }
+                    // Lane C2: episode number chips removed — they
+                    // duplicated the episode rows directly below
+                    // (same tap, same play). Rows alone, compact.
                     // Screenshot pass 2, issue 8 (30 Nov 2026): name the
                     // holes instead of leaving the jump unexplained — the
                     // rows come from the prints' ranges, so an episode no
@@ -2186,32 +2179,10 @@ internal fun DetailContent(
         // The work's own languages are a plain val, not remember: this
         // runs in the LazyColumn's scope, which is not a @Composable
         // context, and the list is one short parse.
-        // Original truth only: post.language is carried audio now,
-        // never the original by itself.
-        val originalLanguages = listOfNotNull(
-            WireText.normalizeLanguage(post.originalLanguage)
-                ?.replaceFirstChar { it.uppercase() },
-        )
-        // Detail lane: claim only the SELECTED copy's audio/subtitles.
-        // Aggregating every print/season claimed Hindi/Urdu/subtitles
-        // the copy Play/Download acts on may not carry. No ladder copy
-        // (print-only title): the first playable print alone, still
-        // never an aggregate.
-        // APK4634: a selected copy with unknown tracks claims
-        // nothing — never borrow another print/episode's subtitles
-        // (S3E1 guide copy read S1E1's list). Print fallback only
-        // when there is no ladder copy at all.
-        val detailsAudioLine = if (qualityOptions.isNotEmpty()) {
-            selectedCopyOption(qualityOptions, selectedBand, lockedQualityBands)
-                ?.let { copyAudioSubtitleLine(it, originalLanguages) }
-        } else {
-            audioSubtitleLine(
-                listOfNotNull(allPrints.firstOrNull { it.playableHere } ?: allPrints.firstOrNull()),
-                originalLanguages,
-            )
-        }
+        // Lane C2: Details no longer repeats Languages — the
+        // language chips under Download already state it once.
         if (detailGenreChips(post.genreList).isNotEmpty() ||
-            detailsAudioLine != null || matchPercent != null
+            matchPercent != null
         ) {
             item(key = "detail-details", contentType = "details") {
                 // P1-8 fixup: the header stays outside the entrance —
@@ -2268,7 +2239,7 @@ internal fun DetailContent(
                         Box(pageSides) {
                                 DetailsSection(
                                     genres = post.genreList,
-                                    audioLine = detailsAudioLine,
+                                    audioLine = null,
                                     matchPercent = matchPercent,
                                     onOpenLanguages = onOpenLanguages,
                                     onGenreClick = onGenreClick,
@@ -2770,6 +2741,27 @@ private fun DetailHeroSection(
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.onPrimary,
                             modifier = Modifier.size(36.dp), // token-exempt: mockup big Play glyph
+                        )
+                    }
+                    // Lane C2: disc alone read as decoration and the
+                    // labelled pill below looked like a second Play.
+                    // Visible Play word under the disc, same tap.
+                    Box(
+                        modifier = Modifier
+                            .clip(RaddTokens.Shape.Pill)
+                            .background(Color.Black.copy(alpha = 0.55f))
+                            .clickable(enabled = playEnabled, role = Role.Button) { onPlayPrimary() }
+                            .semantics { contentDescription = "Play" }
+                            .testTag("detail-hero-play-label")
+                            .padding(horizontal = RaddTokens.Space.Md, vertical = RaddTokens.Space.Xs),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = "Play",
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold,
+                            color = Color.White,
+                            maxLines = 1,
                         )
                     }
                     if (!playEnabled && deadEndReason != null) {
@@ -3690,22 +3682,44 @@ private fun PosterHeader(
             if (onPlayPrimary != null) {
                 // Same big Play disc as the main poster surface — the
                 // panel poster-header branch must not shrink Play.
-                Box(
-                    modifier = Modifier.size(72.dp) // token-exempt: mockup big centre Play disc
-                        .clip(CircleShape)
-                        .background(
-                            if (playEnabled) MaterialTheme.colorScheme.primary
-                            else MaterialTheme.colorScheme.primary.copy(alpha = 0.35f),
-                        )
-                        .testTag("detail-poster-header-play"),
-                    contentAlignment = Alignment.Center,
+                // Lane C2: visible Play word under the disc too.
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm),
                 ) {
-                    Icon(
-                        painterResource(R.drawable.ic_player_play_filled),
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onPrimary,
-                        modifier = Modifier.size(36.dp), // token-exempt: mockup big Play glyph
-                    )
+                    Box(
+                        modifier = Modifier.size(72.dp) // token-exempt: mockup big centre Play disc
+                            .clip(CircleShape)
+                            .background(
+                                if (playEnabled) MaterialTheme.colorScheme.primary
+                                else MaterialTheme.colorScheme.primary.copy(alpha = 0.35f),
+                            )
+                            .testTag("detail-poster-header-play"),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            painterResource(R.drawable.ic_player_play_filled),
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onPrimary,
+                            modifier = Modifier.size(36.dp), // token-exempt: mockup big Play glyph
+                        )
+                    }
+                    Box(
+                        modifier = Modifier
+                            .clip(RaddTokens.Shape.Pill)
+                            .background(Color.Black.copy(alpha = 0.55f))
+                            .testTag("detail-poster-header-play-label")
+                            .padding(horizontal = RaddTokens.Space.Md, vertical = RaddTokens.Space.Xs),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = "Play",
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold,
+                            color = Color.White,
+                            maxLines = 1,
+                        )
+                    }
                 }
             }
         }
@@ -4013,9 +4027,13 @@ internal fun detailLanguageChips(
     // title's own language / original as ONE Original chip (plus
     // Eng Sub only on subtitle proof below) — never Dual, never a
     // guessed dub. No options at all = no chips (nothing to play).
+    // Lane C2: chips come from known title language/tracks even
+    // while qualityOptions is still empty (silent warm) — vanishing
+    // chips read as no language. Dual alone names no language, so
+    // the caller's stored languages list (post.languages) is merged
+    // in fallbackAudioLanguages; only truly unknown stays empty.
     val audio = when {
         proven.isNotEmpty() -> proven
-        options.isEmpty() -> emptyList()
         else -> WireText.normalizedLanguages(fallbackAudioLanguages)
             .filter { it !in setOf("dual", "multi", "dual audio") }
             .ifEmpty { listOfNotNull(originalKnown) }
@@ -4028,16 +4046,19 @@ internal fun detailLanguageChips(
     val tail = audio.filter { it !in head && !(hasOriginal && it == original) }
     val chips = head.map { DetailLanguageChip(WireText.languageDisplayName(it) ?: it, it) }
         .toMutableList()
-    val hasEnglishSub = original != null && (
-        englishSubtitled ||
-            options.any { option ->
-                "english" in WireText.normalizedLanguages(
-                    option.subtitleTracks.map { it.language } + option.subtitleLanguages,
-                )
-            }
-        )
-    if (hasEnglishSub && original != null && original in audio) {
-        chips += DetailLanguageChip("Eng Sub", original, "english")
+    val hasEnglishSub = englishSubtitled ||
+        options.any { option ->
+            "english" in WireText.normalizedLanguages(
+                option.subtitleTracks.map { it.language } + option.subtitleLanguages,
+            )
+        }
+    // Lane C2: Eng Sub was hidden whenever original was unknown or
+    // not in the carried audio, even on proven English subtitles.
+    // It rides the original when carried, else the first known
+    // carried audio — never an invented language.
+    val engSubAudio = original?.takeIf { it in audio } ?: audio.firstOrNull()
+    if (hasEnglishSub && engSubAudio != null) {
+        chips += DetailLanguageChip("Eng Sub", engSubAudio, "english")
     }
     if (hasOriginal && original != null) {
         chips += DetailLanguageChip("Original", original)
@@ -4162,28 +4183,79 @@ private fun DetailFooterActions(
         horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm),
         verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm),
     ) {
-        OutlinedButton(onClick = onToggleFavorite, modifier = Modifier.heightIn(min = 48.dp)) {
+        OutlinedButton(
+                onClick = onToggleFavorite,
+                modifier = Modifier.heightIn(min = 48.dp),
+                contentPadding = PaddingValues(
+                    horizontal = RaddTokens.Space.Md,
+                    vertical = RaddTokens.Space.Sm,
+                ),
+            ) {
             Text(if (isFavorite) "Saved" else "Save")
         }
         if (isSeries) {
-            OutlinedButton(onClick = onToggleFollow, modifier = Modifier.heightIn(min = 48.dp)) {
+            OutlinedButton(
+                onClick = onToggleFollow,
+                modifier = Modifier.heightIn(min = 48.dp),
+                contentPadding = PaddingValues(
+                    horizontal = RaddTokens.Space.Md,
+                    vertical = RaddTokens.Space.Sm,
+                ),
+            ) {
                 Text(if (isFollowed) "Following" else "Follow")
             }
             onOpenSeason?.let { open ->
-                OutlinedButton(onClick = open, modifier = Modifier.heightIn(min = 48.dp)) {
+                OutlinedButton(
+                onClick = open,
+                modifier = Modifier.heightIn(min = 48.dp),
+                contentPadding = PaddingValues(
+                    horizontal = RaddTokens.Space.Md,
+                    vertical = RaddTokens.Space.Sm,
+                ),
+            ) {
                     Text("All episodes")
                 }
             }
         }
         if (showRestart) {
-            OutlinedButton(onClick = onRestart, modifier = Modifier.heightIn(min = 48.dp)) {
+            OutlinedButton(
+                onClick = onRestart,
+                modifier = Modifier.heightIn(min = 48.dp),
+                contentPadding = PaddingValues(
+                    horizontal = RaddTokens.Space.Md,
+                    vertical = RaddTokens.Space.Sm,
+                ),
+            ) {
                 Text("Restart")
             }
         }
-        OutlinedButton(onClick = onReport, modifier = Modifier.heightIn(min = 48.dp)) {
+        OutlinedButton(
+                onClick = onReport,
+                modifier = Modifier.heightIn(min = 48.dp),
+                contentPadding = PaddingValues(
+                    horizontal = RaddTokens.Space.Md,
+                    vertical = RaddTokens.Space.Sm,
+                ),
+            ) {
             Text("Report a problem")
         }
     }
+}
+
+/**
+ * Lane C2: Download morph (Preparing spinner/%/Paused) paints only
+ * for a real moving/landed/stopped download, or a preparing row the
+ * viewer just created by tapping Download here. A stale preparing
+ * row / silent verify on open keeps the idle "Download" pill.
+ */
+internal fun detailDownloadMorphVisible(
+    progress: DetailDownloadProgress?,
+    tappedThisSession: Boolean,
+): Boolean = when {
+    progress == null -> false
+    progress.state == DeviceDownloadState.PAUSED &&
+        progress.pauseKind == DeviceDownloadPauseKind.PREPARING -> tappedThisSession
+    else -> true
 }
 
 @Composable
@@ -4276,6 +4348,11 @@ private fun PrimaryActions(
         // load…"). The band and size already ride the Video row above;
         // the full label stays the button's spoken name (below), so
         // TalkBack still hears the cost.
+        // Lane C2: silent verify must never paint Preparing/spinner.
+        // Idle is always plain Download; Preparing morph shows only
+        // after a tap in this Detail session creates the row.
+        var downloadTapped by remember { mutableStateOf(false) }
+        val showDownloadMorph = detailDownloadMorphVisible(downloadProgress, downloadTapped)
         val downloadDisplayLabel =
             if (downloadLabel.startsWith("✓")) "Downloaded" else "Download"
         val playDisplayLabel = detailPlayDisplayLabel(playLabel)
@@ -4293,12 +4370,12 @@ private fun PrimaryActions(
                 enabled = playEnabled && !playStarting,
                 interactionSource = playSource,
                 modifier = Modifier
-                    .weight(1.35f)
+                    .weight(1.75f)
                     .heightIn(min = RaddTokens.Component.DetailPrimaryActionMinHeight)
-                    .shinyJadeBackground(RaddTokens.Shape.Input, enabled = playEnabled)
+                    .shinyJadeBackground(RaddTokens.Shape.Pill, enabled = playEnabled)
                     .pressScale(playSource)
                     .testTag(PrimaryPlayPillTag), // visible Play/Resume text is the label; hero disc keeps its Play description
-                shape = RaddTokens.Shape.Input,
+                shape = RaddTokens.Shape.Pill,
                 colors = ButtonDefaults.filledTonalButtonColors(
                     containerColor = Color.Transparent,
                     contentColor = MaterialTheme.colorScheme.onPrimary,
@@ -4327,11 +4404,11 @@ private fun PrimaryActions(
                 )
             }
             FilledTonalButton(
-                onClick = onDownloadPrimary,
+                onClick = { downloadTapped = true; onDownloadPrimary() },
                 enabled = downloadEnabled,
                 interactionSource = downloadSource,
                 modifier = Modifier
-                    .weight(1f)
+                    .weight(1.25f)
                     .heightIn(min = RaddTokens.Component.DetailPrimaryActionMinHeight)
                     .graphicsLayer {
                         scaleX = downloadPulseScale
@@ -4340,10 +4417,15 @@ private fun PrimaryActions(
                     .pressScale(downloadSource)
                     .testTag(PrimaryDownloadPillTag)
                     .semantics {
-                        contentDescription = downloadProgress?.let { downloadMorphDescriptionFor(it) }
-                            ?: downloadLabel
+                        contentDescription = if (showDownloadMorph) {
+                            downloadProgress?.let { downloadMorphDescriptionFor(it) } ?: "Download"
+                        } else if (downloadLabel.startsWith("Preparing")) {
+                            "Download"
+                        } else {
+                            downloadLabel
+                        }
                     },
-                shape = RaddTokens.Shape.Input,
+                shape = CircleShape,
                 // Audit Q3 (1 Dec 2026): explicit colors — the default tonal
                 // colors resolve to the coral secondaryContainer, which reads
                 // as an error. A neutral dark container with jade content
@@ -4381,20 +4463,7 @@ private fun PrimaryActions(
                 // REPREPARE / SHOW_NO_COPY) never reach a morph state,
                 // because there is no download to morph on. The tap
                 // pauses / resumes / retries in place.
-                if (downloadLabel == DOWNLOAD_PREPARING_LABEL) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(RaddTokens.Spinner.Inline),
-                        color = MaterialTheme.colorScheme.primary,
-                        strokeWidth = RaddTokens.Spinner.StrokeInline,
-                    )
-                    Spacer(Modifier.width(RaddTokens.Space.Xxs))
-                    Text(
-                        text = "Preparing…",
-                        maxLines = 1,
-                        softWrap = false,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                } else if (downloadProgress != null) {
+                if (showDownloadMorph && downloadProgress != null) {
                     when (downloadProgress.state) {
                         DeviceDownloadState.DOWNLOADING -> {
                             CircularProgressIndicator(

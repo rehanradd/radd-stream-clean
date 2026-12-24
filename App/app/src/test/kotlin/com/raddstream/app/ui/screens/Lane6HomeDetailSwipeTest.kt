@@ -107,7 +107,22 @@ class Lane6HomeDetailSwipeTest {
             listOf(option()), originalLanguage = "Korean",
         )
         assertEquals(listOf("Original"), noSubProof.map { it.label })
-        assertTrue(detailLanguageChips(emptyList(), "Korean").isEmpty())
+        // Lane C2: known title language chips even while
+        // qualityOptions is empty; unknown everything stays empty.
+        assertEquals(
+            listOf("Original"),
+            detailLanguageChips(emptyList(), "Korean").map { it.label },
+        )
+        assertTrue(detailLanguageChips(emptyList(), null).isEmpty())
+        // Dual + stored languages list: real languages chip, not
+        // Original-only. Eng Sub shows on subtitle proof even when
+        // original is unknown, riding the first known audio.
+        val dual = detailLanguageChips(
+            emptyList(), originalLanguage = null,
+            fallbackAudioLanguages = listOf("Dual", "Hindi", "English"),
+            englishSubtitled = true,
+        )
+        assertEquals(listOf("Hindi", "Eng Sub", "English"), dual.map { it.label })
     }
 
     @Test

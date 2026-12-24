@@ -22,20 +22,21 @@ class DesignReject20261224Test {
         val d = detail
         assertTrue(d.contains("PrimaryPlayPillTag"))
         assertTrue(d.contains("playDisplayLabel.ifBlank { \"Play\" }"))
-        assertTrue(d.contains(".shinyJadeBackground(RaddTokens.Shape.Input, enabled = playEnabled)"))
-        assertTrue(!d.contains(".shinyJadeBackground(RaddTokens.Shape.Input, enabled = downloadEnabled)"))
+        assertTrue(d.contains(".shinyJadeBackground(RaddTokens.Shape.Pill, enabled = playEnabled)"))
+        assertTrue(!d.contains(".shinyJadeBackground(RaddTokens.Shape.Pill, enabled = downloadEnabled)"))
     }
 
     @Test fun seasonBlockTogetherBeforeStoryline() {
         val d = detail
         val season = d.indexOf("detail-seasons-header")
-        val chips = d.indexOf("detail-episode-chips-")
         val rows = d.indexOf("EpisodeListRow(")
         val next = d.indexOf("detail-next-season")
         val storyline = d.indexOf("detailStorylineItemKey")
         val cast = d.indexOf("detail-cast")
-        assertTrue(season in 0 until chips)
-        assertTrue(chips < rows && rows < next && next < storyline && storyline < cast)
+        // Lane C2: episode chips duplicate removed, rows alone.
+        assertTrue(!d.contains("detail-episode-chips-"))
+        assertTrue(season in 0 until rows)
+        assertTrue(rows < next && next < storyline && storyline < cast)
     }
 
     @Test fun mobileSpacingRhythm() {
