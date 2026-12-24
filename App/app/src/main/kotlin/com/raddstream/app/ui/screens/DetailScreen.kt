@@ -71,7 +71,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
@@ -4057,6 +4056,7 @@ internal fun DetailQualitySheet(
         key(sheet.mode, sheet.season, sheet.episode, sheet.batchBands != null) {
         DetailQualitySheetContent(
             sheet = sheet,
+            onDismiss = onDismiss,
             onPlayOption = onPlayOption,
             onDownloadOption = onDownloadOption,
             onSeriesRow = onSeriesRow,
@@ -4090,6 +4090,7 @@ internal fun DetailQualitySheet(
 @Composable
 internal fun DetailQualitySheetContent(
     sheet: QualitySheetState,
+    onDismiss: () -> Unit = {},
     onPlayOption: (QualityOption) -> Unit,
     onDownloadOption: (QualityOption) -> Unit,
     onSeriesRow: (SeriesDownloadKind) -> Unit,
@@ -4120,6 +4121,14 @@ internal fun DetailQualitySheetContent(
     LaunchedEffect(sheet.mode, sheet.season, sheet.episode) {
         sheetScrollState.scrollTo(0)
     }
+    var seriesTab by remember { mutableStateOf("whole") }
+    var selectedEpisodes by remember { mutableStateOf<Set<Int>>(emptySet()) }
+    val seasonNumber = sheet.wholeSeasonNumber ?: sheet.season ?: 0
+    val downloadableEpisodes = seasonEpisodes.filter {
+        episodeDownloadable(seasonNumber, it.numberWithinSeason)
+    }
+    val skippedCount = seasonEpisodes.size - downloadableEpisodes.size
+    Box(modifier = Modifier.fillMaxWidth().heightIn(max = maxSheetHeight)) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -4137,10 +4146,44 @@ internal fun DetailQualitySheetContent(
             sheet.batchBands == null &&
             sheet.nextEpisodeRow == null && sheet.wholeSeasonRow == null
         ) {
-            DownloadQualitySelectorHeader(
-                posterUrl = posterUrl,
-                title = posterTitle ?: sheet.title,
-            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(modifier = Modifier.weight(1f)) {
+                    DownloadQualitySelectorHeader(
+                        posterUrl = posterUrl,
+                        title = posterTitle ?: sheet.title,
+                    )
+                }
+                IconButton(
+                    onClick = onDismiss,
+                    modifier = Modifier.size(RaddTokens.Touch.MinTarget),
+                ) {
+                    Icon(
+                        painterResource(R.drawable.ic_action_close),
+                        contentDescription = "Close download sheet",
+                    )
+                }
+            }
+        } else if (sheet.mode == QualitySheetMode.DOWNLOAD) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = "Download",
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.weight(1f),
+                )
+                IconButton(
+                    onClick = onDismiss,
+                    modifier = Modifier.size(RaddTokens.Touch.MinTarget),
+                ) {
+                    Icon(
+                        painterResource(R.drawable.ic_action_close),
+                        contentDescription = "Close download sheet",
+                    )
+                }
+            }
         } else {
             Text(
                 text = when {
@@ -4160,7 +4203,9 @@ internal fun DetailQualitySheetContent(
         val downloadHeaderShown = sheet.mode == QualitySheetMode.DOWNLOAD &&
             sheet.batchBands == null &&
             sheet.nextEpisodeRow == null && sheet.wholeSeasonRow == null
-        if (!downloadHeaderShown) {
+        if (!downloadHeaderShown &&
+            sheet.nextEpisodeRow == null && sheet.wholeSeasonRow == null
+        ) {
             Text(
                 text = when {
                     sheet.nextEpisodeRow != null || sheet.wholeSeasonRow != null ->
@@ -4204,14 +4249,42 @@ internal fun DetailQualitySheetContent(
         }
         // Season scope is the only question: This / Select / Whole.
         // Then download starts in-app at remembered quality.
-        var seriesTab by remember { mutableStateOf("whole") }
-        var selectedEpisodes by remember { mutableStateOf<Set<Int>>(emptySet()) }
-        val seasonNumber = sheet.wholeSeasonNumber ?: sheet.season ?: 0
-        val downloadableEpisodes = seasonEpisodes.filter {
-            episodeDownloadable(seasonNumber, it.numberWithinSeason)
-        }
-        val skippedCount = seasonEpisodes.size - downloadableEpisodes.size
         if (sheet.nextEpisodeRow != null || sheet.wholeSeasonRow != null) {
+            // MovieBox resource card, cleaned: season + this season's
+            // audio/subtitle truth + episode count. No uploader jargon,
+            // no quality claim here — quality is the next sheet, from
+            // the same proven copies Play uses.
+            Surface(
+                shape = RaddTokens.Shape.Thumb,
+                color = MaterialTheme.colorScheme.surfaceVariant,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Row(
+                    modifier = Modifier.padding(RaddTokens.Space.Md),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Season $seasonNumber",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                        Text(
+                            text = downloadSheetLanguageSummary(seasonEpisodes),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    Text(
+                        text = "${downloadableEpisodes.size} episodes",
+                        style = MaterialTheme.typography.bodySmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
             // Segmented Whole season | Choose episodes (24 Dec spec):
             // whole is the default, choosing keeps ticked episodes.
             if (seasonEpisodes.isNotEmpty()) {
@@ -4263,8 +4336,8 @@ internal fun DetailQualitySheetContent(
             when (seriesTab) {
                 "choose" -> {
                     Text(
-                        "Select episodes · Season $seasonNumber",
-                        style = MaterialTheme.typography.titleMedium,
+                        "Select episodes",
+                        style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.SemiBold,
                     )
                     seasonMissingNote?.let { note ->
@@ -4280,21 +4353,6 @@ internal fun DetailQualitySheetContent(
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
-                    }
-                    Row(horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm)) {
-                        TextButton(
-                            onClick = {
-                                selectedEpisodes = downloadableEpisodes
-                                    .map { it.numberWithinSeason }.toSet()
-                            },
-                            modifier = Modifier.heightIn(min = 48.dp),
-                        ) { Text("Select all") }
-                        TextButton(
-                            onClick = { selectedEpisodes = emptySet() },
-                            modifier = Modifier.heightIn(min = 48.dp),
-                        ) {
-                            Text("Clear")
-                        }
                     }
                     for (episode in seasonEpisodes.sortedBy { it.numberWithinSeason }) {
                         val downloadable = episodeDownloadable(
@@ -4312,17 +4370,13 @@ internal fun DetailQualitySheetContent(
                                 }
                             },
                             enabled = downloadable,
-                            shape = RaddTokens.Shape.ChoiceCard,
+                            shape = RaddTokens.Shape.Thumb,
                             color = if (checked) {
                                 MaterialTheme.colorScheme.primaryContainer
                             } else {
-                                MaterialTheme.colorScheme.surfaceVariant
+                                MaterialTheme.colorScheme.surface
                             },
-                            border = if (checked) {
-                                BorderStroke(RaddTokens.Border.Selected, MaterialTheme.colorScheme.primary)
-                            } else {
-                                null
-                            },
+                            border = null,
                         ) {
                             Row(
                                 modifier = Modifier
@@ -4334,17 +4388,41 @@ internal fun DetailQualitySheetContent(
                                     ),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                Checkbox(
-                                    checked = checked,
-                                    onCheckedChange = null,
-                                    enabled = downloadable,
-                                )
+                                Box(
+                                    modifier = Modifier
+                                        .size(RaddTokens.Component.DownloadSheetSelectCircleSize)
+                                        .border(
+                                            width = RaddTokens.Border.Emphasis,
+                                            color = if (checked) {
+                                                MaterialTheme.colorScheme.primary
+                                            } else {
+                                                MaterialTheme.colorScheme.onSurfaceVariant
+                                            },
+                                            shape = CircleShape,
+                                        )
+                                        .clearAndSetSemantics { },
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    if (checked) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(RaddTokens.Component.DownloadSheetSelectDotSize)
+                                                .background(
+                                                    MaterialTheme.colorScheme.primary,
+                                                    CircleShape,
+                                                ),
+                                        )
+                                    }
+                                }
+                                Spacer(Modifier.width(RaddTokens.Space.Md))
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
-                                        "Episode ${episode.numberWithinSeason}" +
+                                        "S${seasonNumber.toString().padStart(2, '0')} " +
+                                            "E${episode.numberWithinSeason.toString().padStart(2, '0')}" +
                                             (episode.title?.takeIf { it.isNotBlank() }
                                                 ?.let { " · $it" } ?: ""),
                                         style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = FontWeight.SemiBold,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
                                     )
@@ -4352,15 +4430,18 @@ internal fun DetailQualitySheetContent(
                                     // its language/subtitle truth + size, so
                                     // a Chinese Eng Sub season reads clear
                                     // before downloading (existing sub-line).
-                                    episodeSubLine(episode)?.let { meta ->
-                                        Text(
-                                            meta,
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
-                                    }
+                                    Text(
+                                        text = listOfNotNull(
+                                            seasonEpisodeSizeText(
+                                                episodeSelectSizeBytes(episode),
+                                            ),
+                                            episodeSubLine(episode),
+                                        ).joinToString(" | "),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
                                     if (!downloadable) {
                                         Text(
                                             "Not available — skipped",
@@ -4369,38 +4450,14 @@ internal fun DetailQualitySheetContent(
                                         )
                                     }
                                 }
-                                Text(
-                                    text = seasonEpisodeSizeText(
-                                        episodeSelectSizeBytes(episode),
-                                    ),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 1,
-                                )
                             }
                         }
                     }
-                    Button(
-                        onClick = {
-                            onSelectEpisodes(
-                                selectedEpisodes.sorted().map {
-                                    BatchEpisodeTarget(seasonNumber, it)
-                                },
-                            )
-                        },
-                        enabled = selectedEpisodes.isNotEmpty(),
-                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-                    ) {
-                        Text(
-                            seasonSelectButtonText(
-                                selectedEpisodes.size,
-                                seasonEpisodes
-                                    .filter { it.numberWithinSeason in selectedEpisodes }
-                                    .map { episodeSelectSizeBytes(it) },
-                            ),
-                        )
-                    }
+                    Spacer(
+                        Modifier.height(
+                            RaddTokens.Component.DownloadSheetFooterReserve,
+                        ),
+                    )
                 }
                 else -> {
                     sheet.nextEpisodeRow?.let { row ->
@@ -4483,6 +4540,108 @@ internal fun DetailQualitySheetContent(
                 )
             }
         }
+    }
+    if ((sheet.nextEpisodeRow != null || sheet.wholeSeasonRow != null) &&
+        seriesTab == "choose"
+    ) {
+        val allSelected = downloadableEpisodes.isNotEmpty() &&
+            selectedEpisodes.size == downloadableEpisodes.size
+        Surface(
+            color = MaterialTheme.colorScheme.surface,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth(),
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .padding(
+                        horizontal = RaddTokens.Space.Lg,
+                        vertical = RaddTokens.Space.Sm,
+                    ),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Md),
+            ) {
+                Surface(
+                    onClick = {
+                        selectedEpisodes = if (allSelected) {
+                            emptySet()
+                        } else {
+                            downloadableEpisodes
+                                .map { it.numberWithinSeason }.toSet()
+                        }
+                    },
+                    color = MaterialTheme.colorScheme.surface,
+                    modifier = Modifier.heightIn(min = RaddTokens.Touch.MinTarget),
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.padding(vertical = RaddTokens.Space.Md),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(RaddTokens.Component.DownloadSheetSelectCircleSize)
+                                .border(
+                                    width = RaddTokens.Border.Emphasis,
+                                    color = if (allSelected) {
+                                        MaterialTheme.colorScheme.primary
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                    },
+                                    shape = CircleShape,
+                                )
+                                .clearAndSetSemantics { },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            if (allSelected) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(RaddTokens.Component.DownloadSheetSelectDotSize)
+                                        .background(
+                                            MaterialTheme.colorScheme.primary,
+                                            CircleShape,
+                                        ),
+                                )
+                            }
+                        }
+                        Spacer(Modifier.width(RaddTokens.Space.Sm))
+                        Text(
+                            text = "Select All",
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                        )
+                    }
+                }
+                Button(
+                    onClick = {
+                        onSelectEpisodes(
+                            selectedEpisodes.sorted().map {
+                                BatchEpisodeTarget(seasonNumber, it)
+                            },
+                        )
+                    },
+                    enabled = selectedEpisodes.isNotEmpty(),
+                    shape = RaddTokens.Shape.Thumb,
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = RaddTokens.Touch.MinTarget),
+                ) {
+                    Text(
+                        text = seasonSelectButtonText(
+                            selectedEpisodes.size,
+                            seasonEpisodes
+                                .filter { it.numberWithinSeason in selectedEpisodes }
+                                .map { episodeSelectSizeBytes(it) },
+                        ),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        }
+    }
     }
 }
 
@@ -4938,6 +5097,20 @@ internal fun seasonEpisodeSizeText(sizeBytes: Long?): String =
     sizeBytes?.takeIf { it >= 1_000_000 }?.let { "≈ ${formatMiB(it)}" } ?: "Size checking…"
 
 /** Choose-episodes button: count + live total, unknown named. Pure. */
+/**
+ * MovieBox resource-card language line, cleaned and honest: one shared
+ * audio/subtitle truth, Mixed when episodes differ, checking when the
+ * prints say nothing. Pure.
+ */
+internal fun downloadSheetLanguageSummary(episodes: List<EpisodeGroup>): String {
+    val lines = episodes.mapNotNull { episodeSubLine(it) }.distinct()
+    return when {
+        lines.isEmpty() -> "Audio/subtitles checking…"
+        lines.size == 1 -> lines.single()
+        else -> "Mixed audio/subtitles"
+    }
+}
+
 internal fun seasonSelectButtonText(count: Int, sizes: List<Long?>): String {
     if (count <= 0) return "Select episodes to continue"
     val episodes = "Download $count episode" + if (count == 1) "" else "s"

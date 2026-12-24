@@ -100,6 +100,33 @@ class DetailAudioLineTest {
     }
 
     @Test
+    fun downloadSheetLanguageSummaryIsHonest() {
+        fun episode(number: Int, languages: List<String>) = EpisodeGroup(
+            season = 1,
+            numberWithinSeason = number,
+            absoluteNumber = number,
+            title = null,
+            prints = listOf(print(number, languages)),
+        )
+        assertEquals(
+            "Hindi audio",
+            downloadSheetLanguageSummary(
+                listOf(episode(1, listOf("Hindi")), episode(2, listOf("Hindi"))),
+            ),
+        )
+        assertEquals(
+            "Mixed audio/subtitles",
+            downloadSheetLanguageSummary(
+                listOf(episode(1, listOf("Hindi")), episode(2, listOf("Korean"))),
+            ),
+        )
+        assertEquals(
+            "Audio/subtitles checking…",
+            downloadSheetLanguageSummary(emptyList()),
+        )
+    }
+
+    @Test
     fun audioOnlyShowsAudio() {
         assertEquals("Audio: Hindi", audioSubtitleLine(listOf(print(1, listOf("Hindi")))))
     }

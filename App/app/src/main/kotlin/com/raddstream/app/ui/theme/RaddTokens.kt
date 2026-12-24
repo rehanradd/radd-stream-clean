@@ -269,8 +269,14 @@ object RaddTokens {
         val DetailQualityRadioSize: Dp = 20.dp
         /** Quality card radio dot size. */
         val DetailQualityRadioDotSize: Dp = 10.dp
-        /** Select-episodes row minimum height. */
-        val DetailEpisodeSelectRowMinHeight: Dp = 50.dp
+        /** MovieBox download-sheet episode row (frame-measured ~52dp). */
+        val DetailEpisodeSelectRowMinHeight: Dp = 52.dp
+        /** MovieBox download-sheet select circle (frame-measured ~18dp). */
+        val DownloadSheetSelectCircleSize: Dp = 18.dp
+        /** Selected dot inside the download-sheet select circle. */
+        val DownloadSheetSelectDotSize: Dp = 10.dp
+        /** Sticky download footer reserve so rows never hide under the CTA. */
+        val DownloadSheetFooterReserve: Dp = 76.dp
         /** Season choice card icon disc size. */
         val DetailSeasonCardDiscSize: Dp = 38.dp
         /** Season choice card disc glyph size. */
