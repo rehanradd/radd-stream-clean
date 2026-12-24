@@ -170,6 +170,9 @@ data class WireBrowseItem(
     @SerializedName("identity_suspect")
     val identitySuspect: Boolean? = null,
     val entitlement: WireEntitlementRef? = null,
+    /** Top-billed cast for Search/Browse cards; null on old servers. */
+    @SerializedName(value = "cast_names", alternate = ["castNames"])
+    val castNames: String? = null,
 ) {
     /**
      * A list-row [Post]. `contentType` is the v1 word the tiles already render:
@@ -231,6 +234,7 @@ data class WireBrowseItem(
         releaseCount = prints,
         sourceCount = null,
         workRef = workRef,
+        castNames = castNames,
     )
 }
 

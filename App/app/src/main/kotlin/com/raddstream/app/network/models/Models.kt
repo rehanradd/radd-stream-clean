@@ -355,6 +355,15 @@ data class Post(
     @SerializedName("family_id")
     @JsonAdapter(FlexibleStringDeserializer::class)
     val familyId: String? = null,
+    /**
+     * Top-billed cast names for Search/Browse cards ("Millie Bobby
+     * Brown, Finn Wolfhard"), when the list wire carries them.
+     * Null/absent = unknown; cards paint no cast line rather than
+     * inventing names. Detail keeps its own full cast payload.
+     */
+    @SerializedName(value = "cast_names", alternate = ["castNames"])
+    @JsonAdapter(FlexibleStringDeserializer::class)
+    val castNames: String? = null,
 ) {
     /**
      * Display helper so UI never has to know that `year` is numeric

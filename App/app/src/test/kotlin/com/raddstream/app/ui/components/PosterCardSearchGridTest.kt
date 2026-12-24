@@ -50,6 +50,7 @@ class PosterCardSearchGridTest {
         contentType: String? = null,
         imdbRating: String? = null,
         language: String? = null,
+        castNames: String? = null,
     ) = Post(
         // Distinct ids: two tiles in one composition must not share one.
         id = title.hashCode(),
@@ -59,6 +60,7 @@ class PosterCardSearchGridTest {
         contentType = contentType,
         imdbRating = imdbRating,
         language = language,
+        castNames = castNames,
         // No poster URL: the card renders the branded fallback, so no image
         // load runs in the test.
         posterUrl = null,
@@ -119,5 +121,42 @@ class PosterCardSearchGridTest {
             second = post("Beta Title", year = 2023, contentType = "series", language = "English"),
         )
         assertEquals("language meta changed height", hindi, english, 0.01f)
+    }
+    @Test
+    fun searchGridCastLineSpeaksAndKeepsHeightsEven() {
+        compose.setContent {
+            RaddStreamTheme(darkTheme = true) {
+                Row {
+                    PosterCard(
+                        post = post(
+                            "Alpha Title",
+                            castNames = "Millie Bobby Brown, Finn Wolfhard, David Harbour",
+                        ),
+                        modifier = Modifier.width(100.dp),
+                        gridStyle = true,
+                    )
+                    PosterCard(
+                        post = post("Beta Title"),
+                        modifier = Modifier.width(100.dp),
+                        gridStyle = true,
+                    )
+                }
+            }
+        }
+        compose.onNode(
+            hasContentDescription(
+                "starring Millie Bobby Brown, Finn Wolfhard",
+                substring = true,
+            ),
+        ).assertExists()
+        fun heightFor(title: String): Float =
+            compose.onNode(hasContentDescription(title, substring = true))
+                .fetchSemanticsNode().boundsInRoot.height
+        assertEquals(
+            "cast line changed grid tile height",
+            heightFor("Alpha Title"),
+            heightFor("Beta Title"),
+            0.01f,
+        )
     }
 }

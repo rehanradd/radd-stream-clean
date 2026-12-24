@@ -388,6 +388,9 @@ fun PosterCard(
         } ?: post.seasonsCountLabel?.let { label ->
             append(", ").append(label.lowercase())
         }
+        if (gridStyle) {
+            posterCastLine(post)?.let { append(", starring ").append(it) }
+        }
         if (matchPercent != null) append(", $matchPercent percent match")
         if (premiumLocked) append(", Premium locked")
         if (isDownloaded) append(", downloaded")
@@ -1095,6 +1098,20 @@ color = if (homeRailStyle || gridStyle) MaterialTheme.colorScheme.onSurface else
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
+                if (gridStyle) {
+                    // Search/Browse cards name the top-billed cast
+                    // (APK4684 flaw: season/movie cards showed no
+                    // cast). One reserved line, blank when the wire
+                    // has no cast truth, so grid rows stay even and
+                    // Home rails keep the exact mockup geometry.
+                    Text(
+                        text = posterCastLine(post) ?: " ",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
+                        style = MaterialTheme.typography.labelSmall,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
                 progressLabel?.let { label ->
                     // Round 3 (Library): the painted line is the compact
                     // form at large font scale (see
@@ -1205,6 +1222,21 @@ internal fun homePosterMetaLine(post: Post): String {
     return listOfNotNull(post.yearLabel, second, post.seasonsCountLabel)
         .joinToString(" \u00b7 ")
 }
+
+/**
+ * Top two billed cast names for a Search/Browse card, or null when
+ * the list wire carried no cast truth. Names arrive comma-joined;
+ * duplicates and blanks are dropped, order is billing order.
+ */
+internal fun posterCastLine(post: Post): String? =
+    post.castNames
+        ?.split(",")
+        ?.map { it.trim() }
+        ?.filter { it.isNotBlank() }
+        ?.distinctBy { it.lowercase() }
+        ?.take(2)
+        ?.joinToString(", ")
+        ?.takeIf { it.isNotBlank() }
 
 internal fun posterMetaLine(
     post: Post,
