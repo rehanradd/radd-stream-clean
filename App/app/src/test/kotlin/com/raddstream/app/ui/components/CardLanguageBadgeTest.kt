@@ -219,7 +219,7 @@ class CardLanguageBadgeTest {
         ).flatMap { it.items }
         assertEquals(
             listOf("hindi", "tamil"),
-            grouped.map { it.cardLanguageEffective }.sorted(),
+            grouped.mapNotNull { it.cardLanguageEffective }.sorted(),
         )
         val (trending, recommended) = dedupeDiscoveryRails(listOf(hindi), listOf(tamil, hindi))
         assertEquals(1, trending.size)
