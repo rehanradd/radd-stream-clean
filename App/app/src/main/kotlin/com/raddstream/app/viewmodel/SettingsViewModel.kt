@@ -103,6 +103,8 @@ data class UserPreferences(
     val defaultQuality: String = "auto",
     /** Subtitle text size, 50..200 % — the same number the player sheet's slider writes. */
     val subtitleSizePercent: Int = 100,
+    /** APK4634: black plate behind subtitles — same store as player sheet. */
+    val subtitleBackground: Boolean = true,
 ) {
     /**
      * The widest poster this install asks the image loader for, in pixels. This is the ONE
@@ -695,7 +697,14 @@ class SettingsViewModel @Inject constructor(
                     }
                     launch {
                         settingsRepository.subtitleStyle.collect { style ->
-                            _uiState.update { it.copy(prefs = it.prefs.copy(subtitleSizePercent = style.sizePercent)) }
+                            _uiState.update {
+                                it.copy(
+                                    prefs = it.prefs.copy(
+                                        subtitleSizePercent = style.sizePercent,
+                                        subtitleBackground = style.textBackground,
+                                    ),
+                                )
+                            }
                         }
                     }
                     // Collected, not sampled: the region screen this row opens writes the same key, so the
@@ -1073,6 +1082,12 @@ class SettingsViewModel @Inject constructor(
         // One atomic store edit: the old read-then-write could clobber a
         // style change the player sheet made in between.
         persistSetting { settingsRepository.saveSubtitleSizePercent(safe) }
+    }
+
+    /** APK4634: subtitle black plate, atomic in the style store. */
+    fun setSubtitleBackground(enabled: Boolean) {
+        updatePrefs { it.copy(subtitleBackground = enabled) }
+        persistSetting { settingsRepository.saveSubtitleBackground(enabled) }
     }
 
     /** ST-8 (Dec 2026): the drag preview — state only, no store write. */

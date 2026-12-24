@@ -1697,6 +1697,53 @@ class TwoButtonDetailTest {
     }
 
     @Test
+    fun subtitleTruth4634ProvenNoneHindiFirstAndGuideBands() {
+        // John Wick / Stranger S3E1 copy: audio en+hi in file order,
+        // subtitles proven-none. Detail must lead Hindi (default
+        // sound) and say none, even if a stale list rides along.
+        val john = option("720p").copy(
+            audioLanguages = listOf("en", "hi"),
+            subtitleLanguages = listOf("English", "Hindi"),
+            subtitleTruth = "manifest_proven_none",
+        )
+        assertEquals(
+            "Dual audio \u00b7 Hindi \u00b7 Audio: Hindi, English \u00b7 Subtitles: none",
+            copyAudioSubtitleLine(john, listOf("English")),
+        )
+        // Many real subtitles: English first, capped, honest count.
+        val many = option("720p").copy(
+            audioLanguages = listOf("Hindi"),
+            subtitleLanguages = listOf("ar", "cs", "en", "hi", "ur", "fr", "de"),
+            subtitleTruth = "manifest_proven",
+        )
+        val line = copyAudioSubtitleLine(many)!!
+        assertTrue(line, line.contains("Subtitles: English, Hindi, Urdu"))
+        assertTrue(line, line.contains("more"))
+        // Guide-only episode bands carry the primary copy truth.
+        val guide = mergeGuideBands(
+            LadderForScope(emptyList(), null, emptyList()),
+            guideUnitId = 34548,
+            guideBands = listOf("1080p", "720p", "480p"),
+            guideAudioLanguages = listOf("english", "hindi"),
+            guideSubtitleLanguages = emptyList(),
+            guideAudioTruth = "manifest_proven",
+            guideSubtitleTruth = "manifest_proven_none",
+        )
+        assertEquals(3, guide.options.size)
+        assertTrue(guide.options.all { it.subtitleTruth == "manifest_proven_none" })
+        assertEquals(
+            "Dual audio \u00b7 Hindi \u00b7 Audio: Hindi, English \u00b7 Subtitles: none",
+            copyAudioSubtitleLine(guide.options.first(), listOf("English")),
+        )
+        // Unknown guide truth claims nothing, never none.
+        val unknown = mergeGuideBands(
+            LadderForScope(emptyList(), null, emptyList()),
+            guideUnitId = 1, guideBands = listOf("720p"),
+        )
+        assertNull(copyAudioSubtitleLine(unknown.options.first()))
+    }
+
+    @Test
     fun qualitySheetRowNamesItsCopyLanguage() {
         val hindi = option("720p", sizeBytes = 700_000_000L).copy(
             audioLanguages = listOf("Hindi", "Urdu"), subtitleLanguages = listOf("English"),

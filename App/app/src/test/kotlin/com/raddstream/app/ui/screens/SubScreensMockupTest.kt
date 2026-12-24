@@ -141,6 +141,10 @@ class SubScreensMockupTest {
         compose.onNodeWithText("Subtitle size").performScrollTo().assertIsDisplayed()
         // The stored value is a percent — the mockup's "Medium" is invented.
         compose.onNodeWithText("125%").assertIsDisplayed()
+        // APK4634: black plate beside size, not player-sheet only.
+        compose.onNodeWithText("Black background").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithContentDescription("Subtitle black background")
+            .performScrollTo().assertIsDisplayed()
     }
 
     // ── Content preference (Region) ──────────────────────────────────────

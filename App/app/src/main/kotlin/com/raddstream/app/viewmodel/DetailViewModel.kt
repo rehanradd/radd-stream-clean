@@ -1900,7 +1900,11 @@ class DetailViewModel @Inject constructor(
         // APK4503: guide bands for E4+ (option_groups cap) join here so
         // Play label, episode row, download sheet all see same choice.
         val guide = guideEpisode(season, episode)
-        val merged = mergeGuideBands(expanded, guide?.guideUnitId, guide?.guideBands.orEmpty())
+        val merged = mergeGuideBands(
+            expanded, guide?.guideUnitId, guide?.guideBands.orEmpty(),
+            guide?.guideAudioLanguages.orEmpty(), guide?.guideSubtitleLanguages.orEmpty(),
+            guide?.guideAudioTruth, guide?.guideSubtitleTruth,
+        )
         return merged.copy(options = merged.options.filter {
             VipQualityGate.allowsBand(it.band, premiumAccess, freeQualityCap)
         })
@@ -2660,6 +2664,8 @@ class DetailViewModel @Inject constructor(
                 QualityLadder.forNumberedScope(groups, season, episode), season, episode,
             ),
             guide?.guideUnitId, guide?.guideBands.orEmpty(),
+            guide?.guideAudioLanguages.orEmpty(), guide?.guideSubtitleLanguages.orEmpty(),
+            guide?.guideAudioTruth, guide?.guideSubtitleTruth,
         )
         val ready = _uiState.value.downloadPrepare as? DownloadPrepareState.Ready
             ?: return base

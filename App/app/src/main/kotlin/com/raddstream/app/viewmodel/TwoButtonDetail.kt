@@ -520,6 +520,10 @@ fun mergeGuideBands(
     ladder: LadderForScope,
     guideUnitId: Int?,
     guideBands: List<String>,
+    guideAudioLanguages: List<String> = emptyList(),
+    guideSubtitleLanguages: List<String> = emptyList(),
+    guideAudioTruth: String? = null,
+    guideSubtitleTruth: String? = null,
 ): LadderForScope {
     val unitId = guideUnitId?.takeIf { it > 0 } ?: return ladder
     val existing = ladder.options.map {
@@ -541,6 +545,17 @@ fun mergeGuideBands(
                 resumable = true,
                 copies = 1,
                 isProviderPage = false,
+                // APK4634: guide bands are the primary copy Play
+                // mints, so they carry its proven track truth —
+                // Detail/quality sheet/player sheet read one copy.
+                audioLanguages = guideAudioLanguages,
+                subtitleLanguages = if (guideSubtitleTruth == "manifest_proven_none") {
+                    emptyList()
+                } else {
+                    guideSubtitleLanguages
+                },
+                audioTruth = guideAudioTruth,
+                subtitleTruth = guideSubtitleTruth,
             )
         }
     if (added.isEmpty()) return ladder
@@ -1482,14 +1497,40 @@ fun copyAudioSubtitleLine(
     option: QualityOption,
     originalLanguages: List<String> = emptyList(),
 ): String? {
-    val audio = knownTrackLanguages(
-        option.audioTracks.map { it.language ?: it.label ?: it.name }
-            .ifEmpty { option.audioLanguages },
+    // APK4634: Hindi/Urdu audio first (the default sound), English
+    // subtitles first (the default text) — track order in the file
+    // (English first) read as the default and contradicted Play.
+    fun ordered(values: List<String>, lead: List<String>): List<String> =
+        values.sortedWith(compareBy { lang ->
+            lead.indexOf(lang.lowercase()).takeIf { it >= 0 } ?: lead.size
+        })
+    fun capped(values: List<String>, rawCount: Int): String {
+        val shown = values.take(4)
+        val more = (rawCount - shown.size).coerceAtLeast(0)
+        return shown.joinToString(", ") + if (more > 0) " +$more more" else ""
+    }
+    val audioRaw = option.audioTracks.map { it.language ?: it.label ?: it.name }
+        .ifEmpty { option.audioLanguages }
+    val audio = ordered(
+        knownTrackLanguages(audioRaw),
+        listOf("hindi", "urdu", "punjabi", "english"),
     )
-    val subtitles = knownTrackLanguages(
-        option.subtitleTracks.map { it.language ?: it.label ?: it.name }
-            .ifEmpty { option.subtitleLanguages },
-    )
+    val subtitleRaw = option.subtitleTracks.map { it.language ?: it.label ?: it.name }
+        .ifEmpty { option.subtitleLanguages }
+    // Proven-none wins over any stale language list riding the copy:
+    // the player will show no text track, so Detail must not list one.
+    val provenNone = option.subtitleTruth == "manifest_proven_none"
+    val subtitles = if (provenNone) {
+        emptyList()
+    } else {
+        ordered(knownTrackLanguages(subtitleRaw), listOf("english", "hindi", "urdu"))
+    }
+    val subtitleRawCount = if (provenNone) {
+        0
+    } else {
+        subtitleRaw.mapNotNull { it?.trim()?.lowercase()?.takeIf { v -> v.isNotEmpty() } }
+            .distinct().size
+    }
     val originals = WireText.normalizedLanguages(originalLanguages).toSet()
     val parts = mutableListOf<String>()
     // Same Dub/Sub truth as the card pill, first, then the detail.
@@ -1497,13 +1538,14 @@ fun copyAudioSubtitleLine(
         ?.takeIf { it != "Subtitles available" }
         ?.let { parts += it }
     if (audio.isNotEmpty()) {
-        parts += "Audio: " + audio.joinToString(", ") { lang ->
+        val audioNames = audio.map { lang ->
             if (originals.isNotEmpty() && lang.lowercase() !in originals) "$lang (dubbed)" else lang
         }
+        parts += "Audio: " + capped(audioNames, audio.size)
     }
     when {
-        subtitles.isNotEmpty() -> parts += "Subtitles: " + subtitles.joinToString(", ")
-        option.subtitleTruth == "manifest_proven_none" -> parts += "Subtitles: none"
+        subtitles.isNotEmpty() -> parts += "Subtitles: " + capped(subtitles, subtitleRawCount)
+        provenNone -> parts += "Subtitles: none"
     }
     return parts.joinToString(" \u00b7 ").ifBlank { null }
 }

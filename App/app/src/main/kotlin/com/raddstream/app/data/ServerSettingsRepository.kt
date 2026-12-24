@@ -1583,6 +1583,17 @@ class ServerSettingsRepository @Inject constructor(
         }
     }
 
+    /**
+     * APK4634: change only the subtitle black plate, atomically —
+     * Languages/Settings now offer it beside size (the player sheet
+     * always did), and a read-then-write could clobber size/colour.
+     */
+    suspend fun saveSubtitleBackground(enabled: Boolean) {
+        dataStore.edit { preferences ->
+            preferences[SUBTITLE_BACKGROUND_KEY] = enabled
+        }
+    }
+
     /** Dynamic colour from the wallpaper: OFF, because the brand scheme is the design. */
     val dynamicColorEnabled: Flow<Boolean> = dataStore.data.map { preferences ->
         preferences[DYNAMIC_COLOR_KEY] ?: false

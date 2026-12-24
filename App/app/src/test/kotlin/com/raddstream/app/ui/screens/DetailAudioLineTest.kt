@@ -73,6 +73,33 @@ class DetailAudioLineTest {
     }
 
     @Test
+    fun episodeSubLineGuideTruth4634() {
+        // Stranger S3E1: guide primary copy english+hindi audio,
+        // subtitles proven-none — row must not borrow S1E1 subs
+        // from a print aggregate.
+        val episode = EpisodeGroup(
+            season = 3,
+            numberWithinSeason = 1,
+            absoluteNumber = 18,
+            title = "Chapter One: Suzie, Do You Copy?",
+            prints = listOf(
+                print(
+                    1, listOf("Hindi", "English"),
+                    subtitlesAvailable = true,
+                    subtitleLangs = listOf("English", "Hindi", "Urdu"),
+                ),
+            ),
+            guideUnitId = 34548,
+            guideBands = listOf("1080p", "720p", "480p"),
+            guideAudioLanguages = listOf("english", "hindi"),
+            guideSubtitleLanguages = emptyList(),
+            guideAudioTruth = "manifest_proven",
+            guideSubtitleTruth = "manifest_proven_none",
+        )
+        assertEquals("Hindi, English audio \u00b7 no subtitles", episodeSubLine(episode))
+    }
+
+    @Test
     fun episodeSubLineDropsTheCodecAndFilenameWords() {
         // The same episode read "1080p WEB-DL · H264 · Hindi + …" on one
         // visit and "Episode 1 [Hindi Sub]" on the next — both are the raw

@@ -105,6 +105,16 @@ class LanguagesStateTest {
     }
 
     @Test
+    fun `black background is the stored style plate`() {
+        // APK4634: Languages/Settings offer the plate beside size.
+        assertEquals(true, state().subtitleBackground)
+        assertEquals(
+            false,
+            state(style = SubtitleUiSettings(textBackground = false)).subtitleBackground,
+        )
+    }
+
+    @Test
     fun `the other style fields do not leak into the state`() {
         val s = state(style = SubtitleUiSettings(sizePercent = 120, bold = true, delayMs = 4200))
         assertEquals(120, s.subtitleSizePercent)

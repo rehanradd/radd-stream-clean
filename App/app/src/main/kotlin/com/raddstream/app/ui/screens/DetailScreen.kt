@@ -2080,12 +2080,19 @@ internal fun DetailContent(
         // the copy Play/Download acts on may not carry. No ladder copy
         // (print-only title): the first playable print alone, still
         // never an aggregate.
-        val detailsAudioLine = selectedCopyOption(qualityOptions, selectedBand, lockedQualityBands)
-            ?.let { copyAudioSubtitleLine(it, originalLanguages) }
-            ?: audioSubtitleLine(
+        // APK4634: a selected copy with unknown tracks claims
+        // nothing — never borrow another print/episode's subtitles
+        // (S3E1 guide copy read S1E1's list). Print fallback only
+        // when there is no ladder copy at all.
+        val detailsAudioLine = if (qualityOptions.isNotEmpty()) {
+            selectedCopyOption(qualityOptions, selectedBand, lockedQualityBands)
+                ?.let { copyAudioSubtitleLine(it, originalLanguages) }
+        } else {
+            audioSubtitleLine(
                 listOfNotNull(allPrints.firstOrNull { it.playableHere } ?: allPrints.firstOrNull()),
                 originalLanguages,
             )
+        }
         if (detailGenreChips(post.genreList).isNotEmpty() ||
             detailsAudioLine != null || matchPercent != null
         ) {
@@ -5856,24 +5863,69 @@ internal fun SeasonDropdown(
  * alone, never the raw title).
  */
 internal fun episodeSubLine(episode: EpisodeGroup): String? {
+    // APK4634 subtitle truth: guide primary-copy truth first; else
+    // the ONE best playable print — aggregating every print claimed
+    // subtitle languages the copy Play mints may not carry.
+    val guideAudio = WireText.normalizedLanguages(episode.guideAudioLanguages)
+        .map { it.replaceFirstChar { c -> c.uppercase() } }
+    val guideSubs = if (episode.guideSubtitleTruth == "manifest_proven") {
+        WireText.normalizedLanguages(episode.guideSubtitleLanguages)
+            .map { it.replaceFirstChar { c -> c.uppercase() } }
+    } else {
+        emptyList()
+    }
+    if (guideAudio.isNotEmpty() || guideSubs.isNotEmpty() ||
+        episode.guideSubtitleTruth == "manifest_proven_none"
+    ) {
+        val parts = mutableListOf<String>()
+        val audio = guideAudio.sortedWith(compareBy { lang ->
+            listOf("Hindi", "Urdu", "Punjabi", "English").indexOf(lang)
+                .takeIf { it >= 0 } ?: 4
+        })
+        if (audio.isNotEmpty()) {
+            val shown = audio.take(4)
+            val more = audio.size - shown.size
+            parts.add(shown.joinToString(", ") + (if (more > 0) " +$more more" else "") + " audio")
+        }
+        when {
+            guideSubs.isNotEmpty() -> {
+                val subs = guideSubs.sortedWith(compareBy { lang ->
+                    listOf("English", "Hindi", "Urdu").indexOf(lang)
+                        .takeIf { it >= 0 } ?: 3
+                })
+                val shown = subs.take(4)
+                val rawCount = episode.guideSubtitleLanguages
+                    .map { it.trim().lowercase() }.filter { it.isNotEmpty() }.distinct().size
+                val more = (rawCount - shown.size).coerceAtLeast(0)
+                parts.add(shown.joinToString(", ") + (if (more > 0) " +$more more" else "") + " subtitles")
+            }
+            episode.guideSubtitleTruth == "manifest_proven_none" ->
+                parts.add("no subtitles")
+        }
+        return parts.joinToString(" \u00b7 ").ifBlank { null }
+    }
+    val print = episode.prints.filter { it.playableHere }
+        .maxByOrNull { it.rankKey } ?: episode.bestPrint ?: return null
     val parts = mutableListOf<String>()
-    // 3963: quality chip is the one quality truth; sub-line must not
-    // paint a different first-print resolution beside it.
-    val audio = episode.prints.flatMap { it.languages }.map { it.trim() }
+    val audio = print.languages.map { it.trim() }
         .filter { isKnownLanguage(it) }.distinct()
     if (audio.isNotEmpty()) parts.add(audio.joinToString(", ") + " audio")
-    val trackSubs = episode.prints.filter { it.subtitlesAvailable && !it.subtitlesHardcoded }
-        .flatMap { it.subtitleLangs }.map { it.trim() }
-        .filter { isKnownLanguage(it) }.distinct()
-    val burnedSubs = episode.prints.filter { it.subtitlesAvailable && it.subtitlesHardcoded }
-        .flatMap { it.subtitleLangs }.map { it.trim() }
-        .filter { isKnownLanguage(it) }.distinct()
-        .filter { it !in trackSubs }
+    val trackSubs = if (print.subtitlesAvailable && !print.subtitlesHardcoded) {
+        print.subtitleLangs.map { it.trim() }.filter { isKnownLanguage(it) }.distinct()
+    } else {
+        emptyList()
+    }
+    val burnedSubs = if (print.subtitlesAvailable && print.subtitlesHardcoded) {
+        print.subtitleLangs.map { it.trim() }.filter { isKnownLanguage(it) }.distinct()
+            .filter { it !in trackSubs }
+    } else {
+        emptyList()
+    }
     if (trackSubs.isNotEmpty()) parts.add(trackSubs.joinToString(", ") + " subtitles")
     if (burnedSubs.isNotEmpty()) {
         parts.add(burnedSubs.joinToString(", ") + " subtitles (burned-in)")
     }
-    return parts.joinToString(" · ").ifBlank { null }
+    return parts.joinToString(" \u00b7 ").ifBlank { null }
 }
 
 @Composable

@@ -31,6 +31,8 @@ data class LanguagesUiState(
     val audioLanguage: String = UserPreferences.AUDIO_LANGUAGE_DEFAULT,
     val subtitleLanguage: String = UserPreferences.SUBTITLE_DEFAULT,
     val subtitleSizePercent: Int = 100,
+    /** APK4634: black plate behind subtitle text — same store as player sheet. */
+    val subtitleBackground: Boolean = true,
     val audioProvenance: String = "Desi default",
     val subtitleProvenance: String = "Desi default",
 )
@@ -56,6 +58,7 @@ internal fun languagesStateOf(
     subtitleLanguage = LanguageDefaults.effectiveSubtitleLanguage(subtitle, region)
         ?: UserPreferences.SUBTITLE_DEFAULT,
     subtitleSizePercent = style.sizePercent,
+    subtitleBackground = style.textBackground,
     // F5a: provenance is decided by the same stored-vs-blank rule the effective
     // value uses — a stored word (even "Player default" or "Off") is the viewer's
     // own pick; a blank means the region's default is speaking.
@@ -139,6 +142,12 @@ class LanguagesViewModel @Inject constructor(
             // could clobber a player-sheet style change in between.
             settingsRepository.saveSubtitleSizePercent(safe)
         }
+    }
+
+    /** APK4634: black-background toggle, atomic in the style store. */
+    fun setSubtitleBackground(enabled: Boolean) {
+        _uiState.update { it.copy(subtitleBackground = enabled) }
+        viewModelScope.launch { settingsRepository.saveSubtitleBackground(enabled) }
     }
 
     /** ST-8 (Dec 2026): the drag preview — state only, no store write. */

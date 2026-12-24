@@ -1,5 +1,6 @@
 package com.raddstream.app.ui.screens
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -19,6 +20,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
@@ -26,6 +28,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -90,6 +93,7 @@ fun LanguagesScreen(
             // when the thumb is released.
             onSizeChange = { viewModel.previewSubtitleSize(it) },
             onSizeChangeFinished = { viewModel.setSubtitleSize(state.subtitleSizePercent) },
+            onBackgroundChange = { viewModel.setSubtitleBackground(it) },
             modifier = Modifier.padding(contentPadding),
         )
     }
@@ -107,6 +111,7 @@ internal fun LanguagesContent(
     onSizeChange: (Int) -> Unit,
     /** ST-8 (Dec 2026): fires when the size thumb is released — the persist. */
     onSizeChangeFinished: () -> Unit = {},
+    onBackgroundChange: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     Column(
@@ -142,7 +147,7 @@ internal fun LanguagesContent(
             )
         }
 
-        LanguageSection(title = "Subtitle size") {
+        LanguageSection(title = "Subtitle style") {
             Surface(
                 shape = RoundedCornerShape(16.dp),
                 color = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -175,6 +180,47 @@ internal fun LanguagesContent(
                         onValueChangeFinished = onSizeChangeFinished,
                         valueRange = 50f..200f,
                         modifier = Modifier.fillMaxWidth(),
+                    )
+                    // APK4634: black plate was player-sheet only;
+                    // Languages showed size alone. Same store, so
+                    // the next playback and the sheet agree.
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Black background",
+                                style = MaterialTheme.typography.bodyLarge,
+                                color = MaterialTheme.colorScheme.onSurface,
+                            )
+                            Text(
+                                text = "Black plate behind subtitle text.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Switch(
+                            checked = state.subtitleBackground,
+                            onCheckedChange = onBackgroundChange,
+                            modifier = Modifier.semantics {
+                                contentDescription = "Subtitle black background"
+                            },
+                        )
+                    }
+                    Text(
+                        text = "Subtitle preview",
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = Color.White,
+                        modifier = Modifier
+                            .then(
+                                if (state.subtitleBackground) {
+                                    Modifier.background(Color.Black, RoundedCornerShape(6.dp))
+                                } else {
+                                    Modifier
+                                },
+                            )
+                            .padding(horizontal = 8.dp, vertical = 4.dp),
                     )
                 }
             }

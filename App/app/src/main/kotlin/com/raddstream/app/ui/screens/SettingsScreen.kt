@@ -354,6 +354,7 @@ internal data class SettingsActions(
     val onSetSubtitleSize: (Int) -> Unit = {},
     // ST-8 (Dec 2026): the drag preview, same shape as the audio one.
     val onSetSubtitleSizePreview: (Int) -> Unit = {},
+    val onSetSubtitleBackground: (Boolean) -> Unit = {},
     val onSetWifiOnlyDownloads: (Boolean) -> Unit = {},
     val onSetAutoDeleteWatched: (Boolean) -> Unit = {},
     val onSetSmartDownloadsEnabled: (Boolean) -> Unit = {},
@@ -490,6 +491,7 @@ fun SettingsScreen(
             onSetDefaultQuality = viewModel::setDefaultQuality,
             onSetSubtitleSize = viewModel::setSubtitleSize,
             onSetSubtitleSizePreview = viewModel::previewSubtitleSize,
+            onSetSubtitleBackground = viewModel::setSubtitleBackground,
             onSetWifiOnlyDownloads = viewModel::setWifiOnlyDownloads,
             onSetAutoDeleteWatched = viewModel::setAutoDeleteWatched,
             onSetSmartDownloadsEnabled = viewModel::setSmartDownloadsEnabled,
@@ -1637,6 +1639,16 @@ internal fun SettingsContent(
                         Text(
                             "Starts from next video.",
                             style = settingsHelperStyle(),
+                        )
+                        // APK4634: style beside size — black plate
+                        // was player-sheet only, Settings showed
+                        // size alone. Same store as the sheet.
+                        SwitchRow(
+                            checked = state.prefs.subtitleBackground,
+                            onCheckedChange = actions.onSetSubtitleBackground,
+                            label = "Subtitle black background",
+                            subtitle = "Black plate behind subtitle text.",
+                            iconRes = R.drawable.ic_player_subtitles,
                         )
                     }
 

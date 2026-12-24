@@ -769,6 +769,15 @@ data class EpisodeGuideEntry(
     @SerializedName("still_url") val stillUrl: String? = null,
     @SerializedName("runtime_minutes") val runtimeMinutes: Int? = null,
     @SerializedName("quality_options") val qualityOptions: List<String>? = null,
+    // APK4634 subtitle truth: the primary copy this guide row plays,
+    // in languages + truth only (slim). Option groups cap at the
+    // first 4 units, so a guide-only episode (Stranger S3E1) had no
+    // track truth on Detail while Play knew proven-none. Empty list
+    // + unknown truth = unknown, never none.
+    @SerializedName("audio_languages") val audioLanguages: List<String>? = null,
+    @SerializedName("subtitle_languages") val subtitleLanguages: List<String>? = null,
+    @SerializedName("audio_truth") val audioTruth: String? = null,
+    @SerializedName("subtitle_truth") val subtitleTruth: String? = null,
     @SerializedName("next_available") val nextAvailable: EpisodeGuideNext? = null,
 )
 

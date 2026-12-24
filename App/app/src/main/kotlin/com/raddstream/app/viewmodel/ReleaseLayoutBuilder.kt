@@ -277,6 +277,11 @@ data class EpisodeGroup(
     /** Server-proved guide unit + bands for this exact episode. */
     val guideUnitId: Int? = null,
     val guideBands: List<String> = emptyList(),
+    /** APK4634: primary-copy track truth for this exact episode. */
+    val guideAudioLanguages: List<String> = emptyList(),
+    val guideSubtitleLanguages: List<String> = emptyList(),
+    val guideAudioTruth: String? = null,
+    val guideSubtitleTruth: String? = null,
 ) {
     val bestPrint: RankedPrint? get() = prints.maxByOrNull { it.rankKey }
     val onlyPacked: Boolean get() = prints.isNotEmpty() && prints.all { it.isPacked }
@@ -566,6 +571,12 @@ object ReleaseLayoutBuilder {
                     guideUnitId = guide?.unitId,
                     guideBands = guide?.qualityOptions.orEmpty()
                         .map { it.trim() }.filter { it.isNotBlank() }.distinct(),
+                    guideAudioLanguages = guide?.audioLanguages.orEmpty()
+                        .filterNotNull().map { it.trim() }.filter { it.isNotBlank() }.distinct(),
+                    guideSubtitleLanguages = guide?.subtitleLanguages.orEmpty()
+                        .filterNotNull().map { it.trim() }.filter { it.isNotBlank() }.distinct(),
+                    guideAudioTruth = guide?.audioTruth,
+                    guideSubtitleTruth = guide?.subtitleTruth,
                 )
             }
             SeasonGroup(
@@ -675,17 +686,29 @@ object ReleaseLayoutBuilder {
         val bestBand = bands.maxByOrNull {
             it.filter(Char::isDigit).toIntOrNull() ?: 0
         }
-        val descriptor = ReleaseLabelParsing.describe(
+        val baseDescriptor = ReleaseLabelParsing.describe(
             releaseTitle = "S${guide.season} E${guide.episode}",
             quality = bestBand,
             season = guide.season.toString(),
             episode = guide.episode.toString(),
         )
+        // APK4634: guide print carries the primary copy's proven
+        // tracks, never label guesses. Proven-none clears any
+        // subtitle claim; unknown claims nothing.
+        val guideSubs = guide.subtitleLanguages.orEmpty()
+            .filterNotNull().map { it.trim() }.filter { it.isNotBlank() }.distinct()
+        val descriptor = baseDescriptor.copy(
+            subtitlesAvailable = guide.subtitleTruth == "manifest_proven" && guideSubs.isNotEmpty(),
+            subtitlesHardcoded = false,
+            subtitleLangs = if (guide.subtitleTruth == "manifest_proven") guideSubs else emptyList(),
+        )
         return RankedPrint(
             releaseId = unitId,
             rawTitle = guide.title,
             descriptor = descriptor,
-            languages = descriptor.audioLanguages,
+            languages = guide.audioLanguages.orEmpty()
+                .filterNotNull().map { it.trim() }.filter { it.isNotBlank() }.distinct()
+                .ifEmpty { descriptor.audioLanguages },
             sizeBytes = null,
             coverage = CoverageType.SINGLE_EPISODE,
             season = guide.season,
