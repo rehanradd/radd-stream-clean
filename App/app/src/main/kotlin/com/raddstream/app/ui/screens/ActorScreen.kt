@@ -52,6 +52,7 @@ import com.raddstream.app.ui.components.PosterRailSkeleton
 import com.raddstream.app.ui.components.ShimmerBox
 import com.raddstream.app.ui.components.castPhotoUrl
 import com.raddstream.app.ui.components.channelMonogram
+import com.raddstream.app.ui.layout.CardGeometry
 import com.raddstream.app.ui.theme.LocalAppDesign
 import com.raddstream.app.ui.theme.RaddTokens
 import com.raddstream.app.viewmodel.ActorUiState
@@ -139,9 +140,13 @@ internal fun ActorContent(
                 // line prints only what TMDb actually sent: a bare date
                 // and place joined by " · ", and nothing at all when both
                 // are missing — never a "null" and never an invented date.
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                // MovieBox person-page ratio (24 Dec frame audit): photo
+                // left at ~27% screen width, name/info right, bio below.
+                // The old centred 120dp circle + centred name read as a
+                // web profile; left-aligned hierarchy is the app feel.
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     ActorPhoto(
@@ -156,12 +161,12 @@ internal fun ActorContent(
                         // NotFound / Unavailable, never Loading.
                         loading = state.personState == PersonState.Loading,
                     )
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(
                         text = displayName,
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.ExtraBold,
                         color = MaterialTheme.colorScheme.onSurface,
-                        textAlign = TextAlign.Center,
                     )
                     val birthLine = listOfNotNull(
                         state.person?.birthday?.takeIf { it.isNotBlank() },
@@ -174,7 +179,6 @@ internal fun ActorContent(
                             text = dept,
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            textAlign = TextAlign.Center,
                         )
                     }
                     if (birthLine != null) {
@@ -182,8 +186,8 @@ internal fun ActorContent(
                             text = birthLine,
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            textAlign = TextAlign.Center,
                         )
+                    }
                     }
                 }
             }
@@ -372,7 +376,7 @@ internal fun ActorContent(
 }
 
 /**
- * The actor's photo: 120dp, circular. [CatalogImage] only ever runs
+ * The actor's photo: 96dp, circular. [CatalogImage] only ever runs
  * with a real URL — a null photo means no TMDb match (or no profile
  * photo), and that renders the initials circle instead. The initials
  * reuse [channelMonogram]: first letters of the first two words
@@ -392,7 +396,7 @@ private fun ActorPhoto(name: String, photoUrl: String?, loading: Boolean = false
     var photoFailed by remember(name, url) { mutableStateOf(false) }
     if (loading) {
         ShimmerBox(
-            modifier = Modifier.size(120.dp).clip(CircleShape),
+            modifier = Modifier.size(CardGeometry.ACTOR_PHOTO_DIAMETER_DP.dp).clip(CircleShape),
             shape = CircleShape,
         )
     } else if (url != null && !photoFailed) {
@@ -404,7 +408,7 @@ private fun ActorPhoto(name: String, photoUrl: String?, loading: Boolean = false
             onLoadFailed = { photoFailed = true },
                 loadingDeadlineMs = 8_000,
             modifier = Modifier
-                .size(120.dp)
+                .size(CardGeometry.ACTOR_PHOTO_DIAMETER_DP.dp)
                 .clip(CircleShape)
                 .border(
                     width = RaddTokens.Border.Emphasis,
@@ -419,7 +423,7 @@ private fun ActorPhoto(name: String, photoUrl: String?, loading: Boolean = false
         // designed portrait slot, not a blank grey circle.
         Box(
             modifier = Modifier
-                .size(120.dp)
+                .size(CardGeometry.ACTOR_PHOTO_DIAMETER_DP.dp)
                 .clip(CircleShape)
                 .background(
                     Brush.linearGradient(

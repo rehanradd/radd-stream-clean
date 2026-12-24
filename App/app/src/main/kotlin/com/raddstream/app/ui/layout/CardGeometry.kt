@@ -69,6 +69,9 @@ object CardGeometry {
     /** Lead cast face bonus: first face 60dp, still inside 64dp tile. */
     const val CAST_LEAD_BONUS_DP: Int = 4
 
+    /** Actor page photo: 96dp left header (MovieBox person ratio 24 Dec). */
+    const val ACTOR_PHOTO_DIAMETER_DP: Int = 96
+
     /**
      * Home rail card width by window width (mockup 16 Dec 2026).
      * Home is the shop window: 104dp on a 360dp phone (MovieBox frame
