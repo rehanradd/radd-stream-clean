@@ -1,20 +1,21 @@
 package com.raddstream.app.ui.screens
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -22,7 +23,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -33,9 +33,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -112,84 +112,27 @@ internal fun ActorContent(
         ?: state.rawName
     val design = LocalAppDesign.current
     val adViewer = com.raddstream.app.ui.theme.LocalAdViewer.current
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text(displayName) },
-                navigationIcon = {
-                    IconButton(onClick = onBackClick) {
-                        // Lane3 Artist: house Feather arrow-left, same glyph
-                        // family as every other back button (was Material filled).
-                        Icon(
-                            painter = painterResource(R.drawable.ic_action_arrow_left),
-                            contentDescription = "Back",
-                        )
-                    }
-                },
-            )
-        },
-    ) { padding ->
+    var showAllWorks by remember { mutableStateOf(false) }
+    val shownWorks = if (showAllWorks) state.visibleWorks else state.visibleWorks.take(12)
+    Scaffold { padding ->
         LazyColumn(
             modifier = Modifier.padding(padding),
-            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 16.dp),
+            contentPadding = PaddingValues(bottom = 16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             item {
-                // Header: the photo (or the initials circle — never a
-                // wrong photo), the name, and the birth line. The birth
-                // line prints only what TMDb actually sent: a bare date
-                // and place joined by " · ", and nothing at all when both
-                // are missing — never a "null" and never an invented date.
-                // MovieBox person-page ratio (24 Dec frame audit): photo
-                // left at ~27% screen width, name/info right, bio below.
-                // The old centred 120dp circle + centred name read as a
-                // web profile; left-aligned hierarchy is the app feel.
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(16.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    ActorPhoto(
-                        name = displayName,
-                        photoUrl = state.person?.photoUrl,
-                        // AC-3 (sweep, 7 Dec 2026): while the TMDb lookup
-                        // is still in flight the header paints a skeleton
-                        // circle, not the initials — the initials read as
-                        // "no photo" until the load lands, and a slow
-                        // lookup used to swap them for the photo mid-read.
-                        // The initials only ever mean "no photo" now:
-                        // NotFound / Unavailable, never Loading.
-                        loading = state.personState == PersonState.Loading,
-                    )
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(
-                        text = displayName,
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.ExtraBold,
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
-                    val birthLine = listOfNotNull(
+                ActorHero(
+                    name = displayName,
+                    photoUrl = state.person?.photoUrl,
+                    department = state.person?.knownForDepartment,
+                    birthLine = listOfNotNull(
                         state.person?.birthday?.takeIf { it.isNotBlank() },
                         state.person?.placeOfBirth?.takeIf { it.isNotBlank() },
-                        state.person?.deathday?.takeIf { it.isNotBlank() }
-                            ?.let { "Died $it" },
-                    ).joinToString(" · ").takeIf { it.isNotEmpty() }
-                    state.person?.knownForDepartment?.takeIf { it.isNotBlank() }?.let { dept ->
-                        Text(
-                            text = dept,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    if (birthLine != null) {
-                        Text(
-                            text = birthLine,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    }
-                }
+                        state.person?.deathday?.takeIf { it.isNotBlank() }?.let { "Died $it" },
+                    ).joinToString(" · ").takeIf { it.isNotEmpty() },
+                    loading = state.personState == PersonState.Loading,
+                    onBackClick = onBackClick,
+                )
             }
 
             item {
@@ -199,6 +142,11 @@ internal fun ActorContent(
                 // person with no bio, says so in one line instead of
                 // leaving a gap; an outage says the details are
                 // unavailable — the works below still load either way.
+                Column(
+                    modifier = Modifier.padding(horizontal = 16.dp).offset(y = (-16).dp).background(MaterialTheme.colorScheme.surface, RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp)).padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                Text("Info", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                 val bio = state.person?.biography
                 when {
                     state.personState == PersonState.Loading -> {
@@ -241,6 +189,9 @@ internal fun ActorContent(
                 }
             }
 
+                }
+            }
+
             // Owner (23 Dec 2026): the person page is a real screen a
             // viewer chooses to open, so it carries ONE panel ad slot —
             // after the biography, before the titles, never over the
@@ -249,7 +200,7 @@ internal fun ActorContent(
             // premium viewers see nothing unless the panel says so.
             if (design.adPlacementVisible(AdPlacements.PERSON, adViewer)) {
                 item(key = "person-ad") {
-                    PanelAdCard(placement = AdPlacements.PERSON, viewer = adViewer)
+                    Box(Modifier.padding(horizontal = 16.dp)) { PanelAdCard(placement = AdPlacements.PERSON, viewer = adViewer) }
                 }
             }
 
@@ -262,7 +213,8 @@ internal fun ActorContent(
             // posters and taps.
             item {
                 Text(
-                    text = stringResource(R.string.actor_works_title),
+                    text = if (state.visibleWorks.isEmpty()) stringResource(R.string.actor_works_title) else "Filmography (${state.visibleWorks.size})",
+                    modifier = Modifier.padding(horizontal = 16.dp),
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.onSurface,
@@ -275,7 +227,7 @@ internal fun ActorContent(
                 // progress bar was the one loading state in the app that
                 // did not mirror the layout it was about to paint.
                 // Three cells: the grid below is three-across.
-                item { PosterRailSkeleton(cells = 3) }
+                item { Box(Modifier.padding(horizontal = 16.dp)) { PosterRailSkeleton(cells = 3) } }
             } else if (state.worksError) {
                 item {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -305,10 +257,10 @@ internal fun ActorContent(
                 // Three-across poster grid, the same PosterCard the search
                 // grid uses. Chunked into triples because a LazyVerticalGrid
                 // cannot live inside this LazyColumn; a triple is one row.
-                items(state.visibleWorks.chunked(3), key = { row -> row.joinToString("-") { it.listKey } }) { triple ->
+                items(shownWorks.chunked(3), key = { row -> row.joinToString("-") { it.listKey } }) { triple ->
                     Row(
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
                     ) {
                         triple.forEach { post ->
                             Column(modifier = Modifier.weight(1f)) {
@@ -344,6 +296,12 @@ internal fun ActorContent(
                 }
             }
 
+            if (state.visibleWorks.size > 12) item {
+                TextButton(
+                    onClick = { showAllWorks = !showAllWorks },
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).heightIn(min = 48.dp).background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(6.dp)),
+                ) { Text(if (showAllWorks) "Show Less" else "Show More") }
+            }
             if (state.visibleWorks.isNotEmpty()) item {
                 TextButton(
                     onClick = {
@@ -351,7 +309,7 @@ internal fun ActorContent(
                     },
                     // Detail review (Nov 2026, P1): the 48dp
                     // touch-target floor.
-                    modifier = Modifier.heightIn(min = 48.dp),
+                    modifier = Modifier.padding(horizontal = 16.dp).heightIn(min = 48.dp),
                     contentPadding = PaddingValues(0.dp),
                 ) {
                     Text(stringResource(R.string.actor_see_all))
@@ -376,77 +334,54 @@ internal fun ActorContent(
 }
 
 /**
- * The actor's photo: 96dp, circular. [CatalogImage] only ever runs
- * with a real URL — a null photo means no TMDb match (or no profile
- * photo), and that renders the initials circle instead. The initials
- * reuse [channelMonogram]: first letters of the first two words
- * ("Shah Rukh Khan" → "SR"). The "?" branch is defensive only —
- * `parseCastNames` already drops names with no letter in them.
- *
- * AC-3: while [loading] is true the circle is a skeleton, not the
- * initials — the lookup has not answered yet, so nothing about a photo
- * is known, and the initials would claim otherwise.
+ * MovieBox person hero (24 Dec frames): full-bleed portrait, back over
+ * art, name + role bottom-left, then the Info card overlaps the hero.
+ * No photo still means initials, never a wrong face.
  */
 @Composable
-private fun ActorPhoto(name: String, photoUrl: String?, loading: Boolean = false) {
-    // Same normalisation + failure fallback as the cast row: a blank or
-    // relative URL is initials, a dead URL becomes initials, and the
-    // crop anchors top-centre so the face survives the circle.
+private fun ActorHero(
+    name: String,
+    photoUrl: String?,
+    department: String?,
+    birthLine: String?,
+    loading: Boolean,
+    onBackClick: () -> Unit,
+) {
     val url = castPhotoUrl(photoUrl)
     var photoFailed by remember(name, url) { mutableStateOf(false) }
-    if (loading) {
-        ShimmerBox(
-            modifier = Modifier.size(CardGeometry.ACTOR_PHOTO_DIAMETER_DP.dp).clip(CircleShape),
-            shape = CircleShape,
-        )
-    } else if (url != null && !photoFailed) {
-        CatalogImage(
-            url = url,
-            contentDescription = name,
-            fallbackLabel = null,
-            alignment = Alignment.TopCenter,
-            onLoadFailed = { photoFailed = true },
+    Box(Modifier.fillMaxWidth().height(CardGeometry.ACTOR_HERO_HEIGHT_DP.dp)) {
+        when {
+            loading -> ShimmerBox(Modifier.fillMaxSize())
+            url != null && !photoFailed -> CatalogImage(
+                url = url,
+                contentDescription = name,
+                fallbackLabel = null,
+                alignment = Alignment.TopCenter,
+                onLoadFailed = { photoFailed = true },
                 loadingDeadlineMs = 8_000,
-            modifier = Modifier
-                .size(CardGeometry.ACTOR_PHOTO_DIAMETER_DP.dp)
-                .clip(CircleShape)
-                .border(
-                    width = RaddTokens.Border.Emphasis,
-                    color = MaterialTheme.colorScheme.primary.copy(alpha = 0.55f),
-                    shape = CircleShape,
-                ),
-        )
-    } else {
-        // 3496: the no-photo placeholder wears the cast row's own
-        // dress — gradient disc + primary ring — so a person Wikipedia
-        // holds no photo for (Noriaki Sugiyama) still reads as a
-        // designed portrait slot, not a blank grey circle.
-        Box(
-            modifier = Modifier
-                .size(CardGeometry.ACTOR_PHOTO_DIAMETER_DP.dp)
-                .clip(CircleShape)
-                .background(
-                    Brush.linearGradient(
-                        listOf(
-                            MaterialTheme.colorScheme.primaryContainer,
-                            MaterialTheme.colorScheme.surfaceVariant,
-                        ),
-                    ),
-                )
-                .border(
-                    width = RaddTokens.Border.Emphasis,
-                    color = MaterialTheme.colorScheme.primary.copy(alpha = 0.55f),
-                    shape = CircleShape,
-                )
-                .clearAndSetSemantics { },
-            contentAlignment = Alignment.Center,
-        ) {
-            Text(
-                text = channelMonogram(name) ?: "?",
-                style = MaterialTheme.typography.headlineMedium,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.fillMaxSize(),
             )
+            else -> Box(
+                Modifier.fillMaxSize().background(Brush.linearGradient(listOf(MaterialTheme.colorScheme.primaryContainer, MaterialTheme.colorScheme.surfaceVariant))),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(channelMonogram(name) ?: "?", style = MaterialTheme.typography.displayLarge, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.25f), Color.Transparent, MaterialTheme.colorScheme.background))))
+        IconButton(
+            onClick = onBackClick,
+            modifier = Modifier.align(Alignment.TopStart).padding(16.dp).background(Color.Black.copy(alpha = 0.45f), CircleShape),
+        ) {
+            Icon(painter = painterResource(R.drawable.ic_action_arrow_left), contentDescription = "Back", tint = Color.White)
+        }
+        Column(
+            Modifier.align(Alignment.BottomStart).padding(start = 16.dp, end = 16.dp, bottom = 32.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Text(name, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.ExtraBold, color = Color.White)
+            department?.takeIf { it.isNotBlank() }?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = Color.White.copy(alpha = 0.82f)) }
+            birthLine?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = Color.White.copy(alpha = 0.82f)) }
         }
     }
 }
