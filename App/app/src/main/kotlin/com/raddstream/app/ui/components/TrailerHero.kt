@@ -1,10 +1,14 @@
 package com.raddstream.app.ui.components
 
 import android.annotation.SuppressLint
+import android.os.Handler
+import android.os.Looper
+import android.webkit.JavascriptInterface
 import android.webkit.PermissionRequest
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -25,6 +29,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
@@ -107,6 +112,82 @@ object TrailerEmbed {
         return null
     }
 
+    /** Embed URL for a started trailer: a poster tap (or panel
+     *  autoplay) must play at once, never load a paused embed that
+     *  needs a second tap inside the WebView. */
+    fun startedEmbedUrl(raw: String?, muted: Boolean): String? =
+        embedUrl(raw, autoplay = true, muted = muted)
+
+    /** Base URL for the wrapper page, so the embed gets a real
+     *  referer/origin. Loading the YouTube embed URL directly in a
+     *  WebView sends no referer and YouTube answers a black
+     *  "Error 153 / player configuration error" page inside the
+     *  frame — a main-frame load that "succeeded", so the old
+     *  onReceivedError fallback never fired (APK4673 black hero). */
+    fun embedBaseUrl(embedUrl: String): String =
+        if (embedUrl.contains("player.vimeo.com")) "https://player.vimeo.com/"
+        else "https://www.youtube-nocookie.com/"
+
+    /**
+     * Wrapper page for a started trailer. YouTube rides the IFrame
+     * API so an unavailable / embed-disabled / age-gated video
+     * reports onError to the bridge and the caller falls back to
+     * poster art instead of painting YouTube's black error page.
+     * onReady is the first moment the WebView may become visible.
+     * The video id is already validated by [youtubeId]; it is
+     * never raw page input. Vimeo keeps a plain iframe (its page
+     * finish is the ready signal).
+     */
+    fun embedHtml(raw: String?, muted: Boolean): String? {
+        youtubeId(raw)?.let { id ->
+            val mute = if (muted) 1 else 0
+            return """
+                <!doctype html><html><head><meta name="viewport"
+                content="width=device-width,initial-scale=1">
+                <style>html,body{margin:0;padding:0;background:transparent;height:100%}
+                #p{position:absolute;inset:0;width:100%;height:100%}</style></head>
+                <body><div id="p"></div>
+                <script src="https://www.youtube.com/iframe_api"></script>
+                <script>
+                function onYouTubeIframeAPIReady(){
+                  new YT.Player('p',{videoId:'$id',
+                    playerVars:{autoplay:1,mute:$mute,playsinline:1,rel:0,
+                      modestbranding:1,controls:1,enablejsapi:1,
+                      origin:'https://www.youtube-nocookie.com'},
+                    events:{
+                      onReady:function(e){RaddTrailer.onReady();e.target.playVideo();},
+                      onError:function(e){RaddTrailer.onError(String(e.data));}
+                    }});
+                }
+                </script></body></html>
+            """.trimIndent()
+        }
+        val embed = startedEmbedUrl(raw, muted) ?: return null
+        val src = embed.replace("&", "&amp;").replace("\"", "&quot;")
+        return """
+            <!doctype html><html><head><meta name="viewport"
+            content="width=device-width,initial-scale=1">
+            <style>html,body{margin:0;padding:0;background:transparent;height:100%}
+            iframe{position:absolute;inset:0;width:100%;height:100%;border:0}</style></head>
+            <body><iframe src="$src" referrerpolicy="strict-origin-when-cross-origin"
+            allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe>
+            </body></html>
+        """.trimIndent()
+    }
+
+    /** YouTube/Vimeo error-page words: a second net under the
+     *  IFrame onError bridge, for a directly loaded embed page. */
+    fun pageTextIsEmbedError(text: String?): Boolean {
+        val lower = text.orEmpty().lowercase()
+        return listOf(
+            "video unavailable", "this video is unavailable",
+            "error 153", "player configuration error",
+            "embedding is disabled", "watch this video on youtube",
+            "sign in to confirm your age", "this video is private",
+            "playback on other websites has been disabled",
+        ).any { it in lower }
+    }
+
     /** Navigation allowlist for the trailer WebView: embed hosts only. */
     fun hostAllowed(raw: String?): Boolean {
         val uri = runCatching { URI(raw?.trim().orEmpty()) }.getOrNull() ?: return false
@@ -138,11 +219,15 @@ fun TrailerHeroSurface(
     modifier: Modifier = Modifier,
     fallback: @Composable () -> Unit,
 ) {
-    val embed = remember(trailerUrl, autoplay, muted) {
-        TrailerEmbed.embedUrl(trailerUrl, autoplay, muted)
+    val embed = remember(trailerUrl, muted) {
+        TrailerEmbed.startedEmbedUrl(trailerUrl, muted)
     }
     var started by remember(trailerUrl, autoplay) { mutableStateOf(autoplay) }
     var failed by remember(trailerUrl) { mutableStateOf(false) }
+    // APK4673: the WebView stays invisible over the poster until
+    // the player itself reports ready — a black loading/error
+    // frame is never the hero the viewer sees.
+    var playerReady by remember(trailerUrl) { mutableStateOf(false) }
     if (embed == null || failed) {
         fallback()
         return
@@ -196,11 +281,18 @@ fun TrailerHeroSurface(
                     .padding(horizontal = 12.dp, vertical = 6.dp),
             )
         } else {
+            // Poster art under the (invisible-until-ready) player:
+            // loading and embed errors read as the title's own art,
+            // never a black rectangle.
+            fallback()
             TrailerWebView(
+                trailerUrl = trailerUrl,
                 embedUrl = embed,
-                autoplay = autoplay,
+                muted = muted,
+                onReady = { playerReady = true },
                 onFailed = { failed = true },
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier.fillMaxSize()
+                    .alpha(if (playerReady) 1f else 0f),
             )
         }
     }
@@ -209,8 +301,10 @@ fun TrailerHeroSurface(
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
 private fun TrailerWebView(
+    trailerUrl: String?,
     embedUrl: String,
-    autoplay: Boolean,
+    muted: Boolean,
+    onReady: () -> Unit,
     onFailed: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -219,6 +313,7 @@ private fun TrailerWebView(
         onDispose {
             runCatching {
                 webView?.stopLoading()
+                webView?.removeJavascriptInterface("RaddTrailer")
                 webView?.loadUrl("about:blank")
                 webView?.destroy()
             }
@@ -230,7 +325,9 @@ private fun TrailerWebView(
         factory = { ctx ->
             runCatching {
                 WebView(ctx).apply {
-                    setBackgroundColor(android.graphics.Color.BLACK)
+                    // Transparent until ready: the poster beneath is
+                    // the loading picture, not a black void.
+                    setBackgroundColor(android.graphics.Color.TRANSPARENT)
                     settings.apply {
                         javaScriptEnabled = true
                         domStorageEnabled = true
@@ -244,6 +341,32 @@ private fun TrailerWebView(
                         loadsImagesAutomatically = true
                         cacheMode = WebSettings.LOAD_DEFAULT
                     }
+                    val main = Handler(Looper.getMainLooper())
+                    var ready = false
+                    fun markReady() {
+                        if (!ready) {
+                            ready = true
+                            main.post { onReady() }
+                        }
+                    }
+                    fun markFailed() {
+                        main.post { onFailed() }
+                    }
+                    // No ready signal in time = the embed is stuck
+                    // (blocked script, dead network, silent error):
+                    // fall back to poster art instead of holding a
+                    // black hero forever.
+                    main.postDelayed({ if (!ready) markFailed() }, 12_000L)
+                    addJavascriptInterface(
+                        object {
+                            @JavascriptInterface
+                            fun onReady() = markReady()
+
+                            @JavascriptInterface
+                            fun onError(code: String?) = markFailed()
+                        },
+                        "RaddTrailer",
+                    )
                     webChromeClient = object : WebChromeClient() {
                         override fun onPermissionRequest(request: PermissionRequest?) {
                             request?.deny()
@@ -263,20 +386,57 @@ private fun TrailerWebView(
                             request: WebResourceRequest?,
                             error: WebResourceError?,
                         ) {
-                            if (request?.isForMainFrame == true) onFailed()
+                            if (request?.isForMainFrame == true) markFailed()
+                        }
+
+                        override fun onReceivedHttpError(
+                            view: WebView?,
+                            request: WebResourceRequest?,
+                            errorResponse: WebResourceResponse?,
+                        ) {
+                            if (request?.isForMainFrame == true &&
+                                (errorResponse?.statusCode ?: 0) >= 400
+                            ) {
+                                markFailed()
+                            }
+                        }
+
+                        override fun onPageFinished(view: WebView?, url: String?) {
+                            // Vimeo has no bridge in the wrapper: its
+                            // page finish is the ready signal. YouTube
+                            // waits for the IFrame API onReady, and a
+                            // directly loaded error page is caught by
+                            // its own words as a second net.
+                            if (embedUrl.contains("player.vimeo.com")) {
+                                markReady()
+                                return
+                            }
+                            view?.evaluateJavascript(
+                                "(function(){return document.body?document.body.innerText:''})()",
+                            ) { value ->
+                                if (TrailerEmbed.pageTextIsEmbedError(value)) {
+                                    markFailed()
+                                }
+                            }
                         }
                     }
-                    loadUrl(embedUrl)
+                    val html = TrailerEmbed.embedHtml(trailerUrl, muted)
+                    if (html == null) {
+                        markFailed()
+                    } else {
+                        loadDataWithBaseURL(
+                            TrailerEmbed.embedBaseUrl(embedUrl),
+                            html,
+                            "text/html",
+                            "utf-8",
+                            null,
+                        )
+                    }
                 }
             }.getOrElse {
                 onFailed()
                 WebView(ctx)
             }.also { webView = it }
-        },
-        update = { view ->
-            if (view.url.isNullOrBlank() && !autoplay) {
-                runCatching { view.loadUrl(embedUrl) }
-            }
         },
     )
 }

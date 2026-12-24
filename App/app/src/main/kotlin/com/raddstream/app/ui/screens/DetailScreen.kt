@@ -1708,13 +1708,21 @@ internal fun DetailContent(
                     // chips above the list — one tap plays that episode,
                     // no scrolling a long list to reach E12. Reuses the
                     // same onPlayEpisode path as the rows below.
-                    item(key = "detail-episode-chips", contentType = "episode-chips") {
+                    item(
+                        key = "detail-episode-chips-${selectedSeason.number}",
+                        contentType = "episode-chips",
+                    ) {
                         EpisodeQuickChips(
                             episodes = selectedSeason.episodes.map { it.numberWithinSeason },
-                            nextEpisode = nextEpisode?.takeIf { it.first == selectedSeason.number }?.second
-                                ?: selectedSeason.episodes.firstOrNull()?.numberWithinSeason,
+                            // Selected = the next unwatched episode of
+                            // THIS season only. Guessing episode 1 in
+                            // every season painted a jade "selected"
+                            // chip the viewer never chose (APK4673).
+                            nextEpisode = nextEpisode
+                                ?.takeIf { it.first == selectedSeason.number }?.second,
                             onPlayEpisode = { ep -> onPlayEpisode(selectedSeason.number, ep) },
                             showHeader = false,
+                            seasonNumber = selectedSeason.number,
                         )
                     }
                     // Screenshot pass 2, issue 8 (30 Nov 2026): name the
@@ -1740,7 +1748,10 @@ internal fun DetailContent(
 
         // Mockup Detail: Storyline after Season/episodes.
         if (synopsis != null) {
-            item(key = "detail-synopsis", contentType = "detail-synopsis") {
+            item(
+                key = detailStorylineItemKey(post.id, post.workRef),
+                contentType = "detail-synopsis",
+            ) {
                 Column(pageSides, verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm)) {
                     Text(
                         text = "Storyline",
@@ -2164,9 +2175,24 @@ private fun heroSharedElementModifier(
     }
 }
 
-/** MovieBox benchmark: chip label, zero-padded like the reference. */
+/** Mockup episode box label: the plain episode number. */
 internal fun episodeChipLabel(episode: Int): String =
     episode.toString()
+
+/** Chips actually painted: positive, unique, in episode order —
+ *  a duplicated or out-of-order guide row can never paint two
+ *  boxes for one episode or crash the LazyRow on a duplicate key. */
+internal fun episodeChipNumbers(episodes: List<Int>): List<Int> =
+    episodes.filter { it > 0 }.distinct().sorted()
+
+/** Jade chip = next unwatched episode of the shown season, only. */
+internal fun episodeChipSelected(episode: Int, nextEpisode: Int?): Boolean =
+    nextEpisode != null && episode == nextEpisode
+
+/** Storyline slot identity: one title's story, never the last
+ *  title's expanded state or collapsed cut carried over. */
+internal fun detailStorylineItemKey(postId: Int, workRef: String?): String =
+    "detail-synopsis-$postId-${workRef.orEmpty()}"
 
 /**
  * MovieBox benchmark (24 Dec 2026): horizontal episode number chips.
@@ -2191,18 +2217,24 @@ internal fun EpisodeQuickChips(
     onPlayEpisode: (Int) -> Unit,
     /** Mockup Detail: number boxes only, no Episodes header. */
     showHeader: Boolean = true,
+    /** Season these boxes belong to: a season switch resets the
+     *  scroll even when both seasons number their episodes alike. */
+    seasonNumber: Int = 0,
 ) {
     // APK4634: Season 2 (9 eps) / Season 3 (8 eps) showed 01-07 with
     // no sign 08-09 existed. Header names the count, the next chip
     // starts in view, and a fade + "More" pill rides the right edge
     // while chips remain off-screen; tapping it pages forward.
-    val listState = remember(episodes, nextEpisode) {
-        LazyListState(firstVisibleItemIndex = episodeChipInitialIndex(episodes, nextEpisode))
+    val chipEpisodes = episodeChipNumbers(episodes)
+    val listState = remember(seasonNumber, chipEpisodes, nextEpisode) {
+        LazyListState(
+            firstVisibleItemIndex = episodeChipInitialIndex(chipEpisodes, nextEpisode),
+        )
     }
     val canScrollForward by remember(listState) {
         derivedStateOf { listState.canScrollForward }
     }
-    val cueVisible = episodeChipsScrollCueVisible(episodes.size, canScrollForward)
+    val cueVisible = episodeChipsScrollCueVisible(chipEpisodes.size, canScrollForward)
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     Column {
         if (showHeader) Row(
@@ -2211,7 +2243,7 @@ internal fun EpisodeQuickChips(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                text = "Episodes \u00b7 ${episodes.size}",
+                text = "Episodes \u00b7 ${chipEpisodes.size}",
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onSurface,
@@ -2231,7 +2263,7 @@ internal fun EpisodeQuickChips(
                             scope.launch {
                                 val visible = listState.layoutInfo.visibleItemsInfo.size
                                 val target = (listState.firstVisibleItemIndex + visible.coerceAtLeast(1))
-                                    .coerceAtMost(episodes.lastIndex)
+                                    .coerceAtMost(chipEpisodes.lastIndex)
                                 listState.animateScrollToItem(target)
                             }
                         }
@@ -2246,8 +2278,8 @@ internal fun EpisodeQuickChips(
                 contentPadding = PaddingValues(horizontal = RaddTokens.Space.Gutter),
                 horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm),
             ) {
-                items(episodes, key = { "ep-chip-$it" }) { ep ->
-                    val selected = ep == nextEpisode
+                items(chipEpisodes, key = { "ep-chip-$seasonNumber-$it" }) { ep ->
+                    val selected = episodeChipSelected(ep, nextEpisode)
                     Box(
                         modifier = Modifier
                             // MovieBox benchmark: square episode cells, not pills.
@@ -2296,7 +2328,20 @@ internal fun EpisodeQuickChips(
                                     MaterialTheme.colorScheme.background.copy(alpha = 0.92f),
                                 ),
                             ),
-                        ),
+                        )
+                        // Detail hides the header, so the fade itself
+                        // is the "more episodes" tap — never a dead
+                        // overlay sitting on the last visible chip.
+                        .clickable(role = Role.Button) {
+                            scope.launch {
+                                val visible = listState.layoutInfo.visibleItemsInfo.size
+                                val target = (listState.firstVisibleItemIndex +
+                                    visible.coerceAtLeast(1))
+                                    .coerceAtMost(chipEpisodes.lastIndex)
+                                listState.animateScrollToItem(target)
+                            }
+                        }
+                        .semantics { contentDescription = "Scroll to more episodes" },
                 )
             }
         }
@@ -5630,8 +5675,13 @@ internal fun wordBoundaryEllipsis(text: String, visibleEnd: Int): String {
 
 @Composable
 private fun ExpandableSynopsis(text: String) {
-    var expanded by remember { mutableStateOf(false) }
-    var hasOverflow by remember { mutableStateOf(false) }
+    // Keyed by the story itself: a new title (or a live-filled
+    // synopsis replacing the first paint) starts collapsed with
+    // its own overflow truth, never the previous story's
+    // expanded state / "Read more" carried over (APK4673
+    // storyline mismatch).
+    var expanded by remember(text) { mutableStateOf(false) }
+    var hasOverflow by remember(text) { mutableStateOf(false) }
     var collapsedText by remember(text) { mutableStateOf<String?>(null) }
     Column {
         RaddTextSelection {
