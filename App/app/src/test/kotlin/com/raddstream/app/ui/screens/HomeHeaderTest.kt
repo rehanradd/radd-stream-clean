@@ -52,7 +52,7 @@ class HomeHeaderTest {
         compose.onNodeWithTag("homeSearchPill").assertIsDisplayed()
         // Hint fits the squeezed pill (Live+Downloads+Profile share the
         // row): the long drama hint truncated in the golden.
-        compose.onNodeWithText("Search movies…").assertIsDisplayed()
+        compose.onNodeWithText("Search…").assertIsDisplayed()
         compose.onNodeWithTag("homeDownloadsButton").assertIsDisplayed()
         compose.onNodeWithTag("homeProfileButton").assertIsDisplayed()
         // The pills are gone, not hidden: no tag, no text, in any state.

@@ -1581,7 +1581,7 @@ internal fun HomeHeader(
                 modifier = Modifier.size(18.dp), // token-exempt: header search icon
             )
             Text(
-                text = "Search movies…",
+                text = "Search…",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
