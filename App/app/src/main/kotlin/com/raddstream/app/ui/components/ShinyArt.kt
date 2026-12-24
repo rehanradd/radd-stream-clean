@@ -1,8 +1,14 @@
 package com.raddstream.app.ui.components
 
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -30,6 +36,18 @@ enum class ShinyArtKind { Onboarding, Live, Empty }
 fun ShinyArt(kind: ShinyArtKind, modifier: Modifier = Modifier) {
     val jade = MaterialTheme.colorScheme.primary
     val deep = MaterialTheme.colorScheme.background
+    // Premium breathing shine: glow + sparkles pulse gently; reduced-motion stays still.
+    val reduceMotion = rememberReduceMotion()
+    val pulse = if (reduceMotion) 0.5f else {
+        val transition = rememberInfiniteTransition(label = "shinyArtPulse")
+        val value by transition.animateFloat(
+            initialValue = 0f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(tween(2400), RepeatMode.Reverse),
+            label = "shinyArtPulseValue",
+        )
+        value
+    }
     Canvas(modifier) {
         val w = size.width
         val h = size.height
@@ -39,9 +57,9 @@ fun ShinyArt(kind: ShinyArtKind, modifier: Modifier = Modifier) {
         // Aurora glow behind everything.
         drawRect(
             brush = Brush.radialGradient(
-                colors = listOf(jade.copy(alpha = 0.28f), jade.copy(alpha = 0f)),
+                colors = listOf(jade.copy(alpha = 0.20f + 0.16f * pulse), jade.copy(alpha = 0f)),
                 center = centre,
-                radius = r * 1.15f,
+                radius = r * (1.08f + 0.12f * pulse),
             ),
         )
 
@@ -166,7 +184,7 @@ fun ShinyArt(kind: ShinyArtKind, modifier: Modifier = Modifier) {
             Offset(w * 0.86f, h * 0.16f) to r * 0.22f,
             Offset(w * 0.90f, h * 0.78f) to r * 0.13f,
             Offset(w * 0.10f, h * 0.84f) to r * 0.11f,
-        ).forEach { (at, s) -> drawSparkle(at, s, Color.White) }
+        ).forEach { (at, s) -> drawSparkle(at, s * (0.85f + 0.30f * pulse), Color.White) }
     }
 }
 
