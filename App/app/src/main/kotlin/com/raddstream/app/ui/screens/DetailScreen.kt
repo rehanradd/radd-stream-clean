@@ -6132,7 +6132,7 @@ internal fun DetailQualitySheetContent(
                 }.distinct()
                 val hasEngSub = liveRows.any { row ->
                     row.option?.let { opt ->
-                        (opt.subtitleLanguages + opt.subtitleTracks.map { it.language })
+                        (opt.subtitleLanguages + opt.subtitleTracks.mapNotNull { it.language })
                             .any { it.contains("english", ignoreCase = true) || it.equals("en", true) }
                     } == true
                 }
