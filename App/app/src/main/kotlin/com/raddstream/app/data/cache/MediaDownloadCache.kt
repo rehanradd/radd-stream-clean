@@ -48,6 +48,16 @@ object MediaDownloadCache {
     /** One HLS keep at a time — the coordinator's own cap (3856 FIFO). */
     private const val MAX_PARALLEL_DOWNLOADS = 1
 
+    /**
+     * APK4673 lane E: executor threads are NOT the parallel cap (that is
+     * setMaxParallelDownloads above). A 1-thread pool meant one hung
+     * segment fetch occupied the only thread and every queued keep
+     * starved behind it at 99%/queued forever. Three threads (Media3's
+     * own default parallel count) let the manager run its queue and
+     * restart machinery while the 1-keep cap still holds.
+     */
+    private const val DOWNLOAD_EXECUTOR_THREADS = 3
+
     @Volatile
     private var holder: Holder? = null
 
@@ -117,7 +127,7 @@ object MediaDownloadCache {
             databaseProvider,
             cache,
             reuseFactory,
-            Executors.newFixedThreadPool(MAX_PARALLEL_DOWNLOADS),
+            Executors.newFixedThreadPool(DOWNLOAD_EXECUTOR_THREADS),
         )
         // 1.3.1 has no max-parallel constructor argument — the cap is a
         // setter (the default is 3). One keep at a time (3856): the

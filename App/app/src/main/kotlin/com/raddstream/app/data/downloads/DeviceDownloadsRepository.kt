@@ -466,8 +466,11 @@ internal fun deviceFileFreeSpaceVerdict(
         .coerceAtLeast(0L)
     val required = remaining + DEVICE_DOWNLOAD_SPACE_FLOOR_BYTES
     if (freeBytes >= required) return DeviceFileSpaceVerdict.Ok
+    // APK4673: a remainder that itself fits may finish — the old
+    // +64MB margin refused a 10MB remainder with 50MB free and the
+    // row sat at 99% forever. Real ENOSPC still fails honestly.
     if (alreadyDownloadedBytes > 0L && remaining > 0L &&
-        freeBytes >= remaining + DEVICE_DOWNLOAD_FINISH_MARGIN_BYTES
+        freeBytes >= remaining
     ) {
         return DeviceFileSpaceVerdict.Ok
     }
@@ -480,8 +483,6 @@ internal fun deviceFileFreeSpaceVerdict(
     )
 }
 
-/** Margin kept free when a nearly-done download finishes inside the floor. */
-internal const val DEVICE_DOWNLOAD_FINISH_MARGIN_BYTES: Long = 64L * 1024L * 1024L
 
 /**
  * APK4643 lane C: bytes are all here, completion proof (sync,
@@ -2176,9 +2177,15 @@ class DeviceDownloadsRepository @Inject constructor(
                 reportedExact = totalExact || !it.hlsFile,
             )
         } ?: total
-        liveRates[id] = speed to DownloadSpeed.etaSeconds(
-            frozenTotal.takeIf { it > 0 }, downloaded, speed,
-        )
+        // APK4673: bytes complete = Finishing (sync/probe/rename),
+        // never a live speed/ETA painting a stuck 99%.
+        liveRates[id] = if (frozenTotal > 0L && downloaded >= frozenTotal) {
+            0L to null
+        } else {
+            speed to DownloadSpeed.etaSeconds(
+                frozenTotal.takeIf { it > 0 }, downloaded, speed,
+            )
+        }
         // D11: the stall clock — the last instant this download's byte count
         // actually moved. A tick that arrives with the same count does not
         // reset it; only real movement does.
@@ -2368,7 +2375,11 @@ class DeviceDownloadsRepository @Inject constructor(
         hostName: String? = null,
         copyId: Long? = null,
         recipeId: String? = null,
-        exactTotalBytes: Long? = null,
+        // APK4673: mint size with its truth. Exact only when the
+        // server proved THIS band's size; an estimate is an approx
+        // denominator, never an exact completion gate.
+        sizeBytes: Long? = null,
+        sizeExact: Boolean = false,
         // Lane B: band the winning mint will really save. A step-down
         // winner (1080p pick, 480p copy) relabels the row at mint
         // time, so Downloads never paints the pointer band.
@@ -2384,10 +2395,32 @@ class DeviceDownloadsRepository @Inject constructor(
                 hostName = RecipePlan.cleanHostName(hostName) ?: it.hostName,
                 copyId = copyId ?: it.copyId,
                 recipeId = recipeId?.takeIf { r -> r.isNotBlank() } ?: it.recipeId,
-                exactTotalBytes = exactTotalBytes?.takeIf { t -> t > 0L } ?: it.exactTotalBytes,
-                bytesTotal = exactTotalBytes?.takeIf { t -> t > 0L } ?: it.bytesTotal,
-                totalFrozen = if ((exactTotalBytes ?: 0L) > 0L) true else it.totalFrozen,
-                totalApprox = if ((exactTotalBytes ?: 0L) > 0L) false else it.totalApprox,
+                exactTotalBytes = if (sizeExact) {
+                    sizeBytes?.takeIf { t -> t > 0L } ?: it.exactTotalBytes
+                } else {
+                    it.exactTotalBytes
+                },
+                // An estimate only re-denominates a fresh row; over
+                // saved bytes the frozen total stands (no jump), and
+                // it never downgrades a proven exact total.
+                bytesTotal = when {
+                    (sizeBytes ?: 0L) <= 0L -> it.bytesTotal
+                    sizeExact -> sizeBytes!!
+                    it.bytesDownloaded == 0L && !it.totalFrozen -> sizeBytes!!
+                    else -> it.bytesTotal
+                },
+                totalFrozen = when {
+                    (sizeBytes ?: 0L) > 0L && sizeExact -> true
+                    (sizeBytes ?: 0L) > 0L && it.bytesDownloaded == 0L &&
+                        !it.totalFrozen -> false
+                    else -> it.totalFrozen
+                },
+                totalApprox = when {
+                    (sizeBytes ?: 0L) > 0L && sizeExact -> false
+                    (sizeBytes ?: 0L) > 0L && it.bytesDownloaded == 0L &&
+                        !it.totalFrozen -> true
+                    else -> it.totalApprox
+                },
                 band = mintedBand?.trim()?.takeIf { b -> b.isNotEmpty() } ?: it.band,
                 printLabel = relabelPrintLabel(it.printLabel, mintedBand),
             )
@@ -2648,11 +2681,11 @@ class DeviceDownloadsRepository @Inject constructor(
         // last speed + ETA forever (no tick arrives to clear them).
         // Stalled means speed 0 and no ETA, like calculating.
         bytesPerSec = honestLiveRate(
-            isStalledDownload(state, bytesDownloaded, lastBytesChange[id], System.currentTimeMillis()),
+            isStalledDownload(state, bytesDownloaded, lastBytesChange[id], System.currentTimeMillis(), bytesTotal),
             liveRates[id],
         ).first,
         etaSeconds = honestLiveRate(
-            isStalledDownload(state, bytesDownloaded, lastBytesChange[id], System.currentTimeMillis()),
+            isStalledDownload(state, bytesDownloaded, lastBytesChange[id], System.currentTimeMillis(), bytesTotal),
             liveRates[id],
         ).second,
         // Phase 4 (Downloads #5): the failure reason is mapped from the
@@ -2704,7 +2737,7 @@ class DeviceDownloadsRepository @Inject constructor(
         val entry = entity(id) ?: return liveRates[id]
         val stalled = isStalledDownload(
             entry.state, entry.bytesDownloaded, lastBytesChange[id],
-            System.currentTimeMillis(),
+            System.currentTimeMillis(), entry.bytesTotal,
         )
         return if (stalled) 0L to null else liveRates[id]
     }
@@ -3001,6 +3034,14 @@ internal fun frozenDownloadTotal(
     frozen: Boolean,
     reportedExact: Boolean = false,
 ): Long {
+    // APK4673 root: bytes-complete proof (exact reported total ==
+    // bytes on disk) shrinks an over-quoted frozen estimate to the
+    // actual size. The old rule kept the estimate, so the Finishing
+    // stamp (actual/actual) was swallowed and the row pinned at
+    // 99% through sync/probe/rename — estimate as completion gate.
+    if (reportedExact && downloaded > 0L && reported == downloaded) {
+        return reported
+    }
     if (current <= 0L) return reported.coerceAtLeast(0L)
     // 3926: a FROZEN total never grows — the overflow branch re-adopted
     // the live estimate every tick, so the shown size grew all download.
@@ -3086,10 +3127,15 @@ internal fun isStalledDownload(
     bytesDownloaded: Long,
     lastMovement: Pair<Long, Long>?,
     nowMs: Long,
-): Boolean = state == DeviceDownloadState.DOWNLOADING &&
-    lastMovement?.let { (movedBytes, movedAt) ->
-        movedBytes == bytesDownloaded && nowMs - movedAt > DOWNLOAD_STALL_AFTER_MS
-    } ?: false
+    bytesTotal: Long = 0L,
+): Boolean =
+    // APK4673: bytes complete is Finishing (sync/probe/rename can
+    // take >30s on a multi-GB file), never Stalled/Stopped.
+    !isFinishingDownload(state, bytesDownloaded, bytesTotal) &&
+        state == DeviceDownloadState.DOWNLOADING &&
+        lastMovement?.let { (movedBytes, movedAt) ->
+            movedBytes == bytesDownloaded && nowMs - movedAt > DOWNLOAD_STALL_AFTER_MS
+        } ?: false
 
 /** Lane 5: a stalled download has no honest speed or ETA. Pure. */
 internal fun honestLiveRate(

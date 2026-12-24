@@ -146,8 +146,10 @@ class HlsKeepDownloadStateTest {
                 manifestUrl = "https://example.test/api/v1/stream?id=abc",
             ).isPlayable,
         )
-        // Fewer stored bytes than the manifest declared is not consistent.
-        assertFalse(
+        // APK4673 lane E: fewer stored bytes than the ESTIMATED total is
+        // a VBR estimate mismatch, not a husk — a completed keep is
+        // playable and must never be deleted for it.
+        assertTrue(
             HlsKeepCompletionEvidence(
                 isComplete = true,
                 bytesDownloaded = 500_000_000L,

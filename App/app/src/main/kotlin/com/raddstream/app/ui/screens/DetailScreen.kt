@@ -3597,7 +3597,9 @@ private fun DetailDownloadProgressRow(
 ) {
     val action = detailDownloadActionFor(progress, hasLocalUri = false)
     val stateLabel = detailDownloadStateLabel(progress)
-    val percentText = progress.percent?.let { " · $it%" }.orEmpty()
+    val percentText = if (progress.finishing) "" else {
+        progress.percent?.let { " · $it%" }.orEmpty()
+    }
     val bytesLine = when (progress.state) {
         DeviceDownloadState.DOWNLOADING -> when {
             progress.stalled -> "Stopped — check internet"
@@ -5342,7 +5344,11 @@ private fun DetailQualityProgressView(progress: DetailDownloadProgress) {
             )
             Spacer(Modifier.height(RaddTokens.Space.Xs))
             Text(
-                text = "${rung.percent?.let { "$it% · " }.orEmpty()}${detailDownloadStateLabel(rung)}",
+                text = if (rung.finishing) {
+                    detailDownloadStateLabel(rung)
+                } else {
+                    "${rung.percent?.let { "$it% · " }.orEmpty()}${detailDownloadStateLabel(rung)}"
+                },
                 style = MaterialTheme.typography.bodySmall,
                 color = if (rung.state == DeviceDownloadState.PAUSED) {
                     MaterialTheme.colorScheme.onSurfaceVariant

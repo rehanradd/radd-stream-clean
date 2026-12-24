@@ -883,15 +883,27 @@ class HlsFileDownloader(
                 // Only a PROVEN exact total (every segment a named
                 // byte range) gates completion; an estimate never
                 // does — actual saved bytes stamp READY below.
+                // APK4673: exact byte ranges gate the VIDEO (and
+                // audio sidecars) byte-for-byte. Subtitle sidecars
+                // are transformed on save (VTT headers stripped),
+                // so their written bytes legitimately differ from
+                // the raw range sum — gating on it failed every
+                // such save at 99% and Continue looped forever.
                 val videoExact = HlsFilePlaylist.exactTotalBytes(playlist)
-                val sidecarExact = keptSidecarPlans.map {
-                    HlsFilePlaylist.exactTotalBytes(it.playlist)
+                if (videoExact != null && downloaded != videoExact) {
+                    return HlsFileOutcome.Failed(
+                        "Saved $downloaded of $videoExact bytes.",
+                        DeviceDownloadErrorKind.INCOMPLETE_FILE,
+                    )
                 }
-                if (videoExact != null && sidecarExact.all { it != null }) {
-                    val exactTotal = videoExact + sidecarExact.sumOf { it!! }
-                    if (downloaded + sidecarKeptBytes != exactTotal) {
+                for ((index, plan) in keptSidecarPlans.withIndex()) {
+                    if (!plan.rendition.isAudio) continue
+                    val audioExact = HlsFilePlaylist.exactTotalBytes(plan.playlist)
+                        ?: continue
+                    val audioBytes = sidecars.getOrNull(index)?.bytes ?: continue
+                    if (audioBytes != audioExact) {
                         return HlsFileOutcome.Failed(
-                            "Saved ${downloaded + sidecarKeptBytes} of $exactTotal bytes.",
+                            "Saved sound $audioBytes of $audioExact bytes.",
                             DeviceDownloadErrorKind.INCOMPLETE_FILE,
                         )
                     }

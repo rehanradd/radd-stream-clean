@@ -2066,7 +2066,13 @@ data class DetailDownloadProgress(
     val totalApprox: Boolean = false,
     /** Measured live speed of this row; 0 = unknown. Feeds honest time guesses. */
     val bytesPerSec: Long = 0L,
-)
+) {
+    /** APK4673: bytes complete, proof/rename running — Finishing, never 99%. */
+    val finishing: Boolean
+        get() = com.raddstream.app.data.downloads.isFinishingDownload(
+            state, bytesDownloaded, bytesTotal,
+        )
+}
 
 /** The ledger row as the Detail page paints it. */
 fun detailDownloadProgressFor(row: DeviceDownload): DetailDownloadProgress =
@@ -2206,7 +2212,8 @@ fun detailDownloadActionFor(
 
 /** The state word the inline row and the sheet rung paint. */
 fun detailDownloadStateLabel(progress: DetailDownloadProgress): String = when (progress.state) {
-    DeviceDownloadState.DOWNLOADING -> "Downloading"
+    DeviceDownloadState.DOWNLOADING ->
+        if (progress.finishing) "Finishing…" else "Downloading"
     DeviceDownloadState.QUEUED -> "Waiting"
     DeviceDownloadState.PAUSED ->
         if (progress.pauseKind == DeviceDownloadPauseKind.PREPARING) "Preparing…" else "Paused"
@@ -2223,7 +2230,9 @@ fun detailDownloadStateLabel(progress: DetailDownloadProgress): String = when (p
  * the row cannot be in.
  */
 fun downloadMorphTextFor(progress: DetailDownloadProgress): String = when (progress.state) {
-    DeviceDownloadState.DOWNLOADING -> progress.percent?.let { "$it%" } ?: "Downloading"
+    DeviceDownloadState.DOWNLOADING ->
+        if (progress.finishing) "Finishing…"
+        else progress.percent?.let { "$it%" } ?: "Downloading"
     DeviceDownloadState.QUEUED -> "Waiting"
     DeviceDownloadState.PAUSED ->
         if (progress.pauseKind == DeviceDownloadPauseKind.PREPARING) "Preparing…" else "Paused"
@@ -2246,6 +2255,7 @@ fun downloadMorphDescriptionFor(progress: DetailDownloadProgress): String {
         return "Preparing download of ${progress.label}."
     }
     val percent = progress.percent?.let { ", $it percent" }.orEmpty()
+    if (progress.finishing) return "Finishing ${progress.label}. Tap to pause."
     return when (detailDownloadActionFor(progress, hasLocalUri = true)) {
         DetailDownloadAction.PAUSE -> "Downloading ${progress.label}$percent. Tap to pause."
         DetailDownloadAction.RESUME -> "Paused ${progress.label}$percent. Tap to resume."

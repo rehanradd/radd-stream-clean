@@ -114,3 +114,65 @@ internal fun relabelPrintLabel(printLabel: String, actualBand: String?): String 
     val rest = label.removePrefix(firstToken).trim().trimStart('·').trim()
     return if (rest.isEmpty()) band else "$band · $rest"
 }
+
+/** Mint size with truth: exact only for this band's proven size. */
+internal data class MintDownloadSize(val bytes: Long, val exact: Boolean)
+
+/**
+ * APK4673: which size a mint winner may stamp on the download row.
+ * Recipe-level `size_bytes` is copy_exact_not_per_band (the copy's
+ * top file) and recipe-level estimate is the TOP band's guide —
+ * stamping either as exact for a lower picked band pinned the row
+ * at 99% and gated READY on a number this band never reaches.
+ * The picked band's own quality option wins: its exact size is
+ * exact, its estimate is approx. Recipe-level size counts only
+ * when no options exist and the pick is the recipe's own band.
+ */
+internal fun mintDownloadSize(
+    recipe: WireRecipe,
+    wantedBand: String?,
+): MintDownloadSize? {
+    val wantedHeight = QualityCategory.heightOf(wantedBand)
+    fun truthIsExact(truth: String?): Boolean =
+        truth?.trim()?.lowercase() in setOf("exact", "copy_exact_not_per_band")
+    fun truthIsEstimate(truth: String?): Boolean =
+        truth?.trim()?.lowercase()?.startsWith("estimate") == true ||
+            truth?.trim()?.lowercase() == "unknown_or_estimate"
+    val options = recipe.qualityOptions.orEmpty().filterNotNull()
+    val option = options.firstOrNull { opt ->
+        val h = (opt.exactHeight ?: opt.height)?.takeIf { it > 0 }
+            ?: QualityCategory.heightOf(opt.exactBand)
+            ?: QualityCategory.heightOf(opt.mintBand)
+            ?: QualityCategory.heightOf(opt.band)
+        wantedHeight != null && h == wantedHeight
+    }
+    if (option != null) {
+        val exact = option.sizeBytes?.takeIf { it > 0L }
+        if (exact != null && option.sizeIsEstimate != true &&
+            !truthIsEstimate(option.sizeTruth)
+        ) {
+            return MintDownloadSize(exact, exact = true)
+        }
+        option.sizeEstimateBytes?.takeIf { it > 0L }?.let {
+            return MintDownloadSize(it, exact = false)
+        }
+        if (exact != null) return MintDownloadSize(exact, exact = false)
+        return null
+    }
+    if (options.isNotEmpty()) return null
+    val ownHeight = QualityCategory.heightOf(recipe.band)
+    if (wantedHeight != null && ownHeight != null && wantedHeight != ownHeight) {
+        return null
+    }
+    val exact = recipe.sizeBytes?.takeIf { it > 0L }
+    if (exact != null && recipe.sizeIsEstimate != true &&
+        !truthIsEstimate(recipe.sizeTruth) &&
+        (truthIsExact(recipe.sizeTruth) || recipe.sizeTruth == null)
+    ) {
+        return MintDownloadSize(exact, exact = true)
+    }
+    recipe.sizeEstimateBytes?.takeIf { it > 0L }?.let {
+        return MintDownloadSize(it, exact = false)
+    }
+    return exact?.let { MintDownloadSize(it, exact = false) }
+}

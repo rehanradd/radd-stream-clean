@@ -77,20 +77,22 @@ class PhaseCDownloadTest {
         assertEquals(99, row(DeviceDownloadState.PARTIAL, 100L, 100L).percent)
         assertEquals(100, row(DeviceDownloadState.READY, 100L, 100L).percent)
         assertNull(DownloadSpeed.etaSeconds(4_000_000L, 5_000_000L, 100_000L))
+        // APK4673: bytes complete reads Finishing, never capped 99%.
         assertTrue(
             DownloadService.downloadNotificationText(900L, 900L, 0L, null)
-                .contains("99%"),
+                .startsWith("Finishing"),
         )
     }
 
-    @Test fun extractorVerdictNeedsVideoAndDuration() {
+    @Test fun extractorVerdictNeedsVideoTrackDurationUnknownOk() {
         assertTrue(
             DownloadService.extractorVerdict(
                 listOf("video/avc", "audio/mp4a"), listOf(3_600_000_000L, null),
             ),
         )
         assertFalse(DownloadService.extractorVerdict(listOf("audio/mp4a"), listOf(10L)))
-        assertFalse(DownloadService.extractorVerdict(listOf("video/avc"), listOf(0L)))
+        // APK4673: fragmented MP4 duration 0 is playable proof-wise.
+        assertTrue(DownloadService.extractorVerdict(listOf("video/avc"), listOf(0L)))
         assertFalse(DownloadService.extractorVerdict(emptyList(), emptyList()))
     }
 

@@ -53,17 +53,22 @@ data class HlsKeepCompletionEvidence(
 ) {
     /**
      * True when the keep holds real media and an address the player can
-     * open: complete, with bytes, with a manifest URL, and — when the
-     * manifest declared a total — with at least that many bytes stored.
-     * A manifest is text and never reaches
-     * [KeepIdentity.PLAYLIST_SIZE_CEILING_BYTES]; a keep at or below that
-     * holds no media, only the playlist.
+     * open: complete, with bytes, and with a manifest URL. A manifest is
+     * text and never reaches [KeepIdentity.PLAYLIST_SIZE_CEILING_BYTES];
+     * a keep at or below that holds no media, only the playlist.
+     *
+     * APK4673 lane E: [contentLength] is Media3's ESTIMATED total for
+     * HLS (segment durations x declared rate), not an exact byte count.
+     * VBR segments legitimately land below a peak-rate estimate, so
+     * bytes < contentLength on a COMPLETED download is an estimate
+     * mismatch, never a husk — the old clause deleted finished keeps
+     * (gatedCompleted remove()) and the row re-downloaded to 99% again.
+     * Estimate never gates, and never deletes, a completed keep.
      */
     val isPlayable: Boolean
         get() = isComplete &&
             bytesDownloaded > KeepIdentity.PLAYLIST_SIZE_CEILING_BYTES &&
-            !manifestUrl.isNullOrBlank() &&
-            (contentLength < 0L || bytesDownloaded >= contentLength)
+            !manifestUrl.isNullOrBlank()
 }
 
 /**
@@ -262,6 +267,19 @@ class HlsKeepDownloader(private val context: Context) {
             }
         }
         var notStartedPolls = 0
+        // APK4673 lane E no-progress watchdog: this poll loop used to wait
+        // forever. A segment fetch hanging on a rotted/expired minted URL
+        // (or a starved executor) left Media3 DOWNLOADING at 99% with no
+        // byte movement and no exit — the coordinator never got an
+        // outcome, so it never re-minted. Research (Media3 downloading
+        // guide + OkHttp timeouts): read timeout bounds one read, not a
+        // whole download; a 90-120 s no-progress watchdog is the exit.
+        // On expiry we pause (bytes kept, executor freed) and return
+        // SourceDead: recipe keeps re-mint fresh on the next drive,
+        // plain keeps re-resolve — resume reuses cached segments.
+        var lastProgressBytes = -1L
+        var lastProgressAtMs = System.currentTimeMillis()
+        var pausedPolls = 0
         try {
             while (true) {
                 coroutineContext.ensureActive()
@@ -281,6 +299,27 @@ class HlsKeepDownloader(private val context: Context) {
                         }
                     }
                     else -> {
+                        val nowMs = System.currentTimeMillis()
+                        if (download!!.bytesDownloaded != lastProgressBytes) {
+                            lastProgressBytes = download.bytesDownloaded
+                            lastProgressAtMs = nowMs
+                        }
+                        if (state == HlsKeepDownloadState.PAUSED) {
+                            // Paused outside our cancellation path: do not
+                            // spin forever; hand back for a fresh drive.
+                            if (++pausedPolls > MAX_PAUSED_POLLS) {
+                                return HlsKeepDriveOutcome.Failed("hls_paused_stuck")
+                            }
+                        } else {
+                            pausedPolls = 0
+                        }
+                        if (hlsKeepWatchdogExpired(
+                                state, lastProgressAtMs, nowMs,
+                            )
+                        ) {
+                            pause(id)
+                            return HlsKeepDriveOutcome.SourceDead
+                        }
                         onProgress(
                             download!!.bytesDownloaded,
                             download.contentLength.coerceAtLeast(0L),
@@ -348,6 +387,26 @@ class HlsKeepDownloader(private val context: Context) {
 
         /** How long the drive waits for the manager to register a new download (~30 s). */
         private const val MAX_NOT_STARTED_POLLS = 30
+
+        /** Paused-without-cancel escape (~30 s of polls). */
+        private const val MAX_PAUSED_POLLS = 30
+
+        /**
+         * No byte movement for this long while DOWNLOADING = stuck:
+         * pause + re-mint/re-resolve. 100 s sits inside the researched
+         * 90-120 s band and above the 60 s read timeout, so one slow
+         * segment read never trips it. QUEUED never trips it — waiting
+         * behind another keep is honest queueing, not a hang.
+         */
+        const val NO_PROGRESS_WATCHDOG_MS = 100_000L
+
+        /** Pure watchdog verdict, unit-tested without a DownloadManager. */
+        internal fun hlsKeepWatchdogExpired(
+            state: HlsKeepDownloadState,
+            lastProgressAtMs: Long,
+            nowMs: Long,
+        ): Boolean = state == HlsKeepDownloadState.DOWNLOADING &&
+            nowMs - lastProgressAtMs >= NO_PROGRESS_WATCHDOG_MS
 
         /**
          * Pure Media3-state mapping, kept testable without a [DownloadManager]:

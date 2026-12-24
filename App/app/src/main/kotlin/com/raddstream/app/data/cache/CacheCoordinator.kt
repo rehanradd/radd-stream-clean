@@ -570,12 +570,24 @@ class CacheCoordinator(
         }
         return when (val outcome = downloader.drive(task, manifestUrl, headers) { downloaded, total, percent ->
             val candidate = when {
+                // APK4673 lane E tail label: Media3 segment percent at
+                // 99.5+ means the last segments/renditions are landing;
+                // the frozen estimate denominator pinned the row at 99%
+                // for that whole tail. Stamp downloaded==total so the
+                // row reads Finishing (actual bytes) until COMPLETED
+                // stamps the exact final size. If percent falls back
+                // (another rendition starts) the estimate returns.
+                percent >= 99.5f && downloaded > 0 -> downloaded
                 total > downloaded && !KeepIdentity.isPlaylistSized(total) -> total
                 percent > 0.5f && percent < 99.5f && downloaded > 0 ->
                     (downloaded * 100.0 / percent).toLong()
                 else -> frozenTotal
             }
-            val clamped = clampFrozenEstimate(frozenTotal, candidate, downloaded)
+            val clamped = if (percent >= 99.5f && downloaded > 0) {
+                downloaded
+            } else {
+                clampFrozenEstimate(frozenTotal, candidate, downloaded)
+            }
             if (clamped != null && (frozenTotal == null || downloaded > frozenTotal!!)) {
                 frozenTotal = clamped
             }

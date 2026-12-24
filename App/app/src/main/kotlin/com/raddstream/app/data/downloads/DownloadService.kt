@@ -664,9 +664,15 @@ class DownloadService : Service() {
             )) {
                 is RecipeRunner.MintAttempt.Minted -> {
                     val winner = attempt.minted.recipe
+                    // APK4673: size truth per picked band — copy/top-band
+                    // size is never this band's exact gate.
+                    val mintSize = mintDownloadSize(
+                        winner, entry.band ?: recipePlan.band,
+                    )
                     if (resumeMustRestartForCopy(
                             entry.copyId, winner.copyId, entry.bytesDownloaded,
-                            entry.exactTotalBytes, winner.sizeBytes,
+                            entry.exactTotalBytes,
+                            mintSize?.takeIf { it.exact }?.bytes,
                             entry.recipeId, winner.recipeId,
                         )
                     ) {
@@ -678,7 +684,8 @@ class DownloadService : Service() {
                     repo.updateRecipeMint(
                         id, attempt.minted.fileUrl, attempt.minted.headers, winner.host,
                         copyId = winner.copyId, recipeId = winner.recipeId,
-                        exactTotalBytes = winner.sizeBytes,
+                        sizeBytes = mintSize?.bytes,
+                        sizeExact = mintSize?.exact == true,
                         mintedBand = actualMintedDownloadBand(
                             winner, entry.band ?: recipePlan.band,
                         ),
@@ -995,9 +1002,15 @@ class DownloadService : Service() {
                 )) {
                     is RecipeRunner.MintAttempt.Minted -> {
                         val winner = attempt.minted.recipe
+                        // APK4673: size truth per picked band — copy/top-band
+                        // size is never this band's exact gate.
+                        val mintSize = mintDownloadSize(
+                            winner, entry.band ?: recipePlan.band,
+                        )
                         if (resumeMustRestartForCopy(
                                 entry.copyId, winner.copyId, written,
-                                entry.exactTotalBytes, winner.sizeBytes,
+                                entry.exactTotalBytes,
+                                mintSize?.takeIf { it.exact }?.bytes,
                                 entry.recipeId, winner.recipeId,
                             )
                         ) {
@@ -1020,7 +1033,8 @@ class DownloadService : Service() {
                         repo.updateRecipeMint(
                             id, playlistUrl, playlistHeaders, winner.host,
                             copyId = winner.copyId, recipeId = winner.recipeId,
-                            exactTotalBytes = winner.sizeBytes,
+                            sizeBytes = mintSize?.bytes,
+                            sizeExact = mintSize?.exact == true,
                             mintedBand = actualMintedDownloadBand(
                                 winner, entry.band ?: recipePlan.band,
                             ),
@@ -1525,7 +1539,7 @@ class DownloadService : Service() {
         if (oldFile.name == newName) return target.uri to newName
         val stem = newName.substringBeforeLast('.', newName)
         val ext = newName.substringAfterLast('.', "")
-        for (attempt in 1..9) {
+        for (attempt in 1..99) {
             val candidateName = if (attempt == 1) {
                 newName
             } else {
@@ -2122,6 +2136,7 @@ class DownloadService : Service() {
         var target: OutputTarget? = null
         var output: OutputStream? = null
         var contentType = ""
+        var transportTotal = 0L
         // 3 Dec 2026: the in-flight call, kept so the failure catch can
         // tell a pause (the call was cancelled) from a failure.
         var fetchCall: Call? = null
@@ -2141,7 +2156,18 @@ class DownloadService : Service() {
             // restarted from zero (or sat PAUSED) instead of finishing.
             // Offline probe first: exact length + container + extractor,
             // then atomic rename/finalize and only then READY/100%.
+            // APK4673: an approx total above the actual complete
+            // file must not send resume to Range-at-EOF (416 loop
+            // at 99%): bytes on disk == ledger bytes + estimate
+            // total = offline finish probe against actual bytes.
+            if (downloaded > 0L && total > downloaded && !entry.totalFrozen &&
+                outputLength(target) == downloaded
+            ) {
+                total = downloaded
+            }
             if (completeDownloadOnDisk(downloaded, total, outputLength(target))) {
+                repo.markProgress(id, downloaded, downloaded, totalExact = true)
+                notifyProgress(id, entry, downloaded, downloaded)
                 val gateFailure = singlePathGateFailure(
                     downloaded, total, entry.mimeType, entry.fileName,
                     readHeadBytes(target.uri), outputLength(target),
@@ -2251,7 +2277,7 @@ class DownloadService : Service() {
                         downloaded = 0L
                         repo.resetResume(id)
                     }
-                    val transportTotal = totalBytes(answer.header("Content-Range"), body.contentLength(), downloaded)
+                    transportTotal = totalBytes(answer.header("Content-Range"), body.contentLength(), downloaded)
                     // 3902: only a proven exact descriptor total can
                     // mismatch — an approximate total differing from
                     // transport is expected, not a different file.
@@ -2337,6 +2363,15 @@ class DownloadService : Service() {
                 }
             } finally {
                 trackCall(id, call, false)
+            }
+            // APK4673: clean EOF — stamp Finishing with ACTUAL
+            // bytes before sync/probe/rename (single path never
+            // did; last throttled tick sat at 99%). Estimate or
+            // unknown transport total never gates completion.
+            total = singleCompletionTotal(downloaded, total, transportTotal)
+            if (downloaded > 0L && downloaded >= total) {
+                repo.markProgress(id, downloaded, downloaded, totalExact = true)
+                notifyProgress(id, entry, downloaded, downloaded)
             }
             // Lane 5: durable before the completion gate + READY.
             syncOutput(output)
@@ -2661,6 +2696,24 @@ class DownloadService : Service() {
             // One shared notification for parallel titles: combined
             // percent when every total is known, count-only otherwise.
             val rows = active.mapNotNull { repo.entity(it) }
+            if (rows.isNotEmpty() && rows.all {
+                    it.bytesTotal > 0L && it.bytesDownloaded >= it.bytesTotal
+                }
+            ) {
+                notifications.notify(
+                    NOTIFICATION_ID,
+                    NotificationCompat.Builder(this, CHANNEL_ID)
+                        .setSmallIcon(android.R.drawable.stat_sys_download)
+                        .setContentTitle("Finishing ${rows.size} titles…")
+                        .setContentText("Saving — almost done")
+                        .setProgress(0, 0, true)
+                        .setOngoing(true)
+                        .setOnlyAlertOnce(true)
+                        .setContentIntent(openAppIntent())
+                        .build(),
+                )
+                return
+            }
             val percent = DownloadConcurrency.aggregatePercent(
                 rows.map { it.bytesDownloaded to it.bytesTotal },
             )
@@ -2861,7 +2914,12 @@ class DownloadService : Service() {
             .setContentIntent(openAppIntent())
             .setOngoing(state == DeviceDownloadState.DOWNLOADING ||
                 state == DeviceDownloadState.QUEUED)
-        if (state == DeviceDownloadState.DOWNLOADING && frozenTotal > 0) {
+        if (state == DeviceDownloadState.DOWNLOADING && frozenTotal > 0 &&
+            downloaded >= frozenTotal
+        ) {
+            // Finalization has no honest percent: indeterminate.
+            builder.setProgress(0, 0, true)
+        } else if (state == DeviceDownloadState.DOWNLOADING && frozenTotal > 0) {
             builder.setProgress(100, percent, false)
         } else if (state == DeviceDownloadState.DOWNLOADING) {
             builder.setProgress(0, 0, true)
@@ -3041,6 +3099,10 @@ class DownloadService : Service() {
             totalApprox: Boolean = false,
         ): String {
             if (downloaded <= 0L && total <= 0L) return "Downloading — starting…"
+            // APK4673: finalization stage named, never stuck 99%.
+            if (total > 0L && downloaded >= total) {
+                return "Finishing… · ${formatBytes(total)} saved"
+            }
             val percent = if (total > 0) {
                 // Downloading text only: cap at 99 until READY proof.
                 "${((downloaded * 100) / total).toInt().coerceIn(0, 99)}% · "
@@ -3355,8 +3417,13 @@ class DownloadService : Service() {
             trackMimes: List<String?>,
             durationsUs: List<Long?>,
         ): Boolean =
-            trackMimes.any { it?.startsWith("video/") == true } &&
-                durationsUs.any { (it ?: 0L) > 0L }
+            // APK4673: a video track is the proof. Duration is
+            // legitimately 0/unknown in fragmented MP4 (mvhd=0,
+            // no mehd) and some MKV — requiring it failed a
+            // complete save at 99% and Continue re-probed the
+            // same bytes forever. Length + container gates ran
+            // before this; durationsUs stays for callers/tests.
+            trackMimes.any { it?.startsWith("video/") == true }
 
         internal fun savedLengthMismatch(savedLength: Long, total: Long): Boolean =
             savedLength >= 0 && savedLength != total
@@ -3397,6 +3464,25 @@ class DownloadService : Service() {
                 return SinglePathGateFailure("Saved file is $savedLength of $expectedLength bytes.", DeviceDownloadErrorKind.SAVE_FAILED)
             }
             return null
+        }
+
+        /**
+         * APK4673: total the single-path completion gate judges.
+         * Clean EOF is completion proof: transport-proven total
+         * when the body named one and delivered it, else the
+         * actual bytes (chunked/unknown length, or a descriptor
+         * estimate the real file never reaches). A descriptor
+         * number alone never gates READY at 99%. Pure.
+         */
+        internal fun singleCompletionTotal(
+            downloaded: Long,
+            total: Long,
+            transportTotal: Long,
+        ): Long = when {
+            downloaded <= 0L -> total
+            transportTotal > 0L && downloaded == transportTotal -> downloaded
+            transportTotal <= 0L -> downloaded
+            else -> total
         }
 
         /**

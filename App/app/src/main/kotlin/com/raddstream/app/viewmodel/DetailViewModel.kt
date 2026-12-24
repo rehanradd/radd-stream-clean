@@ -1564,6 +1564,17 @@ class DetailViewModel @Inject constructor(
             DeviceDownloadState.QUEUED ->
                 DownloadBannerState("Waiting — $label", progress, isComplete = false, handle = row.handle)
             DeviceDownloadState.DOWNLOADING -> {
+                // APK4673: finalization named, never stuck 99%/Stopped.
+                if (com.raddstream.app.data.downloads.isFinishingDownload(
+                        row.state, row.bytesDownloaded, row.bytesTotal,
+                    )
+                ) {
+                    return DownloadBannerState(
+                        "Finishing $label · " +
+                            "${QualityOption.formatBytes(row.bytesDownloaded)} saved",
+                        progress, isComplete = false, handle = row.handle,
+                    )
+                }
                 val percent = row.percent?.let { " · $it%" } ?: ""
                 val bytes = if (row.bytesTotal > 0) {
                     "${QualityOption.formatBytes(row.bytesDownloaded)} / ${QualityOption.formatBytes(row.bytesTotal)}"

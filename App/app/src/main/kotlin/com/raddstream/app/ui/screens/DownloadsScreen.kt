@@ -1097,6 +1097,27 @@ internal fun StorageCard(
 internal fun simplePercentText(percent: Int?): String =
     percent?.let { "$it%" } ?: "Starting"
 
+/**
+ * APK4673: the VISIBLE simple row's percent slot. Bytes complete
+ * reads Finishing… — the old Finishing label lived only in the
+ * unused deviceStatusLine, so the row the viewer actually sees
+ * sat at a capped 99% through sync/probe/rename. Pure.
+ */
+internal fun simpleDownloadPercentText(
+    state: DeviceDownloadState,
+    bytesDownloaded: Long,
+    bytesTotal: Long,
+    percent: Int?,
+): String = if (
+    com.raddstream.app.data.downloads.isFinishingDownload(
+        state, bytesDownloaded, bytesTotal,
+    )
+) {
+    "Finishing…"
+} else {
+    simplePercentText(percent)
+}
+
 internal fun simpleSpeedText(bytesPerSec: Long, stalled: Boolean): String = when {
     stalled -> "Stopped"
     bytesPerSec > 0L -> DownloadSpeed.formatSpeed(bytesPerSec)
@@ -1377,13 +1398,26 @@ internal fun DeviceDownloadRow(
                         )
                         DownloadMetaLine(
                             percent = if (item.percent != null) {
-                                simplePercentText(item.percent)
+                                simpleDownloadPercentText(
+                                    item.state, item.bytesDownloaded,
+                                    item.bytesTotal, item.percent,
+                                )
                             } else if (item.bytesDownloaded > 0L) {
                                 formatMiB(item.bytesDownloaded)
                             } else {
                                 "Starting"
                             },
-                            speed = simpleSpeedText(item.bytesPerSec, item.stalled),
+                            speed = if (
+                                com.raddstream.app.data.downloads
+                                    .isFinishingDownload(
+                                        item.state, item.bytesDownloaded,
+                                        item.bytesTotal,
+                                    )
+                            ) {
+                                "Saving…"
+                            } else {
+                                simpleSpeedText(item.bytesPerSec, item.stalled)
+                            },
                             eta = simpleEtaText(item.etaSeconds, item.stalled),
                         )
                     }
@@ -1603,6 +1637,12 @@ internal fun reusedLine(reusedBytes: Long): String? =
  * the speed line is short enough never to wrap at all.
  */
 internal fun deviceProgressBytesLine(item: DeviceDownload): String {
+    if (com.raddstream.app.data.downloads.isFinishingDownload(
+            item.state, item.bytesDownloaded, item.bytesTotal,
+        )
+    ) {
+        return "Finishing… · ${formatMiB(item.bytesDownloaded)} saved"
+    }
     if (item.bytesDownloaded <= 0L && item.bytesTotal <= 0L) return "Starting…"
     val percent = item.percent?.let { "$it% · " } ?: ""
     return if (item.bytesTotal > 0) {
@@ -1687,7 +1727,15 @@ internal fun KeptItemRow(
                             color = MaterialTheme.colorScheme.primary,
                         )
                         DownloadMetaLine(
-                            percent = simplePercentText(item.percent),
+                            percent = if (
+                                item.state == KeepState.DOWNLOADING &&
+                                item.bytesTotal > 0L &&
+                                item.bytesDownloaded >= item.bytesTotal
+                            ) {
+                                "Finishing…"
+                            } else {
+                                simplePercentText(item.percent)
+                            },
                             speed = if (item.state == KeepState.NO_SPACE) {
                                 "No space"
                             } else {
