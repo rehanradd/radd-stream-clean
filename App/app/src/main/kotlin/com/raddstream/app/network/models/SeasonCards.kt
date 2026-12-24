@@ -132,6 +132,15 @@ private fun Post.asSeasonCard(option: SeasonOption, firstSeason: Int?): Post = c
     // would be a wrong fact. Only the option's own year (or the
     // first season's) may show.
     year = option.year ?: year.takeIf { option.seasonNumber == firstSeason },
+    releaseDate = releaseDate.takeIf {
+        option.year == null && option.seasonNumber == firstSeason
+    },
+    // Season art first: identical family posters made separate
+    // season cards read as duplicates (Naruto, 24 Dec). The
+    // server sends the season's first episode still; absent art
+    // keeps the family poster as the honest fallback.
+    posterUrl = option.posterUrl?.takeIf { it.isNotBlank() } ?: posterUrl,
+    backdropUrls = option.posterUrl?.takeIf { it.isNotBlank() } ?: backdropUrls,
 )
 
 /**

@@ -41,8 +41,8 @@ class SeasonSearchCardsTest {
         seasonsCount = 5,
         familyId = "bb",
         seasonOptions = listOf(
-            SeasonOption(seasonNumber = 1, label = "Season 1", episodeCount = 7, year = 2008, openSeason = 1),
-            SeasonOption(seasonNumber = 2, label = "Season 2", episodeCount = 13, year = 2009, openSeason = 2),
+            SeasonOption(seasonNumber = 1, label = "Season 1", episodeCount = 7, year = 2008, posterUrl = "https://img.example/bb-s1.jpg", openSeason = 1),
+            SeasonOption(seasonNumber = 2, label = "Season 2", episodeCount = 13, year = 2009, posterUrl = "https://img.example/bb-s2.jpg", openSeason = 2),
             SeasonOption(seasonNumber = 3, label = "Season 3", episodeCount = 13, year = 2010, openSeason = 3),
             SeasonOption(seasonNumber = 4, label = "Season 4", episodeCount = 13, year = 2011, openSeason = 4),
             SeasonOption(seasonNumber = 5, label = "Season 5", episodeCount = 16, year = 2012, openSeason = 5),
@@ -57,8 +57,11 @@ class SeasonSearchCardsTest {
         assertEquals(listOf(1, 2, 3, 4, 5), cards.map { it.openSeasonEffective })
         assertEquals("Season 2", cards[1].seasonCardLabel)
         assertEquals("13 Episodes · 2009", cards[1].seasonCardMeta)
-        // Same title/poster/id identity, own season identity.
+        // Same title/id identity, own season identity and art:
+        // identical posters made season cards read as duplicates.
         assertTrue(cards.all { it.id == 10 && it.title == "Breaking Bad" })
+        assertEquals("https://img.example/bb-s1.jpg", cards[0].posterUrl)
+        assertEquals("https://img.example/bb-s2.jpg", cards[1].posterUrl)
     }
 
     @Test
@@ -163,7 +166,7 @@ class SeasonSearchCardsTest {
              "result_kind":"season","season_number":2,"season_label":"Season 2",
              "open_season":2,"episode_count":13,"seasons_count":5,"family_id":42,
              "season_options":[{"season_number":1,"label":"Season 1","episode_count":7,"year":2008,"open_season":1},
-                               {"season_number":2,"label":"Season 2","episode_count":13,"year":2009,"open_season":2}]}
+                               {"season_number":2,"label":"Season 2","episode_count":13,"year":2009,"poster_url":"https://img.example/bb-s2.jpg","open_season":2}]}
         """.trimIndent()
         val post = gson.fromJson(json, Post::class.java)
         assertTrue(post.isSeasonResult)
@@ -171,6 +174,7 @@ class SeasonSearchCardsTest {
         assertEquals("Season 2", post.seasonCardLabel)
         assertEquals("42", post.familyId)
         assertEquals(2, post.seasonOptions!!.size)
+        assertEquals("https://img.example/bb-s2.jpg", post.seasonOptions!![1].posterUrl)
 
         val oldJson = """{"id":7,"title":"Money Heist","content_type":"series","seasons":"3"}"""
         val old = gson.fromJson(oldJson, Post::class.java)

@@ -257,6 +257,37 @@ class PaparazziPreviewTest {
         }
     }
 
+    // Owner 24 Dec: Season once, on the poster only — dark glass
+    // pill, jade border, white bold; no repeat under the title.
+    @Test
+    fun posterCardSeasonPillOnceOnPoster() {
+        paparazzi.snapshot {
+            themed {
+                Row(
+                    modifier = Modifier.padding(16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    PosterCard(
+                        post = moneyHeist.copy(
+                            resultKind = "season", seasonNumber = 1,
+                            seasonLabel = "Season 1", openSeason = 1,
+                            episodeCount = 13, year = 2017,
+                        ),
+                        modifier = Modifier.width(112.dp),
+                    )
+                    PosterCard(
+                        post = moneyHeist.copy(
+                            resultKind = "season", seasonNumber = 2,
+                            seasonLabel = "Season 2", openSeason = 2,
+                            episodeCount = 8, year = 2019,
+                        ),
+                        modifier = Modifier.width(112.dp),
+                    )
+                }
+            }
+        }
+    }
+
     @Test
     fun posterCardRailRow() {
         paparazzi.snapshot {

@@ -388,6 +388,9 @@ data class SeasonOption(
     @SerializedName(value = "episode_count", alternate = ["episodes"])
     val episodeCount: Int? = null,
     val year: Int? = null,
+    /** Season's own art (first episode still today); null = family poster fallback. */
+    @SerializedName(value = "poster_url", alternate = ["artwork_url", "season_poster_url"])
+    val posterUrl: String? = null,
     @SerializedName("open_season")
     val openSeason: Int? = null,
 )

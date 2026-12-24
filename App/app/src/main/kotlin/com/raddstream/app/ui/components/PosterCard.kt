@@ -828,16 +828,18 @@ fun PosterCard(
                     }
                 }
             }
-            // Season-search: a season card wears its season big on
-            // the poster in jade — "Season 2" must read at a glance,
-            // never as the same card again. Paint-only; the spoken
-            // sentence above already names it. The rank numeral owns
-            // bottom-start on Top-10 tiles, so the pill rides above
-            // it there instead of under it.
+            // Season-search: a season card wears its season ONCE,
+            // on the poster — owner 24 Dec: keep it on the card,
+            // remove the repeat under the title, and make it read
+            // clearly (white on jade was hard to read). Dark glass
+            // pill, jade border, white bold text. Paint-only; the
+            // spoken sentence above already names it. The rank
+            // numeral owns bottom-start on Top-10 tiles, so the
+            // pill rides above it there instead of under it.
             post.seasonCardLabel?.let { label ->
                 Text(
                     text = label,
-                    color = MaterialTheme.colorScheme.onPrimary,
+                    color = androidx.compose.ui.graphics.Color.White,
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.Bold,
                     maxLines = 1,
@@ -848,7 +850,8 @@ fun PosterCard(
                             bottom = if (rank != null && rank in 1..10) 64.dp else RaddTokens.Space.Sm, // token-exempt: clears the rank numeral, fixed geometry
                         )
                         .clip(RaddTokens.Shape.Pill)
-                        .background(MaterialTheme.colorScheme.primary)
+                        .background(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.82f))
+                        .border(1.dp, MaterialTheme.colorScheme.primary, RaddTokens.Shape.Pill) // token-exempt: pill outline, fixed component geometry
                         .padding(horizontal = RaddTokens.Space.Sm, vertical = RaddTokens.Space.Micro)
                         .clearAndSetSemantics { },
                 )
@@ -968,19 +971,6 @@ fun PosterCard(
                     // measure their natural height above it.
                     modifier = Modifier.heightIn(min = titleSlotHeight * titleMaxLines.coerceAtLeast(1)),
                 )
-                // Season-search: the season name again under the
-                // title, big and jade, with episodes/year below it —
-                // the card's identity in words, not only on the art.
-                post.seasonCardLabel?.let { label ->
-                    Text(
-                        text = label,
-                        color = MaterialTheme.colorScheme.primary,
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
                 // DB detail, small one line: year/language or
                 // match/year/type. Poster stays hero, text supports.
                 val tileMeta = if (homeRailStyle) homePosterMetaLine(post)
