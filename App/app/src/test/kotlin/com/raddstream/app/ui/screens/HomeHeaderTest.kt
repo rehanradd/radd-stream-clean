@@ -228,7 +228,7 @@ class HomeHeaderTest {
     }
 
     @Test
-    fun tappingTheActiveChipAgainRestoresAll() {
+    fun tappingTheActiveChipAgainStays() {
         compose.setContent {
             RaddStreamTheme { HomeContent(state = filterState(), heroAutoplay = false) }
         }
@@ -237,13 +237,10 @@ class HomeHeaderTest {
         compose.onNodeWithText("Series").performClick()
         compose.onNodeWithText("Movies Rail").assertDoesNotExist()
         compose.onNodeWithText("Series").performClick()
-        // Restored rails are below the fold again — a lazy feed does not
-        // compose them until they scroll into view. Series first (it rides
-        // above Movies), then Movies.
+        // MovieBox: tap selected tab stays on Series, Movies stays hidden.
         scrollToText("Series Rail")
         compose.onNodeWithText("Series Rail").assertExists()
-        scrollToText("Movies Rail")
-        compose.onNodeWithText("Movies Rail").assertExists()
+        compose.onNodeWithText("Movies Rail").assertDoesNotExist()
     }
 
     @Test

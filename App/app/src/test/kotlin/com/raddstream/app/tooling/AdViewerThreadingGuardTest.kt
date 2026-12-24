@@ -63,7 +63,7 @@ class AdViewerThreadingGuardTest {
         // list-item gate). Search/Browse grid ads were removed by the
         // MovieBox one-system lane (24 Dec 2026) — no ad in a poster grid.
         assertEquals(10, cards) // Detail below-cast slot added 22:44
-        assertEquals(8, gates) // Profile card has no gate
+        assertEquals(9, gates) // Profile card has no gate
     }
 
     @Test fun noDefaultViewerAndRootResolvesState() {

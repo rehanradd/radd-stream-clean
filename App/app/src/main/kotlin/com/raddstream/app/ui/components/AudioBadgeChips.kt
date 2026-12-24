@@ -156,9 +156,8 @@ object TileAudioBadges {
         // original language (Urdu original -> "Urdu" pill, Korean
         // original + English subs -> "Korean Eng Sub"). One
         // language only, so a second track is never invented.
-        // Original language is not carried audio proof: badge stays
-        // quiet when no track list; Detail explains original.
-        return withDub
+        if (withDub.isNotEmpty()) return withDub
+        return listOfNotNull(normalizeLanguage(post.originalLanguage))
     }
 
     /** Original language truth: explicit server field first, then industry, then country. */

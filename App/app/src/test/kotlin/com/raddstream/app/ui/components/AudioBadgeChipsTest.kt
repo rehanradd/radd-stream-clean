@@ -93,7 +93,7 @@ class AudioBadgeChipsTest {
         assertEquals("Telugu", TileAudioBadges.labelForPost(
             post(industry = "Tollywood", language = "Telugu")))
         assertEquals("Telugu Eng Sub", TileAudioBadges.labelForPost(
-            post(industry = "Tollywood", language = "Telugu", subtitled = true)))
+            post(industry = "Tollywood", language = "Telugu", subtitled = true, englishSubtitled = true)))
         // Two tracks still name one language: Hindi for Desi.
         assertEquals("Hindi", TileAudioBadges.labelForPost(
             post(language = "English, Hindi", subtitled = true, englishSubtitled = true)))
@@ -163,9 +163,14 @@ class AudioBadgeChipsTest {
 
     @Test
     fun `the subtitle chip follows the server and silence is not a no`() {
+        // Any-sub alone never mints Eng Sub; English must be proven.
+        assertEquals(
+            "Korean",
+            TileAudioBadges.labelForPost(post(industry = "K-Drama", language = "Korean", subtitled = true)),
+        )
         assertEquals(
             "Korean Eng Sub",
-            TileAudioBadges.labelForPost(post(industry = "K-Drama", language = "Korean", subtitled = true)),
+            TileAudioBadges.labelForPost(post(industry = "K-Drama", language = "Korean", subtitled = true, englishSubtitled = true)),
         )
         // Owner badge truth: original by direct name;
         // silence about subtitles never mints Eng Sub.

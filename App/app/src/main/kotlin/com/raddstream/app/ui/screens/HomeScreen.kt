@@ -2012,7 +2012,7 @@ internal fun HomeFilterRow(
                 )
                 Spacer(Modifier.height(5.dp)) // token-exempt: tab underline geometry
                 val underlineWidth by animateDpAsState(
-                    targetValue = if (isSelected) 22.dp else 0.dp,
+                    targetValue = if (isSelected) 22.dp else 0.dp, // token-exempt: tab underline geometry
                     animationSpec = tween(220),
                     label = "homeTabUnderline",
                 )
