@@ -155,8 +155,8 @@ fun LiveTvScreen(
     /** APK4634: channel preselected by a Home/Search tap — plays inline on arrival. */
     initialStreamId: String? = null,
     viewModel: LiveTvViewModel = hiltViewModel(),
-    // No-way-back (Nov 2026): Live TV is a route, not a tab, so the
-    // bottom bar never renders here — the top bar carries the way back
+    // Live TV is a bottom-bar tab route again (23 Dec 2026); the back
+    // arrow only returns when entered from Home/Search
     // instead (see LiveTvContent). Null outside navigation (Paparazzi
     // previews, tests that do not wire back): no icon, so the goldens
     // do not move.
@@ -242,7 +242,6 @@ fun LiveTvScreen(
                 onPlayChannel(channel.streamId, channel.name)
             }
         },
-        onCloseInline = { inlineChannel = null; inlineUrl = null },
         onBackClick = onBackClick,
         onDeadNoticeShown = { viewModel.clearDeadNotice() },
     )
@@ -264,10 +263,10 @@ internal fun LiveTvContent(
     onFavouritesSelected: (Boolean) -> Unit,
     onToggleFavorite: (LiveTvChannel) -> Unit,
     onChannelClick: (LiveTvChannel) -> Unit,
-    // No-way-back (Nov 2026): Live TV is a route, not a tab, so the
-    // bottom bar never renders here — the top bar carries the way back
-    // instead. Null outside navigation (Paparazzi previews, tests that
-    // do not wire back): no icon, so the goldens do not move.
+    // Live TV is a bottom-bar tab route again (23 Dec 2026); the back
+    // arrow only returns when entered from Home/Search. Null outside
+    // navigation (Paparazzi previews, tests that do not wire back):
+    // no icon, so the goldens do not move.
     onBackClick: (() -> Unit)? = null,
     /** NV-3 (Dec 2026): the dead re-check notice was shown — clear it once. */
     onDeadNoticeShown: () -> Unit = {},
@@ -275,7 +274,6 @@ internal fun LiveTvContent(
     inlineChannel: LiveTvChannel? = null,
     inlineUrl: String? = null,
     onFullscreenChannel: () -> Unit = {},
-    onCloseInline: () -> Unit = {},
 ) {
 
     // NV-3 (Dec 2026): the dead re-check's one-shot notice — shown once,
@@ -327,10 +325,9 @@ internal fun LiveTvContent(
                     }
                 },
                 navigationIcon = {
-                    // No-way-back (Nov 2026): the bottom bar only renders
-                    // on tab routes and Live TV is not a tab, so the top
-                    // bar carries the way back — the house glyph every
-                    // other non-tab screen uses (Browse, Settings, Detail).
+                    // Back arrow for Home/Search entry (Live TV is a
+                    // bottom-bar tab again); hidden while inline plays,
+                    // when the top bar itself is gone (mockup).
                     onBackClick?.let { back ->
                         IconButton(onClick = back) {
                             Icon(painterResource(R.drawable.ic_action_arrow_left), contentDescription = "Back")
@@ -421,7 +418,6 @@ internal fun LiveTvContent(
                         isFavorite = channel.id in state.favoriteChannelIds,
                         onFavoriteClick = { onToggleFavorite(channel) },
                         onFullscreen = onFullscreenChannel,
-                        onClose = onCloseInline,
                     )
                 }
                 // Audit #13/#14: the cached list says so, in plain words,
@@ -523,8 +519,13 @@ internal fun LiveTvContent(
                                 .semantics { heading() },
                         )
                         TextButton(onClick = {
-                            liveQueryEpoch++; onQueryChanged("")
-                            onCategorySelected(null); onFavouritesSelected(false)
+                            // See All opens the tools on the full list;
+                            // Hide only folds them away — it must not
+                            // throw away a filter the viewer just set.
+                            if (!showLiveTools) {
+                                liveQueryEpoch++; onQueryChanged("")
+                                onCategorySelected(null); onFavouritesSelected(false)
+                            }
                             showLiveTools = !showLiveTools
                         }) {
                             Text(
@@ -909,14 +910,17 @@ internal fun LiveTvChannelRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Md),
     ) {
-        if (selected) {
-            Box(
-                Modifier.width(3.dp).height(44.dp) // token-exempt: selected bar geometry
-                    .clip(RaddTokens.Shape.Pill)
-                    .background(MaterialTheme.colorScheme.primary)
-                    .clearAndSetSemantics { },
-            )
-        }
+        // Bar space is always reserved (transparent when unselected)
+        // so every row's logo starts at the same x, as the mockup draws.
+        Box(
+            Modifier.width(3.dp).height(44.dp) // token-exempt: selected bar geometry
+                .clip(RaddTokens.Shape.Pill)
+                .background(
+                    if (selected) MaterialTheme.colorScheme.primary
+                    else Color.Transparent,
+                )
+                .clearAndSetSemantics { },
+        )
         LiveTvLogoPlate(channel, Modifier.size(width = 56.dp, height = 40.dp)) // token-exempt: mockup logo plate
         Column(Modifier.weight(1f)) {
             Text(
@@ -1598,7 +1602,6 @@ internal fun LiveTvInlinePlayer(
     isFavorite: Boolean = false,
     onFavoriteClick: () -> Unit = {},
     onFullscreen: () -> Unit = {},
-    onClose: () -> Unit = {},
 ) {
     val context = LocalContext.current
     // Headers follow the current channel; the player itself is built
