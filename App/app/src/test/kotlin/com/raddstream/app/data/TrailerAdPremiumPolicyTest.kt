@@ -30,7 +30,7 @@ class TrailerAdPremiumPolicyTest {
         assertFalse(d.premiumForAll)
         assertFalse(d.helperRewardEnabled)
         assertFalse(d.adsMasterEnabled)
-        assertEquals(19, d.adPlacements.size)
+        assertEquals(22, d.adPlacements.size)
         assertTrue(d.adPlacements.values.none { it })
         assertEquals(20, d.premiumAccessModes.size)
     }
@@ -289,9 +289,9 @@ class TrailerAdPremiumPolicyTest {
         assertTrue(facts.stateAt(now + 7_300_000L).isPremium)
     }
 
-    @Test fun allNineteenPlacementsNamed() {
-        assertEquals(19, AdPlacements.ALL.size)
-        assertEquals(19, AdPlacements.ALL.distinct().size)
+    @Test fun allPlacementsNamed() {
+        assertEquals(21, AdPlacements.ALL.size)
+        assertEquals(21, AdPlacements.ALL.distinct().size)
         assertTrue(AdPlacements.CARD_PLACEMENTS.all { it in AdPlacements.ALL })
     }
 }

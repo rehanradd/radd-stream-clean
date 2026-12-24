@@ -15,6 +15,8 @@ import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.background
@@ -980,7 +982,7 @@ internal fun HomeContent(
         HomeFilterRow(
             selected = filter,
             onSelect = { chosen ->
-                val next = if (chosen == filter) HomeFilter.All else chosen
+                val next = chosen // MovieBox: tap selected tab stays, no toggle to All
                 filterName = next.name
                 filterPrefs.edit().putString("language_filter", next.name).apply()
             },
@@ -1001,9 +1003,27 @@ internal fun HomeContent(
             onRefresh = onRefresh,
             modifier = Modifier.weight(1f),
         ) {
+        var pageSwipeX by remember { mutableStateOf(0f) }
         LazyColumn(
             state = listState,
-            modifier = Modifier.fillMaxSize().testTag(HomeFeedTag),
+            modifier = Modifier.fillMaxSize().testTag(HomeFeedTag)
+                // Owner 22:54 MovieBox swipe: page content swipe changes
+                // category tab; bottom menu stays tap only. Hero pager and
+                // rail LazyRows consume their own horizontal drags, vertical
+                // scroll wins by direction lock in the LazyColumn.
+                .pointerInput(filter) {
+                    detectHorizontalDragGestures(
+                        onDragStart = { pageSwipeX = 0f },
+                        onDragEnd = {
+                            val next = nextHomeTab(filter, pageSwipeX)
+                            if (next != filter) {
+                                filterName = next.name
+                                filterPrefs.edit().putString("language_filter", next.name).apply()
+                            }
+                        },
+                        onHorizontalDrag = { _, amount -> pageSwipeX += amount },
+                    )
+                },
         ) {
         // P0-5 (2027 Home fix): the feed order is status strip → Continue
         // Watching → hero → chips → My List → Rail 1 → Live TV →
@@ -1112,7 +1132,7 @@ internal fun HomeContent(
                 }
             } else if (!isFatal && (state.visibleSections.any { it.loading } ||
                 state.languagePoolLoading.isNotEmpty() ||
-                (state.visibleSections.isEmpty() && !state.hasLoadedHome))
+                (state.visibleSections.isEmpty() && !state.hasLoadedHome && state.continueWatching.isEmpty()))
             ) {
                 item(key = "heroSkeleton") {
                     // Hold the hero's footprint while the first rail lands, so the page
@@ -1991,9 +2011,14 @@ internal fun HomeFilterRow(
                     maxLines = 1,
                 )
                 Spacer(Modifier.height(5.dp)) // token-exempt: tab underline geometry
+                val underlineWidth by animateDpAsState(
+                    targetValue = if (isSelected) 22.dp else 0.dp,
+                    animationSpec = tween(220),
+                    label = "homeTabUnderline",
+                )
                 Box(
                     Modifier
-                        .width(if (isSelected) 22.dp else 0.dp) // token-exempt: tab underline geometry
+                        .width(underlineWidth) // token-exempt: tab underline geometry
                         .height(3.dp) // token-exempt: tab underline geometry
                         .clip(RaddTokens.Shape.Pill)
                         .background(MaterialTheme.colorScheme.primary),

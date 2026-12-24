@@ -156,8 +156,9 @@ object TileAudioBadges {
         // original language (Urdu original -> "Urdu" pill, Korean
         // original + English subs -> "Korean Eng Sub"). One
         // language only, so a second track is never invented.
-        if (withDub.isNotEmpty()) return withDub
-        return listOfNotNull(normalizeLanguage(post.originalLanguage))
+        // Original language is not carried audio proof: badge stays
+        // quiet when no track list; Detail explains original.
+        return withDub
     }
 
     /** Original language truth: explicit server field first, then industry, then country. */
@@ -223,8 +224,6 @@ object TileAudioBadges {
             chosen != null && chosen in DESI ->
                 desiBadge(chosen, dubbed = originals.isNotEmpty() && chosen !in originals)
             chosen == null && post.englishSubtitled == true -> TileAudioBadge.ONLY_SUB
-            chosen == null && post.subtitled == true &&
-                post.englishSubtitled != false -> TileAudioBadge.SUBTITLED
             else -> null
         }
         return listOfNotNull(badge).take(MAX_ON_TILE)
@@ -243,7 +242,7 @@ object TileAudioBadges {
         preference: CardAudioPreference = CardAudioPreference.DEFAULT,
     ): String? = WireText.cardBadgeLabel(
         audioLanguages = audioLanguages(post),
-        englishSubtitled = post.englishSubtitled ?: post.subtitled,
+        englishSubtitled = post.englishSubtitled, // Eng Sub only when English proven, never any-sub
         originalLanguages = originalLanguages(post),
         preferredLanguages = preferredLanguages(post, preference),
         cardLanguage = post.cardLanguageEffective,

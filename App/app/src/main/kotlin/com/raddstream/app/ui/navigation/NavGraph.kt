@@ -502,7 +502,7 @@ internal fun RowScope.BottomNavTab(
                 // 5 tabs at large font: start pre-shrunk (the onTextLayout
                 // steps alone settle too late for a snapshot / first frame,
                 // and "Downloads" truncated at 1.3x). Normal scale unchanged.
-                mutableStateOf(labelStyle.fontSize / fontScale.coerceIn(1f, 1.3f))
+                mutableStateOf(labelStyle.fontSize / fontScale.coerceIn(1f, 1.6f) * if (label.length > 7) 0.88f else 1f)
             }
             if (showLabel) Text(
                 label,

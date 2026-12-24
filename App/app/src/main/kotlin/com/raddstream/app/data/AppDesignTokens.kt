@@ -227,8 +227,9 @@ data class AppDesignTokens(
         if (adPlacements[placement] != true) return false
         if (placement == "player_midroll") return false
         val inventory = when (placement) {
-            "rewarded_vip" -> adRewardedInventory
-            "app_open", "next_episode", "player_preroll", "player_pause" ->
+            "rewarded_vip", "rewarded_download" -> adRewardedInventory
+            "app_open", "next_episode", "player_preroll", "player_pause",
+            "download_click" ->
                 adInterstitialInventory
             else -> adNativeInventory
         }

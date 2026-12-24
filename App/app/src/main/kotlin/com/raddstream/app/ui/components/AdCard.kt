@@ -55,12 +55,18 @@ object AdPlacements {
     const val PERSON = "person"
     const val APP_OPEN = "app_open"
     const val REWARDED_VIP = "rewarded_vip"
+    // Download triggers (owner 22:52): panel OFF default, download
+    // never waits for an ad. Click/started/rewarded are separate.
+    const val DOWNLOAD_CLICK = "download_click"
+    const val DOWNLOAD_STARTED = "download_started"
+    const val REWARDED_DOWNLOAD = "rewarded_download"
 
     val ALL: List<String> = listOf(
         HOME_SLIDER_BELOW, HOME_RAILS, CONTINUE_WATCHING, POSTER_GRID,
         SEARCH_RESULTS, BROWSE_GRID, DETAIL, DETAIL_RELATED,
         PLAYER_PREROLL, PLAYER_PAUSE, NEXT_EPISODE,
         DOWNLOADS, LIVE_TV, MY_LIST, PROFILE, PERSON, APP_OPEN, REWARDED_VIP,
+        DOWNLOAD_CLICK, DOWNLOAD_STARTED, REWARDED_DOWNLOAD,
     )
 
     /** Card placements rendered by [PanelAdCard]; player/app-open/
@@ -69,7 +75,7 @@ object AdPlacements {
     val CARD_PLACEMENTS: Set<String> = setOf(
         HOME_SLIDER_BELOW, HOME_RAILS, CONTINUE_WATCHING, POSTER_GRID,
         SEARCH_RESULTS, BROWSE_GRID, DETAIL, DETAIL_RELATED,
-        DOWNLOADS, LIVE_TV, MY_LIST, PROFILE, PERSON,
+        DOWNLOADS, LIVE_TV, MY_LIST, PROFILE, PERSON, DOWNLOAD_STARTED,
     )
 
     fun label(placement: String): String = when (placement) {
@@ -86,6 +92,7 @@ object AdPlacements {
         MY_LIST -> "My List"
         PROFILE -> "Profile"
         PERSON -> "Person page"
+        DOWNLOAD_STARTED -> "Downloads"
         else -> "Sponsored"
     }
 }

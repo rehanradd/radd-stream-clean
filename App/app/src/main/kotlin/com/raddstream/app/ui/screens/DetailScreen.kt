@@ -2567,7 +2567,7 @@ private fun DetailHeroSection(
                                 .background(Color.Black.copy(alpha = 0.55f), CircleShape)
                                 .testTag("detail-poster-retry")
                                 .semantics { contentDescription = "Retry" },
-                        ) { Text("Retry", color = Color.White) }
+                        ) { Text(stringResource(R.string.detail_try_again), color = Color.White) }
                     }
                 }
                 post.runtimeMinutes?.takeIf { it > 0 }?.let { runtime ->

@@ -186,7 +186,7 @@ class HomeAuditFixesTest {
         compose.setContent {
             RaddStreamTheme {
                 HomeContent(
-                    state = HomeUiState(),
+                    state = HomeUiState(hasLoadedHome = true),
                     heroAutoplay = false,
                     onBrowseType = { type, _ -> browsed = type },
                 )
