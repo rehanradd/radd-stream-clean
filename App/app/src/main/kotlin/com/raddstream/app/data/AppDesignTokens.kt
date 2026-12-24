@@ -69,11 +69,11 @@ data class AppDesignTokens(
     val helperRewardRequiredMinutes: Int = 0,
     val premiumForAll: Boolean = false,
     // Lane 4: Detail trailer hero (panel detail{}; default backdrop).
-    val trailerEnabled: Boolean = false,
-    val trailerAutoplay: Boolean = false,
+    val trailerEnabled: Boolean = true,
+    val trailerAutoplay: Boolean = true,
     val trailerMuted: Boolean = true,
     /** 0 backdrop, 1 trailer, 2 poster. */
-    val detailHeroMode: Int = 0,
+    val detailHeroMode: Int = 1,
     val homeHeroTrailer: Boolean = false,
     // Lane 4: ad placements (panel ads{}; every place OFF by default).
     val adsMasterEnabled: Boolean = false,

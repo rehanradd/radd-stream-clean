@@ -37,6 +37,7 @@ import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -1612,6 +1613,8 @@ internal fun DetailContent(
                     pageSides = pageSides,
                     matchPercent = matchPercent,
                     quality = videoQualityText,
+                    onPlayPrimary = onPlayPrimary,
+                    playEnabled = playEnabled,
                     sharedElementKey = sharedElementKey,
                     sharedTransitionScope = sharedTransitionScope,
                     animatedVisibilityScope = animatedVisibilityScope,
@@ -2316,6 +2319,8 @@ private fun DetailHeroSection(
     matchPercent: Int? = null,
     /** S2 (round 2): the picked quality band for the meta line, null when the title has no quality options. */
     quality: String? = null,
+    onPlayPrimary: (() -> Unit)? = null,
+    playEnabled: Boolean = false,
     /** Round-6 motion: the shared-element key + scopes for the hero image. Null until the infra lands. */
     sharedElementKey: String? = null,
     sharedTransitionScope: SharedTransitionScope? = null,
@@ -2411,6 +2416,7 @@ private fun DetailHeroSection(
                     .then(pageSides)
                     .padding(bottom = RaddTokens.Space.Step20),
             )
+            HeroTapToPlay(onPlayPrimary, playEnabled)
         }
         return
     }
@@ -2636,6 +2642,26 @@ private fun DetailHeroSection(
                 .then(pageSides)
                 .padding(bottom = RaddTokens.Space.Step20),
         )
+        HeroTapToPlay(onPlayPrimary, playEnabled)
+    }
+}
+
+
+@Composable
+private fun BoxScope.HeroTapToPlay(onPlayPrimary: (() -> Unit)?, playEnabled: Boolean) {
+    if (onPlayPrimary == null) return
+    Box(
+        modifier = Modifier.fillMaxSize()
+            .clickable(enabled = playEnabled, onClick = onPlayPrimary)
+            .semantics { role = Role.Button; contentDescription = "Play" }
+            .testTag("detail-hero-tap-play"),
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(
+            modifier = Modifier.size(64.dp).clip(CircleShape)
+                .background(Color.Black.copy(alpha = 0.45f)),
+            contentAlignment = Alignment.Center,
+        ) { Text("▶", color = Color.White, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold) }
     }
 }
 

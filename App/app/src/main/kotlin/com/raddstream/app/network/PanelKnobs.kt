@@ -571,10 +571,10 @@ object PanelKnobs {
             // Exact panel 1 (or structured premium_for_all) only;
             // absent = OFF, premium modes then decide (default free).
             premiumForAll = premiumForAll || c.premiumForAllEnabled == 1,
-            trailerEnabled = detail?.trailerEnabled ?: false,
-            trailerAutoplay = detail?.trailerAutoplay ?: false,
+            trailerEnabled = detail?.trailerEnabled ?: true,
+            trailerAutoplay = detail?.trailerAutoplay ?: true,
             trailerMuted = detail?.trailerMuted ?: true,
-            detailHeroMode = (detail?.heroMode ?: 0).coerceIn(0, 2),
+            detailHeroMode = (detail?.heroMode ?: 1).coerceIn(0, 2),
             homeHeroTrailer = detail?.homeHeroTrailer ?: false,
             adsMasterEnabled = ads?.enabled ?: false,
             adPlacements = run {
