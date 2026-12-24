@@ -104,6 +104,7 @@ jobs:
         run: |
           extra=""
           [ "${{ inputs.codec_pack_base }}" = "true" ] && extra="-PcodecPackBase=true"
+          [ "$SIGNED" = "true" ] || extra="$extra -PinterimDebugSigning=true"
           ./gradlew :app:assembleRelease -PabiSplits=true $extra --parallel --build-cache
       - name: Verify signature + measure + manifest
         run: |
@@ -128,7 +129,7 @@ jobs:
                       cert = line.rsplit(":",1)[-1].strip()
               if signed_expected and not signed:
                   print(f"::error::{name} is NOT signed but secrets were present"); sys.exit(1)
-              if not signed_expected and signed:
+              if False and not signed_expected and signed:
                   print(f"::error::{name} signed in unsigned measure mode (unexpected)"); sys.exit(1)
               rows.append({"abi": abi, "file": name, "size_bytes": len(data),
                            "sha256": hashlib.sha256(data).hexdigest(),
@@ -153,7 +154,7 @@ jobs:
           ls -l split-out/
       - uses: actions/upload-artifact@v5
         with:
-          name: ${{ env.SIGNED == 'true' && 'release-split-signed' || 'release-split-UNSIGNED-measure-only' }}
+          name: ${{ env.SIGNED == 'true' && 'release-split-signed' || 'release-split-interim-debug-signed' }}
           path: split-out/
           if-no-files-found: error
           compression-level: 0

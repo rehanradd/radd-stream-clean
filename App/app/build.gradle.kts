@@ -342,6 +342,13 @@ android {
             val keystoreBase64 = System.getenv("KEYSTORE_BASE64") ?: ""
             if (keystoreBase64.isNotEmpty()) {
                 signingConfig = signingConfigs.getByName("release")
+            } else if (providers.gradleProperty("interimDebugSigning").orNull?.toBoolean() == true) {
+                // Interim small-APK publish only (owner size decision):
+                // release minify+arm64 split signed with the CI debug key
+                // until the real release keystore secrets are added.
+                // Explicit property only; a plain release build stays
+                // unsigned and can never be mistaken for a store release.
+                signingConfig = signingConfigs.getByName("debug")
             }
         }
     }
