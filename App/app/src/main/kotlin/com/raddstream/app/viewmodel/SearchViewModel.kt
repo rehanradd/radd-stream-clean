@@ -650,7 +650,8 @@ data class SearchUiState(
         isFuzzy = false,
         showExactOnly = false,
     )
-    val visibleSuggestions: List<SuggestItem> get() = if (!kidsMode) suggestions.distinctBy { it.searchQuery.trim().lowercase() } // season chips share title+id, differ by season else emptyList()
+    // Season chips share title+id, differ by season query.
+    val visibleSuggestions: List<SuggestItem> get() = if (!kidsMode) suggestions.distinctBy { it.searchQuery.trim().lowercase() } else emptyList()
     /** Person cards only for the query on screen, never in Kids. */
     val visiblePeople: List<SuggestPerson>
         get() = if (!kidsMode && peopleQuery.equals(query.trim(), ignoreCase = true)) {
