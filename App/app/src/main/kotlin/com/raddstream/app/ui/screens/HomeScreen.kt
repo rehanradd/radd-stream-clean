@@ -100,6 +100,7 @@ import com.raddstream.app.network.models.FacetsResponse
 import com.raddstream.app.network.models.LiveTvChannel
 import com.raddstream.app.network.models.PanelBroadcast
 import com.raddstream.app.network.models.Post
+import com.raddstream.app.network.models.listKey
 import com.raddstream.app.network.models.WireText
 import com.raddstream.app.network.models.currentCalendarYear
 import com.raddstream.app.ui.components.CenteredMockupDialog
@@ -1941,7 +1942,7 @@ internal fun MyListStrip(
             )
             MediaRail(
                 items = homeRailItemsWithArt(savedPosts),
-                key = { post -> post.id },
+                key = { post -> post.listKey },
                 contentPadding = PaddingValues(horizontal = CardGeometry.HOME_RAIL_MARGIN_DP.dp),
                 itemWidthDp = itemWidthDp,
                 edgeFade = true,
@@ -2593,7 +2594,7 @@ private fun HomeRailSection(
                 )
                 MediaRail(
                     items = homeRailItemsWithArt(section.items).take(railCards.coerceIn(3, 50)),
-                    key = { post -> post.id },
+                    key = { post -> post.listKey },
                     contentPadding = PaddingValues(horizontal = CardGeometry.HOME_RAIL_MARGIN_DP.dp),
                     itemWidthDp = itemWidthDp,
                     edgeFade = true,

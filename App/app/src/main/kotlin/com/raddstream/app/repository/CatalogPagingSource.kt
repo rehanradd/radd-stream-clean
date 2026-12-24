@@ -4,6 +4,7 @@ import androidx.paging.PagingConfig
 import androidx.paging.PagingSource
 import androidx.paging.PagingState
 import com.raddstream.app.network.models.Post
+import com.raddstream.app.network.models.listKey
 import com.raddstream.app.network.models.PostsResponse
 import kotlinx.coroutines.CancellationException
 
@@ -115,8 +116,8 @@ class CatalogPagingSource(
     private val onFirstPageError: ((Throwable) -> Unit)? = null,
 ) : PagingSource<CatalogPageKey, Post>() {
 
-    /** Ids already served in this list, so a repeated row never shows twice. */
-    private val seenIds = mutableSetOf<Int>()
+    /** List keys already served: season cards share id, season is identity. */
+    private val seenKeys = mutableSetOf<String>()
 
     /**
      * Lane 9: ids each load key served, so reloading that key (a dropped
@@ -124,7 +125,7 @@ class CatalogPagingSource(
      * its own ids first instead of deduping the reload to an empty page
      * of placeholders that never fills.
      */
-    private val idsByLoadKey = mutableMapOf<CatalogPageKey, Set<Int>>()
+    private val keysByLoadKey = mutableMapOf<CatalogPageKey, Set<String>>()
 
     /**
      * The key that loads the page before each nextKey this source has
@@ -320,14 +321,14 @@ class CatalogPagingSource(
         )
     }
 
-    /** First occurrence of an id wins, in this list and within one page. */
-    private fun dedupe(posts: List<Post>): List<Post> = posts.filter { seenIds.add(it.id) }
+    /** First occurrence of a list key wins; different seasons are different rows. */
+    private fun dedupe(posts: List<Post>): List<Post> = posts.filter { seenKeys.add(it.listKey) }
 
     /** Lane 9: forget what [loadKey] served before, then dedupe its reload. */
     private fun dedupeReload(loadKey: CatalogPageKey, posts: List<Post>): List<Post> {
-        idsByLoadKey.remove(loadKey)?.let { seenIds.removeAll(it) }
+        keysByLoadKey.remove(loadKey)?.let { seenKeys.removeAll(it) }
         val kept = dedupe(posts)
-        idsByLoadKey[loadKey] = kept.map { it.id }.toSet()
+        keysByLoadKey[loadKey] = kept.map { it.listKey }.toSet()
         return kept
     }
 }

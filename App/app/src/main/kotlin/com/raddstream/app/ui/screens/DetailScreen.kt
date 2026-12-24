@@ -5119,7 +5119,8 @@ internal fun EpisodeListRow(
     // P1-8: EpisodeGroup carries no playable flag of its own — the
     // same derivation SeasonScreen's seasonTiles uses: any print that
     // plays here or opens a provider page.
-    val playable = episode.prints.any { it.playableHere || it.opensProviderPage }
+    val playable = episode.guideUnitId != null ||
+        episode.prints.any { it.playableHere || it.opensProviderPage }
     val description = when {
         !playable -> "Episode ${episode.numberWithinSeason}, not available"
         isNext -> "Episode ${episode.numberWithinSeason}, next to watch"

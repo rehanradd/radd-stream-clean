@@ -153,6 +153,7 @@ import com.raddstream.app.images.ImageSurface
 import com.raddstream.app.network.friendlyNetworkError
 import com.raddstream.app.network.models.LiveTvChannel
 import com.raddstream.app.network.models.Post
+import com.raddstream.app.network.models.listKey
 import com.raddstream.app.network.models.currentCalendarYear
 import com.raddstream.app.network.models.displayYearLabel
 import com.raddstream.app.network.models.openSeasonEffective
@@ -738,7 +739,7 @@ fun SearchScreen(
                         // right edge — the row needs the same end padding the rail gets.
                         contentPadding = PaddingValues(start = 0.dp, end = RaddTokens.Space.Lg, top = RaddTokens.Space.Xs, bottom = RaddTokens.Space.Xs),
                     ) {
-                        itemsIndexed(state.visibleSuggestions, key = { _, it -> it.id }) { index, suggestion ->
+                        itemsIndexed(state.visibleSuggestions, key = { _, it -> it.listKey }) { index, suggestion ->
                             // Round 6 (motion): the suggestion chips stagger
                             // in on focus, on the expressive spatial spec —
                             // they animate in when the field gains focus and
@@ -2256,7 +2257,7 @@ internal fun SearchDiscoveryContent(
             // The outer column already pads 16dp: the rail starts at 0 and
             // keeps 16dp at the end, so the last card never sits flush
             // against the screen edge when fully scrolled.
-            MediaRail(items = state.visibleTrending, key = { it.id }, contentPadding = PaddingValues(start = 0.dp, end = RaddTokens.Space.Lg), itemWidthDp = cardWidthDp, edgeFade = true) { post ->
+            MediaRail(items = state.visibleTrending, key = { it.listKey }, contentPadding = PaddingValues(start = 0.dp, end = RaddTokens.Space.Lg), itemWidthDp = cardWidthDp, edgeFade = true) { post ->
                 // Design direction (Nov 2026): a card shows poster + title
                 // + language only — the rating lives in the rich result
                 // rows and on Detail, not on cards.
@@ -2704,7 +2705,7 @@ internal fun SearchNoResultsContent(
                 action = { SeeAllButton(onClick = onSeeAllTrending, tag = SeeAllTrendingTag) },
                 titleStyle = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
             )
-            MediaRail(items = state.visibleTrending, key = { it.id }, contentPadding = PaddingValues(start = 0.dp, end = RaddTokens.Space.Lg), itemWidthDp = cardWidthDp, edgeFade = true) { post ->
+            MediaRail(items = state.visibleTrending, key = { it.listKey }, contentPadding = PaddingValues(start = 0.dp, end = RaddTokens.Space.Lg), itemWidthDp = cardWidthDp, edgeFade = true) { post ->
                 PosterCard(post = post, onClick = { onPostClick(post) }, showLanguageBadge = true)
             }
         } else {

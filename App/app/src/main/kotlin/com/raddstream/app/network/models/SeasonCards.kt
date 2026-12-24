@@ -118,6 +118,15 @@ val Post.seasonFamilyKey: String
         ?: workRef?.trim()?.takeIf { it.isNotEmpty() }?.let { "work:${it.lowercase()}" }
         ?: "post:${workId ?: id}"
 
+/** Lazy-list identity: work/post + season. Season cards share one id, so id alone collides/crashes. */
+val Post.listKey: String
+    get() {
+        val base = workId?.takeIf { it > 0 }?.let { "work:$it" }
+            ?: id.takeIf { it != 0 }?.let { "post:$it" }
+            ?: seasonFamilyKey
+        return base + ":season:" + (openSeasonEffective?.toString() ?: "title")
+    }
+
 /** Dedupe identity: family + season. Two seasons of one show are two results, never twins. */
 val Post.seasonCardKey: String
     get() = seasonFamilyKey + ":season:" + (openSeasonEffective?.toString() ?: "title")

@@ -1716,6 +1716,37 @@ fun nextUnwatchedEpisode(
 }
 
 /**
+ * Picked-season primary scope (24 Dec 2026): when the viewer picked
+ * Season 2 (card tap or rail), Detail Play label/tap, quality
+ * selector, Download sheet/prepare and downloaded-file URI all name
+ * Season 2. A resume in another season never outranks the pick; a
+ * resume inside the picked season still wins. No pick = old rule
+ * (resume, else next). Pure so tests pin it without a ViewModel.
+ */
+internal fun pickedPrimaryScope(
+    pickedSeason: Int?,
+    resumeScope: Pair<Int, Int>?,
+    primaryNext: Pair<Int, Int>?,
+): Pair<Int, Int>? =
+    if (pickedSeason == null) resumeScope ?: primaryNext
+    else resumeScope?.takeIf { it.first == pickedSeason }
+        ?: primaryNext?.takeIf { it.first == pickedSeason }
+
+/** True when a resume may drive the primary buttons under [pickedSeason]. */
+internal fun resumeInPickedScope(pickedSeason: Int?, resumeSeason: Int): Boolean =
+    pickedSeason == null || resumeSeason == pickedSeason
+
+/** A prepare verdict is stale when it verified/targeted another season than the primary scope. */
+internal fun prepareVerdictStaleForScope(
+    ready: DownloadPrepareState.Ready,
+    primaryScope: Pair<Int, Int>?,
+): Boolean {
+    if (primaryScope == null) return false
+    val seasons = listOfNotNull(ready.targetEpisode?.first, ready.verifiedEpisode?.first)
+    return seasons.isNotEmpty() && seasons.none { it == primaryScope.first }
+}
+
+/**
  * SN-2 (Dec 2026): the season screen's Play Season label — it names
  * the episode the tap will play, in the detail page's own "S1 E3"
  * shape, plus the quality when one is named. "Play S1 E3 · 1080p",

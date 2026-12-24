@@ -17,8 +17,8 @@ import org.junit.Test
 /**
  * Detail redesign (Nov 2026): a season's episodes are plain numbered
  * tiles. The tile model is pure — no screen, no ViewModel — so these
- * tests pin it directly: guide-only numbers stay on screen dimmed,
- * never hidden; watched is a tick; next is the first playable,
+ * tests pin it directly: only actual episode rows become tiles;
+ * watched is a tick; next is the first playable,
  * unwatched number; a whole-season file has no tiles at all.
  */
 class SeasonTilesTest {
@@ -83,17 +83,42 @@ class SeasonTilesTest {
         EpisodeProgress(fraction = 1.0f, watched = true, remainingLabel = null)
 
     @Test
-    fun guideOnlyEpisodesAreDimmedNotHidden() {
-        // B2: the guide says 5 episodes, the capped list only carries
-        // 3 — tiles 4 and 5 stay on screen dimmed, or the numbers would
-        // lie (tap 4, get episode 5).
+    fun guideTotalNeverInventsTiles() {
+        // 24 Dec 2026: guide total 1163 over a proven slice painted
+        // fake tiles 1..1163. Only actual rows are tiles.
         val tiles = seasonTiles(
-            season(listOf(episode(1), episode(2), episode(3)), totalEpisodes = 5),
+            season(
+                listOf(episode(1089), episode(1090), episode(1100)),
+                totalEpisodes = 1163,
+            ),
             emptyMap(),
         )
-        assertEquals(listOf(1, 2, 3, 4, 5), tiles.map { it.number })
-        assertTrue(tiles.take(3).all { it.playable })
-        assertTrue(tiles.drop(3).all { !it.playable })
+        assertEquals(listOf(1089, 1090, 1100), tiles.map { it.number })
+        assertTrue(tiles.all { it.playable })
+        // Guide-unit row with no prints yet is playable, not dimmed.
+        val guide = seasonTiles(
+            season(
+                listOf(
+                    EpisodeGroup(
+                        season = 1, numberWithinSeason = 4, absoluteNumber = 4,
+                        title = null, prints = emptyList(), guideUnitId = 44,
+                    ),
+                ),
+                totalEpisodes = 5,
+            ),
+            emptyMap(),
+        )
+        assertEquals(listOf(4), guide.map { it.number })
+        assertTrue(guide[0].playable)
+    }
+
+    @Test
+    fun seasonPageClampNeverLeavesExistingPages() {
+        assertEquals(0, seasonPageClamp(0, 0))
+        assertEquals(0, seasonPageClamp(9, 1))
+        assertEquals(2, seasonPageClamp(9, 3))
+        assertEquals(0, seasonPageClamp(-2, 3))
+        assertEquals(1, seasonPageClamp(1, 3))
     }
 
     @Test
@@ -146,11 +171,17 @@ class SeasonTilesTest {
     }
 
     @Test
-    fun gapInRowsDimsTheMissingNumber() {
-        // No guide served: the total is the highest row on screen, and
-        // a number with no row is dimmed, never skipped.
+    fun gapInRowsShowsActualNumbersOnly() {
+        // A missing number has no row here: no fake tile for it.
         val tiles = seasonTiles(
-            season(listOf(episode(1), episode(3))),
+            season(
+                listOf(
+                    episode(3),
+                    episode(1),
+                    episode(2, prints = emptyList()),
+                    episode(3),
+                ),
+            ),
             emptyMap(),
         )
         assertEquals(listOf(1, 2, 3), tiles.map { it.number })

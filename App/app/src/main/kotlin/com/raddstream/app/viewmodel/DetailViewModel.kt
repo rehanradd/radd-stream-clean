@@ -1536,12 +1536,35 @@ class DetailViewModel @Inject constructor(
      * not only on the next ledger tick.
      */
     private fun publishDownloadProgress() {
-        val handles = titleDownloadHandles()
+        val state = _uiState.value
+        val picked = pickedSeason(state.layout, state)
+        // Picked-season scope: another season's active download must
+        // not own this season's Download button (pause/resume tap).
+        val handles = if (picked == null) {
+            titleDownloadHandles()
+        } else {
+            state.layout?.seasons?.firstOrNull { it.number == picked }
+                ?.let { season ->
+                    (season.episodes.flatMap { it.prints } + season.packedPrints)
+                        .flatMap { it.links }.map { it.streamId }
+                }?.filter { it.isNotBlank() }?.toSet().orEmpty()
+        }
+        val rows = if (picked == null) {
+            latestDownloadRows
+        } else {
+            latestDownloadRows.filter { row ->
+                row.scope.season == picked || row.handle in handles
+            }
+        }
         val candidate = activeDownloadForTitle(
-            latestDownloadRows,
+            rows,
             handles,
-            scope = downloadScope(),
-            title = _uiState.value.post?.let { it.cleanTitle ?: it.title },
+            scope = downloadScope(season = picked),
+            title = if (picked == null) {
+                state.post?.let { it.cleanTitle ?: it.title }
+            } else {
+                null
+            },
         )
         val nowMs = System.currentTimeMillis()
         if (!shouldPublishDownloadProgress(
@@ -1877,7 +1900,7 @@ class DetailViewModel @Inject constructor(
         val state = _uiState.value
         val layout = state.layout
         val scope = if (layout?.isSeriesLike == true) {
-            nextUnwatchedEpisode(layout, state.episodeProgress)
+            primaryScope(layout, state)
         } else null
         val picked = PlayerSessionStore.Instance.peekPickedBand(expandedScopeKey(scope?.first, scope?.second))
         if (picked != null) {
@@ -1920,9 +1943,42 @@ class DetailViewModel @Inject constructor(
     private fun videoScopeLadder(state: DetailUiState = _uiState.value): LadderForScope {
         val layout = state.layout ?: return state.ladder
         if (!layout.isSeriesLike) return state.ladder
-        val next = nextUnwatchedEpisode(layout, state.episodeProgress) ?: return state.ladder
+        val next = primaryScope(layout, state) ?: return state.ladder
         val episodeLadder = ladderForEpisode(next.first, next.second)
         return if (episodeLadder.isEmpty) state.ladder else episodeLadder
+    }
+
+    /** Picked season carried by the layout, or null (no pick / unproven season). */
+    private fun pickedSeason(layout: ReleaseLayout?, state: DetailUiState): Int? {
+        if (!episodeRowSeasonUserPicked) return null
+        val picked = state.episodeRowSeason?.takeIf { it > 0 } ?: return null
+        return picked.takeIf { layout == null || layout.seasons.any { s -> s.number == it } }
+    }
+
+    /** Resume allowed to drive primary buttons under the picked-season scope. */
+    private fun primaryResume(layout: ReleaseLayout?, state: DetailUiState): ResumePoint? =
+        state.resume.takeIf { state.resumePlayable }
+            ?.takeIf { resumeInPickedScope(pickedSeason(layout, state), it.season) }
+
+    /**
+     * THE primary scope: Detail label, Play tap, quality selector,
+     * Download sheet/prepare and downloaded URI all read this one
+     * episode. Picked season wins over other-season resume.
+     */
+    private fun primaryScope(layout: ReleaseLayout?, state: DetailUiState): Pair<Int, Int>? {
+        if (layout?.isSeriesLike != true) return null
+        val resumeScope = primaryResume(layout, state)
+            ?.takeIf { it.season > 0 && it.episode > 0 }
+            ?.let { it.season to it.episode }
+            ?.takeIf { scope ->
+                layout.seasons.any { season ->
+                    season.number == scope.first &&
+                        season.episodes.any { it.numberWithinSeason == scope.second }
+                }
+            }
+        return pickedPrimaryScope(
+            pickedSeason(layout, state), resumeScope, primaryNextEpisode(layout, state),
+        )
     }
 
     /**
@@ -1934,8 +1990,17 @@ class DetailViewModel @Inject constructor(
     private fun publishPrimaryActions() {
         val state = _uiState.value
         val layout = state.layout
-        val resume = state.resume.takeIf { state.resumePlayable }
-        val bestPrint = layout?.let { bestPlayablePrintOf(it, premiumAccess, freeQualityCap) }
+        val picked = pickedSeason(layout, state)
+        val resume = primaryResume(layout, state)
+        val bestPrint = if (layout != null && picked != null) {
+            layout.seasons.firstOrNull { it.number == picked }
+                ?.let { season ->
+                    (season.episodes.flatMap { it.prints } + season.packedPrints)
+                        .filter { it.playableHere }.maxByOrNull { it.rankKey }
+                }
+        } else {
+            layout?.let { bestPlayablePrintOf(it, premiumAccess, freeQualityCap) }
+        }
         // APP-02: the selector's chips, from the same scope Play uses —
         // and the selection re-validated against them, so a stale or
         // newly-locked band falls back to Auto instead of labelling a
@@ -1943,8 +2008,13 @@ class DetailViewModel @Inject constructor(
         val chips = qualityChipsFor(selectorLadder(), premiumAccess, freeQualityCap)
         val resolvedBand = resolveSelectedBand(chips, state.selectedBand)
         val allPrints = layout?.let {
-            it.workPrints +
-                it.seasons.flatMap { season -> season.episodes.flatMap { e -> e.prints } + season.packedPrints }
+            if (picked != null) {
+                it.seasons.filter { season -> season.number == picked }
+                    .flatMap { season -> season.episodes.flatMap { e -> e.prints } + season.packedPrints }
+            } else {
+                it.workPrints +
+                    it.seasons.flatMap { season -> season.episodes.flatMap { e -> e.prints } + season.packedPrints }
+            }
         }.orEmpty()
         val providerOnly = bestPrint == null && allPrints.any { it.opensProviderPage }
         // b3729 truth consistency: ONE next-episode value feeds the
@@ -1967,7 +2037,7 @@ class DetailViewModel @Inject constructor(
                         season.episodes.any { it.numberWithinSeason == scope.second }
                 } == true
             }
-        val publishedNext = resumeScope ?: primaryNext
+        val publishedNext = pickedPrimaryScope(picked, resumeScope, primaryNext)
         val canPlay = resume != null || bestPrint != null || primaryNext != null
 
         // --- Play -------------------------------------------------------
@@ -2110,7 +2180,14 @@ class DetailViewModel @Inject constructor(
         // reads). A season-fallback verdict (verified only on a
         // later episode) keeps the bare label — naming that band
         // would promise it for the next episode.
-        val readyLabel = (state.downloadPrepare as? DownloadPrepareState.Ready)?.let { ready ->
+        val effectivePrepare = (state.downloadPrepare as? DownloadPrepareState.Ready)
+            ?.takeIf { !prepareVerdictStaleForScope(it, publishedNext) }
+            ?: if (state.downloadPrepare is DownloadPrepareState.Ready) {
+                DownloadPrepareState.Loading
+            } else {
+                state.downloadPrepare
+            }
+        val readyLabel = (effectivePrepare as? DownloadPrepareState.Ready)?.let { ready ->
             when {
                 layout?.isSeriesLike != true -> readyDownloadLabel(
                     ready.qualities, state.selectedBand, premiumAccess,
@@ -2129,7 +2206,7 @@ class DetailViewModel @Inject constructor(
         val (downloadLabel, downloadEnabled, downloadHint) = downloadButtonState(
             downloadedUri = downloadedUri,
             kidsMode = state.kidsMode,
-            prepare = state.downloadPrepare,
+            prepare = effectivePrepare,
             legacyLabel = legacyDownloadLabel,
             legacyEnabled = legacyDownloadEnabled,
             legacyHint = legacyDownloadHint,
@@ -2236,7 +2313,7 @@ class DetailViewModel @Inject constructor(
         val state = _uiState.value
         val layout = state.layout ?: return null
         val handles = if (layout.isSeriesLike) {
-            val next = nextUnwatchedEpisode(layout, state.episodeProgress) ?: return null
+            val next = primaryScope(layout, state) ?: return null
             val episodePrints = layout.seasons.firstOrNull { it.number == next.first }
                 ?.episodes?.firstOrNull { it.numberWithinSeason == next.second }
                 ?.prints.orEmpty()
@@ -2249,7 +2326,7 @@ class DetailViewModel @Inject constructor(
         handles.firstNotNullOfOrNull { state.downloadedLocalUris[it] }?.let { return it }
         // Substituted keep handle may not be in layout; exact title (+episode label) is fallback.
         val clean = state.post?.let { it.cleanTitle ?: it.title }?.trim() ?: return null
-        val next = if (layout.isSeriesLike) nextUnwatchedEpisode(layout, state.episodeProgress) else null
+        val next = if (layout.isSeriesLike) primaryScope(layout, state) else null
         return latestDownloadRows.firstOrNull { row ->
             row.state == DeviceDownloadState.READY && !row.localUri.isNullOrBlank() &&
                 row.title.trim().equals(clean, ignoreCase = true) &&
@@ -2305,14 +2382,14 @@ class DetailViewModel @Inject constructor(
         // label names the requested band; Data Saver may still cap the
         // actual start rung player-side, where the quality pill shows
         // the real band (PlayerViewModel.armQualityChoices).
-        if (state.resume != null && state.resumePlayable) {
+        val primaryResume = primaryResume(state.layout, state)
+        if (primaryResume != null) {
             // Audit Detail #1: an explicit Video-row pick plays the
             // resume episode at that quality — the position belongs to
             // the episode, not the print, so resuming at a picked band
             // keeps the same place. No pick (or a pick this episode
             // cannot play) resumes the print as before.
-            val resumeLadder = state.resume?.let { ladderForEpisode(it.season, it.episode) }
-                ?: LadderForScope.EMPTY
+            val resumeLadder = ladderForEpisode(primaryResume.season, primaryResume.episode)
             val picked = state.selectedBand?.takeIf { it != LadderForScope.AUTO }
                 ?.let { band ->
                     resumeLadder.options.firstOrNull {
@@ -2321,7 +2398,7 @@ class DetailViewModel @Inject constructor(
                 }
             beginPlayResolve()
             if (picked != null) {
-                playLadder(picked, ladder = resumeLadder, season = state.resume?.season, episode = state.resume?.episode, explicitPick = true)
+                playLadder(picked, ladder = resumeLadder, season = primaryResume.season, episode = primaryResume.episode, explicitPick = true)
             } else {
                 playResume()
             }
@@ -2340,8 +2417,11 @@ class DetailViewModel @Inject constructor(
             // 3856: top Play must play — a pack-only season (the only
             // copy) plays through its pack print, never a dead tap
             // while "Play season" below works.
-            val pack = layout.seasons.firstNotNullOfOrNull { it.packedPrints.firstOrNull() }
-                ?: layout.workPrints.firstOrNull()
+            val picked = pickedSeason(layout, state)
+            val pack = layout.seasons
+                .filter { picked == null || it.number == picked }
+                .firstNotNullOfOrNull { it.packedPrints.firstOrNull() }
+                ?: layout.workPrints.firstOrNull().takeIf { picked == null }
             if (pack != null) {
                 beginPlayResolve()
                 playPrint(pack)
@@ -2747,7 +2827,7 @@ class DetailViewModel @Inject constructor(
         val layout = _uiState.value.layout
         var scope: Pair<Int, Int>? = null
         val base = if (layout?.isSeriesLike == true) {
-            val next = nextUnwatchedEpisode(layout, _uiState.value.episodeProgress)
+            val next = primaryScope(layout, _uiState.value)
             val episode = next?.let { ladderForEpisode(it.first, it.second) }
             if (next != null && episode != null && !episode.isEmpty) {
                 scope = next
@@ -2765,8 +2845,9 @@ class DetailViewModel @Inject constructor(
         val ready = _uiState.value.downloadPrepare as? DownloadPrepareState.Ready
             ?: return base
         val scopeMatches = layout?.isSeriesLike != true ||
-            ready.verifiedEpisode == null || ready.verifiedEpisode == scope ||
-            ready.verifiedEpisode == _uiState.value.nextEpisode
+            (scope != null && !prepareVerdictStaleForScope(ready, scope) &&
+                (ready.verifiedEpisode == scope || ready.targetEpisode == scope ||
+                    ready.verifiedEpisode?.first == scope.first))
         if (!scopeMatches) return base
         return expandProvenTierBands(
             unifyProvenLadder(base, verifiedDownloadLadder(ready.qualities)),
@@ -2794,7 +2875,7 @@ class DetailViewModel @Inject constructor(
         var season: Int? = null
         var episode: Int? = null
         if (layout?.isSeriesLike == true) {
-            nextUnwatchedEpisode(layout, state.episodeProgress)?.let { (s, e) ->
+            primaryScope(layout, state)?.let { (s, e) ->
                 season = s
                 episode = e
             }
@@ -2844,7 +2925,7 @@ class DetailViewModel @Inject constructor(
             // even while a stream resume existed.
             val layout = state.layout
             val next = layout?.takeIf { it.isSeriesLike }
-                ?.let { nextUnwatchedEpisode(it, state.episodeProgress) }
+                ?.let { primaryScope(it, state) }
             val startMs = localPlayStartMs(state.resume, next?.first, next?.second)
             stageLocalPlay(uri, next?.first, next?.second)
             viewModelScope.launch {
@@ -2980,12 +3061,25 @@ class DetailViewModel @Inject constructor(
         // The when above returned for every non-Ready verdict, so the
         // verdict here is Ready.
         val ready = state.downloadPrepare as DownloadPrepareState.Ready
+        // Picked-season scope: a verdict verified for another season
+        // must never open this season's sheet. Re-prepare instead.
+        if (layout.isSeriesLike &&
+            prepareVerdictStaleForScope(ready, primaryScope(layout, state))
+        ) {
+            _uiState.update { it.copy(actionMessage = DOWNLOAD_PREPARING_LABEL) }
+            prepareDownloadForDetail()
+            return
+        }
         // Lane 3 (7 Dec 2026): the verified ladder also carries the v2
         // ladder rung's runner-ups per band (same scope the Video row
         // uses — the next episode for a series, the whole work otherwise),
         // so the tap-time keep can prefer a resumable copy. Without them
         // the choice had no candidate and every resume restarted.
-        val selectorScopeMatches = !layout.isSeriesLike || ready.verifiedEpisode == state.nextEpisode
+        val selectorScopeMatches = !layout.isSeriesLike ||
+            (primaryScope(layout, state)?.let { scope ->
+                ready.verifiedEpisode == scope || ready.targetEpisode == scope ||
+                    ready.verifiedEpisode?.first == scope.first
+            } == true)
         val verifiedLadder = verifiedDownloadLadder(
             ready.qualities,
             backupsByBand = if (selectorScopeMatches) {
@@ -3004,7 +3098,7 @@ class DetailViewModel @Inject constructor(
             } else emptyMap(),
         )
         if (layout.isSeriesLike) {
-            val next = nextUnwatchedEpisode(layout, state.episodeProgress) ?: run {
+            val next = primaryScope(layout, state) ?: run {
                 _uiState.update { it.copy(actionMessage = "Nothing to save for this title.") }
                 return
             }
@@ -3805,10 +3899,15 @@ class DetailViewModel @Inject constructor(
         episodeRowSeasonUserPicked = true
         // The header identity follows the pick: switching to
         // Season 3 in the family rail makes this Season 3's page.
-        _uiState.update { it.copy(episodeRowSeason = season, seasonIdentity = season) }
+        _uiState.update {
+            it.copy(episodeRowSeason = season, seasonIdentity = season, qualitySheet = null)
+        }
         // 3694: picking Season 2 left Play reading S1E1 — the label
         // (and tap, via primaryNextEpisode) follow the picked season.
         publishPrimaryActions()
+        // Download verdict was for the old scope: re-verify picked
+        // season now, never serve the stale season's sheet/qualities.
+        prepareDownloadForDetail()
     }
 
     /**
@@ -3821,12 +3920,11 @@ class DetailViewModel @Inject constructor(
         layout: ReleaseLayout?,
         state: DetailUiState,
     ): Pair<Int, Int>? {
-        if (episodeRowSeasonUserPicked) {
-            val picked = state.episodeRowSeason
-            if (picked != null) {
-                nextUnwatchedEpisode(layout, state.episodeProgress, season = picked)
-                    ?.let { return it }
-            }
+        val picked = pickedSeason(layout, state)
+        if (picked != null) {
+            // Picked scope only: no playable episode in this season
+            // means no primary episode, never another season's.
+            return nextUnwatchedEpisode(layout, state.episodeProgress, season = picked)
         }
         return nextUnwatchedEpisode(layout, state.episodeProgress)
     }
@@ -5500,6 +5598,7 @@ class DetailViewModel @Inject constructor(
         workId,
         state.nextEpisode?.first ?: 0,
         state.nextEpisode?.second ?: 0,
+        pickedSeason(state.layout, state) ?: 0,
         state.selectedBand.orEmpty(),
         printReleaseId ?: 0,
     ).joinToString("|")
@@ -7696,8 +7795,7 @@ class DetailViewModel @Inject constructor(
             // the instant-start rung). Marking an unrelated link dead
             // punished a copy nobody tried. Only when no ladder
             // answers does the old first-link sample stand.
-            val scopeEpisode = current.resume?.takeIf { it.season > 0 && it.episode > 0 }?.let { it.season to it.episode }
-                ?: current.nextEpisode
+            val scopeEpisode = primaryScope(layout, current) ?: current.nextEpisode
             val scopeLadder = if (layout?.isSeriesLike == true && scopeEpisode != null) {
                 ladderForEpisode(scopeEpisode.first, scopeEpisode.second)
             } else {

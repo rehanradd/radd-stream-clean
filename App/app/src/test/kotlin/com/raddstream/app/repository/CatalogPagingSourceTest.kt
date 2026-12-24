@@ -4,6 +4,8 @@ import androidx.paging.PagingSource
 import androidx.paging.testing.TestPager
 import com.raddstream.app.network.models.Post
 import com.raddstream.app.network.models.PostsResponse
+import com.raddstream.app.network.models.listKey
+import com.raddstream.app.network.models.openSeasonEffective
 import java.io.IOException
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -414,5 +416,26 @@ class CatalogPagingSourceTest {
         // dedupe the first page to empty).
         val reloaded = TestPager(CATALOG_PAGING_CONFIG, source)
         assertEquals(posts(1..50), (reloaded.refresh() as PagingSource.LoadResult.Page).data)
+    }
+
+    @Test
+    fun `season rows sharing one id all survive dedupe, exact twin drops`() = runTest {
+        fun seasonRow(season: Int) = Post(
+            id = -4386, workId = 4386, title = "Breaking Bad",
+            contentType = "series", resultKind = "season",
+            seasonNumber = season, openSeason = season,
+            seasonsCount = 5, familyId = "4386",
+        )
+        val rows = (1..5).map { seasonRow(it) } + seasonRow(2)
+        val source = CatalogPagingSource(
+            loadV2 = { _, _ ->
+                V2BrowsePage(posts = rows, nextCursor = null, hasMore = false, totalEstimate = 5)
+            },
+            loadV1 = { _, _ -> error("v1 must not be asked") },
+        )
+        val result = TestPager(CATALOG_PAGING_CONFIG, source).refresh()
+            as PagingSource.LoadResult.Page
+        assertEquals(listOf(1, 2, 3, 4, 5), result.data.map { it.openSeasonEffective })
+        assertEquals(5, result.data.map { it.listKey }.distinct().size)
     }
 }

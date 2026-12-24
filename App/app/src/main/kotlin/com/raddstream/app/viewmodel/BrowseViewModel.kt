@@ -9,6 +9,7 @@ import androidx.paging.cachedIn
 import androidx.paging.filter
 import com.raddstream.app.data.ServerSettingsRepository
 import com.raddstream.app.network.models.Post
+import com.raddstream.app.network.models.listKey
 import com.raddstream.app.player.AdCadenceGovernor
 import com.raddstream.app.player.AdSurface
 import com.raddstream.app.repository.CatalogPagingSource
@@ -33,7 +34,7 @@ import kotlinx.coroutines.launch
  * a duplicate key in `LazyVerticalGrid` (or a keyed `MediaRail`) throws. De-duplicating at
  * the paging source keeps one id exactly once per list, first occurrence winning.
  */
-internal fun List<Post>.distinctById(): List<Post> = distinctBy { post -> post.id }
+internal fun List<Post>.distinctById(): List<Post> = distinctBy { post -> post.listKey }
 
 /** A paged, single-content-type grid — the destination behind Home's rails and
  *  type jump-off tiles. Feel-instant S6: the list is a Pager, not a hand-rolled

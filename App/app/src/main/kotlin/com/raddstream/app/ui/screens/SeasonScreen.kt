@@ -9,7 +9,6 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -94,10 +93,9 @@ data class SeasonTile(
 
 /**
  * Detail redesign (Nov 2026): a season's episodes as plain numbered
- * tiles, KissKH-style — 1 2 3 4 5 6, nothing else on the tile. The count
- * is the B2 guide total when the server named one, else the highest
- * episode row on screen — a tile with no playable file shows DIMMED,
- * never hidden, or the numbers would lie (tap 10, get episode 11).
+ * tiles, KissKH-style — 1 2 3 4 5 6, nothing else on the tile. Only
+ * actual episode rows become tiles (guide total never invents
+ * numbers); a row with no playable file shows DIMMED.
  * `watched` comes from the same progress map the Detail page reads;
  * the first playable, unwatched number is the next one to watch.
  */
@@ -108,19 +106,24 @@ internal fun seasonTiles(
     // A whole-season file has no numbered episodes — the screen shows
     // its one pack row instead, never fake numbers.
     if (season.isPackOnly) return emptyList()
-    val total = season.guideTotal
-        ?: season.episodes.maxOfOrNull { it.numberWithinSeason }
-        ?: 0
-    val byNumber = season.episodes.associateBy { it.numberWithinSeason }
+    // Actual episode rows only (24 Dec 2026): guide total 1163 with a
+    // proven slice (e.g. E1089-E1100) painted fake tiles 1..1163.
+    // A number with no row/guide unit here is not a tile; a guide
+    // unit row is playable even before prints materialise.
     var nextFound = false
-    return (1..total).map { number ->
-        val episode = byNumber[number]
-        val playable = episode?.prints?.any { it.playableHere || it.opensProviderPage } == true
-        val watched = progress[season.number to number]?.watched == true
-        val isNext = playable && !watched && !nextFound
-        if (isNext) nextFound = true
-        SeasonTile(number = number, playable = playable, watched = watched, isNext = isNext)
-    }
+    return season.episodes
+        .filter { it.numberWithinSeason > 0 }
+        .distinctBy { it.numberWithinSeason }
+        .sortedBy { it.numberWithinSeason }
+        .map { episode ->
+            val number = episode.numberWithinSeason
+            val playable = episode.guideUnitId != null ||
+                episode.prints.any { it.playableHere || it.opensProviderPage }
+            val watched = progress[season.number to number]?.watched == true
+            val isNext = playable && !watched && !nextFound
+            if (isNext) nextFound = true
+            SeasonTile(number = number, playable = playable, watched = watched, isNext = isNext)
+        }
 }
 
 /**
@@ -132,6 +135,10 @@ internal fun seasonTiles(
  */
 internal fun seasonHasNoEpisodes(tileCount: Int, hasPack: Boolean): Boolean =
     tileCount == 0 && !hasPack
+
+/** Page index clamped to the pages that exist now (tiles can shrink under a remembered page). */
+internal fun seasonPageClamp(page: Int, pageCount: Int): Int =
+    page.coerceIn(0, (pageCount - 1).coerceAtLeast(0))
 
 /**
  * Lane 9 (23 Dec 2026): the season page's header art — the season's own
@@ -384,7 +391,15 @@ fun SeasonScreen(
                 val pageSize = 50
                 val pageCount = (tiles.size + pageSize - 1) / pageSize
                 var page by remember(seasonNumber) { mutableStateOf(0) }
-                val pageTiles = if (pageCount > 1) tiles.drop(page * pageSize).take(pageSize) else tiles
+                // Clamp: tiles can shrink under a remembered page
+                // (season switch / proof landing) — an unclamped page
+                // painted an empty grid or crashed page tabs.
+                val safePage = seasonPageClamp(page, pageCount)
+                val pageTiles = if (pageCount > 1) {
+                    tiles.drop(safePage * pageSize).take(pageSize)
+                } else {
+                    tiles
+                }
                 val latestPlayable = tiles.lastOrNull { it.playable }?.number
                 // The episode sheet's own state: whether it is open, and
                 // which rows are ticked for a batch download. It lives
@@ -527,7 +542,7 @@ fun SeasonScreen(
                                         val first = tiles[p * pageSize].number
                                         val last = tiles[((p + 1) * pageSize).coerceAtMost(tiles.size) - 1].number
                                         FilterChip(
-                                            selected = p == page,
+                                            selected = p == safePage,
                                             onClick = { page = p },
                                             label = { Text("$first–$last") },
                                         )
@@ -787,26 +802,32 @@ internal fun EpisodeDownloadSheet(
     onDismiss: () -> Unit,
 ) {
     PlayerSheet(onDismiss = onDismiss) {
-        Column(
+        // LazyColumn, never Column+scroll over every row: a 1000+
+        // episode season composed all rows at once (OOM/jank).
+        LazyColumn(
             modifier = Modifier
                 .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp)
-                .padding(bottom = 24.dp),
+                .heightIn(max = 600.dp)
+                .padding(horizontal = 16.dp),
+            contentPadding = PaddingValues(bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            Text(
-                text = stringResource(R.string.detail_download_episode),
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.SemiBold,
-            )
-            Text(
-                text = stringResource(R.string.detail_download_episode_hint),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Spacer(Modifier.height(8.dp))
-            for (row in rows) {
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(
+                        text = stringResource(R.string.detail_download_episode),
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    Text(
+                        text = stringResource(R.string.detail_download_episode_hint),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Spacer(Modifier.height(8.dp))
+                }
+            }
+            items(rows, key = { row -> "dl-${row.season}-${row.episode}" }) { row ->
                 val key = row.season to row.episode
                 Row(
                     modifier = Modifier
@@ -852,6 +873,7 @@ internal fun EpisodeDownloadSheet(
                 }
             }
             if (selected.isNotEmpty()) {
+                item {
                 Spacer(Modifier.height(8.dp))
                 Button(
                     shape = RaddTokens.Shape.Pill,
@@ -863,6 +885,7 @@ internal fun EpisodeDownloadSheet(
                     Text(
                         "Download ${selected.size} episode${if (selected.size == 1) "" else "s"}",
                     )
+                }
                 }
             }
         }

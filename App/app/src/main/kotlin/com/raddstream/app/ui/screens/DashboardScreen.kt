@@ -38,6 +38,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.compose.runtime.collectAsState
 import com.raddstream.app.R
 import com.raddstream.app.network.models.Post
+import com.raddstream.app.network.models.listKey
 import com.raddstream.app.ui.components.ContinueWatchingRow
 import com.raddstream.app.ui.components.MediaRail
 import com.raddstream.app.ui.components.PosterCard
@@ -261,7 +262,7 @@ fun DashboardContent(
                 // sits flush against the screen edge when fully scrolled.
                 MediaRail(
                     items = state.myList,
-                    key = { it.id },
+                    key = { it.listKey },
                     contentPadding = PaddingValues(0.dp),
                 ) { post ->
                     PosterCard(post = post, onClick = { onPostClick(post) })

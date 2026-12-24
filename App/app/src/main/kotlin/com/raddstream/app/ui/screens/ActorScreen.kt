@@ -43,6 +43,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.raddstream.app.R
 import com.raddstream.app.network.models.Post
+import com.raddstream.app.network.models.listKey
 import com.raddstream.app.ui.components.AdPlacements
 import com.raddstream.app.ui.components.CatalogImage
 import com.raddstream.app.ui.components.PanelAdCard
@@ -300,7 +301,7 @@ internal fun ActorContent(
                 // Three-across poster grid, the same PosterCard the search
                 // grid uses. Chunked into triples because a LazyVerticalGrid
                 // cannot live inside this LazyColumn; a triple is one row.
-                items(state.visibleWorks.chunked(3), key = { it.first().id }) { triple ->
+                items(state.visibleWorks.chunked(3), key = { row -> row.joinToString("-") { it.listKey } }) { triple ->
                     Row(
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                         modifier = Modifier.fillMaxWidth(),

@@ -43,6 +43,7 @@ import androidx.paging.compose.collectAsLazyPagingItems
 import com.raddstream.app.R
 import com.raddstream.app.network.friendlyNetworkError
 import com.raddstream.app.network.models.Post
+import com.raddstream.app.network.models.listKey
 import com.raddstream.app.ui.components.AdPlacements
 import com.raddstream.app.ui.components.CatalogGridColumns
 import com.raddstream.app.ui.components.EmptyState
@@ -277,7 +278,7 @@ internal fun BrowsePosterGrid(
             // A loaded row is keyed by its post id; a placeholder has no
             // post, so it is keyed by its position — and `peek` reads the
             // row without triggering a load for it.
-            key = { index -> pagingItems.peek(index)?.id ?: "placeholder-$index" },
+            key = { index -> pagingItems.peek(index)?.listKey ?: "placeholder-$index" },
         ) { index ->
             val post = pagingItems[index]
             if (post == null) {

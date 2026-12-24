@@ -2,6 +2,10 @@ package com.raddstream.app.viewmodel
 
 import com.google.gson.Gson
 import com.raddstream.app.network.models.Post
+import com.raddstream.app.network.models.WireBrowseResponse
+import com.raddstream.app.network.models.listKey
+import com.raddstream.app.network.models.seasonOptionsEffective
+import com.raddstream.app.network.models.seasonsCountEffective
 import com.raddstream.app.network.models.SeasonOption
 import com.raddstream.app.network.models.detailSeasonIdentityTitle
 import com.raddstream.app.network.models.expandSearchSeasonCards
@@ -219,5 +223,120 @@ class SeasonSearchCardsTest {
         assertNull(nextSeasonNotice(currentSeason = 1, nextSeason = 1, nextEpisode = 5))
         assertNull(nextSeasonNotice(currentSeason = 0, nextSeason = 2, nextEpisode = 1))
         assertNull(nextSeasonNotice(currentSeason = 1, nextSeason = null, nextEpisode = null))
+    }
+
+    // Real live v2 search wire (Frankfurt :18082, 24 Dec 2026):
+    // one season row per proven season, same id, season_options on
+    // every row. WireBrowseItem used to drop all season fields.
+    private fun wirePosts(json: String): List<Post> =
+        Gson().fromJson(json, WireBrowseResponse::class.java).items.map { it.toPost() }
+
+    @Test
+    fun `live wire Breaking Bad 4386 keeps seasons 1 to 5`() {
+        val options = """[{"season_number":1,"label":"Season 1","episode_count":7,"open_season":1},
+          {"season_number":2,"label":"Season 2","episode_count":13,"open_season":2},
+          {"season_number":3,"label":"Season 3","episode_count":13,"open_season":3},
+          {"season_number":4,"label":"Season 4","episode_count":13,"open_season":4},
+          {"season_number":5,"label":"Season 5","episode_count":16,"open_season":5}]"""
+        val rows = (1..5).joinToString(",") { season ->
+            val episodes = listOf(7, 13, 13, 13, 16)[season - 1]
+            """{"id":4386,"work_ref":"sample-4386","title":"Breaking Bad (Now in Hindi)",
+               "work_type":"series","seasons":5,"episodes":62,"result_kind":"season",
+               "family_id":4386,"seasons_count":5,"season_number":$season,
+               "season_label":"Season $season","open_season":$season,
+               "episode_count":$episodes,"season_options":$options}"""
+        }
+        val posts = wirePosts("""{"ok":true,"items":[$rows]}""")
+        assertEquals(listOf(1, 2, 3, 4, 5), posts.map { it.openSeasonEffective })
+        assertTrue(posts.all { it.isSeasonResult && it.familyId == "4386" && it.seasonsCount == 5 })
+        assertEquals(5, posts.map { it.listKey }.distinct().size)
+        assertEquals("13 Episodes", posts[1].seasonCardMeta)
+        val grouped = groupSearchResults(posts, SearchSort.DEFAULT, query = "Breaking Bad")
+            .flatMap { it.items }
+        assertEquals(listOf(1, 2, 3, 4, 5), grouped.map { it.openSeasonEffective })
+    }
+
+    @Test
+    fun `live wire Squid 4219 and Naruto 9875 keep every proven season`() {
+        fun rows(id: Int, title: String, type: String, counts: List<Int>): String {
+            val options = counts.mapIndexed { index, count ->
+                """{"season_number":${index + 1},"label":"Season ${index + 1}","episode_count":$count,"open_season":${index + 1}}"""
+            }.joinToString(",", "[", "]")
+            return counts.mapIndexed { index, count ->
+                """{"id":$id,"title":"$title","work_type":"$type","seasons":${counts.size},
+                   "result_kind":"season","family_id":$id,"seasons_count":${counts.size},
+                   "season_number":${index + 1},"season_label":"Season ${index + 1}",
+                   "open_season":${index + 1},"episode_count":$count,
+                   "season_options":$options}"""
+            }.joinToString(",")
+        }
+        val squid = wirePosts(
+            """{"ok":true,"items":[${rows(4219, "Squid Game", "series", listOf(9, 7, 6))}]}""",
+        )
+        assertEquals(listOf(1, 2, 3), squid.map { it.openSeasonEffective })
+        assertEquals(listOf(9, 7, 6), squid.map { it.episodeCount })
+        val naruto = wirePosts(
+            """{"ok":true,"items":[${rows(9875, "Naruto", "anime", listOf(24, 24, 24, 24))}]}""",
+        )
+        assertEquals(listOf(1, 2, 3, 4), naruto.map { it.openSeasonEffective })
+        assertTrue(naruto.all { it.contentType == "series" && it.seasonsCount == 4 })
+        assertEquals(4, naruto.map { it.listKey }.distinct().size)
+    }
+
+    @Test
+    fun `live wire One Piece 6609 proven 12 of 23, sparse options only`() {
+        // seasons=23 is the claimed run; seasons_count=12 + sparse
+        // options are the proven seasons. Never invent S10/S11/etc.
+        val proven = listOf(
+            1 to 15, 2 to 11, 3 to 10, 4 to 10, 5 to 3, 6 to 5,
+            7 to 2, 8 to 16, 9 to 3, 12 to 1, 13 to 5, 23 to 1,
+        )
+        val options = proven.joinToString(",", "[", "]") { (season, count) ->
+            """{"season_number":$season,"label":"Season $season","episode_count":$count,"open_season":$season}"""
+        }
+        val season23 = wirePosts(
+            """{"ok":true,"items":[{"id":6609,"title":"One Piece","work_type":"anime",
+               "seasons":23,"episodes":487,"result_kind":"season","family_id":6609,
+               "seasons_count":12,"season_number":23,"season_label":"Season 23",
+               "open_season":23,"episode_count":1,"season_options":$options}]}""",
+        ).single()
+        assertEquals(23, season23.openSeasonEffective)
+        assertEquals(12, season23.seasonsCountEffective)
+        assertEquals(
+            proven.map { it.first },
+            season23.seasonOptionsEffective.map { it.seasonNumber },
+        )
+        // Family row expands to the 12 proven seasons, not 1..23.
+        val family = season23.copy(
+            resultKind = "title", seasonNumber = null, seasonLabel = null,
+            openSeason = null, episodeCount = null,
+        )
+        val cards = expandSearchSeasonCards(listOf(family))
+        assertEquals(proven.map { it.first }, cards.map { it.openSeasonEffective })
+        assertEquals(12, cards.map { it.listKey }.distinct().size)
+    }
+
+    @Test
+    fun `picked season scope beats other-season resume, same-season resume wins`() {
+        // Picked S2, resume S1E5, next S2E1: primary is S2E1 everywhere.
+        assertEquals(2 to 1, pickedPrimaryScope(2, 1 to 5, 2 to 1))
+        assertFalse(resumeInPickedScope(2, 1))
+        // Resume inside picked season still wins.
+        assertEquals(2 to 3, pickedPrimaryScope(2, 2 to 3, 2 to 1))
+        assertTrue(resumeInPickedScope(2, 2))
+        // No pick: old rule, resume first.
+        assertEquals(1 to 5, pickedPrimaryScope(null, 1 to 5, 1 to 6))
+        // Picked season with no next: never another season.
+        assertNull(pickedPrimaryScope(2, 1 to 5, null))
+        // Stale prepare verdict from another season is stale; same
+        // season fallback verdict is not.
+        val stale = DownloadPrepareState.Ready(
+            qualities = emptyList(), verifiedEpisode = 1 to 1, targetEpisode = 1 to 1,
+        )
+        assertTrue(prepareVerdictStaleForScope(stale, 2 to 1))
+        val fallback = DownloadPrepareState.Ready(
+            qualities = emptyList(), verifiedEpisode = 2 to 4, targetEpisode = 2 to 1,
+        )
+        assertFalse(prepareVerdictStaleForScope(fallback, 2 to 1))
     }
 }
