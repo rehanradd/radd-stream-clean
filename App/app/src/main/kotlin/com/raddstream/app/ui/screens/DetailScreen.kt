@@ -2255,6 +2255,12 @@ internal fun EpisodeQuickChips(
                                 if (selected) MaterialTheme.colorScheme.primary
                                 else MaterialTheme.colorScheme.surface,
                             )
+                            .border(
+                                RaddTokens.Border.Hairline,
+                                if (selected) MaterialTheme.colorScheme.primary
+                                else MaterialTheme.colorScheme.outlineVariant,
+                                RaddTokens.Shape.Input,
+                            )
                             .clickable(role = Role.Button) { onPlayEpisode(ep) }
                             .semantics { contentDescription = "Play episode $ep" },
                         contentAlignment = Alignment.Center,
@@ -2414,6 +2420,7 @@ private fun DetailHeroSection(
                     title = detailDisplayTitle(post),
                     autoplay = design.trailerAutoplay || showTrailer,
                     muted = design.trailerMuted,
+                    showChrome = false,
                     modifier = Modifier.fillMaxSize(),
                     fallback = {
                         DetailInlinePosterArt(
@@ -2475,9 +2482,9 @@ private fun DetailHeroSection(
                             tint = Color.White,
                         )
                     }
-                    formatRuntimeMinutes(post.runtimeMinutes)?.let { runtime ->
+                    post.runtimeMinutes?.takeIf { it > 0 }?.let { runtime ->
                         Text(
-                            text = "0:00 / $runtime",
+                            text = "0:00 / ${detailInlineTimeLabel(runtime * 60_000L)}",
                             color = Color.White,
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.SemiBold,
@@ -2493,7 +2500,7 @@ private fun DetailHeroSection(
                     onClick = onPlayPrimary,
                     enabled = playEnabled,
                     modifier = Modifier.align(Alignment.BottomEnd)
-                        .padding(RaddTokens.Space.Xs)
+                        .padding(end = RaddTokens.Space.Sm, bottom = RaddTokens.Space.Md)
                         .testTag("detail-inline-fullscreen")
                         .semantics { contentDescription = "Fullscreen" },
                 ) {
@@ -2503,6 +2510,15 @@ private fun DetailHeroSection(
                         tint = Color.White,
                     )
                 }
+                // Mockup seek line also before the inline copy lands:
+                // thin track at 0, jade fills once playing inline.
+                Box(
+                    modifier = Modifier.align(Alignment.BottomCenter)
+                        .fillMaxWidth()
+                        .height(3.dp) // token-exempt: mockup seek line
+                        .background(Color.White.copy(alpha = 0.35f))
+                        .testTag("detail-inline-seek"),
+                )
             }
         }
         DetailTitleBlock(
@@ -2845,7 +2861,11 @@ private fun DetailInlineTitlePlayer(
                 )
             }
             Text(
-                text = "${detailInlineTimeLabel(positionMs)} / ${detailInlineTimeLabel(durationMs)}",
+                text = if (durationMs > 0L) {
+                    "${detailInlineTimeLabel(positionMs)} / ${detailInlineTimeLabel(durationMs)}"
+                } else {
+                    detailInlineTimeLabel(positionMs)
+                },
                 color = Color.White,
                 style = MaterialTheme.typography.labelMedium,
                 fontWeight = FontWeight.SemiBold,
@@ -2888,7 +2908,7 @@ private fun DetailInlineTitlePlayer(
             onClick = { onFullscreen(positionMs, durationMs) },
             enabled = fullscreenEnabled,
             modifier = Modifier.align(Alignment.BottomEnd)
-                .padding(RaddTokens.Space.Xs)
+                .padding(end = RaddTokens.Space.Sm, bottom = RaddTokens.Space.Md)
                 .testTag("detail-inline-fullscreen")
                 .semantics { contentDescription = "Fullscreen" },
         ) {

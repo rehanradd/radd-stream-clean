@@ -133,6 +133,8 @@ fun TrailerHeroSurface(
     title: String,
     autoplay: Boolean,
     muted: Boolean,
+    /** Mockup Detail: false = no centre disc / Trailer pill; poster tap starts. */
+    showChrome: Boolean = true,
     modifier: Modifier = Modifier,
     fallback: @Composable () -> Unit,
 ) {
@@ -150,13 +152,18 @@ fun TrailerHeroSurface(
             CatalogImage(
                 url = posterUrl,
                 contentDescription = null,
-                modifier = Modifier.fillMaxSize(),
+                modifier = if (showChrome) Modifier.fillMaxSize() else Modifier.fillMaxSize()
+                    .clickable { started = true }
+                    .semantics {
+                        role = Role.Button
+                        contentDescription = "Play trailer for $title"
+                    },
                 contentScale = ContentScale.Crop,
                 surface = ImageSurface.Hero,
                 fallbackLabel = null,
                 fallbackTone = FallbackTone.Hero,
             )
-            Box(
+            if (showChrome) Box(
                 modifier = Modifier
                     .align(Alignment.Center)
                     .size(64.dp)
@@ -176,7 +183,7 @@ fun TrailerHeroSurface(
                     fontWeight = FontWeight.Bold,
                 )
             }
-            Text(
+            if (showChrome) Text(
                 text = "Trailer",
                 color = Color.White,
                 style = MaterialTheme.typography.labelLarge,
