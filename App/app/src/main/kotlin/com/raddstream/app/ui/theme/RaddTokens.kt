@@ -213,6 +213,10 @@ object RaddTokens {
         val FilterSheetMaxHeight: Dp = 1200.dp
         val AppendSpinnerSize: Dp = 32.dp
         val LiveLogoSize: Dp = 38.dp
+        /** AI shiny asset art sizes (24 Dec): onboarding hero / empty orb / live orb. */
+        val ShinyArtOnboardingSize: Dp = 168.dp
+        val ShinyArtEmptySize: Dp = 96.dp
+        val ShinyArtLiveSize: Dp = 88.dp
         val LiveDotSize: Dp = 10.dp
         val SurprisePaddingHorizontal: Dp = 14.dp
         val LiveRowPaddingVertical: Dp = 10.dp

@@ -352,7 +352,7 @@ internal fun LiveTvContent(
                 // Owner AI-asset order 24 Dec: shiny live broadcast orb
                 // instead of the flat grey TV glyph.
                 icon = {
-                    ShinyArt(ShinyArtKind.Live, Modifier.size(88.dp))
+                    ShinyArt(ShinyArtKind.Live, Modifier.size(RaddTokens.Component.ShinyArtLiveSize))
                 },
                 action = {
                     // Live TV review D6: the empty state's only way out

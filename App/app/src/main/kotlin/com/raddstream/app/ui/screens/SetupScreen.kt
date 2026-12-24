@@ -149,7 +149,7 @@ internal fun SetupScreenContent(
         // game-like asset — glass poster cards fanned behind a glowing
         // jade play orb with sparkles (ShinyArt Canvas redraw of the AI
         // sheet, zero bitmap weight).
-        ShinyArt(ShinyArtKind.Onboarding, Modifier.size(168.dp))
+        ShinyArt(ShinyArtKind.Onboarding, Modifier.size(RaddTokens.Component.ShinyArtOnboardingSize))
         Spacer(Modifier.height(10.dp))
         Text(
             text = words.title,
@@ -176,7 +176,7 @@ internal fun SetupScreenContent(
                         .clip(RaddTokens.Shape.Pill)
                         .background(MaterialTheme.colorScheme.surfaceContainerHigh)
                         .border(
-                            1.dp,
+                            RaddTokens.Border.Hairline,
                             MaterialTheme.colorScheme.primary.copy(alpha = 0.45f),
                             RaddTokens.Shape.Pill,
                         )

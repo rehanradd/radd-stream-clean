@@ -1207,7 +1207,7 @@ fun EmptyState(
                 // passes full art (Live orb) still reads clean on it.
                 Box(
                     modifier = Modifier
-                        .size(96.dp)
+                        .size(RaddTokens.Component.ShinyArtEmptySize)
                         .clip(androidx.compose.foundation.shape.CircleShape)
                         .background(
                             Brush.radialGradient(
@@ -1218,14 +1218,14 @@ fun EmptyState(
                             ),
                         )
                         .border(
-                            1.dp,
+                            RaddTokens.Border.Hairline,
                             MaterialTheme.colorScheme.primary.copy(alpha = 0.50f),
                             androidx.compose.foundation.shape.CircleShape,
                         ),
                     contentAlignment = Alignment.Center,
                 ) { icon() }
             } else {
-                ShinyArt(ShinyArtKind.Empty, Modifier.size(96.dp))
+                ShinyArt(ShinyArtKind.Empty, Modifier.size(RaddTokens.Component.ShinyArtEmptySize))
             }
             Spacer(Modifier.height(12.dp))
             Text(
