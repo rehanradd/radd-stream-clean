@@ -160,19 +160,6 @@ data class WireBrowseItem(
     @SerializedName("identity_suspect")
     val identitySuspect: Boolean? = null,
     val entitlement: WireEntitlementRef? = null,
-    // Season-search contract: live v2 search sends one row per proven
-    // season (same id, own season identity). Dropping these collapsed
-    // Breaking Bad S1-S5 / One Piece proven seasons into one card.
-    @SerializedName("result_kind") val resultKind: String? = null,
-    @SerializedName("season_number") val seasonNumber: Int? = null,
-    @SerializedName("season_label") val seasonLabel: String? = null,
-    @SerializedName("open_season") val openSeason: Int? = null,
-    @SerializedName("episode_count") val episodeCount: Int? = null,
-    @SerializedName("seasons_count") val seasonsCount: Int? = null,
-    @SerializedName("season_options") val seasonOptions: List<SeasonOption>? = null,
-    @SerializedName("family_id")
-    @com.google.gson.annotations.JsonAdapter(FlexibleStringDeserializer::class)
-    val familyId: String? = null,
 ) {
     /**
      * A list-row [Post]. `contentType` is the v1 word the tiles already render:
@@ -229,14 +216,6 @@ data class WireBrowseItem(
         releaseCount = prints,
         sourceCount = null,
         workRef = workRef,
-        resultKind = resultKind,
-        seasonNumber = seasonNumber,
-        seasonLabel = seasonLabel,
-        openSeason = openSeason,
-        episodeCount = episodeCount,
-        seasonsCount = seasonsCount,
-        seasonOptions = seasonOptions,
-        familyId = familyId,
     )
 }
 
