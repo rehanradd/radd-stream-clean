@@ -45,7 +45,7 @@ jobs:
       HAS_ALIAS: ${{ secrets.KEY_ALIAS != '' }}
       HAS_KEY_PW: ${{ secrets.KEY_PASSWORD != '' }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - name: Signing secret presence (names only, never values)
         run: |
           echo "KEYSTORE_BASE64 present: $HAS_KEYSTORE"
@@ -79,11 +79,11 @@ jobs:
           [ -n "$vn" ] || vn="0.1.0.$vc"
           echo "VERSION_NAME=$vn" >> "$GITHUB_ENV"
           echo "BUILD_COMMIT=${{ github.sha }}" >> "$GITHUB_ENV"
-      - uses: actions/setup-java@v5
+      - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: "21"
-      - uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@v6
         with:
           cache-read-only: ${{ github.ref != 'refs/heads/main' }}
       - name: Install Android SDK packages
@@ -152,7 +152,7 @@ jobs:
                   f.write(f"| {r['abi']} | {r['size_bytes']} | `{r['sha256']}` |\n")
           PY
           ls -l split-out/
-      - uses: actions/upload-artifact@v5
+      - uses: actions/upload-artifact@v7
         with:
           name: ${{ env.SIGNED == 'true' && 'release-split-signed' || 'release-split-interim-debug-signed' }}
           path: split-out/
