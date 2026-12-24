@@ -407,6 +407,37 @@ class RecipeWireShapes20261224Test {
         ) as RecipeOutcome.Minted).minted
         assertEquals(url, minted2.fileUrl)
 
+        // Videst v2 envelope {d,n,v}: key is SHA-256("$n|$keymat"),
+        // d is b64url(iv12 || ciphertext+tag). Checker/mobile parity.
+        val nonce = "test-nonce-123"
+        val envelopeKey = MessageDigest.getInstance("SHA-256")
+            .digest("$nonce|$keymat".toByteArray())
+        val envelope = "{\"d\":\"" + aesGcmB64Url(envelopeKey, url) +
+            "\",\"n\":\"" + nonce + "\",\"v\":2}"
+        val minted3 = (RecipeEngine().mint(
+            byKeymat, Fake { ok(envelope) },
+        ) as RecipeOutcome.Minted).minted
+        assertEquals(url, minted3.fileUrl)
+
+        // Wrong envelope version fails the copy, never raw-decodes JSON.
+        val badEnvelope = RecipeEngine().mint(
+            byKeymat, Fake { ok(envelope.replace("\"v\":2", "\"v\":3")) },
+        )
+        assertTrue(badEnvelope is RecipeOutcome.Failed)
+
+        // AES step without its key is invalid wire (API parity).
+        val noKey = recipe(
+            steps = listOf(
+                WireRecipeStep(type = "get", url = "https://example.invalid/a", out = "api"),
+                WireRecipeStep(
+                    type = "decode", from = "api.body",
+                    encoding = "aes_gcm_v2_sha256_keymat",
+                    out = "file_url",
+                ),
+            ),
+        )
+        assertTrue(noKey.validate() != null)
+
         // Wrong key: GCM tag fails, copy fails, no guessed URL.
         val bad = RecipeEngine().mint(
             byHex, Fake { ok(aesGcmB64Url(shaKey, url)) },

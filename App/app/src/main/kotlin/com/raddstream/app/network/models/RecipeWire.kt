@@ -552,6 +552,17 @@ data class WireRecipe(
                     ) {
                         return "step $n: encoding not allowed ${s.encoding}"
                     }
+                    if (enc == "aes_gcm_b64url_iv12") {
+                        val hex = s.keyHex?.trim().orEmpty()
+                        if (hex.length !in setOf(32, 48, 64) ||
+                            hex.any { it.digitToIntOrNull(16) == null }
+                        ) return "step $n: aes_gcm_b64url_iv12 without valid key_hex"
+                    }
+                    if (enc == "aes_gcm_v2_sha256_keymat" &&
+                        s.keymat.isNullOrBlank()
+                    ) {
+                        return "step $n: aes_gcm_v2_sha256_keymat without keymat"
+                    }
                 }
                 "delay" -> {
                     delayCount++

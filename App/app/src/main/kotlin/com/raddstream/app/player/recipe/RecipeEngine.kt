@@ -1163,10 +1163,16 @@ class RecipeEngine(
     }
 
     /**
-     * AES-GCM decode shapes from the registry census: input is
-     * b64url(iv12 || ciphertext+tag); key is key_hex bytes, or
-     * SHA-256(keymat). GCM tag verification means a wrong key or
-     * framing fails the copy — a guessed URL is never minted.
+     * AES-GCM decode shapes, app/checker/mobile-prover parity:
+     *  - aes_gcm_b64url_iv12 (vidrock): input b64url(iv12 ||
+     *    ciphertext+tag), key is key_hex bytes.
+     *  - aes_gcm_v2_sha256_keymat (videst): input is the JSON
+     *    envelope {"d": b64url(iv12 || ciphertext+tag), "n": nonce,
+     *    "v": 2} and the key is SHA-256("$n|$keymat"). A bare
+     *    b64url body with SHA-256(keymat) stays as a tag-verified
+     *    fallback for older templates. GCM tag verification means a
+     *    wrong key or framing fails the copy — a guessed URL is
+     *    never minted.
      */
     private fun decodeAesGcm(
         kind: String,
@@ -1177,24 +1183,41 @@ class RecipeEngine(
         if (input.isEmpty() || input.length > WireRecipe.MAX_DECODE_INPUT_CHARS) {
             return null
         }
-        val key = when (kind) {
+        val key: ByteArray
+        val packedText: String
+        when (kind) {
             "aes_gcm_b64url_iv12" -> {
                 val hex = step.keyHex?.trim().orEmpty()
                 if (hex.length !in setOf(32, 48, 64) ||
                     hex.any { it.digitToIntOrNull(16) == null }
                 ) return null
-                ByteArray(hex.length / 2) { i ->
+                key = ByteArray(hex.length / 2) { i ->
                     hex.substring(i * 2, i * 2 + 2).toInt(16).toByte()
                 }
+                packedText = input
             }
             else -> {
                 val keymat = step.keymat?.takeIf { it.isNotBlank() }
                     ?: return null
-                java.security.MessageDigest.getInstance("SHA-256")
-                    .digest(keymat.toByteArray(Charsets.UTF_8))
+                val envelope = parseAesGcmV2Envelope(input)
+                if (envelope != null) {
+                    val (nonce, data) = envelope
+                    key = java.security.MessageDigest.getInstance("SHA-256")
+                        .digest("$nonce|$keymat".toByteArray(Charsets.UTF_8))
+                    packedText = data
+                } else {
+                    // Envelope-shaped but invalid (wrong v, missing
+                    // d/n) must fail honestly, never fall through to
+                    // a raw decode of the JSON text.
+                    if (input.startsWith("{")) return null
+                    key = java.security.MessageDigest.getInstance("SHA-256")
+                        .digest(keymat.toByteArray(Charsets.UTF_8))
+                    packedText = input
+                }
             }
         }
-        val packed = decodeBase64Bytes(input) ?: return null
+        val packed = decodeBase64Bytes(packedText.trim().trim('"', '\''))
+            ?: return null
         if (packed.size <= 12 + 16) return null
         return try {
             val cipher = javax.crypto.Cipher.getInstance("AES/GCM/NoPadding")
@@ -1206,6 +1229,29 @@ class RecipeEngine(
             val plain = cipher.doFinal(packed.copyOfRange(12, packed.size))
             String(plain, Charsets.UTF_8)
                 .takeIf { it.isNotBlank() && '\uFFFD' !in it }
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    /** Videst v2 envelope {"d":..,"n":..,"v":2} -> (n, d), else null. */
+    private fun parseAesGcmV2Envelope(input: String): Pair<String, String>? {
+        if (!input.startsWith("{")) return null
+        return try {
+            val obj = com.google.gson.JsonParser.parseString(input)
+                .takeIf { it.isJsonObject }?.asJsonObject ?: return null
+            val v = obj.get("v")?.takeIf { it.isJsonPrimitive }
+                ?.asJsonPrimitive
+            val versionOk = v != null && v.isNumber && v.asInt == 2
+            if (!versionOk) return null
+            val d = obj.get("d")?.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isString }
+                ?.asString?.trim().orEmpty()
+            val n = obj.get("n")?.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isString }
+                ?.asString.orEmpty()
+            if (d.isEmpty() || d.length > WireRecipe.MAX_DECODE_INPUT_CHARS ||
+                n.length > 512
+            ) return null
+            n to d
         } catch (_: Exception) {
             null
         }
