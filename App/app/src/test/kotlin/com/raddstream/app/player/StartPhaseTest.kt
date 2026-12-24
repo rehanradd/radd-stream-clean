@@ -69,6 +69,33 @@ class StartPhaseTest {
     }
 
     @Test
+    fun `silent wave mint after first frame still says loading Stranger shape`() {
+        // APK4634: black ~25 s, no loading — autoWavePending was
+        // not a start phase once duration/first frame were known.
+        val minting = PlayerUiState(
+            connected = true,
+            isPlaying = false,
+            isBuffering = false,
+            durationMs = 90_000,
+            lastFirstFrameMs = 2_000,
+            autoWavePending = true,
+        )
+        assertEquals(StartPhase.STARTING, minting.startPhase)
+        assertEquals(
+            StartPhase.NONE,
+            minting.copy(autoWavePending = false).startPhase,
+        )
+    }
+
+    @Test
+    fun `loading label gains honest seconds after three seconds`() {
+        assertEquals("Loading…", loadingLabel("Loading…", 0L))
+        assertEquals("Loading…", loadingLabel("Loading…", 2_999L))
+        assertEquals("Loading… 3s", loadingLabel("Loading…", 3_000L))
+        assertEquals("Loading… 35s", loadingLabel("Loading…", 35_400L))
+    }
+
+    @Test
     fun `every phase the screen may show has words to say`() {
         val spoken = StartPhase.entries.filter { it != StartPhase.NONE }
         assertTrue("a notice the viewer cannot read is not a notice", spoken.isNotEmpty())

@@ -621,6 +621,12 @@ data class PlayerUiState(
             resumeOfferMs != null -> StartPhase.NONE
             isPlaying -> StartPhase.NONE
             isEnded -> StartPhase.NONE
+            // APK4634 Stranger S3E1 black ~25 s, no loading: a
+            // silent wave/failover mint (autoWavePending) after an
+            // earlier first frame read NONE here — duration known,
+            // player idle while minting, isBuffering false — so no
+            // narrator painted at all. Minting IS loading.
+            autoWavePending -> StartPhase.STARTING
             lastFirstFrameMs != null -> StartPhase.NONE
             isLive -> StartPhase.NONE
             !connected -> StartPhase.CONNECTING_PLAYER

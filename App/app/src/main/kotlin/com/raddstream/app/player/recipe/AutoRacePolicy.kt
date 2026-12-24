@@ -63,6 +63,35 @@ object AutoRacePolicy {
      *  this wait is normally absorbed before the Play tap. */
     const val INSTANT_CANDIDATE_MAX_WAIT_MS: Long = 5_000L
 
+    /** APK4634 Dhurandhar 35-50 s: the Auto race held only the
+     *  best truth tier's first two hosts (vidrift + cineverse,
+     *  both HLS 720, step-scaled mint budgets 14.5/24.5 s) while
+     *  the best+2 third copy (vstream) never raced at all. The
+     *  third host now hedges in after this delay — same hedge
+     *  the plain wave race already pays — so a fast best copy
+     *  still crowns alone (hedge cancelled before it mints) and
+     *  a hanging best pair no longer owns the whole wait. */
+    const val HEDGE_MS: Long = 1_200L
+
+    /** Worst-case bound for one Auto batch when the server holds
+     *  more ranked copies: no ready candidate by here means the
+     *  batch is slow-but-alive, and waiting out step-scaled
+     *  per-recipe budgets (up to ~24.5 s) then re-racing the same
+     *  batch in the plain race doubled the wait (Dhurandhar).
+     *  The race answers AllFailed instead and the wave fetch
+     *  brings fresh hosts. With no more copies server-side the
+     *  deadline never applies — a slow sole batch still plays. */
+    const val SOFT_DEADLINE_MS: Long = 9_000L
+
+    /** Soft deadline applies only when another wave truly exists. */
+    fun softDeadlineApplies(
+        hasMoreRecipes: Boolean?,
+        totalRecipes: Int?,
+        batchRecipes: Int,
+        triedRecipes: Int,
+    ): Boolean = hasMoreRecipes == true ||
+        (totalRecipes != null && totalRecipes > batchRecipes + triedRecipes)
+
     /** True while an above-ceiling-only ready set must keep
      *  waiting for a pending at-or-below-ceiling candidate instead
      *  of crowning at grace expiry. The ceiling is the caller's
@@ -99,6 +128,15 @@ object AutoRacePolicy {
         if (ready.isEmpty() || pending.isEmpty()) return false
         val bestReadyProof = ready.minOf { it.proofTier }
         if (pending.any { it.proofTier < bestReadyProof }) return true
+        // Hedge truth: a pending correct-duration copy keeps the
+        // grace over a ready unknown-duration hedge copy, so speed
+        // alone never crowns the wrong-clip risk on a tie.
+        val bestReadyDuration = ready.minOf { it.durationTier }
+        if (pending.any {
+                it.proofTier == bestReadyProof &&
+                    it.durationTier < bestReadyDuration
+            }
+        ) return true
         val waitCeiling = minOf(maxHeight, INSTANT_CROWN_HEIGHT)
         if (ready.all { it.height > waitCeiling } &&
             pending.any { isInstantCandidate(it, waitCeiling) }
@@ -163,6 +201,10 @@ object AutoRacePolicy {
         val seedOnly: Boolean = false,
         /** 0 proven, 1 unknown, 2 conditional (census 24 Dec). */
         val proofTier: Int = 1,
+        /** 0 correct duration, 1 unknown, 2 wrong (hedge seat). */
+        val durationTier: Int = 1,
+        /** Hedge-seat start delay; 0 races from the tap. */
+        val hedgeDelayMs: Long = 0L,
     )
 
     /** Pending candidate worth waiting for before crowning >ceiling. */
@@ -221,7 +263,7 @@ object AutoRacePolicy {
         }
         val perHost = hosts.mapIndexed { index, recipe ->
             bandsFor(recipe, fallbackBand, maxHeight).map { (band, height, seed) ->
-                Candidate(recipe, band, height, index, seed, recipe.proofTier())
+                Candidate(recipe, band, height, index, seed, recipe.proofTier(), recipe.durationTier())
             }
         }
         val all = perHost.flatten()
@@ -404,6 +446,9 @@ object AutoRacePolicy {
             // Proven before conditional at any band: a conditional
             // 720 seed never crowns over a proven copy.
             compareBy<Pair<Candidate, T>> { -it.first.proofTier }
+                // Correct duration beats unknown beats wrong: the
+                // hedge copy never crowns over a ready correct one.
+                .thenBy { -it.first.durationTier }
                 // Range-supported beats unknown beats no-range.
                 .thenBy {
                     when (rangeSupported(it.second)) {

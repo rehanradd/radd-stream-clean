@@ -102,6 +102,15 @@ fun isStuckBuffering(elapsedMs: Long, isLive: Boolean = false): Boolean =
 enum class PlayerCenterFeedback { NONE, SPINNER, START_CARD, BUFFERING_PLATE }
 
 /** 3856: the buffering label never shows while progress is playing. */
+/**
+ * Loading truth beside the title (APK4634): plain "Loading…" for
+ * the first seconds, then the honest elapsed seconds so a long
+ * wait reads as working, never as a frozen black screen. Centre
+ * stays clear; this label rides the top bar / standalone pill.
+ */
+fun loadingLabel(base: String, elapsedMs: Long): String =
+    if (elapsedMs >= 3_000L) base + " " + (elapsedMs / 1_000L) + "s" else base
+
 fun bufferingLabelVisible(
     isPlaying: Boolean,
     isBuffering: Boolean,

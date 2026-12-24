@@ -362,6 +362,90 @@ class AutoRaceTest {
         assertTrue(!AutoRacePolicy.shouldWaitForInstant(emptyList(), true, 0L))
     }
 
+    /** Bridge delay per recipe id; file name carries the band. */
+    private class HostTransport(
+        private val delayMs: Map<String, Long>,
+    ) : RecipeTransport {
+        override suspend fun fetch(request: RecipeHttpRequest): RecipeHttpResponse {
+            if (request.url.startsWith("https://files.example.invalid/")) {
+                return RecipeHttpResponse(206, emptyMap(), "x")
+            }
+            val id = request.url.substringAfter("bridge-").substringBefore("-")
+            val band = request.url.substringAfterLast("-")
+            delay(delayMs[id] ?: 0L)
+            return RecipeHttpResponse(
+                200, emptyMap(),
+                "<a href=\"https://files.example.invalid/movie-$band.mp4\">",
+            )
+        }
+    }
+
+    @Test
+    fun `hedge seat third host crowns when best pair hangs Dhurandhar shape`() = runBlocking {
+        // APK4634: vidrift+cineverse (correct duration, HLS 720)
+        // hung on step-scaled budgets; vstream (unknown duration)
+        // was best+2 but never raced. Hedge seat must crown it.
+        fun proven(id: String, rank: Int, verdict: String, protocol: String) =
+            recipe(id, rank, listOf("540p", "720p", "1080p"), protocol = protocol).copy(
+                servingStatus = "proven", linkProven = true,
+                proofStale = true, durationVerdict = verdict,
+            )
+        val transport = HostTransport(mapOf("r1" to 5_000L, "r2" to 5_000L, "r3" to 10L))
+        val started = System.currentTimeMillis()
+        val attempt = RecipeRunner(transport = transport).mintForPlay(
+            plan(
+                proven("r1", 1, "correct", "hls"),
+                proven("r2", 2, "correct", "hls"),
+                proven("r3", 3, "unknown", "progressive"),
+                band = "720p",
+            ),
+            autoRace = true, autoMaxHeight = 720,
+        )
+        val elapsed = System.currentTimeMillis() - started
+        val minted = (attempt as RecipeRunner.MintAttempt.Minted).minted
+        assertEquals("r3", minted.recipe.recipeId)
+        assertTrue("hedge crown took $elapsed ms", elapsed < 4_500L)
+    }
+
+    @Test
+    fun `soft deadline answers AllFailed for wave fetch when more copies exist`() = runBlocking {
+        val transport = HostTransport(mapOf("r1" to 5_000L, "r2" to 5_000L))
+        val started = System.currentTimeMillis()
+        val attempt = RecipeRunner(transport = transport).mintForPlay(
+            plan(
+                recipe("r1", 1, listOf("720p"), protocol = "hls"),
+                recipe("r2", 2, listOf("720p"), protocol = "hls"),
+                band = "720p",
+            ).copy(hasMoreRecipes = true, totalRecipes = 8),
+            perRecipeTimeoutMs = 600L,
+            autoRace = true, autoMaxHeight = 720,
+        )
+        val elapsed = System.currentTimeMillis() - started
+        assertTrue(attempt is RecipeRunner.MintAttempt.AllFailed)
+        assertTrue("deadline took $elapsed ms", elapsed < 3_000L)
+    }
+
+    @Test
+    fun softDeadlineOnlyWhenMoreWavesExist() {
+        assertTrue(AutoRacePolicy.softDeadlineApplies(true, 8, 3, 0))
+        assertTrue(AutoRacePolicy.softDeadlineApplies(null, 8, 3, 0))
+        assertTrue(!AutoRacePolicy.softDeadlineApplies(false, 3, 3, 0))
+        assertTrue(!AutoRacePolicy.softDeadlineApplies(null, null, 3, 0))
+        assertTrue(!AutoRacePolicy.softDeadlineApplies(null, 6, 3, 3))
+    }
+
+    @Test
+    fun `crown correct duration beats unknown duration hedge`() {
+        val correct = recipe("r1", 1, listOf("720p")).copy(durationVerdict = "correct")
+        val unknown = recipe("r3", 3, listOf("720p")).copy(durationVerdict = "unknown")
+        val ready = AutoRacePolicy.candidates(
+            listOf(unknown), "720p", maxHeight = 720,
+        ).map { it to "unknown" } + AutoRacePolicy.candidates(
+            listOf(correct), "720p", maxHeight = 720,
+        ).map { it to "correct" }
+        assertEquals("correct", AutoRacePolicy.crown(ready, maxHeight = 720)?.second)
+    }
+
     @Test
     fun graceWaitsForPending720() {
         // 700ms grace crowned 1080 before the 720 mint finished.

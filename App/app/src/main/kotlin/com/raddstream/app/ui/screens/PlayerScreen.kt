@@ -1274,13 +1274,37 @@ private fun PlayerScreenContent(
             (state.startPhase != StartPhase.NONE || state.isBuffering || state.isBufferingPaused) &&
             !(chromeVisible && !state.pureCinema && !state.locked)
         ) {
-            Box(
+            // APK4634: a lone 9dp static dot read as no loading
+            // at all on black (Stranger S3E1). Small pill, top
+            // centre, centre of picture stays clear.
+            Row(
                 Modifier
                     .align(Alignment.TopCenter)
-                    .padding(top = 18.dp)
-                    .size(9.dp)
-                    .background(MxBlue, androidx.compose.foundation.shape.CircleShape),
-            )
+                    .padding(top = 14.dp)
+                    .background(
+                        Color.Black.copy(alpha = 0.55f),
+                        androidx.compose.foundation.shape.RoundedCornerShape(999.dp),
+                    )
+                    .padding(horizontal = 10.dp, vertical = 5.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(
+                    Modifier
+                        .size(9.dp)
+                        .background(MxBlue, androidx.compose.foundation.shape.CircleShape),
+                )
+                Spacer(Modifier.width(7.dp))
+                Text(
+                    com.raddstream.app.player.loadingLabel(
+                        stringResource(R.string.player_buffering),
+                        state.startElapsedMs,
+                    ),
+                    color = Color.White.copy(alpha = 0.85f),
+                    fontSize = brandSp(13),
+                    maxLines = 1,
+                    softWrap = false,
+                )
+            }
         }
 
         if (state.isEnded && !state.locked && !state.pureCinema) {

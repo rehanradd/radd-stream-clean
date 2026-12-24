@@ -174,6 +174,51 @@ class RecipeRunner(
         // All-failed single-height returns null below so the plain
         // host race still gets its tier-2 fallback, as before.
         val singleHeight = AutoRacePolicy.heights(candidates).size < 2
+        // APK4634 hedge seat: best+2 means three hosts. The Auto
+        // race capped at MAX_HOSTS=2 inside the best truth tier,
+        // so Dhurandhar's third copy (vstream, unknown duration)
+        // never raced while vidrift+cineverse burned step-scaled
+        // budgets. The first not-yet-racing copy hedges in after
+        // HEDGE_MS (plain wave race pays the same hedge); crown
+        // truth (proof, then duration) keeps it behind a ready
+        // correct copy, and a fast best copy cancels it pre-mint.
+        if (candidates.mapNotNull { it.recipe.recipeId }.distinct().size < 3) {
+            val racingIds = candidates.mapNotNull { it.recipe.recipeId }.toSet()
+            val hedgeRecipe = languageOk.firstOrNull {
+                it.recipeId != null && it.recipeId !in racingIds &&
+                    it.downloadOnly != true
+            }
+            if (hedgeRecipe != null) {
+                val seats = (AutoRacePolicy.MAX_CANDIDATES - candidates.size)
+                    .coerceAtLeast(0)
+                candidates = candidates + AutoRacePolicy.candidates(
+                    listOf(hedgeRecipe), plan.band, autoMaxHeight,
+                ).take(seats).map {
+                    it.copy(
+                        hostIndex = 2,
+                        hedgeDelayMs = AutoRacePolicy.HEDGE_MS,
+                    )
+                }
+            }
+        }
+        // Soft deadline (see AutoRacePolicy.SOFT_DEADLINE_MS):
+        // only when a fresh wave exists server-side.
+        val softDeadlineMs: Long? = if (AutoRacePolicy.softDeadlineApplies(
+                plan.hasMoreRecipes, plan.totalRecipes,
+                ordered.size, plan.triedRecipeIds.orEmpty().size,
+            )
+        ) {
+            // Injected timeout (tests) stays exact, same seam as
+            // mintAndProbe's effective timeout.
+            val budgetMs = if (perRecipeTimeoutMs == DEFAULT_PER_RECIPE_TIMEOUT_MS) {
+                AutoRacePolicy.SOFT_DEADLINE_MS
+            } else {
+                perRecipeTimeoutMs
+            }
+            clockMs() + budgetMs
+        } else {
+            null
+        }
         DiagnosticsBus.record(DiagnosticsEvent(0, clockMs(), DiagnosticsType.RESOLVER, DiagnosticsSeverity.INFO,
             summary = "Auto band race start: " + candidates.size + " candidates",
             detail = "bands=" + AutoRacePolicy.heights(candidates).joinToString(",") +
@@ -188,7 +233,8 @@ class RecipeRunner(
                     // progressive copy (moov wait) starts behind
                     // correct HLS candidates of the same race.
                     delay(
-                        candidate.hostIndex * RANK_STAGGER_MS +
+                        candidate.hedgeDelayMs +
+                            candidate.hostIndex * RANK_STAGGER_MS +
                             raceStaggerMs(
                                 candidate.recipe,
                                 candidates.map { it.recipe },
@@ -212,10 +258,25 @@ class RecipeRunner(
             val pending = jobs.toMutableList()
             var graceDeadlineMs: Long? = null
             var firstReadyAtMs: Long? = null
+            var deadlineHit = false
             while (pending.isNotEmpty()) {
                 val deadline = graceDeadlineMs
-                val waitMs = deadline?.let { it - clockMs() }
+                val graceWaitMs = deadline?.let { it - clockMs() }
+                val softWaitMs = if (ready.isEmpty()) {
+                    softDeadlineMs?.let { it - clockMs() }
+                } else null
+                val waitMs = listOfNotNull(graceWaitMs, softWaitMs)
+                    .minOrNull()
                 if (waitMs != null && waitMs <= 0) {
+                    // Soft deadline with nothing ready: stop this
+                    // batch, wave fetch brings fresh hosts instead
+                    // of waiting out step-scaled mint budgets.
+                    if (ready.isEmpty() && softDeadlineMs != null &&
+                        clockMs() >= softDeadlineMs
+                    ) {
+                        deadlineHit = true
+                        break
+                    }
                     // Grace expiry must not crown a >720p-only ready
                     // set while a 720p mint is still in flight
                     // (APK4406 Stranger AUTO-1080P black): extend in
@@ -252,7 +313,9 @@ class RecipeRunner(
                     ready += candidate to minted
                     val betterProofPending = pending.any { job ->
                         val other = candidates[jobs.indexOf(job)]
-                        other.proofTier < candidate.proofTier &&
+                        (other.proofTier < candidate.proofTier ||
+                            (other.proofTier == candidate.proofTier &&
+                                other.durationTier < candidate.durationTier)) &&
                             AutoRacePolicy.isInstantCandidate(other, waitCeiling)
                     }
                     if (!betterProofPending &&
@@ -315,6 +378,21 @@ class RecipeRunner(
                         " graceMs=" + AutoRacePolicy.HIGHER_BAND_GRACE_MS,
                     host = winner.first.recipe.host))
                 MintAttempt.Minted(winner.second)
+            } else if (deadlineHit) {
+                // Slow-but-alive batch + more waves server-side:
+                // AllFailed wave-fetches fresh hosts. Returning
+                // null here re-raced this same slow batch in the
+                // plain race — the Dhurandhar double wait.
+                MintAttempt.AllFailed(
+                    failures + AttemptFailure(
+                        candidates.firstOrNull()?.recipe?.recipeId,
+                        RecipeFailure(
+                            RecipeErrorClass.TIMEOUT, 0,
+                            detail = "auto race soft deadline " +
+                                AutoRacePolicy.SOFT_DEADLINE_MS + "ms",
+                        ),
+                    ),
+                )
             } else if (singleHeight) {
                 null
             } else {

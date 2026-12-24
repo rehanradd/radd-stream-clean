@@ -336,7 +336,7 @@ internal fun TopBar(
                     Box(Modifier.size(9.dp).background(MxBlue, CircleShape))
                     if (chromeMode != com.raddstream.app.player.PlayerAuditPolicy.TopBarChromeMode.MINIMAL) {
                         Spacer(Modifier.width(8.dp))
-                        Text(stringResource(R.string.player_buffering), color = Color.White.copy(alpha = 0.75f), fontSize = brandSp(14), maxLines = 1, softWrap = false)
+                        Text(com.raddstream.app.player.loadingLabel(stringResource(R.string.player_buffering), state.startElapsedMs), color = Color.White.copy(alpha = 0.75f), fontSize = brandSp(14), maxLines = 1, softWrap = false)
                     }
                 }
             }
