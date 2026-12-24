@@ -50,6 +50,23 @@ class QualityCardsHonestExtrasTest {
         assertEquals("Size checking…", seasonEpisodeSizeText(null))
     }
 
+    @Test fun wholeSeasonChipDetailRepricesHonestly() {
+        // Chip band + repriced total on the card; Wi-Fi note kept.
+        assertEquals(
+            "10 of 12 episodes · 720p · ≈ 1.8 GB · Wi-Fi only",
+            wholeSeasonChipDetail(10, 12, "720p", 1_800_000_000L, wifiOnly = true),
+        )
+        // Unknown total names no number (row adds Size checking…).
+        assertEquals(
+            "12 episodes · 480p",
+            wholeSeasonChipDetail(12, 12, "480p", null, wifiOnly = false),
+        )
+        assertEquals(
+            "1 episode · 1080p · ≈ 2.0 GB",
+            wholeSeasonChipDetail(1, 1, "1080p", 2_000_000_000L, wifiOnly = false),
+        )
+    }
+
     private fun print(
         id: Int,
         sizeBytes: Long?,

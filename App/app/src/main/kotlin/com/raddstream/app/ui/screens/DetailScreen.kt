@@ -4159,6 +4159,27 @@ internal fun DetailQualitySheetContent(
         episodeDownloadable(seasonNumber, it.numberWithinSeason)
     }
     val skippedCount = seasonEpisodes.size - downloadableEpisodes.size
+    // MovieBox chips (24 Dec): the Whole season card prices and
+    // starts exactly what ticking every downloadable episode in
+    // Choose would — same targets (pack-only episodes never count
+    // as one episode), same chip band, same proven sizes. No bands
+    // (guide-only / pack-only season) keeps the old row + path.
+    val wholeSeasonTargets = downloadableEpisodes.filter { !it.onlyPacked }
+    val wholeSeasonChipTotalBytes =
+        if (sheet.seasonQualityBands.isNotEmpty() &&
+            effectiveBand != null && wholeSeasonTargets.isNotEmpty()
+        ) {
+            com.raddstream.app.viewmodel.wholeSeasonChipTotalBytes(
+                wholeSeasonTargets.map {
+                    sheet.seasonEpisodeBandSizes[it.numberWithinSeason].orEmpty()
+                },
+                effectiveBand,
+            )
+        } else {
+            null
+        }
+    val wholeSeasonChipsWired = sheet.seasonQualityBands.isNotEmpty() &&
+        effectiveBand != null && wholeSeasonTargets.isNotEmpty()
     Box(modifier = Modifier.fillMaxWidth().heightIn(max = maxSheetHeight)) {
     Column(
         modifier = Modifier
@@ -4260,8 +4281,15 @@ internal fun DetailQualitySheetContent(
                 runCatching { StatFs(stripContext.filesDir.absolutePath).availableBytes }
                     .getOrNull()
             }
-            val neededBytes = sheet.wholeSeasonRow?.totalSizeBytes
-                ?: sheet.rows.firstOrNull { it.isRecommended }?.option?.sizeBytes
+            // Chip pick reprices the space check too — the strip
+            // must never warn (or stay silent) for the old total.
+            val neededBytes = if (wholeSeasonChipsWired) {
+                wholeSeasonChipTotalBytes
+            } else {
+                sheet.wholeSeasonRow?.totalSizeBytes
+                    ?: sheet.rows.firstOrNull { it.isRecommended }
+                        ?.option?.sizeBytes
+            }
             Surface(
                 shape = RaddTokens.Shape.ChoiceCard,
                 color = MaterialTheme.colorScheme.surfaceVariant,
@@ -4364,6 +4392,53 @@ internal fun DetailQualitySheetContent(
                     }
                 }
             }
+            // MovieBox quality chips: Auto first (names the
+            // band it saves), then the season's real bands.
+            // A tap reprices the Whole season card, every Choose row
+            // + the footer total at once; no dead chip — bands come
+            // from the VM's proven copies only.
+            if (sheet.seasonQualityBands.isNotEmpty()) {
+                LazyRow(
+                    horizontalArrangement = Arrangement.spacedBy(
+                        RaddTokens.Space.Sm,
+                    ),
+                ) {
+                    item(key = "dl-chip-auto") {
+                        FilterChip(
+                            selected = pickedBand == null,
+                            onClick = { pickedBand = null },
+                            label = {
+                                Text(
+                                    text = "Auto" + (sheet.seasonRecommendedBand
+                                        ?.let {
+                                            " · " + com.raddstream.app
+                                                .viewmodel.shortBandLabel(it)
+                                        } ?: ""),
+                                    style = raddChipTextStyle(),
+                                    maxLines = 1,
+                                )
+                            },
+                        )
+                    }
+                    items(
+                        sheet.seasonQualityBands,
+                        key = { "dl-chip-$it" },
+                    ) { band ->
+                        FilterChip(
+                            selected = pickedBand == band,
+                            onClick = { pickedBand = band },
+                            label = {
+                                Text(
+                                    text = com.raddstream.app.viewmodel
+                                        .shortBandLabel(band),
+                                    style = raddChipTextStyle(),
+                                    maxLines = 1,
+                                )
+                            },
+                        )
+                    }
+                }
+            }
             when (seriesTab) {
                 "choose" -> {
                     Text(
@@ -4371,53 +4446,6 @@ internal fun DetailQualitySheetContent(
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.SemiBold,
                     )
-                    // MovieBox quality chips: Auto first (names the
-                    // band it saves), then the season's real bands.
-                    // A tap reprices every row + the footer total at
-                    // once; no dead chip — bands come from the VM's
-                    // proven copies only.
-                    if (sheet.seasonQualityBands.isNotEmpty()) {
-                        LazyRow(
-                            horizontalArrangement = Arrangement.spacedBy(
-                                RaddTokens.Space.Sm,
-                            ),
-                        ) {
-                            item(key = "dl-chip-auto") {
-                                FilterChip(
-                                    selected = pickedBand == null,
-                                    onClick = { pickedBand = null },
-                                    label = {
-                                        Text(
-                                            text = "Auto" + (sheet.seasonRecommendedBand
-                                                ?.let {
-                                                    " · " + com.raddstream.app
-                                                        .viewmodel.shortBandLabel(it)
-                                                } ?: ""),
-                                            style = raddChipTextStyle(),
-                                            maxLines = 1,
-                                        )
-                                    },
-                                )
-                            }
-                            items(
-                                sheet.seasonQualityBands,
-                                key = { "dl-chip-$it" },
-                            ) { band ->
-                                FilterChip(
-                                    selected = pickedBand == band,
-                                    onClick = { pickedBand = band },
-                                    label = {
-                                        Text(
-                                            text = com.raddstream.app.viewmodel
-                                                .shortBandLabel(band),
-                                            style = raddChipTextStyle(),
-                                            maxLines = 1,
-                                        )
-                                    },
-                                )
-                            }
-                        }
-                    }
                     seasonMissingNote?.let { note ->
                         Text(
                             note,
@@ -4545,9 +4573,44 @@ internal fun DetailQualitySheetContent(
                         )
                     }
                     sheet.wholeSeasonRow?.let { row ->
+                        // Chips wired: the card names the chip band
+                        // + its repriced total and starts the whole
+                        // season at that band directly — no second
+                        // quality sheet. Unknown total stays honest
+                        // (Size checking…), Wi-Fi note preserved.
+                        val chipRow = if (wholeSeasonChipsWired) {
+                            row.copy(
+                                detail = wholeSeasonChipDetail(
+                                    downloadable = wholeSeasonTargets.size,
+                                    total = seasonEpisodes.size,
+                                    bandLabel = com.raddstream.app.viewmodel
+                                        .shortBandLabel(effectiveBand!!),
+                                    totalSizeBytes = wholeSeasonChipTotalBytes,
+                                    wifiOnly = row.detail.contains("Wi-Fi only"),
+                                ),
+                                totalSizeBytes = wholeSeasonChipTotalBytes,
+                                sizeNamedInDetail = wholeSeasonChipTotalBytes != null,
+                            )
+                        } else {
+                            row
+                        }
                         DetailQualitySeriesRow(
-                            row = row,
-                            onClick = { onSeriesRow(row.kind) },
+                            row = chipRow,
+                            onClick = {
+                                if (wholeSeasonChipsWired) {
+                                    onStartBatch(
+                                        effectiveBand!!,
+                                        wholeSeasonTargets.map {
+                                            BatchEpisodeTarget(
+                                                seasonNumber,
+                                                it.numberWithinSeason,
+                                            )
+                                        },
+                                    )
+                                } else {
+                                    onSeriesRow(row.kind)
+                                }
+                            },
                             emphasized = true,
                         )
                     }
@@ -5177,6 +5240,33 @@ internal fun episodeSelectSizeBytes(episode: EpisodeGroup): Long? =
         .maxByOrNull { it.rankKey }
         ?.sizeBytes
         ?.takeIf { it >= 1_000_000 }
+
+/**
+ * Whole season card line at the picked chip: count, band, repriced
+ * total. Unknown total names no number (the row adds Size
+ * checking…); the viewer's Wi-Fi-only note rides along. Pure.
+ */
+internal fun wholeSeasonChipDetail(
+    downloadable: Int,
+    total: Int,
+    bandLabel: String,
+    totalSizeBytes: Long?,
+    wifiOnly: Boolean,
+): String {
+    val count = if (total > downloadable) {
+        "$downloadable of $total episodes"
+    } else {
+        "$downloadable episode${if (downloadable == 1) "" else "s"}"
+    }
+    val parts = listOfNotNull(
+        count,
+        bandLabel.takeIf { it.isNotBlank() },
+        totalSizeBytes?.takeIf { it >= 1_000_000 }
+            ?.let { "≈ ${formatMiB(it)}" },
+        if (wifiOnly) "Wi-Fi only" else null,
+    )
+    return parts.joinToString(" · ")
+}
 
 internal fun seasonEpisodeSizeText(sizeBytes: Long?): String =
     sizeBytes?.takeIf { it >= 1_000_000 }?.let { "≈ ${formatMiB(it)}" } ?: "Size checking…"

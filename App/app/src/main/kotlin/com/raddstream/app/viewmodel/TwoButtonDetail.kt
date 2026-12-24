@@ -1616,6 +1616,27 @@ fun episodeBandSizeBytes(bandSizes: Map<String, Long?>, picked: String): Long? {
         ?.takeIf { it >= 1_000_000 }
 }
 
+/**
+ * MovieBox chips (24 Dec): whole-season total at the picked chip —
+ * the sum of every downloadable episode's [episodeBandSizeBytes] at
+ * that band, so the Whole season card, the free-space strip and the
+ * batch that actually starts all name the same price. Null when
+ * there is nothing to price or any episode size is unknown — a
+ * partial sum presented as the season total would understate the
+ * keep. Pure.
+ */
+fun wholeSeasonChipTotalBytes(
+    episodeBandSizes: Collection<Map<String, Long?>>,
+    picked: String,
+): Long? {
+    if (episodeBandSizes.isEmpty()) return null
+    var total = 0L
+    for (bandSizes in episodeBandSizes) {
+        total += episodeBandSizeBytes(bandSizes, picked) ?: return null
+    }
+    return total
+}
+
 fun batchRecommendedBand(
     bands: List<String>,
     dataSaver: Boolean,

@@ -10,6 +10,7 @@ import com.raddstream.app.ui.screens.seasonDownloadSummary
 import com.raddstream.app.ui.screens.sidecarLine
 import com.raddstream.app.ui.screens.totalSizeLabel
 import com.raddstream.app.viewmodel.episodeBandSizeBytes
+import com.raddstream.app.viewmodel.wholeSeasonChipTotalBytes
 import com.raddstream.app.viewmodel.shouldRefreshStorage
 import java.io.ByteArrayOutputStream
 import kotlinx.coroutines.runBlocking
@@ -145,6 +146,30 @@ class Lane3902DownloadsTest {
         // Unknown size stays unknown; no bands = no price.
         assertNull(episodeBandSizeBytes(mapOf("720p" to null), "720p"))
         assertNull(episodeBandSizeBytes(emptyMap(), "720p"))
+    }
+
+    @Test
+    fun `whole season chip total reprices every episode honestly`() {
+        val episodes = listOf(
+            mapOf<String, Long?>("1080p" to 2_000_000_000L, "720p" to 1_000_000_000L, "480p" to 500_000_000L),
+            mapOf<String, Long?>("720p" to 800_000_000L, "480p" to 400_000_000L),
+        )
+        // Chip tap = new season price; E2 has no 1080p copy, so the
+        // 1080p chip carries it to its best copy below (720p) — the
+        // same carry the batch start applies, never an invented size.
+        assertEquals(2_800_000_000L, wholeSeasonChipTotalBytes(episodes, "1080p"))
+        assertEquals(1_800_000_000L, wholeSeasonChipTotalBytes(episodes, "720p"))
+        assertEquals(900_000_000L, wholeSeasonChipTotalBytes(episodes, "480p"))
+        // One unknown episode size = no season total, never a partial sum.
+        assertNull(
+            wholeSeasonChipTotalBytes(
+                episodes + mapOf<String, Long?>("720p" to null),
+                "720p",
+            ),
+        )
+        // Nothing to price = no total.
+        assertNull(wholeSeasonChipTotalBytes(emptyList(), "720p"))
+        assertNull(wholeSeasonChipTotalBytes(listOf(emptyMap()), "720p"))
     }
 
     @Test
