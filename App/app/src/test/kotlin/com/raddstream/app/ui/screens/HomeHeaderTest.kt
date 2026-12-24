@@ -2,6 +2,7 @@ package com.raddstream.app.ui.screens
 
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -10,6 +11,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
 import androidx.compose.ui.unit.dp
@@ -170,9 +172,11 @@ class HomeHeaderTest {
         listOf("All", "Movies", "Series", "Anime", "Hindi").forEach {
             compose.onNodeWithText(it).assertIsDisplayed()
         }
-        // Language chips continue in the scrolling row.
-        listOf("Urdu", "Punjabi", "Dual", "Eng Sub", "Original").forEach {
-            compose.onNodeWithText(it).assertExists()
+        // Language chips continue in the lazy scrolling row: scroll
+        // each into composition, then it must display.
+        listOf("Urdu", "Punjabi", "Dual", "Eng Sub", "Original").forEach { label ->
+            compose.onNodeWithTag(HomeFilterRowTag).performScrollToNode(hasText(label))
+            compose.onNodeWithText(label).assertIsDisplayed()
         }
         val bounds = compose.onNodeWithTag("filterChip_All").fetchSemanticsNode().boundsInRoot
         with(compose.density) {
