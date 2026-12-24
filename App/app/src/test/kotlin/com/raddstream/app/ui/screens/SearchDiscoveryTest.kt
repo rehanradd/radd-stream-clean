@@ -8,6 +8,10 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.hasScrollAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.onNode
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.geometry.Offset
 import com.raddstream.app.network.models.Post
@@ -126,17 +130,7 @@ class SearchDiscoveryTest {
         // "For you" sits below the fold and the lazy grid has not
         // composed it, so performScrollTo cannot find it; swipe the
         // grid the way HomeHeaderTest scrolls its feed.
-        repeat(12) {
-            if (compose.onAllNodesWithText("For you").fetchSemanticsNodes().isNotEmpty()) return@repeat
-            compose.onRoot().performTouchInput {
-                swipe(
-                    start = Offset(center.x, center.y * 1.6f),
-                    end = Offset(center.x, center.y * 0.6f),
-                    durationMillis = 400,
-                )
-            }
-            compose.waitForIdle()
-        }
+        compose.onNode(hasScrollAction()).performScrollToNode(hasText("For you"))
         compose.onNodeWithText("For you").assertIsDisplayed()
     }
 
