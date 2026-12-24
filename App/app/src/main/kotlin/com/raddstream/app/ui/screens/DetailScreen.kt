@@ -147,6 +147,7 @@ import com.raddstream.app.network.models.detailSeasonIdentityTitle
 import com.raddstream.app.network.models.isUsableArtUrl
 import com.raddstream.app.network.models.parseCastNames
 import com.raddstream.app.ui.components.NotificationPermissionAsk
+import com.raddstream.app.ui.components.shinyJadeBackground
 import com.raddstream.app.ui.components.shouldAskNotificationPermission
 import com.raddstream.app.ui.components.CapabilityChip
 import com.raddstream.app.ui.components.cleanQualityBadge
@@ -3554,6 +3555,9 @@ private fun PrimaryActions(
                     .weight(1.75f)
                     .heightIn(min = RaddTokens.Component.DetailPrimaryActionMinHeight)
                     .pressScale(playSource)
+                    // Owner shiny mockup (24 Dec): Play is the glowing
+                    // jade pill, Download stays quiet glass beside it.
+                    .shinyJadeBackground(RaddTokens.Shape.Pill, enabled = playEnabled)
                     // Spacious pass (Dec 2026): the label paints on one
                     // line with an ellipsis now — the full label stays
                     // the button's spoken name, so TalkBack still hears
@@ -3572,15 +3576,15 @@ private fun PrimaryActions(
                 // floor, not the button's painted size. The Download pill
                 // beside it keeps its tonal treatment — Play is the one
                 // strong element on the page, everything else quiet.
-                shape = RaddTokens.Shape.Input,
+                shape = RaddTokens.Shape.Pill,
                 // D-29: a disabled Play keeps the same shape and language as the
                 // enabled one — a tonal fill, not a dead grey slab. The reason it
                 // cannot start rides right under the button, so the tonal state
                 // is never mistaken for a working one.
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = MaterialTheme.colorScheme.primary,
+                    containerColor = Color.Transparent,
                     contentColor = MaterialTheme.colorScheme.onPrimary,
-                    disabledContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    disabledContainerColor = Color.Transparent,
                     disabledContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
                 ),
                 contentPadding = PaddingValues(horizontal = RaddTokens.Component.DetailPlayButtonPaddingHorizontal, vertical = RaddTokens.Space.Md),

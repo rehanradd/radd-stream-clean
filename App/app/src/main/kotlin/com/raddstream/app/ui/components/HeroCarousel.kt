@@ -650,11 +650,12 @@ fun HeroCarousel(
                         modifier = Modifier
                             .height(if (design.buttonHeightDp != 52)
                                 design.buttonHeightDp.dp else 44.dp) // token-exempt: panel button height default geometry
-                            .clip(if (design.buttonRadiusDp != 14)
-                                androidx.compose.foundation.shape.RoundedCornerShape(
-                                    design.buttonRadiusDp.dp)
-                                else RaddTokens.Shape.Pill)
-                            .background(MaterialTheme.colorScheme.primary)
+                            .shinyJadeBackground(
+                                if (design.buttonRadiusDp != 14)
+                                    androidx.compose.foundation.shape.RoundedCornerShape(
+                                        design.buttonRadiusDp.dp)
+                                else RaddTokens.Shape.Pill,
+                            )
                             .padding(horizontal = if (design.buttonPaddingHDp != 20)
                                 design.buttonPaddingHDp.dp else 14.dp), // token-exempt: panel button padding default geometry
                         verticalAlignment = Alignment.CenterVertically,

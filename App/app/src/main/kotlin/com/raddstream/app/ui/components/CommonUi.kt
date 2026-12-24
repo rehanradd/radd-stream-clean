@@ -54,12 +54,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -333,6 +335,35 @@ fun CenteredMockupDialog(
             }
         }
     }
+}
+
+/**
+ * Owner shiny mockup (24 Dec 2026): the one jade action surface every
+ * screen shares — Home WATCH NOW, Detail Play, Downloads Play pill.
+ * Flat primary read dull/website-like beside the mockup; this is a
+ * top-lit jade gradient with a hairline gloss edge and a soft jade
+ * shadow, same shape the caller already chose. Disabled keeps the
+ * honest tonal slab, never a glowing dead button.
+ */
+@Composable
+fun Modifier.shinyJadeBackground(shape: Shape, enabled: Boolean = true): Modifier {
+    val primary = MaterialTheme.colorScheme.primary
+    if (!enabled) {
+        return this.background(MaterialTheme.colorScheme.surfaceContainerHigh, shape)
+    }
+    return this
+        .shadow(8.dp, shape, ambientColor = primary, spotColor = primary)
+        .background(
+            Brush.linearGradient(
+                listOf(
+                    lerp(primary, Color.White, 0.38f),
+                    primary,
+                    lerp(primary, Color.Black, 0.16f),
+                ),
+            ),
+            shape,
+        )
+        .border(1.dp, Color.White.copy(alpha = 0.35f), shape)
 }
 
 @Composable
