@@ -1673,11 +1673,9 @@ internal fun DetailContent(
     // and synopsis are derived once here so the dropdown row, the
     // one-line Starring row and the More sheet can never disagree
     // (no duplicate sections painting the same fact twice).
-    val detailChips = detailLanguageChips(
-        qualityOptions, post.originalLanguage,
-        fallbackAudioLanguages = listOfNotNull(post.language) +
-            post.languages.orEmpty().filterNotNull(),
-    )
+    // Language chips are computed below, after the selected
+    // episode is known: a series dropdown reads that episode's
+    // own proof, never the title-level catalog fallback.
     val synopsis = post.synopsis?.takeIf { it.isNotBlank() }
         ?.let { UserWords.cleanSynopsis(UserWords.stripSectionMarkers(it)) }
     val castPeople = post.castPeople.orEmpty().filter { it.name.isNotBlank() }
@@ -1721,6 +1719,28 @@ internal fun DetailContent(
         } else {
             onPlayPrimary()
         }
+    }
+    // Episode proof, not title fallback: for a series the
+    // dropdown names only audio proven for the selected episode
+    // (its guide primary copy, else its best print). The
+    // title-level post.language/languages catalog words used to
+    // paint a Hindi chip on episodes carrying no Hindi at all.
+    // Movies keep the stored-metadata fallback while the copy's
+    // inside tracks are still unknown. No episode proof reads
+    // the original language by name, else Original — never None.
+    val detailEpisodeGroup = detailSelectedSeason?.episodes
+        ?.firstOrNull { it.numberWithinSeason == selectedEpisode }
+    val detailChips = if (isSeries) {
+        detailLanguageChips(
+            emptyList(), post.originalLanguage,
+            fallbackAudioLanguages = episodeProvenAudioLanguages(detailEpisodeGroup),
+        )
+    } else {
+        detailLanguageChips(
+            qualityOptions, post.originalLanguage,
+            fallbackAudioLanguages = listOfNotNull(post.language) +
+                post.languages.orEmpty().filterNotNull(),
+        )
     }
     LazyColumn(
         state = detailListState,
@@ -3381,6 +3401,10 @@ private fun DetailInlinePosterArt(
     )
 }
 
+/** Inline preview audio tag: the Detail pick as a BCP-47 tag, null = copy default. Pure. */
+internal fun detailInlineAudioTag(audioLanguage: String?): String? =
+    AudioTrackMatcher.preferredAudioLanguageTag(audioLanguage)
+
 /** Inline surface decision, pure: preview copy + Play allowed + not failed. */
 internal fun detailInlineShowsPlayer(
     hasPreview: Boolean,
@@ -3504,18 +3528,23 @@ private fun DetailInlineTitlePlayer(
             player.release()
         }
     }
-    LaunchedEffect(player, preview.url) {
+    LaunchedEffect(player, preview.url, preview.audioLanguage) {
         if (player != null) {
             player.volume = if (muted) 0f else 1f
             val subtitleOff = preview.subtitleLanguage?.trim()
                 ?.equals("Off", ignoreCase = true) == true
             val textTag = AudioTrackMatcher
                 .preferredTextLanguageTag(preview.subtitleLanguage)
+            // Preferred audio, same pick Play carries: without
+            // this the preview unmuted on the copy's default
+            // track while the dropdown named another language.
+            val audioTag = detailInlineAudioTag(preview.audioLanguage)
             player.trackSelectionParameters = player.trackSelectionParameters
                 .buildUpon()
                 .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, subtitleOff)
                 .apply {
                     if (textTag != null) setPreferredTextLanguage(textTag)
+                    if (audioTag != null) setPreferredAudioLanguages(audioTag)
                 }
                 .build()
             player.setMediaItem(
@@ -4563,6 +4592,27 @@ internal fun detailProvenAudioLanguages(options: List<QualityOption>): List<Stri
     ).filter { it !in setOf("dual", "multi", "dual audio") }
     val rank = listOf("hindi", "urdu", "punjabi")
     return found.sortedWith(compareBy({ rank.indexOf(it).takeIf { i -> i >= 0 } ?: rank.size }, { it }))
+}
+
+/**
+ * Audio proven for THIS episode only, pure: the guide primary
+ * copy's track truth first (the same source [episodeSubLine]
+ * reads, so the episode row and the dropdown agree), else the
+ * best playable print's structured languages. Empty when the
+ * episode carries no proof — the caller then names the
+ * original, never a title-level catalog claim. Dual/Multi
+ * marker words are not a language.
+ */
+internal fun episodeProvenAudioLanguages(episode: EpisodeGroup?): List<String> {
+    episode ?: return emptyList()
+    val guide = WireText.normalizedLanguages(episode.guideAudioLanguages)
+        .filter { it !in setOf("dual", "multi", "dual audio") }
+    if (guide.isNotEmpty()) return guide
+    val print = episode.prints.filter { it.playableHere }
+        .maxByOrNull { it.rankKey } ?: episode.bestPrint ?: return emptyList()
+    return WireText.normalizedLanguages(
+        print.languages.filter { isKnownLanguage(it.trim()) },
+    ).filter { it !in setOf("dual", "multi", "dual audio") }
 }
 
 /** One Detail language option. [audio] is the track language a tap locks; blank = unknown Original. */
@@ -5656,11 +5706,16 @@ internal fun DetailQualitySheetContent(
         mutableStateOf(
             movieLanguageChips.firstOrNull {
                 it.audio == WireText.normalizeLanguage(selectedAudio)
-            }?.label,
+            }?.label ?: WireText.languageDisplayName(selectedAudio),
         )
     }
+    // A Detail pick this sheet cannot honour stays named as
+    // the pick (synthetic chip) so the no-match band below can
+    // say so — it never silently becomes the first chip.
     val selectedMovieChip = movieLanguageChips.firstOrNull {
         it.label == pickedMovieLanguageLabel
+    } ?: pickedMovieLanguageLabel?.let { label ->
+        DetailLanguageChip(label, WireText.normalizeLanguage(selectedAudio) ?: "")
     } ?: movieLanguageChips.firstOrNull()
     val selectedMovieRow = movieDownloadSelectedRow(
         liveMovieRows, pickedMovieBand, selectedMovieChip,
@@ -6274,25 +6329,12 @@ internal fun DetailQualitySheetContent(
                                     if (locked) {
                                         onLockedRow()
                                     } else {
+                                        // Picks never move each
+                                        // other: a band with no copy
+                                        // in the picked language
+                                        // shows the no-match band,
+                                        // the language stays picked.
                                         pickedMovieBand = band
-                                        // Keep footer truth: if this
-                                        // band has no copy in the picked
-                                        // language, move language to a
-                                        // chip this band really carries.
-                                        val chip = selectedMovieChip
-                                        if (chip != null && bandRows.none {
-                                                movieDownloadChipMatches(it.option, chip)
-                                            }
-                                        ) {
-                                            pickedMovieLanguageLabel =
-                                                movieLanguageChips.firstOrNull { candidate ->
-                                                    bandRows.any {
-                                                        movieDownloadChipMatches(
-                                                            it.option, candidate,
-                                                        )
-                                                    }
-                                                }?.label
-                                        }
                                     }
                                 },
                                 label = {
@@ -6321,26 +6363,13 @@ internal fun DetailQualitySheetContent(
                                 FilterChip(
                                     selected = selectedMovieChip?.label == chip.label,
                                     onClick = {
+                                        // No silent fallback band:
+                                        // the quality pick stays
+                                        // exactly where the viewer
+                                        // put it; a language with no
+                                        // copy at that band shows
+                                        // the no-match band instead.
                                         pickedMovieLanguageLabel = chip.label
-                                        // Keep footer truth: if the
-                                        // picked band has no copy in
-                                        // this language, move quality
-                                        // to a band that really does.
-                                        val band = pickedMovieBand
-                                        if (band != null && liveMovieRows.none {
-                                                it.band == band &&
-                                                    movieDownloadChipMatches(it.option, chip)
-                                            }
-                                        ) {
-                                            pickedMovieBand = liveMovieRows
-                                                .firstOrNull {
-                                                    it.isRecommended &&
-                                                        movieDownloadChipMatches(it.option, chip)
-                                                }?.band
-                                                ?: liveMovieRows.firstOrNull {
-                                                    movieDownloadChipMatches(it.option, chip)
-                                                }?.band
-                                        }
                                     },
                                     label = {
                                         Text(
@@ -6351,6 +6380,26 @@ internal fun DetailQualitySheetContent(
                                     },
                                 )
                             }
+                        }
+                    }
+                    movieDownloadNoMatchNote(
+                        liveMovieRows, pickedMovieBand, selectedMovieChip,
+                    )?.let { note ->
+                        Surface(
+                            color = MaterialTheme.colorScheme.surfaceVariant,
+                            shape = RaddTokens.Shape.Card,
+                            modifier = Modifier.fillMaxWidth()
+                                .testTag("movie-dl-language-no-match"),
+                        ) {
+                            Text(
+                                text = note,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(
+                                    horizontal = RaddTokens.Space.Md,
+                                    vertical = RaddTokens.Space.Sm,
+                                ),
+                            )
                         }
                     }
                     // Sticky footer reserve: last chip row never
@@ -6435,7 +6484,9 @@ internal fun DetailQualitySheetContent(
             ) {
                 Text(
                     text = movieDownloadFooterText(
-                        languageLabel = selectedMovieChip?.label,
+                        languageLabel = movieDownloadFooterLanguageLabel(
+                            row.option, selectedMovieChip,
+                        ),
                         bandLabel = com.raddstream.app.viewmodel
                             .shortBandLabel(row.band),
                         sizeBytes = row.option?.sizeBytes,
@@ -7040,6 +7091,52 @@ internal fun movieDownloadSelectedRow(
             ?: live.firstOrNull { !it.isAuto && matches(it) }
             ?: live.firstOrNull { matches(it) }
     }
+}
+
+/**
+ * No-match band words, pure: the picked language has no copy
+ * at the picked band (or at any band on Auto) — say so in
+ * plain words instead of silently moving the band or the
+ * language chip. Null when an exact copy exists (an
+ * unknown-audio copy counts as downloadable, see
+ * [movieDownloadChipMatches]) or nothing is picked.
+ */
+internal fun movieDownloadNoMatchNote(
+    rows: List<com.raddstream.app.viewmodel.QualitySheetRow>,
+    pickedBand: String?,
+    chip: DetailLanguageChip?,
+): String? {
+    if (chip == null || chip.audio.isBlank()) return null
+    if (movieDownloadSelectedRow(rows, pickedBand, chip) != null) return null
+    return if (pickedBand != null) {
+        "${chip.label} is not available in " +
+            com.raddstream.app.viewmodel.shortBandLabel(pickedBand) +
+            ". Pick another quality or language."
+    } else {
+        "${chip.label} is not available for this download. " +
+            "Pick another language."
+    }
+}
+
+/**
+ * Footer language, honest: the picked language only when this
+ * copy's proven inside audio carries it. Unknown inside audio
+ * (tracks=[]) may still download — it cannot disprove the
+ * pick — but the footer must not claim the same track: it
+ * reads "Original". Proven audio the pick did not name reads
+ * its own first proven language. Pure.
+ */
+internal fun movieDownloadFooterLanguageLabel(
+    option: QualityOption?,
+    chip: DetailLanguageChip?,
+): String {
+    option ?: return chip?.label ?: "Original"
+    val proven = detailProvenAudioLanguages(listOf(option))
+    if (chip != null && chip.audio.isNotBlank() && chip.audio in proven) {
+        return chip.label
+    }
+    val first = proven.firstOrNull() ?: return "Original"
+    return WireText.languageDisplayName(first) ?: "Original"
 }
 
 /** Exact movie footer: Start Download, language, quality, honest size. Pure. */

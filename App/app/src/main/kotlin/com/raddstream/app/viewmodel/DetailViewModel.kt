@@ -493,6 +493,10 @@ data class DetailInlinePreview(
     /** Effective subtitle language in force (stored pick, else
      *  region/English default; "Off" stays Off). */
     val subtitleLanguage: String? = null,
+    /** Detail dropdown / preferred audio in force: the inline
+     *  player must pick this track, never the copy's default
+     *  track, so unmuting the preview sounds like Play will. */
+    val audioLanguage: String? = null,
     /** APK4673: exact copy playing inline; fullscreen joins it. */
     val recipeId: String? = null,
     val band: String? = null,
@@ -6367,6 +6371,7 @@ class DetailViewModel @Inject constructor(
                         subtitleLanguage = LanguageDefaults.effectiveSubtitleLanguage(
                             storedSubtitleLanguage, userRegion,
                         ),
+                        audioLanguage = effectiveDetailAudioPick(),
                         recipeId = minted.recipe.recipeId,
                         band = minted.band,
                     ),
@@ -6417,6 +6422,7 @@ class DetailViewModel @Inject constructor(
                     subtitleLanguage = LanguageDefaults.effectiveSubtitleLanguage(
                         storedSubtitleLanguage, userRegion,
                     ),
+                    audioLanguage = effectiveDetailAudioPick(),
                 ),
             )
         }
