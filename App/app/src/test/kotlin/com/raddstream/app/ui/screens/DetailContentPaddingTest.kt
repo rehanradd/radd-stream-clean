@@ -103,7 +103,7 @@ class DetailContentPaddingTest {
         val source = java.io.File(
             "src/main/kotlin/com/raddstream/app/ui/screens/DetailScreen.kt",
         ).readText()
-        assertTrue("actions are a sticky header", "stickyHeader(key = \"detail-actions\"" in source)
+        assertTrue("mockup Download row is in flow, never sticky", "item(key = \"detail-actions\"" in source && "stickyHeader(key = \"detail-actions\"" !in source)
         assertTrue("stuck bar takes status-bar inset", ".statusBarsPadding()" in source)
     }
 }

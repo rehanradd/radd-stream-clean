@@ -6,6 +6,7 @@ import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
@@ -107,7 +108,7 @@ class DetailHeroPlayTest {
             playLabel = "Play",
             onPlayPrimary = { fired = true },
         )
-        compose.onNodeWithText("Play").assertIsDisplayed().assertIsEnabled().performClick()
+        compose.onNodeWithContentDescription("Play").assertIsDisplayed().assertIsEnabled().performClick()
         assertTrue(fired)
     }
 
@@ -116,7 +117,9 @@ class DetailHeroPlayTest {
         // Audit Detail #1: resume names the episode and the time left,
         // never the band.
         content(playLabel = "Resume · 23 min left")
-        compose.onNodeWithText("Resume").assertIsDisplayed()
+        // Mockup: Play lives on the video; Download alone below.
+        compose.onNodeWithContentDescription("Play").assertIsDisplayed()
+        compose.onNodeWithTag(PrimaryDownloadPillTag).assertIsDisplayed()
     }
 
     @Test
@@ -129,7 +132,7 @@ class DetailHeroPlayTest {
             downloadEnabled = true,
         )
         compose.onNodeWithText(reason).assertIsDisplayed()
-        compose.onNodeWithText("Play").assertIsNotEnabled()
+        compose.onNodeWithContentDescription("Play").assertIsNotEnabled()
         // P1-7 (Nov 2026): the page now carries two "Download" actions —
         // the primary button above and the utility row's mirror below —
         // so the query scopes to the primary by tag.
@@ -146,7 +149,7 @@ class DetailHeroPlayTest {
         )
         compose.onNodeWithText("This title isn't available right now. Try again later.")
             .assertIsDisplayed()
-        compose.onNodeWithText("Play").assertIsNotEnabled()
+        compose.onNodeWithContentDescription("Play").assertIsNotEnabled()
         // No reason, no way out on this page — [Try again] only appears
         // when the page knows a reason to retry from.
         compose.onNodeWithText("Try again").assertDoesNotExist()
@@ -159,7 +162,7 @@ class DetailHeroPlayTest {
             downloadEnabled = false,
             downloadHint = "Nothing to save for this title.",
         )
-        compose.onNodeWithText("Play").assertIsNotEnabled()
+        compose.onNodeWithContentDescription("Play").assertIsNotEnabled()
         // P1-7 (Nov 2026): two "Download" actions on the page now — the
         // primary button above and the utility row's mirror below. The
         // query scopes to the primary by tag.

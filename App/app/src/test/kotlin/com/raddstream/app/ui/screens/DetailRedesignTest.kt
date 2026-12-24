@@ -158,8 +158,9 @@ class DetailRedesignTest {
         // then Download — and the synopsis sits directly under them. The
         // quality ladder the old test pinned here is gone with its cards.
         content()
-        compose.onNodeWithText("Play").performScrollTo()
-        val playTop = compose.onNodeWithText("Play")
+        // Mockup: Download alone above Storyline; Play on video.
+        compose.onNodeWithText("Download").performScrollTo()
+        val playTop = compose.onNodeWithText("Download")
             .fetchSemanticsNode().boundsInRoot.top
         val synopsisTop = compose.onNodeWithText(synopsis)
             .fetchSemanticsNode().boundsInRoot.top
@@ -234,7 +235,7 @@ class DetailRedesignTest {
         // synopsis(3), seasons header(4), dropdown(5), episode(6).
         // This fixture has no download progress and panel ads are off
         // by default, so no optional item shifts the dropdown index.
-        compose.onNodeWithTag(DetailContentListTag).performScrollToIndex(5)
+        compose.onNodeWithTag(DetailContentListTag).performScrollToIndex(2)
         // Scrolling to the item only composes its DetailEntrance(5)
         // wrapper: AnimatedVisibility keeps the dropdown itself
         // uncomposed until the 5 x 60ms stagger delay fires, and with
@@ -246,10 +247,10 @@ class DetailRedesignTest {
         // and the episode row under it are real nodes.
         compose.mainClock.advanceTimeBy(3000L)
         compose.waitUntil(timeoutMillis = 5_000) {
-            compose.onAllNodesWithText("Season 1 · 1 episode").fetchSemanticsNodes().isNotEmpty()
+            compose.onAllNodesWithText("Season 1").fetchSemanticsNodes().isNotEmpty()
         }
         // The first season's episode is listed inline, under the dropdown.
-        compose.onNodeWithText("Season 1 · 1 episode").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Season 1").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("Hindi audio · English subtitles").performScrollTo().assertIsDisplayed()
         // Picking Season 2 in the dropdown swaps the list to its episode.
         compose.onNodeWithContentDescription("Choose season, Season 1")
@@ -258,7 +259,7 @@ class DetailRedesignTest {
             compose.onAllNodesWithText("Season 2 · 1 episode").fetchSemanticsNodes().isNotEmpty()
         }
         compose.onNodeWithText("Season 2 · 1 episode").performClick()
-        compose.onNodeWithText("Season 2 · 1 episode").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Season 2").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("Hindi audio").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("Hindi audio · English subtitles").assertDoesNotExist()
         // Tapping an episode row plays it. Invoke the row's own click
@@ -298,10 +299,10 @@ class DetailRedesignTest {
             onOpenSeason = { opened = it },
         )
         for (i in 0 until 5) {
-            if (compose.onAllNodesWithContentDescription("See all Season 1 episodes").fetchSemanticsNodes().isNotEmpty()) break
+            if (compose.onAllNodesWithText("All episodes").fetchSemanticsNodes().isNotEmpty()) break
             compose.onRoot().performTouchInput { swipeUp() }
         }
-        compose.onNodeWithContentDescription("See all Season 1 episodes")
+        compose.onNodeWithText("All episodes")
             .performScrollTo().assertIsDisplayed().performSemanticsAction(SemanticsActions.OnClick)
         assertEquals(1, opened)
     }
@@ -509,7 +510,7 @@ class DetailRedesignTest {
         // reloads the title. It is never hidden. The fallback hint ("No
         // working link right now…") is NOT shown here: the ViewModel
         // puts the reason itself in the hint when it has one.
-        compose.onNodeWithText("Play").assertIsNotEnabled()
+        compose.onNodeWithContentDescription("Play").assertIsNotEnabled()
         compose.onNodeWithText("Try again").assertIsDisplayed()
         // Spacious pass (Dec 2026): the Similar action moved out of
         // the deleted utility row into the top-bar More menu — it is

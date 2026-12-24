@@ -18,7 +18,7 @@ class ShinyMockupButtonsTest {
         val hero = src("app/src/main/kotlin/com/raddstream/app/ui/components/HeroCarousel.kt")
         assertTrue(hero.contains(".shinyJadeBackground("))
         val detail = src("app/src/main/kotlin/com/raddstream/app/ui/screens/DetailScreen.kt")
-        assertTrue(detail.contains(".shinyJadeBackground(RaddTokens.Shape.Pill, enabled = playEnabled)"))
+        assertTrue(detail.contains(".shinyJadeBackground(RaddTokens.Shape.Input, enabled = downloadEnabled)")) // mockup Download alone jade
         val downloads = src("app/src/main/kotlin/com/raddstream/app/ui/screens/DownloadsScreen.kt")
         assertTrue(downloads.contains(".shinyJadeBackground(RaddTokens.Shape.Pill)"))
     }

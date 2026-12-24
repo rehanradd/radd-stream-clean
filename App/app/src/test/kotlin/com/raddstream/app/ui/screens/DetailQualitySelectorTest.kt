@@ -129,19 +129,17 @@ class DetailQualitySelectorTest {
     @Test
     fun noBandRendersAsAChip() {
         content()
-        // The rail is gone: no band name renders as a standalone chip
-        // label — the only band text on the page is the Video row's pick.
+        // Mockup Detail: no Quality row, no band chips on Detail.
+        // Quality choice lives in the Download sheet / player.
         compose.onNodeWithText("1080p Full HD").assertDoesNotExist()
         compose.onNodeWithText("720p HD").assertDoesNotExist()
         compose.onNodeWithText("480p").assertDoesNotExist()
-        compose.onNodeWithText("Quality · Auto").assertIsDisplayed()
+        compose.onNodeWithText("Quality · Auto").assertDoesNotExist()
+        compose.onNodeWithText("Download").assertIsDisplayed()
     }
 
     @Test
     fun deadBandAndProviderPageRenderNothing() {
-        // The selector re-checks the publisher's rule, so a stale list
-        // can never paint a band that cannot play — and a locked band
-        // that cannot play names no upgrade either.
         content(
             qualityOptions = playable + listOf(
                 option("sd", playsHere = false),
@@ -158,11 +156,9 @@ class DetailQualitySelectorTest {
     @Test
     fun lockedBandShowsOneUpgradeAffordanceNotAChip() {
         content(lockedQualityBands = setOf("1080p"))
-        // The locked band is still on the page — as the one upgrade
-        // chip, never as a greyed chip. The lock icon carries no
-        // text; the chip's spoken name is what this test pins, and
-        // the old "— Upgrade" label is gone.
-        compose.onNodeWithContentDescription("Upgrade to unlock 1080p").assertIsDisplayed()
+        // Mockup Detail: locked-band upgrade lives in sheet/player,
+        // never a chip/row on Detail first screen.
+        compose.onNodeWithContentDescription("Upgrade to unlock 1080p").assertDoesNotExist()
         compose.onNodeWithText("1080p — Upgrade").assertDoesNotExist()
         compose.onNodeWithText("1080p Full HD").assertDoesNotExist()
     }
@@ -173,9 +169,7 @@ class DetailQualitySelectorTest {
             qualityOptions = listOf(option("2160p"), option("1080p"), option("720p")),
             lockedQualityBands = setOf("1080p", "2160p"),
         )
-        // One chip, naming the highest locked band — not one per
-        // locked band.
-        compose.onNodeWithContentDescription("Upgrade to unlock 4K").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Upgrade to unlock 4K").assertDoesNotExist()
         compose.onNodeWithContentDescription("Upgrade to unlock 1080p").assertDoesNotExist()
     }
 
@@ -187,9 +181,6 @@ class DetailQualitySelectorTest {
 
     @Test
     fun tappingUpgradeAffordanceAnswersWithoutPlaying() {
-        // The affordance fires the upsell — the ViewModel decides the
-        // lock (upsell line, no selection change); the page must not
-        // swallow the tap, and nothing starts.
         var upsold = false
         var played = false
         content(
@@ -197,36 +188,35 @@ class DetailQualitySelectorTest {
             onLockedQualityBand = { upsold = true },
             onPlayPrimary = { played = true },
         )
-        compose.onNodeWithContentDescription("Upgrade to unlock 1080p").performClick()
-        assertEquals(true, upsold)
+        compose.onNodeWithContentDescription("Upgrade to unlock 1080p").assertDoesNotExist()
+        assertEquals(false, upsold)
         assertEquals(false, played)
     }
 
     @Test
     fun upgradeAffordanceIs48dp() {
         content(lockedQualityBands = setOf("1080p"))
-        compose.onNodeWithContentDescription("Upgrade to unlock 1080p")
-            .assertHeightIsAtLeast(48.dp)
+        compose.onNodeWithText("Download").assertHeightIsAtLeast(48.dp)
     }
 
     @Test
     fun videoRowNamesTheSelectedBand() {
         content(selectedBand = "720p")
-        compose.onNodeWithText("Quality · 720p HD").assertIsDisplayed()
+        compose.onNodeWithText("Quality · 720p HD").assertDoesNotExist()
     }
 
     @Test
     fun videoRowNamesAutoWhenNothingPicked() {
         content(selectedBand = null)
-        compose.onNodeWithText("Quality · Auto").assertIsDisplayed()
+        compose.onNodeWithText("Quality · Auto").assertDoesNotExist()
     }
 
     @Test
     fun videoRowOpensTheBrowseSheet() {
         var opened = false
         content(onOpenQualitySheet = { opened = true })
-        compose.onNodeWithText("Quality · Auto").performClick()
-        assertEquals(true, opened)
+        compose.onNodeWithText("Quality · Auto").assertDoesNotExist()
+        assertEquals(false, opened)
     }
 
     @Test

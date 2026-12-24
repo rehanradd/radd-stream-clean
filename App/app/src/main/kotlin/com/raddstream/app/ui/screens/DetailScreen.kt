@@ -2451,6 +2451,40 @@ private fun DetailHeroSection(
                         ),
                     ),
             )
+            // Mockup Detail chrome before the inline copy lands:
+            // play bottom-left + runtime, fullscreen bottom-right.
+            if (!showInline && onPlayPrimary != null) {
+                Row(
+                    modifier = Modifier.align(Alignment.BottomStart)
+                        .padding(start = RaddTokens.Space.Sm, bottom = RaddTokens.Space.Md),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm),
+                ) {
+                    IconButton(
+                        onClick = onPlayPrimary,
+                        enabled = playEnabled,
+                        modifier = Modifier.size(48.dp)
+                            .background(Color.Black.copy(alpha = 0.45f), CircleShape)
+                            .testTag("detail-inline-playpause")
+                            .semantics { contentDescription = "Play" },
+                    ) {
+                        Icon(
+                            painterResource(R.drawable.ic_player_play_filled),
+                            contentDescription = null,
+                            tint = Color.White,
+                        )
+                    }
+                    formatRuntimeMinutes(post.runtimeMinutes)?.let { runtime ->
+                        Text(
+                            text = "0:00 / $runtime",
+                            color = Color.White,
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                        )
+                    }
+                }
+            }
             // Fullscreen is a BUTTON, never the surface tap and
             // never an auto-navigation on open (APK4648 flaw).
             if (!showInline && onPlayPrimary != null) {

@@ -161,7 +161,7 @@ class DialogTabletCapRatchetTest {
             }
         }
         assertTrue("positive control: expected 10 AlertDialog sites, found $alerts", alerts >= 10)
-        assertTrue("positive control: expected 3 DropdownMenu sites, found $menus", menus >= 3)
+        assertTrue("positive control: expected 2 DropdownMenu sites, found $menus", menus >= 2) // mockup Detail More menu removed
         assertTrue(problems.joinToString("\n"), problems.isEmpty())
     }
 

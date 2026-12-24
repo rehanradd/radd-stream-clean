@@ -52,10 +52,11 @@ class PanelTabsTest {
         // even Search/Downloads after their tab is filtered out, so the
         // viewer can leave — while Detail/player return hides it until
         // the tab is back.
-        for (route in listOf(Screen.Home.route, Screen.Search.route, Screen.LiveTv.route, Screen.Downloads.route, Screen.Profile.route)) {
+        // Mockup Detail keeps bottom nav visible; player hides it.
+        for (route in listOf(Screen.Home.route, Screen.Search.route, Screen.LiveTv.route, Screen.Downloads.route, Screen.Profile.route, Screen.Detail.route)) {
             assertEquals(route, true, bottomBarVisibleForRoute(route))
         }
-        for (route in listOf(Screen.Browse.route, Screen.MyList.route, Screen.Detail.route, Screen.Player.route, Screen.PlayerLocal.route, Screen.Settings.route, null)) {
+        for (route in listOf(Screen.Browse.route, Screen.MyList.route, Screen.Player.route, Screen.PlayerLocal.route, Screen.Settings.route, null)) {
             assertEquals(route, false, bottomBarVisibleForRoute(route))
         }
     }

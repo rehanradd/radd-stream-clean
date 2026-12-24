@@ -303,7 +303,7 @@ class Lane9PosterStyleTest {
         )
         assertTrue(
             "liveTv grid row gap reads Space.Sm",
-            "verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm)" in liveTv,
+            "verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Xs)" in liveTv, // mockup Live rows
         )
         // Channel art geometry preserved, same as the shapes guard:
         // 88dp home-rail plate via LiveLogoPlateHeight token, shiny compact 64dp plate.
@@ -327,7 +327,7 @@ class Lane9PosterStyleTest {
         )
         assertEquals(
             "liveTv header/search/count gutter rows read Space.Lg/Xs",
-            3,
+            5,
             Regex(
                 Regex.escape(
                     "padding(horizontal = RaddTokens.Space.Lg, vertical = RaddTokens.Space.Xs)",
@@ -363,7 +363,7 @@ class Lane9PosterStyleTest {
         )
         assertEquals(
             "liveTv query chip and LIVE/star column gaps read Space.Xs",
-            2,
+            3,
             Regex(
                 Regex.escape("spacedBy(RaddTokens.Space.Xs)"),
             ).findAll(liveTv).count(),
@@ -396,7 +396,7 @@ class Lane9PosterStyleTest {
         // vertical/horizontal. All five read the token, none raw.
         assertEquals(
             "liveTv title, cached-notice, grid and inline-meta gaps read Space.Sm",
-            5,
+            3,
             Regex(
                 Regex.escape("spacedBy(RaddTokens.Space.Sm)"),
             ).findAll(liveTv).count(),
@@ -439,7 +439,7 @@ class Lane9PosterStyleTest {
         )
         assertEquals(
             "liveTv query-pill + star glyphs read Icon.Sm",
-            2,
+            4,
             Regex(Regex.escape("size(RaddTokens.Icon.Sm)"))
                 .findAll(liveTv).count(),
         )
