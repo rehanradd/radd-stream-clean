@@ -323,7 +323,17 @@ object PlaybackMediaItemFactory {
      * (UniversalSourceTest census).
      */
     fun liveHlsItem(url: String): MediaItem =
-        MediaItem.Builder().setUri(url).setMimeType(MimeTypes.APPLICATION_M3U8).build()
+        MediaItem.Builder().setUri(url).setMimeType(MimeTypes.APPLICATION_M3U8)
+            // APK4634 fast first frame: start near the live edge
+            // instead of Media3's default multi-segment offset.
+            .setLiveConfiguration(
+                MediaItem.LiveConfiguration.Builder()
+                    .setTargetOffsetMs(3_000)
+                    .setMinOffsetMs(1_500)
+                    .setMaxOffsetMs(10_000)
+                    .build(),
+            )
+            .build()
 
     fun externalsFromTracks(tracks: TracksInfo): List<ExternalSubtitle> =
         tracks.subtitles.mapNotNull { track ->

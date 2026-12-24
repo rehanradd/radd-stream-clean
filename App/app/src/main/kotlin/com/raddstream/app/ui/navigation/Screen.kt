@@ -69,7 +69,23 @@ sealed class Screen(val route: String) {
             return if (args.isEmpty()) PLAIN_ROUTE else "search?" + args.joinToString("&")
         }
     }
-    object LiveTv : Screen("live_tv")
+    object LiveTv : Screen("live_tv?channel={channel}") {
+        const val ARG_CHANNEL = "channel"
+        /** The tab's plain address — the bottom bar navigates here, no channel preselected. */
+        const val PLAIN_ROUTE = "live_tv"
+
+        /**
+         * APK4634: a channel tap on Home/Search lands on Live TV with
+         * that channel already playing inline at the top (panel
+         * live-inline ON), never straight in the fullscreen player.
+         * Blank = the plain tab.
+         */
+        fun createRoute(streamId: String? = null): String =
+            if (streamId.isNullOrBlank()) PLAIN_ROUTE
+            else "$PLAIN_ROUTE?$ARG_CHANNEL=${encodeRouteArg(streamId)}"
+
+        fun decodeChannel(encoded: String): String = decodeRouteArg(encoded)
+    }
     // Future sections (24 Dec 2026): structure now, content later.
     // Panel-flag + real-data gated (FutureSections); bottom bar untouched.
     object Score : Screen("score")

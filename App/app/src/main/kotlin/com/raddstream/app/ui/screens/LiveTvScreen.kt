@@ -58,8 +58,10 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DefaultDataSource
+import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import com.raddstream.app.brand.Brand
 import com.raddstream.app.http.HeaderAwareHttpDataSourceFactory
@@ -97,6 +99,7 @@ import com.raddstream.app.images.ImageSurface
 import com.raddstream.app.network.models.LiveTvChannel
 import com.raddstream.app.network.models.WireText
 import com.raddstream.app.player.PlaybackMediaItemFactory
+import com.raddstream.app.player.preloadLoadControl
 import com.raddstream.app.ui.components.AdPlacements
 import com.raddstream.app.ui.components.CatalogGridColumns
 import com.raddstream.app.ui.components.CatalogImage
@@ -151,6 +154,8 @@ import kotlinx.coroutines.launch
 @Composable
 fun LiveTvScreen(
     onPlayChannel: (streamId: String, title: String) -> Unit,
+    /** APK4634: channel preselected by a Home/Search tap — plays inline on arrival. */
+    initialStreamId: String? = null,
     viewModel: LiveTvViewModel = hiltViewModel(),
     // No-way-back (Nov 2026): Live TV is a route, not a tab, so the
     // bottom bar never renders here — the top bar carries the way back
@@ -176,6 +181,41 @@ fun LiveTvScreen(
             if (inlineChannel?.id == channel.id) inlineUrl = url
         }
     }
+    fun openChannel(channel: LiveTvChannel) {
+        // Panel mirror: live-inline OFF = tap opens the player
+        // directly (the old behaviour); ON = same-screen play.
+        fun open(resolved: LiveTvChannel) {
+            if (design.featureShown("live_inline")) {
+                selectInline(resolved)
+            } else {
+                viewModel.stageLiveChannel(
+                    resolved.streamId, resolved.httpHeaders.orEmpty())
+                onPlayChannel(resolved.streamId, resolved.name)
+            }
+        }
+        // NV-3: a dead-marked channel re-checks first; only a
+        // server answer earns play (fallback channel too).
+        if (channel.id in state.deadChannelIds) {
+            viewModel.recheckDeadChannel(channel) { streamId, _ ->
+                val resolved = state.channels.firstOrNull { it.streamId == streamId } ?: channel
+                open(resolved)
+            }
+        } else {
+            open(channel)
+        }
+    }
+    // APK4634: Home/Search tap arrives with a channel — start it inline
+    // once, as soon as the list knows it. Keyed on the handle only, so
+    // later list refreshes never restart or hijack the playing channel.
+    var initialConsumed by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(initialStreamId, state.channels) {
+        val wanted = initialStreamId?.takeIf { it.isNotBlank() } ?: return@LaunchedEffect
+        if (initialConsumed == wanted) return@LaunchedEffect
+        val channel = state.channels.firstOrNull { it.streamId == wanted }
+            ?: return@LaunchedEffect
+        initialConsumed = wanted
+        openChannel(channel)
+    }
     LiveTvContent(
         state = state,
         onRefresh = { viewModel.refresh() },
@@ -183,29 +223,7 @@ fun LiveTvScreen(
         onCategorySelected = viewModel::onCategorySelected,
         onFavouritesSelected = viewModel::onFavouritesSelected,
         onToggleFavorite = { channel -> viewModel.toggleFavorite(channel.id) },
-        onChannelClick = { channel ->
-            // Panel mirror: live-inline OFF = tap opens the player
-            // directly (the old behaviour); ON = same-screen play.
-            fun open(channel: LiveTvChannel) {
-                if (design.featureShown("live_inline")) {
-                    selectInline(channel)
-                } else {
-                    viewModel.stageLiveChannel(
-                        channel.streamId, channel.httpHeaders.orEmpty())
-                    onPlayChannel(channel.streamId, channel.name)
-                }
-            }
-            // NV-3: a dead-marked channel re-checks first; only a
-            // server answer earns play (fallback channel too).
-            if (channel.id in state.deadChannelIds) {
-                viewModel.recheckDeadChannel(channel) { streamId, _ ->
-                    val resolved = state.channels.firstOrNull { it.streamId == streamId } ?: channel
-                    open(resolved)
-                }
-            } else {
-                open(channel)
-            }
-        },
+        onChannelClick = { channel -> openChannel(channel) },
         inlineChannel = inlineChannel,
         inlineUrl = inlineUrl,
         onFullscreenChannel = {
@@ -1328,12 +1346,22 @@ internal fun LiveTvChannelCard(
 /**
  * Horizontal inline Live TV player (owner, 24 Dec 2026): 16:9 video
  * at the top of the Live TV screen, channel metadata under it, the
- * channel grid below for one-click switching. Tap the video or the
- * Fullscreen pill to open the existing landscape player — its logic
- * is untouched. Same transport/headers stack as the main player
+ * channel grid below for one-click switching. Only the Fullscreen
+ * button/pill opens the existing landscape player (APK4634: tapping
+ * the video itself used to jump fullscreen) — its logic is untouched.
+ * Same transport/headers stack as the main player
  * (MediaHttpDataSource + header-aware factory), HLS declared up
- * front, our own redirector address only.
+ * front, our own redirector address only. One player is reused
+ * across channel switches with the fast-start load control
+ * (500 ms to first frame, not the 2.5 s default), and a loading
+ * overlay covers every black-buffering moment until frames land.
+ * Aspect is FIT: a 4:3 SD channel (Grace) pillarboxes truthfully
+ * inside the 16:9 frame, never stretched.
  */
+
+/** APK4634 pin: loading overlay shows until frames, never on error. */
+internal fun liveInlineShowsLoading(hasUrl: Boolean, playbackState: Int, hasError: Boolean): Boolean =
+    !hasError && (!hasUrl || playbackState == Player.STATE_BUFFERING || playbackState == Player.STATE_IDLE)
 @androidx.annotation.OptIn(UnstableApi::class)
 @Composable
 internal fun LiveTvInlinePlayer(
@@ -1345,16 +1373,25 @@ internal fun LiveTvInlinePlayer(
     onClose: () -> Unit = {},
 ) {
     val context = LocalContext.current
-    val headers = channel.httpHeaders.orEmpty()
-    val player = remember(channel.id, url) {
+    // Headers follow the current channel; the player itself is built
+    // once and reused on every switch (APK4634: rebuilding ExoPlayer
+    // per tap was part of the slow black start).
+    var currentHeaders by remember { mutableStateOf(channel.httpHeaders.orEmpty()) }
+    LaunchedEffect(channel.id) { currentHeaders = channel.httpHeaders.orEmpty() }
+    var playbackState by remember { mutableStateOf(Player.STATE_IDLE) }
+    var hasError by remember { mutableStateOf(false) }
+    var retryTick by remember { mutableStateOf(0) }
+    // Built on first URL, then kept across switches (key stays true).
+    val player = remember(url != null) {
         if (url == null) null else ExoPlayer.Builder(context)
+            .setLoadControl(preloadLoadControl(onWifi = false))
             .setMediaSourceFactory(
                 DefaultMediaSourceFactory(
                     DefaultDataSource.Factory(
                         context,
                         HeaderAwareHttpDataSourceFactory(
                             delegate = MediaHttpDataSource.factory(Brand.userAgent),
-                            resolver = { headers },
+                            resolver = { currentHeaders },
                         ),
                     ),
                 ),
@@ -1362,10 +1399,23 @@ internal fun LiveTvInlinePlayer(
             .build()
     }
     DisposableEffect(player) {
-        onDispose { player?.release() }
+        if (player == null) return@DisposableEffect onDispose { }
+        val listener = object : Player.Listener {
+            override fun onPlaybackStateChanged(state: Int) { playbackState = state }
+            override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
+                hasError = true
+            }
+        }
+        player.addListener(listener)
+        onDispose {
+            player.removeListener(listener)
+            player.release()
+        }
     }
-    LaunchedEffect(player, url) {
+    LaunchedEffect(player, url, retryTick) {
         if (player != null && url != null) {
+            hasError = false
+            playbackState = Player.STATE_BUFFERING
             player.setMediaItem(
                 PlaybackMediaItemFactory.liveHlsItem(url),
             )
@@ -1377,23 +1427,27 @@ internal fun LiveTvInlinePlayer(
         Box(
             Modifier.fillMaxWidth().aspectRatio(CardGeometry.WIDE_ART_ASPECT)
                 .background(Color.Black)
-                .clickable { onFullscreen() }
-                .semantics { contentDescription = "Play ${channel.name} fullscreen" },
+                .semantics { contentDescription = "${channel.name} playing inline" },
             contentAlignment = Alignment.Center,
         ) {
-            if (player != null) {
-                AndroidView(
-                    factory = { ctx ->
-                        PlayerView(ctx).apply {
-                            useController = false
-                            this.player = player
-                        }
-                    },
-                    update = { it.player = player },
-                    modifier = Modifier.fillMaxSize(),
-                )
-            } else {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            if (player != null) AndroidView(
+                factory = { ctx ->
+                    PlayerView(ctx).apply {
+                        useController = false
+                        // FIT truth: 4:3 SD pillarboxes, never stretched.
+                        resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
+                        setKeepContentOnPlayerReset(true)
+                        this.player = player
+                    }
+                },
+                update = { it.player = player },
+                modifier = Modifier.fillMaxSize(),
+            )
+            if (liveInlineShowsLoading(url != null, playbackState, hasError)) {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    modifier = Modifier.testTag("liveTv_inlineLoading"),
+                ) {
                     CircularProgressIndicator(
                         modifier = Modifier.size(RaddTokens.Spinner.Page),
                         color = MaterialTheme.colorScheme.primary,
@@ -1406,6 +1460,25 @@ internal fun LiveTvInlinePlayer(
                         color = Color.White,
                         modifier = Modifier.padding(top = RaddTokens.Space.Sm),
                     )
+                    Text(
+                        "Loading…",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Color.White.copy(alpha = 0.8f),
+                    )
+                }
+            }
+            if (hasError) {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    modifier = Modifier.testTag("liveTv_inlineError"),
+                ) {
+                    Text(
+                        "Couldn't start ${channel.name}",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = Color.White,
+                    )
+                    TextButton(onClick = { retryTick++ }) { Text("Retry") }
                 }
             }
             Box(

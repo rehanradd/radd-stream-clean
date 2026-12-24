@@ -656,7 +656,7 @@ internal fun tabRestoreState(routePattern: String): Boolean = routePattern != Sc
 internal fun panelOpenScreenRoutes(target: String): Pair<String, String>? = when (target) {
     "home" -> Screen.Home.route to Screen.Home.route
     "search" -> Screen.Search.route to Screen.Search.PLAIN_ROUTE
-    "live_tv" -> Screen.LiveTv.route to Screen.LiveTv.route
+    "live_tv" -> Screen.LiveTv.route to Screen.LiveTv.PLAIN_ROUTE
     "downloads" -> Screen.Downloads.route to Screen.Downloads.route
     "profile" -> Screen.Profile.route to Screen.Profile.route
     else -> null
@@ -921,7 +921,7 @@ fun RaddStreamNavGraph(
         }
         when (id) {
             "search" -> BottomNavItem(design.tabLabel(id, "Search"), Screen.Search.route, ImageVector.vectorResource(libIcon ?: R.drawable.ic_tab_search), selectedIcon = ImageVector.vectorResource(R.drawable.ic_tab_search_filled), navigateRoute = Screen.Search.PLAIN_ROUTE, iconUrl = iconSpec.url, iconShow = design.tabIconsShow && iconSpec.show, showLabel = design.tabLabelsShow)
-            "live_tv" -> BottomNavItem(design.tabLabel(id, "Live TV"), Screen.LiveTv.route, ImageVector.vectorResource(libIcon ?: R.drawable.ic_tab_live_tv), selectedIcon = ImageVector.vectorResource(R.drawable.ic_tab_live_tv_filled), iconUrl = iconSpec.url, iconShow = design.tabIconsShow && iconSpec.show, showLabel = design.tabLabelsShow)
+            "live_tv" -> BottomNavItem(design.tabLabel(id, "Live TV"), Screen.LiveTv.route, ImageVector.vectorResource(libIcon ?: R.drawable.ic_tab_live_tv), selectedIcon = ImageVector.vectorResource(R.drawable.ic_tab_live_tv_filled), navigateRoute = Screen.LiveTv.PLAIN_ROUTE, iconUrl = iconSpec.url, iconShow = design.tabIconsShow && iconSpec.show, showLabel = design.tabLabelsShow)
             "downloads" -> BottomNavItem(design.tabLabel(id, "Downloads"), Screen.Downloads.route, ImageVector.vectorResource(libIcon ?: R.drawable.ic_action_download), selectedIcon = ImageVector.vectorResource(R.drawable.ic_action_download_filled), iconUrl = iconSpec.url, iconShow = design.tabIconsShow && iconSpec.show, showLabel = design.tabLabelsShow)
             "profile" -> BottomNavItem(design.tabLabel(id, "Profile"), Screen.Profile.route, ImageVector.vectorResource(libIcon ?: R.drawable.ic_action_user), selectedIcon = ImageVector.vectorResource(R.drawable.ic_action_user_filled), iconUrl = iconSpec.url, iconShow = design.tabIconsShow && iconSpec.show, showLabel = design.tabLabelsShow)
             else -> BottomNavItem(design.tabLabel(id, "Home"), Screen.Home.route, ImageVector.vectorResource(libIcon ?: R.drawable.ic_tab_home), selectedIcon = ImageVector.vectorResource(R.drawable.ic_tab_home_filled), iconUrl = iconSpec.url, iconShow = design.tabIconsShow && iconSpec.show, showLabel = design.tabLabelsShow)
@@ -1222,12 +1222,18 @@ fun RaddStreamNavGraph(
                     onSetupServerClick = { navController.navigate(Screen.Setup.route) { launchSingleTop = true } },
                     // P0-2/P0-4: the Live TV rail opens Live TV and the header
                     // avatar opens the Profile hub (was: rail no-op, avatar → Settings).
-                    onLiveTvClick = { navController.navigateToTabRoot(Screen.LiveTv.route) },
+                    onLiveTvClick = { navController.navigateToTabRoot(Screen.LiveTv.route, Screen.LiveTv.PLAIN_ROUTE) },
                     // Rail tap plays the channel at once (Kids: rail is
                     // hidden and this door stays shut regardless).
                     onPlayLiveChannel = { streamId, title ->
                         if (!kidsMode) {
-                            navController.navigate(Screen.Player.createRoute(streamId, title)) { launchSingleTop = true }
+                            // APK4634: panel live-inline ON = land on Live TV
+                            // playing inline; OFF keeps the old direct player.
+                            if (design.featureShown("live_inline")) {
+                                navController.navigate(Screen.LiveTv.createRoute(streamId)) { launchSingleTop = true }
+                            } else {
+                                navController.navigate(Screen.Player.createRoute(streamId, title)) { launchSingleTop = true }
+                            }
                         }
                     },
                     onDownloadsClick = {
@@ -1327,9 +1333,15 @@ fun RaddStreamNavGraph(
                     onBrowse = { type -> navController.navigate(Screen.Browse.createRoute(type)) { launchSingleTop = true } },
                     // Audit Search #3: the error state offers "Open Settings".
                     onOpenSettings = { navController.navigate(Screen.Settings.PLAIN_ROUTE) { launchSingleTop = true } },
-                    onOpenLiveTv = { if (!kidsMode) navController.navigateToTabRoot(Screen.LiveTv.route) },
+                    onOpenLiveTv = { if (!kidsMode) navController.navigateToTabRoot(Screen.LiveTv.route, Screen.LiveTv.PLAIN_ROUTE) },
                     onPlayLiveChannel = { streamId, title ->
-                        if (!kidsMode) navController.navigate(Screen.Player.createRoute(streamId, title)) { launchSingleTop = true }
+                        if (!kidsMode) {
+                            if (design.featureShown("live_inline")) {
+                                navController.navigate(Screen.LiveTv.createRoute(streamId)) { launchSingleTop = true }
+                            } else {
+                                navController.navigate(Screen.Player.createRoute(streamId, title)) { launchSingleTop = true }
+                            }
+                        }
                     },
                     // Round 6 motion infra: the shared-transition scopes —
                     // Search's posters animate into Detail's hero on this key.
@@ -1403,8 +1415,20 @@ fun RaddStreamNavGraph(
                 )
             }
 
-            composable(Screen.LiveTv.route) {
+            composable(
+                route = Screen.LiveTv.route,
+                arguments = listOf(
+                    navArgument(Screen.LiveTv.ARG_CHANNEL) {
+                        type = NavType.StringType
+                        nullable = true
+                        defaultValue = null
+                    },
+                ),
+            ) { backStackEntry ->
                 LiveTvScreen(
+                    initialStreamId = backStackEntry.arguments
+                        ?.getString(Screen.LiveTv.ARG_CHANNEL)
+                        ?.let { Screen.LiveTv.decodeChannel(it) },
                     // Live TV is a bottom-bar tab again (23 Dec 2026);
                     // back arrow still returns when entered from Home.
                     onBackClick = { navController.popBackStack() },
