@@ -200,7 +200,7 @@ object RaddTokens {
         // token-union: same one Component object). ContinueProgress-
         // Height / AppendSpinnerSize call sites read the main
         // ProgressBar.Standard / Spinner.Append families instead.
-        val SearchFieldHeight: Dp = 48.dp
+        val SearchFieldHeight: Dp = 40.dp // MovieBox search pill measured ~40dp
         val QuickChipMinHeight: Dp = 34.dp
         val ChipMinHeight: Dp = 32.dp
         val LocalResultRowMinHeight: Dp = 60.dp

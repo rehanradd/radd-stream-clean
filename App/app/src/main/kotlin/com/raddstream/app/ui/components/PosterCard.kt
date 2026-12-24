@@ -303,7 +303,7 @@ fun PosterCard(
     showLanguageBadge: Boolean = true,
     /**
      * MovieBox Filter/Search grid (24 Dec 2026): poster speaks first —
-     * language pill top-start, season pill bottom-start, honest rating
+     * language pill top-end, season pill bottom-start, honest rating
      * pill bottom-end, white two-line title below. Only Search/Browse
      * grids pass true; rails keep the settled card exactly.
      */
@@ -389,10 +389,10 @@ fun PosterCard(
     // owner's direction; the slot height follows the same style.
     // Poster-first (23 Dec 2026): poster identifies the title; the
     // painted title is one small secondary line under it, never bold.
-    val titleStyle = if (homeRailStyle || gridStyle) {
-        MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold)
-    } else {
-        MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium)
+    val titleStyle = when {
+        gridStyle -> MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold) // MovieBox grid title 12sp
+        homeRailStyle -> MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold)
+        else -> MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium)
     }
     val titleLineHeight = titleStyle.lineHeight
     val titleSlotHeight = with(LocalDensity.current) {

@@ -1009,14 +1009,12 @@ internal fun SearchField(
             }
             .semantics { contentDescription = label },
         singleLine = true,
-        // Launch polish (13 Dec 2026): the field is the screen's hero
-        // control — 56dp tall, 16sp text, a jade glyph. The old 52dp /
-        // bodyMedium pill read as a website form field, not an app.
-        textStyle = MaterialTheme.typography.bodyLarge,
+        // MovieBox exact: compact 40dp pill, 13sp text, jade glyph.
+        textStyle = MaterialTheme.typography.bodyMedium,
         placeholder = {
             Text(
                 label,
-                style = MaterialTheme.typography.bodyLarge,
+                style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         },
