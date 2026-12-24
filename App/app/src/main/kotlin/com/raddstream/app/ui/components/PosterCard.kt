@@ -935,10 +935,16 @@ fun PosterCard(
                 DownloadedBadge(
                     modifier = Modifier
                         .align(Alignment.TopStart)
-                        // Micro, not Sm: at 1.3x font the Sm inset ate
-                        // the last letter ("Downloade", record
-                        // 51510578232) on a 106dp card.
-                        .padding(RaddTokens.Space.Micro),
+                        // Micro start inset, not Sm: at 1.3x font the
+                        // Sm inset ate the last letter ("Downloade",
+                        // record 51510578232) on a 106dp card. Below
+                        // the language pill when both show: side by
+                        // side they overlap and hide "Hindi" (record
+                        // 51511601396).
+                        .padding(
+                            start = RaddTokens.Space.Micro,
+                            top = if (showLanguageBadge) RaddTokens.Space.Xxl else RaddTokens.Space.Micro,
+                        ),
                 )
             }
         }
