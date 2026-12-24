@@ -125,4 +125,21 @@ class SubtitleTrackPolicyTest {
         // Off with no tracks is still off: the file simply has nothing for it to act on.
         assertEquals(SubtitleTrackDecision.TurnOff, SubtitleTrackPolicy.decide(emptyList(), null))
     }
+
+    @Test
+    fun `selector rows put English first then Urdu Hindi Punjabi unknown last`() {
+        // MovieBox Chinese-drama sheet: English top, highlighted.
+        val rows = listOf(
+            textTrack("1", language = "zho", label = "Chinese"),
+            textTrack("2", language = null, label = "Subtitle 2"),
+            textTrack("3", language = "hin", label = "Hindi"),
+            textTrack("4", language = "en", label = "English"),
+            textTrack("5", language = "urd", label = "Urdu"),
+            textTrack("6", language = "ara", label = "Arabic"),
+        )
+        assertEquals(
+            listOf("English", "Urdu", "Hindi", "Arabic", "Chinese", "Subtitle 2"),
+            orderSubtitleRows(rows, { it.language }, { it.label ?: "" }).map { it.label },
+        )
+    }
 }

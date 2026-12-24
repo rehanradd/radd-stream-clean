@@ -897,9 +897,13 @@ internal fun SubtitleSettingsSheet(state: PlayerUiState, vm: PlayerViewModel) {
                     }
                     com.raddstream.app.player.CcSheetPolicy.Row.TRACKS -> {
                         SheetSection(stringResource(R.string.player_sheet_section_tracks))
-                        val dedupedSubtitles = dedupeTrackRows(
-                            state.subtitleTracks, { AudioTrackMatcher.displayAudioName(it.language, it.label) ?: it.label },
-                            { it.id == checkedSubtitleId(state) }, { it.supported },
+                        val dedupedSubtitles = com.raddstream.app.player.orderSubtitleRows(
+                            dedupeTrackRows(
+                                state.subtitleTracks, { AudioTrackMatcher.displayAudioName(it.language, it.label) ?: it.label },
+                                { it.id == checkedSubtitleId(state) }, { it.supported },
+                            ),
+                            { it.language },
+                            { AudioTrackMatcher.displayAudioName(it.language, it.label) ?: it.label },
                         )
                         dedupedSubtitles.forEach { track ->
                             // PL-15: same clean name as the audio rows — a subtitle
@@ -935,7 +939,11 @@ internal fun SubtitleSettingsSheet(state: PlayerUiState, vm: PlayerViewModel) {
                             // Keep a selected bundle row even if deduped away.
                             val selected = state.bundleSubtitleTracks
                                 .firstOrNull { it.id == state.selectedSubtitleId }
-                            if (selected != null && rows.none { it.id == selected.id }) rows + selected else rows
+                            val kept = if (selected != null && rows.none { it.id == selected.id }) rows + selected else rows
+                            com.raddstream.app.player.orderSubtitleRows(
+                                kept, { it.language },
+                                { AudioTrackMatcher.displayAudioName(it.language, it.label) ?: it.label },
+                            )
                         }
                             .forEach { track ->
                             SheetRow(

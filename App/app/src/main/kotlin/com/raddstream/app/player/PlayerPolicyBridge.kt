@@ -72,6 +72,25 @@ fun <T> dedupeTrackRows(rows: List<T>, label: (T) -> String, selected: (T) -> Bo
         group.firstOrNull(selected) ?: group.firstOrNull(supported) ?: group.first()
     }
 
+/**
+ * MovieBox subtitle logic (owner clips 24 Dec): the language sheet puts
+ * English first and highlighted, then the viewer's own languages, so a
+ * Chinese/Korean drama viewer finds English subtitles in one glance
+ * instead of hunting the muxer's row order. Order: English, Urdu,
+ * Hindi, Punjabi, then every other known language A-Z, unknown last.
+ * Stable within a rank; selection/checkmark logic is untouched.
+ */
+fun <T> orderSubtitleRows(rows: List<T>, language: (T) -> String?, label: (T) -> String): List<T> {
+    val rank = mapOf("eng" to 0, "urd" to 1, "hin" to 2, "pan" to 3)
+    return rows.sortedWith(
+        compareBy<T> { row ->
+            val code = AudioTrackMatcher.canonicalLanguageCode(language(row))
+                ?: AudioTrackMatcher.canonicalLanguageCode(label(row))
+            rank[code] ?: if (code == null) 99 else 10
+        }.thenBy { label(it).lowercase() },
+    )
+}
+
 object AudioTrackPolicy {
 
     fun candidates(rows: List<AudioTrackRow>): List<AudioCandidate> =
