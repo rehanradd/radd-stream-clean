@@ -1009,14 +1009,19 @@ internal fun audioStatusLabel(state: PlayerUiState): String? =
             }
         }
 
-/** 3872: checked row = actual Media3 selection once known. */
+/**
+ * 3872 + APK4625 lane D: checked row = actual Media3 selection once
+ * known — ACTUAL ONLY. The intent fallback checked English while
+ * Media3 had selected no text track (no segment/cues on screen),
+ * so the sheet claimed subtitles that were not showing. Intent is
+ * read only while the inventory is still unknown.
+ */
 internal fun checkedAudioId(state: PlayerUiState): String? =
-    if (state.tracksKnown) state.actualSelectedAudioId ?: state.selectedAudioId
+    if (state.tracksKnown) state.actualSelectedAudioId
     else state.selectedAudioId
 
-/** 3872: checked subtitle row = actual Media3 selection once known. */
 internal fun checkedSubtitleId(state: PlayerUiState): String? =
-    if (state.tracksKnown) state.actualSelectedSubtitleId ?: state.selectedSubtitleId
+    if (state.tracksKnown) state.actualSelectedSubtitleId
     else state.selectedSubtitleId
 
 // 3729: Media3 actual first; intent only while inventory unknown.

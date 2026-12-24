@@ -29,7 +29,12 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.AlertDialog
@@ -397,6 +402,39 @@ private fun PlayerScreenContent(
     // never sets it, so nothing is ever captured there).
     var playerView by remember { mutableStateOf<PlayerView?>(null) }
     var spriteCaptureInFlight by remember { mutableStateOf(false) }
+    // APK4625 lane D: black picture after the Sound/Subtitles panel
+    // closed at 0:35. The landscape panel is a full-size overlay over
+    // the SurfaceView; on dismiss nothing nudged the surface, so the
+    // hole stayed black while audio/position ran. One bounded
+    // surface rebind after the slide-out, only when playback intent
+    // is play and the player is READY — position/player untouched,
+    // never a pause, never a media rebuild. Landscape design/logic
+    // otherwise unchanged.
+    var sheetWasVisible by remember { mutableStateOf(false) }
+    LaunchedEffect(state.anySheetVisible) {
+        val wasVisible = sheetWasVisible
+        sheetWasVisible = state.anySheetVisible
+        if (wasVisible && !state.anySheetVisible) {
+            delay(SHEET_SURFACE_RESUME_DELAY_MS)
+            val view = playerView ?: return@LaunchedEffect
+            val bound = view.player ?: return@LaunchedEffect
+            if (shouldRebindSurfaceAfterSheet(
+                    sheetWasVisible = wasVisible,
+                    sheetNowVisible = state.anySheetVisible,
+                    playWhenReady = bound.playWhenReady,
+                    playbackReady = bound.playbackState ==
+                        androidx.media3.common.Player.STATE_READY,
+                )
+            ) {
+                view.requestLayout()
+                view.invalidate()
+                view.player = null
+                view.player = bound
+                view.requestLayout()
+                view.invalidate()
+            }
+        }
+    }
     // The sprite frame for the scrub target, if its bucket was captured.
     // Keyed on the cache version so a toast already showing time-only
     // gains its picture the moment the cell lands.
@@ -1054,14 +1092,25 @@ private fun PlayerScreenContent(
         // 3892: back always one tap — chrome hidden used to eat
         // first tap just revealing controls (all titles). Small
         // persistent back top-left while chrome is hidden.
-        if (!state.locked && !inPip && !chromeVisible) {
+        if (hiddenBackSeatVisible(state.locked, inPip, chromeVisible)) {
             Surface(
                 onClick = onBackClick,
                 shape = androidx.compose.foundation.shape.CircleShape,
                 color = Color.Black.copy(alpha = 0.45f),
                 modifier = Modifier
                     .align(Alignment.TopStart)
-                    .padding(start = 12.dp, top = 12.dp)
+                    // APK4625 lane D: the hidden-controls back seat is
+                    // the SAME seat as the TopBar back (safeDrawing
+                    // insets + 16/8 padding, 48dp). The old 12/12
+                    // no-inset seat missed taps aimed at where back
+                    // had just been — first tap only showed controls,
+                    // second tap exited.
+                    .windowInsetsPadding(
+                        WindowInsets.safeDrawing.only(
+                            WindowInsetsSides.Top + WindowInsetsSides.Start,
+                        ),
+                    )
+                    .padding(start = 16.dp, top = 8.dp)
                     .size(48.dp),
             ) {
                 Box(contentAlignment = Alignment.Center) {
@@ -1427,6 +1476,14 @@ private fun PlayerSurface(
             }
         },
         update = { view ->
+            // APK4625 lane D (Pushpa/John Wick washed-grey pillarbox):
+            // stage, shutter and PlayerView background are black in
+            // code — assert on EVERY update, not only factory, so no
+            // theme/surface reset can paint the pillarbox grey. Any
+            // grey left is source colour/HDR or emulator surface,
+            // verified on device, never a colour change here.
+            view.setShutterBackgroundColor(android.graphics.Color.BLACK)
+            view.setBackgroundColor(android.graphics.Color.BLACK)
             if (view.player !== player) view.player = player
             // 3694 PiP clip: ZOOM/FILL/FIXED crop in the small
             // window; PiP always FITs the whole picture, the
@@ -1546,3 +1603,30 @@ private fun AudioOnlySurface(title: String, isPlaying: Boolean) {
         }
     }
 }
+
+/** Panel slide-out settle before the one bounded surface rebind. */
+internal const val SHEET_SURFACE_RESUME_DELAY_MS = 380L
+
+/**
+ * APK4625 lane D: rebind the video surface once after a sheet/panel
+ * closes over it — only on the visible->hidden edge, only while the
+ * viewer intends play and the player is READY. A paused, buffering,
+ * ended or still-covered player is never touched. Pure.
+ */
+internal fun shouldRebindSurfaceAfterSheet(
+    sheetWasVisible: Boolean,
+    sheetNowVisible: Boolean,
+    playWhenReady: Boolean,
+    playbackReady: Boolean,
+): Boolean = sheetWasVisible && !sheetNowVisible && playWhenReady && playbackReady
+
+/**
+ * APK4625 lane D: the persistent hidden-controls back seat shows
+ * exactly when chrome is hidden, the player is unlocked and not in
+ * PiP — one tap exits from the TopBar back seat. Pure.
+ */
+internal fun hiddenBackSeatVisible(
+    locked: Boolean,
+    inPip: Boolean,
+    chromeVisible: Boolean,
+): Boolean = !locked && !inPip && !chromeVisible

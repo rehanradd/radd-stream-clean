@@ -155,6 +155,28 @@ internal fun seasonHeaderArt(
     .firstOrNull { !it.isNullOrBlank() }?.trim()
 
 /**
+ * APK4625 lane D: the season header candidate CHAIN, not one URL.
+ * Season art first, then every usable backdrop (Detail's chain),
+ * then poster candidates — a dead/placeholder first backdrop used
+ * to strand Season 2 on a black/empty band for ~5 s while a live
+ * backdrop/poster sat behind it. Pure.
+ */
+internal fun seasonHeaderArtCandidates(
+    artworkUrl: String?,
+    post: com.raddstream.app.network.models.PostDetail?,
+): List<String> = (
+    listOfNotNull(artworkUrl?.trim()?.takeIf { it.isNotEmpty() }) +
+        (post?.let { detailBackdropCandidates(it) } ?: emptyList()) +
+        (post?.let { detailPosterCandidates(it) } ?: emptyList())
+    ).distinct()
+
+/** First candidate that has not failed yet; null = branded fallback. Pure. */
+internal fun seasonHeaderArtPick(
+    candidates: List<String>,
+    failed: Set<String>,
+): String? = candidates.firstOrNull { it !in failed }
+
+/**
  * Detail redesign (Nov 2026): the season sub-page — "Season 1" and
  * rows of six plain numbered tiles. Tap a number to play that episode; the
  * player picks the picture, so there is no quality choice here. The
@@ -334,6 +356,15 @@ fun SeasonScreen(
                 // layout — two button bars + tile rows — never a bare
                 // spinner or a "Loading season…" line. A shimmer that
                 // looks like the page is what the home rails already do.
+                // APK4625 lane D: the skeleton mirrors the real page —
+                // art band first, then buttons/tiles — never bare black.
+                item {
+                    ShimmerBox(
+                        modifier = Modifier.fillMaxWidth()
+                            .aspectRatio(CardGeometry.SEASON_ART_ASPECT),
+                        shape = RaddTokens.Shape.Group,
+                    )
+                }
                 item { ShimmerBox(modifier = Modifier.fillMaxWidth().height(48.dp), shape = RaddTokens.Shape.Group) }
                 item { ShimmerBox(modifier = Modifier.fillMaxWidth().height(48.dp), shape = RaddTokens.Shape.Group) }
                 items(4) {
@@ -421,27 +452,16 @@ fun SeasonScreen(
                 ) {
                     // Lane 9: the season art band (SEASON_ART_ASPECT was
                     // defined for exactly this and never painted). Kids
-                    // Lock already gated the whole page above; a title
-                    // with no art at all shows no band, never a fake one.
-                    val headerArt = seasonHeaderArt(
-                        season.artworkUrl,
-                        state.post?.backdropList?.firstOrNull(),
-                        state.post?.posterUrl,
-                    )
-                    if (headerArt != null) {
-                        item {
-                            CatalogImage(
-                                url = headerArt,
-                                contentDescription = null,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .aspectRatio(CardGeometry.SEASON_ART_ASPECT)
-                                    .clip(RoundedCornerShape(16.dp)),
-                                surface = ImageSurface.Hero,
-                                fallbackLabel = postTitle,
-                                loadingDeadlineMs = 8_000L,
-                            )
-                        }
+                    // Lock already gated the whole page above; APK4625
+                    // lane D: candidate chain + branded title band when
+                    // no art lands, never a black/empty band.
+                    item {
+                        SeasonHeaderArt(
+                            seasonNumber = season.number,
+                            artworkUrl = season.artworkUrl,
+                            post = state.post,
+                            title = postTitle,
+                        )
                     }
                     // 2-button detail (Nov 2026): two buttons at the top —
                     // Play Season (the next unwatched episode, 1 tap) and
@@ -955,4 +975,76 @@ internal fun SeasonPackRow(
             }
         }
     }
+}
+
+/**
+ * APK4625 lane D: season header art with the Detail candidate chain.
+ * A failed candidate advances to the next backdrop/poster at once
+ * (small retry budget while a next candidate exists); when every
+ * candidate has failed — or the title carries no art at all — the
+ * band is a branded title surface, never a black/empty box. While a
+ * candidate loads, the shimmer band holds the shape.
+ */
+@Composable
+internal fun SeasonHeaderArt(
+    seasonNumber: Int,
+    artworkUrl: String?,
+    post: com.raddstream.app.network.models.PostDetail?,
+    title: String?,
+) {
+    val candidates = remember(artworkUrl, post?.id, post?.backdropList, post?.posterUrl) {
+        seasonHeaderArtCandidates(artworkUrl, post)
+    }
+    var failed by remember(seasonNumber, candidates) {
+        mutableStateOf<Set<String>>(emptySet())
+    }
+    val art = seasonHeaderArtPick(candidates, failed)
+    val band = Modifier
+        .fillMaxWidth()
+        .aspectRatio(CardGeometry.SEASON_ART_ASPECT)
+        .clip(RoundedCornerShape(16.dp))
+    if (art == null) {
+        Box(
+            modifier = band.background(RaddTokens.Color.Ink950),
+            contentAlignment = Alignment.Center,
+        ) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(
+                    text = title ?: "Season $seasonNumber",
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(horizontal = 24.dp),
+                    textAlign = TextAlign.Center,
+                )
+                if (title != null) {
+                    Text(
+                        text = "Season $seasonNumber",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        }
+        return
+    }
+    CatalogImage(
+        url = art,
+        contentDescription = null,
+        modifier = band,
+        surface = ImageSurface.Hero,
+        fallbackLabel = title,
+        fallbackTone = com.raddstream.app.ui.components.FallbackTone.Hero,
+        loadingDeadlineMs = 8_000L,
+        loadingContent = {
+            ShimmerBox(modifier = Modifier.fillMaxSize(), shape = RaddTokens.Shape.Group)
+        },
+        onLoadFailed = { failed = failed + art },
+        // A next candidate exists: advance fast instead of burning
+        // the full retry budget + deadline on a dead first backdrop.
+        maxAutoRetries = if (candidates.any { it != art && it !in failed }) 1 else 4,
+        delayedRetryEnabled = candidates.none { it != art && it !in failed },
+    )
 }

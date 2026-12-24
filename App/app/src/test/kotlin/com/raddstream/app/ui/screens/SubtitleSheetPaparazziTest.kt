@@ -45,4 +45,23 @@ class SubtitleSheetPaparazziTest {
             }
         }
     }
+
+    @Test
+    fun subtitleSheetSectionOrderOffUnderSubtitles() {
+        // APK4625 lane D: Off sat under the Sound rows with no
+        // Subtitles header until the track rows. Golden order:
+        // Sound / Hindi, Subtitles / Off (checked, actual none),
+        // English (intent only, unchecked).
+        paparazzi.snapshot {
+            themed {
+                Column(Modifier.padding(vertical = 12.dp)) {
+                    SheetSection("Sound")
+                    SubtitlePillRow(label = "Hindi", selected = true) {}
+                    SheetSection("Subtitles")
+                    SubtitlePillRow(label = "Off", selected = true) {}
+                    SubtitlePillRow(label = "English", selected = false) {}
+                }
+            }
+        }
+    }
 }

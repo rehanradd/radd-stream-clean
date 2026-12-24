@@ -14,7 +14,6 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.animation.ExperimentalSharedTransitionApi
-import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -1558,7 +1557,7 @@ internal fun DetailContent(
     var previousDetailId by remember { mutableStateOf(0) }
     LaunchedEffect(post.id) {
         if (shouldResetDetailScroll(previousDetailId, post.id)) {
-            detailListState.scrollToItem(0)
+            detailListState.scrollToItem(0, 0)
         }
         if (post.id > 0) previousDetailId = post.id
     }
@@ -5554,26 +5553,33 @@ private fun DetailEntrance(
         if (!reduceMotion) delay(minOf(index, 4) * 60L)
         onEntered(index)
     }
-    // Round-6 motion: the stagger rides the M3 Expressive tokens.
-    // MaterialTheme.motionScheme does NOT expose defaultEffects() /
-    // defaultSpatial() as callables in material3 1.5.0 (CI
-    // 45641979193), so the specs come from RaddMotion, which carries
-    // the same token values (0.8/380 spatial, 1.0/1600 effects) for
-    // call sites outside a MaterialTheme scope — same springs, same
-    // pixels, no double source (Theme.kt, S7).
-    AnimatedVisibility(
-        visible = isEntered || inInspectionMode,
-        enter = fadeIn(
-            animationSpec = if (reduceMotion) snap() else RaddMotion.defaultEffects(),
-        ) + if (reduceMotion) {
-            EnterTransition.None
-        } else {
-            slideInVertically(
-                initialOffsetY = { it / 4 },
-                animationSpec = RaddMotion.defaultSpatial(),
-            )
-        },
-        modifier = modifier,
+    // APK4625 lane D: the entrance must NEVER collapse layout.
+    // AnimatedVisibility(visible=false) measured hero/actions at zero
+    // height on open, so the LazyColumn anchored its first visible
+    // item on overview/cast; when the hero then expanded above the
+    // viewport the page read scrolled-open (Play offscreen, overview
+    // under the status bar). Same fade+slide, painted with
+    // graphicsLayer over the section's real height from frame one —
+    // the list anchor stays item 0 and Play is above the fold.
+    // Specs ride RaddMotion (M3 Expressive token values, Theme.kt S7).
+    val entered = isEntered || inInspectionMode
+    val entranceAlpha by animateFloatAsState(
+        targetValue = if (entered) 1f else 0f,
+        animationSpec = if (reduceMotion) snap() else RaddMotion.defaultEffects(),
+        label = "detail-entrance-alpha",
+    )
+    val entranceSlide by animateFloatAsState(
+        targetValue = if (entered) 0f else 1f,
+        animationSpec = if (reduceMotion) snap() else RaddMotion.defaultSpatial(),
+        label = "detail-entrance-slide",
+    )
+    Box(
+        modifier.then(
+            Modifier.graphicsLayer {
+                alpha = entranceAlpha
+                translationY = if (reduceMotion) 0f else entranceSlide * size.height / 4f
+            },
+        ),
     ) {
         content()
     }

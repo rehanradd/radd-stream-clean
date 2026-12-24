@@ -881,7 +881,13 @@ internal fun SubtitleSettingsSheet(state: PlayerUiState, vm: PlayerViewModel) {
                 bundleTrackCount = state.bundleSubtitleTracks.size,
                 customLoaded = state.customSubtitleLoaded != null,
                 nativeExternalCount = state.nativeExternals.size,
-                selectedSubtitleId = state.selectedSubtitleId,
+                // APK4625 lane D: Off is checked from the ACTUAL
+                // selection (checkedSubtitleId), never intent — an
+                // English intent Media3 never selected reads Off,
+                // honestly. A bundle overlay pick still counts.
+                selectedSubtitleId = checkedSubtitleId(state)
+                    ?: state.bundleSubtitleTracks
+                        .firstOrNull { it.id == state.selectedSubtitleId }?.id,
                 subtitleTruth = state.qualityRungs
                     .firstOrNull { it.band == playingBand }?.subtitleTruth
                     ?: state.qualityRungs.singleOrNull()?.subtitleTruth,
@@ -889,14 +895,20 @@ internal fun SubtitleSettingsSheet(state: PlayerUiState, vm: PlayerViewModel) {
             var onlineNote by remember { mutableStateOf(false) }
             ccPlan.rows.forEach { row ->
                 when (row) {
-                    com.raddstream.app.player.CcSheetPolicy.Row.OFF -> SubtitlePillRow(
-                        label = stringResource(R.string.player_off_label),
-                        selected = ccPlan.offSelected,
-                    ) {
-                        vm.selectSubtitleTrack(null, announce = true); vm.hideSubtitleSheet()
+                    com.raddstream.app.player.CcSheetPolicy.Row.OFF -> {
+                        // APK4625 lane D: the Subtitles header sits
+                        // BEFORE Off — Off used to render directly
+                        // under the Sound rows and read as a sound
+                        // choice, with the header only on TRACKS.
+                        SheetSection(stringResource(R.string.player_subtitles_title))
+                        SubtitlePillRow(
+                            label = stringResource(R.string.player_off_label),
+                            selected = ccPlan.offSelected,
+                        ) {
+                            vm.selectSubtitleTrack(null, announce = true); vm.hideSubtitleSheet()
+                        }
                     }
                     com.raddstream.app.player.CcSheetPolicy.Row.TRACKS -> {
-                        SheetSection(stringResource(R.string.player_sheet_section_tracks))
                         val dedupedSubtitles = com.raddstream.app.player.orderSubtitleRows(
                             dedupeTrackRows(
                                 state.subtitleTracks, { AudioTrackMatcher.displayAudioName(it.language, it.label) ?: it.label },
@@ -1863,7 +1875,7 @@ private fun eqBandLabelRes(index: Int): Int = when (index) {
  * Sheet titles name the sheet; sections organise what is inside it.
  */
 @Composable
-private fun SheetSection(text: String, modifier: Modifier = Modifier) {
+internal fun SheetSection(text: String, modifier: Modifier = Modifier) {
     Text(
         text,
         color = Color.White.copy(alpha = 0.6f),
