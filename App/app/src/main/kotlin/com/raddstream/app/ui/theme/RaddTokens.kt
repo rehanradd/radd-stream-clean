@@ -248,11 +248,17 @@ object RaddTokens {
         // Detail component geometry (designer Detail slices, 23 Dec;
         // token-union: same one Component object, 42 members total).
         /** Trailer hero box minimum height. */
-        val DetailTrailerHeroMinHeight: Dp = 220.dp
+        val DetailTrailerHeroMinHeight: Dp = 272.dp
         /** Bottom fade over the trailer hero, behind the title block. */
         val DetailTrailerHeroBottomScrimHeight: Dp = 160.dp
-        /** Backdrop hero box minimum height. */
-        val DetailBackdropHeroMinHeight: Dp = 196.dp
+        /** Backdrop hero box minimum height (APK4634: 196 let the
+         * two-line series title + wrapped meta chips rise under the
+         * floating like/share cluster; 272 is the D1-proven floor). */
+        val DetailBackdropHeroMinHeight: Dp = 272.dp
+        /** APK4634: title block top clearance inside the hero, so the
+         * title can never enter the floating top-bar zone (status bar
+         * + 64dp bar + margin) however tall the block grows. */
+        val DetailHeroTitleTopClearance: Dp = 96.dp
         /** Anchored bottom scrim over the backdrop hero, behind the title. */
         val DetailBackdropHeroBottomScrimHeight: Dp = 220.dp
         /** Top scrim over the backdrop hero, behind the floating bar. */

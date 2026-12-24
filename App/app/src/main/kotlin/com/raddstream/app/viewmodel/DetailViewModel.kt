@@ -608,6 +608,29 @@ data class PendingSeasonKeep(
  * failure is not transient — it IS the genuine-empty answer — so it
  * keeps the plain sentence.
  */
+/** APK4634 quality truth: an Auto play that locked to 480p must not
+ * rename the pick to 480p on return — bare 480p reads as a manual
+ * pick the viewer never made, and Resume then looks locked to it.
+ * Only an explicit pick writes the band; Auto stays Auto (the row
+ * already says "Auto \u00b7 up to X"). Pure. */
+internal fun detailSelectedBandAfterPlay(
+    current: String?,
+    effectiveBand: String,
+    explicitPick: Boolean,
+): String = if (explicitPick) effectiveBand else current ?: LadderForScope.AUTO
+
+/** APK4634: the player's own last pick wins on return — including a
+ * deliberate switch back to Auto in the player, which the old guard
+ * silently dropped behind a Detail explicit band. Pure. */
+internal fun detailSelectedBandAfterPlayerReturn(
+    current: String?,
+    picked: String?,
+): String = when {
+    picked == null -> current ?: LadderForScope.AUTO
+    picked.equals(LadderForScope.AUTO, ignoreCase = true) -> LadderForScope.AUTO
+    else -> picked
+}
+
 internal fun deadEndReasonFor(
     hasReleases: Boolean,
     gatedHasPrints: Boolean,
@@ -1934,16 +1957,10 @@ class DetailViewModel @Inject constructor(
             primaryScope(layout, state)
         } else null
         val picked = PlayerSessionStore.Instance.peekPickedBand(expandedScopeKey(scope?.first, scope?.second))
-        if (picked != null) {
-            val band = if (picked == "auto") LadderForScope.AUTO else picked
-            // 3856: an Auto start in the player must not erase a band
-            // the viewer chose on Detail; only an explicit player pick
-            // (or Auto when Detail itself was Auto) is adopted back.
-            val detailExplicit = state.selectedBand != null &&
-                state.selectedBand != LadderForScope.AUTO
-            if (band != state.selectedBand && !(detailExplicit && band == LadderForScope.AUTO)) {
-                _uiState.update { it.copy(selectedBand = band) }
-            }
+        // APK4634: adopt the player's pick truthfully, Auto included.
+        val band = detailSelectedBandAfterPlayerReturn(state.selectedBand, picked)
+        if (band != state.selectedBand) {
+            _uiState.update { it.copy(selectedBand = band) }
         }
         // 3889: returning from player must re-read history —
         // Bandaa/Poison showed Play again while Grey showed Resume.
@@ -6804,7 +6821,12 @@ class DetailViewModel @Inject constructor(
         // tap, not intent.
         if (effective.isProviderPage) {
             val now = SystemClock.uptimeMillis()
-            _uiState.update { it.copy(selectedBand = effective.band, playStarting = false, playProgress = null, playStage = null) }
+            _uiState.update {
+                it.copy(
+                    selectedBand = detailSelectedBandAfterPlay(it.selectedBand, effective.band, explicitPick),
+                    playStarting = false, playProgress = null, playStage = null,
+                )
+            }
             if (now - lastProviderOpenMs < 2_000) return
             lastProviderOpenMs = now
             viewModelScope.launch {
@@ -6854,7 +6876,9 @@ class DetailViewModel @Inject constructor(
                 pendingExplicitPlayBand = if (explicitPick) effective.band else null
                 pendingManualRecipePlan = if (explicitPick) effective.recipePlan else null
                 pendingAutoRecipePlan = if (explicitPick) null else effective.recipePlan
-                _uiState.update { it.copy(selectedBand = effective.band) }
+                _uiState.update {
+                    it.copy(selectedBand = detailSelectedBandAfterPlay(it.selectedBand, effective.band, explicitPick))
+                }
                 playPrint(print, external)
                 return
             }
@@ -6921,7 +6945,9 @@ class DetailViewModel @Inject constructor(
             backupHandles = ladder.options.flatMap { listOf(it.streamId) + it.backupHandles },
         )
         rememberWatchStart(scope)
-        _uiState.update { it.copy(selectedBand = effective.band) }
+        _uiState.update {
+            it.copy(selectedBand = detailSelectedBandAfterPlay(it.selectedBand, effective.band, explicitPick))
+        }
         // DT-1: everything is staged — the player handoff is next, so
         // the arc fills to its last stage before the nav event fires.
         advancePlayResolve(PlayResolveStage.STARTING_PLAYBACK)

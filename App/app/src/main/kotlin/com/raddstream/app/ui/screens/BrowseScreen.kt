@@ -16,6 +16,7 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.Button
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -151,33 +152,52 @@ fun BrowseScreen(
         // A category with rows on the way still has an empty snapshot
         // while the first page is out.
         val refreshState = pagingItems.loadState.refresh
-        when {
-            refreshState is LoadState.Loading && loadedCount == 0 -> PosterGridSkeleton(
+        when (browseScreenState(
+            isLoading = refreshState is LoadState.Loading,
+            isError = refreshState is LoadState.Error,
+            loadedCount = loadedCount,
+        )) {
+            BrowseScreenState.Loading -> PosterGridSkeleton(
                 modifier = Modifier.fillMaxSize().padding(contentPadding),
                 // The real grid's bottom breathing is 32dp, not the
                 // skeleton's 24dp default — a short category would jump
                 // 8dp at the bottom when its rows arrived.
                 contentPadding = PaddingValues(top = 8.dp, bottom = 32.dp, start = 12.dp, end = 12.dp),
             )
-            refreshState is LoadState.Error && loadedCount == 0 ->
+            BrowseScreenState.Error ->
                 ErrorState(
                     title = "Couldn't load this category",
-                    message = friendlyNetworkError(refreshState.error, "Could not load."),
+                    message = friendlyNetworkError(
+                        (refreshState as LoadState.Error).error, "Could not load.",
+                    ),
                     onRetry = { pagingItems.retry() },
-                    modifier = Modifier.padding(contentPadding),
+                    modifier = Modifier.fillMaxSize().padding(contentPadding),
                 )
-            loadedCount == 0 && refreshState is LoadState.NotLoading -> EmptyState(
-                title = "Nothing here yet",
-                message = "This category has no titles here yet.",
-                modifier = Modifier.padding(contentPadding),
-                action = {
-                    // BR-2: the label says what the tap does. It goes
-                    // back to the picker — it never opened an all-titles
-                    // browse, and "Browse all" promised one.
-                    OutlinedButton(onClick = onBackClick) { Text("Back") }
-                },
-            )
-            else -> Column(modifier = Modifier.fillMaxSize().padding(contentPadding)) {
+            BrowseScreenState.Empty ->
+                // APK4634: Browse opened empty/black — the empty state
+                // sat without the sort row and with Back as its only
+                // door, reading as a dead screen. Sort stays (a re-sort
+                // may have titles), Refresh re-asks the server, Back
+                // leaves. Never a bare black page.
+                Column(modifier = Modifier.fillMaxSize().padding(contentPadding)) {
+                    BrowseSortRow(
+                        sorts = viewModel.availableSorts,
+                        selectedSort = state.sort,
+                        onSelectSort = viewModel::setSort,
+                    )
+                    EmptyState(
+                        title = "Nothing here yet",
+                        message = "This category has no titles here yet. Try another sort, or refresh.",
+                        modifier = Modifier.weight(1f),
+                        action = {
+                            Column {
+                                Button(onClick = { pagingItems.refresh() }) { Text("Refresh") }
+                                OutlinedButton(onClick = onBackClick) { Text("Back") }
+                            }
+                        },
+                    )
+                }
+            BrowseScreenState.Grid -> Column(modifier = Modifier.fillMaxSize().padding(contentPadding)) {
                 // BR-3: the sort is no longer frozen on entry — the chips
                 // re-sort this grid in place, and the grid restarts from
                 // page 1 under the new order.
@@ -320,3 +340,17 @@ internal fun BrowsePosterGrid(
 
 /** Poster cells the load-more footer stands in with — two 3-wide rows on a phone. */
 private const val LOAD_MORE_SKELETON_CELLS = 6
+
+/** APK4634 Browse state truth: one name per screen state. Pure. */
+internal enum class BrowseScreenState { Loading, Error, Empty, Grid }
+
+internal fun browseScreenState(
+    isLoading: Boolean,
+    isError: Boolean,
+    loadedCount: Int,
+): BrowseScreenState = when {
+    loadedCount > 0 -> BrowseScreenState.Grid
+    isLoading -> BrowseScreenState.Loading
+    isError -> BrowseScreenState.Error
+    else -> BrowseScreenState.Empty
+}

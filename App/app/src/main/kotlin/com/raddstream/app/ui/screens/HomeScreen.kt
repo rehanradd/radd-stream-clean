@@ -213,6 +213,51 @@ internal fun heroItemsExcludingContinueWatching(
     ).distinctBy { UserWords.titleYearKey(it.displayTitle, it.year) }.take(heroMax)
 }
 
+/**
+ * APK4634 Urdu truth: a named-language chip (Hindi/Urdu/Punjabi) must
+ * headline that language's own server pool, never generic-rail titles
+ * that merely match the predicate (the Urdu hero stayed Dual/EN-Sub
+ * while the Urdu row below was right). Pool still loading / empty =
+ * no hero section at all (skeleton, then the row), never a stale hero
+ * from another language. Other chips keep the shown-rows pool. Pure.
+ */
+internal fun heroSectionForFilter(
+    filter: HomeFilter,
+    heroSection: HomeSection?,
+    shownRows: List<HomeSection>,
+    languagePoolSection: HomeSection?,
+): HomeSection? = when {
+    filter == HomeFilter.All -> heroSection
+    com.raddstream.app.viewmodel.homeLanguageWireValue(filter) != null -> {
+        val items = languagePoolSection?.items.orEmpty()
+            .filter { homeFilterMatchesPost(it, filter) }
+        if (items.isEmpty()) null
+        else (heroSection ?: languagePoolSection)?.copy(items = items)
+    }
+    else -> heroSection?.copy(
+        items = shownRows.flatMap { it.items }.filter { homeFilterMatchesPost(it, filter) },
+    )
+}
+
+/**
+ * APK4634: "No active shows" is an All-feed line only. Under a filter
+ * the Continue Watching list is narrowed by that filter, so its
+ * emptiness says nothing about active shows — painting the line above
+ * a live Urdu row read as an error over real content. Pure.
+ */
+internal fun startWatchingPlaceholderVisible(
+    filter: HomeFilter,
+    isFatal: Boolean,
+    continueWatchingEmpty: Boolean,
+    anyVisible: Boolean,
+    hasWatchHistory: Boolean,
+    kidsMode: Boolean,
+): Boolean = filter == HomeFilter.All && !isFatal && continueWatchingEmpty &&
+    anyVisible && hasWatchHistory && !kidsMode
+
+/** APK4634: Browse header with zero chips is an empty black row. Pure. */
+internal fun browseSectionVisible(chipCount: Int): Boolean = chipCount > 0
+
 @OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
 fun HomeScreen(
@@ -706,12 +751,13 @@ internal fun HomeContent(
     // rails' arrivals (markSection replaces only the changed rail), so
     // this remembers until the hero rail itself or Continue Watching
     // actually changes.
-    val heroItems = remember(heroSection, shownRows, visibleContinueWatching, heroMax, filter) {
+    val heroItems = remember(
+        heroSection, shownRows, visibleContinueWatching, heroMax, filter, languagePoolSection,
+    ) {
         // 3963: filter BEFORE rank/take and backfill across rails —
         // filtering the top-5 after the take made Anime hero vanish.
-        val pool = if (filter == HomeFilter.All) heroSection else heroSection?.copy(
-            items = shownRows.flatMap { it.items }.filter { homeFilterMatchesPost(it, filter) },
-        )
+        // APK4634: named-language chips headline their own pool only.
+        val pool = heroSectionForFilter(filter, heroSection, shownRows, languagePoolSection)
         heroItemsExcludingContinueWatching(pool, visibleContinueWatching, com.raddstream.app.data.PanelControlPolicy.heroLimit(heroMax))
     }
     // At most 10 rows total, CW included: a panel that publishes 12
@@ -1065,7 +1111,9 @@ internal fun HomeContent(
                 item(key = "heroSpacer") {
                     Spacer(Modifier.height(RaddTokens.Space.Xxs))
                 }
-            } else if (state.visibleSections.any { it.loading }) {
+            } else if (state.visibleSections.any { it.loading } ||
+                state.languagePoolLoading.isNotEmpty()
+            ) {
                 item(key = "heroSkeleton") {
                     // Hold the hero's footprint while the first rail lands, so the page
                     // never flashes a bare background and then jumps when it fills in.
@@ -1170,7 +1218,15 @@ internal fun HomeContent(
                 }
             }
         }
-        if (!isFatal && visibleContinueWatching.isEmpty() && anyVisible && state.hasWatchHistory && !state.kidsMode) {
+        if (startWatchingPlaceholderVisible(
+                filter = filter,
+                isFatal = isFatal,
+                continueWatchingEmpty = visibleContinueWatching.isEmpty(),
+                anyVisible = anyVisible,
+                hasWatchHistory = state.hasWatchHistory,
+                kidsMode = state.kidsMode,
+            )
+        ) {
             item(key = "startWatching") {
                 StartWatchingPlaceholder(onBrowse = { onBrowseType(null, null) })
                 Spacer(Modifier.height(RaddTokens.Space.Sm))
@@ -2439,6 +2495,10 @@ internal fun BrowseSection(
     onFacetSelected: (genre: String?, industry: String?, language: String?) -> Unit,
 ) {
     val chips = remember(facets) { browseFacetChips(facets) }
+    // APK4634: facets missing/failed/all-filtered painted a lone
+    // "Browse" header over black. No chips = no section; the rails
+    // and Search remain the way in, never an empty promise.
+    if (!browseSectionVisible(chips.size)) return
     Column(Modifier.padding(top = RaddTokens.Space.Xs)) {
         // Audit #15: every section heading carries the 16 dp phone margin.
         SectionHeader(title = "Browse", modifier = Modifier.padding(horizontal = RaddTokens.Space.Gutter))

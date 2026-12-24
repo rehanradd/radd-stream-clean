@@ -2302,38 +2302,122 @@ internal fun episodeChipLabel(episode: Int): String =
  * Dark glass pill, jade border + fill for the next episode, white bold
  * text — readable on any backdrop. Tap plays that episode directly.
  */
+/** APK4634: cue only while more chips wait off the right edge. Pure. */
+internal fun episodeChipsScrollCueVisible(episodeCount: Int, canScrollForward: Boolean): Boolean =
+    episodeCount > 1 && canScrollForward
+
+/** APK4634: first chip index so the next episode (08/09) is on screen
+ * with one chip of context before it, never hidden past 01-07. Pure. */
+internal fun episodeChipInitialIndex(episodes: List<Int>, nextEpisode: Int?): Int {
+    val index = episodes.indexOf(nextEpisode)
+    return if (index <= 0) 0 else (index - 1).coerceAtMost(episodes.lastIndex)
+}
+
 @Composable
 internal fun EpisodeQuickChips(
     episodes: List<Int>,
     nextEpisode: Int?,
     onPlayEpisode: (Int) -> Unit,
 ) {
-    LazyRow(
-        contentPadding = PaddingValues(horizontal = RaddTokens.Space.Gutter),
-        horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm),
-    ) {
-        items(episodes, key = { "ep-chip-$it" }) { ep ->
-            val selected = ep == nextEpisode
-            Box(
-                modifier = Modifier
-                    // MovieBox benchmark: square episode cells, not pills.
-                    .size(RaddTokens.Component.DetailPrimaryActionMinHeight)
-                    .clip(RaddTokens.Shape.Input)
-                    .background(
-                        if (selected) MaterialTheme.colorScheme.primary
-                        else MaterialTheme.colorScheme.surface,
-                    )
-                    .clickable(role = Role.Button) { onPlayEpisode(ep) }
-                    .semantics { contentDescription = "Play episode $ep" },
-                contentAlignment = Alignment.Center,
-            ) {
+    // APK4634: Season 2 (9 eps) / Season 3 (8 eps) showed 01-07 with
+    // no sign 08-09 existed. Header names the count, the next chip
+    // starts in view, and a fade + "More" pill rides the right edge
+    // while chips remain off-screen; tapping it pages forward.
+    val listState = remember(episodes, nextEpisode) {
+        LazyListState(firstVisibleItemIndex = episodeChipInitialIndex(episodes, nextEpisode))
+    }
+    val canScrollForward by remember(listState) {
+        derivedStateOf { listState.canScrollForward }
+    }
+    val cueVisible = episodeChipsScrollCueVisible(episodes.size, canScrollForward)
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    Column {
+        Row(
+            modifier = Modifier.fillMaxWidth()
+                .padding(horizontal = RaddTokens.Space.Gutter),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = "Episodes \u00b7 ${episodes.size}",
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.weight(1f),
+                maxLines = 1,
+            )
+            if (cueVisible) {
                 Text(
-                    text = episodeChipLabel(ep),
-                    style = MaterialTheme.typography.titleSmall,
+                    text = "More \u203a",
+                    style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.Bold,
-                    color = if (selected) MaterialTheme.colorScheme.onPrimary
-                    else MaterialTheme.colorScheme.onSurface,
+                    color = MaterialTheme.colorScheme.primary,
                     maxLines = 1,
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .clickable(role = Role.Button) {
+                            scope.launch {
+                                val visible = listState.layoutInfo.visibleItemsInfo.size
+                                val target = (listState.firstVisibleItemIndex + visible.coerceAtLeast(1))
+                                    .coerceAtMost(episodes.lastIndex)
+                                listState.animateScrollToItem(target)
+                            }
+                        }
+                        .semantics { contentDescription = "Scroll to more episodes" }
+                        .padding(horizontal = RaddTokens.Space.Sm, vertical = RaddTokens.Space.Md),
+                )
+            }
+        }
+        Box {
+            LazyRow(
+                state = listState,
+                contentPadding = PaddingValues(horizontal = RaddTokens.Space.Gutter),
+                horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm),
+            ) {
+                items(episodes, key = { "ep-chip-$it" }) { ep ->
+                    val selected = ep == nextEpisode
+                    Box(
+                        modifier = Modifier
+                            // MovieBox benchmark: square episode cells, not pills.
+                            .size(RaddTokens.Component.DetailPrimaryActionMinHeight)
+                            .clip(RaddTokens.Shape.Input)
+                            .background(
+                                if (selected) MaterialTheme.colorScheme.primary
+                                else MaterialTheme.colorScheme.surface,
+                            )
+                            .clickable(role = Role.Button) { onPlayEpisode(ep) }
+                            .semantics { contentDescription = "Play episode $ep" },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = episodeChipLabel(ep),
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = if (selected) MaterialTheme.colorScheme.onPrimary
+                            else MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                        )
+                    }
+                }
+            }
+            if (cueVisible) {
+                // Right-edge fade: the last visible chip dissolves
+                // into the page instead of hard-clipping, so the row
+                // reads as scrollable at a glance.
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.CenterEnd)
+                        .size(
+                            width = RaddTokens.Space.Step20 * 2,
+                            height = RaddTokens.Component.DetailPrimaryActionMinHeight,
+                        )
+                        .background(
+                            Brush.horizontalGradient(
+                                listOf(
+                                    Color.Transparent,
+                                    MaterialTheme.colorScheme.background.copy(alpha = 0.92f),
+                                ),
+                            ),
+                        ),
                 )
             }
         }
@@ -2452,7 +2536,10 @@ private fun DetailHeroSection(
                 modifier = Modifier
                     .align(Alignment.BottomStart)
                     .then(pageSides)
-                    .padding(bottom = RaddTokens.Space.Step20),
+                    .padding(
+                        top = RaddTokens.Component.DetailHeroTitleTopClearance,
+                        bottom = RaddTokens.Space.Step20,
+                    ),
             )
             HeroTapToPlay(onPlayPrimary, playEnabled)
         }
@@ -2684,7 +2771,10 @@ private fun DetailHeroSection(
             modifier = Modifier
                 .align(Alignment.BottomStart)
                 .then(pageSides)
-                .padding(bottom = RaddTokens.Space.Step20),
+                .padding(
+                    top = RaddTokens.Component.DetailHeroTitleTopClearance,
+                    bottom = RaddTokens.Space.Step20,
+                ),
         )
     }
 }
@@ -3246,6 +3336,7 @@ private fun PosterHeader(
         // the full-bleed hero overlay — one block, two placements.
         DetailTitleBlock(
             post = post,
+            seasonIdentity = seasonIdentity,
             seasonCount = seasonCount,
             seasonLabel = seasonLabel,
             includedPill = includedPill,
