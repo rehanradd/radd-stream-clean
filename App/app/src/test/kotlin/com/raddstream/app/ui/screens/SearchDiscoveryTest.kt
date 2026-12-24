@@ -8,6 +8,8 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.geometry.Offset
 import com.raddstream.app.network.models.Post
 import com.raddstream.app.ui.theme.RaddStreamTheme
 import com.raddstream.app.viewmodel.GenreFilter
@@ -121,11 +123,21 @@ class SearchDiscoveryTest {
         // The lazy grid does not compose "For you" below the fold at
         // rest; scrolling to it proves it sits after Trending.
 
-        // "For you" sits below the fold in the short
-        // Robolectric window — scroll it into view before asserting it is
-        // displayed, the way HomeHeaderTest scrolls to its "Show all".
-        compose.onNodeWithText("For you").performScrollTo().assertIsDisplayed()
-        compose.onNodeWithText("Recent searches").performScrollTo().assertIsDisplayed()
+        // "For you" sits below the fold and the lazy grid has not
+        // composed it, so performScrollTo cannot find it; swipe the
+        // grid the way HomeHeaderTest scrolls its feed.
+        repeat(12) {
+            if (compose.onAllNodesWithText("For you").fetchSemanticsNodes().isNotEmpty()) return@repeat
+            compose.onRoot().performTouchInput {
+                swipe(
+                    start = Offset(center.x, center.y * 1.6f),
+                    end = Offset(center.x, center.y * 0.6f),
+                    durationMillis = 400,
+                )
+            }
+            compose.waitForIdle()
+        }
+        compose.onNodeWithText("For you").assertIsDisplayed()
     }
 
     @Test

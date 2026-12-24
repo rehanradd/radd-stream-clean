@@ -139,14 +139,14 @@ class SkeletonDividerRatchetTest {
         // Downloads. LineSmall: CommonUi x8 + Actor bio x2.
         // LineMedium: CommonUi x5 (search skeleton is a poster grid now).
         // LineLarge: CommonUi x6. LineHeadline: detail hero x2.
-        // BarShape: CommonUi x34.
+        // BarShape: CommonUi x33 (search skeleton poster grid).
         val floors = mapOf(
             "Divider.Hairline" to 10,
             "Skeleton.LineSmall" to 10,
             "Skeleton.LineMedium" to 5,
             "Skeleton.LineLarge" to 6,
             "Skeleton.LineHeadline" to 2,
-            "Skeleton.BarShape" to 34,
+            "Skeleton.BarShape" to 33,
         )
         for ((token, floor) in floors) {
             val refs = tokenRefs[token] ?: 0
