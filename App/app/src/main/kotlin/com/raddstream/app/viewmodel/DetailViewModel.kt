@@ -1702,20 +1702,12 @@ class DetailViewModel @Inject constructor(
         // names it rather than a hardcoded 720p.
         val hasPrints = full.workPrints.isNotEmpty() ||
             full.seasons.any { it.hasAnyPrint }
-        val includedPill = if (!hasPrints) {
-            null
-        } else if (!qualityGateEnabled) {
-            // F4 (user decision 04:42 PKT 20 Nov): with the gate off, free
-            // 4K for everyone, so no pill at all — not even for a VIP
-            // viewer, whose "VIP" would imply premium content that isn't
-            // gated. The pill returns automatically when the gate is
-            // switched on.
-            null
-        } else if (serverVip || premiumLocked) {
-            "VIP"
-        } else {
-            "Free · up to $freeQualityCap"
-        }
+        val includedPill = includedPillFor(
+            hasPrints = hasPrints,
+            qualityGateEnabled = qualityGateEnabled,
+            serverVip = serverVip,
+            freeQualityCap = freeQualityCap,
+        )
         // The gated layout is computed once and shared: the state update
         // below and the dead-end reason both read it, so the page and its
         // reason can never disagree about what this viewer may take.
@@ -3902,12 +3894,21 @@ class DetailViewModel @Inject constructor(
         }
     }
 
+    private var titleThumbJob: Job? = null
+
     /** REA #2: the thumbs vote for this work's handle, like [observeFollowed]. */
     private fun observeTitleFeedback(workRef: String?) {
+        // APK4510: cancel the previous title's collector and clear the
+        // painted vote first — a stale Liked/Disliked from the last
+        // title (or its late Flow echo) must never paint this one.
+        titleThumbJob?.cancel()
+        _uiState.update { it.copy(titleThumb = 0) }
         val ref = workRef?.takeIf { it.isNotBlank() } ?: return
-        viewModelScope.launch {
+        titleThumbJob = viewModelScope.launch {
             titleFeedbackRepository.thumbFor(ref).collect { thumb ->
-                _uiState.update { it.copy(titleThumb = thumb ?: 0) }
+                if (_uiState.value.post?.workRef == ref) {
+                    _uiState.update { it.copy(titleThumb = thumb ?: 0) }
+                }
             }
         }
     }
@@ -3923,7 +3924,9 @@ class DetailViewModel @Inject constructor(
         val ref = _uiState.value.post?.workRef?.takeIf { it.isNotBlank() } ?: return
         viewModelScope.launch {
             val next = titleFeedbackRepository.toggleThumb(ref, thumb)
-            _uiState.update { it.copy(titleThumb = next) }
+            if (_uiState.value.post?.workRef == ref) {
+                _uiState.update { it.copy(titleThumb = next) }
+            }
         }
     }
 
@@ -4255,8 +4258,16 @@ class DetailViewModel @Inject constructor(
                     } else {
                         // P1-9: no id to ask the catalog about — the rail
                         // will never answer, so its skeleton must not
-                        // stand forever.
-                        _uiState.update { it.copy(similarLoading = false) }
+                        // stand forever. APK4510: cancel any previous
+                        // title's rail job too, or it paints its rail here.
+                        similarJob?.cancel()
+                        _uiState.update {
+                            it.copy(
+                                similarTitles = emptyList(),
+                                similarLoading = false,
+                                similarLoadCause = null,
+                            )
+                        }
                     }
                 } else {
                     // F9 (Batch B): the server answered "no such title" — the
@@ -8203,6 +8214,22 @@ fun formatRuntimeMinutes(minutes: Int?): String? {
  * title. A blank poster URL tracks nothing (a missing poster is not a
  * duplicate).
  */
+/**
+ * APK4510 pill truth: "VIP" only for a VIP viewer. A free viewer with
+ * premium prints locked still watches free up to the cap — the old
+ * pill said VIP and read as included. Gate off = no pill (F4).
+ */
+internal fun includedPillFor(
+    hasPrints: Boolean,
+    qualityGateEnabled: Boolean,
+    serverVip: Boolean,
+    freeQualityCap: String,
+): String? = when {
+    !hasPrints || !qualityGateEnabled -> null
+    serverVip -> "VIP"
+    else -> "Free · up to $freeQualityCap"
+}
+
 internal fun filterSimilarTitles(candidates: List<Post>, current: PostDetail): List<Post> {
     val selfTitle = current.cleanTitle?.takeIf { it.isNotBlank() } ?: current.title
     // workKey prefers the work ref, so a candidate without one never matches
@@ -8213,6 +8240,11 @@ internal fun filterSimilarTitles(candidates: List<Post>, current: PostDetail): L
     val selfTitleKey = UserWords.workKey(null, selfTitle, current.year)
     val seen = mutableSetOf(selfKey, selfTitleKey)
     val seenPosters = mutableSetOf<String>()
+    // APK4510: same work under twin post ids (same work/imdb/tmdb id,
+    // different title spelling/year) painted twice in More Like This.
+    val seenWorkIds = mutableSetOf<Long>()
+    val seenImdbIds = mutableSetOf<String>()
+    val seenTmdbIds = mutableSetOf<Int>()
     val out = ArrayList<Post>(candidates.size)
     for (post in candidates) {
         // 3685: blank/junk-only titles painted empty cards; same
@@ -8229,6 +8261,10 @@ internal fun filterSimilarTitles(candidates: List<Post>, current: PostDetail): L
         val key = UserWords.workKey(post.workRef, post.displayTitle, post.year)
         val titleKey = UserWords.workKey(null, post.displayTitle, post.year)
         if (key in seen || titleKey in seen) continue
+        if (post.workId != null && post.workId > 0L && !seenWorkIds.add(post.workId)) continue
+        val imdbKey = post.imdbId?.trim()?.lowercase()?.takeIf { it.isNotBlank() }
+        if (imdbKey != null && !seenImdbIds.add(imdbKey)) continue
+        if (post.tmdbId != null && post.tmdbId > 0 && !seenTmdbIds.add(post.tmdbId)) continue
         val posterKey = posterIdentity(post.posterUrl)
         if (posterKey != null && !seenPosters.add(posterKey)) continue
         seen.add(key)

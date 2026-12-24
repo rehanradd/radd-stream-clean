@@ -115,7 +115,8 @@ class SearchFilterStateTest {
         assertTrue(body.contains("sort = SearchSort.DEFAULT"))
         assertTrue(screenSource.contains("searchChipAllPinned"))
         assertTrue(screenSource.contains("railTypeChips.drop(1)"))
-        assertTrue(screenSource.contains("onClear = viewModel::clearSearchAndFilters"))
+        // APK4510: field X = clearQuery (filters stay); back/All reset all.
+        assertTrue(screenSource.contains("onClear = viewModel::clearQuery"))
     }
 
     @Test

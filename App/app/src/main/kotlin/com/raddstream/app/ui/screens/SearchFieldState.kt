@@ -53,7 +53,11 @@ internal class SearchFieldController(
         TextFieldValue(initialText, selection = TextRange(initialText.length)))
         private set
 
+    private var clearedAwaitingExternal: Boolean = false
+    private var editedAfterClear: Boolean = false
+
     fun onUserEdit(next: TextFieldValue) {
+        if (clearedAwaitingExternal && next.text.isNotEmpty()) editedAfterClear = true
         // 3884: no TextFieldState mirror write per keystroke — the
         // extra edit + recomposition dropped letters under fast
         // physical typing (Grey->Gre). Field value is the only truth.
@@ -80,6 +84,16 @@ internal class SearchFieldController(
     fun applyExternal(externalId: Long, text: String): Boolean {
         if (externalId == appliedExternalId) return false
         appliedExternalId = externalId
+        // APK4510: clear, then type at once — the lagging blank epoch
+        // used to wipe the new text. Keep it; debounce still sends it
+        // (lastSent stays blank from clearLocal).
+        if (text.isEmpty() && clearedAwaitingExternal && editedAfterClear) {
+            clearedAwaitingExternal = false
+            editedAfterClear = false
+            return false
+        }
+        clearedAwaitingExternal = false
+        editedAfterClear = false
         value = TextFieldValue(text, selection = TextRange(text.length))
         lastSent = text
         return true
@@ -89,6 +103,8 @@ internal class SearchFieldController(
     fun clearLocal() {
         value = TextFieldValue("")
         lastSent = ""
+        clearedAwaitingExternal = true
+        editedAfterClear = false
     }
 
     /**

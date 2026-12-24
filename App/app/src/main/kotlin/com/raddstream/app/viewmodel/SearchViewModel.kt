@@ -1183,6 +1183,7 @@ class SearchViewModel @Inject constructor(
      */
     fun clearQuery() {
         suggestJob?.cancel()
+        localSearchJob?.cancel()
         _uiState.update {
             it.copy(
                 query = "",
@@ -1403,6 +1404,8 @@ class SearchViewModel @Inject constructor(
     /** Clear (field × / pinned All) resets everything: query (incl. the
      *  K-Pop preset word), suggestions, local rows, filters and sort. */
     fun clearSearchAndFilters() {
+        suggestJob?.cancel()
+        localSearchJob?.cancel()
         _uiState.update {
             it.copy(
                 query = "",

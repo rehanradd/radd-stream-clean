@@ -73,6 +73,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -594,7 +595,8 @@ internal fun SettingsContent(
     // Resolve/Press/Diagnostics harness — sit behind a tap on the
     // version line (Limrun 3472). The painted line itself carries
     // version name + build number.
-    var showBuildDetails by remember { mutableStateOf(false) }
+    var showBuildDetails by rememberSaveable { mutableStateOf(false) }
+    var aboutVersionTaps by remember { mutableIntStateOf(0) }
     // D2: the contact card's and the column's top edges in window
     // coordinates, in pixels — recorded on layout so the deep link can
     // scroll to the card. The offset is derived from the two window
@@ -2033,7 +2035,21 @@ internal fun SettingsContent(
                             modifier = Modifier.heightIn(min = 48.dp).clickable(
                                 role = Role.Button,
                                 onClickLabel = if (showBuildDetails) "Hide details" else "More about this app",
-                            ) { showBuildDetails = !showBuildDetails },
+                            ) {
+                                // APK4510: shipped APK is a debug build, so
+                                // one tap exposed debug/advanced doors to
+                                // any viewer. Seven taps reveal, tap again
+                                // hides; plain version line stays simple.
+                                if (showBuildDetails) {
+                                    showBuildDetails = false
+                                    aboutVersionTaps = 0
+                                } else {
+                                    aboutVersionTaps++
+                                    if (aboutVersionTapReveals(aboutVersionTaps)) {
+                                        showBuildDetails = true
+                                    }
+                                }
+                            },
                         )
                         // ST5: the brief's line, under the version — the screen's
                         // sign-off, not a setting.
@@ -2984,6 +3000,9 @@ internal fun aboutVersionLine(versionName: String): String {
  */
 internal fun showDebugHarness(debugBuild: Boolean, buildDetailsShown: Boolean): Boolean =
     debugBuild && buildDetailsShown
+
+/** APK4510: build/debug details need seven version taps, never one. */
+internal fun aboutVersionTapReveals(tapCount: Int): Boolean = tapCount >= 7
 
 /**
  * The build details behind a tap on the version line: the painted

@@ -605,7 +605,10 @@ fun SearchScreen(
                 query = state.query,
                 queryEpoch = state.queryEpoch,
                 onQueryChanged = viewModel::onQueryChanged,
-                onClear = viewModel::clearSearchAndFilters,
+                // APK4510: field X clears the query only — filters/sort
+                // the viewer set stay. Back arrow + pinned All below
+                // are the reset-everything doors.
+                onClear = viewModel::clearQuery,
                 onSubmit = {
                     // Limrun 3472: Enter opened the Genre tab instead of
                     // searching. clearFocus() here handed focus to the

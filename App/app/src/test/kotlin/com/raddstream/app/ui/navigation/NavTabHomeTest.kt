@@ -70,21 +70,24 @@ class NavTabHomeTest {
         assertTrue(
             "Tapping Home must pop back to Home so the player/detail entries " +
                 "above it leave the stack",
-            bottomBarBody.contains("popUpTo(Screen.Home.route)"),
+            source.contains("popUpTo(Screen.Home.route) { saveState = true }") &&
+                bottomBarBody.contains("navigateToTabRoot(item.route, item.navigateRoute)"),
         )
         assertTrue(
             "The pop must save the popped entries' state, so returning to " +
                 "Search restores it",
-            bottomBarBody.contains("saveState = true"),
+            source.contains("saveState = true"),
         )
         assertTrue(
             "A same-tab tap must stay a no-op at the controller level",
-            bottomBarBody.contains("launchSingleTop = true"),
+            source.contains("launchSingleTop = true"),
         )
         assertTrue(
             "Batch6: Home must NOT restore — restoring the anchor brings " +
                 "back whatever was pushed on top (Live TV)",
-            bottomBarBody.contains("restoreState = item.route != Screen.Home.route"),
+            source.contains("restoreState = tabRestoreState(routePattern)") &&
+                !tabRestoreState(Screen.Home.route) &&
+                tabRestoreState(Screen.Search.route),
         )
     }
 
@@ -94,7 +97,8 @@ class NavTabHomeTest {
         // reopened on Dashboard; Search after Detail->toast->Downloads
         // landed back on Downloads (dead Search tab).
         assertTrue(
-            bottomBarBody.contains("navController.popBackStack(item.route, false)"),
+            source.contains("popBackStack(routePattern, false)") &&
+                bottomBarBody.contains("navigateToTabRoot(item.route, item.navigateRoute)"),
         )
     }
 

@@ -521,6 +521,18 @@ fun DetailScreen(
                             // again to clear; jade when disliked, onSurface
                             // otherwise. Only once a title is on screen, like
                             // Save above.
+                            DetailTopBarTarget(onClick = { viewModel.setTitleThumb(1) }) {
+                                Icon(
+                                    painterResource(R.drawable.ic_action_thumb_up),
+                                    contentDescription = if (state.titleThumb == 1) "Liked" else "Like",
+                                    tint = if (state.titleThumb == 1) {
+                                        MaterialTheme.colorScheme.primary
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurface
+                                    },
+                                )
+                            }
+                            Spacer(Modifier.width(RaddTokens.Space.Sm))
                             DetailTopBarTarget(onClick = { viewModel.setTitleThumb(-1) }) {
                                 Icon(
                                     painterResource(R.drawable.ic_action_thumb_down),
@@ -1532,13 +1544,21 @@ internal fun DetailContent(
         if (post.id > 0) previousDetailId = post.id
     }
     val reduceMotion = rememberReduceMotion()
-    LaunchedEffect(browseSimilarSignal, reduceMotion) {
-        if (browseSimilarSignal > 0) {
+    // APK4510: a retained signal is not a new tap. Returning from the
+    // player (or toggling reduce-motion) recomposed this effect and
+    // auto-scrolled to More Like This with no tap; only a signal newer
+    // than the one first seen here, with a rail to show, scrolls.
+    var handledSimilarSignal by rememberSaveable { mutableIntStateOf(browseSimilarSignal) }
+    LaunchedEffect(browseSimilarSignal) {
+        if (shouldAutoScrollSimilar(handledSimilarSignal, browseSimilarSignal, similarTitles.isNotEmpty())) {
+            handledSimilarSignal = browseSimilarSignal
             val last = detailListState.layoutInfo.totalItemsCount - 1
             if (last > 0) {
                 if (reduceMotion) detailListState.scrollToItem(last)
                 else detailListState.animateScrollToItem(last)
             }
+        } else if (browseSimilarSignal > handledSimilarSignal) {
+            handledSimilarSignal = browseSimilarSignal
         }
     }
     val actionsItemIndex = if (reloadError != null) 2 else 1
@@ -2629,6 +2649,10 @@ internal fun detailListStateKey(post: PostDetail): String =
 internal fun shouldResetDetailScroll(previousId: Int, newId: Int): Boolean =
     newId > 0 && previousId != newId
 
+/** APK4510: Similar scrolls once per new tap, never on recomposition/return. */
+internal fun shouldAutoScrollSimilar(handledSignal: Int, signal: Int, hasSimilar: Boolean): Boolean =
+    hasSimilar && signal > 0 && signal > handledSignal
+
 /**
  * 3872: the year the site itself filed in the title — "Signal (2016)
  * Korean Series" — when it is a plausible release year. Scrape-default
@@ -2690,7 +2714,9 @@ internal fun detailMetaParts(post: PostDetail, seasonCount: Int, matchPercent: I
         if (seasonCount > 0) seasonLabel ?: "$seasonCount ${if (seasonCount == 1) "season" else "seasons"}" else null,
         // User words only: "1080p", never server truth jargon
         // ("1080p proven" — Limrun). Strip it even if embedded.
-        post.qualityMax?.let { cleanQualityBadge(it) },
+        // APK4510: the picked/entitled band is the truth on this page;
+        // qualityMax alone painted 4K beside a Free 720p pill.
+        (quality?.takeIf { it.isNotBlank() } ?: post.qualityMax)?.let { cleanQualityBadge(it) },
     )
 
 /**
@@ -5105,7 +5131,9 @@ internal fun EpisodeListRow(
     // definitive failure — the row then falls through to the poster
     // instead of sitting on the still's error slot. Keyed on the still
     // URL, so a new episode starts unfailed.
-    var stillFailed by remember(episode.stillUrl) { mutableStateOf(false) }
+    var stillFailed by remember(episode.numberWithinSeason, episode.stillUrl, posterUrl) {
+        mutableStateOf(false)
+    }
     PressHaptics(episodeSource)
     Row(
         modifier = modifier

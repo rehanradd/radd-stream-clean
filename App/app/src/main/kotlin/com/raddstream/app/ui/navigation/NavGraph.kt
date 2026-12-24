@@ -647,6 +647,55 @@ internal fun shouldSingleTopDetail(
     return sameWork || samePost
 }
 
+/** APK4510: Home is the popUpTo anchor; restoring it resurrects its segment. */
+internal fun tabRestoreState(routePattern: String): Boolean = routePattern != Screen.Home.route
+
+/** Panel open-screen target -> (route pattern, plain navigate address). */
+internal fun panelOpenScreenRoutes(target: String): Pair<String, String>? = when (target) {
+    "home" -> Screen.Home.route to Screen.Home.route
+    "search" -> Screen.Search.route to Screen.Search.PLAIN_ROUTE
+    "live_tv" -> Screen.LiveTv.route to Screen.LiveTv.route
+    "downloads" -> Screen.Downloads.route to Screen.Downloads.route
+    "profile" -> Screen.Profile.route to Screen.Profile.route
+    else -> null
+}
+
+/**
+ * APK4510 nav ghost/resume: ONE tab-root door for bottom bar, panel
+ * open-screen and plain tab doors (Profile/Live/Downloads/Search).
+ * restoreState brings back the tab's saved segment — pushed children
+ * included — so a tab tap could land on a ghost Detail/Dashboard
+ * above the tab, and plain pushes of tab routes poisoned that
+ * segment. Restore (query/scroll resume), then pop to the tab root;
+ * if the root is absent, land fresh above Home instead of stacking
+ * a duplicate tab over the ghost. Already on the root = no-op, so
+ * resume state is never reset by re-tapping/re-applying.
+ */
+private fun NavHostController.navigateToTabRoot(
+    routePattern: String,
+    navigateRoute: String = routePattern,
+) {
+    if (currentDestination?.route == routePattern) return
+    navigate(navigateRoute) {
+        popUpTo(Screen.Home.route) { saveState = true }
+        launchSingleTop = true
+        restoreState = tabRestoreState(routePattern)
+    }
+    if (currentDestination?.route != routePattern) {
+        popBackStack(routePattern, false)
+    }
+    if (currentDestination?.route != routePattern) {
+        navigate(navigateRoute) {
+            popUpTo(Screen.Home.route) {
+                inclusive = routePattern == Screen.Home.route
+                saveState = false
+            }
+            launchSingleTop = true
+            restoreState = false
+        }
+    }
+}
+
 @OptIn(ExperimentalSharedTransitionApi::class, ExperimentalLayoutApi::class)
 @Composable
 fun RaddStreamNavGraph(
@@ -742,21 +791,12 @@ fun RaddStreamNavGraph(
         if (!design.tabShown(target) || !design.featureShown(target)) {
             return@LaunchedEffect
         }
-        val route = when (target) {
-            "home" -> Screen.Home.route
-            "search" -> Screen.Search.PLAIN_ROUTE
-            "live_tv" -> Screen.LiveTv.route
-            "downloads" -> Screen.Downloads.route
-            "profile" -> Screen.Profile.route
-            else -> return@LaunchedEffect
-        }
-        if (navController.currentDestination?.route != route) {
-            navController.navigate(route) {
-                popUpTo(Screen.Home.route) { saveState = true }
-                launchSingleTop = true
-                restoreState = target != "home"
-            }
-        }
+        // APK4510: compare the route PATTERN (Search plain "search"
+        // never equals "search?query=…", so re-applying reset the
+        // resumed query) and land on the tab root, ghost-free.
+        val (routePattern, navigateRoute) = panelOpenScreenRoutes(target)
+            ?: return@LaunchedEffect
+        navController.navigateToTabRoot(routePattern, navigateRoute)
     }
     // Feature gates beyond tabs: a gated route entered by deep link,
     // header door or restored stack returns Home instead of rendering.
@@ -962,43 +1002,7 @@ fun RaddStreamNavGraph(
                                 } else {
                                     focusManager.clearFocus(force = true)
                                     keyboardController?.hide()
-                                    navController.navigate(item.navigateRoute) {
-                                        popUpTo(Screen.Home.route) {
-                                            saveState = true
-                                        }
-                                        launchSingleTop = true
-                                        // Batch6: Home is the popUpTo anchor —
-                                        // restoring it restores whatever was
-                                        // pushed on top (Live TV), so Home
-                                        // from Downloads landed on Live and
-                                        // Home on Live looked dead.
-                                        restoreState = item.route != Screen.Home.route
-                                    }
-                                    // 3694: restoreState restores the whole
-                                    // saved segment, pushed children included
-                                    // — Profile reopened on Dashboard, and
-                                    // Search (after Detail -> download toast
-                                    // -> Downloads) landed back on Downloads
-                                    // so the Search tab looked dead. A tab
-                                    // tap lands on the tab root; the tab
-                                    // entry's own saved state (query/scroll)
-                                    // is kept, only children above it pop.
-                                    if (navController.currentDestination?.route != item.route) {
-                                        navController.popBackStack(item.route, false)
-                                    }
-                                    // APK4503 Home wrong: if the saved
-                                    // segment still sits above the tab,
-                                    // land on the tab root in one tap.
-                                    if (navController.currentDestination?.route != item.route) {
-                                        navController.navigate(item.navigateRoute) {
-                                            popUpTo(Screen.Home.route) {
-                                                inclusive = item.route == Screen.Home.route
-                                                saveState = false
-                                            }
-                                            launchSingleTop = true
-                                            restoreState = false
-                                        }
-                                    }
+                                    navController.navigateToTabRoot(item.route, item.navigateRoute)
                                 }
                             },
                         )
@@ -1216,7 +1220,7 @@ fun RaddStreamNavGraph(
                     onSetupServerClick = { navController.navigate(Screen.Setup.route) { launchSingleTop = true } },
                     // P0-2/P0-4: the Live TV rail opens Live TV and the header
                     // avatar opens the Profile hub (was: rail no-op, avatar → Settings).
-                    onLiveTvClick = { navController.navigate(Screen.LiveTv.route) { launchSingleTop = true } },
+                    onLiveTvClick = { navController.navigateToTabRoot(Screen.LiveTv.route) },
                     // Rail tap plays the channel at once (Kids: rail is
                     // hidden and this door stays shut regardless).
                     onPlayLiveChannel = { streamId, title ->
@@ -1226,18 +1230,11 @@ fun RaddStreamNavGraph(
                     },
                     onDownloadsClick = {
                         // 3694: Downloads tab root, never a push (above).
-                        navController.navigate(Screen.Downloads.route) {
-                            popUpTo(Screen.Home.route) { saveState = true }
-                            launchSingleTop = true
-                            restoreState = true
-                        }
-                        if (navController.currentDestination?.route != Screen.Downloads.route) {
-                            navController.popBackStack(Screen.Downloads.route, false)
-                        }
+                        navController.navigateToTabRoot(Screen.Downloads.route)
                     },
                     // NV-1 (Dec 2026): the Home My List strip's "See all".
                     onMyListClick = { navController.navigate(Screen.MyList.route) { launchSingleTop = true } },
-                    onProfileClick = { navController.navigate(Screen.Profile.route) { launchSingleTop = true } },
+                    onProfileClick = { navController.navigateToTabRoot(Screen.Profile.route) },
                     // S4(c): the fatal error's "Open Settings" action.
                     onOpenSettingsClick = { navController.navigate(Screen.Settings.PLAIN_ROUTE) { launchSingleTop = true } },
                     heroMax = theme.heroMax,
@@ -1327,7 +1324,7 @@ fun RaddStreamNavGraph(
                     onBrowse = { type -> navController.navigate(Screen.Browse.createRoute(type)) { launchSingleTop = true } },
                     // Audit Search #3: the error state offers "Open Settings".
                     onOpenSettings = { navController.navigate(Screen.Settings.PLAIN_ROUTE) { launchSingleTop = true } },
-                    onOpenLiveTv = { if (!kidsMode) navController.navigate(Screen.LiveTv.route) { launchSingleTop = true } },
+                    onOpenLiveTv = { if (!kidsMode) navController.navigateToTabRoot(Screen.LiveTv.route) },
                     onPlayLiveChannel = { streamId, title ->
                         if (!kidsMode) navController.navigate(Screen.Player.createRoute(streamId, title)) { launchSingleTop = true }
                     },
@@ -1436,19 +1433,12 @@ fun RaddStreamNavGraph(
                         // 3694: Downloads is a tab — open it as the tab
                         // root, never pushed on Detail/Season/Settings
                         // (a pushed Downloads poisoned tab restore).
-                        navController.navigate(Screen.Downloads.route) {
-                            popUpTo(Screen.Home.route) { saveState = true }
-                            launchSingleTop = true
-                            restoreState = true
-                        }
-                        if (navController.currentDestination?.route != Screen.Downloads.route) {
-                            navController.popBackStack(Screen.Downloads.route, false)
-                        }
+                        navController.navigateToTabRoot(Screen.Downloads.route)
                     },
                     onOpenVipUpgrade = { navController.navigate(Screen.VipUpgrade.route) { launchSingleTop = true } },
                     onOpenRegionChoice = { navController.navigate(Screen.Region.route) { launchSingleTop = true } },
                     onOpenDashboard = { navController.navigate(Screen.Dashboard.route) { launchSingleTop = true } },
-                    onOpenProfile = { navController.navigate(Screen.Profile.route) { launchSingleTop = true } },
+                    onOpenProfile = { navController.navigateToTabRoot(Screen.Profile.route) },
                     onOpenHelp = { navController.navigate(Screen.Help.route) { launchSingleTop = true } },
                     onOpenLanguages = { navController.navigate(Screen.Languages.route) { launchSingleTop = true } },
                     onOpenWatchHistory = { navController.navigate(Screen.WatchHistory.route) { launchSingleTop = true } },
@@ -1548,7 +1538,7 @@ fun RaddStreamNavGraph(
             composable(Screen.Dashboard.route) {
                 DashboardScreen(
                     onBackClick = { navController.popBackStack() },
-                    onOpenProfile = { navController.navigate(Screen.Profile.route) { launchSingleTop = true } },
+                    onOpenProfile = { navController.navigateToTabRoot(Screen.Profile.route) },
                     onOpenVipUpgrade = { navController.navigate(Screen.VipUpgrade.route) { launchSingleTop = true } },
                     // Screenshot pass 2, issue 10 (30 Nov 2026): the
                     // Dashboard's My List section needs out to the full
@@ -1573,13 +1563,7 @@ fun RaddStreamNavGraph(
                     // is selected and no second Downloads stacks.
                     // Watch History is a push, as everywhere else.
                     onOpenDownloads = {
-                        navController.navigate(Screen.Downloads.route) {
-                            popUpTo(Screen.Home.route) {
-                                saveState = true
-                            }
-                            launchSingleTop = true
-                            restoreState = true
-                        }
+                        navController.navigateToTabRoot(Screen.Downloads.route)
                     },
                     onOpenWatchHistory = { navController.navigate(Screen.WatchHistory.route) { launchSingleTop = true } },
                 )
@@ -1599,13 +1583,7 @@ fun RaddStreamNavGraph(
                         // The hub's Downloads row switches to the Downloads
                         // tab — the same block as a bottom-bar tap, so the
                         // tab is selected and no second Downloads stacks.
-                        navController.navigate(Screen.Downloads.route) {
-                            popUpTo(Screen.Home.route) {
-                                saveState = true
-                            }
-                            launchSingleTop = true
-                            restoreState = true
-                        }
+                        navController.navigateToTabRoot(Screen.Downloads.route)
                     },
                     // Audit Q12 (Dec 2026): the hub's My List row opens the
                     // full list — the same destination the Dashboard's My
@@ -1661,7 +1639,7 @@ fun RaddStreamNavGraph(
                     // Phase 4 (Downloads #4/#14): a gated keep offers the
                     // VIP upgrade; the empty state's action goes to Search.
                     onOpenVipUpgrade = { navController.navigate(Screen.VipUpgrade.route) { launchSingleTop = true } },
-                    onBrowseClick = { navController.navigate(Screen.Search.PLAIN_ROUTE) { launchSingleTop = true } },
+                    onBrowseClick = { navController.navigateToTabRoot(Screen.Search.route, Screen.Search.PLAIN_ROUTE) },
                 )
             }
 
