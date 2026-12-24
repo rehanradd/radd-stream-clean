@@ -388,7 +388,11 @@ fun PosterCard(
     // owner's direction; the slot height follows the same style.
     // Poster-first (23 Dec 2026): poster identifies the title; the
     // painted title is one small secondary line under it, never bold.
-    val titleStyle = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium)
+    val titleStyle = if (homeRailStyle || gridStyle) {
+        MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold)
+    } else {
+        MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium)
+    }
     val titleLineHeight = titleStyle.lineHeight
     val titleSlotHeight = with(LocalDensity.current) {
         // TextUnit has no isSpecified in this Compose version — Unspecified
@@ -545,7 +549,8 @@ fun PosterCard(
                     com.raddstream.app.ui.theme.LocalAppDesign.current
                         .posterRadiusDp.takeIf { it != 16 }
                         ?.let { androidx.compose.foundation.shape.RoundedCornerShape(it.dp) }
-                        ?: RaddTokens.Shape.Poster)
+                        ?: if (homeRailStyle) androidx.compose.foundation.shape.RoundedCornerShape(10.dp) // token-exempt: MovieBox poster radius
+                        else RaddTokens.Shape.Poster)
                 .background(MaterialTheme.colorScheme.surfaceVariant)
                 .then(
                     if (isFocused) {
@@ -868,8 +873,8 @@ fun PosterCard(
                     badges = tileBadges,
                     label = TileAudioBadges.labelForPost(post),
                     modifier = Modifier
-                        .align(Alignment.TopStart)
-                        .padding(start = RaddTokens.Space.Sm, top = if (isDownloaded) RaddTokens.Space.Xl else RaddTokens.Space.Sm),
+                        .align(Alignment.TopEnd)
+                        .padding(end = RaddTokens.Space.Sm, top = RaddTokens.Space.Sm),
                 )
             }
             if (gridStyle) {
@@ -916,10 +921,15 @@ fun PosterCard(
         // The whole text row (title + meta + badges + progress label) is
         // skipped, so a poster-only tile is exactly one poster tall.
         if (!posterOnly) Row(
-            // Review redesign (Nov 2026): the text sits on the page
-            // background now, aligned to the poster edges — no inset,
-            // no footer box.
-            modifier = Modifier.fillMaxWidth(),
+            // MovieBox benchmark: Home title/meta ride a quiet dark
+            // title bar under the poster, readable on every artwork.
+            modifier = Modifier.fillMaxWidth().then(
+                if (homeRailStyle) Modifier
+                    .clip(androidx.compose.foundation.shape.RoundedCornerShape(bottomStart = 10.dp, bottomEnd = 10.dp)) // token-exempt: MovieBox title-bar radius
+                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f))
+                    .padding(horizontal = 8.dp, vertical = 6.dp) // token-exempt: MovieBox title-bar geometry
+                else Modifier,
+            ),
             verticalAlignment = Alignment.Top,
         ) {
             Column(
@@ -947,9 +957,9 @@ fun PosterCard(
                 }
                 Text(
                     text = displayTitle,
-                    color = if (gridStyle) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+color = if (homeRailStyle || gridStyle) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
                     style = titleStyle,
-                    fontWeight = if (gridStyle) FontWeight.SemiBold else FontWeight.Medium,
+                    fontWeight = if (homeRailStyle || gridStyle) FontWeight.SemiBold else FontWeight.Medium,
                     maxLines = titleMaxLines.coerceAtLeast(1),
                     // The slot is laid out, not just reserved: minLines
                     // keeps a two-line title two lines tall even when

@@ -81,12 +81,12 @@ object CardGeometry {
         // + peek at 360), narrower phones step down, tablets step up.
         screenWidthDp >= 840 -> 140
         screenWidthDp >= 600 -> 124
-        screenWidthDp >= 360 -> 112
-        else -> 104
+        screenWidthDp >= 360 -> 104
+        else -> 100
     }
 
     /** Home rail side margin: unified 16dp grid (Gemini Home review 13 Dec 2026). */
-    const val HOME_RAIL_MARGIN_DP: Int = 10 // b3753 exact-copy margin
+    const val HOME_RAIL_MARGIN_DP: Int = 12 // MovieBox benchmark 24 Dec: poster rail breathes at the screen edge
 
     /** Home rail gap between the big posters. */
     const val HOME_RAIL_GAP_DP: Int = 8

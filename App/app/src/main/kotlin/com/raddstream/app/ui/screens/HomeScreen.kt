@@ -1091,8 +1091,8 @@ internal fun HomeContent(
                 Column {
                     SectionHeader(
                         title = "Continue watching",
-                        titleStyle = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                        modifier = Modifier.padding(start = 10.dp, end = 10.dp, top = RaddTokens.Space.Sm), // token-exempt: b3753 exact-copy geometry
+                        titleStyle = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.ExtraBold),
+                        modifier = Modifier.padding(start = 12.dp, end = 12.dp, top = RaddTokens.Space.Sm), // token-exempt: MovieBox rail geometry
                         action = if (onMyListClick != null && !kidsMode) {
                             {
                                 Text(
@@ -1113,8 +1113,8 @@ internal fun HomeContent(
                         },
                     )
                     LazyRow(
-                        contentPadding = PaddingValues(horizontal = 10.dp), // token-exempt: b3753 exact-copy geometry
-                        horizontalArrangement = Arrangement.spacedBy(5.dp), // token-exempt: b3753 exact-copy geometry
+                        contentPadding = PaddingValues(horizontal = 12.dp), // token-exempt: MovieBox rail geometry
+                        horizontalArrangement = Arrangement.spacedBy(8.dp), // token-exempt: b3753 exact-copy geometry
                     ) {
                         items(displayContinueWatching, key = { it.post.id.toString() + it.resumeLabel }) { tile ->
                             ContinueWatchingCard(
@@ -1520,8 +1520,8 @@ internal fun HomeHeader(
             // 3570: always opaque — scrolled Continue heading clipped
             // half under a transparent header read as overlap.
             .background(MaterialTheme.colorScheme.background)
-            .padding(horizontal = 10.dp, vertical = 2.dp), // token-exempt: b3753 exact-copy geometry
-        horizontalArrangement = Arrangement.SpaceBetween,
+            .padding(horizontal = 12.dp, vertical = 4.dp), // token-exempt: MovieBox header geometry
+        horizontalArrangement = Arrangement.spacedBy(10.dp), // token-exempt: MovieBox header geometry
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Row(
@@ -1533,11 +1533,11 @@ internal fun HomeHeader(
                 coil3.compose.AsyncImage(
                     model = design.headerLogoUrl,
                     contentDescription = null,
-                    modifier = Modifier.size(20.dp), // token-exempt: logo cap height, fixed brand geometry
+                    modifier = Modifier.size(24.dp), // token-exempt: logo cap height, fixed brand geometry
                 )
             } else {
                 RaddStreamMark(
-                    diameter = 20.dp, // token-exempt: logo cap height, fixed brand geometry
+                    diameter = 24.dp, // token-exempt: logo cap height, fixed brand geometry
                     color = MaterialTheme.colorScheme.primary,
                 )
             }
@@ -1553,6 +1553,43 @@ internal fun HomeHeader(
                 color = MaterialTheme.colorScheme.onBackground,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
+            )
+        }
+        // MovieBox benchmark (24 Dec 2026): search is a visible pill
+        // at the top, not a hidden tab-only door. It reuses the same
+        // Search callback; no second search surface is created.
+        Row(
+            modifier = Modifier
+                .weight(1f)
+                .height(RaddTokens.Touch.MinTarget)
+                .clip(RaddTokens.Shape.Pill)
+                .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f))
+                .clickable(onClick = onSearchClick)
+                .padding(horizontal = 14.dp) // token-exempt: header search geometry
+                .testTag("homeSearchPill")
+                .semantics { contentDescription = "Search movies and shows" },
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm),
+        ) {
+            Icon(
+                painter = painterResource(R.drawable.ic_action_search),
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(18.dp), // token-exempt: header search icon
+            )
+            Text(
+                text = "Search movies, drama…",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                modifier = Modifier.weight(1f),
+            )
+            Text(
+                text = "Search",
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.primary,
+                maxLines = 1,
             )
         }
         // b3718: Live was an unlabelled header glyph + a rail below
@@ -1741,7 +1778,7 @@ internal fun LiveTvRail(
             SectionHeader(
                 title = "Live TV",
                 modifier = Modifier.padding(horizontal = CardGeometry.HOME_RAIL_MARGIN_DP.dp),
-                titleStyle = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                titleStyle = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.ExtraBold),
                 action = {
                     SeeAllButton(onClick = onLiveTvClick, contentDescription = "View all Live TV")
                 },
@@ -1785,7 +1822,7 @@ internal fun LiveTvRail(
         SectionHeader(
             title = "Live TV",
             modifier = Modifier.padding(horizontal = CardGeometry.HOME_RAIL_MARGIN_DP.dp),
-            titleStyle = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+            titleStyle = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.ExtraBold),
             action = {
                 SeeAllButton(
                     onClick = onLiveTvClick,
@@ -1835,29 +1872,37 @@ internal fun HomeFilterRow(
     // gutter (16dp); this row ends a spacing unit further out (24dp).
     ScrollingChipRow(
         modifier = modifier,
-        contentPadding = PaddingValues(start = 10.dp, end = 18.dp), // token-exempt: b3753 exact-copy geometry
-        horizontalSpacing = 6.dp, // token-exempt: b3753 exact-copy geometry
-        fadeHeight = 28.dp, // token-exempt: b3753 exact-copy geometry
+        contentPadding = PaddingValues(start = 12.dp, end = 24.dp), // token-exempt: MovieBox tab geometry
+        horizontalSpacing = 18.dp, // token-exempt: MovieBox tab geometry
+        fadeHeight = 36.dp, // token-exempt: b3753 exact-copy geometry
         rowTestTag = HomeFilterRowTag,
     ) {
         items(HomeFilter.entries) { filter ->
             val isSelected = filter == selected
             // b3753 exact-copy chip: 28dp pill, 12sp, tight padding so
             // the next chip peeks at 360dp (M3 FilterChip padding hid it).
-            Box(
-                modifier = Modifier.height(RaddTokens.Touch.MinTarget).selectable(selected = isSelected, role = Role.Tab) { onSelect(filter) }.padding(vertical = 10.dp).clip(RaddTokens.Shape.Pill) // token-exempt: touch 48 (MinTarget), visual chip 28
-                    .background(if (isSelected) MaterialTheme.colorScheme.primary else androidx.compose.ui.graphics.Color.Transparent)
-                    .border(RaddTokens.Border.Hairline, if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant, RaddTokens.Shape.Pill)
-                    .padding(horizontal = 12.dp) // token-exempt: b3753 exact-copy geometry
+            // MovieBox benchmark: category words, not website pills.
+            // Selected = white bold + jade underline; 48dp touch stays.
+            Column(
+                modifier = Modifier.height(RaddTokens.Touch.MinTarget).selectable(selected = isSelected, role = Role.Tab) { onSelect(filter) }
                     .testTag("filterChip_${filter.name}"),
-                contentAlignment = Alignment.Center,
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center,
             ) {
                 Text(
                     filter.label,
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
-                    color = if (isSelected) androidx.compose.ui.graphics.Color.Black else MaterialTheme.colorScheme.onSurface,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.Medium,
+                    color = if (isSelected) MaterialTheme.colorScheme.onBackground else MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
+                )
+                Spacer(Modifier.height(5.dp)) // token-exempt: tab underline geometry
+                Box(
+                    Modifier
+                        .width(if (isSelected) 22.dp else 0.dp) // token-exempt: tab underline geometry
+                        .height(3.dp) // token-exempt: tab underline geometry
+                        .clip(RaddTokens.Shape.Pill)
+                        .background(MaterialTheme.colorScheme.primary),
                 )
             }
         }
@@ -1944,7 +1989,7 @@ internal fun MyListStrip(
             SectionHeader(
                 title = "My List",
                 modifier = Modifier.padding(horizontal = CardGeometry.HOME_RAIL_MARGIN_DP.dp),
-                titleStyle = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                titleStyle = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.ExtraBold),
                 action = onSeeAll?.let { seeAll ->
                     {
                         SeeAllButton(
@@ -2537,7 +2582,7 @@ private fun HomeRailSection(
             Column(Modifier.fillMaxWidth().padding(horizontal = CardGeometry.HOME_RAIL_MARGIN_DP.dp, vertical = RaddTokens.Space.Md)) {
                 SectionHeader(
                     title = section.title,
-                    titleStyle = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                    titleStyle = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.ExtraBold),
                 )
                 Text(
                     text = section.error ?: "Row failed to load.",
@@ -2553,7 +2598,7 @@ private fun HomeRailSection(
                 SectionHeader(
                     title = section.title,
                     modifier = Modifier.padding(horizontal = CardGeometry.HOME_RAIL_MARGIN_DP.dp),
-                    titleStyle = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                    titleStyle = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.ExtraBold),
                 )
                 PosterRailSkeleton(showRatingPill = true, itemWidthDp = itemWidthDp)
                 // The loaded rail ends with this 8dp spacer — without it the
@@ -2566,7 +2611,7 @@ private fun HomeRailSection(
                 SectionHeader(
                     title = section.title,
                     modifier = Modifier.padding(horizontal = CardGeometry.HOME_RAIL_MARGIN_DP.dp),
-                    titleStyle = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                    titleStyle = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.ExtraBold),
                     // E2 "For you": the reason line under the rail title
                     // ("Because you watched One Piece"). Ordinary rails
                     // carry no subtitle, so nothing else moves.
@@ -2576,7 +2621,7 @@ private fun HomeRailSection(
                     // order Browse cannot reproduce (a release-date sort,
                     // a taste-ranked row) lives only on this page, and
                     // the full catalog is one tab away in Search.
-                    subtitle = section.subtitle ?: shortListNote(section),
+                    subtitle = section.subtitle,
                     // Robo run 6: every rail's "See all" announced identically.
                     // The button speaks its section, so Movies and Series are
                     // distinct; the painted text stays the short "See all".

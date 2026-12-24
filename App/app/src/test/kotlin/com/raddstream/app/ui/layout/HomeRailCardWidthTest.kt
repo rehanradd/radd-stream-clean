@@ -5,17 +5,17 @@ import org.junit.Test
 
 /**
  * Launch polish (13 Dec 2026): Home rail cards size by window width —
- * 112dp on a phone, 132dp medium, 160dp tablet — instead of the old
+ * 104dp on a phone, 124dp medium, 140dp tablet — instead of the old
  * 100dp phone tile jumping straight to 180dp at 840dp.
  */
 class HomeRailCardWidthTest {
 
     @Test
     fun `phone widths get the larger home card`() {
-        // ~44% of screen width: two full posters + peek of third.
-        assertEquals(104, CardGeometry.homeRailCardWidthDp(320))
-        assertEquals(112, CardGeometry.homeRailCardWidthDp(360))
-        assertEquals(112, CardGeometry.homeRailCardWidthDp(599))
+        // MovieBox benchmark: three full posters + peek of fourth.
+        assertEquals(100, CardGeometry.homeRailCardWidthDp(320))
+        assertEquals(104, CardGeometry.homeRailCardWidthDp(360))
+        assertEquals(104, CardGeometry.homeRailCardWidthDp(599))
     }
 
     @Test

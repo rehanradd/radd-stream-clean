@@ -517,18 +517,30 @@ fun HeroCarousel(
         // Play, Info) stays on the post captured at press-down, even
         // if rotation/a drop moves the dominant page under it.
         val heroPost = heroClickPost(pressedHeroPost, dominantPost)
+        // MovieBox benchmark (24 Dec 2026): art melts into the page
+        // with a cinematic bottom gradient; no website-style glass
+        // card floating over the poster. Paint-only, below actions.
+        Box(
+            Modifier
+                .align(Alignment.BottomStart)
+                .fillMaxWidth()
+                .height(168.dp) // token-exempt: hero scrim geometry
+                .background(
+                    Brush.verticalGradient(
+                        listOf(Color.Transparent, Color.Black.copy(alpha = 0.88f)),
+                    ),
+                ),
+        )
         if (heroPost != null) {
             val heroName = heroTitle(heroPost)
-            // Mockup 16 Dec: bright art, NO gradient/bottom bar. Separate
-            // glass title box left + emerald WATCH NOW right, bottom row.
-            // Glass takes remaining width (weight) so the button never
-            // overlaps at any width; title/meta are single-line ellipsis
-            // and the title shrinks for long names instead of wrapping.
+            // MovieBox benchmark: title lives on the art, WATCH NOW
+            // stays the one jade action. Weight keeps long titles from
+            // ever covering Play at any phone width.
             Row(
                 modifier = Modifier
                     .align(Alignment.BottomStart)
                     .fillMaxWidth()
-                    .padding(start = 16.dp, end = 16.dp, bottom = 16.dp), // token-exempt: mockup 16 Dec geometry
+                    .padding(start = 16.dp, end = 16.dp, bottom = 20.dp), // token-exempt: hero overlay geometry
                 verticalAlignment = Alignment.Bottom,
                 horizontalArrangement = Arrangement.spacedBy(12.dp), // token-exempt: mockup 16 Dec geometry
             ) {
@@ -536,20 +548,18 @@ fun HeroCarousel(
                     Column(
                         modifier = Modifier
                             .weight(1f)
-                            .clip(RoundedCornerShape(14.dp)) // token-exempt: mockup 16 Dec geometry
-                            .background(Color.Black.copy(alpha = 0.45f))
-                            .border(RaddTokens.Border.Hairline, Color.White.copy(alpha = 0.18f), RoundedCornerShape(14.dp)) // token-exempt: mockup 16 Dec geometry
                             .clickable { onPostClick(heroPost) }
-                            .padding(horizontal = 14.dp, vertical = 10.dp), // token-exempt: mockup 16 Dec geometry
-                        verticalArrangement = Arrangement.spacedBy(2.dp), // token-exempt: mockup 16 Dec geometry
+                            .padding(end = 4.dp), // token-exempt: hero overlay geometry
+                        verticalArrangement = Arrangement.spacedBy(4.dp), // token-exempt: hero overlay geometry
                     ) {
                         if (heroName.isNotBlank()) {
                             Text(
                                 text = heroName,
                                 color = Color.White,
-                                fontSize = brandSp(14),
-                                fontWeight = FontWeight.SemiBold,
-                                maxLines = 1,
+                                fontSize = brandSp(23),
+                                lineHeight = brandSp(27),
+                                fontWeight = FontWeight.ExtraBold,
+                                maxLines = 2,
                                 overflow = TextOverflow.Ellipsis,
                             )
                         }
@@ -559,8 +569,8 @@ fun HeroCarousel(
                         if (heroMeta.isNotBlank()) {
                             Text(
                                 text = heroMeta,
-                                color = Color.White.copy(alpha = 0.78f),
-                                fontSize = brandSp(11),
+                                color = Color.White.copy(alpha = 0.82f),
+                                fontSize = brandSp(12),
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
@@ -613,16 +623,14 @@ fun HeroCarousel(
                 }
             }
         }
-    }
-
-    if (slides.size > 1) {
-        // Visual overhaul: dots sit BELOW the art on the page canvas,
-        // bare (no contrast pill) — never on the artwork.
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.Center,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
+        if (slides.size > 1) {
+            // MovieBox benchmark: carousel position rides quietly on
+            // the art; no dead dot strip between hero and first rail.
+            Row(
+                modifier = Modifier.align(Alignment.TopEnd).padding(top = 6.dp, end = 8.dp), // token-exempt: hero indicator geometry
+                horizontalArrangement = Arrangement.End,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
             HeroIndicator(
                 count = slides.size,
                 current = pagerState.currentPage.coerceIn(0, slides.size - 1),
@@ -643,8 +651,9 @@ fun HeroCarousel(
                         pagerState.animateScrollToPage(target, animationSpec = RaddMotion.defaultSpatial())
                     }
                 },
-                background = false,
-            )
+                background = true,
+                )
+            }
         }
     }
     }
@@ -1564,12 +1573,12 @@ private fun heroHeight(): Dp {
  * height cropped 16:9 art top/bottom on every phone.
  */
 internal fun heroHeightDp(widthDp: Int, heightDp: Int): Float {
-    // Mockup 16 Dec: 215dp hero on a 360dp phone, scaling with width so
+    // MovieBox benchmark 24 Dec: 224dp hero on a 360dp phone, scaling with width so
     // narrow phones keep the glass box + WATCH NOW row uncrowded and
     // tablets cap instead of becoming a banner wall.
     val byWidth = when {
-        widthDp >= 600 -> 260f
-        else -> (widthDp * 215f / 360f).coerceIn(170f, 230f)
+        widthDp >= 600 -> 272f
+        else -> (widthDp * 224f / 360f).coerceIn(184f, 240f)
     }
     val byHeight = if (heightDp > 0) heightDp * 0.55f else byWidth
     return minOf(byWidth, byHeight).coerceAtLeast(150f)
