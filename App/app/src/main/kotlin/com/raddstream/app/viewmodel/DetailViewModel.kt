@@ -1163,7 +1163,7 @@ class DetailViewModel @Inject constructor(
      * like the other nav arguments; an unreadable word is no
      * forced audio, never a guess.
      */
-    private val requestedOpenAudio: String? =
+    private var requestedOpenAudio: String? =
         com.raddstream.app.network.models.WireText.normalizeLanguage(
             savedStateHandle[Screen.Detail.ARG_OPEN_AUDIO] as? String,
         )
@@ -2476,6 +2476,55 @@ class DetailViewModel @Inject constructor(
      * sheet is gone from this path. Nothing playable leaves the button
      * greyed; this function is only reached while it is enabled.
      */
+    /** Mockup language chip: lock this audio for inline/Play/Download via the existing detail-audio fetch. */
+    fun selectAudioLanguage(language: String) {
+        val normalized = com.raddstream.app.network.models.WireText.normalizeLanguage(language) ?: return
+        if (normalized == requestedOpenAudio) return
+        requestedOpenAudio = normalized
+        _uiState.update { it.copy(openAudioLanguage = normalized) }
+        loadDetail()
+    }
+
+    /** Mockup fullscreen: continue from the inline position, never restart. */
+    fun playPrimaryFromInline(positionMs: Long, durationMs: Long) {
+        if (positionMs <= 0L) { playPrimary(); return }
+        val state = _uiState.value
+        val post = state.post
+        val ref = post?.workRef?.takeIf { it.isNotBlank() }
+        if (post == null || ref == null) { playPrimary(); return }
+        val scope = primaryScope(state.layout, state) ?: (0 to 0)
+        _uiState.update {
+            it.copy(
+                resume = ResumePoint(scope.first, scope.second, positionMs, durationMs),
+                resumePlayable = true,
+            )
+        }
+        viewModelScope.launch {
+            runCatching {
+                watchHistoryDao.insertIfAbsent(
+                    WatchHistoryEntity(
+                        workRef = ref,
+                        postId = post.id,
+                        title = post.cleanTitle?.takeIf { it.isNotBlank() } ?: post.title,
+                        posterUrl = post.posterUrl?.takeIf { it.isNotBlank() },
+                        seasonNumber = scope.first,
+                        episodeNumber = scope.second,
+                        positionMs = positionMs,
+                        durationMs = durationMs,
+                        updatedAt = System.currentTimeMillis(),
+                        imdbRating = post.imdbRating,
+                    ),
+                )
+                watchHistoryDao.recordPosition(
+                    workRef = ref, season = scope.first, episode = scope.second,
+                    positionMs = positionMs, durationMs = durationMs,
+                    updatedAt = System.currentTimeMillis(),
+                )
+            }
+            playPrimary()
+        }
+    }
+
     fun playPrimary() {
         if (_uiState.value.playStarting) return
         val state = _uiState.value

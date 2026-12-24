@@ -67,7 +67,7 @@ class PanelTabsTest {
         // returns when it closes.
         assertEquals(false, bottomBarVisible(Screen.Search.route, imeVisible = true))
         assertEquals(true, bottomBarVisible(Screen.Search.route, imeVisible = false))
-        assertEquals(false, bottomBarVisible(Screen.Detail.route, imeVisible = false))
+        assertEquals(true, bottomBarVisible(Screen.Detail.route, imeVisible = false))
     }
 
 }

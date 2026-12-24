@@ -185,7 +185,8 @@ private val tabRoutes: Set<String> = setOf(
  * (Detail, player, Browse, Settings…) hides it. Pure, so the
  * tab/detail/player-return consistency is pinned without navigation.
  */
-internal fun bottomBarVisibleForRoute(route: String?): Boolean = route in tabRoutes
+internal fun bottomBarVisibleForRoute(route: String?): Boolean =
+    route in tabRoutes || route == Screen.Detail.route
 
 /**
  * Limrun 3472: with the keyboard up, the bottom bar stayed painted and

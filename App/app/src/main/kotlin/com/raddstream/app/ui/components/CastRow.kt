@@ -93,6 +93,8 @@ fun CastRow(
     moreDetailsPosterUrl: String? = null,
     moreDetailsMeta: String? = null,
     moreDetailsSynopsis: String? = null,
+    /** Mockup Detail: heading only, no More-details button. */
+    showMoreDetailsAction: Boolean = true,
 ) {
     val people = distinctCastNames(cast)
     var showMoreDetails by remember { mutableStateOf(false) }
@@ -110,7 +112,7 @@ fun CastRow(
                 color = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.weight(1f),
             )
-            if (!moreDetailsTitle.isNullOrBlank()) {
+            if (showMoreDetailsAction && !moreDetailsTitle.isNullOrBlank()) {
                 TextButton(
                     onClick = { showMoreDetails = true },
                     modifier = Modifier.heightIn(min = 48.dp),
