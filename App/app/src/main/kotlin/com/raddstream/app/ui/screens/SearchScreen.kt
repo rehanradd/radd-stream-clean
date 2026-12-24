@@ -41,6 +41,7 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.gestures.animateScrollBy
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.size
@@ -1223,6 +1224,13 @@ internal fun SearchStaggeredFade(
 /** The three scopes the category tabs offer above the results (SE-1). */
 internal enum class SearchCategoryTab { GENRE, LANGUAGE, YEAR }
 
+/** Swipe tabs (owner, 24 Dec 2026): left swipe Genre->Language->Year, right swipe back. Pure for tests. */
+internal fun nextCategoryTab(tab: SearchCategoryTab, dragX: Float): SearchCategoryTab = when {
+    dragX < -64f -> SearchCategoryTab.entries.getOrElse(tab.ordinal + 1) { tab }
+    dragX > 64f -> SearchCategoryTab.entries.getOrElse(tab.ordinal - 1) { tab }
+    else -> tab
+}
+
 /** Test tags for the category tabs and their quick chips (SE-1). */
 internal const val CategoryTabGenreTag = "searchCategoryTabGenre"
 internal const val CategoryTabLanguageTag = "searchCategoryTabLanguage"
@@ -1357,7 +1365,16 @@ internal fun CategoryTabs(
     modifier: Modifier = Modifier,
 ) {
     var selectedTab by remember { mutableStateOf(SearchCategoryTab.GENRE) }
-    Column(modifier = modifier.fillMaxWidth()) {
+    var swipeDragX by remember { mutableStateOf(0f) }
+    Column(
+        modifier = modifier.fillMaxWidth().pointerInput(Unit) {
+            detectHorizontalDragGestures(
+                onDragStart = { swipeDragX = 0f },
+                onDragEnd = { selectedTab = nextCategoryTab(selectedTab, swipeDragX) },
+                onHorizontalDrag = { _, amount -> swipeDragX += amount },
+            )
+        },
+    ) {
         TabRow(selectedTabIndex = selectedTab.ordinal) {
             Tab(
                 selected = selectedTab == SearchCategoryTab.GENRE,
