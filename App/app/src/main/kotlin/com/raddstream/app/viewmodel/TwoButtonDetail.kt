@@ -1515,8 +1515,18 @@ fun copyAudioSubtitleLine(
         val more = (values.size - shown.size).coerceAtLeast(0)
         return shown.joinToString(", ") + if (more > 0) " +$more more" else ""
     }
-    val audioRaw = option.audioTracks.map { it.language ?: it.label ?: it.name }
-        .ifEmpty { option.audioLanguages }
+    // Proven track languages win; tracks whose language is
+    // unknown ("und"/blank) prove nothing, so the same copy
+    // stored audio languages still name the sound instead of a
+    // fake "Original" over a known Hindi dub.
+    val trackAudio = knownTrackLanguages(
+        option.audioTracks.map { it.language ?: it.label ?: it.name },
+    )
+    val audioRaw = if (trackAudio.isNotEmpty()) {
+        trackAudio
+    } else {
+        option.audioLanguages
+    }
     val originals = WireText.normalizedLanguages(originalLanguages).toSet()
     val dubRank = listOf("hindi", "urdu", "punjabi")
     val audio = knownTrackLanguages(audioRaw).sortedWith(

@@ -48,10 +48,17 @@ class LaneC2DetailOrderTest {
     }
 
     @Test
-    fun oldDominantPillActionsAndVisiblePlayLabel() {
+    fun responsivePillActionsAndVisiblePlayLabel() {
         val d = detail
-        assertTrue(d.contains(".weight(1.45f)"))
-        assertTrue(d.contains(".weight(1.05f)"))
+        // Exact mockup full labels win (44079e61): the old fixed
+        // 1.45/1.05 weights truncated Download to a cut label and
+        // cut Resume, so pills now share one row only when every
+        // full label fits at the live width + font scale.
+        assertFalse(d.contains(".weight(1.45f)"))
+        assertFalse(d.contains(".weight(1.05f)"))
+        assertTrue(d.contains("detailPrimaryActionsLayout("))
+        assertTrue(d.contains("detailActionMinWidthDp("))
+        assertTrue(d.contains("BoxWithConstraints"))
         assertTrue(d.contains("detail-save-action"))
         assertTrue(d.contains(".height(44.dp)"))
         assertTrue(d.contains(".shinyJadeBackground(RaddTokens.Shape.Pill, enabled = playEnabled)"))

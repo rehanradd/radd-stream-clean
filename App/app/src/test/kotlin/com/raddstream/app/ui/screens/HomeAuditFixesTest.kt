@@ -8,8 +8,8 @@ import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.test.assertHeightIsEqualTo
 import androidx.compose.ui.test.assertWidthIsEqualTo
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithContentDescription
-import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.assertHasClickAction
@@ -255,7 +255,12 @@ class HomeAuditFixesTest {
         }
         // Mockup display title: trending rail paints "Trending Now".
         compose.onNodeWithText("Trending Now").assertExists()
-        compose.onNodeWithTag("posterRailSkeleton").assertExists()
+        // Both loading rails may compose in a tall viewport: at
+        // least the Trending Now skeleton must paint immediately.
+        assertTrue(
+            compose.onAllNodesWithTag("posterRailSkeleton")
+                .fetchSemanticsNodes().isNotEmpty(),
+        )
     }
 
     // ── Audit #12: the three dismissals are 48dp, in the end corner ─────

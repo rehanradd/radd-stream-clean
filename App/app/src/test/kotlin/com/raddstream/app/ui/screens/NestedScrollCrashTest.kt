@@ -357,7 +357,13 @@ class NestedScrollCrashTest {
     @Test
     fun detailMovieWithPrintsAndSimilar() {
         detailContent()
-        compose.onNodeWithText("A man is driven by a personal vendetta.").assertIsDisplayed()
+        // Hero + title + actions + dropdowns push Storyline below
+        // the fold: scroll it into composition/view first (the
+        // crash this file pins is in composing it, not in it
+        // being above the fold on open).
+        scrollToText("A man is driven by a personal vendetta.")
+        compose.onNodeWithText("A man is driven by a personal vendetta.")
+            .performScrollTo().assertIsDisplayed()
     }
 
     @Test
