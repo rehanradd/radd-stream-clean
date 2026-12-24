@@ -117,6 +117,11 @@ class HomeV4ExactTest {
                     state = HomeUiState(
                         sections = listOf(
                             HomeSection(
+                                key = "hero", title = "Hero",
+                                type = null, sort = "trending",
+                                items = listOf(post(1, "Dhurandhar"), post(2, "Sikandar")),
+                            ),
+                            HomeSection(
                                 key = "new_releases", title = "New releases",
                                 type = null, sort = "released",
                                 items = listOf(post(1, "Dhurandhar"), post(2, "Sikandar")),
