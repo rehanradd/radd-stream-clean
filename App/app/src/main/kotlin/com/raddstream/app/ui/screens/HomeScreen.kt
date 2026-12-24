@@ -410,7 +410,21 @@ internal fun homeV4DisplayTitle(section: HomeSection): String {
         50 -> "Asian Dramas"
         60 -> "Anime"
         70 -> "Top 10 Today"
-        80 -> if (title.contains("because")) "Because You Watched" else section.title
+        80 -> if (title.contains("because")) {
+            // Mockup suffix kept: "Because You Watched Action" — suffix
+            // from the real title after watched/watch, else real genre.
+            val rawSuffix = section.title
+                .substringAfter("Watched", "")
+                .ifBlank { section.title.substringAfter("watched", "") }
+                .ifBlank { section.title.substringAfter("Watch", "") }
+                .ifBlank { section.title.substringAfter("watch", "") }
+                .trim().trim(':', '-', '·', '|').trim()
+            val suffix = rawSuffix.ifBlank {
+                section.genre?.trim()?.replaceFirstChar { it.uppercase() }.orEmpty()
+            }
+            if (suffix.isBlank()) "Because You Watched"
+            else "Because You Watched $suffix"
+        } else section.title
         95 -> "Networks"
         else -> section.title
     }
@@ -1007,7 +1021,7 @@ internal fun HomeContent(
     } else {
         emptyList()
     }
-    var seenWorks = (visibleContinueWatching.map { it.post } + heroSeedItems + visibleSavedPosts)
+    var seenWorks = (visibleContinueWatching.map { it.post } + heroSeedItems) // no MyList strip: saved titles stay in rails
         .flatMap { post ->
             listOf(
                 UserWords.workKey(post.workRef, post.displayTitle, post.year),
@@ -1214,7 +1228,7 @@ internal fun HomeContent(
                     onBrowseType(section.type, section.sort)
                 }
             },
-            showSeeAll = section.browseEquivalent,
+            showSeeAll = true, // Mockup: See all on every rail
             onRetry = { onRetrySection(section.key) },
             onPlaySomething = if (section.forYou) onPlaySomething else null,
             isInMyList = { post ->
@@ -1370,49 +1384,7 @@ internal fun HomeContent(
                     Spacer(Modifier.height(RaddTokens.Space.Sm))
                 }
             }
-            when (val banner = homeBannerChoice(
-                broadcasts = if (kidsMode) emptyList() else state.broadcasts,
-                trialDays = trialDays,
-                panelText = if (kidsMode) "" else panelBannerText,
-                panelDismissed = panelBannerDismissed,
-                syncText = if (showSyncLine && !state.isOffline) syncLine else null,
-                syncDismissed = syncDismissed,
-            )) {
-                is HomeBannerChoice.Broadcast -> item(
-                    key = "statusBroadcast:${banner.broadcast.id}",
-                ) {
-                    HomeStatusRow(
-                        text = banner.broadcast.title,
-                        onDismiss = { onDismissBroadcast(banner.broadcast.id) },
-                        dismissDescription = "Dismiss announcement",
-                    )
-                    Spacer(Modifier.height(RaddTokens.Space.Sm))
-                }
-                is HomeBannerChoice.Trial -> item(key = "statusTrial") {
-                    TrialNoteLine(
-                        daysRemaining = banner.daysRemaining,
-                        onDismiss = onDismissTrialNote,
-                    )
-                    Spacer(Modifier.height(RaddTokens.Space.Sm))
-                }
-                is HomeBannerChoice.Panel -> item(key = "panelBanner") {
-                    HomeStatusRow(
-                        text = banner.text,
-                        onDismiss = { panelBannerDismissed = true },
-                        dismissDescription = "Dismiss announcement",
-                    )
-                    Spacer(Modifier.height(RaddTokens.Space.Sm))
-                }
-                is HomeBannerChoice.Sync -> item(key = "statusSync") {
-                    HomeStatusRow(
-                        text = banner.text,
-                        onDismiss = { syncDismissed = true },
-                        dismissDescription = "Dismiss sync notice",
-                    )
-                    Spacer(Modifier.height(RaddTokens.Space.Sm))
-                }
-                null -> Unit
-            }
+            // Mockup flow: no dismissible banners above hero (offline live-state above stays).
         }
         // P0-5: the hero is second content now, after Continue Watching —
         // the plan's old §0.2 order (hero first) put discovery ahead of the
@@ -1494,22 +1466,6 @@ internal fun HomeContent(
         // reach (plan §0.2: "sticky category chips"). They used to scroll
         // away with the feed. ALL / MOVIES / SERIES / ANIME / KPOP filter
         // the rails in place; tapping the active chip restores ALL.
-        if (design.adPlacementVisible(AdPlacements.HOME_SLIDER_BELOW, adViewer)) {
-            item(key = "homeSliderAd") {
-                PanelAdCard(
-                    AdPlacements.HOME_SLIDER_BELOW, adViewer,
-                    modifier = Modifier.padding(horizontal = RaddTokens.Space.Gutter),
-                )
-            }
-        }
-        if (design.adPlacementVisible(AdPlacements.CONTINUE_WATCHING, adViewer)) {
-            item(key = "continueWatchingAd") {
-                PanelAdCard(
-                    AdPlacements.CONTINUE_WATCHING, adViewer,
-                    modifier = Modifier.padding(horizontal = RaddTokens.Space.Gutter),
-                )
-            }
-        }
         // Gemini Home (owner selected 15 Dec 2026): Continue watching
         // BELOW hero — compact horizontal cards, next peeking, View all.
         // Fresh install (no Continue): no section, no empty gap.
@@ -1520,10 +1476,9 @@ internal fun HomeContent(
                 Column {
                     HomeV4SectionHeader(
                         title = "Continue Watching",
-                        onSeeAll = if (onMyListClick != null && !kidsMode) {
-                            { onMyListClick.invoke() }
-                        } else {
-                            null
+                        onSeeAll = {
+                            if (onMyListClick != null && !kidsMode) onMyListClick.invoke()
+                            else onBrowseType(null, null)
                         },
                         seeAllDescription = "View all Continue watching",
                     )
@@ -1646,37 +1601,7 @@ internal fun HomeContent(
                     )
                 }
             }
-            if (visibleSavedPosts.isNotEmpty() &&
-                design.featureShown("my_list")) {
-                item(key = "myListStrip") {
-                    MyListStrip(
-                        // Lane5: guarded posters (shared-wrong dropped).
-                        savedPosts = displaySavedPosts,
-                        continueWatching = displayContinueWatching,
-                        onPostClick = onPostClick,
-                        onPlayClick = onPlayClick,
-                        onSeeAll = if (kidsMode) null else onMyListClick,
-                        onToggleMyList = { post -> onToggleFavorite(post) },
-                        itemWidthDp = railCardWidthDp,
-                        // P2-12 (audit B-43): the strip shares Home's
-                        // entered set — it is a rail, so it enters like
-                        // one, once per visit.
-                        enteredIds = enteredRailKeys,
-                        onEntered = { enteredRailKeys = enteredRailKeys + it },
-                        sharedTransitionScope = sharedTransitionScope,
-                        animatedVisibilityScope = animatedVisibilityScope,
-                    )
-                }
-            }
-
-            if (design.adPlacementVisible(AdPlacements.HOME_RAILS, adViewer)) {
-                item(key = "homeRailsAd") {
-                    PanelAdCard(
-                        AdPlacements.HOME_RAILS, adViewer,
-                        modifier = Modifier.padding(horizontal = RaddTokens.Space.Gutter),
-                    )
-                }
-            }
+            // Mockup flow: no My List strip on Home (My List tab owns it).
             // Tail rails in mockup slot order: Movies, Popular
             // Series, Asian Dramas, Anime, Top 10 Today, Because
             // You Watched, extra real rails, then Networks below.
@@ -1793,8 +1718,7 @@ internal fun HomeContent(
             // strip sat below all the rails, where almost no one scrolled,
             // and its original reason (the paste-a-link door) is gone.
             item(key = "bottomSpacer") {
-                // 3570: last rail titles clear the floating bottom bar.
-                Spacer(Modifier.height(96.dp)) // token-exempt: floating-bar clearance
+                Spacer(Modifier.height(16.dp)) // flat 52dp bar in Scaffold, no float clearance
             }
         }
         }
@@ -1917,8 +1841,8 @@ internal fun HomeHeader(
             Text(
                 text = "Search",
                 color = MaterialTheme.colorScheme.primary,
-                fontSize = brandSp(12),
-                lineHeight = brandSp(14),
+                fontSize = brandSp(11.5),
+                lineHeight = brandSp(13),
                 fontWeight = FontWeight.Bold,
                 maxLines = 1,
             )
@@ -1967,7 +1891,7 @@ internal fun HomeHeader(
 /** Gold premium crown, drawn (no crown drawable in the app yet). */
 @Composable
 private fun PremiumCrownGlyph() {
-    Canvas(modifier = Modifier.size(20.dp)) { // token-exempt: Home v4 mockup crown glyph
+    Canvas(modifier = Modifier.size(18.dp).testTag("homePremiumCrownGlyph")) { // token-exempt: Home v4 mockup crown glyph 18dp
         val w = size.width
         val h = size.height
         val crown = Path().apply {
@@ -3122,7 +3046,7 @@ private fun HomeRailSection(
     when {
         section.error != null && section.items.isEmpty() -> {
             Column(Modifier.fillMaxWidth()) {
-                HomeV4SectionHeader(title = section.title)
+                HomeV4SectionHeader(title = section.title, onSeeAll = onSeeAll, seeAllDescription = "View all ${section.title}")
                 Text(
                     modifier = Modifier.padding(horizontal = 12.dp), // token-exempt: Home v4 mockup rail geometry
                     text = section.error ?: "Row failed to load.",
@@ -3135,7 +3059,7 @@ private fun HomeRailSection(
         }
         section.loading && section.items.isEmpty() -> {
             Column {
-                HomeV4SectionHeader(title = section.title)
+                HomeV4SectionHeader(title = section.title, onSeeAll = onSeeAll, seeAllDescription = "View all ${section.title}")
                 PosterRailSkeleton(showRatingPill = true, itemWidthDp = itemWidthDp, showMetaLine = false)
                 // The loaded rail ends with this 8dp spacer — without it the
                 // page grows 8dp at this rail when its rows arrive.

@@ -50,6 +50,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import android.widget.Toast
@@ -318,38 +319,24 @@ internal fun RaddBottomBar(
     modifier: Modifier = Modifier.navigationBarsPadding(),
     content: @Composable RowScope.() -> Unit,
 ) {
-    // Multimovies layout lesson (13 Dec 2026, owner order): a rounded
-    // pill bar FLOATING above the bottom edge, charcoal with a hairline
-    // rim, content scrolling under its corners. Jade active state.
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .then(modifier)
-            .padding(horizontal = RaddTokens.Space.Lg)
-            .padding(bottom = RaddTokens.Space.Md),
+    // Mockup: flat bar pinned to bottom edge, exact 52dp content
+    // height (NavTabHeight), full width, square corners, no float,
+    // no shadow/border pill. System nav inset adds below content.
+    Surface(
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        shape = RectangleShape,
+        shadowElevation = 0.dp,
+        modifier = Modifier.fillMaxWidth().then(modifier),
     ) {
-        Surface(
-            color = MaterialTheme.colorScheme.surfaceContainer,
-            shape = RaddTokens.Shape.FloatingBar,
-            shadowElevation = RaddTokens.Elevation.FloatingBar,
+        Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .border(
-                    width = RaddTokens.Border.Hairline,
-                    color = Color.White.copy(alpha = 0.10f),
-                    shape = RaddTokens.Shape.FloatingBar,
-                ),
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = RaddTokens.Space.Xs)
-                    .selectableGroup(),
-                horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Micro),
-                verticalAlignment = Alignment.CenterVertically,
-                content = content,
-            )
-        }
+                .height(RaddTokens.Touch.NavTabHeight)
+                .selectableGroup(),
+            horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Micro),
+            verticalAlignment = Alignment.CenterVertically,
+            content = content,
+        )
     }
 }
 
