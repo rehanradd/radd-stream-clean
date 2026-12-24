@@ -161,6 +161,7 @@ fun LiveTvScreen(
     onBackClick: (() -> Unit)? = null,
 ) {
     val state by viewModel.uiState.collectAsState()
+    val design = com.raddstream.app.ui.theme.LocalAppDesign.current
     // Inline Live TV (owner, 24 Dec 2026): tap a channel and it plays
     // in the horizontal player at the top, other channels stay below
     // for one-click switching; fullscreen opens the existing
@@ -184,15 +185,26 @@ fun LiveTvScreen(
         onFavouritesSelected = viewModel::onFavouritesSelected,
         onToggleFavorite = { channel -> viewModel.toggleFavorite(channel.id) },
         onChannelClick = { channel ->
+            // Panel mirror: live-inline OFF = tap opens the player
+            // directly (the old behaviour); ON = same-screen play.
+            fun open(channel: LiveTvChannel) {
+                if (design.featureShown("live_inline")) {
+                    selectInline(channel)
+                } else {
+                    viewModel.stageLiveChannel(
+                        channel.streamId, channel.httpHeaders.orEmpty())
+                    onPlayChannel(channel.streamId, channel.name)
+                }
+            }
             // NV-3: a dead-marked channel re-checks first; only a
-            // server answer earns inline play (fallback channel too).
+            // server answer earns play (fallback channel too).
             if (channel.id in state.deadChannelIds) {
                 viewModel.recheckDeadChannel(channel) { streamId, _ ->
                     val resolved = state.channels.firstOrNull { it.streamId == streamId } ?: channel
-                    selectInline(resolved)
+                    open(resolved)
                 }
             } else {
-                selectInline(channel)
+                open(channel)
             }
         },
         inlineChannel = inlineChannel,
@@ -476,10 +488,15 @@ internal fun LiveTvContent(
                 // detector only claims a horizontal drag past slop.
                 val liveHaptics = LocalHapticFeedback.current
                 var liveSwipeDragX by remember { mutableStateOf(0f) }
+                val swipeTabs = com.raddstream.app.ui.theme
+                    .LocalAppDesign.current.featureShown("swipe_tabs")
                 Box(
                     Modifier.fillMaxSize().pointerInput(
-                        state.categories, state.selectedCategory, state.showFavoritesOnly,
+                        state.categories, state.selectedCategory,
+                        state.showFavoritesOnly, swipeTabs,
                     ) {
+                        // Panel mirror: swipe OFF = tap-only chips.
+                        if (!swipeTabs) return@pointerInput
                         detectHorizontalDragGestures(
                             onDragStart = { liveSwipeDragX = 0f },
                             onDragEnd = {

@@ -348,6 +348,11 @@ fun CenteredMockupDialog(
 @Composable
 fun Modifier.shinyJadeBackground(shape: Shape, enabled: Boolean = true): Modifier {
     val primary = MaterialTheme.colorScheme.primary
+    // Panel mirror: shiny OFF = flat jade, same shape/size.
+    if (enabled && !com.raddstream.app.ui.theme.LocalAppDesign.current
+            .featureShown("shiny_buttons")) {
+        return this.background(primary, shape)
+    }
     if (!enabled) {
         return this.background(MaterialTheme.colorScheme.surfaceContainerHigh, shape)
     }

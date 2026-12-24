@@ -151,6 +151,9 @@ internal fun RegionContent(
     // reduced-motion users get the fade only, never the rise — the
     // HomeScreen rails pattern.
     val reduceMotion = rememberReduceMotion()
+    // Panel mirror: big-cards OFF = compact cards, same choices.
+    val bigCards = com.raddstream.app.ui.theme.LocalAppDesign.current
+        .featureShown("onboarding_cards")
 
     // Owner 24 Dec: the three choices ARE the screen. Big full-height
     // poster cards fill everything between the question and Done/Skip;
@@ -170,7 +173,8 @@ internal fun RegionContent(
         state.choices.forEachIndexed { index, choice ->
             AnimatedVisibility(
                 visible = true,
-                modifier = Modifier.weight(1f),
+                modifier = if (bigCards) Modifier.weight(1f)
+                    else Modifier.height(120.dp),
                 enter = fadeIn(
                     tween(
                         durationMillis = RaddMotion.DurationDefault,

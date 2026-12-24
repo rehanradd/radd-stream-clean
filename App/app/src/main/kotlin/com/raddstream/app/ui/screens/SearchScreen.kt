@@ -1527,8 +1527,13 @@ internal fun FilterRail(
     val haptics = LocalHapticFeedback.current
     val chipTick: () -> Unit = { haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove) }
     var swipeDragX by remember { mutableStateOf(0f) }
+    val swipeTabs = com.raddstream.app.ui.theme.LocalAppDesign.current
+        .featureShown("swipe_tabs")
     Column(
-        modifier = Modifier.fillMaxWidth().pointerInput(effectiveType) {
+        modifier = Modifier.fillMaxWidth()
+            .pointerInput(effectiveType, swipeTabs) {
+            // Panel mirror: swipe OFF = tap-only chips.
+            if (!swipeTabs) return@pointerInput
             detectHorizontalDragGestures(
                 onDragStart = { swipeDragX = 0f },
                 onDragEnd = {

@@ -352,6 +352,12 @@ data class PanelControl(
     @SerializedName("feature_show_audio") val featureShowAudio: Int? = null,
     @SerializedName("feature_show_subtitles") val featureShowSubtitles: Int? = null,
     @SerializedName("feature_show_next_episode") val featureShowNextEpisode: Int? = null,
+    // New-look mirror switches (24 Dec 2026): default ON in panel;
+    // missing = show, explicit 0 turns the new look piece off.
+    @SerializedName("feature_show_shiny_buttons") val featureShowShinyButtons: Int? = null,
+    @SerializedName("feature_show_live_inline") val featureShowLiveInline: Int? = null,
+    @SerializedName("feature_show_onboarding_cards") val featureShowOnboardingCards: Int? = null,
+    @SerializedName("feature_show_swipe_tabs") val featureShowSwipeTabs: Int? = null,
     // Future sections: absent = OFF (only explicit 1 arms them).
     @SerializedName("feature_show_score") val featureShowScore: Int? = null,
     @SerializedName("feature_show_short_drama") val featureShowShortDrama: Int? = null,
