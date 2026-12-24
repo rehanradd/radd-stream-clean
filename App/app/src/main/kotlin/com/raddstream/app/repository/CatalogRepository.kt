@@ -330,6 +330,13 @@ class CatalogRepository @Inject constructor(
     private suspend fun cacheServer(): String =
         runCatching { apiProvider.currentBaseUrl() }.getOrNull() ?: ""
 
+    /** Our own redirector address for a stream handle (inline Live TV). */
+    suspend fun streamRedirectUrlFor(streamId: String): String? {
+        val server = cacheServer()
+        if (server.isBlank() || streamId.isBlank()) return null
+        return com.raddstream.app.network.streamRedirectUrl(server, streamId)
+    }
+
     /**
      * Feel-instant S3c: every list page feeds the on-device search index as
      * well as the in-memory fallback cache, so the index grows from the

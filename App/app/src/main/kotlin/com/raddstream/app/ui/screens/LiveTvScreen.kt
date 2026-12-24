@@ -1,8 +1,10 @@
 package com.raddstream.app.ui.screens
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.basicMarquee
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -52,6 +54,18 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.media3.common.MediaItem
+import androidx.media3.common.MimeTypes
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.datasource.DefaultDataSource
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.ui.PlayerView
+import com.raddstream.app.brand.Brand
+import com.raddstream.app.http.HeaderAwareHttpDataSourceFactory
+import com.raddstream.app.http.MediaHttpDataSource
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -101,6 +115,7 @@ import com.raddstream.app.ui.components.prefetchPosterArt
 import com.raddstream.app.ui.components.rememberDelayedVisible
 import com.raddstream.app.ui.components.raddFilterChipColors
 import com.raddstream.app.ui.components.showRaddSnackbar
+import com.raddstream.app.ui.components.shinyJadeBackground
 import com.raddstream.app.ui.components.rememberReduceMotion
 import com.raddstream.app.ui.theme.RaddTokens
 import com.raddstream.app.ui.theme.rememberArtworkAccent
@@ -143,6 +158,21 @@ fun LiveTvScreen(
     onBackClick: (() -> Unit)? = null,
 ) {
     val state by viewModel.uiState.collectAsState()
+    // Inline Live TV (owner, 24 Dec 2026): tap a channel and it plays
+    // in the horizontal player at the top, other channels stay below
+    // for one-click switching; fullscreen opens the existing
+    // landscape player unchanged.
+    var inlineChannel by remember { mutableStateOf<LiveTvChannel?>(null) }
+    var inlineUrl by remember { mutableStateOf<String?>(null) }
+    fun selectInline(channel: LiveTvChannel) {
+        inlineChannel = channel
+        inlineUrl = null
+        viewModel.warmChannel(channel)
+        viewModel.stageLiveChannel(channel.streamId, channel.httpHeaders.orEmpty())
+        viewModel.inlinePlayUrl(channel) { url ->
+            if (inlineChannel?.id == channel.id) inlineUrl = url
+        }
+    }
     LiveTvContent(
         state = state,
         onRefresh = { viewModel.refresh() },
@@ -151,28 +181,26 @@ fun LiveTvScreen(
         onFavouritesSelected = viewModel::onFavouritesSelected,
         onToggleFavorite = { channel -> viewModel.toggleFavorite(channel.id) },
         onChannelClick = { channel ->
-            // NV-3 (Dec 2026): a channel the grid marks dead never opens
-            // the player on a tap — the re-check is the cheap metadata
-            // call, and only a server answer now earns the player.
+            // NV-3: a dead-marked channel re-checks first; only a
+            // server answer earns inline play (fallback channel too).
             if (channel.id in state.deadChannelIds) {
-                viewModel.recheckDeadChannel(channel) { streamId, title ->
-                    viewModel.stageLiveChannel(streamId, channel.httpHeaders.orEmpty())
-                    onPlayChannel(streamId, title)
+                viewModel.recheckDeadChannel(channel) { streamId, _ ->
+                    val resolved = state.channels.firstOrNull { it.streamId == streamId } ?: channel
+                    selectInline(resolved)
                 }
             } else {
-                // Batch C: warm the channel's link in parallel
-                // with the navigation, so the player 302s from
-                // the banked answer instead of paying the live
-                // resolve inside "Finding your video".
-                viewModel.warmChannel(channel)
-                // A channel is always HLS: stage the manifest MIME
-                // so the player declares it before the first frame
-                // instead of opening the playlist with the
-                // progressive reader (Robo #4).
+                selectInline(channel)
+            }
+        },
+        inlineChannel = inlineChannel,
+        inlineUrl = inlineUrl,
+        onFullscreenChannel = {
+            inlineChannel?.let { channel ->
                 viewModel.stageLiveChannel(channel.streamId, channel.httpHeaders.orEmpty())
                 onPlayChannel(channel.streamId, channel.name)
             }
         },
+        onCloseInline = { inlineChannel = null; inlineUrl = null },
         onBackClick = onBackClick,
         onDeadNoticeShown = { viewModel.clearDeadNotice() },
     )
@@ -201,6 +229,11 @@ internal fun LiveTvContent(
     onBackClick: (() -> Unit)? = null,
     /** NV-3 (Dec 2026): the dead re-check notice was shown — clear it once. */
     onDeadNoticeShown: () -> Unit = {},
+    /** Inline-playing channel at the top; null = grid only. */
+    inlineChannel: LiveTvChannel? = null,
+    inlineUrl: String? = null,
+    onFullscreenChannel: () -> Unit = {},
+    onCloseInline: () -> Unit = {},
 ) {
 
     // NV-3 (Dec 2026): the dead re-check's one-shot notice — shown once,
@@ -222,12 +255,34 @@ internal fun LiveTvContent(
                 // Live TV review (Nov 2026): a bolder display weight — the
                 // modest title read as a list heading, not a screen title.
                 title = {
-                    Text(
-                        "Live TV",
-                        style = MaterialTheme.typography.headlineSmall,
-                        fontWeight = FontWeight.SemiBold,
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm),
                         modifier = Modifier.clearAndSetSemantics { },
-                    )
+                    ) {
+                        Text(
+                            "Live TV",
+                            style = MaterialTheme.typography.headlineSmall,
+                            fontWeight = FontWeight.ExtraBold,
+                        )
+                        // Tamasha-inspired (owner, 24 Dec 2026): a shiny
+                        // LIVE pill beside the title — the screen reads
+                        // as live television at first glance, in Radd
+                        // jade (never red, brand rule).
+                        Box(
+                            modifier = Modifier
+                                .shinyJadeBackground(RaddTokens.Shape.Pill)
+                                .padding(horizontal = 8.dp, vertical = 3.dp),
+                        ) {
+                            Text(
+                                "● LIVE",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = MaterialTheme.colorScheme.onPrimary,
+                                maxLines = 1,
+                            )
+                        }
+                    }
                 },
                 navigationIcon = {
                     // No-way-back (Nov 2026): the bottom bar only renders
@@ -312,6 +367,18 @@ internal fun LiveTvContent(
                 modifier = Modifier.fillMaxSize().padding(contentPadding),
             )
             else -> Column(Modifier.fillMaxSize().padding(contentPadding).imePadding().navigationBarsPadding()) {
+                // Inline player first, channels below: switching is
+                // one tap on any card under the playing channel.
+                inlineChannel?.let { channel ->
+                    LiveTvInlinePlayer(
+                        channel = channel,
+                        url = inlineUrl,
+                        isFavorite = channel.id in state.favoriteChannelIds,
+                        onFavoriteClick = { onToggleFavorite(channel) },
+                        onFullscreen = onFullscreenChannel,
+                        onClose = onCloseInline,
+                    )
+                }
                 // Audit #13/#14: the cached list says so, in plain words,
                 // with one tap to retry — never a raw code, never a dead tab.
                 if (state.error != null) {
@@ -964,11 +1031,37 @@ internal fun LiveTvChannelCard(
         "starred".takeIf { isFavorite },
         metaLine.takeIf { it.isNotBlank() },
     ).joinToString(" · ")
+    val cardShape = if (homeRail) RaddTokens.Shape.Input else RaddTokens.Shape.Card
     Card(
-        shape = if (homeRail) RaddTokens.Shape.Input else RaddTokens.Shape.Card, // channel card family, exact radii kept
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+        shape = cardShape, // channel card family, exact radii kept
+        colors = CardDefaults.cardColors(containerColor = Color.Transparent),
         elevation = CardDefaults.cardElevation(defaultElevation = RaddTokens.Elevation.None),
         modifier = modifier.alpha(if (isDead) 0.6f else 1f)
+            // Tamasha-inspired shiny card (owner, 24 Dec 2026): deep
+            // glass gradient + hairline jade edge + soft shadow, so
+            // every channel card shines instead of reading as a flat
+            // website tile. Dead cards lose the jade edge honestly.
+            .shadow(
+                elevation = 6.dp,
+                shape = cardShape,
+                ambientColor = MaterialTheme.colorScheme.primary,
+                spotColor = MaterialTheme.colorScheme.primary,
+            )
+            .background(
+                Brush.verticalGradient(
+                    listOf(
+                        MaterialTheme.colorScheme.surfaceContainerHigh,
+                        MaterialTheme.colorScheme.surfaceContainer,
+                    ),
+                ),
+                cardShape,
+            )
+            .border(
+                1.dp,
+                if (isDead) MaterialTheme.colorScheme.outline.copy(alpha = 0.25f)
+                else MaterialTheme.colorScheme.primary.copy(alpha = 0.22f),
+                cardShape,
+            )
             .semantics {
                 contentDescription = a11y
                 if (homeRail) {
@@ -1082,9 +1175,19 @@ internal fun LiveTvChannelCard(
         ) {
             Box(
                 modifier = Modifier
-                    .fillMaxWidth().height(58.dp) // token-exempt: compact logo plate geometry
+                    .fillMaxWidth().height(64.dp) // token-exempt: compact logo plate geometry
                     .clip(RaddTokens.Shape.Input)
-                    .background(androidx.compose.ui.graphics.Color.White.copy(alpha = 0.92f)),
+                    // Glossy white plate: bright top, soft bottom —
+                    // logos sit on shine, not flat grey-white.
+                    .background(
+                        Brush.verticalGradient(
+                            listOf(
+                                Color.White,
+                                Color.White.copy(alpha = 0.88f),
+                            ),
+                        ),
+                    )
+                    .border(1.dp, Color.White.copy(alpha = 0.5f), RaddTokens.Shape.Input),
                 contentAlignment = Alignment.Center,
             ) {
                 CatalogImage(
@@ -1107,11 +1210,38 @@ internal fun LiveTvChannelCard(
                     },
                     modifier = Modifier.fillMaxSize().padding(RaddTokens.Space.Xs),
                 )
+                // Shiny LIVE pill on the logo plate (Tamasha-style):
+                // live state is visible before the name is even read.
+                // Dead wears a plain OFF pill — no shine, no lie.
+                // Paint only: the card's one spoken sentence already
+                // says live/unavailable.
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .padding(6.dp)
+                        .then(
+                            if (isDead) Modifier.background(
+                                MaterialTheme.colorScheme.surfaceVariant,
+                                RaddTokens.Shape.Pill,
+                            ) else Modifier.shinyJadeBackground(RaddTokens.Shape.Pill),
+                        )
+                        .padding(horizontal = 7.dp, vertical = 2.dp)
+                        .clearAndSetSemantics { },
+                ) {
+                    Text(
+                        text = if (isDead) "OFF" else "● LIVE",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = if (isDead) MaterialTheme.colorScheme.onSurfaceVariant
+                        else MaterialTheme.colorScheme.onPrimary,
+                        maxLines = 1,
+                    )
+                }
             }
             Text(
                 text = channel.name,
                 style = MaterialTheme.typography.labelMedium,
-                fontWeight = FontWeight.SemiBold,
+                fontWeight = FontWeight.ExtraBold,
                 color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
@@ -1146,6 +1276,174 @@ internal fun LiveTvChannelCard(
                         modifier = Modifier.size(RaddTokens.Icon.Sm),
                     )
                 }
+            }
+        }
+    }
+}
+
+/**
+ * Horizontal inline Live TV player (owner, 24 Dec 2026): 16:9 video
+ * at the top of the Live TV screen, channel metadata under it, the
+ * channel grid below for one-click switching. Tap the video or the
+ * Fullscreen pill to open the existing landscape player — its logic
+ * is untouched. Same transport/headers stack as the main player
+ * (MediaHttpDataSource + header-aware factory), HLS declared up
+ * front, our own redirector address only.
+ */
+@OptIn(UnstableApi::class)
+@Composable
+internal fun LiveTvInlinePlayer(
+    channel: LiveTvChannel,
+    url: String?,
+    isFavorite: Boolean = false,
+    onFavoriteClick: () -> Unit = {},
+    onFullscreen: () -> Unit = {},
+    onClose: () -> Unit = {},
+) {
+    val context = LocalContext.current
+    val headers = channel.httpHeaders.orEmpty()
+    val player = remember(channel.id, url) {
+        if (url == null) null else ExoPlayer.Builder(context)
+            .setMediaSourceFactory(
+                DefaultMediaSourceFactory(
+                    DefaultDataSource.Factory(
+                        context,
+                        HeaderAwareHttpDataSourceFactory(
+                            delegate = MediaHttpDataSource.factory(Brand.userAgent),
+                            resolver = { headers },
+                        ),
+                    ),
+                ),
+            )
+            .build()
+    }
+    DisposableEffect(player) {
+        onDispose { player?.release() }
+    }
+    LaunchedEffect(player, url) {
+        if (player != null && url != null) {
+            player.setMediaItem(
+                MediaItem.Builder().setUri(url).setMimeType(MimeTypes.APPLICATION_M3U8).build(),
+            )
+            player.prepare()
+            player.playWhenReady = true
+        }
+    }
+    Column(Modifier.fillMaxWidth().testTag("liveTv_inlinePlayer")) {
+        Box(
+            Modifier.fillMaxWidth().aspectRatio(16f / 9f)
+                .background(Color.Black)
+                .clickable { onFullscreen() }
+                .semantics { contentDescription = "Play ${channel.name} fullscreen" },
+            contentAlignment = Alignment.Center,
+        ) {
+            if (player != null) {
+                AndroidView(
+                    factory = { ctx ->
+                        PlayerView(ctx).apply {
+                            useController = false
+                            this.player = player
+                        }
+                    },
+                    update = { it.player = player },
+                    modifier = Modifier.fillMaxSize(),
+                )
+            } else {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
+                    Text(
+                        channel.name,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = Color.White,
+                        modifier = Modifier.padding(top = RaddTokens.Space.Sm),
+                    )
+                }
+            }
+            Box(
+                Modifier.align(Alignment.TopStart).padding(RaddTokens.Space.Sm)
+                    .shinyJadeBackground(RaddTokens.Shape.Pill)
+                    .padding(horizontal = 8.dp, vertical = 3.dp)
+                    .clearAndSetSemantics { },
+            ) {
+                Text(
+                    "● LIVE",
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = MaterialTheme.colorScheme.onPrimary,
+                    maxLines = 1,
+                )
+            }
+            IconButton(
+                onClick = onClose,
+                modifier = Modifier.align(Alignment.TopEnd).padding(RaddTokens.Space.Xs)
+                    .background(Color.Black.copy(alpha = 0.45f), CircleShape)
+                    .semantics { contentDescription = "Close inline player" },
+            ) {
+                Icon(painterResource(R.drawable.ic_action_close), contentDescription = null, tint = Color.White)
+            }
+            IconButton(
+                onClick = onFullscreen,
+                modifier = Modifier.align(Alignment.BottomEnd).padding(RaddTokens.Space.Xs)
+                    .background(Color.Black.copy(alpha = 0.45f), CircleShape)
+                    .testTag("liveTv_inlineFullscreen")
+                    .semantics { contentDescription = "Fullscreen" },
+            ) {
+                Icon(painterResource(R.drawable.ic_player_fullscreen), contentDescription = null, tint = Color.White)
+            }
+        }
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = RaddTokens.Space.Lg, vertical = RaddTokens.Space.Sm),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm),
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text(
+                    channel.name,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.testTag("liveTv_inlineName"),
+                )
+                val meta = channelMetaLine(channel)
+                if (meta.isNotBlank()) {
+                    Text(
+                        meta,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.testTag("liveTv_inlineMeta"),
+                    )
+                }
+            }
+            IconButton(
+                onClick = onFavoriteClick,
+                modifier = Modifier.size(48.dp)
+                    .semantics { contentDescription = if (isFavorite) "Unstar ${channel.name}" else "Star ${channel.name}" },
+            ) {
+                Icon(
+                    painterResource(if (isFavorite) R.drawable.ic_action_star_filled else R.drawable.ic_action_star),
+                    contentDescription = null,
+                    tint = if (isFavorite) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Box(
+                Modifier.shinyJadeBackground(RaddTokens.Shape.Pill)
+                    .clickable { onFullscreen() }
+                    .padding(horizontal = 14.dp, vertical = 9.dp)
+                    .testTag("liveTv_inlineFullscreenPill")
+                    .semantics { contentDescription = "Watch ${channel.name} fullscreen" },
+            ) {
+                Text(
+                    "Fullscreen",
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = MaterialTheme.colorScheme.onPrimary,
+                    maxLines = 1,
+                )
             }
         }
     }

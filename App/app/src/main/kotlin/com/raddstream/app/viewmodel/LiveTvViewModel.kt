@@ -405,6 +405,19 @@ class LiveTvViewModel @Inject constructor(
         }
     }
 
+    /**
+     * Inline Live TV (owner, 24 Dec 2026): a channel tap plays in the
+     * horizontal inline player above the grid instead of leaving the
+     * screen; the fullscreen button then opens the existing landscape
+     * player. Resolves our own redirector address for the handle —
+     * never an upstream URL.
+     */
+    fun inlinePlayUrl(channel: LiveTvChannel, onUrl: (String?) -> Unit) {
+        viewModelScope.launch {
+            onUrl(runCatching { repository.streamRedirectUrlFor(channel.streamId) }.getOrNull())
+        }
+    }
+
     /** NV-3: the screen consumed [UiState.deadNotice]; it must not show twice. */
     fun clearDeadNotice() {
         _uiState.update { it.copy(deadNotice = null) }
