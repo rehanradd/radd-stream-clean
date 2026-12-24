@@ -336,7 +336,6 @@ fun ProfileContent(
                             .clip(RaddTokens.Shape.Group)
                             .background(MaterialTheme.colorScheme.surfaceContainer)
                             .padding(RaddTokens.Space.Xl),
-                        horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Md),
                     ) {
                         Box(

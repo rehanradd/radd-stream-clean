@@ -369,12 +369,6 @@ fun DownloadsScreen(
             // Lane3 Netflix pattern: Smart Downloads first, then the
             // downloads themselves. Storage / local files / ad sit
             // below the content, not above it.
-            item {
-                SmartDownloadsCard(
-                    enabled = state.smartDownloadsEnabled,
-                    onEnabledChange = viewModel::setSmartDownloadsEnabled,
-                )
-            }
             state.statusMessage?.let { msg ->
                 item {
                     // A notice the viewer can clear — and undo, when it names
@@ -459,6 +453,16 @@ fun DownloadsScreen(
                             shape = RaddTokens.Shape.Pill,
                             modifier = Modifier.heightIn(min = 48.dp),
                         ) { Text("Local files") }
+                    }
+                }
+                // MovieBox measured: "9.4GB available" line under chips.
+                state.storage?.let { storage ->
+                    item {
+                        Text(
+                            "${formatGib(storage.freeBytes)} available",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                     }
                 }
                 if (pausableDownloadCount(state) >= 2) {
@@ -723,6 +727,13 @@ fun DownloadsScreen(
             if (state.hasAnything) {
                 // Storage demoted below poster rows (MovieBox audit).
                 item { StorageCard(state.storage, keepsBudget = state.keepsBudget, onFreeUpSpace = viewModel::freeUpSpace) }
+                // MovieBox exact: content first, settings card below rows.
+                item {
+                    SmartDownloadsCard(
+                        enabled = state.smartDownloadsEnabled,
+                        onEnabledChange = viewModel::setSmartDownloadsEnabled,
+                    )
+                }
             }
             if (!state.hasAnything && !state.isLoading && state.loadError == null) {
                 item {
@@ -768,6 +779,12 @@ fun DownloadsScreen(
                 item { StorageCard(state.storage, keepsBudget = state.keepsBudget, onFreeUpSpace = viewModel::freeUpSpace) }
             }
             if (!state.hasAnything) item { LocalFilesEntry(onOpenLocalFiles) }
+            if (!state.hasAnything) item {
+                SmartDownloadsCard(
+                    enabled = state.smartDownloadsEnabled,
+                    onEnabledChange = viewModel::setSmartDownloadsEnabled,
+                )
+            }
             if (adDesign.adPlacementVisible(AdPlacements.DOWNLOADS, adViewer)) {
                 item(key = "downloadsAd") { PanelAdCard(AdPlacements.DOWNLOADS, adViewer) }
             }

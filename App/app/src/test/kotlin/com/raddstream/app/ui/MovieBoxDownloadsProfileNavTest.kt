@@ -38,6 +38,9 @@ class MovieBoxDownloadsProfileNavTest {
         // Progress truth stays: percent speed eta one line.
         assertTrue(s.contains("simplePercentText"))
         assertTrue(s.contains("simpleEtaText"))
+        assertTrue(s.contains("available"))
+        // Content first: Smart Downloads card sits below rows.
+        assertTrue(s.indexOf("SmartDownloadsCard(") > s.indexOf("sectionedDownloadRows"))
     }
 
     @Test fun profileQuickTilesNoDuplicateRows() {
