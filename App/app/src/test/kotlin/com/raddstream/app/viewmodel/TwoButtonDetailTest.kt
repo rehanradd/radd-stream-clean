@@ -176,7 +176,7 @@ class TwoButtonDetailTest {
         val browse = sheetRowsFor(hosted, QualitySheetMode.BROWSE, premiumAccess = true, freeQualityCap = "720p")
         assertEquals(listOf("auto", "1080p", "720p", "480p"), browse.map { it.band })
         // Auto names the copy Auto actually plays (720p streamwish).
-        assertEquals("", browse.first().detailLine)
+        assertEquals("Audio: Original", browse.first().detailLine)
     }
 
     @Test

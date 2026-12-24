@@ -148,7 +148,7 @@ class HomeV4ExactTest {
         listOf("All", "Punjabi", "Hindi", "Urdu", "Pakistan", "Action").forEach {
             compose.onNodeWithTag("homeCategory_$it").assertExists()
         }
-        compose.onNodeWithText("New Releases").assertExists()
+        compose.onNodeWithText("New Releases", useUnmergedTree = true).assertExists()
         compose.onNodeWithContentDescription("Watch Dhurandhar now").assertExists()
         compose.onNodeWithTag("heroNextPeek").assertExists()
         compose.onNodeWithText("WATCH NOW").assertDoesNotExist()
