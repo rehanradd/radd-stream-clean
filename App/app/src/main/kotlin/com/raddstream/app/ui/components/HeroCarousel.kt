@@ -518,16 +518,20 @@ fun HeroCarousel(
         // if rotation/a drop moves the dominant page under it.
         val heroPost = heroClickPost(pressedHeroPost, dominantPost)
         // MovieBox benchmark (24 Dec 2026): art melts into the page
-        // with a cinematic bottom gradient; no website-style glass
-        // card floating over the poster. Paint-only, below actions.
+        // background itself (not a black band) through a bottom
+        // gradient; no website-style glass card over the poster.
+        // Paint-only, below actions.
+        val pageBackground = MaterialTheme.colorScheme.background
         Box(
             Modifier
                 .align(Alignment.BottomStart)
                 .fillMaxWidth()
-                .height(168.dp) // token-exempt: hero scrim geometry
+                .height(190.dp) // token-exempt: hero scrim geometry
                 .background(
                     Brush.verticalGradient(
-                        listOf(Color.Transparent, Color.Black.copy(alpha = 0.88f)),
+                        0f to Color.Transparent,
+                        0.45f to pageBackground.copy(alpha = 0.55f),
+                        1f to pageBackground,
                     ),
                 ),
         )
@@ -556,8 +560,7 @@ fun HeroCarousel(
                             Text(
                                 text = heroName,
                                 color = Color.White,
-                                fontSize = brandSp(23),
-                                lineHeight = brandSp(27),
+                                style = MaterialTheme.typography.displaySmall,
                                 fontWeight = FontWeight.ExtraBold,
                                 maxLines = 2,
                                 overflow = TextOverflow.Ellipsis,
@@ -1077,52 +1080,51 @@ internal suspend fun prefetchHeroArt(context: Context, posts: List<Post>) {
  */
 @Composable
 fun HeroSkeleton(modifier: Modifier = Modifier) {
-    // P1-5 (Nov 2026): the skeleton mirrors the real hero — full-bleed
-    // card, dots ON the art at the top end, like the real indicator.
-    Column(
-        modifier.fillMaxWidth().semantics {
-            contentDescription = "Loading home"
-            liveRegion = LiveRegionMode.Polite
-        },
+    // MovieBox benchmark: the skeleton mirrors the real hero —
+    // full-bleed art footprint, display-title/meta/pill bars over
+    // the bottom gradient zone, dots on the art at the top end.
+    // No dots row below, so load -> loaded never shifts the feed.
+    Box(
+        modifier
+            .fillMaxWidth()
+            .semantics {
+                contentDescription = "Loading home"
+                liveRegion = LiveRegionMode.Polite
+            },
     ) {
-    Box(Modifier.fillMaxWidth().height(heroHeight())) {
-        Box(Modifier.fillMaxSize()) {
+        Box(Modifier.fillMaxWidth().height(heroHeight())) {
             ShimmerBox(Modifier.fillMaxSize(), highlightAlpha = HERO_SKELETON_SHIMMER_ALPHA)
-            // Visual overhaul: skeleton mirrors the real hero — title,
-            // meta and Play/Info pill bars bottom-start over the shimmer.
             Column(
                 modifier = Modifier
                     .align(Alignment.BottomStart)
                     .fillMaxWidth()
-                    .padding(10.dp), // token-exempt: b3753 exact-copy geometry
-                verticalArrangement = Arrangement.spacedBy(4.dp), // token-exempt: b3753 exact-copy geometry
+                    .padding(start = 16.dp, end = 16.dp, bottom = 20.dp), // token-exempt: skeleton mirrors hero overlay
+                verticalArrangement = Arrangement.spacedBy(6.dp), // token-exempt: skeleton mirrors hero overlay
             ) {
-                ShimmerBox(Modifier.fillMaxWidth(0.42f).height(24.dp), shape = RaddTokens.Shape.Pill, highlightAlpha = HERO_SKELETON_SHIMMER_ALPHA) // token-exempt: skeleton bar geometry, mirrors hero title/meta/pills
-                ShimmerBox(Modifier.fillMaxWidth(0.34f).height(11.dp), shape = RaddTokens.Shape.Pill, highlightAlpha = HERO_SKELETON_SHIMMER_ALPHA) // token-exempt: skeleton bar geometry, mirrors hero title/meta/pills
-ShimmerBox(Modifier.width(64.dp).height(30.dp), shape = RaddTokens.Shape.Pill, highlightAlpha = HERO_SKELETON_SHIMMER_ALPHA) // token-exempt: b3753 exact-copy geometry
+                ShimmerBox(Modifier.fillMaxWidth(0.55f).height(32.dp), shape = RaddTokens.Shape.Pill, highlightAlpha = HERO_SKELETON_SHIMMER_ALPHA) // token-exempt: skeleton bar geometry, mirrors hero title/meta/pills
+                ShimmerBox(Modifier.fillMaxWidth(0.38f).height(12.dp), shape = RaddTokens.Shape.Pill, highlightAlpha = HERO_SKELETON_SHIMMER_ALPHA) // token-exempt: skeleton bar geometry, mirrors hero title/meta/pills
+                ShimmerBox(Modifier.width(132.dp).height(44.dp), shape = RaddTokens.Shape.Pill, highlightAlpha = HERO_SKELETON_SHIMMER_ALPHA) // token-exempt: skeleton bar geometry, mirrors hero title/meta/pills
+            }
+            Row(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(top = 16.dp, end = 16.dp), // token-exempt: skeleton dot geometry
+                horizontalArrangement = Arrangement.spacedBy(6.dp), // token-exempt: skeleton dot geometry
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                repeat(5) { index ->
+                    ShimmerBox(
+                        Modifier
+                            .width(if (index == 0) 14.dp else 5.dp) // token-exempt: dot geometry, not spacing
+                            .height(5.dp), // token-exempt: dot geometry, not spacing
+                        shape = RaddTokens.Shape.Pill,
+                        highlightAlpha = HERO_SKELETON_SHIMMER_ALPHA,
+                    )
+                }
             }
         }
-    }
-    Row(
-        modifier = Modifier.fillMaxWidth().height(24.dp), // token-exempt: b3753 exact-copy geometry
-        horizontalArrangement = Arrangement.Center,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        repeat(5) { index ->
-            Box(modifier = Modifier.size(width = 12.dp, height = 24.dp), contentAlignment = Alignment.Center) { // token-exempt: b3753 exact-copy geometry
-                ShimmerBox(
-                    Modifier
-                        .width(if (index == 0) 14.dp else 5.dp) // token-exempt: dot geometry, not spacing
-                        .height(6.dp), // token-exempt: dot geometry, not spacing
-                    shape = RaddTokens.Shape.Pill,
-                    highlightAlpha = HERO_SKELETON_SHIMMER_ALPHA,
-                )
-            }
-        }
-    }
     }
 }
-
 /**
  * Two soft radial blooms behind the banner — the depth without a single
  * extra image. The banner is full-bleed now (P1-5), so the blooms show
@@ -1573,12 +1575,13 @@ private fun heroHeight(): Dp {
  * height cropped 16:9 art top/bottom on every phone.
  */
 internal fun heroHeightDp(widthDp: Int, heightDp: Int): Float {
-    // MovieBox benchmark 24 Dec: 224dp hero on a 360dp phone, scaling with width so
-    // narrow phones keep the glass box + WATCH NOW row uncrowded and
-    // tablets cap instead of becoming a banner wall.
+    // MovieBox benchmark 24 Dec: 288dp hero on a 360dp phone
+    // (0.8x width) — art first, display title over the gradient
+    // melt, first rail still peeking below. Tablets cap instead
+    // of becoming a banner wall.
     val byWidth = when {
-        widthDp >= 600 -> 272f
-        else -> (widthDp * 224f / 360f).coerceIn(184f, 240f)
+        widthDp >= 600 -> 340f
+        else -> (widthDp * 288f / 360f).coerceIn(240f, 320f)
     }
     val byHeight = if (heightDp > 0) heightDp * 0.55f else byWidth
     return minOf(byWidth, byHeight).coerceAtLeast(150f)

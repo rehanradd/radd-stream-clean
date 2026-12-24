@@ -900,6 +900,19 @@ internal fun HomeContent(
         if (kidsMode) {
             KidsModeBanner(onExitKidsMode = onExitKidsMode)
         }
+        // MovieBox benchmark (24 Dec 2026): header + tabs are sticky
+        // chrome, content scrolls under them, hero art is first in
+        // the feed. The tab row used to scroll away inside the feed
+        // above the hero; pinned here it never overlays poster art.
+        HomeFilterRow(
+            selected = filter,
+            onSelect = { chosen ->
+                val next = if (chosen == filter) HomeFilter.All else chosen
+                filterName = next.name
+                filterPrefs.edit().putString("language_filter", next.name).apply()
+            },
+            modifier = Modifier.background(MaterialTheme.colorScheme.background),
+        )
         // Pull-to-refresh: PullToRefreshBox (material3 1.3.0+, here via the
         // bumped Compose BOM 2025.11.01). The Box owns the nested scroll
         // and the spinner; isRefreshing comes from the ViewModel and
@@ -1002,28 +1015,6 @@ internal fun HomeContent(
         // header pinned over scrolling hero/poster titles (Queen hero
         // title under the chips). Chips scroll away with the feed; they
         // never overlay content.
-        item(key = "filter") {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(MaterialTheme.colorScheme.background),
-            ) {
-                HomeFilterRow(
-                    selected = filter,
-                    onSelect = { chosen ->
-                        val next = if (chosen == filter) HomeFilter.All else chosen
-                        filterName = next.name
-                        filterPrefs.edit().putString("language_filter", next.name).apply()
-                    },
-                )
-            }
-        }
-        // Screenshot-fix D8 (2026-11-16): 4dp, not 8dp — the chips row is
-        // 48dp already, and the gap under it is dead space before the rails.
-        item(key = "filterSpacer") {
-            Spacer(Modifier.height(RaddTokens.Space.Sm))
-        }
-
         if (heroMax > 0) {
             if (displayHeroItems.isNotEmpty()) {
                 item(key = "hero") {
@@ -1519,41 +1510,40 @@ internal fun HomeHeader(
             .fillMaxWidth()
             // 3570: always opaque — scrolled Continue heading clipped
             // half under a transparent header read as overlap.
-            .background(MaterialTheme.colorScheme.background)
+            // Scrolled, it lifts to the surface tone (sticky chrome).
+            .background(
+                if (scrolled) MaterialTheme.colorScheme.surface
+                else MaterialTheme.colorScheme.background,
+            )
             .padding(horizontal = 12.dp, vertical = 4.dp), // token-exempt: MovieBox header geometry
         horizontalArrangement = Arrangement.spacedBy(10.dp), // token-exempt: MovieBox header geometry
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        // Compact sticky header: mark only (brand name in semantics,
+        // sentence case), search pill takes the width, Live +
+        // Downloads + Profile are real rendered doors — the
+        // profile/downloads callbacks were passed but never painted.
         Row(
-            modifier = Modifier.testTag(HomeLogoTag),
+            modifier = Modifier
+                .testTag(HomeLogoTag)
+                .semantics {
+                    contentDescription =
+                        design.headerTitle.ifBlank { design.appName.ifBlank { Brand.name } }
+                },
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp), // token-exempt: b3753 exact-copy geometry
         ) {
             if (design.headerLogoUrl.isNotBlank()) {
                 coil3.compose.AsyncImage(
                     model = design.headerLogoUrl,
                     contentDescription = null,
-                    modifier = Modifier.size(24.dp), // token-exempt: logo cap height, fixed brand geometry
+                    modifier = Modifier.size(26.dp), // token-exempt: logo cap height, fixed brand geometry
                 )
             } else {
                 RaddStreamMark(
-                    diameter = 24.dp, // token-exempt: logo cap height, fixed brand geometry
+                    diameter = 26.dp, // token-exempt: logo cap height, fixed brand geometry
                     color = MaterialTheme.colorScheme.primary,
                 )
             }
-            Text(
-                // B-9 (audit, Nov 2026): sentence case everywhere — the
-                // brand name paints exactly as brand.properties defines
-                // it, never forced through .uppercase(). The old
-                // .uppercase() call rendered it in all caps, the fastest
-                // "old app" tell the audit names.
-                text = design.headerTitle.ifBlank { design.appName.ifBlank { Brand.name } },
-                style = MaterialTheme.typography.titleSmall.copy(fontSize = androidx.compose.ui.unit.TextUnit(14f, androidx.compose.ui.unit.TextUnitType.Sp)),
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onBackground,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
         }
         // MovieBox benchmark (24 Dec 2026): search is a visible pill
         // at the top, not a hidden tab-only door. It reuses the same
@@ -1584,13 +1574,6 @@ internal fun HomeHeader(
                 maxLines = 1,
                 modifier = Modifier.weight(1f),
             )
-            Text(
-                text = "Search",
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.primary,
-                maxLines = 1,
-            )
         }
         // b3718: Live was an unlabelled header glyph + a rail below
         // rail 1 — tester found neither. A labelled jade pill is the
@@ -1613,11 +1596,35 @@ internal fun HomeHeader(
                     .background(MaterialTheme.colorScheme.primary),
             )
             Text(
-                "Live TV",
+                "Live",
                 style = MaterialTheme.typography.labelMedium.copy(fontSize = androidx.compose.ui.unit.TextUnit(12f, androidx.compose.ui.unit.TextUnitType.Sp)),
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.primary,
                 maxLines = 1,
+            )
+        }
+        if (!kidsMode) {
+            IconButton(
+                onClick = onDownloadsClick,
+                modifier = Modifier.size(RaddTokens.Touch.MinTarget).testTag("homeDownloadsButton"),
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_action_download),
+                    contentDescription = "Downloads",
+                    tint = MaterialTheme.colorScheme.onBackground,
+                    modifier = Modifier.size(22.dp), // token-exempt: header icon geometry
+                )
+            }
+        }
+        IconButton(
+            onClick = onProfileClick,
+            modifier = Modifier.size(RaddTokens.Touch.MinTarget).testTag("homeProfileButton"),
+        ) {
+            Icon(
+                painter = painterResource(R.drawable.ic_action_user),
+                contentDescription = "Profile",
+                tint = MaterialTheme.colorScheme.onBackground,
+                modifier = Modifier.size(22.dp), // token-exempt: header icon geometry
             )
         }
     }
@@ -2600,7 +2607,7 @@ private fun HomeRailSection(
                     modifier = Modifier.padding(horizontal = CardGeometry.HOME_RAIL_MARGIN_DP.dp),
                     titleStyle = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.ExtraBold),
                 )
-                PosterRailSkeleton(showRatingPill = true, itemWidthDp = itemWidthDp)
+                PosterRailSkeleton(showRatingPill = true, itemWidthDp = itemWidthDp, showMetaLine = false)
                 // The loaded rail ends with this 8dp spacer — without it the
                 // page grows 8dp at this rail when its rows arrive.
                 Spacer(Modifier.height(RaddTokens.Space.Sm))

@@ -222,14 +222,14 @@ class HeroCarouselTest {
 
     // Visual overhaul (13 Dec 2026): taller hero, charcoal scrim,
     // 28sp title + meta row bottom-start, Play pill + Info ghost,
-    // dots BELOW the art (background = false), no giant play disc.
+    // dots ON the art (background = true), no giant play disc.
     @Test
     fun heroPaintsTitleMetaActionsAndDotsBelowArt() {
         val source = File("src/main/kotlin/com/raddstream/app/ui/components/HeroCarousel.kt").readText()
-        assertTrue("glass title + WATCH NOW mockup", "WATCH NOW" in source && "MaterialTheme.colorScheme.primary" in source && "RaddEmerald" !in source)
+        assertTrue("gradient melt + display title + WATCH NOW", "Brush.verticalGradient" in source && "displaySmall" in source && "WATCH NOW" in source && "MaterialTheme.colorScheme.primary" in source && "RaddEmerald" !in source)
         assertTrue("Play pill", "\"heroPlayButton\"" in source)
         assertTrue("no Info button (owner 15 Dec)", "\"heroInfoButton\"" !in source)
-        assertTrue("dots below art, bare", "background = false" in source)
+        assertTrue("dots on art, contrast pill", "background = true" in source)
         assertTrue("slide still opens the title on tap", "clickable(onClickLabel" in source)
     }
 

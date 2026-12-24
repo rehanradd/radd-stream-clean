@@ -996,10 +996,20 @@ color = if (homeRailStyle || gridStyle) MaterialTheme.colorScheme.onSurface else
                 )
                 // DB detail, small one line: year/language or
                 // match/year/type. Poster stays hero, text supports.
-                val tileMeta = if (homeRailStyle) homePosterMetaLine(post)
-                    else posterMetaLine(post, matchPercent, tileBadges)
-                // Slot always reserved: rows stay equal with/without meta.
-                run {
+                // MovieBox benchmark (24 Dec 2026): Home rails are
+                // poster-first — one title line, no meta text block
+                // under every poster (language is the pill on the
+                // art, year/rating live on Detail, season is the
+                // poster pill — nothing repeats in text). The
+                // For-you match % is the one meta fact a rail keeps.
+                val tileMeta = if (homeRailStyle) {
+                    matchPercent?.let { "$it% match" } ?: ""
+                } else {
+                    posterMetaLine(post, matchPercent, tileBadges)
+                }
+                // Slot reserved wherever meta can paint; a home rail
+                // with no match score reserves nothing.
+                if (!homeRailStyle || tileMeta.isNotBlank()) run {
                     Text(
                         text = tileMeta.ifBlank { " " },
                         color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),

@@ -47,6 +47,11 @@ class HomeHeaderTest {
             }
         }
         compose.onNodeWithTag(HomeLogoTag).assertIsDisplayed()
+        // MovieBox benchmark (24 Dec 2026): header doors actually
+        // render — search pill, downloads, profile.
+        compose.onNodeWithTag("homeSearchPill").assertIsDisplayed()
+        compose.onNodeWithTag("homeDownloadsButton").assertIsDisplayed()
+        compose.onNodeWithTag("homeProfileButton").assertIsDisplayed()
         // The pills are gone, not hidden: no tag, no text, in any state.
         compose.onNodeWithTag("checkInPill").assertDoesNotExist()
         compose.onNodeWithTag("coinWalletPill").assertDoesNotExist()
@@ -69,7 +74,9 @@ class HomeHeaderTest {
             }
         }
         compose.onNodeWithTag(HomeLogoTag).assertIsDisplayed()
-        compose.onNodeWithText("Radd Stream").assertIsDisplayed()
+        // Compact header: mark only painted, brand name spoken in
+        // sentence case via semantics — never all caps anywhere.
+        compose.onNodeWithContentDescription("Radd Stream").assertExists()
         compose.onNodeWithText("RADD STREAM").assertDoesNotExist()
     }
 

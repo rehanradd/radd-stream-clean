@@ -548,7 +548,7 @@ fun SkeletonBox(
  * 100dp-wide rail cell at 172dp: 150dp poster + 6dp gap + 16dp title.)
  */
 @Composable
-private fun PosterCellTextSkeleton() {
+private fun PosterCellTextSkeleton(showMetaLine: Boolean = true) {
     val titleSlotHeight = with(LocalDensity.current) {
         // TextUnit has no isSpecified in this Compose version — Unspecified
         // is the sentinel to compare against (the same read PosterCard does).
@@ -566,7 +566,7 @@ private fun PosterCellTextSkeleton() {
             Modifier.fillMaxWidth(0.7f).height(titleSlotHeight),
             shape = RaddTokens.Skeleton.BarShape,
         )
-        SkeletonBox(
+        if (showMetaLine) SkeletonBox(
             Modifier.fillMaxWidth(0.5f).height(metaSlotHeight),
             shape = RaddTokens.Skeleton.BarShape,
         )
@@ -590,6 +590,8 @@ private fun PosterCellTextSkeleton() {
 fun PosterCellSkeleton(
     modifier: Modifier = Modifier,
     showRatingPill: Boolean = false,
+    /** Home rails are poster-first: title line only, no meta bar. */
+    showMetaLine: Boolean = true,
 ) {
     Column(modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Box {
@@ -602,7 +604,7 @@ fun PosterCellSkeleton(
             )
             // Poster-first: no rating pill placeholder.
         }
-        PosterCellTextSkeleton()
+        PosterCellTextSkeleton(showMetaLine = showMetaLine)
     }
 }
 
@@ -732,10 +734,16 @@ fun PosterRailSkeleton(
     showRatingPill: Boolean = false,
     /** Cell width — Home passes its wider card width so the skeleton matches the rail that replaces it. */
     itemWidthDp: Int = CardGeometry.RAIL_CARD_WIDTH_DP,
+    /** Home rails are poster-first: title line only, no meta bar. */
+    showMetaLine: Boolean = true,
 ) {
+    // Same margin/gap as the loaded Home rail (CardGeometry), so the
+    // skeleton wall and the poster wall share one left edge.
     Row(
-        modifier = modifier.padding(horizontal = 16.dp).testTag("posterRailSkeleton"),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        modifier = modifier
+            .padding(horizontal = CardGeometry.HOME_RAIL_MARGIN_DP.dp)
+            .testTag("posterRailSkeleton"),
+        horizontalArrangement = Arrangement.spacedBy(CardGeometry.HOME_RAIL_GAP_DP.dp),
     ) {
         repeat(cells) { index ->
             PosterCellSkeleton(
@@ -747,6 +755,7 @@ fun PosterRailSkeleton(
                     // height — the cell is the unit that must match the card.
                     .then(if (index == 0) Modifier.testTag("posterRailCell") else Modifier),
                 showRatingPill = showRatingPill,
+                showMetaLine = showMetaLine,
             )
         }
     }
