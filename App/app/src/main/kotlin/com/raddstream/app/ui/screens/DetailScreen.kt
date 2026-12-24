@@ -2283,7 +2283,7 @@ internal fun EpisodeQuickChips(
             Box(
                 modifier = Modifier
                     // MovieBox benchmark: square episode cells, not pills.
-                    .size(44.dp) // token-exempt: episode square geometry
+                    .size(RaddTokens.Component.DetailPrimaryActionMinHeight)
                     .clip(RaddTokens.Shape.Input)
                     .background(
                         if (selected) MaterialTheme.colorScheme.primary
@@ -2832,6 +2832,14 @@ private fun DetailHeroPosterPlaceholder(post: PostDetail) {
                 errorContent = { ImageFallbackCard(label = null, modifier = Modifier.fillMaxSize()) },
             )
             Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.35f)))
+            CircularProgressIndicator(
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(RaddTokens.Space.Md)
+                    .size(RaddTokens.Spinner.Inline),
+                color = MaterialTheme.colorScheme.primary,
+                strokeWidth = RaddTokens.Spinner.StrokeInline,
+            )
         } else {
             ImageFallbackCard(label = null, modifier = Modifier.fillMaxSize())
         }
