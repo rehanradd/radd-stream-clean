@@ -2981,15 +2981,20 @@ internal fun audioLevelPercent(level: Float): String =
  * exactly which build it came from. The theme name still lives
  * behind a tap on the line ([aboutBuildDetailsLine]).
  */
-internal fun aboutVersionLine(): String = aboutVersionLine(Brand.versionName)
+internal fun aboutVersionLine(): String =
+    aboutVersionLine(Brand.versionName, Brand.versionCode)
 
-/** Brand view: a normal user sees the version name only — no build number, no commit. */
-internal fun aboutVersionLine(versionName: String): String {
-    // Normal user: plain version only. CI stamps run+commit into
-    // versionName (0.1.0.309+03e9e18); build stays behind tap.
+/**
+ * APK4625: Profile painted "Version 0.1.0" on build 4625 — the
+ * build number hid behind seven taps, so a screenshot could not
+ * name its build. The painted line carries version AND build;
+ * commit/theme stay behind the tap ([aboutBuildDetailsLine]).
+ */
+internal fun aboutVersionLine(versionName: String, versionCode: Int): String {
     val plain = Regex("""^\d+(?:\.\d+){0,2}""").find(versionName.trim())?.value
         ?: versionName.trim().substringBefore('+').substringBefore('-')
-    return "Version $plain"
+    return if (versionCode > 0) "Version $plain \u2022 Build $versionCode"
+    else "Version $plain"
 }
 
 /**

@@ -241,8 +241,9 @@ class DevCleanupSettingsCopyTest {
     }
 
     @Test
-    fun `the painted version line is brand clean, build behind tap`() {
-        assertTrue(aboutVersionLine(), !aboutVersionLine().contains("+") && !aboutVersionLine().contains(Brand.versionCode.toString()))
+    fun `the painted version line is brand clean and names the build`() {
+        // APK4625: build number painted, commit/scheme behind tap.
+        assertTrue(aboutVersionLine(), !aboutVersionLine().contains("+") && aboutVersionLine().contains(Brand.versionCode.toString()))
         val details = aboutBuildDetailsLine()
         assertTrue(details, details.contains(Brand.versionCode.toString()))
         assertTrue(details, details.endsWith(Brand.schemeName))

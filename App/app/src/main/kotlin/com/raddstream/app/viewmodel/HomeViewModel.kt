@@ -972,7 +972,7 @@ internal fun trialNoteDaysRemaining(
 internal fun viewerTitleForPanelSection(title: String): String =
     when (title) {
         "Hero" -> "Featured"
-        "Most copies" -> "Popular"
+        "Most copies" -> "Trending"
         else -> PanelKnobs.brandCleanPanelText(title, 80)
     }
 

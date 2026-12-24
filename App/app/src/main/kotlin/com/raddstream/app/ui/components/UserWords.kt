@@ -132,12 +132,17 @@ object UserWords {
         "watch online", "watch & download", "watch and download",
         "download", "desi cinema", "desicinema", "playdesi",
         "free download",
+        // APK4625 John Wick tail: "Watch John Wick (2014), an action
+        // thriller movie, online in 1080p on MultiMovies." — source
+        // brand names are never synopsis words.
+        "multimovies", "moviesdrive", "hdhub4u", "vegamovies",
+        "filmyzilla", "moviesmod", "bollyflix", "mkvcinemas",
     )
 
     private val WEAK_SPAM_MARKERS = listOf(
         "100mb", "300mb", "480p", "720p", "1080p", "2160p",
         "hevc", "esubs", "e-subs", "dual audio", "hindi dubbed",
-        "hd print", "in hd",
+        "hd print", "in hd", "online in",
     )
 
     /**

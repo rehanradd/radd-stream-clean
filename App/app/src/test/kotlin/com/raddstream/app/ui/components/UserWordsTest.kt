@@ -589,6 +589,18 @@ class UserWordsTest {
 
 
     @Test
+    fun cleanSynopsisScrubsSourceBrandTail() {
+        // APK4625 John Wick overview branding tail.
+        val text = "Ex-hitman John Wick comes out of retirement to track " +
+            "down the gangsters. Watch John Wick (2014), an action " +
+            "thriller movie, online in 1080p on MultiMovies."
+        assertEquals(
+            "Ex-hitman John Wick comes out of retirement to track down the gangsters.",
+            UserWords.cleanSynopsis(text),
+        )
+    }
+
+    @Test
     fun dualAudioSuffixStripsWithYear() {
         assertEquals("Aaram", UserWords.stripTitleSuffixes("Aaram (2026) Dual Audio", 2026, "movie", emptyList()))
         assertEquals("Aaram", UserWords.stripTitleSuffixes("Aaram (2025) Hindi Dubbed ESub", 2025, "movie", listOf("Hindi")))

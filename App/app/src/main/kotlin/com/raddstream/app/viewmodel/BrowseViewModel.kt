@@ -54,13 +54,12 @@ data class BrowseUiState(
 
 /**
  * BR-1 (Dec 2026): the trending untyped list's viewer-facing title.
- * The raw internal name is "Most copies" — the torrent-index wording the
- * Gemini review flagged — and Home maps the same rail to "Popular"
- * ([viewerTitleForPanelSection]); Browse must say the same word for the
- * same rail. Pure, so a test can pin it without a ViewModel.
+ * APK4625: the panel rail reads "Trending" but View-all opened as
+ * "Popular" — one rail, two names. Browse says the rail's word.
+ * Pure, so a test can pin it without a ViewModel.
  */
 internal fun browseTitleFor(type: String?, sort: String?): String = when {
-    sort == "trending" && type == null -> "Popular"
+    sort == "trending" && type == null -> "Trending"
     else -> when (type) {
         null -> "Recently added"
         "movie" -> "Movies"
@@ -81,6 +80,21 @@ internal fun browseTitleFor(type: String?, sort: String?): String = when {
  * Pure, so a test can pin it without a ViewModel.
  */
 internal fun effectiveBrowseSort(sort: String?): String = sort?.takeIf { it.isNotBlank() } ?: "trending"
+
+/**
+ * APK4625 trending duplicates: the View-all grid painted franchise
+ * pairs ("Solo Leveling -ReAwakening" + "Solo Leveling",
+ * "Dhurandhar" + "Dhurandhar: The Revenge") as duplicates. The
+ * trending grid keeps one card per franchise stem — title before
+ * ':' or ' -', folded. Sequels stay in Search and typed Browse;
+ * only the untyped trending grid dedupes. Mirrors the backend
+ * home rail stem rule. Pure.
+ */
+internal fun franchiseStem(title: String?): String {
+    val head = (title ?: "").split(Regex("\\s*(?::|\\s[-–]\\s*)"), limit = 2)[0]
+    val stem = head.lowercase().replace(Regex("[^a-z0-9]+"), " ").trim()
+    return stem.ifBlank { (title ?: "").lowercase().trim() }
+}
 
 /**
  * Lane 8 (23 Dec 2026): one Browse tile's right to paint. History, My
@@ -137,7 +151,7 @@ class BrowseViewModel @Inject constructor(
      * BR-3: re-sort the grid in place. The Pager rebuilds from page 1
      * under the new sort — the viewer never has to go back to Home or
      * Search to change the order — and the title follows the sort, so a
-     * re-sorted "Popular" list reads "Recently added" when it is
+     * re-sorted "Trending" list reads "Recently added" when it is
      * newest-first, exactly as the rail it came from would.
      */
     fun setSort(sort: SearchSort) {
@@ -174,6 +188,13 @@ class BrowseViewModel @Inject constructor(
                 config = catalogPagingConfig(pageSize),
                 pagingSourceFactory = {
                     CatalogPagingSource(
+                        // APK4625: untyped trending grid = one card
+                        // per franchise stem (see franchiseStem).
+                        dedupeKey = if (sort == "trending" && type == null) {
+                            { post -> "stem:" + franchiseStem(post.title) }
+                        } else {
+                            null
+                        },
                         loadV2 = { cursor, limit ->
                             // H10: the sort rides through — "trending" is
                             // the same order the rail showed.

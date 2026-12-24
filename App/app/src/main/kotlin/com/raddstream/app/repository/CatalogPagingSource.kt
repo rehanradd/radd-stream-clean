@@ -110,6 +110,8 @@ data class CatalogPageMeta(
  * already served never shows twice in one list, first occurrence winning.
  */
 class CatalogPagingSource(
+    /** APK4625: alternate dedupe identity (trending franchise stem). */
+    private val dedupeKey: ((Post) -> String)? = null,
     private val loadV2: (suspend (cursor: String?, limit: Int) -> V2BrowsePage?)?,
     private val loadV1: suspend (page: Int, limit: Int) -> PostsResponse,
     private val onPageMeta: ((CatalogPageMeta) -> Unit)? = null,
@@ -322,13 +324,15 @@ class CatalogPagingSource(
     }
 
     /** First occurrence of a list key wins; different seasons are different rows. */
-    private fun dedupe(posts: List<Post>): List<Post> = posts.filter { seenKeys.add(it.listKey) }
+    private fun keyOf(post: Post): String = dedupeKey?.invoke(post) ?: post.listKey
+
+    private fun dedupe(posts: List<Post>): List<Post> = posts.filter { seenKeys.add(keyOf(it)) }
 
     /** Lane 9: forget what [loadKey] served before, then dedupe its reload. */
     private fun dedupeReload(loadKey: CatalogPageKey, posts: List<Post>): List<Post> {
         keysByLoadKey.remove(loadKey)?.let { seenKeys.removeAll(it) }
         val kept = dedupe(posts)
-        keysByLoadKey[loadKey] = kept.map { it.listKey }.toSet()
+        keysByLoadKey[loadKey] = kept.map { keyOf(it) }.toSet()
         return kept
     }
 }

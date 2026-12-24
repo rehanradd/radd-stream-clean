@@ -167,7 +167,7 @@ class PanelFeedMergeTest {
     }
 
     @Test
-    fun `a panel section titled Most copies reads Popular to the viewer`() {
+    fun `a panel section titled Most copies reads Trending to the viewer`() {
         val (sections, _) = mergePanelFeed(
             builtIn,
             VipRemoteConfig(
@@ -177,12 +177,12 @@ class PanelFeedMergeTest {
         )
 
         assertEquals("panel:most_sources", sections[0].key)
-        assertEquals("Popular", sections[0].title)
+        assertEquals("Trending", sections[0].title)
         assertEquals(listOf(9), sections[0].items.map { it.id })
     }
 
     @Test
-    fun `a built-in Most copies rail reads Popular to the viewer`() {
+    fun `a built-in Most copies rail reads Trending to the viewer`() {
         val (sections, _) = mergePanelFeed(
             listOf(HomeSection(key = "most_sources", title = "Most copies", type = null, sort = "trending", items = listOf(post(9)))),
             VipRemoteConfig(),
@@ -190,7 +190,7 @@ class PanelFeedMergeTest {
         )
 
         assertEquals("most_sources", sections[0].key)
-        assertEquals("Popular", sections[0].title)
+        assertEquals("Trending", sections[0].title)
         assertEquals(listOf(9), sections[0].items.map { it.id })
     }
 

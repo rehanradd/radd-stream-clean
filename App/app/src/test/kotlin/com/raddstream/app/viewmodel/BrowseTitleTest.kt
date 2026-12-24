@@ -10,8 +10,9 @@ import org.junit.Test
 class BrowseTitleTest {
 
     @Test
-    fun `the trending untyped list reads Popular, not Most copies`() {
-        assertEquals("Popular", browseTitleFor(type = null, sort = "trending"))
+    fun `the trending untyped list reads Trending, the rail word`() {
+        // APK4625: panel rail "Trending", View-all opened "Popular".
+        assertEquals("Trending", browseTitleFor(type = null, sort = "trending"))
     }
 
     @Test
@@ -36,6 +37,18 @@ class BrowseTitleTest {
     fun `a route with no sort runs as trending`() {
         assertEquals("trending", effectiveBrowseSort(null))
         assertEquals("trending", effectiveBrowseSort(""))
+    }
+
+    @Test
+    @Test
+    fun `franchise stem folds sequel and recap pairs`() {
+        // APK4625 duplicates in the trending grid.
+        assertEquals(franchiseStem("Dhurandhar"),
+            franchiseStem("Dhurandhar: The Revenge"))
+        assertEquals(franchiseStem("Solo Leveling"),
+            franchiseStem("Solo Leveling -ReAwakening"))
+        assertEquals("pushpa 2", franchiseStem("Pushpa 2 - The Rule"))
+        assertEquals("naruto", franchiseStem("Naruto"))
     }
 
     @Test
