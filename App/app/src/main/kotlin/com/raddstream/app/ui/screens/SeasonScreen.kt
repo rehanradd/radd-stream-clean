@@ -29,7 +29,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -64,6 +63,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import com.raddstream.app.R
 import com.raddstream.app.player.QualityOption
 import com.raddstream.app.ui.components.NotificationPermissionAsk
+import com.raddstream.app.ui.components.RaddChip
 import com.raddstream.app.ui.components.shouldAskNotificationPermission
 import com.raddstream.app.images.ImageSurface
 import com.raddstream.app.ui.components.CatalogImage
@@ -496,7 +496,7 @@ fun SeasonScreen(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
                                 seasons.sortedBy { it.number }.forEach { other ->
-                                    FilterChip(
+                                    RaddChip(
                                         selected = other.number == season.number,
                                         onClick = { if (other.number != season.number) onOpenSeason(other.number) },
                                         label = { Text("Season ${other.number}") },
@@ -541,7 +541,7 @@ fun SeasonScreen(
                                     for (p in 0 until pageCount) {
                                         val first = tiles[p * pageSize].number
                                         val last = tiles[((p + 1) * pageSize).coerceAtMost(tiles.size) - 1].number
-                                        FilterChip(
+                                        RaddChip(
                                             selected = p == safePage,
                                             onClick = { page = p },
                                             label = { Text("$first–$last") },

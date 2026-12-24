@@ -45,6 +45,8 @@ import androidx.compose.ui.unit.dp
 import com.raddstream.app.R
 import com.raddstream.app.ui.theme.PressHaptics
 import com.raddstream.app.ui.theme.RaddTokens
+import com.raddstream.app.ui.theme.brandSp
+import androidx.compose.ui.text.TextStyle
 import com.raddstream.app.ui.theme.pressScale
 
 /**
@@ -393,6 +395,12 @@ enum class RaddChipStyle {
  * is a clear action, not a selection — a check beside its × would fight
  * it). Navigation ignores both: it is a pill with no selection.
  */
+/** MovieBox chip text: 12sp/16, one style for every chip in the app
+ * (filter, language, facet, season) so no row drifts to 11/13sp. */
+@Composable
+internal fun raddChipTextStyle(): TextStyle =
+    MaterialTheme.typography.labelMedium.copy(fontSize = brandSp(12), lineHeight = brandSp(16))
+
 /** Test tag on the default selected-check icon, so tests can pin its presence. */
 internal const val SelectedCheckTag = "chipSelectedCheck"
 
@@ -455,7 +463,7 @@ fun RaddChip(
             // labelLarge a bare Text inherits from FilterChip — applied
             // here, once, so all 16 call sites shrink together.
             label = {
-                CompositionLocalProvider(LocalTextStyle provides MaterialTheme.typography.labelMedium) {
+                CompositionLocalProvider(LocalTextStyle provides raddChipTextStyle()) {
                     label()
                 }
             },

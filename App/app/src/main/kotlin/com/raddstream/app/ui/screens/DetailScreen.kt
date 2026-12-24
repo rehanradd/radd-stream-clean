@@ -2965,7 +2965,7 @@ private fun DetailTitleBlock(
                 metaChips.forEachIndexed { index, chip ->
                     Text(
                         text = chip,
-                        style = MaterialTheme.typography.labelMedium.copy(shadow = textShadow),
+                        style = MaterialTheme.typography.labelMedium.copy(fontSize = brandSp(12), lineHeight = brandSp(16), shadow = textShadow),
                         fontWeight = if (index == 0) FontWeight.Bold else FontWeight.SemiBold,
                         color = if (index == 0 && onArtwork) {
                             MaterialTheme.colorScheme.primary
@@ -2974,7 +2974,8 @@ private fun DetailTitleBlock(
                         },
                         maxLines = 1,
                         modifier = Modifier
-                            .clip(RaddTokens.Shape.Pill)
+                            // MovieBox resource chip: ~32dp tall, 8dp radius.
+                            .clip(RaddTokens.Shape.Chip)
                             .background(
                                 if (onArtwork) Color.Black.copy(alpha = 0.45f)
                                 else MaterialTheme.colorScheme.surfaceVariant,
@@ -2986,9 +2987,9 @@ private fun DetailTitleBlock(
                                 } else {
                                     MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
                                 },
-                                shape = RaddTokens.Shape.Pill,
+                                shape = RaddTokens.Shape.Chip,
                             )
-                            .padding(horizontal = RaddTokens.Space.Md, vertical = RaddTokens.Space.Xs),
+                            .padding(horizontal = RaddTokens.Space.Md, vertical = RaddTokens.Space.Sm),
                     )
                 }
             }

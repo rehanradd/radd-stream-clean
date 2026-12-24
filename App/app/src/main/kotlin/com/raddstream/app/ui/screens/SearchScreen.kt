@@ -171,6 +171,7 @@ import com.raddstream.app.ui.components.rememberReduceMotion
 import com.raddstream.app.ui.components.searchNextPrefetchUrls
 import com.raddstream.app.ui.components.raddFilterChipColors
 import com.raddstream.app.ui.components.RaddChip
+import com.raddstream.app.ui.components.raddChipTextStyle
 import com.raddstream.app.ui.components.ScrollingChipRow
 import com.raddstream.app.ui.components.SelectedCheckIcon
 import com.raddstream.app.ui.components.UserWords
@@ -1651,7 +1652,7 @@ internal fun FilterRail(
                         horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Xs),
                     ) {
                         Icon(painterResource(R.drawable.ic_action_sliders), contentDescription = "Sliders", modifier = Modifier.size(RaddTokens.Icon.Md))
-                        Text(filtersLabel, style = MaterialTheme.typography.labelMedium)
+                        Text(filtersLabel, style = raddChipTextStyle())
                     }
                 },
                 shape = RaddTokens.Shape.Chip,
@@ -3287,7 +3288,7 @@ internal fun FilterSheetBody(
                         selected = state.filters.includedOnly,
                         onClick = { onSetIncludedOnly(!state.filters.includedOnly) },
                         // Video-audit #38: labelMedium, like every other chip.
-                        label = { Text("Included in my plan", style = MaterialTheme.typography.labelMedium) },
+                        label = { Text("Included in my plan", style = raddChipTextStyle()) },
                         // P2-chip2027: the selected check, as on every
                         // other selected filter chip.
                         leadingIcon = if (state.filters.includedOnly) ({ SelectedCheckIcon() }) else null,
@@ -3443,7 +3444,7 @@ private fun <T> FacetChips(
                 selected = isSelected(option),
                 onClick = { onSelect(option) },
                 // Video-audit #38: labelMedium, like every other chip.
-                label = { Text(label(option), style = MaterialTheme.typography.labelMedium) },
+                label = { Text(label(option), style = raddChipTextStyle()) },
                 // P2-chip2027: the selected check — the M3 Expressive
                 // mark, the same one RaddChip shows.
                 leadingIcon = if (isSelected(option)) ({ SelectedCheckIcon() }) else null,

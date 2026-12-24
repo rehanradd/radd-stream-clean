@@ -848,7 +848,9 @@ fun PosterCard(
                 Text(
                     text = label,
                     color = androidx.compose.ui.graphics.Color.White,
-                    style = MaterialTheme.typography.labelLarge,
+                    // Same 10sp family as the language badge: season
+                    // must not shout louder than Hindi/Dual on one card.
+                    style = MaterialTheme.typography.labelSmall.copy(fontSize = brandSp(10), lineHeight = brandSp(12)),
                     fontWeight = FontWeight.Bold,
                     maxLines = 1,
                     modifier = Modifier
@@ -883,7 +885,7 @@ fun PosterCard(
                     Text(
                         text = "\u2605 $rating",
                         color = RaddSignalGold,
-                        style = MaterialTheme.typography.labelMedium,
+                        style = MaterialTheme.typography.labelSmall.copy(fontSize = brandSp(10), lineHeight = brandSp(12)),
                         fontWeight = FontWeight.Bold,
                         maxLines = 1,
                         modifier = Modifier

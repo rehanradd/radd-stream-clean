@@ -29,6 +29,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import com.raddstream.app.ui.theme.RaddStreamTheme
+import com.raddstream.app.ui.theme.brandSp
 import kotlinx.coroutines.flow.first
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -502,6 +503,23 @@ class ScrollingChipRowTest {
                 peekPx = 8,
             ),
         )
+    }
+
+    @Test
+    fun chipTextIsMovieBox12sp() {
+        // MovieBox benchmark: chip text 12sp/16 everywhere; the old
+        // labelMedium 11sp read dull beside the reference.
+        var size: androidx.compose.ui.unit.TextUnit? = null
+        var line: androidx.compose.ui.unit.TextUnit? = null
+        compose.setContent {
+            RaddStreamTheme {
+                val style = raddChipTextStyle()
+                size = style.fontSize
+                line = style.lineHeight
+            }
+        }
+        assertEquals(brandSp(12), size)
+        assertEquals(brandSp(16), line)
     }
 
     @Test
