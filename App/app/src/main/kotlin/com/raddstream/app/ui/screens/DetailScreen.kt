@@ -1688,6 +1688,7 @@ internal fun DetailContent(
                     }
                 }
             }
+            if (selectedSeason != null) {
                 // Batch5: pack card only when no episode rows — else duplicate Play season.
                 if (selectedSeason.episodes.isEmpty()) selectedSeason.packedPrints.maxByOrNull { it.rankKey }?.let { packPrint ->
                     item(key = "detail-season-pack", contentType = "season-pack") {
