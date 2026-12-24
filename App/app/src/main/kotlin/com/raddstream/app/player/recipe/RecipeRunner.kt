@@ -124,12 +124,14 @@ class RecipeRunner(
             compareBy<WireRecipe> { it.downloadOnly == true }
                 .thenBy { it.proofTier() }
                 .thenBy { it.durationTier() }
+                .thenBy { it.trackTier() }
                 .thenBy { it.proofStale == true },
         ) ?: return null
         var tier = languageOk.filter {
             (it.downloadOnly == true) == (bestTier.downloadOnly == true) &&
                 it.proofTier() == bestTier.proofTier() &&
                 it.durationTier() == bestTier.durationTier() &&
+                it.trackTier() == bestTier.trackTier() &&
                 (it.proofStale == true) == (bestTier.proofStale == true)
         }
         var candidates = AutoRacePolicy.candidates(tier, plan.band, autoMaxHeight)
@@ -315,7 +317,10 @@ class RecipeRunner(
                         val other = candidates[jobs.indexOf(job)]
                         (other.proofTier < candidate.proofTier ||
                             (other.proofTier == candidate.proofTier &&
-                                other.durationTier < candidate.durationTier)) &&
+                                other.durationTier < candidate.durationTier) ||
+                            (other.proofTier == candidate.proofTier &&
+                                other.durationTier == candidate.durationTier &&
+                                other.trackTier < candidate.trackTier)) &&
                             AutoRacePolicy.isInstantCandidate(other, waitCeiling)
                     }
                     if (!betterProofPending &&
@@ -556,11 +561,16 @@ class RecipeRunner(
                 listOf(
                     it.proofTier(),
                     it.durationTier(),
+                    // APK4643: proven-track copies wave before
+                    // unknown-track copies (hedged, truth grace),
+                    // so speed alone cannot crown a copy Detail
+                    // never claimed over the claimed proven copy.
+                    it.trackTier(),
                     if (it.proofStale == true || it.isStale(serverTime)) 1 else 0,
                     if (it.downloadOnly == true) 1 else 0,
                 )
             }.entries.sortedWith(
-                compareBy({ it.key[0] }, { it.key[1] }, { it.key[2] }, { it.key[3] }),
+                compareBy({ it.key[0] }, { it.key[1] }, { it.key[2] }, { it.key[3] }, { it.key[4] }),
             ).map { it.value }).filter { it.isNotEmpty() }
             for (group in groups) {
                 for (wave in group.chunked(waveSize)) {
@@ -1606,6 +1616,9 @@ const val PROGRESSIVE_HEDGE_MS: Long = 450L
 /** Unknown-duration hedge behind a correct copy in the wave. */
 const val UNKNOWN_DURATION_HEDGE_MS: Long = 900L
 
+/** Unknown-track hedge behind a proven-track copy in the wave. */
+const val UNKNOWN_TRACK_HEDGE_MS: Long = 900L
+
 /**
  * Race start delay for [recipe] inside [wave]: rank stagger and
  * manual head start as before, plus an identity hedge. Mint-ready
@@ -1625,14 +1638,19 @@ internal fun raceStaggerMs(
 ): Long {
     val base = if (index == 0) 0L else maxOf(headStartMs, index * RANK_STAGGER_MS)
     val hasCorrect = wave.any { it.durationTier() == 0 }
-    if (!hasCorrect) return base
     val protocol = WireRecipe.normalizeProtocol(recipe.protocol)
+    // APK4643 proven-track head start inside one wave (Auto hedge
+    // seat): unknown-track copy waits behind a proven-track copy.
+    val trackHedge = if (
+        wave.any { it.trackTier() == 0 } && recipe.trackTier() > 0
+    ) UNKNOWN_TRACK_HEDGE_MS else 0L
+    if (!hasCorrect) return maxOf(base, trackHedge)
     val hedge = when {
         recipe.durationTier() != 0 -> UNKNOWN_DURATION_HEDGE_MS
         protocol == "progressive" -> PROGRESSIVE_HEDGE_MS
         else -> 0L
     }
-    return maxOf(base, hedge)
+    return maxOf(base, hedge, trackHedge)
 }
 
 /**

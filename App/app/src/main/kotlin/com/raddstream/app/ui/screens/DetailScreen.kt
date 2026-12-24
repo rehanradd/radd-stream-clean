@@ -4095,7 +4095,7 @@ internal fun DetailQualitySelector(
             IconButton(onClick = onOpenLanguages, modifier = Modifier.size(RaddTokens.Touch.MinTarget)) {
                 Icon(
                     painterResource(R.drawable.ic_player_audiotrack),
-                    contentDescription = "Audio and subtitles",
+                    contentDescription = "Language preferences",
                     modifier = Modifier.size(RaddTokens.Icon.Lg),
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

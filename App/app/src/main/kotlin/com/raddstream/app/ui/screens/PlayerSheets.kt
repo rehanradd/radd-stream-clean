@@ -888,9 +888,23 @@ internal fun SubtitleSettingsSheet(state: PlayerUiState, vm: PlayerViewModel) {
                 selectedSubtitleId = checkedSubtitleId(state)
                     ?: state.bundleSubtitleTracks
                         .firstOrNull { it.id == state.selectedSubtitleId }?.id,
+                // APK4643 same-copy: the rung of the copy actually
+                // playing (active handle first), never another
+                // same-band copy's claim.
                 subtitleTruth = state.qualityRungs
-                    .firstOrNull { it.band == playingBand }?.subtitleTruth
+                    .firstOrNull {
+                        it.streamId == state.activeRendition?.playback?.streamId &&
+                            it.band == playingBand
+                    }?.subtitleTruth
+                    ?: state.qualityRungs
+                        .firstOrNull {
+                            it.streamId == state.activeRendition?.playback?.streamId
+                        }?.subtitleTruth
+                    ?: state.qualityRungs
+                        .firstOrNull { it.band == playingBand }?.subtitleTruth
                     ?: state.qualityRungs.singleOrNull()?.subtitleTruth,
+                checkingExpired = state.startElapsedMs >= 30_000L &&
+                    !state.isPlaying && state.positionMs <= 0L,
             )
             var onlineNote by remember { mutableStateOf(false) }
             ccPlan.rows.forEach { row ->
@@ -972,7 +986,7 @@ internal fun SubtitleSettingsSheet(state: PlayerUiState, vm: PlayerViewModel) {
                         // a known-empty Media3 report keeps the plain
                         // line. Terminal load = unavailable.
                         when {
-                            tracksTerminal(state) ->
+                            tracksTerminal(state) || ccPlan.checkingExpired ->
                                 stringResource(R.string.player_subtitles_unavailable)
                             ccPlan.provenNone ->
                                 stringResource(R.string.player_subtitle_none_copy)

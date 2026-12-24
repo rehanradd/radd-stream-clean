@@ -76,6 +76,10 @@ fun LanguagesScreen(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             TopAppBar(
+                // APK4643: this is the viewer's standing choice for
+                // every title, not this title's offered languages
+                // (John Wick read Urdu offered+selected here while
+                // its copy is Hindi/English, no subtitles).
                 title = { Text("Languages") },
                 navigationIcon = {
                     IconButton(onClick = onBackClick) {
@@ -124,7 +128,7 @@ internal fun LanguagesContent(
         // 3941 flaw 5: a preference is not a promise — the lists name
         // every language a title COULD carry, not what this title has.
         Text(
-            text = "Used when a title has that track. Not every title has every language.",
+            text = "Your choices for every title. A title plays only the languages in its copy — its page shows its real audio and subtitles.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )

@@ -411,6 +411,27 @@ data class WireRecipe(
      * duration or unknown expected stays tier 1, never punished.
      * Naruto 1417/1440 and Wednesday 3574/3600 stay correct.
      */
+    /**
+     * APK4643 track-truth tier: 0 = subtitle tracks proven in this
+     * copy (Detail may claim them, English must select), 1 = track
+     * truth proven with no subtitles (honest none), 2 = unknown.
+     * An unknown copy racing as an equal crowned over the Detail
+     * proven copy (Dhurandhar stored 8, player 7; Stranger claimed
+     * 52, player none) — unknown gets a head-start delay / later
+     * wave, never a block: it still plays when proven copies fail.
+     */
+    fun trackTier(): Int {
+        val sub = subtitleTruth?.trim()?.lowercase()
+        val hasSubs = subtitleLanguages.orEmpty().any { it.isNotBlank() } ||
+            subtitleTracks.orEmpty().isNotEmpty()
+        return when {
+            sub == "manifest_proven" && hasSubs -> 0
+            sub == "manifest_proven_none" -> 1
+            hasSubs -> 0
+            else -> 2
+        }
+    }
+
     fun durationTier(): Int {
         val measured = durationS?.takeIf { it > 0 }
         val expected = expectedRuntimeS?.takeIf { it > 0 }

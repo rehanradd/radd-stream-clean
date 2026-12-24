@@ -137,6 +137,15 @@ object AutoRacePolicy {
                     it.durationTier < bestReadyDuration
             }
         ) return true
+        // APK4643: a pending proven-track copy keeps the grace
+        // over a ready unknown-track copy Detail never claimed.
+        val bestReadyTrack = ready.minOf { it.trackTier }
+        if (pending.any {
+                it.proofTier == bestReadyProof &&
+                    it.durationTier == bestReadyDuration &&
+                    it.trackTier < bestReadyTrack
+            }
+        ) return true
         val waitCeiling = minOf(maxHeight, INSTANT_CROWN_HEIGHT)
         if (ready.all { it.height > waitCeiling } &&
             pending.any { isInstantCandidate(it, waitCeiling) }
@@ -203,6 +212,8 @@ object AutoRacePolicy {
         val proofTier: Int = 1,
         /** 0 correct duration, 1 unknown, 2 wrong (hedge seat). */
         val durationTier: Int = 1,
+        /** 0 proven subtitles, 1 proven none, 2 unknown (APK4643). */
+        val trackTier: Int = 2,
         /** Hedge-seat start delay; 0 races from the tap. */
         val hedgeDelayMs: Long = 0L,
     )
@@ -263,7 +274,7 @@ object AutoRacePolicy {
         }
         val perHost = hosts.mapIndexed { index, recipe ->
             bandsFor(recipe, fallbackBand, maxHeight).map { (band, height, seed) ->
-                Candidate(recipe, band, height, index, seed, recipe.proofTier(), recipe.durationTier())
+                Candidate(recipe, band, height, index, seed, recipe.proofTier(), recipe.durationTier(), recipe.trackTier())
             }
         }
         val all = perHost.flatten()
@@ -449,6 +460,8 @@ object AutoRacePolicy {
                 // Correct duration beats unknown beats wrong: the
                 // hedge copy never crowns over a ready correct one.
                 .thenBy { -it.first.durationTier }
+                // Proven subtitles beat unknown tracks at a tie.
+                .thenBy { -it.first.trackTier }
                 // Range-supported beats unknown beats no-range.
                 .thenBy {
                     when (rangeSupported(it.second)) {

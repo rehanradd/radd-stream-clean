@@ -349,7 +349,10 @@ fun sheetRowsFor(
             isHls = false,
             isProviderPage = false,
             downloadNote = null,
-            option = null,
+            // APK4643: Auto plays the auto copy — its row carries
+            // that copy's audio/subtitle line, same claim as the
+            // band row and Detail, never a silent different copy.
+            option = ladder.autoOption,
             hostName = null,
         )
     }

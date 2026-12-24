@@ -81,7 +81,7 @@ class SubScreensMockupTest {
             }
         // 3941 flaw 5: preference is not a promise.
         compose.onNodeWithText(
-            "Used when a title has that track. Not every title has every language.",
+            "Your choices for every title. A title plays only the languages in its copy — its page shows its real audio and subtitles.",
         ).performScrollTo().assertIsDisplayed()
         compose.onNodeWithContentDescription("Audio language: Hindi").assertIsSelected()
         compose.onNodeWithContentDescription("Audio language: Urdu").assertIsNotSelected()

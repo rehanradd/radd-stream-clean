@@ -131,18 +131,24 @@ class CcAudioLabelPolicy3902Test {
     }
 
     @Test
-    fun ccProvenTracksStillCheckingAfterOtherGroupsReport() {
-        // tracksKnown only proves some group (video/audio) reported.
-        // Server-proved subtitle tracks not yet reported/merged must
-        // never read as none, and Off must not read as chosen while
-        // the English default may still land.
+    fun ccProvenTracksSettleNoneAfterTrackReport() {
+        // APK4643 supersedes the old Checking rule: Media3 reports
+        // every group of the playing copy at once, so tracksKnown
+        // with no text track is settled none for THIS copy (stale
+        // stored claim vs player list), never Checking forever.
+        // Before any report, proven still reads Checking.
+        val before = CcSheetPolicy.plan(
+            tracksKnown = false, subtitleTrackCount = 0,
+            subtitleTruth = "manifest_proven",
+        )
+        assertTrue(CcSheetPolicy.Row.CHECKING in before.rows)
         val plan = CcSheetPolicy.plan(
             tracksKnown = true, subtitleTrackCount = 0,
             subtitleTruth = "manifest_proven",
         )
-        assertTrue(CcSheetPolicy.Row.CHECKING in plan.rows)
-        assertFalse(CcSheetPolicy.Row.NO_SUBTITLES in plan.rows)
-        assertFalse(plan.offSelected)
+        assertTrue(CcSheetPolicy.Row.NO_SUBTITLES in plan.rows)
+        assertFalse(CcSheetPolicy.Row.CHECKING in plan.rows)
+        assertTrue(plan.offSelected)
         assertFalse(plan.provenNone)
     }
 }

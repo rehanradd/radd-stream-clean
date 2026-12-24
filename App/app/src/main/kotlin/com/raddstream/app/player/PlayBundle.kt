@@ -229,6 +229,13 @@ internal fun bundleLadderRungs(bundle: PlaybackBundle): List<LadderRung> =
             hostName = com.raddstream.app.player.recipe.RecipePlan.cleanHostName(rendition.playback.host),
             sizeBytes = rendition.print.sizeBytes.takeIf { it > 0L },
             isHls = rendition.playback.isHls(),
+            // APK4643: bundle subtitle rows are this copy's proof;
+            // absence stays unknown, never proven-none.
+            subtitleTruth = if (rendition.tracks.subtitles.isNotEmpty()) {
+                "manifest_proven"
+            } else {
+                null
+            },
         )
     }.distinctBy { it.band }
 

@@ -32,6 +32,8 @@ object CcSheetPolicy {
          * with no reported tracks is Checking, never none.
          */
         val provenNone: Boolean = false,
+        /** Checking budget ran out with no track report: unavailable. */
+        val checkingExpired: Boolean = false,
     )
 
     fun plan(
@@ -44,6 +46,12 @@ object CcSheetPolicy {
         onlineSearchReady: Boolean = false,
         /** Server file truth for the playing copy; null = unknown. */
         subtitleTruth: String? = null,
+        /**
+         * APK4643: the Checking budget expired (load alive >30s, no
+         * track report). Checking must resolve honestly instead of
+         * spinning forever (John Wick sheet >30s, only Off).
+         */
+        checkingExpired: Boolean = false,
     ): Plan {
         val hasTrack = subtitleTrackCount > 0 || bundleTrackCount > 0 ||
             customLoaded || nativeExternalCount > 0
@@ -57,13 +65,15 @@ object CcSheetPolicy {
             hasTrack -> Row.TRACKS
             // Proven none is known even before Media3 reports.
             provenNone -> Row.NO_SUBTITLES
-            // Server proved subtitle tracks exist in this copy: until
-            // one is reported/merged the sheet reads Checking, never
-            // "none" — tracksKnown only proves some group reported
-            // (video/audio), not that the text group has landed.
-            truth in setOf("manifest_proven", "proven", "present") -> Row.CHECKING
+            // APK4643: Media3 reports every track group of the
+            // playing copy in one report. tracksKnown with no text
+            // track is settled — this copy exposes no subtitles,
+            // whatever stored truth claimed (stale 8 vs player 7,
+            // claimed 52 vs player none). Checking only while no
+            // report has landed and the budget is alive.
             tracksKnown -> Row.NO_SUBTITLES
-            // Unknown reads Checking — never "none".
+            checkingExpired -> Row.NO_SUBTITLES
+            // Unknown reads Checking — never "none" — inside budget.
             else -> Row.CHECKING
         }
         return Plan(
@@ -78,6 +88,7 @@ object CcSheetPolicy {
                 middle != Row.CHECKING,
             onlineHonestNote = !onlineSearchReady,
             provenNone = provenNone && !hasTrack,
+            checkingExpired = checkingExpired && !hasTrack && !tracksKnown,
         )
     }
 }

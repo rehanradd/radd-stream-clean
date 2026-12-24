@@ -2798,6 +2798,10 @@ class PlayerViewModel @Inject constructor(
                         label = "${h}p", isHls = true,
                         headers = activeRung?.headers.orEmpty(),
                         hostName = activeRung?.hostName ?: _ui.value.hostName,
+                        // APK4643: in-manifest expansion is the SAME
+                        // copy — its subtitle truth rides along, or
+                        // proven-none/proven reads Checking/none.
+                        subtitleTruth = activeRung?.subtitleTruth,
                     )
             }
             .filter { VipQualityGate.allowsBand(it.band, premiumAccess, freeQualityCap) }
@@ -3987,7 +3991,7 @@ class PlayerViewModel @Inject constructor(
                 // (AUTO·band label + single-rung note), never silence.
                 val band = _ui.value.qualityBand?.takeIf { it.isNotBlank() } ?: "Auto"
                 val handle = _ui.value.activeRendition?.playback?.streamId ?: "current"
-                _ui.update { it.copy(qualityRungs = listOf(LadderRung(band = band, streamId = handle, label = "Current version", isHls = false))) }
+                _ui.update { it.copy(qualityRungs = listOf(LadderRung(band = band, streamId = handle, label = "Current version", isHls = false, subtitleTruth = it.qualityRungs.firstOrNull { rung -> rung.streamId == handle }?.subtitleTruth))) }
             }
         }
         _ui.update { it.copy(moreSheetVisible = false, speedSheetVisible = false, tracksSheetVisible = false, subtitleSheetVisible = false, subtitleOffsetSheetVisible = false, printSheetVisible = false, sleepSheetVisible = false, eqSheetVisible = false, decoderSheetVisible = false, queueSheetVisible = false, qualitySheetVisible = true, onWifi = connectivityProbe.current() == NetworkClass.WIFI) }
@@ -6103,6 +6107,9 @@ class PlayerViewModel @Inject constructor(
                 streamId = handle,
                 backupHandles = backups,
                 label = band,
+                // APK4643: guide/play copy truth, never dropped.
+                subtitleTruth = row?.subtitleTruth
+                    ?: recipes.firstOrNull()?.subtitleTruth,
             )
         }
         val title = detail.cleanTitle?.takeIf { it.isNotBlank() } ?: detail.title
