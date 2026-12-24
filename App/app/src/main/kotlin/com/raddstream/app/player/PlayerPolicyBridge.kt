@@ -218,8 +218,20 @@ object SubtitleTrackPolicy {
             "urd", "ur" -> listOf(wanted, "Hindi", "English")
             else -> listOf(wanted)
         }
+        // Chain stops at the first language PRESENT, selected or
+        // not: match() returns null for an already-selected track,
+        // and falling through would crown English over the Hindi
+        // track already playing (CI51557086158).
         val picked = chain.firstNotNullOfOrNull { lang ->
+            val present = AudioTrackMatcher.match(
+                AudioTrackPolicy.candidates(
+                    usable.map { it.copy(selected = false) },
+                ),
+                lang,
+            ) ?: return@firstNotNullOfOrNull null
             AudioTrackMatcher.match(AudioTrackPolicy.candidates(usable), lang)
+                ?: usable.firstOrNull { it.id == present }?.id
+                ?: present
         }
             // Batch8 (3621 Ramparts): match() returns null when the
             // preferred track is already selected — but selected is
