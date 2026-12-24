@@ -1511,6 +1511,7 @@ class RecipeEngine(
         if (kind == "aes_gcm_b64url_iv12" ||
             kind == "aes_gcm_v2_sha256_keymat"
         ) return decodeAesGcm(kind, step, source)
+        if (kind == "fillu_v1") return decodeFilluV1(source)
         if (kind != null) {
             return when (kind) {
                 "none" -> source.trim().takeIf { it.isNotEmpty() }
@@ -1545,6 +1546,43 @@ class RecipeEngine(
                 value.startsWith("//")) return value
         }
         return null
+    }
+
+
+    /** Fillu/Vidly v1 payload parity with checker fillu_v1:
+     *  b64url(nonce12 || xor-stream), FNV-seeded xorshift. */
+    private fun decodeFilluV1(source: String): String? {
+        val payload = source.trim()
+        if (!payload.startsWith("v1.")) return null
+        if (payload.length > WireRecipe.MAX_DECODE_INPUT_CHARS) return null
+        val raw = decodeBase64Bytes(payload.substring(3)) ?: return null
+        if (raw.size <= 12) return null
+        val nonce = raw.copyOfRange(0, 12)
+        val data = raw.copyOfRange(12, raw.size)
+        val tg = "vY7#qL2!mZ9@wK4$"
+        val state = IntArray(4)
+        for (n in 0 until 4) {
+            var seed = (0x811c9dc5L xor (0x9e3779b9L * n)).toInt()
+            for (ch in tg) seed = (seed xor ch.code) * 0x1000193
+            for (b in nonce) seed = (seed xor (b.toInt() and 0xff)) * 0x1000193
+            state[n] = seed
+        }
+        var n = state[0]; var s1 = state[1]; var l = state[2]; var a = state[3]
+        var r = 0
+        for (t in data.indices) {
+            if ((3 and t) == 0) {
+                var e = n + s1
+                n = s1 xor (s1 ushr 9)
+                s1 = l + (l shl 3)
+                a += 1; e += a
+                l = ((l shl 21) or (l ushr 11)) + e
+                r = e
+            }
+            data[t] = (data[t].toInt() xor ((r ushr ((3 and t) * 8)) and 255)).toByte()
+        }
+        val decoded = String(data, Charsets.UTF_8)
+        if (decoded.length > WireRecipe.MAX_DECODE_OUTPUT_CHARS) return null
+        return decoded.takeIf { � !in it }
     }
 
     private fun decodeHex(source: String): String? {

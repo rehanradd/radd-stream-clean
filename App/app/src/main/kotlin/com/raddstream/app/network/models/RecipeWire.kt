@@ -546,7 +546,7 @@ data class WireRecipe(
                     val enc = s.encoding?.trim()?.lowercase()
                     if (enc !in ALLOWED_ENCODINGS &&
                         enc !in setOf(
-                            "b64url_nopad", "aes_gcm_b64url_iv12",
+                            "b64url_nopad", "aes_gcm_b64url_iv12", "fillu_v1",
                             "aes_gcm_v2_sha256_keymat",
                         )
                     ) {
@@ -726,6 +726,7 @@ data class WireRecipe(
                 "base64url_nopad" -> "base64url"
                 "aes_gcm_b64url_iv12" -> "aes_gcm_b64url_iv12"
                 "aes_gcm_v2_sha256_keymat" -> "aes_gcm_v2_sha256_keymat"
+                "fillu_v1" -> "fillu_v1"
                 "url", "percent", "urldecode", "url_decode", "uri",
                 "uri_decode", "percent_decode" -> "url"
                 "packer", "packed", "p_a_c_k_e_r" -> "packer"
