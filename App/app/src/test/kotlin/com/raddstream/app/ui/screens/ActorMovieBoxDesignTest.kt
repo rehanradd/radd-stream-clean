@@ -28,8 +28,12 @@ class ActorMovieBoxDesignTest {
         assertTrue(cast.contains("Starring (${'$'}{people.size})"))
         assertTrue(cast.contains("people.chunked(4)"))
         assertTrue(cast.contains("aspectRatio(CardGeometry.PERSON_PHOTO_ASPECT)"))
-        assertTrue(detail.contains("moreDetailsTitle = UserWords.detailTitle("))
-        assertTrue(detail.contains("moreDetailsSynopsis = synopsis"))
+        // Detail v8 exact More sheet lives in DetailScreen itself:
+        // poster/title/meta, Storyline, Details, Starring cast cards
+        // in a 3-column grid (compact, recommendations stay reachable).
+        assertTrue(detail.contains("private fun DetailMoreSheet("))
+        assertTrue(detail.contains("people.chunked(3)"))
+        assertTrue(detail.contains("DetailCastCard("))
     }
     @Test fun filmographyDedupesSameWork() {
         val state = ActorUiState(

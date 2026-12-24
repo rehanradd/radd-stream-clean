@@ -151,6 +151,12 @@ import com.raddstream.app.ui.layout.CardGeometry
 import com.raddstream.app.viewmodel.GenreFilter
 import com.raddstream.app.viewmodel.IndustryFilter
 import com.raddstream.app.viewmodel.LanguageFilter
+import com.raddstream.app.ui.theme.RaddHomeCategoryPalettes
+import com.raddstream.app.ui.theme.RaddMockupCrownGold
+import com.raddstream.app.ui.theme.RaddMockupLogoPlate
+import com.raddstream.app.ui.theme.RaddMockupMuted
+import com.raddstream.app.ui.theme.RaddMockupRankInk
+import com.raddstream.app.ui.theme.RaddMockupSearchPlate
 import com.raddstream.app.ui.theme.RaddMotion
 import com.raddstream.app.ui.theme.RaddStreamMark
 import com.raddstream.app.ui.theme.RaddTokens
@@ -1851,7 +1857,7 @@ internal fun HomeHeader(
             modifier = Modifier
                 .size(26.dp) // token-exempt: Home v4 mockup logo box
                 .clip(RoundedCornerShape(7.dp)) // token-exempt: Home v4 mockup logo radius
-                .background(Color(0xFF123C32))
+                .background(RaddMockupLogoPlate)
                 .testTag(HomeLogoTag)
                 .semantics {
                     contentDescription =
@@ -1882,7 +1888,7 @@ internal fun HomeHeader(
                 .weight(1f)
                 .height(27.dp) // token-exempt: Home v4 mockup search bar height
                 .clip(RoundedCornerShape(6.dp)) // token-exempt: Home v4 mockup search radius
-                .background(Color(0xFF262C2A))
+                .background(RaddMockupSearchPlate)
                 .clickable(onClick = onSearchClick)
                 .padding(start = 11.dp, end = 11.dp) // token-exempt: Home v4 mockup search geometry
                 .testTag("homeSearchPill")
@@ -1893,12 +1899,12 @@ internal fun HomeHeader(
             Icon(
                 painter = painterResource(R.drawable.ic_action_search),
                 contentDescription = null,
-                tint = Color(0xFFA0AAA7),
+                tint = RaddMockupMuted,
                 modifier = Modifier.size(12.dp), // token-exempt: Home v4 mockup search glyph
             )
             Text(
                 text = searchHint?.takeIf { it.isNotBlank() } ?: "Search movies and shows",
-                color = Color(0xFFA0AAA7),
+                color = RaddMockupMuted,
                 fontSize = brandSp(11),
                 lineHeight = brandSp(12),
                 maxLines = 1,
@@ -1971,9 +1977,9 @@ private fun PremiumCrownGlyph() {
             lineTo(w * 0.92f, h * 0.78f)
             close()
         }
-        drawPath(crown, color = Color(0xFFFFBE46))
+        drawPath(crown, color = RaddMockupCrownGold)
         drawRect(
-            color = Color(0xFFFFBE46),
+            color = RaddMockupCrownGold,
             topLeft = Offset(w * 0.10f, h * 0.82f),
             size = androidx.compose.ui.geometry.Size(w * 0.80f, h * 0.10f),
         )
@@ -2238,7 +2244,7 @@ internal fun HomeFilterRow(
                     homeV4TabLabel(filter),
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.Medium,
-                    color = if (isSelected) Color.White else Color(0xFFA0AAA7),
+                    color = if (isSelected) Color.White else RaddMockupMuted,
                     maxLines = 1,
                 )
             }
@@ -2256,7 +2262,7 @@ internal fun HomeFilterRow(
                     "Live TV",
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Medium,
-                    color = Color(0xFFA0AAA7),
+                    color = RaddMockupMuted,
                     maxLines = 1,
                 )
             }
@@ -2311,14 +2317,6 @@ internal fun HomeV4SectionHeader(
 }
 
 /** Mockup category gradient palettes, in card order. */
-private val HomeCategoryPalettes = listOf(
-    Color(0xFF78501E) to Color(0xFF1E140F),
-    Color(0xFF145A6E) to Color(0xFF0A192D),
-    Color(0xFF821E23) to Color(0xFF230A0F),
-    Color(0xFF2D4678) to Color(0xFF0F1428),
-    Color(0xFF5A3282) to Color(0xFF190F2D),
-    Color(0xFF146E50) to Color(0xFF0A231E),
-)
 
 /**
  * Home v4 exact mockup Categories: title, then 75x32dp image
@@ -2351,8 +2349,8 @@ internal fun HomeCategoriesRow(
             items(HomeV4Categories, key = { it.label }) { category ->
                 val isSelected = category.filter != null && category.filter == selected
                 val artPost = remember(pool, category) { homeCategoryArtPost(pool, category) }
-                val palette = HomeCategoryPalettes[
-                    HomeV4Categories.indexOf(category) % HomeCategoryPalettes.size
+                val palette = RaddHomeCategoryPalettes[
+                    HomeV4Categories.indexOf(category) % RaddHomeCategoryPalettes.size
                 ]
                 Box(
                     modifier = Modifier
@@ -2366,7 +2364,7 @@ internal fun HomeCategoriesRow(
                         )
                         .then(
                             if (isSelected) Modifier.border(
-                                1.5.dp, MaterialTheme.colorScheme.primary, // token-exempt: Home v4 selected category outline
+                                RaddTokens.Border.Selected, MaterialTheme.colorScheme.primary,
                                 RoundedCornerShape(6.dp), // token-exempt: Home v4 mockup category radius
                             ) else Modifier,
                         )
@@ -2845,8 +2843,8 @@ internal fun BrowseSection(
             horizontalArrangement = Arrangement.spacedBy(6.dp), // token-exempt: Home v4 mockup Networks gap
         ) {
             items(chips, key = { listOf(it.genre, it.industry, it.language).toString() }) { chip ->
-                val palette = HomeCategoryPalettes[
-                    (chip.label.hashCode() and Int.MAX_VALUE) % HomeCategoryPalettes.size
+                val palette = RaddHomeCategoryPalettes[
+                    (chip.label.hashCode() and Int.MAX_VALUE) % RaddHomeCategoryPalettes.size
                 ]
                 Box(
                     modifier = Modifier
@@ -3152,7 +3150,7 @@ private fun HomeRailSection(
                         text = subtitle,
                         fontSize = brandSp(10),
                         lineHeight = brandSp(12),
-                        color = Color(0xFFA0AAA7),
+                        color = RaddMockupMuted,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.padding(start = 12.dp, bottom = 4.dp), // token-exempt: Home v4 rail subtitle geometry
@@ -3178,7 +3176,7 @@ private fun HomeRailSection(
                                 fontSize = brandSp(75),
                                 lineHeight = brandSp(75),
                                 fontWeight = FontWeight.ExtraBold,
-                                color = Color(0xFF143C32),
+                                color = RaddMockupRankInk,
                                 maxLines = 1,
                                 modifier = Modifier.align(Alignment.BottomStart)
                                     .padding(bottom = 34.dp) // token-exempt: Home v4 Top 10 number geometry

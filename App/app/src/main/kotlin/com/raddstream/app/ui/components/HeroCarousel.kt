@@ -90,6 +90,10 @@ import com.raddstream.app.network.models.Post
 import com.raddstream.app.network.models.WireText
 import com.raddstream.app.network.models.isUsableArtUrl
 import com.raddstream.app.ui.theme.RaddHeroPlaceholderHigh
+import com.raddstream.app.ui.theme.RaddMockupHeroBadge
+import com.raddstream.app.ui.theme.RaddMockupHeroStrip
+import com.raddstream.app.ui.theme.RaddMockupMuted
+import com.raddstream.app.ui.theme.RaddMockupOnPrimaryInk
 import com.raddstream.app.ui.theme.RaddHeroPlaceholderLow
 import com.raddstream.app.ui.theme.RaddMotion
 import com.raddstream.app.ui.theme.RaddStreamMark
@@ -602,7 +606,7 @@ fun HeroCarousel(
                         modifier = Modifier
                             .padding(start = 12.dp) // token-exempt: Home v4 mockup hero geometry
                             .clip(RoundedCornerShape(7.dp)) // token-exempt: Home v4 mockup badge radius
-                            .background(Color(0xFF145A46))
+                            .background(RaddMockupHeroBadge)
                             .padding(horizontal = 8.dp, vertical = 2.dp), // token-exempt: Home v4 mockup badge geometry
                     ) {
                         Text(
@@ -660,7 +664,7 @@ fun HeroCarousel(
                             .weight(280f)
                             .height(38.dp) // token-exempt: Home v4 mockup strip height
                             .clip(RoundedCornerShape(7.dp)) // token-exempt: Home v4 mockup strip radius
-                            .background(Color(0xE6121816))
+                            .background(RaddMockupHeroStrip)
                             .clickable { onPostClick(heroPost) }
                             .padding(horizontal = 6.dp), // token-exempt: Home v4 mockup strip geometry
                         verticalAlignment = Alignment.CenterVertically,
@@ -694,7 +698,7 @@ fun HeroCarousel(
                             if (stripMeta.isNotBlank()) {
                                 Text(
                                     text = stripMeta,
-                                    color = Color(0xFFA0AAA7),
+                                    color = RaddMockupMuted,
                                     fontSize = brandSp(10),
                                     lineHeight = brandSp(12),
                                     maxLines = 1,
@@ -724,7 +728,7 @@ fun HeroCarousel(
                                 Icon(
                                     painter = painterResource(R.drawable.ic_player_play_filled),
                                     contentDescription = null,
-                                    tint = Color(0xFF051914),
+                                    tint = RaddMockupOnPrimaryInk,
                                     modifier = Modifier.size(12.dp), // token-exempt: Home v4 mockup play glyph
                                 )
                             }
@@ -736,7 +740,7 @@ fun HeroCarousel(
                                 .weight(68f)
                                 .height(38.dp) // token-exempt: Home v4 mockup strip height
                                 .clip(RoundedCornerShape(7.dp)) // token-exempt: Home v4 mockup strip radius
-                                .background(Color(0xE6121816))
+                                .background(RaddMockupHeroStrip)
                                 .clickable {
                                     lastChangeMs = SystemClock.uptimeMillis()
                                     scrollScope.launch {
@@ -764,7 +768,7 @@ fun HeroCarousel(
                             if (nextMeta.isNotBlank()) {
                                 Text(
                                     text = nextMeta,
-                                    color = Color(0xFFA0AAA7),
+                                    color = RaddMockupMuted,
                                     fontSize = brandSp(10),
                                     lineHeight = brandSp(12),
                                     maxLines = 1,

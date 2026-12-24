@@ -437,7 +437,7 @@ class ScreenSnapshotTest {
     }
 
     @Test
-    fun heroIsCleanArtworkWithDots() {
+    fun heroIsMockupStripWithNoDots() {
         val post = Post(
             id = 104,
             title = "Jawan",
@@ -472,13 +472,15 @@ class ScreenSnapshotTest {
         // Poster-first: one small title in its own case, no meta line
         // painted on the art — the year speaks in the slide sentence
         // asserted below, it does not paint.
-        compose.onNodeWithText("Jawan").assertExists()
-        compose.onNodeWithText("2023", substring = true).assertExists() // small DB meta under hero title (23 Dec)
+        // Home v4 exact mockup: big backdrop title + info-strip title
+        // both paint "Jawan"; strip meta carries the year.
+        assertTrue(compose.onAllNodesWithText("Jawan").fetchSemanticsNodes().isNotEmpty())
+        assertTrue(compose.onAllNodesWithText("2023", substring = true).fetchSemanticsNodes().isNotEmpty())
         compose.onNodeWithTag("heroPlayButton").assertExists()
+        compose.onNodeWithTag("heroNextPeek").assertExists()
         compose.onNodeWithText("My list").assertDoesNotExist()
-        // The dots are the hero's only visible chrome: two slides, so the
-        // indicator renders, and the first dot names its slide.
-        compose.onNodeWithContentDescription("Slide 1 of 2, Jawan").assertExists()
+        // Exact mockup has no dots; the next-title peek is the cue.
+        compose.onNodeWithContentDescription("Slide 1 of 2, Jawan").assertDoesNotExist()
         // F2: the server's "Unknown" is a missing value, not a language — it
         // must never reach a visible node, while the real languages do (in
         // the slide's spoken sentence). The match names the first slide

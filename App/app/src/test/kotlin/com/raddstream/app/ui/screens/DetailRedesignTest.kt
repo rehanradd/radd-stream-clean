@@ -247,20 +247,33 @@ class DetailRedesignTest {
         // and the episode row under it are real nodes.
         compose.mainClock.advanceTimeBy(3000L)
         compose.waitUntil(timeoutMillis = 5_000) {
-            compose.onAllNodesWithText("Season 1").fetchSemanticsNodes().isNotEmpty()
+            compose.onAllNodesWithContentDescription("Choose season, Season 1")
+                .fetchSemanticsNodes().isNotEmpty()
         }
-        // The first season's episode is listed inline, under the dropdown.
-        compose.onNodeWithText("Season 1").performScrollTo().assertIsDisplayed()
+        // The first season's episode boxes sit under the dropdown row.
+        compose.onNodeWithContentDescription("Choose season, Season 1")
+            .performScrollTo().assertIsDisplayed()
         // Picking Season 2 first: mockup episode rows sit below
         // Top Cast, swiping to them uncomposes the dropdown.
         // Picking Season 2 in the dropdown swaps the list to its episode.
         compose.onNodeWithContentDescription("Choose season, Season 1")
             .performScrollTo().assertIsDisplayed().performSemanticsAction(SemanticsActions.OnClick)
+        // Season bottom sheet: pick by the row's spoken name (the
+        // painted "Season 2 · 1 episode" text rides the merged row).
+        compose.mainClock.advanceTimeBy(1_000L)
         compose.waitUntil(timeoutMillis = 5_000) {
-            compose.onAllNodesWithText("Season 2 · 1 episode").fetchSemanticsNodes().isNotEmpty()
+            compose.onAllNodesWithContentDescription("Season 2, 1 episode")
+                .fetchSemanticsNodes().isNotEmpty()
         }
-        compose.onNodeWithText("Season 2 · 1 episode").performClick()
-        compose.onNodeWithText("Season 2").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithContentDescription("Season 2, 1 episode")
+            .performSemanticsAction(SemanticsActions.OnClick)
+        compose.mainClock.advanceTimeBy(1_000L)
+        compose.waitUntil(timeoutMillis = 5_000) {
+            compose.onAllNodesWithContentDescription("Choose season, Season 2")
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithContentDescription("Choose season, Season 2")
+            .performScrollTo().assertIsDisplayed()
         compose.onNodeWithContentDescription("Episode 1, selected")
             .performScrollTo().assertIsDisplayed()
             .performSemanticsAction(SemanticsActions.OnClick)

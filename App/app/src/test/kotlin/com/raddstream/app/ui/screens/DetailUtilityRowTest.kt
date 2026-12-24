@@ -106,12 +106,12 @@ class DetailUtilityRowTest {
     @Test
     fun utilityRowIsGoneFromDetailContent() {
         content()
-        // The row's actions live in the top bar now, not in the
-        // content — no Save/Share/More node, no visible caption.
-        compose.onNodeWithContentDescription("Save to My List").assertDoesNotExist()
+        // Detail v8 exact copy: Play / Download / Save pills in the
+        // actions row — Save is content now, once. No Share/More
+        // utility row, no duplicate Save in the footer.
+        compose.onAllNodesWithText("Save").assertCountEquals(1)
         compose.onNodeWithContentDescription("Share").assertDoesNotExist()
         compose.onNodeWithContentDescription("More actions").assertDoesNotExist()
-        compose.onNodeWithText("Save").assertDoesNotExist()
         compose.onNodeWithText("Share").assertDoesNotExist()
         compose.onNodeWithText("More").assertDoesNotExist()
         compose.onAllNodesWithText("Download").assertCountEquals(1)
@@ -150,7 +150,7 @@ class DetailUtilityRowTest {
         compose.onNodeWithTag(PrimaryDownloadPillTag)
             .performScrollTo()
             .assertIsDisplayed()
-        compose.onNodeWithContentDescription("Save to My List").assertDoesNotExist()
+        compose.onAllNodesWithText("Save").assertCountEquals(1)
         compose.onNodeWithContentDescription("Share").assertDoesNotExist()
         compose.onNodeWithContentDescription("More actions").assertDoesNotExist()
     }
@@ -161,7 +161,7 @@ class DetailUtilityRowTest {
         // any more — the content carries no utility row on a movie
         // exactly as on a series, with no Rate group anywhere.
         content(postDetail = moviePost, isSeries = false, similarTitles = emptyList())
-        compose.onNodeWithContentDescription("Save to My List").assertDoesNotExist()
+        compose.onAllNodesWithText("Save").assertCountEquals(1)
         compose.onNodeWithText("Rate").assertDoesNotExist()
         compose.onNodeWithContentDescription("Share").assertDoesNotExist()
         compose.onNodeWithContentDescription("More actions").assertDoesNotExist()

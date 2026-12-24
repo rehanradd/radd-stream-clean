@@ -404,14 +404,14 @@ class HomeAuditFixesTest {
                 }
             }
         }
-        // The button speaks its section, so the trending rail's "See all"
-        // is distinct from every other rail's. The rail sits below the
+        // The button speaks its mockup display title (Popular section
+        // paints as Trending Now), distinct from every other rail's. The rail sits below the
         // fold in the test viewport — scroll it into view before clicking,
         // the same way the other tests do.
-        compose.onNodeWithContentDescription("View all Popular").performScrollTo()
-        compose.onNodeWithContentDescription("View all Popular").assertExists()
-        compose.onNodeWithContentDescription("View all Popular").assertHasClickAction()
-        compose.onNodeWithContentDescription("View all Popular").performClick()
+        compose.onNodeWithContentDescription("View all Trending Now").performScrollTo()
+        compose.onNodeWithContentDescription("View all Trending Now").assertExists()
+        compose.onNodeWithContentDescription("View all Trending Now").assertHasClickAction()
+        compose.onNodeWithContentDescription("View all Trending Now").performClick()
         // The jump carries the sort, so Browse opens the same order the
         // rail showed — not a silent re-sort to freshest-first.
         assertEquals(null, browsedType)

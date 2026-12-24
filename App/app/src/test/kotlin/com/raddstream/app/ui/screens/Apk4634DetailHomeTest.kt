@@ -45,8 +45,8 @@ class Apk4634DetailHomeTest {
         assertEquals(7, episodeChipInitialIndex(season2, nextEpisode = 9))
         assertEquals(0, episodeChipInitialIndex(season3, nextEpisode = 1))
         assertEquals(0, episodeChipInitialIndex(season3, nextEpisode = null))
-        assertEquals("8", episodeChipLabel(8)) // mockup plain number
-        assertEquals("9", episodeChipLabel(9))
+        assertEquals("08", episodeChipLabel(8)) // mockup 01/02 boxes
+        assertEquals("09", episodeChipLabel(9))
     }
 
     @Test

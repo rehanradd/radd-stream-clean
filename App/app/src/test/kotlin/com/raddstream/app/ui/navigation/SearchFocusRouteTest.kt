@@ -32,14 +32,19 @@ class SearchFocusRouteTest {
             "search?genre=action&focus=1",
             Screen.Search.createRoute(genre = "action", focusOnEntry = true),
         )
+        assertEquals(
+            "search?network=netflix&focus=1",
+            Screen.Search.createRoute(network = "netflix", focusOnEntry = true),
+        )
     }
 
     @Test
     fun `the route template names the focus argument NavGraph reads`() {
         assertEquals(
-            "search?query={query}&genre={genre}&industry={industry}&language={language}&focus={focus}",
+            "search?query={query}&genre={genre}&industry={industry}&language={language}&network={network}&focus={focus}",
             Screen.Search.route,
         )
+        assertEquals("network", Screen.Search.ARG_NETWORK)
         assertEquals("focus", Screen.Search.ARG_FOCUS)
         assertEquals("1", Screen.Search.FOCUS_ON_ENTRY)
     }

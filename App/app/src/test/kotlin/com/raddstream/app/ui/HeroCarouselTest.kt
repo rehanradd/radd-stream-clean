@@ -263,7 +263,11 @@ class HeroCarouselTest {
         assertTrue("gradient melt + mockup strip + play circle", "Brush.verticalGradient" in source && "heroStripMetaLine" in source && "heroNextPeek" in source && "MaterialTheme.colorScheme.primary" in source && "RaddEmerald" !in source)
         assertTrue("Play pill", "\"heroPlayButton\"" in source)
         assertTrue("no Info button (owner 15 Dec)", "\"heroInfoButton\"" !in source)
-        assertTrue("dots on art, contrast pill", "background = true" in source)
+        // Home v4 exact mockup: no dots — next-title strip peek is
+        // the position cue. HeroIndicator stays defined for its own
+        // test but the hero never calls it.
+        assertTrue("exact mockup no dots", "no dots" in source)
+        assertEquals("hero never renders dots", 1, source.split("HeroIndicator(").size - 1)
         assertTrue("slide still opens the title on tap", "clickable(onClickLabel" in source)
     }
 

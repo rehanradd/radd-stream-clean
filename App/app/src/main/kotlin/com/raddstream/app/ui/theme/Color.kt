@@ -442,3 +442,36 @@ val RaddFlagUs = Color(0xFF3C3B6E)
 val RaddFlagUk = Color(0xFFC8102E)
 val RaddFlagPk = Color(0xFF01411C)
 val RaddFlagIn = Color(0xFFFF9933)
+
+// ── 14. EXACT MOCKUP paints (Home v4 / Detail v8, 24-25 Dec 2026) ───────────
+// Named here so screens never write raw paints (BrandDriftTest). Every value
+// is the exact mockup hex the screen shipped; naming it moves no pixel.
+/** Mockup secondary text/glyph grey on dark plates. */
+val RaddMockupMuted = Color(0xFFA0AAA7)
+/** Home v4 logo plate. */
+val RaddMockupLogoPlate = Color(0xFF123C32)
+/** Home v4 search plate. */
+val RaddMockupSearchPlate = Color(0xFF262C2A)
+/** Home v4 premium crown gold. */
+val RaddMockupCrownGold = Color(0xFFFFBE46)
+/** Home v4 Top 10 rank numeral ink. */
+val RaddMockupRankInk = Color(0xFF143C32)
+/** Detail v8 premium-lock crown gold. */
+val RaddMockupPremiumGold = Color(0xFFFFC24B)
+/** Home v4 hero language badge plate. */
+val RaddMockupHeroBadge = Color(0xFF145A46)
+/** Home v4 hero info-strip plate (90% charcoal). */
+val RaddMockupHeroStrip = Color(0xE6121816)
+/** Glyph ink on the jade hero play circle. */
+val RaddMockupOnPrimaryInk = Color(0xFF051914)
+/** Continue Watching resume-label text. */
+val RaddMockupResumeText = Color(0xFFD7DCDA)
+/** Home v4 category-card gradient palettes, in card order. */
+val RaddHomeCategoryPalettes = listOf(
+    Color(0xFF78501E) to Color(0xFF1E140F),
+    Color(0xFF145A6E) to Color(0xFF0A192D),
+    Color(0xFF821E23) to Color(0xFF230A0F),
+    Color(0xFF2D4678) to Color(0xFF0F1428),
+    Color(0xFF5A3282) to Color(0xFF190F2D),
+    Color(0xFF146E50) to Color(0xFF0A231E),
+)

@@ -1,12 +1,17 @@
 package com.raddstream.app.ui.screens
 
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipe
 import com.raddstream.app.network.models.Post
 import com.raddstream.app.ui.theme.RaddStreamTheme
 import com.raddstream.app.viewmodel.HomeSection
@@ -56,6 +61,23 @@ class ContinueWatchingPlaceholderTest {
         workRef = "work:jawan",
     )
 
+    // The CW slot rides below hero + Categories + head rails in the
+    // lazy feed, so it is not composed on first paint. Drag until the
+    // text composes (bounded; a missing node still fails at assert).
+    private fun scrollToText(text: String) {
+        repeat(12) {
+            if (compose.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty()) return
+            compose.onRoot().performTouchInput {
+                swipe(
+                    start = Offset(center.x, center.y * 1.6f),
+                    end = Offset(center.x, center.y * 0.6f),
+                    durationMillis = 400,
+                )
+            }
+            compose.waitForIdle()
+        }
+    }
+
     private fun setHome(state: HomeUiState, onBrowseType: (String?, String?) -> Unit = { _, _ -> }) {
         compose.setContent {
             RaddStreamTheme {
@@ -80,6 +102,7 @@ class ContinueWatchingPlaceholderTest {
         // Home fix (Nov 2026): the slot sits above the hero now, so the
         // quiet line is on first paint — scroll it into view first anyway,
         // the same way the other tests do.
+        scrollToText("No active shows")
         compose.onNodeWithText("No active shows").performScrollTo()
         compose.onNodeWithText("No active shows").assertIsDisplayed()
         // No heading, no big card: the old "Start watching" card is gone.
@@ -110,6 +133,7 @@ class ContinueWatchingPlaceholderTest {
         // A click on a node below the fold lands off-viewport and never
         // fires — scroll the CTA into view first. "Browse" also names the
         // Browse section heading, so match the one that acts.
+        scrollToText("No active shows")
         compose.onNode(hasText("Browse") and hasClickAction()).performScrollTo().performClick()
 
         assertNull(browsedType)
@@ -124,6 +148,7 @@ class ContinueWatchingPlaceholderTest {
             ),
         )
 
+        scrollToText("Continue Watching")
         compose.onNodeWithText("Continue Watching").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("Start watching").assertDoesNotExist()
         compose.onNodeWithText("No active shows").assertDoesNotExist()
