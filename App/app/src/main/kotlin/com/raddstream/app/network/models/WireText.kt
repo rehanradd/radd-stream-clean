@@ -235,7 +235,7 @@ object WireText {
         val preferred = normalizedLanguages(preferredLanguages)
         val card = normalizeLanguage(cardLanguage)
         val plain = chosen in setOf("hindi", "urdu", "punjabi", "english") ||
-            chosen in preferred || chosen == card
+            chosen == card
         return if (engSub && !plain) "$name Eng Sub" else name
     }
 

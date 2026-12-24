@@ -35,8 +35,8 @@ class Loop100NonPlayerUiTest {
         val detail = source(main + "ui/screens/DetailScreen.kt")
         assertTrue(detail.contains("clickable(enabled = playable"))
         assertTrue(detail.contains("enabled = downloadEnabled && playable"))
-        assertTrue(detail.contains(".height(RaddTokens.Component.DetailBackdropHeroBottomScrimHeight)")) // anchored scrim, 220dp token
-        assertTrue(source(main + "ui/theme/RaddTokens.kt").contains("DetailBackdropHeroBottomScrimHeight: Dp = 220.dp"))
+        assertTrue(detail.contains("DetailInlineTitlePlayer(")) // 16:9 inline top, fullscreen button only
+        assertTrue(detail.contains("DetailInlineTapAction.START_INLINE"))
     }
 
     @Test
