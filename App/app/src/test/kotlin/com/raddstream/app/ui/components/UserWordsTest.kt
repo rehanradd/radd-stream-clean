@@ -419,7 +419,6 @@ class UserWordsTest {
     }
 
     @Test
-    @Test
     fun trimToWordBoundaryNeverDropsSeasonIdentity() {
         // APK4625: "Open Season 2" backed off to "Open…" — the
         // season naming the title vanished. Keep the layout cut.
