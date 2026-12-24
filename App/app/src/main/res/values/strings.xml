@@ -208,7 +208,6 @@
     <!-- Hate-audit H25: one sheet for both — the audio-language switch lives
          inside the Subtitles sheet now, so the sheet is named for both. -->
     <string name="player_audio_subtitles_title">Sound &amp; Subtitles</string>
-    <string name="player_sheet_section_tracks">Sound and subtitles</string>
     <string name="player_sheet_section_appearance">Style</string>
     <string name="player_subtitle_none">No subtitles in this file.</string>
     <string name="player_subtitle_none_copy">No subtitles available.</string>

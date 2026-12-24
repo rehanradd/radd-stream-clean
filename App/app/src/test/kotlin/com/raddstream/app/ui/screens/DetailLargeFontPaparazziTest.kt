@@ -6,6 +6,8 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -151,6 +153,11 @@ class DetailLargeFontPaparazziTest {
     @Test
     fun detailLargeFont() {
         paparazzi.snapshot {
+            // APK4625 lane D: settled inspection state — the entrance
+            // stagger waits on a frozen clock, so without this the
+            // golden captured hero/actions invisible over reserved
+            // height (the scrolled-open read). Hero+Play must paint.
+            CompositionLocalProvider(LocalInspectionMode provides true) {
             RaddStreamTheme(darkTheme = true) {
                 Surface(color = MaterialTheme.colorScheme.background) {
                     DetailContent(
@@ -182,6 +189,7 @@ class DetailLargeFontPaparazziTest {
                         contentPadding = PaddingValues(0.dp),
                     )
                 }
+            }
             }
         }
     }

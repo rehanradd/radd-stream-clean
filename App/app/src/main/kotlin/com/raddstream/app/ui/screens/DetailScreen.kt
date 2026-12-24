@@ -5554,7 +5554,7 @@ private fun DetailEntrance(
         onEntered(index)
     }
     // APK4625 lane D: the entrance must NEVER collapse layout.
-    // AnimatedVisibility(visible=false) measured hero/actions at zero
+    // A visibility-animated entrance (visible=false) measured hero/actions at zero
     // height on open, so the LazyColumn anchored its first visible
     // item on overview/cast; when the hero then expanded above the
     // viewport the page read scrolled-open (Play offscreen, overview
