@@ -20,7 +20,6 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -425,7 +424,7 @@ internal fun LiveTvContent(
                 },
                 modifier = Modifier.fillMaxSize().padding(contentPadding),
             )
-            else -> Column(Modifier.fillMaxSize().padding(contentPadding).imePadding().navigationBarsPadding()) {
+            else -> Column(Modifier.fillMaxSize().padding(contentPadding).imePadding()) {
                 // Inline player first, channels below: switching is
                 // one tap on any card under the playing channel.
                 inlineChannel?.let { channel ->
@@ -760,7 +759,7 @@ internal fun LiveTvChannelGrid(
     }
     val showBackToTop by remember {
         derivedStateOf {
-            listState.firstVisibleItemIndex > 10 || listState.firstVisibleItemScrollOffset > 0
+            listState.firstVisibleItemIndex > 10
         }
     }
     Box(modifier = modifier.fillMaxSize()) {
@@ -773,7 +772,7 @@ internal fun LiveTvChannelGrid(
         LazyColumn(
             state = listState,
             modifier = Modifier.fillMaxSize().testTag("liveTv_grid"),
-            contentPadding = PaddingValues(top = RaddTokens.Space.Sm, bottom = RaddTokens.Space.Xl, start = RaddTokens.Space.Lg, end = RaddTokens.Space.Lg),
+            contentPadding = PaddingValues(top = RaddTokens.Space.Sm, bottom = 80.dp, start = RaddTokens.Space.Lg, end = RaddTokens.Space.Lg), // token-exempt: back-to-top clearance
             verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Xs),
         ) {
             if (adDesign.adPlacementVisible(AdPlacements.LIVE_TV, adViewer)) {
@@ -981,7 +980,7 @@ internal fun LiveTvChannelRow(
         }
         IconButton(
             onClick = onFavoriteClick,
-            modifier = Modifier.size(44.dp) // token-exempt: compact row star, touch floor
+            modifier = Modifier.size(48.dp)
                 .testTag("liveTv_favorite_${channel.id}")
                 .semantics { contentDescription = if (isFavorite) "Unstar ${channel.name}" else "Star ${channel.name}" },
         ) {
@@ -1101,7 +1100,7 @@ internal fun LiveTvCategoryRow(
                 colors = raddFilterChipColors(),
                 selected = showFavoritesOnly,
                 onClick = { onFavouritesSelected(!showFavoritesOnly) },
-                label = { Text("My List") },
+                label = { Text("My List", maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 // Live TV review (Nov 2026): the chip itself is 48dp
                 // tall, like "All" below.
                 modifier = Modifier.testTag("liveTv_chip_favourites"),
@@ -1112,7 +1111,7 @@ internal fun LiveTvCategoryRow(
                 colors = raddFilterChipColors(),
                 selected = selectedCategory == null && !searchActive && !showFavoritesOnly,
                 onClick = { onCategorySelected(null) },
-                label = { Text("All") },
+                label = { Text("All", maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 // Live TV review (Nov 2026): the chip itself is 48dp
                 // tall, not just its touch target — the 32dp visible
                 // chip read as shallow next to the search pill, and
@@ -1129,7 +1128,7 @@ internal fun LiveTvCategoryRow(
                 colors = raddFilterChipColors(),
                 selected = selectedCategory == category,
                 onClick = { onCategorySelected(category) },
-                label = { Text(categoryLabel(category)) },
+                label = { Text(categoryLabel(category), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 180.dp)) },
                 // Live TV review (Nov 2026): same 48dp visible height
                 // as the "All" chip above.
                 modifier = Modifier.testTag("liveTv_chip_$category"),
@@ -1963,7 +1962,7 @@ internal fun LiveTvInlinePlayer(
                 )
                 IconButton(
                     onClick = onFullscreen,
-                    modifier = Modifier.size(40.dp) // token-exempt: compact fullscreen
+                    modifier = Modifier.size(48.dp)
                         .testTag("liveTv_inlineFullscreen")
                         .semantics { contentDescription = "Watch ${channel.name} fullscreen" },
                 ) {

@@ -1280,7 +1280,7 @@ internal fun SettingsContent(
                                 readOnly = true,
                                 label = { Text("Account code") },
                                 textStyle = MaterialTheme.typography.bodySmall,
-                                singleLine = true,
+                                singleLine = false,
                                 modifier = Modifier.fillMaxWidth(),
                             )
                             // Honest, and it must stay honest: the warning names the transport the
