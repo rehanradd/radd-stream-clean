@@ -3080,7 +3080,7 @@ internal fun EpisodeQuickChips(
                     Box(
                         modifier = Modifier
                             // v8 fixed scale: episode box 56x44dp.
-                            .widthIn(min = 56.dp).heightIn(min = 44.dp) // token-exempt: v8 episode box
+                            .widthIn(min = 44.dp).heightIn(min = 36.dp) // token-exempt: v8 episode box
                             .clip(RaddTokens.Shape.Input)
                             .background(
                                 if (selected) {

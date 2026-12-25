@@ -57,14 +57,14 @@ object CardGeometry {
      * name/bio live on the person page a tap opens. 64dp still keeps a
      * comfortable tap target and shows about five people on a phone.
      */
-    const val CAST_CARD_WIDTH_DP: Int = 60
+    const val CAST_CARD_WIDTH_DP: Int = 72
 
     /**
      * Cast face diameter: 56dp inside the 64dp tile — photo-first, so
      * the face fills the tile instead of floating in dead margin.
      * Photo and initials circle read this one number, never two copies.
      */
-    const val CAST_PHOTO_DIAMETER_DP: Int = 52
+    const val CAST_PHOTO_DIAMETER_DP: Int = 64
 
     /** Lead cast face bonus: first face 60dp, still inside 64dp tile. */
     const val CAST_LEAD_BONUS_DP: Int = 4
@@ -115,7 +115,7 @@ object CardGeometry {
      * percent · speed · time-left row fit beside it without the
      * row reading as a poster with numbers stuck to it.
      */
-    const val DOWNLOADS_ROW_THUMB_WIDTH_DP: Int = 64
+    const val DOWNLOADS_ROW_THUMB_WIDTH_DP: Int = 52
 
     /**
      * Player up-next poster (Lane9, 23 Dec 2026): the asset is the
