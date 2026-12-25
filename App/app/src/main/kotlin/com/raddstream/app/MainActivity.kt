@@ -12,9 +12,13 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -30,7 +34,10 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowInsetsControllerCompat
@@ -541,44 +548,12 @@ class MainActivity : ComponentActivity() {
                         // a bare spinner on black, which on a slow first install
                         // reads as a dead app. Branded loading screen instead:
                         // the mark, the name, the spinner.
-                        destination == null || kidsModeActive == null || disclaimerUnsettled -> Column(
-                            // Lane6: first paint is a raised surface with
-                            // logo/name/spinner, never a bare black page
-                            // behind the disclaimer.
-                            modifier = Modifier.fillMaxSize()
-                                .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(MaterialTheme.colorScheme.primaryContainer, MaterialTheme.colorScheme.background, MaterialTheme.colorScheme.surfaceContainer))),
-                            verticalArrangement = Arrangement.Center,
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                        ) {
-                            Image(
-                                painter = painterResource(R.drawable.ic_logo_mark),
-                                contentDescription = null,
-                                modifier = Modifier.size(96.dp),
+                        destination == null || kidsModeActive == null || disclaimerUnsettled ->
+                            BrandedLoadingScreen(
+                                name = Brand.name,
+                                tagline = Brand.tagline,
+                                loadingText = stringResource(R.string.app_loading),
                             )
-                            Text(
-                                text = Brand.name,
-                                style = MaterialTheme.typography.headlineMedium,
-                                fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onBackground,
-                                modifier = Modifier.padding(top = 16.dp),
-                            )
-                            Text(
-                                text = Brand.tagline,
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(top = 6.dp, bottom = 24.dp),
-                            )
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(RaddTokens.Spinner.Page),
-                                strokeWidth = RaddTokens.Spinner.StrokeLarge,
-                            )
-                            Text(
-                                text = stringResource(R.string.app_loading),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(top = 16.dp),
-                            )
-                        }
                         else -> RaddStreamNavGraph(
                             startDestination = destination,
                             features = operatorFeatures,
@@ -797,3 +772,83 @@ private suspend fun regionChoiceUnanswered(settings: ServerSettingsRepository): 
     } catch (_: Exception) {
         false
     }
+
+/**
+ * Branded loading / splash (Lane A, 25 Dec 2026): logo, name and
+ * tagline in one centred column with fixed gaps, status/nav insets
+ * and side padding — at large font the old padding-only stack let
+ * name/tagline wrap into each other and under the status bar.
+ * One line for the name, two for the tagline, both centred; the
+ * spinner keeps its own gap. Minimum text, jade glass gradient.
+ */
+@androidx.compose.runtime.Composable
+internal fun BrandedLoadingScreen(
+    name: String,
+    tagline: String,
+    loadingText: String,
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(
+                androidx.compose.ui.graphics.Brush.verticalGradient(
+                    listOf(
+                        MaterialTheme.colorScheme.primaryContainer,
+                        MaterialTheme.colorScheme.background,
+                        MaterialTheme.colorScheme.surfaceContainer,
+                    ),
+                ),
+            )
+            .statusBarsPadding()
+            .navigationBarsPadding()
+            .padding(horizontal = 32.dp)
+            .testTag("brandedLoading"),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Image(
+            painter = painterResource(R.drawable.ic_logo_mark),
+            contentDescription = null,
+            modifier = Modifier.size(88.dp).testTag("splashLogo"),
+        )
+        Spacer(Modifier.height(20.dp))
+        Text(
+            text = name,
+            style = MaterialTheme.typography.headlineMedium,
+            fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onBackground,
+            textAlign = TextAlign.Center,
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.testTag("splashName"),
+        )
+        if (tagline.isNotBlank()) {
+            Spacer(Modifier.height(8.dp))
+            Text(
+                text = tagline,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.testTag("splashTagline"),
+            )
+        }
+        Spacer(Modifier.height(28.dp))
+        CircularProgressIndicator(
+            modifier = Modifier.size(RaddTokens.Spinner.Page),
+            strokeWidth = RaddTokens.Spinner.StrokeLarge,
+        )
+        Spacer(Modifier.height(16.dp))
+        Text(
+            text = loadingText,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}

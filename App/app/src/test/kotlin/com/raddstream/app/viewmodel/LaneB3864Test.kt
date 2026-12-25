@@ -116,8 +116,11 @@ class LaneB3864Test {
 
     @Test
     fun currentYearNotHiddenByFutureReleaseDate() {
-        assertEquals("2026", displayYearLabel(2026, 2026, "2027-01-15"))
-        assertEquals("2026", displayYearLabel(2026, 2026, "2026-12-25"))
+        // Lane A (25 Dec 2026) supersedes 3864: a future full date
+        // hides the year honestly; the bare year must not paint a
+        // not-yet-released season as current.
+        assertEquals(null, displayYearLabel(2026, 2026, "2027-01-15", todayMonth = 12, todayDay = 25))
+        assertEquals("2026", displayYearLabel(2026, 2026, "2026-12-25", todayMonth = 12, todayDay = 25))
         // Bare future scrape-default year stays hidden.
         assertEquals(null, displayYearLabel(2027, 2026, null))
     }

@@ -5,12 +5,8 @@ import android.graphics.Bitmap
 import android.graphics.Color as AndroidColor
 import android.os.Build
 import android.os.SystemClock
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.togetherWith
 import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
@@ -409,7 +405,10 @@ fun HeroCarousel(
     // on-art dots can cover no control — the overlap that once ate Watch
     // Now taps is structural now, not a band calculation
     // ([heroIndicatorOverlapsActionRow] is gone with it).
-    Column(modifier.fillMaxWidth()) {
+    // Lane A: clip every hero layer to the hero box — parallax
+    // scale/translation painted the next slide's edge outside the
+    // pager bounds (peek). Hero is 100% width, nothing leaks.
+    Column(modifier.fillMaxWidth().clipToBounds()) {
     // Hero fix (2026-11-28): the AnimatedVisibility gate that used to wrap
     // this Box is gone — it started invisible and was flipped only by a
     // LaunchedEffect that evidently never fired on a real device, so the
@@ -419,6 +418,7 @@ fun HeroCarousel(
         Modifier
             .fillMaxWidth()
             .height(heroHeight())
+            .clipToBounds()
             .onGloballyPositioned { coords ->
                 val top = coords.positionInWindow().y
                 heroOnScreenFraction = heroVisibleFraction(
@@ -495,6 +495,10 @@ fun HeroCarousel(
             // seconds to arrive, so the next slide needs a full interval
             // (3 s) plus one more to warm, not just the current dwell.
             beyondViewportPageCount = 2,
+            // Lane A: one page = 100% width. No content padding, no
+            // page spacing — either one lets the next slide peek in.
+            contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp),
+            pageSpacing = 0.dp,
             // b3718: page composition follows slide identity, so a
             // dropped/re-dealt slide never reuses another title's
             // composition (art state) at the same index.
@@ -509,7 +513,7 @@ fun HeroCarousel(
             // on the duplicate snaps straight to page 0.
             val isLoopDuplicate = slides.size > 1 && page == slides.size
             Box(
-                Modifier.fillMaxSize().then(
+                Modifier.fillMaxSize().clipToBounds().then(
                     if (isLoopDuplicate) Modifier.clearAndSetSemantics { } else Modifier,
                 ),
             ) {
@@ -610,37 +614,25 @@ fun HeroCarousel(
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     if (heroName.isNotBlank()) {
-                        AnimatedContent(
-                            targetState = heroPost,
-                            contentKey = { heroSlideKey(it) },
-                            transitionSpec = {
-                                if (reduceMotion) {
-                                    fadeIn(tween(RaddMotion.FadeWhenReduced)) togetherWith
-                                        fadeOut(tween(RaddMotion.FadeWhenReduced))
-                                } else {
-                                    fadeIn(
-                                        tween(
-                                            HERO_TITLE_ENTER_MS,
-                                            delayMillis = HERO_TITLE_EXIT_MS,
-                                        ),
-                                    ) togetherWith fadeOut(tween(HERO_TITLE_EXIT_MS))
-                                }
-                            },
-                            label = "heroTitleMotion",
-                        ) { shownPost ->
-                            Text(
-                                text = heroTitle(shownPost),
-                                color = Color.White,
-                                fontFamily = FontFamily.Serif,
-                                fontStyle = FontStyle.Italic,
-                                fontSize = brandSp(30),
-                                lineHeight = brandSp(33),
-                                fontWeight = FontWeight.SemiBold,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.clickable { onPostClick(shownPost) },
-                            )
-                        }
+                        // Lane A: one title only, bound to the dominant
+                        // slide. The old AnimatedContent crossfade kept
+                        // the leaving title ghosting over the incoming
+                        // art (next-title leak); the art slide itself
+                        // is the motion, the words just name it.
+                        Text(
+                            text = heroName,
+                            color = Color.White,
+                            fontFamily = FontFamily.Serif,
+                            fontStyle = FontStyle.Italic,
+                            fontSize = brandSp(30),
+                            lineHeight = brandSp(33),
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier
+                                .clipToBounds()
+                                .clickable { onPostClick(heroPost) },
+                        )
                     }
                     val heroMeta = heroStripMetaLine(
                         heroPost, LocalCardAudioPreference.current,

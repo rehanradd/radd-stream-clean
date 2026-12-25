@@ -4189,7 +4189,11 @@ internal fun detailSeasonYearOrDateLabel(
     if (ownDate != null || ownYear != null) {
         return detailYearOrDateLabel(
             post.title, ownYear, ownDate,
-            ownYear?.takeIf { it in 1900..currentYear + 1 }?.toString(),
+            // Lane A: never next year's season. The guarded label
+            // hides a future own date instead of painting it.
+            com.raddstream.app.network.models.displayYearLabel(
+                ownYear, currentYear, ownDate,
+            ),
             currentYear,
         )
     }

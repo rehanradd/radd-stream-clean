@@ -31,8 +31,6 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.border
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -47,6 +45,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -596,24 +595,29 @@ internal val HomeV4Categories: List<HomeCategory> = listOf(
 
 /**
  * Real poster art for a category card: first pool title that
- * actually matches the category, else any pool art, else null
- * (the card then paints its mockup gradient). Pure.
+ * actually matches the category, else null (the card then paints
+ * its mockup gradient). Lane A: the old any-title fallback put
+ * the same wrong poster on every category; a backdrop cropped
+ * into the tall card was wrong art too — poster only. Pure.
  */
 internal fun homeCategoryArtPost(pool: List<Post>, category: HomeCategory): Post? {
-    val withArt = pool.filter { it.posterUrl?.isNotBlank() == true || it.heroArtUrl != null }
-    val match = when {
+    val withPoster = pool.filter { it.posterUrl?.isNotBlank() == true }
+    return when {
         category.filter != null && category.filter != HomeFilter.All ->
-            withArt.firstOrNull { homeFilterMatchesPost(it, category.filter) }
-        category.industry != null -> withArt.firstOrNull {
+            withPoster.firstOrNull { homeFilterMatchesPost(it, category.filter) }
+        category.industry != null -> withPoster.firstOrNull {
             it.industry?.lowercase()?.contains(category.industry) == true
         }
-        category.genre != null -> withArt.firstOrNull {
+        category.genre != null -> withPoster.firstOrNull {
             it.genres?.lowercase()?.contains(category.genre) == true
         }
         else -> null
     }
-    return match ?: withArt.firstOrNull()
 }
+
+/** Category label size: long labels (Pakistan) shrink, never clip. Pure. */
+internal fun homeCategoryLabelSp(label: String): Int =
+    if (label.length > 6) 9 else 10
 
 @OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
@@ -1383,10 +1387,13 @@ internal fun HomeContent(
     // The feed (hero first, full-bleed) fills the screen; chrome floats
     // on top — transparent over the hero's top scrim at rest, a glass
     // plate once scrolled so poster text never collides behind it.
+    // Lane A crown/status: the hero art bleeds under the status
+    // bar (100% width, top edge), and only the floating chrome
+    // carries statusBarsPadding — the crown can never sit under
+    // the clock/camera, and no background strip caps the hero.
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .statusBarsPadding()
             .then(modifier),
     ) {
         // Pull-to-refresh: PullToRefreshBox (material3 1.3.0+, here via the
@@ -1567,7 +1574,10 @@ internal fun HomeContent(
             ))
         if (!heroPainted) {
             item(key = "chromeSpacer") {
-                Spacer(Modifier.height(88.dp)) // token-exempt: glass header + tabs footprint
+                val statusTop = with(androidx.compose.ui.platform.LocalDensity.current) {
+                    WindowInsets.statusBars.getTop(this).toDp()
+                }
+                Spacer(Modifier.height(88.dp + statusTop)) // token-exempt: glass header + tabs + status footprint
             }
         }
         item(key = "categories") {
@@ -1873,6 +1883,9 @@ internal fun HomeContent(
                         )
                     },
                 )
+                // Glass covers the status area; header content sits
+                // below it, so the crown never meets the clock.
+                .statusBarsPadding()
         ) {
             HomeHeader(
                 scrolled = chromeScrolled,
@@ -2075,21 +2088,23 @@ private fun PremiumCrownGlyph() {
     Canvas(modifier = Modifier.size(23.dp).testTag("homePremiumCrownGlyph")) { // token-exempt: approved mockup crown glyph
         val w = size.width
         val h = size.height
+        // Lane A: glyph inset inside its canvas — tips at the very
+        // edge read as clipped beside the status bar.
         val crown = Path().apply {
-            moveTo(w * 0.08f, h * 0.78f)
-            lineTo(w * 0.04f, h * 0.30f)
-            lineTo(w * 0.34f, h * 0.52f)
-            lineTo(w * 0.50f, h * 0.18f)
-            lineTo(w * 0.66f, h * 0.52f)
-            lineTo(w * 0.96f, h * 0.30f)
-            lineTo(w * 0.92f, h * 0.78f)
+            moveTo(w * 0.14f, h * 0.76f)
+            lineTo(w * 0.10f, h * 0.34f)
+            lineTo(w * 0.36f, h * 0.54f)
+            lineTo(w * 0.50f, h * 0.24f)
+            lineTo(w * 0.64f, h * 0.54f)
+            lineTo(w * 0.90f, h * 0.34f)
+            lineTo(w * 0.86f, h * 0.76f)
             close()
         }
         drawPath(crown, color = RaddMockupCrownGold)
         drawRect(
             color = RaddMockupCrownGold,
-            topLeft = Offset(w * 0.10f, h * 0.82f),
-            size = androidx.compose.ui.geometry.Size(w * 0.80f, h * 0.10f),
+            topLeft = Offset(w * 0.16f, h * 0.80f),
+            size = androidx.compose.ui.geometry.Size(w * 0.68f, h * 0.10f),
         )
     }
 }
@@ -2475,9 +2490,12 @@ internal fun HomeCategoriesRow(
             modifier = Modifier.padding(start = 12.dp), // token-exempt: approved mockup margin
         )
         Spacer(Modifier.height(8.dp)) // token-exempt: approved mockup categories geometry
+        // Lane A: six cards share the row width (weight), so the
+        // last card is never clipped/peeking at 360dp — the fixed
+        // 50dp x6 + gaps overflowed the screen by 4dp.
         Row(
             modifier = Modifier
-                .horizontalScroll(rememberScrollState())
+                .fillMaxWidth()
                 .padding(horizontal = 12.dp), // token-exempt: approved mockup margin
             horizontalArrangement = Arrangement.spacedBy(8.dp), // token-exempt: approved mockup category gap
         ) {
@@ -2489,7 +2507,7 @@ internal fun HomeCategoriesRow(
                 ]
                 Box(
                     modifier = Modifier
-                        .width(50.dp) // token-exempt: approved mockup category card
+                        .weight(1f)
                         .height(92.dp) // token-exempt: approved mockup category card
                         .clip(RoundedCornerShape(12.dp)) // token-exempt: approved mockup category radius
                         .background(
@@ -2517,9 +2535,10 @@ internal fun HomeCategoriesRow(
                             role = Role.Button
                         },
                 ) {
+                    // Poster only: a wide backdrop cropped into this
+                    // tall card is the wrong art (Lane A).
                     val art = if (category.label == "All") null else {
                         artPost?.posterUrl?.takeIf { it.isNotBlank() }
-                            ?: artPost?.heroArtUrl
                     }
                     if (art != null) {
                         coil3.compose.AsyncImage(
@@ -2547,11 +2566,13 @@ internal fun HomeCategoriesRow(
                     )
                     Text(
                         text = category.label,
-                        fontSize = brandSp(10),
+                        fontSize = brandSp(homeCategoryLabelSp(category.label)),
                         lineHeight = brandSp(12),
                         fontWeight = FontWeight.Bold,
                         color = Color.White,
                         maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis,
                         textAlign = TextAlign.Center,
                         modifier = Modifier
                             .align(Alignment.BottomCenter)

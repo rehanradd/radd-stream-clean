@@ -27,21 +27,36 @@ internal fun displayYearLabel(year: Int?, currentYear: Int): String? =
  * 3856: "2026 shown everywhere" — scrape-year defaults filed old
  * titles under the current year. A full release date is more
  * specific proof than the bare year field: when both exist and
- * disagree, the date's year paints; a future date hides the year
- * (not released yet / mis-parse). No date: bare year rules as before
- * (future hidden, current year shown — a real new release).
+ * disagree, the date's year paints.
+ *
+ * Lane A (25 Dec 2026): a FUTURE full date hides the year entirely —
+ * a season dated later this year (or next year) painted its future
+ * year on cards as if already released. The bare year field must
+ * not resurrect it: the date is the more specific proof, and it
+ * says "not yet". No date: bare year rules as before (future
+ * hidden, current year shown — a real new release). Pure: today
+ * is a parameter, defaulting to the real calendar day.
  */
 internal fun displayYearLabel(
-    year: Int?, currentYear: Int, releaseDate: String?,
+    year: Int?,
+    currentYear: Int,
+    releaseDate: String?,
+    todayMonth: Int = Calendar.getInstance().get(Calendar.MONTH) + 1,
+    todayDay: Int = Calendar.getInstance().get(Calendar.DAY_OF_MONTH),
 ): String? {
-    val dateYear = releaseDate?.trim()?.take(4)?.toIntOrNull()
-        ?.takeIf { releaseDate.trim().length >= 10 && releaseDate.trim()[4] == '-' }
-    if (dateYear != null && dateYear in 1900..currentYear) {
-        return dateYear.toString()
+    val date = releaseDate?.trim().orEmpty()
+    val parts = date.split("-")
+    val dateYear = parts.getOrNull(0)?.toIntOrNull()
+        ?.takeIf { date.length >= 10 && date.getOrNull(4) == '-' }
+    if (dateYear != null) {
+        val month = parts.getOrNull(1)?.toIntOrNull()
+        val day = parts.getOrNull(2)?.take(2)?.toIntOrNull()
+        val future = dateYear > currentYear ||
+            (dateYear == currentYear && month != null && day != null &&
+                (month > todayMonth || (month == todayMonth && day > todayDay)))
+        if (future) return null
+        if (dateYear in 1900..currentYear) return dateYear.toString()
     }
-    // 3864: a future/announced release DATE hid a real current-year
-    // title entirely (2026 hidden). Fall back to the bare year field;
-    // a bare future year alone stays hidden (3849 scrape defaults).
     val y = year ?: return null
     if (y < 1900 || y > currentYear) return null
     return y.toString()

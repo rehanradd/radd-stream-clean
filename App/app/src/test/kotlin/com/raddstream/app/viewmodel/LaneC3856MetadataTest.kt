@@ -49,7 +49,7 @@ class LaneC3856MetadataTest {
         assertEquals("2012", displayYearLabel(2026, 2026, "2012-06-15"))
         assertNull(displayYearLabel(2027, 2026, "2027-01-01"))
         assertNull(displayYearLabel(2027, 2026, null))
-        assertEquals("2026", displayYearLabel(2026, 2026, "2026-11-20"))
+        assertEquals("2026", displayYearLabel(2026, 2026, "2026-11-20", todayMonth = 12, todayDay = 25))
         assertEquals("2026", displayYearLabel(2026, 2026, null))
     }
 
