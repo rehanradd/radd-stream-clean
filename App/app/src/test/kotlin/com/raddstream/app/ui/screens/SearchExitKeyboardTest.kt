@@ -99,7 +99,7 @@ class SearchExitKeyboardTest {
                                         contentType = "series",
                                         posterUrl = null,
                                     ),
-                                ),
+                                ), discoveryLoading = false,
                             ),
                             pagingItems = pagingItems,
                             groups = emptyList(),

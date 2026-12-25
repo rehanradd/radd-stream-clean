@@ -347,14 +347,13 @@ class SearchDiscoveryTest {
     }
 
     @Test
-    fun loadingDiscoveryWithDataShowsSectionsNotSkeleton() {
+    fun loadingDiscoveryShowsOneSkeletonLayout() {
         // A section that already has data (recents are local and land
         // first) shows its data while the rest still loads — the skeleton
         // is only the all-empty loading state, never a cover over data.
         setDiscovery(discoveryLoading = true)
 
-        compose.onNodeWithText("Movie").assertIsDisplayed()
-        compose.onNodeWithTag(SearchDiscoverySkeletonTag).assertDoesNotExist()
+        compose.onNodeWithTag(SearchDiscoverySkeletonTag).assertIsDisplayed()
     }
 
     @Test

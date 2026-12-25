@@ -269,7 +269,7 @@ class NestedScrollCrashTest {
                     state = SearchUiState(
                         recents = listOf("Classic Cinema", "Dune"),
                         trending = samplePosts("", 51, listOf("Dune", "Inception")),
-                        recommended = samplePosts("", 61, listOf("Oppenheimer")),
+                        recommended = samplePosts("", 61, listOf("Oppenheimer")), discoveryLoading = false,
                     ),
                     onRunQuery = {},
                     onRemoveRecent = {},
