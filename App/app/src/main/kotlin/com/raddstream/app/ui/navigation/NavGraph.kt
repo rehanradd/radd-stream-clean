@@ -64,6 +64,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -388,6 +389,7 @@ internal fun RowScope.BottomNavTab(
     iconShow: Boolean = true,
     iconSizeDp: Int = 17,
 ) {
+    val tabFontScale = LocalDensity.current.fontScale
     Box(
         modifier = Modifier
             .weight(1f)
@@ -400,6 +402,22 @@ internal fun RowScope.BottomNavTab(
             // below (tight paddings + fontScale-normalised lineHeight),
             // never by growing the bar.
             .heightIn(min = RaddTokens.Touch.NavTabHeight)
+            // Exact 52dp mockup at normal font (CI d13694c4): tab
+            // content measured 58dp = 52dp icon+label plus the
+            // Column's own vertical inset (2dp top + 2dp bottom
+            // padding + 2dp gap, removed below). The system nav
+            // inset already rides below the bar in RaddBottomBar;
+            // the tab must not add a second vertical inset inside
+            // the 52dp. Cap normal font at NavTabHeight as the
+            // guard so font padding can never re-grow the flat
+            // bar; large font uncaps and grows instead of clipping.
+            .heightIn(
+                max = if (tabFontScale <= 1f) {
+                    RaddTokens.Touch.NavTabHeight
+                } else {
+                    Dp.Infinity
+                },
+            )
             .clickable(onClick = onClick, role = Role.Tab)
             // The tab itself carries the spoken name (the SwitchRow pattern):
             // the painted icon and label are silent, so the name is heard
@@ -433,12 +451,13 @@ internal fun RowScope.BottomNavTab(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                // b3718: vertical padding trimmed (Xs+Micro -> Micro+0)
-                // so icon 32 + gap + label fit the fixed 64dp at any
-                // font scale instead of clipping the label's bottom.
-                .padding(horizontal = RaddTokens.Space.Micro, vertical = RaddTokens.Space.Micro),
+                // No vertical padding/gap: 2+2 padding + 2 gap was
+                // the 6dp that made the tab 58dp inside the exact
+                // 52dp flat bar at normal font (CI d13694c4). The
+                // label's own font padding is the visual inset;
+                // horizontal Micro stays for the label fit guard.
+                .padding(horizontal = RaddTokens.Space.Micro),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Micro),
         ) {
             Box(
                 modifier = Modifier.size(iconSizeDp.dp),

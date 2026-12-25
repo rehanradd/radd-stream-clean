@@ -1,5 +1,6 @@
 package com.raddstream.app.ui.screens
 
+import android.content.Context
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasText
@@ -15,11 +16,13 @@ import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
 import androidx.compose.ui.unit.dp
+import androidx.test.core.app.ApplicationProvider
 import com.raddstream.app.network.models.Post
 import com.raddstream.app.ui.theme.RaddStreamTheme
 import com.raddstream.app.viewmodel.HomeSection
 import com.raddstream.app.viewmodel.HomeUiState
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -38,6 +41,18 @@ class HomeHeaderTest {
 
     @get:Rule
     val compose = createComposeRule()
+
+    // Test isolation: the chip tests below click Series/Anime and
+    // HomeContent remembers that chip in home_filter prefs (owner
+    // rule); without a reset the hero test inherits filter=Anime,
+    // its movie hero pool filters to empty and heroNextPeek never
+    // composes (CI d13694c4). Every test starts from All.
+    @Before
+    fun clearRememberedHomeFilter() {
+        ApplicationProvider.getApplicationContext<Context>()
+            .getSharedPreferences("home_filter", Context.MODE_PRIVATE)
+            .edit().clear().commit()
+    }
 
     @Test
     fun headerIsLogoOnlyWithNoCoinOrCheckInSurface() {
@@ -277,12 +292,21 @@ class HomeHeaderTest {
                                 key = "recent",
                                 title = "Recently added",
                                 type = null,
-                                // 3487: hero rows need real art - bundled
-                                // seed backdrop decodes offline.
+                                // 3487: hero rows need real art - each
+                                // title its own bundled poster+backdrop
+                                // pair, decoded offline; one shared
+                                // backdrop dropped a slide and with it
+                                // heroNextPeek (CI d13694c4).
                                 items = listOf(
-                                    fakePost(1, "Hero Title", "movie"),
-                                    fakePost(2, "Second Title", "movie"),
-                                ).map { it.copy(backdropUrls = "file:///android_asset/bundled_posters/b3831.webp") },
+                                    fakePost(1, "Hero Title", "movie").copy(
+                                        posterUrl = "file:///android_asset/bundled_posters/p3831.webp",
+                                        backdropUrls = "file:///android_asset/bundled_posters/b3831.webp",
+                                    ),
+                                    fakePost(2, "Second Title", "movie").copy(
+                                        posterUrl = "file:///android_asset/bundled_posters/p3907.webp",
+                                        backdropUrls = "file:///android_asset/bundled_posters/b3907.webp",
+                                    ),
+                                ),
                             ),
                         ),
                     ),
@@ -311,6 +335,6 @@ class HomeHeaderTest {
         assertTrue("hero art leaves a left gap", slideBounds.left <= 0f)
         assertTrue("hero art leaves a right gap", slideBounds.right >= rootWidth)
         // Mockup next-title strip peeks at the right edge.
-        compose.onNodeWithTag("heroNextPeek").assertExists()
+        compose.onNodeWithTag("heroNextPeek", useUnmergedTree = true).assertExists()
     }
 }

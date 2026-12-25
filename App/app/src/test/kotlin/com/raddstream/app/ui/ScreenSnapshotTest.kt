@@ -454,7 +454,13 @@ class ScreenSnapshotTest {
             genres = "Action",
             language = "Hindi + English + Unknown",
         )
-        val second = post.copy(id = 105, title = "Pathaan", cleanTitle = "Pathaan")
+        // Own bundled art pair: a copy sharing Jawan's art drops
+        // to one slide and heroNextPeek never composes.
+        val second = post.copy(
+            id = 105, title = "Pathaan", cleanTitle = "Pathaan",
+            posterUrl = "file:///android_asset/bundled_posters/p3907.webp",
+            backdropUrls = "file:///android_asset/bundled_posters/b3907.webp",
+        )
         shot {
             Box(Modifier.fillMaxWidth()) {
                 HeroCarousel(
@@ -477,7 +483,7 @@ class ScreenSnapshotTest {
         assertTrue(compose.onAllNodesWithText("Jawan").fetchSemanticsNodes().isNotEmpty())
         assertTrue(compose.onAllNodesWithText("2023", substring = true).fetchSemanticsNodes().isNotEmpty())
         compose.onNodeWithTag("heroPlayButton").assertExists()
-        compose.onNodeWithTag("heroNextPeek").assertExists()
+        compose.onNodeWithTag("heroNextPeek", useUnmergedTree = true).assertExists()
         compose.onNodeWithText("My list").assertDoesNotExist()
         // Exact mockup has no dots; the next-title peek is the cue.
         compose.onNodeWithContentDescription("Slide 1 of 2, Jawan").assertDoesNotExist()
