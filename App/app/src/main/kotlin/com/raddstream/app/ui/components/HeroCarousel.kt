@@ -592,11 +592,15 @@ fun HeroCarousel(
                 .align(Alignment.TopStart)
                 .fillMaxSize()
                 .background(
+                    // Exact Home gradients (26 Dec): top rgba(14,17,16)
+                    // .85 0% / .60 18% / 0 35%; bottom 0 45% / .65 75%
+                    // / #0E1110 100%. pageBackground is that charcoal.
                     Brush.verticalGradient(
-                        0f to pageBackground.copy(alpha = 0.62f),
-                        0.24f to Color.Transparent,
-                        0.58f to Color.Transparent,
-                        0.86f to pageBackground.copy(alpha = 0.72f),
+                        0f to pageBackground.copy(alpha = 0.85f),
+                        0.18f to pageBackground.copy(alpha = 0.60f),
+                        0.35f to Color.Transparent,
+                        0.45f to Color.Transparent,
+                        0.75f to pageBackground.copy(alpha = 0.65f),
                         1f to pageBackground,
                     ),
                 ),
