@@ -488,6 +488,8 @@ internal fun tabPresetFilters(type: String?): Pair<IndustryFilter, NetworkFilter
  * type chip (Series/Movies/Anime) IS a search; blank + no type / kpop
  * preset is discovery. Pure for the Limrun Series-void regression test.
  */
+internal const val SEARCH_LOAD_TIMEOUT_MS = 8_000L
+
 internal fun searchShouldRun(query: String, filters: SearchFilters): Boolean =
     query.isNotBlank() || filters.anyServerFilterActive ||
         (filters.type != null && filters.type != "kpop")
@@ -969,7 +971,7 @@ class SearchViewModel @Inject constructor(
                             null
                         } else {
                             { cursor, limit ->
-                                catalogRepository.searchWorksV2(
+                                withTimeoutOrNull(SEARCH_LOAD_TIMEOUT_MS) { catalogRepository.searchWorksV2(
                                     query = params.query,
                                     sort = effectiveSearchWireSort(params.query, params.sort),
                                     limit = limit,
@@ -990,11 +992,11 @@ class SearchViewModel @Inject constructor(
                                             prewarmSearchResults(it, params.query)
                                         }
                                     }
-                                }
+                                } }
                             }
                         },
                         loadV1 = { page, limit ->
-                            catalogRepository.getPosts(
+                            withTimeoutOrNull(SEARCH_LOAD_TIMEOUT_MS) { catalogRepository.getPosts(
                                 query = params.query,
                                 type = effectiveSearchType(params.filters.type),
                                 industry = params.filters.industry.wireValue,
@@ -1009,8 +1011,7 @@ class SearchViewModel @Inject constructor(
                             ).also { response ->
                                 if (page == 1) {
                                     prewarmSearchResults(response.results, params.query)
-                                }
-                            }
+                                } } ?: throw IllegalStateException("search timeout")
                         },
                         onPageMeta = { meta -> onPageMeta(params, generation, meta) },
                         onFirstPageError = { onFirstPageError(generation) },

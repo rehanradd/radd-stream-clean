@@ -9,6 +9,7 @@ import com.raddstream.app.network.models.cleanSuggestPeople
 import com.raddstream.app.network.models.expandSearchSeasonCards
 import com.raddstream.app.network.models.seasonCardLabel
 import com.raddstream.app.network.models.seasonCardMeta
+import com.raddstream.app.viewmodel.SEARCH_LOAD_TIMEOUT_MS
 import com.raddstream.app.viewmodel.SearchUiState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -125,6 +126,7 @@ class SearchLane5Test {
     @Test
     fun skeletonBoundIs2p5sFarUnder25sHang() {
         assertEquals(2_500L, SEARCH_SKELETON_TIMEOUT_MS)
+        assertEquals(8_000L, SEARCH_LOAD_TIMEOUT_MS)
         assertFalse(searchSkeletonTimedOut(2_499L))
         assertTrue(searchSkeletonTimedOut(2_500L))
         assertTrue(searchSkeletonTimedOut(25_000L))
