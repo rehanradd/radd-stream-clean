@@ -715,7 +715,10 @@ fun SeasonScreen(
                             downloadWithStoragePermission { viewModel.downloadSheetOption(option) }
                         },
                         onSeriesRow = { kind ->
-                            downloadWithStoragePermission { viewModel.downloadSeriesRow(kind) }
+                            // Opens the next choice sheet; the
+                            // notification prompt rides the actual
+                            // start inside it.
+                            viewModel.downloadSeriesRow(kind)
                         },
                         onLockedRow = viewModel::onLockedQualityRow,
                         onDismiss = viewModel::dismissQualitySheet,

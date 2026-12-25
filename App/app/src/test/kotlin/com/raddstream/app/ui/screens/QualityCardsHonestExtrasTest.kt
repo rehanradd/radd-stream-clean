@@ -209,6 +209,107 @@ class QualityCardsHonestExtrasTest {
         )
     }
 
+    @Test fun seasonEpisodeSizeNeverBorrowsHigherBandPrint() {
+        // Chips price the sheet: an episode with no proven 480p
+        // size reads unknown, never its ~900 MB best print.
+        assertNull(
+            seasonEpisodeChipSizeBytes(
+                bandSizes = emptyMap(), effectiveBand = "480p",
+                hasSeasonBands = true, fallbackBytes = 900_000_000L,
+            ),
+        )
+        assertEquals(
+            300_000_000L,
+            seasonEpisodeChipSizeBytes(
+                bandSizes = mapOf("480p" to 300_000_000L),
+                effectiveBand = "480p", hasSeasonBands = true,
+                fallbackBytes = 900_000_000L,
+            ),
+        )
+        // Guide-only season (no chips): fallback stands.
+        assertEquals(
+            900_000_000L,
+            seasonEpisodeChipSizeBytes(
+                bandSizes = emptyMap(), effectiveBand = null,
+                hasSeasonBands = false, fallbackBytes = 900_000_000L,
+            ),
+        )
+    }
+
+    @Test fun seasonTotalsNamePartialAsPartial() {
+        assertEquals(
+            "Total \u2248 6.6 GB",
+            seasonDownloadTotalText(6_600_000_000L, 8, 8),
+        )
+        assertEquals(
+            "\u2248 4.8 GB known \u00b7 size for 6 of 8 episodes",
+            seasonDownloadTotalText(4_800_000_000L, 6, 8),
+        )
+        assertNull(seasonDownloadTotalText(null, 0, 8))
+        assertEquals(
+            "\u2248 6.6 GB",
+            seasonDownloadScopeTotalText(6_600_000_000L, 8, 8),
+        )
+        assertEquals(
+            "\u2248 4.8 GB known (6/8 sizes)",
+            seasonDownloadScopeTotalText(4_800_000_000L, 6, 8),
+        )
+    }
+
+    @Test fun downloadSheetOpensOnFreeBandWhenRecommendedLocked() {
+        assertEquals(
+            "720p",
+            seasonDownloadAutoBand(
+                listOf("1080p", "720p", "480p"), "1080p",
+                lockedBands = setOf("1080p"),
+            ),
+        )
+        assertEquals(
+            "480p",
+            seasonDownloadAutoBand(
+                listOf("1080p", "720p", "480p"), "480p",
+                lockedBands = setOf("1080p"),
+            ),
+        )
+        val locked1080 = row("1080p", listOf("hindi"), recommended = true)
+        val free720 = row("720p", listOf("hindi"))
+        val free480 = row("480p", listOf("hindi"))
+        val rows = listOf(locked1080, free720, free480)
+        // Movie: recommended locked by policy -> best free opens.
+        assertEquals(
+            "720p",
+            movieDownloadInitialBand(rows, lockedBands = setOf("1080p")),
+        )
+        // Batch: remembered 720p cap opens, not the 1080p cap.
+        assertEquals(
+            "720p",
+            movieDownloadInitialBand(rows, preferredBand = "720p"),
+        )
+        assertEquals(
+            "480p",
+            movieDownloadInitialBand(rows, preferredBand = "540p"),
+        )
+        // Auto selection also steps to the free same-language copy.
+        assertEquals(
+            free720,
+            movieDownloadSelectedRow(
+                rows, null, DetailLanguageChip("Hindi", "hindi"),
+                lockedBands = setOf("1080p"),
+            ),
+        )
+    }
+
+    @Test fun batchFooterNamesCountQualityTotal() {
+        assertEquals(
+            "\u21e9 Download 8 episodes \u00b7 720p \u00b7 \u2248 6.6 GB",
+            batchDownloadFooterText(8, "720p", 6_600_000_000L),
+        )
+        assertEquals(
+            "\u21e9 Download 1 episode \u00b7 480p \u00b7 Size shown while saving",
+            batchDownloadFooterText(1, "480p", null),
+        )
+    }
+
     @Test fun seasonScopeCardsFollowTickedSet() {
         assertEquals("whole", seasonScopeForSelection(setOf(1, 2, 3), 2, setOf(1, 2, 3)))
         assertEquals("this", seasonScopeForSelection(setOf(2), 2, setOf(1, 2, 3)))

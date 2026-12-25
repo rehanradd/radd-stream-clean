@@ -148,8 +148,9 @@ fun DownloadQualitySelectorHeader(
             url = posterUrl,
             contentDescription = null,
             modifier = Modifier
-                .size(width = 55.dp, height = 75.dp) // token-exempt: exact download card poster
+                .size(width = 50.dp, height = 75.dp) // token-exempt: exact 2/3 download card poster
                 .clip(RaddTokens.Shape.Poster),
+            alignment = Alignment.TopCenter,
             // No fallback label: the title sits beside the poster,
             // painting it again inside the tile would duplicate it.
             fallbackLabel = null,

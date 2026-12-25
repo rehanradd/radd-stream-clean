@@ -362,6 +362,23 @@ fun DetailScreen(
             action()
         }
     }
+    // Download entry: only a fully locked title answers with the
+    // premium sheet. A locked selected band opens the download
+    // sheet instead, where free quality chips stay usable and the
+    // locked chip itself answers with the premium sheet.
+    fun guardPremiumDownload(action: () -> Unit) {
+        if (premiumTitleLocked && premiumFreeEpisodes.isEmpty() &&
+            premiumRules.freeSeasons.none {
+                it.startsWith("$premiumTitleId:")
+            }
+        ) {
+            showPremiumSheet(
+                "This title",
+                premiumFreeBands.map { "$it quality" })
+        } else {
+            action()
+        }
+    }
     fun guardPremiumEpisode(
         season: Int, episode: Int, action: () -> Unit,
     ) {
@@ -796,7 +813,7 @@ fun DetailScreen(
                 onPlayPrimary = { guardPremiumPrimary(viewModel::playPrimary) },
                 downloadLabel = state.downloadLabel,
                 downloadEnabled = state.downloadEnabled && design.featureShown("download"),
-                onDownloadPrimary = { guardPremiumPrimary { downloadWithStoragePermission { viewModel.onDownloadPrimary() } } },
+                onDownloadPrimary = { guardPremiumDownload { viewModel.onDownloadPrimary() } },
                 // Spacious progress lane: the inline progress row rides
                 // under the actions; a tap opens Downloads, the row's
                 // action button pauses / resumes in place.
@@ -992,9 +1009,9 @@ fun DetailScreen(
                 }
             },
             onSeriesRow = { kind ->
-                guardPremiumPrimary {
-                    downloadWithStoragePermission { viewModel.downloadSeriesRow(kind) }
-                }
+                // Opens the next choice sheet; the notification
+                // prompt rides the actual start inside it.
+                guardPremiumDownload { viewModel.downloadSeriesRow(kind) }
             },
             onLockedRow = {
                 if (premiumLockedBands.isNotEmpty() ||
@@ -5960,19 +5977,25 @@ internal fun DetailQualitySheetContent(
     // band). Effective band reprices every episode row + footer total
     // from the VM's proven per-episode band sizes, and the CTA starts
     // the batch at that band — no second quality sheet.
-    var pickedBand by remember(sheet.season, sheet.wholeSeasonNumber) {
-        mutableStateOf<String?>(sheet.seasonRecommendedBand)
+    val seasonAutoBand = seasonDownloadAutoBand(
+        sheet.seasonQualityBands, sheet.seasonRecommendedBand,
+        premiumLockedBands,
+    )
+    var pickedBand by remember(
+        sheet.season, sheet.wholeSeasonNumber, premiumLockedBands,
+    ) {
+        mutableStateOf<String?>(seasonAutoBand)
     }
-    val effectiveBand = pickedBand ?: sheet.seasonRecommendedBand
+    val effectiveBand = pickedBand ?: seasonAutoBand
         ?: sheet.seasonQualityBands.firstOrNull()
-    fun episodeChipSizeBytes(episode: EpisodeGroup): Long? {
-        val bandSizes = sheet.seasonEpisodeBandSizes[episode.numberWithinSeason]
-        return if (!bandSizes.isNullOrEmpty() && effectiveBand != null) {
-            com.raddstream.app.viewmodel.episodeBandSizeBytes(bandSizes, effectiveBand)
-        } else {
-            episodeSelectSizeBytes(episode)
-        }
-    }
+    fun episodeChipSizeBytes(episode: EpisodeGroup): Long? =
+        seasonEpisodeChipSizeBytes(
+            bandSizes = sheet.seasonEpisodeBandSizes[
+                episode.numberWithinSeason].orEmpty(),
+            effectiveBand = effectiveBand,
+            hasSeasonBands = sheet.seasonQualityBands.isNotEmpty(),
+            fallbackBytes = episodeSelectSizeBytes(episode),
+        )
     val seasonNumber = sheet.wholeSeasonNumber ?: sheet.season ?: 0
     val downloadableEpisodes = seasonEpisodes.filter {
         episodeDownloadable(seasonNumber, it.numberWithinSeason)
@@ -5984,14 +6007,17 @@ internal fun DetailQualitySheetContent(
     // as one episode), same chip band, same proven sizes. No bands
     // (guide-only / pack-only season) keeps the old row + path.
     val wholeSeasonTargets = downloadableEpisodes.filter { !it.onlyPacked }
+    val wholeSelectableTargets = wholeSeasonTargets.filter {
+        it.numberWithinSeason !in lockedEpisodeNumbers
+    }
     // Lane B: partial total named as partial; only the complete
     // total may price the free-space strip below.
     val wholeSeasonChipTotal =
         if (sheet.seasonQualityBands.isNotEmpty() &&
-            effectiveBand != null && wholeSeasonTargets.isNotEmpty()
+            effectiveBand != null && wholeSelectableTargets.isNotEmpty()
         ) {
             com.raddstream.app.viewmodel.wholeSeasonChipPartialTotal(
-                wholeSeasonTargets.map {
+                wholeSelectableTargets.map {
                     sheet.seasonEpisodeBandSizes[it.numberWithinSeason].orEmpty()
                 },
                 effectiveBand,
@@ -6001,20 +6027,31 @@ internal fun DetailQualitySheetContent(
         }
     val wholeSeasonChipTotalBytes = wholeSeasonChipTotal?.knownBytes
     val wholeSeasonChipsWired = sheet.seasonQualityBands.isNotEmpty() &&
-        effectiveBand != null && wholeSeasonTargets.isNotEmpty()
+        effectiveBand != null && wholeSelectableTargets.isNotEmpty()
     // Exact movie download card state, hoisted so header, chips and
     // sticky footer all name the SAME selected copy. Language chips
     // reuse Detail truth: audio only — dub, else original by name,
     // else Original; the card starts on the Detail dropdown pick.
     val liveMovieRows = sheet.rows.filter { !it.isDead && !it.isAuto && it.option != null }
-    val movieLanguageChips = detailLanguageChips(
-        liveMovieRows.mapNotNull { it.option },
-        originalLanguage,
-    )
-    var pickedMovieBand by remember(sheet.title, sheet.season, sheet.episode) {
+    // Batch rows are synthetic band carriers with no audio truth:
+    // no language chips, never a fake Original pick for episodes.
+    val movieLanguageChips = if (sheet.batchBands != null) {
+        emptyList()
+    } else {
+        detailLanguageChips(
+            liveMovieRows.mapNotNull { it.option },
+            originalLanguage,
+        )
+    }
+    var pickedMovieBand by remember(
+        sheet.title, sheet.season, sheet.episode, premiumLockedBands,
+    ) {
         mutableStateOf<String?>(
-            liveMovieRows.firstOrNull { it.isRecommended && !it.isAuto }?.band
-                ?: liveMovieRows.firstOrNull { !it.isAuto }?.band,
+            movieDownloadInitialBand(
+                liveMovieRows, premiumLockedBands,
+                preferredBand = sheet.recommendedBand
+                    .takeIf { sheet.batchBands != null },
+            ),
         )
     }
     var pickedMovieLanguageLabel by remember(
@@ -6029,13 +6066,15 @@ internal fun DetailQualitySheetContent(
     // A Detail pick this sheet cannot honour stays named as
     // the pick (synthetic chip) so the no-match band below can
     // say so — it never silently becomes the first chip.
-    val selectedMovieChip = movieLanguageChips.firstOrNull {
+    val selectedMovieChip = if (sheet.batchBands != null) null
+    else movieLanguageChips.firstOrNull {
         it.label == pickedMovieLanguageLabel
     } ?: pickedMovieLanguageLabel?.let { label ->
         DetailLanguageChip(label, WireText.normalizeLanguage(selectedAudio) ?: "")
     } ?: movieLanguageChips.firstOrNull()
     val selectedMovieRow = movieDownloadSelectedRow(
         liveMovieRows, pickedMovieBand, selectedMovieChip,
+        premiumLockedBands,
     )
     Box(modifier = Modifier.fillMaxWidth().heightIn(max = maxSheetHeight)) {
     Column(
@@ -6052,7 +6091,6 @@ internal fun DetailQualitySheetContent(
         // (poster + title + one-tap promise); every other mode keeps
         // its plain heading.
         if (sheet.mode == QualitySheetMode.DOWNLOAD &&
-            sheet.batchBands == null &&
             sheet.nextEpisodeRow == null && sheet.wholeSeasonRow == null
         ) {
             Row(
@@ -6060,7 +6098,12 @@ internal fun DetailQualitySheetContent(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = if (sheet.episode != null) "Download Episode" else "Download Movie",
+                    text = when {
+                        sheet.batchBands != null && seasonNumber > 0 ->
+                            "Download Season $seasonNumber"
+                        sheet.episode != null -> "Download Episode"
+                        else -> "Download Movie"
+                    },
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurface,
@@ -6079,9 +6122,25 @@ internal fun DetailQualitySheetContent(
             DownloadQualitySelectorHeader(
                 posterUrl = posterUrl,
                 title = posterTitle ?: sheet.title,
-                metaLine = movieMetaLine,
-                languageLine = selectedMovieRow?.option?.let {
-                    com.raddstream.app.viewmodel.copyAudioSubtitleLine(it)
+                metaLine = if (sheet.batchBands != null) {
+                    val count = sheet.batchEpisodes?.size ?: 0
+                    val total = sheet.batchSeasonTotal
+                    if (total != null && total > count) {
+                        "$count of $total episodes"
+                    } else {
+                        "$count episode" + if (count == 1) "" else "s"
+                    }
+                } else {
+                    movieMetaLine
+                },
+                // Batch carriers have no audio truth: no line,
+                // never a fake Audio: Original over episodes.
+                languageLine = if (sheet.batchBands != null) {
+                    null
+                } else {
+                    selectedMovieRow?.option?.let {
+                        com.raddstream.app.viewmodel.copyAudioSubtitleLine(it)
+                    }
                 },
                 qualitySizeLine = selectedMovieRow?.let { row ->
                     listOfNotNull(
@@ -6133,7 +6192,6 @@ internal fun DetailQualitySheetContent(
         // says what a tap does — no host/recipe words, honest size/time.
         // Skipped under the download poster header, which already says it.
         val downloadHeaderShown = sheet.mode == QualitySheetMode.DOWNLOAD &&
-            sheet.batchBands == null &&
             sheet.nextEpisodeRow == null && sheet.wholeSeasonRow == null
         if (!downloadHeaderShown &&
             sheet.nextEpisodeRow == null && sheet.wholeSeasonRow == null
@@ -6248,8 +6306,11 @@ internal fun DetailQualitySheetContent(
                         effectiveBand?.let {
                             com.raddstream.app.viewmodel.shortBandLabel(it)
                         },
-                        wholeSeasonChipTotalBytes?.let {
-                            "Total ${formatMiB(it)}"
+                        wholeSeasonChipTotal?.let { total ->
+                            seasonDownloadTotalText(
+                                total.knownBytes, total.knownCount,
+                                total.totalCount,
+                            )
                         },
                     ).joinToString(" \u00b7 ")
                     if (qualityTotal.isNotBlank()) {
@@ -6275,44 +6336,58 @@ internal fun DetailQualitySheetContent(
                         seasonEpisodes.firstOrNull { it.numberWithinSeason == ep }
                             ?.let { episodeChipSizeBytes(it) }
                     }
-                    val wholeSize = wholeSeasonChipTotalBytes
+                    val thisSelectable = sheet.episode != null &&
+                        wholeSelectableTargets.any {
+                            it.numberWithinSeason == sheet.episode
+                        }
                     for ((scope, title, detail) in listOf(
                         Triple(
                             "this", "This Episode",
                             listOfNotNull(
                                 sheet.episode?.let { "S$seasonNumber E$it" },
-                                thisSize?.let { formatMiB(it) },
+                                if (sheet.episode in lockedEpisodeNumbers) {
+                                    "\u265b Premium"
+                                } else {
+                                    thisSize?.let { formatMiB(it) }
+                                },
                             ).joinToString(" \u00b7 "),
                         ),
                         Triple(
                             "whole", "Whole Season",
                             listOfNotNull(
-                                "${seasonEpisodes.size} episodes",
-                                wholeSize?.let { formatMiB(it) },
+                                if (wholeSelectableTargets.size <
+                                    seasonEpisodes.size
+                                ) {
+                                    "${wholeSelectableTargets.size} of " +
+                                        "${seasonEpisodes.size} episodes"
+                                } else {
+                                    "${seasonEpisodes.size} episodes"
+                                },
+                                wholeSeasonChipTotal?.let { total ->
+                                    seasonDownloadScopeTotalText(
+                                        total.knownBytes, total.knownCount,
+                                        total.totalCount,
+                                    )
+                                },
                             ).joinToString(" \u00b7 "),
                         ),
                     )) {
                         val scopeSelected = seriesTab == scope
                         Surface(
                             onClick = {
-                                seriesTab = scope
-                                selectedEpisodes = if (scope == "this") {
-                                    setOfNotNull(
-                                        sheet.episode?.takeIf {
-                                            it !in lockedEpisodeNumbers
-                                        } ?: wholeSeasonTargets
-                                            .firstOrNull {
-                                                it.numberWithinSeason !in
-                                                    lockedEpisodeNumbers
-                                            }?.numberWithinSeason,
-                                    )
+                                if (scope == "this" && !thisSelectable) {
+                                    sheet.episode
+                                        ?.takeIf { it in lockedEpisodeNumbers }
+                                        ?.let { onLockedEpisode(it) }
                                 } else {
-                                    wholeSeasonTargets
-                                        .filter {
-                                            it.numberWithinSeason !in
-                                                lockedEpisodeNumbers
-                                        }
-                                        .map { it.numberWithinSeason }.toSet()
+                                    seriesTab = scope
+                                    selectedEpisodes = if (scope == "this") {
+                                        setOfNotNull(sheet.episode)
+                                    } else {
+                                        wholeSelectableTargets
+                                            .map { it.numberWithinSeason }
+                                            .toSet()
+                                    }
                                 }
                             },
                             shape = RaddTokens.Shape.ChoiceCard,
@@ -6344,11 +6419,13 @@ internal fun DetailQualitySheetContent(
                                     ),
                                     fontWeight = FontWeight.Bold,
                                     color = if (scopeSelected) {
-                                        MaterialTheme.colorScheme.primary
+                                        MaterialTheme.colorScheme
+                                            .onPrimaryContainer
                                     } else {
                                         MaterialTheme.colorScheme.onSurface
                                     },
                                     maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
                                 )
                                 Text(
                                     detail,
@@ -6356,8 +6433,15 @@ internal fun DetailQualitySheetContent(
                                         fontSize = brandSp(11),
                                         lineHeight = brandSp(15),
                                     ),
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    color = if (scopeSelected) {
+                                        MaterialTheme.colorScheme
+                                            .onPrimaryContainer
+                                    } else {
+                                        MaterialTheme.colorScheme
+                                            .onSurfaceVariant
+                                    },
                                     maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
                                 )
                             }
                         }
@@ -6638,8 +6722,9 @@ internal fun DetailQualitySheetContent(
                             // Crown only when every copy at this band
                             // is locked; one free copy stays pickable.
                             val bandRows = liveMovieRows.filter { it.band == band }
-                            val locked = bandRows.isNotEmpty() &&
-                                bandRows.all { it.isLocked }
+                            val locked = band in premiumLockedBands ||
+                                (bandRows.isNotEmpty() &&
+                                    bandRows.all { it.isLocked })
                             FilterChip(
                                 selected = pickedMovieBand == band,
                                 onClick = {
@@ -6800,14 +6885,23 @@ internal fun DetailQualitySheetContent(
                     .heightIn(min = 44.dp), // token-exempt: exact footer pill
             ) {
                 Text(
-                    text = movieDownloadFooterText(
-                        languageLabel = movieDownloadFooterLanguageLabel(
-                            row.option, selectedMovieChip,
-                        ),
-                        bandLabel = com.raddstream.app.viewmodel
-                            .shortBandLabel(row.band),
-                        sizeBytes = row.option?.sizeBytes,
-                    ),
+                    text = if (sheet.batchBands != null) {
+                        batchDownloadFooterText(
+                            count = sheet.batchEpisodes?.size ?: 0,
+                            bandLabel = com.raddstream.app.viewmodel
+                                .shortBandLabel(row.band),
+                            sizeBytes = row.option?.sizeBytes,
+                        )
+                    } else {
+                        movieDownloadFooterText(
+                            languageLabel = movieDownloadFooterLanguageLabel(
+                                row.option, selectedMovieChip,
+                            ),
+                            bandLabel = com.raddstream.app.viewmodel
+                                .shortBandLabel(row.band),
+                            sizeBytes = row.option?.sizeBytes,
+                        )
+                    },
                     fontWeight = FontWeight.Bold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -7397,18 +7491,136 @@ internal fun movieDownloadSelectedRow(
     rows: List<com.raddstream.app.viewmodel.QualitySheetRow>,
     pickedBand: String?,
     chip: DetailLanguageChip?,
+    lockedBands: Set<String> = emptySet(),
 ): com.raddstream.app.viewmodel.QualitySheetRow? {
     val live = rows.filter { !it.isDead && it.option != null }
     fun matches(row: com.raddstream.app.viewmodel.QualitySheetRow): Boolean =
         chip == null || movieDownloadChipMatches(row.option, chip)
+    fun free(row: com.raddstream.app.viewmodel.QualitySheetRow): Boolean =
+        !row.isLocked && row.band !in lockedBands
     return if (pickedBand != null) {
-        live.firstOrNull { it.band == pickedBand && matches(it) }
+        live.firstOrNull { it.band == pickedBand && matches(it) && free(it) }
+            ?: live.firstOrNull { it.band == pickedBand && matches(it) }
     } else {
-        live.firstOrNull { it.isRecommended && !it.isAuto && matches(it) }
-            ?: live.firstOrNull { !it.isAuto && matches(it) }
+        live.firstOrNull {
+            it.isRecommended && !it.isAuto && matches(it) && free(it)
+        } ?: live.firstOrNull { !it.isAuto && matches(it) && free(it) }
+            ?: live.firstOrNull {
+                it.isRecommended && !it.isAuto && matches(it)
+            } ?: live.firstOrNull { !it.isAuto && matches(it) }
             ?: live.firstOrNull { matches(it) }
     }
 }
+
+/**
+ * Band the movie/batch sheet opens on: the preferred (remembered
+ * batch) band's cap row, else the recommended row, else the first
+ * row — always stepping to a free band when one exists, so a free
+ * viewer never opens on a locked CTA. Pure.
+ */
+internal fun movieDownloadInitialBand(
+    rows: List<com.raddstream.app.viewmodel.QualitySheetRow>,
+    lockedBands: Set<String> = emptySet(),
+    preferredBand: String? = null,
+): String? {
+    val live = rows.filter { !it.isDead && !it.isAuto && it.option != null }
+    if (live.isEmpty()) return null
+    fun free(band: String): Boolean = band !in lockedBands &&
+        live.filter { it.band == band }.any { !it.isLocked }
+    val preferred = preferredBand?.let { pref ->
+        val prefHeight = com.raddstream.app.player.bandHeight(pref)
+        live.map { it.band }.distinct()
+            .filter {
+                com.raddstream.app.player.bandHeight(it) in 1..prefHeight
+            }
+            .maxByOrNull { com.raddstream.app.player.bandHeight(it) }
+            ?: live.minByOrNull {
+                com.raddstream.app.player.bandHeight(it.band)
+            }?.band
+    }
+    val ordered = listOfNotNull(
+        preferred,
+        live.firstOrNull { it.isRecommended }?.band,
+    ) + live.map { it.band }
+    return ordered.firstOrNull { free(it) } ?: ordered.firstOrNull()
+}
+
+/** Season Auto band: recommended, stepping to best free chip. Pure. */
+internal fun seasonDownloadAutoBand(
+    bands: List<String>,
+    recommendedBand: String?,
+    lockedBands: Set<String> = emptySet(),
+): String? {
+    val ordered = listOfNotNull(recommendedBand) + bands
+    return ordered.firstOrNull { it !in lockedBands }
+        ?: ordered.firstOrNull()
+}
+
+/**
+ * One episode's size at the picked chip. While season quality
+ * chips price the sheet, only that band's proven size counts —
+ * the best-print fallback (often a higher band) made 480p rows
+ * read ~900 MB against a smaller total. No chips: fallback stands.
+ * Pure.
+ */
+internal fun seasonEpisodeChipSizeBytes(
+    bandSizes: Map<String, Long?>,
+    effectiveBand: String?,
+    hasSeasonBands: Boolean,
+    fallbackBytes: Long?,
+): Long? = if (hasSeasonBands) {
+    effectiveBand?.let { band ->
+        com.raddstream.app.viewmodel.episodeBandSizeBytes(bandSizes, band)
+    }
+} else {
+    fallbackBytes
+}
+
+/** Header total: complete named Total, partial named partial. Pure. */
+internal fun seasonDownloadTotalText(
+    knownBytes: Long?,
+    knownCount: Int,
+    totalCount: Int,
+): String? {
+    val known = knownBytes?.takeIf { it >= 1_000_000 } ?: return null
+    return when {
+        totalCount > 0 && knownCount >= totalCount ->
+            "Total \u2248 ${formatMiB(known)}"
+        knownCount > 0 ->
+            "\u2248 ${formatMiB(known)} known \u00b7 " +
+                "size for $knownCount of $totalCount episodes"
+        else -> null
+    }
+}
+
+/** Scope-card total, compact form of [seasonDownloadTotalText]. Pure. */
+internal fun seasonDownloadScopeTotalText(
+    knownBytes: Long?,
+    knownCount: Int,
+    totalCount: Int,
+): String? {
+    val known = knownBytes?.takeIf { it >= 1_000_000 } ?: return null
+    return when {
+        totalCount > 0 && knownCount >= totalCount ->
+            "\u2248 ${formatMiB(known)}"
+        knownCount > 0 ->
+            "\u2248 ${formatMiB(known)} known ($knownCount/$totalCount sizes)"
+        else -> null
+    }
+}
+
+/** Batch CTA: count + quality + honest total/unknown. Pure. */
+internal fun batchDownloadFooterText(
+    count: Int,
+    bandLabel: String,
+    sizeBytes: Long?,
+): String = listOfNotNull(
+    "\u21e9 Download $count episode" + if (count == 1) "" else "s",
+    bandLabel.takeIf { it.isNotBlank() },
+    sizeBytes?.takeIf { it >= 1_000_000 }
+        ?.let { "\u2248 ${formatMiB(it)}" }
+        ?: "Size shown while saving",
+).joinToString(" \u00b7 ")
 
 /**
  * No-match band words, pure: the picked language has no copy
