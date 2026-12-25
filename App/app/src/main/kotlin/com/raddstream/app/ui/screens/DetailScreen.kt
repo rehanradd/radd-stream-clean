@@ -4284,8 +4284,8 @@ private fun DetailHeroPosterPlaceholder(post: PostDetail) {
                 alignment = Alignment.TopCenter,
                 surface = ImageSurface.Hero,
                 fallbackLabel = null,
-                loadingContent = { ImageFallbackCard(label = detailDisplayTitle(post), tone = FallbackTone.Hero, large = true, modifier = Modifier.fillMaxSize()) },
-                errorContent = { ImageFallbackCard(label = detailDisplayTitle(post), tone = FallbackTone.Hero, large = true, modifier = Modifier.fillMaxSize()) },
+                loadingContent = { ImageFallbackCard(label = null, tone = FallbackTone.Hero, large = true, modifier = Modifier.fillMaxSize()) },
+                errorContent = { ImageFallbackCard(label = null, tone = FallbackTone.Hero, large = true, modifier = Modifier.fillMaxSize()) },
             )
             Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.18f)))
             CircularProgressIndicator(
@@ -4297,7 +4297,7 @@ private fun DetailHeroPosterPlaceholder(post: PostDetail) {
                 strokeWidth = RaddTokens.Spinner.StrokeInline,
             )
         } else {
-            ImageFallbackCard(label = detailDisplayTitle(post), tone = FallbackTone.Hero, large = true, modifier = Modifier.fillMaxSize())
+            ImageFallbackCard(label = null, tone = FallbackTone.Hero, large = true, modifier = Modifier.fillMaxSize())
         }
     }
 }
