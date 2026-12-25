@@ -922,6 +922,8 @@ fun HomeScreen(
                 }
             },
             onDownloadsClick = onDownloadsClick,
+            onRankingClick = onRankingClick,
+            onCollectionsClick = onCollectionsClick,
             onMyListClick = onMyListClick,
             liveTvChannels = liveTvState.channels,
             liveTvFavoriteIds = liveTvState.favoriteChannelIds,
@@ -1041,6 +1043,8 @@ internal fun HomeContent(
     onPlayLiveChannel: (String, String) -> Unit = { _, _ -> },
     /** Header Downloads door — see [HomeScreen.onDownloadsClick]. */
     onDownloadsClick: () -> Unit = {},
+    onRankingClick: () -> Unit = {},
+    onCollectionsClick: () -> Unit = {},
     /**
      * NV-1 (Dec 2026): the My List strip's "See all" — see
      * [HomeScreen.onMyListClick]. Null outside navigation: no "See
