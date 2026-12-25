@@ -16,7 +16,6 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -1080,7 +1079,7 @@ internal fun SearchField(
     TextField(
         value = controller.value,
         onValueChange = { next -> controller.onUserEdit(next) },
-        modifier = modifier.fillMaxWidth().heightIn(min = RaddTokens.Component.SearchFieldHeight).border(RaddTokens.Border.Hairline, Color.White.copy(alpha = 0.10f), RoundedCornerShape(12.dp)) // token-exempt: Home search smoke radius
+        modifier = modifier.fillMaxWidth().heightIn(min = RaddTokens.Component.SearchFieldHeight).border(RaddTokens.Border.Hairline, Color.White.copy(alpha = 0.10f), RaddTokens.Shape.Input)
             .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
             // Limrun 3472: a hardware/emulator Enter never reached
             // onSearch — it fell through to focus traversal and landed
@@ -1116,7 +1115,7 @@ internal fun SearchField(
                 painterResource(R.drawable.ic_action_search),
                 contentDescription = "Search",
                 tint = Color.White.copy(alpha = 0.85f),
-                modifier = Modifier.size(18.dp), // token-exempt: Home search glyph
+                modifier = Modifier.size(RaddTokens.Icon.Md),
             )
         },
         trailingIcon = {
@@ -1179,7 +1178,7 @@ internal fun SearchField(
             onGo = { submitFlushed() }, onSend = { submitFlushed() },
             onNext = { submitFlushed() },
         ),
-        shape = RoundedCornerShape(12.dp), // token-exempt: Home search smoke radius
+        shape = RaddTokens.Shape.Input,
         colors = TextFieldDefaults.colors(
             focusedContainerColor = Color.Black.copy(alpha = 0.16f),
             unfocusedContainerColor = Color.Black.copy(alpha = 0.16f),
