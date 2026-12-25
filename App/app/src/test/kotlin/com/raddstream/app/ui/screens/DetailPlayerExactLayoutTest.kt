@@ -18,9 +18,9 @@ class DetailPlayerExactLayoutTest {
         val s = src()
         assertTrue(s.contains("detail-player-top-right"))
         assertTrue(s.contains("detail-player-settings"))
-        assertTrue(s.contains("detail-player-share"))
-        assertTrue(s.contains("detail-player-more"))
-        assertTrue(s.contains("ic_player_more"))
+        assertFalse(s.contains("detail-player-share"))
+        assertFalse(s.contains("detail-player-more"))
+        assertFalse(s.contains("ic_player_more"))
     }
 
     @Test fun centreRowMinus10PlayPlus10Next() {

@@ -3474,8 +3474,6 @@ private fun DetailHeroSection(
                     subtitlesOn = posterSubtitlesOn,
                     onCc = { posterSubtitlesOn = !posterSubtitlesOn },
                     onSettings = onOpenPlayerSettings,
-                    onShare = onShare,
-                    onMore = onMore,
                     modifier = Modifier.align(Alignment.TopEnd)
                         .padding(top = 48.dp, end = RaddTokens.Space.Sm), // token-exempt: exact layout top chrome
                 )
@@ -3491,7 +3489,10 @@ private fun DetailHeroSection(
                     modifier = Modifier.size(48.dp) // token-exempt: centre touch
                         .semantics { contentDescription = "Back 10 seconds" },
                 ) {
-                    Icon(painterResource(R.drawable.ic_player_replay_10), contentDescription = null, tint = Color.White.copy(alpha = 0.85f), modifier = Modifier.size(30.dp)) // token-exempt: centre glyph
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Icon(painterResource(R.drawable.ic_player_replay_10), contentDescription = null, tint = Color.White.copy(alpha = 0.85f), modifier = Modifier.size(36.dp)) // token-exempt: approved screenshot centre glyph
+                        Text("-10", color = Color.White, fontSize = brandSp(11), lineHeight = brandSp(13))
+                    }
                 }
                 IconButton(
                     onClick = {
@@ -3507,31 +3508,12 @@ private fun DetailHeroSection(
                         .testTag("detail-inline-playpause")
                         .semantics { contentDescription = "Play" },
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(RaddTokens.Component.DetailInlinePlayDiscSize)
-                            .background(
-                                if (playEnabled) {
-                                    MaterialTheme.colorScheme.primary.copy(alpha = 0.92f)
-                                } else {
-                                    MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)
-                                },
-                                CircleShape,
-                            )
-                            .border(
-                                width = RaddTokens.Border.Hairline,
-                                color = Color.White.copy(alpha = 0.35f),
-                                shape = CircleShape,
-                            ),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            painterResource(R.drawable.ic_player_play_filled),
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onPrimary,
-                            modifier = Modifier.size(24.dp), // token-exempt: hero Play glyph
-                        )
-                    }
+                    Icon(
+                        painterResource(R.drawable.ic_player_play_filled),
+                        contentDescription = null,
+                        tint = if (playEnabled) Color.White else Color.White.copy(alpha = 0.35f),
+                        modifier = Modifier.size(44.dp), // token-exempt: approved screenshot play glyph
+                    )
                 }
                 IconButton(
                     onClick = {},
@@ -3539,7 +3521,10 @@ private fun DetailHeroSection(
                     modifier = Modifier.size(48.dp) // token-exempt: centre touch
                         .semantics { contentDescription = "Forward 10 seconds" },
                 ) {
-                    Icon(painterResource(R.drawable.ic_player_forward_10), contentDescription = null, tint = Color.White.copy(alpha = 0.85f), modifier = Modifier.size(30.dp)) // token-exempt: centre glyph
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Icon(painterResource(R.drawable.ic_player_forward_10), contentDescription = null, tint = Color.White.copy(alpha = 0.85f), modifier = Modifier.size(36.dp)) // token-exempt: approved screenshot centre glyph
+                        Text("+10", color = Color.White, fontSize = brandSp(11), lineHeight = brandSp(13))
+                    }
                 }
                 if (onNextEpisode != null) {
                     IconButton(
@@ -3775,8 +3760,6 @@ private fun DetailPlayerTopRightChrome(
     subtitlesOn: Boolean,
     onCc: () -> Unit,
     onSettings: () -> Unit,
-    onShare: () -> Unit,
-    onMore: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Column(
@@ -3812,34 +3795,6 @@ private fun DetailPlayerTopRightChrome(
             ) {
                 Icon(
                     painterResource(R.drawable.ic_tab_settings),
-                    contentDescription = null,
-                    tint = Color.White,
-                    modifier = Modifier.size(24.dp), // token-exempt: exact layout top glyph
-                )
-            }
-        }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            IconButton(
-                onClick = onShare,
-                modifier = Modifier.size(44.dp) // token-exempt: exact layout top touch
-                    .testTag("detail-player-share")
-                    .semantics { contentDescription = "Share" },
-            ) {
-                Icon(
-                    painterResource(R.drawable.ic_action_share),
-                    contentDescription = null,
-                    tint = Color.White,
-                    modifier = Modifier.size(24.dp), // token-exempt: exact layout top glyph
-                )
-            }
-            IconButton(
-                onClick = onMore,
-                modifier = Modifier.size(44.dp) // token-exempt: exact layout top touch
-                    .testTag("detail-player-more")
-                    .semantics { contentDescription = "More" },
-            ) {
-                Icon(
-                    painterResource(R.drawable.ic_player_more),
                     contentDescription = null,
                     tint = Color.White,
                     modifier = Modifier.size(24.dp), // token-exempt: exact layout top glyph
@@ -4131,8 +4086,6 @@ private fun DetailInlineTitlePlayer(
                 }
             },
             onSettings = onOpenPlayerSettings,
-            onShare = onShare,
-            onMore = onMore,
             modifier = Modifier.align(Alignment.TopEnd)
                 .padding(top = 48.dp, end = RaddTokens.Space.Sm), // token-exempt: exact layout top chrome
         )
@@ -4151,7 +4104,10 @@ private fun DetailInlineTitlePlayer(
                     .testTag("detail-player-back10")
                     .semantics { contentDescription = "Back 10 seconds" },
             ) {
-                Icon(painterResource(R.drawable.ic_player_replay_10), contentDescription = null, tint = Color.White, modifier = Modifier.size(30.dp)) // token-exempt: centre glyph
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Icon(painterResource(R.drawable.ic_player_replay_10), contentDescription = null, tint = Color.White, modifier = Modifier.size(36.dp)) // token-exempt: approved screenshot centre glyph
+                    Text("-10", color = Color.White, fontSize = brandSp(11), lineHeight = brandSp(13))
+                }
             }
             IconButton(
                 onClick = {
@@ -4178,7 +4134,7 @@ private fun DetailInlineTitlePlayer(
                     ),
                     contentDescription = null,
                     tint = Color.White,
-                    modifier = Modifier.size(40.dp), // token-exempt: centre play glyph
+                    modifier = Modifier.size(44.dp), // token-exempt: approved screenshot play glyph
                 )
             }
             IconButton(
@@ -4191,7 +4147,10 @@ private fun DetailInlineTitlePlayer(
                     .testTag("detail-player-forward10")
                     .semantics { contentDescription = "Forward 10 seconds" },
             ) {
-                Icon(painterResource(R.drawable.ic_player_forward_10), contentDescription = null, tint = Color.White, modifier = Modifier.size(30.dp)) // token-exempt: centre glyph
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Icon(painterResource(R.drawable.ic_player_forward_10), contentDescription = null, tint = Color.White, modifier = Modifier.size(36.dp)) // token-exempt: approved screenshot centre glyph
+                    Text("+10", color = Color.White, fontSize = brandSp(11), lineHeight = brandSp(13))
+                }
             }
             if (onNextEpisode != null) {
                 IconButton(
