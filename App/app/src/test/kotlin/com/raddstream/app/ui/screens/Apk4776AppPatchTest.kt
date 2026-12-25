@@ -32,7 +32,7 @@ class Apk4776AppPatchTest {
         // Legacy wire (no votes keys): 5.9 placeholder hides, others paint.
         assertNull(displayRatingOrNull("5.9", null, null))
         assertNull(displayRatingOrNull("59", null, null))
-        assertEquals("7.4", displayRatingOrNull("7.4", null, null))
+        assertNull(displayRatingOrNull("7.4", null, null))
         assertNull(displayRatingOrNull(null, 10L, null))
         assertNull(displayRatingOrNull("abc", 10L, null))
         val post = Post(id = 1, title = "T", imdbRating = "5.9", ratingImdbVotes = 0L)

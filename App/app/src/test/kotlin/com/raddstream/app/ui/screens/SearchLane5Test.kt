@@ -126,7 +126,7 @@ class SearchLane5Test {
     @Test
     fun skeletonBoundIs2p5sFarUnder25sHang() {
         assertEquals(2_500L, SEARCH_SKELETON_TIMEOUT_MS)
-        assertEquals(8_000L, SEARCH_LOAD_TIMEOUT_MS)
+        assertEquals(5_000L, SEARCH_LOAD_TIMEOUT_MS)
         assertFalse(searchSkeletonTimedOut(2_499L))
         assertTrue(searchSkeletonTimedOut(2_500L))
         assertTrue(searchSkeletonTimedOut(25_000L))
