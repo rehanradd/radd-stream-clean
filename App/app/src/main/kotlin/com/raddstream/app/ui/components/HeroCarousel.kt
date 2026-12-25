@@ -1695,8 +1695,10 @@ internal fun heroHeightDp(widthDp: Int, heightDp: Int): Float {
         // and the first poster rail still peek below it.
         else -> (widthDp * 372f / 360f).coerceIn(320f, 430f)
     }
-    val byHeight = if (heightDp > 0) heightDp * 0.52f else byWidth
-    return minOf(byWidth, byHeight).coerceAtLeast(300f)
+    // Height cap wins in landscape: the 300dp floor must never
+    // override it (800x360 gave a 300dp hero in a 360dp screen).
+    val byHeight = if (heightDp > 0) heightDp * 0.55f else byWidth
+    return minOf(byWidth, byHeight).coerceAtLeast(minOf(300f, byHeight))
 }
 
 /** Slide identity: work ref when present, else title+year+id. */
