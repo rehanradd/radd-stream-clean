@@ -162,6 +162,18 @@ class DynamicServerDiscoveryTest {
         assertFalse(DynamicServerDiscovery.isPersistableCandidate(""))
     }
 
+    @Test
+    fun probeStatusHealthy_redirectIsNotAWorkingCatalog() {
+        // Batch 0.1: dead Mumbai fallback answered 301 -> 502 API.
+        assertTrue(DynamicServerDiscovery.probeStatusHealthy(200))
+        assertTrue(DynamicServerDiscovery.probeStatusHealthy(204))
+        assertFalse(DynamicServerDiscovery.probeStatusHealthy(301))
+        assertFalse(DynamicServerDiscovery.probeStatusHealthy(302))
+        assertFalse(DynamicServerDiscovery.probeStatusHealthy(404))
+        assertFalse(DynamicServerDiscovery.probeStatusHealthy(502))
+        assertFalse(DynamicServerDiscovery.probeStatusHealthy(null))
+    }
+
     // ── Scope guard ───────────────────────────────────────────────────────
 
     @Test

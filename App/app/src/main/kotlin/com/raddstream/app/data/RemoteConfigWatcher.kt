@@ -108,6 +108,21 @@ class RemoteConfigWatcher @Inject constructor(
         scope.launch {
             // Cold start: staged panel design applies now, once.
             runCatching { settings.promotePendingDesign() }
+            // Batch 0.1: last-good paint. Publish the persisted
+            // config body (and restore its ETag) before any network
+            // poll, so Home panel feed / broadcasts / update notice
+            // paint at once and the cold config generation (Lane A
+            // ~1.7s) revalidates async behind first paint — a 304
+            // then keeps this exact body. Flags/design already
+            // persist from that body, so publish-only, no re-apply.
+            runCatching { catalogRepository.lastGoodRemoteConfig() }
+                .getOrNull()?.let { lastGood ->
+                    if (_lastConfig.value == null) {
+                        _lastConfig.value = lastGood.config
+                        etag = lastGood.etag
+                        etagServer = currentServer()
+                    }
+                }
             // Survived 30s on the active config = stable; clears the
             // crash-loop counter so rollback only fires on real loops.
             launch {
@@ -266,7 +281,7 @@ class RemoteConfigWatcher @Inject constructor(
             etag = result.etag; etagServer = server; return true
         }
         try {
-            applyConfig(config)
+            applyConfig(config, result.etag)
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {
@@ -282,12 +297,20 @@ class RemoteConfigWatcher @Inject constructor(
         return true
     }
 
-    private suspend fun applyConfig(config: VipRemoteConfig) {
+    private suspend fun applyConfig(
+        config: VipRemoteConfig,
+        etagToStore: String? = etag,
+    ) {
         // FIX 9: publish the body for Home (and any other reader) — the
         // watcher is the one owner that fetches it, so a screen that needs
         // the panel feed or the update notice reads this instead of
         // paying a second `/remote-config` call for the same body.
         _lastConfig.value = config
+        // Batch 0.1: persist last-good + ETag for next cold paint.
+        // Best-effort: a store failure never fails the apply.
+        runCatching {
+            catalogRepository.storeLastGoodRemoteConfig(config, etagToStore)
+        }
         // MX #9 — `flags.chromecast` IS mirrored now: the cast button exists,
         // so the switch has a feature to take away. The pureCinema pattern
         // exactly: the watcher writes the server's answer, the player reads

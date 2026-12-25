@@ -8,7 +8,10 @@ import com.raddstream.app.data.local.AppDatabase
 import com.raddstream.app.network.ApiProvider
 import com.raddstream.app.network.RaddStreamApi
 import com.raddstream.app.network.buildRaddGson
+import com.raddstream.app.network.models.FacetEntry
+import com.raddstream.app.network.models.FacetsResponse
 import com.raddstream.app.network.models.Post
+import com.raddstream.app.network.models.VipRemoteConfig
 import com.raddstream.app.network.models.PostDetail
 import com.raddstream.app.network.models.PostDetailResponse
 import com.raddstream.app.network.models.PostsResponse
@@ -20,6 +23,8 @@ import kotlin.coroutines.Continuation
 import kotlin.coroutines.intrinsics.COROUTINE_SUSPENDED
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -68,6 +73,7 @@ class CatalogListCacheTest {
         private val browseOk: Boolean = true,
         private val postDetail: PostDetail? = null,
         private val workDetail: WireWorkDetailResponse? = null,
+        private val postsDelayMs: Long = 0,
     ) : ApiProvider(settingsRepository) {
         var postsCalls = 0
         var trendingCalls = 0
@@ -76,6 +82,7 @@ class CatalogListCacheTest {
         var searchCalls = 0
         var postDetailCalls = 0
         var workDetailCalls = 0
+        var facetsCalls = 0
 
         override suspend fun currentBaseUrl(): String = "https://raddstream.duckdns.org"
 
@@ -89,7 +96,22 @@ class CatalogListCacheTest {
                 when (method.name) {
                     "getPosts" -> {
                         postsCalls++
-                        continuation.resume(PostsResponse(results = posts))
+                        if (postsDelayMs > 0) {
+                            Thread {
+                                Thread.sleep(postsDelayMs)
+                                continuation.resume(PostsResponse(results = posts))
+                            }.start()
+                        } else {
+                            continuation.resume(PostsResponse(results = posts))
+                        }
+                    }
+                    "getFacets" -> {
+                        facetsCalls++
+                        continuation.resume(
+                            FacetsResponse(
+                                genres = listOf(FacetEntry("action", "Action", 3)),
+                            ),
+                        )
                     }
                     "getTrending" -> {
                         trendingCalls++
@@ -157,11 +179,12 @@ class CatalogListCacheTest {
         browseOk: Boolean = true,
         postDetail: PostDetail? = null,
         workDetail: WireWorkDetailResponse? = null,
+        postsDelayMs: Long = 0,
     ): Pair<CatalogRepository, FakeApiProvider> {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val settings = ServerSettingsRepository(context)
         runBlocking { settings.saveServerUrl("https://raddstream.duckdns.org") }
-        val provider = FakeApiProvider(settings, posts, browseOk, postDetail, workDetail)
+        val provider = FakeApiProvider(settings, posts, browseOk, postDetail, workDetail, postsDelayMs)
         return CatalogRepository(provider, settings, null, db.apiResponseCacheDao()) to provider
     }
 
@@ -295,5 +318,55 @@ class CatalogListCacheTest {
         assertNotNull(second)
         assertEquals("Scarpetta", second!!.title)
         assertEquals(0, secondProvider.workDetailCalls)
+    }
+
+    @Test
+    fun `batch01 repeat facets costs zero API calls`() = runBlocking {
+        val (repository, provider) = repositoryFor()
+        val first = repository.getFacets()
+        val second = repository.getFacets()
+        assertEquals(listOf("Action"), first!!.genres.map { it.label })
+        assertEquals(listOf("Action"), second!!.genres.map { it.label })
+        assertEquals(1, provider.facetsCalls)
+    }
+
+    @Test
+    fun `batch01 identical concurrent list calls join one fetch`() = runBlocking {
+        val (repository, provider) = repositoryFor(
+            posts = listOf(Post(id = 101, title = "Jawan", year = 2023)),
+            postsDelayMs = 300,
+        )
+        val answers = coroutineScope {
+            val a = async { repository.getPosts(language = "urdu", page = 1, limit = 24) }
+            val b = async { repository.getPosts(language = "urdu", page = 1, limit = 24) }
+            listOf(a.await(), b.await())
+        }
+        assertEquals(listOf("Jawan"), answers[0].results.map { it.title })
+        assertEquals(listOf("Jawan"), answers[1].results.map { it.title })
+        assertEquals(1, provider.postsCalls)
+    }
+
+    @Test
+    fun `batch01 last good remote config survives new repository`() = runBlocking {
+        val (firstRepository, _) = repositoryFor()
+        firstRepository.storeLastGoodRemoteConfig(
+            VipRemoteConfig(success = true, currency = "PKR"),
+            etag = "\"cfg-1\"",
+        )
+        val (secondRepository, _) = repositoryFor()
+        val lastGood = secondRepository.lastGoodRemoteConfig()
+        assertNotNull(lastGood)
+        assertEquals("PKR", lastGood!!.config.currency)
+        assertEquals("\"cfg-1\"", lastGood.etag)
+    }
+
+    @Test
+    fun `batch01 degraded remote config is never stored`() = runBlocking {
+        val (repository, _) = repositoryFor()
+        repository.storeLastGoodRemoteConfig(
+            VipRemoteConfig(success = true, settingsUnavailable = true),
+            etag = "\"bad\"",
+        )
+        assertNull(repository.lastGoodRemoteConfig())
     }
 }

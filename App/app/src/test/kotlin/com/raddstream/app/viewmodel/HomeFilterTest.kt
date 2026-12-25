@@ -209,4 +209,24 @@ class HomeFilterTest {
             HomeFilter.entries.drop(9).map { it.label },
         )
     }
+
+    @Test
+    fun batch01LanguagePoolSeedPaintsCachedMatchingRowsOnly() {
+        val urdu = Post(id = 2, title = "Drama", language = "Urdu")
+        val urduTwin = Post(id = 2, title = "Drama", language = "Urdu")
+        val hindi = Post(id = 1, title = "Film", language = "Hindi")
+        val zeroId = Post(id = 0, title = "Zero", language = "Urdu")
+        val sections = listOf(
+            HomeSection(key = "recent", title = "Recent", type = null,
+                items = listOf(urdu, hindi, zeroId)),
+            HomeSection(key = "movie", title = "Movies", type = "movie",
+                items = listOf(urduTwin)),
+        )
+        val seed = languagePoolSeed(sections, "urdu")
+        assertEquals(listOf("Drama", "Zero"), seed.map { it.title })
+        assertEquals(
+            listOf(HomeFilter.Urdu, HomeFilter.Punjabi, HomeFilter.HindiDubbed),
+            LANGUAGE_POOL_PREFETCH_ORDER,
+        )
+    }
 }

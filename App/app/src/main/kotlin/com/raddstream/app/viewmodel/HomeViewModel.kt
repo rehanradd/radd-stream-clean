@@ -296,6 +296,28 @@ internal fun homeLanguageWireValue(filter: HomeFilter): String? = when (filter) 
 }
 
 /**
+ * Batch 0.1 cached category paint: rows already on this device
+ * (loaded rails) that truly carry [wire] audio, deduped, capped
+ * at the pool size. Painted the same frame as the chip tap while
+ * the server pool loads behind it — cached paint first, never a
+ * skeleton-only wait when real matching rows are already here.
+ * Pure.
+ */
+internal fun languagePoolSeed(
+    sections: List<HomeSection>,
+    wire: String,
+): List<Post> = sections
+    .flatMap { it.items }
+    .filter { isLanguagePost(it, wire) }
+    .distinctBy { it.listKey }
+    .take(24)
+
+/** Batch 0.1: idle prefetch order for named-language pools. Pure. */
+internal val LANGUAGE_POOL_PREFETCH_ORDER: List<HomeFilter> = listOf(
+    HomeFilter.Urdu, HomeFilter.Punjabi, HomeFilter.HindiDubbed,
+)
+
+/**
  * APK4625 preference ranking: the first-run region card promised
  * International = Hollywood/world, East Asian = K-Drama/C-Drama/
  * Anime, Desi = Bollywood/Hindi — but Home ignored the choice, so
@@ -1745,25 +1767,65 @@ class HomeViewModel @Inject constructor(
      * and need no pool. A failed fetch leaves the local filter as
      * the honest fallback; the next tap retries.
      */
+    /** Wires whose server pool already landed this process. A
+     *  seeded (local-rows) pool is not in here, so its server
+     *  fetch still runs and replaces the seed. */
+    private val languagePoolFetched = mutableSetOf<String>()
+
     fun ensureLanguagePool(filter: HomeFilter) {
+        viewModelScope.launch { loadLanguagePool(filter) }
+    }
+
+    /**
+     * Batch 0.1: idle prefetch of every named-language pool,
+     * sequential, after Home rails land — first Urdu/Punjabi/
+     * Hindi tap then paints from pool/cache (<300ms re-tap
+     * budget) instead of waiting network every process. The
+     * repository Room cache persists each pool across processes
+     * (SWR), so a later cold open answers stale at once too.
+     */
+    private fun prefetchLanguagePools() {
+        if (_uiState.value.kidsMode) return
+        viewModelScope.launch {
+            for (filter in LANGUAGE_POOL_PREFETCH_ORDER) {
+                loadLanguagePool(filter)
+            }
+        }
+    }
+
+    private suspend fun loadLanguagePool(filter: HomeFilter) {
         val wire = homeLanguageWireValue(filter) ?: return
         val state = _uiState.value
-        if (wire in state.languagePools || wire in state.languagePoolLoading) return
-        _uiState.update { it.copy(languagePoolLoading = it.languagePoolLoading + wire) }
-        viewModelScope.launch {
-            val posts = runCatching {
-                catalogRepository.getPosts(language = wire, page = 1, limit = 24).results.distinctBy { it.listKey }
-            }.getOrNull()
-            _uiState.update { current ->
-                current.copy(
-                    languagePoolLoading = current.languagePoolLoading - wire,
-                    languagePools = if (posts != null) {
-                        current.languagePools + (wire to posts)
-                    } else {
-                        current.languagePools
-                    },
-                )
-            }
+        if (wire in languagePoolFetched || wire in state.languagePoolLoading) return
+        // Cached paint first: real matching rows already loaded
+        // paint this frame; the server pool replaces them.
+        val seed = if (wire in state.languagePools) emptyList()
+            else languagePoolSeed(state.sections, wire)
+        _uiState.update {
+            it.copy(
+                languagePoolLoading = it.languagePoolLoading + wire,
+                languagePools = if (seed.isNotEmpty()) {
+                    it.languagePools + (wire to seed)
+                } else {
+                    it.languagePools
+                },
+            )
+        }
+        val posts = runCatching {
+            catalogRepository.getPosts(language = wire, page = 1, limit = 24).results.distinctBy { it.listKey }
+        }.getOrNull()
+        if (posts != null) languagePoolFetched += wire
+        _uiState.update { current ->
+            current.copy(
+                languagePoolLoading = current.languagePoolLoading - wire,
+                languagePools = if (posts != null) {
+                    current.languagePools + (wire to posts)
+                } else {
+                    // Failed fetch keeps the seeded local rows as
+                    // the honest fallback; next tap retries.
+                    current.languagePools
+                },
+            )
         }
     }
 
@@ -2303,6 +2365,9 @@ class HomeViewModel @Inject constructor(
                 }
                 val changed = _uiState.value.sections.any { it.items != beforeItems[it.key] }
                 if (changed) saveHomeCacheIfWorthwhile()
+                // Batch 0.1: rails painted — idle-prefetch language
+                // pools behind them (never gates first paint).
+                if (!offline) prefetchLanguagePools()
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {

@@ -124,6 +124,20 @@ class CatalogRepository @Inject constructor(
      */
     private val detailInFlight = ConcurrentHashMap<String, Deferred<*>>()
 
+    /**
+     * Batch 0.1 (25 Dec 2026): list/search/browse/facets calls in
+     * flight, by cache key. The cache-miss path used to fire one
+     * network call per caller, so a category tap-spam, a tab switch
+     * racing a rail load, or Home + Search asking the same page at
+     * once duplicated the request and queued behind itself. Same
+     * join rule as detail: identical key, one call, every caller
+     * awaits the same answer; a caller leaving never cancels it.
+     */
+    private val listInFlight = ConcurrentHashMap<String, Deferred<*>>()
+
+    /** Batch 0.1: suggest calls in flight, by trimmed lowercase query. */
+    private val suggestInFlight = ConcurrentHashMap<String, Deferred<*>>()
+
     /** Recipe plan cache: key -> (answer, storedAtMs). See
      *  [RecipePlanCache] policy — 45 s, 32 entries, nulls never
      *  cached, identical in-flight questions coalesce. */
@@ -150,8 +164,15 @@ class CatalogRepository @Inject constructor(
     private fun normalizedAudioKey(audio: String?): String? =
         audio?.trim()?.takeIf { it.isNotEmpty() }
 
+    private suspend fun <T> joinDetail(key: String, block: suspend () -> T): T =
+        joinInFlight(detailInFlight, key, block)
+
     @Suppress("UNCHECKED_CAST")
-    private suspend fun <T> joinDetail(key: String, block: suspend () -> T): T {
+    private suspend fun <T> joinInFlight(
+        inFlight: ConcurrentHashMap<String, Deferred<*>>,
+        key: String,
+        block: suspend () -> T,
+    ): T {
         // putIfAbsent, not computeIfAbsent: a fast-failing call can
         // complete (and its cleanup remove) inside the mapping
         // function — ConcurrentHashMap calls that a recursive update.
@@ -160,9 +181,9 @@ class CatalogRepository @Inject constructor(
         // request coalescing exists to prevent when press, click and
         // Detail race. Only the registered winner ever starts.
         val created = refreshScope.async(start = CoroutineStart.LAZY) { block() }
-        val deferred = (detailInFlight.putIfAbsent(key, created) ?: created) as Deferred<T>
+        val deferred = (inFlight.putIfAbsent(key, created) ?: created) as Deferred<T>
         if (deferred === created) {
-            created.invokeOnCompletion { detailInFlight.remove(key, created) }
+            created.invokeOnCompletion { inFlight.remove(key, created) }
             created.start()
         } else {
             created.cancel()
@@ -277,8 +298,16 @@ class CatalogRepository @Inject constructor(
             }
             return stale
         }
-        val fresh = fetch() ?: return null
-        apiResponseCache.put(key, fresh)
+        // Batch 0.1: identical cache-miss callers join ONE fetch.
+        // The winner stores the answer; every joiner still runs its
+        // own onResult (post-cache seeding) on the shared answer.
+        // A throw reaches every joiner exactly as the single caller
+        // saw it before, and stores nothing.
+        val fresh = joinInFlight(listInFlight, key) {
+            val answer = fetch() ?: return@joinInFlight null
+            apiResponseCache.put(key, answer)
+            answer
+        } ?: return null
         onResult(fresh)
         return fresh
     }
@@ -600,12 +629,21 @@ class CatalogRepository @Inject constructor(
      * the server answered and has no facets.
      */
     suspend fun getFacets(): FacetsResponse? {
-        return try {
-            apiProvider.current().getFacets()
-        } catch (_: HttpException) {
-            null
-        } catch (_: IOException) {
-            null
+        // Batch 0.1: facets cold generation measured 1.426s vs
+        // 0.066s warm (Lane D) and this call had no app cache at
+        // all — every Home load paid it. Same SWR cache as browse:
+        // fresh answers at once, stale answers at once + background
+        // refresh, identical misses coalesce, a failure answers
+        // null and caches nothing (the old contract).
+        val key = listCacheKey("facets:v1", cacheServer())
+        return cachedFetch(key, BROWSE_TTL_MS, FacetsResponse::class.java) {
+            try {
+                apiProvider.current().getFacets()
+            } catch (_: HttpException) {
+                null
+            } catch (_: IOException) {
+                null
+            }
         }
     }
 
@@ -638,21 +676,26 @@ class CatalogRepository @Inject constructor(
         suggestCache[key]?.takeIf {
             System.currentTimeMillis() - it.first < SuggestBounds.CACHE_TTL_MS
         }?.let { return it.second }
-        val result = runCatching {
-            val panel = runCatching { settingsRepository.panelControl.first() }.getOrNull()
-            if (query.trim().length < (panel?.searchMinChars ?: 1)) {
-                return@runCatching SuggestResult(emptyList(), emptyList())
-            }
-            val response = withTimeoutOrNull(SuggestBounds.TIMEOUT_MS) {
-                apiProvider.current().suggest(
-                    query.trim(), limit = panel?.searchSuggestions ?: 5,
+        // Batch 0.1: identical in-flight suggest joins one call —
+        // typing + submit + person-card refresh asked the same
+        // query in parallel and queued behind each other.
+        val result = joinInFlight(suggestInFlight, key) {
+            runCatching {
+                val panel = runCatching { settingsRepository.panelControl.first() }.getOrNull()
+                if (query.trim().length < (panel?.searchMinChars ?: 1)) {
+                    return@runCatching SuggestResult(emptyList(), emptyList())
+                }
+                val response = withTimeoutOrNull(SuggestBounds.TIMEOUT_MS) {
+                    apiProvider.current().suggest(
+                        query.trim(), limit = panel?.searchSuggestions ?: 5,
+                    )
+                } ?: return@runCatching null
+                SuggestResult(
+                    items = response.items,
+                    people = cleanSuggestPeople(response.people),
                 )
-            } ?: return@runCatching null
-            SuggestResult(
-                items = response.items,
-                people = cleanSuggestPeople(response.people),
-            )
-        }.getOrNull()
+            }.getOrNull()
+        }
         if (result != null) {
             if (suggestCache.size >= SuggestBounds.CACHE_MAX) suggestCache.clear()
             suggestCache[key] = System.currentTimeMillis() to result
@@ -1772,6 +1815,41 @@ class CatalogRepository @Inject constructor(
     } catch (_: IllegalStateException) {
         // No server configured yet — ApiProvider refuses before it builds a request.
         DetailProbe(httpStatus = null, bodyClaimsSuccess = null, noAnswer = true)
+    }
+
+    /**
+     * Batch 0.1: the last good remote-config body + its ETag,
+     * persisted so a cold process paints Home panel feed / update
+     * notice / broadcasts from last-good at once and revalidates
+     * async — first skeleton/posters never wait on cold config
+     * generation (Lane A: slim=2 cold 1.718s, 304-after-wait
+     * 1.678s). Server-scoped key: another server's config never
+     * paints here. Degraded bodies are never stored or served.
+     */
+    data class LastGoodRemoteConfig(
+        val config: VipRemoteConfig,
+        val etag: String? = null,
+    )
+
+    private suspend fun remoteConfigCacheKey(): String =
+        listCacheKey("remote-config:v1", cacheServer())
+
+    suspend fun lastGoodRemoteConfig(): LastGoodRemoteConfig? =
+        apiResponseCache.getStale(
+            remoteConfigCacheKey(), LastGoodRemoteConfig::class.java,
+        )?.takeIf { it.config.success && !it.config.settingsUnavailable }
+
+    suspend fun storeLastGoodRemoteConfig(
+        config: VipRemoteConfig,
+        etag: String?,
+    ) {
+        if (!config.success || config.settingsUnavailable) return
+        // Sections are already resolved (posts embedded); the
+        // slim=2 items map would duplicate every post on disk.
+        apiResponseCache.put(
+            remoteConfigCacheKey(),
+            LastGoodRemoteConfig(config.copy(items = emptyMap()), etag),
+        )
     }
 
     /** Live VIP prices and payment handles; slim=2 id-ref wire, resolved here. */

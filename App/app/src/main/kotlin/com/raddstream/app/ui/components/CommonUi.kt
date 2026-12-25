@@ -485,7 +485,9 @@ fun ShimmerBox(
     // Brighter than the page so loading reads as loading, not black void.
     // A caller whose bars sit ON another shimmer (hero skeleton) passes
     // a contrasting base, or bar and background paint the same tone.
-    val base = baseColor ?: MaterialTheme.colorScheme.surfaceContainerHigh
+    // Batch 0.1 design rule: light glass tier, not flat dark grey —
+    // the old surfaceContainerHigh skeleton read website-like/black.
+    val base = baseColor ?: MaterialTheme.colorScheme.surfaceContainerHighest
     if (reduceMotion) {
         if (bandOnly) {
             Box(modifier.clearAndSetSemantics { })
@@ -494,7 +496,9 @@ fun ShimmerBox(
         Box(modifier.clip(shape).background(base.copy(alpha = 0.5f)).clearAndSetSemantics { })
         return
     }
-    val highlight = MaterialTheme.colorScheme.onSurfaceVariant
+    // Batch 0.1: jade shine band (Radd Stream identity), visual
+    // first — loading reads as branded glass, never grey web box.
+    val highlight = MaterialTheme.colorScheme.primary
     val transition = rememberInfiniteTransition(label = "shimmer")
     val progress by transition.animateFloat(
         initialValue = 0f,
@@ -663,8 +667,13 @@ internal const val SPINNER_MIN_VISIBLE_MS = 500L
  * simply arrives, and a fast load never flashes a skeleton that reads as a
  * glitch. The gate lives in [ShimmerBox], the leaf every skeleton is built
  * from, so one number covers every screen.
+ *
+ * Batch 0.1 (25 Dec 2026): 200ms read as a black void on every
+ * category/tab/Detail open (APK4764) — the gate now only covers
+ * truly instant cache hits (80ms), so loading paint is on screen
+ * well inside the <1s skeleton budget.
  */
-internal const val SKELETON_DELAY_MS = 200L
+internal const val SKELETON_DELAY_MS = 80L
 
 @Composable
 fun rememberDelayedVisible(
@@ -1304,7 +1313,8 @@ fun ErrorState(
             Icon(
                 painter = painterResource(R.drawable.ic_action_cloud_off),
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                // Batch 0.1 small-flaw sweep: jade, not grey web icon.
+                tint = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.size(40.dp), // token-exempt: icon size, not spacing
             )
         },

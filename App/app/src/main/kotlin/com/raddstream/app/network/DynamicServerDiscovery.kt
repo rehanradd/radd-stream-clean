@@ -265,6 +265,18 @@ open class DynamicServerDiscovery @Inject constructor(
             return fallbackHost != null && host == fallbackHost
         }
 
+        /**
+         * Batch 0.1 fallback truth: only a 2xx catalog answer is
+         * healthy. A redirect is NOT — measured 25 Dec 2026, the
+         * dead Mumbai fallback IP answered `301 -> duckdns` while
+         * its API was 502 (service off since 27 Nov), and
+         * HttpURLConnection does not follow http->https, so the
+         * old 200..399 rule probed a dead server "healthy" and
+         * could trap the session on it. Pure.
+         */
+        fun probeStatusHealthy(status: Int?): Boolean =
+            status != null && status in 200..299
+
         /** True when enough time has passed since the last recovery attempt. */
         fun isRecoveryDue(lastAttemptMs: Long, nowMs: Long): Boolean {
             if (lastAttemptMs <= 0L) return true
@@ -352,7 +364,7 @@ open class DynamicServerDiscovery @Inject constructor(
             }
             val code = conn.responseCode
             status = code
-            code in 200..399
+            probeStatusHealthy(code)
         } catch (e: Exception) {
             failureName = e::class.java.simpleName
             false

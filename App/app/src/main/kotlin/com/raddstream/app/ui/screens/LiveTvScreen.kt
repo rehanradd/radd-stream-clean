@@ -1138,7 +1138,11 @@ internal fun LiveTvCategoryRow(
                     .testTag("liveTv_chip_all"),
             )
         }
-        items(liveTvCategoryOrder(categories)) { category ->
+        // Batch 0.1 crash guard: stable key (order fn already dedupes).
+        items(
+            liveTvCategoryOrder(categories),
+            key = { "live-cat-" + it.lowercase() },
+        ) { category ->
             RaddChip(
                 colors = raddFilterChipColors(),
                 selected = selectedCategory == category,

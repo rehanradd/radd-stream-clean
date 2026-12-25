@@ -1643,7 +1643,11 @@ internal fun FilterRail(
             contentPadding = PaddingValues(start = 0.dp, end = RaddTokens.Space.Lg, top = RaddTokens.Space.Xs, bottom = RaddTokens.Space.Xs),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            items(railTypeChips.drop(1)) { (label, value) ->
+            // Batch 0.1 crash guard: dedupe + stable key.
+            items(
+                railTypeChips.drop(1).distinctBy { it.second },
+                key = { "search-type-" + it.second },
+            ) { (label, value) ->
                 val selected = effectiveType == value
                 RaddChip(
                     colors = FilterChipDefaults.filterChipColors(
