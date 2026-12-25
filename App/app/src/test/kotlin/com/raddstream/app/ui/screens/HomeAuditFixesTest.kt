@@ -226,6 +226,7 @@ class HomeAuditFixesTest {
         // S4(c) (2027 Home fix): the third door — the Settings screen,
         // where the server address and everything else lives.
         compose.onNodeWithText("Open Settings").assertExists()
+        compose.onNodeWithText("Open Settings").performScrollTo()
         compose.onNodeWithText("Open Settings").performClick()
         assertTrue(settingsOpened)
     }
