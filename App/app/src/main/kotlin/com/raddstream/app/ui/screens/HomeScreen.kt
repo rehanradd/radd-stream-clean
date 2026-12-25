@@ -2314,19 +2314,20 @@ internal fun MainPageHeader(
         Modifier.fillMaxWidth()
             .background(
                 Brush.verticalGradient(
-                    listOf(Color(0xFF06231B), Color(0xFF04120E), MaterialTheme.colorScheme.background),
+                    listOf(MaterialTheme.colorScheme.primary.copy(alpha = 0.18f), MaterialTheme.colorScheme.background, MaterialTheme.colorScheme.background),
                 ),
             )
     ) {
         // Dark green pattern (Rehan screenshot): soft diagonal dots,
         // no slider on these pages; hero pages merge slider art instead.
+        val jadeDot = MaterialTheme.colorScheme.primary
         Canvas(Modifier.matchParentSize()) {
             val step = 26.dp.toPx()
             var y = step / 2
             while (y < size.height) {
                 var x = step / 2
                 while (x < size.width) {
-                    drawCircle(Color(0xFF2BC79A).copy(alpha = 0.07f), radius = 2.dp.toPx(), center = androidx.compose.ui.geometry.Offset(x, y))
+                    drawCircle(jadeDot.copy(alpha = 0.07f), radius = 2.dp.toPx(), center = androidx.compose.ui.geometry.Offset(x, y))
                     x += step
                 }
                 y += step

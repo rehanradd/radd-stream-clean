@@ -1850,7 +1850,7 @@ internal fun LiveTvInlinePlayer(
                         // behind the spinner. A later rebuffer keeps
                         // the picture and only spins over it.
                         .background(
-                            if (reachedReady) Color.Transparent else Color(0xFF0B1512),
+                            if (reachedReady) Color.Transparent else MaterialTheme.colorScheme.background,
                         )
                         .testTag("liveTv_inlineLoading"),
                     contentAlignment = Alignment.Center,
