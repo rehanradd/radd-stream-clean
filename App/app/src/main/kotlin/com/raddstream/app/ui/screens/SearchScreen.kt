@@ -1071,7 +1071,8 @@ internal fun SearchField(
     TextField(
         value = controller.value,
         onValueChange = { next -> controller.onUserEdit(next) },
-        modifier = modifier.fillMaxWidth().height(RaddTokens.Component.SearchFieldHeight) // exact 38dp.border(RaddTokens.Border.Hairline, Color.White.copy(alpha = 0.10f), RaddTokens.Shape.SearchGlass)
+        modifier = modifier.fillMaxWidth().height(RaddTokens.Component.SearchFieldHeight)
+            .border(RaddTokens.Border.Hairline, Color.White.copy(alpha = 0.10f), RaddTokens.Shape.SearchGlass)
             .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
             // Limrun 3472: a hardware/emulator Enter never reached
             // onSearch — it fell through to focus traversal and landed
@@ -1186,6 +1187,15 @@ internal fun SearchField(
             unfocusedIndicatorColor = Color.Transparent,
             disabledIndicatorColor = Color.Transparent,
             cursorColor = MaterialTheme.colorScheme.primary,
+            focusedTextColor = Color.White,
+            unfocusedTextColor = Color.White,
+            disabledTextColor = Color.White,
+            focusedPlaceholderColor = Color.White.copy(alpha = 0.90f),
+            unfocusedPlaceholderColor = Color.White.copy(alpha = 0.90f),
+            focusedLeadingIconColor = Color.White,
+            unfocusedLeadingIconColor = Color.White,
+            focusedTrailingIconColor = Color.White,
+            unfocusedTrailingIconColor = Color.White,
         ),
     )
     }

@@ -1935,10 +1935,10 @@ internal fun DetailContent(
                     chips = detailChips,
                     selectedAudio = selectedAudio,
                     onSelectAudio = onSelectAudio,
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier.weight(1.35f),
                 )
                 DetailQualitySelector(
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier.weight(0.9f),
                     qualityOptions = qualityOptions,
                     lockedBands = lockedQualityBands,
                     selectedBand = selectedBand,
@@ -1951,14 +1951,14 @@ internal fun DetailContent(
                         selectedSeason = season.number,
                         onSelectSeason = onSelectEpisodeRowSeason,
                         compact = true,
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier.weight(0.9f),
                     )
                     if (season.episodes.isNotEmpty()) {
                         DetailEpisodeDropdown(
                             episodes = seasonEpisodeNumbers,
                             selectedEpisode = selectedEpisode,
                             onSelectEpisode = { selectedEpisodeState = it },
-                            modifier = Modifier.weight(1f),
+                            modifier = Modifier.weight(0.85f),
                         )
                     }
                 }
@@ -2037,7 +2037,7 @@ internal fun DetailContent(
                                 Text(
                                     text = note,
                                     style = MaterialTheme.typography.bodyMedium.copy(
-                                        fontSize = brandSp(13), lineHeight = brandSp(18),
+                                        fontSize = brandSp(12), lineHeight = brandSp(16),
                                     ),
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = pageSides,
@@ -2340,7 +2340,7 @@ internal fun DetailContent(
                 // Extra bottom clearance: Report/Follow must
                 // scroll fully clear of the bottom nav, never
                 // sit half-cut under it at the list end.
-                modifier = pageSides.padding(bottom = 112.dp), // token-exempt: Share/Report clear nav+gesture
+                modifier = pageSides.padding(bottom = 144.dp), // token-exempt: Share/Report clear nav+gesture
                 isFavorite = isFavorite,
                 onToggleFavorite = onToggleFavorite,
                 isSeries = isSeries,
@@ -5080,7 +5080,7 @@ private fun DetailDropdownPill(
         Icon(
             painterResource(iconRes),
             contentDescription = null,
-            modifier = Modifier.size(RaddTokens.Icon.Md),
+            modifier = Modifier.size(18.dp), // token-exempt: selector fit
             tint = MaterialTheme.colorScheme.primary,
         )
         Text(

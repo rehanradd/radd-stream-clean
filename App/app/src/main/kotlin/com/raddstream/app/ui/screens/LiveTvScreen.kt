@@ -1594,7 +1594,7 @@ internal fun liveInlineShowsLoading(hasUrl: Boolean, playbackState: Int, hasErro
  * Retry (channels below stay one tap away) instead of loading
  * forever — a tapped channel included.
  */
-internal const val LIVE_INLINE_FIRST_FRAME_TIMEOUT_MS: Long = 12_000L
+internal const val LIVE_INLINE_FIRST_FRAME_TIMEOUT_MS: Long = 7_000L
 
 internal fun liveInlineLoadTimedOut(
     elapsedMs: Long,
@@ -1841,7 +1841,7 @@ internal fun LiveTvInlinePlayer(
                         // behind the spinner. A later rebuffer keeps
                         // the picture and only spins over it.
                         .background(
-                            if (reachedReady) Color.Transparent else Color.Black,
+                            if (reachedReady) Color.Transparent else Color(0xFF0B1512),
                         )
                         .testTag("liveTv_inlineLoading"),
                     contentAlignment = Alignment.Center,
@@ -2005,7 +2005,7 @@ internal fun LivePopularSlider(channels: List<LiveTvChannel>, onClick: (LiveTvCh
                     .clickable { onClick(ch) }.padding(RaddTokens.Space.Md)) {
                     Column(Modifier.align(Alignment.BottomStart)) {
                         Text("● LIVE", color = MaterialTheme.colorScheme.primary, fontSize = com.raddstream.app.ui.theme.brandSp(11), fontWeight = FontWeight.Bold)
-                        Text(ch.name, color = Color.White, fontWeight = FontWeight.ExtraBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        Text(ch.name, color = Color.White, fontWeight = FontWeight.ExtraBold, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.fillMaxWidth())
                         Text(categoryLabel(ch.category), color = Color.White.copy(alpha=.75f), fontSize = com.raddstream.app.ui.theme.brandSp(12), maxLines = 1)
                     }
                     if (ch.logoUrl.isBlank()) Text(channelMonogram(ch.name) ?: "", color=Color.White.copy(alpha=.9f), fontWeight=FontWeight.ExtraBold, modifier=Modifier.align(Alignment.TopStart))

@@ -2619,7 +2619,7 @@ private fun SettingsNavRow(
                     color = MaterialTheme.colorScheme.primary,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(0.6f, fill = false),
+                    modifier = Modifier.widthIn(max = 112.dp), // value never squeezes title
                 )
             }
             Icon(

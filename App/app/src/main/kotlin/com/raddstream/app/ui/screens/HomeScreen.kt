@@ -2736,7 +2736,7 @@ internal fun HomeCategoriesRow(
                 // stays 44dp tall around the 25dp visual.
                 Box(
                     modifier = Modifier
-                        .width(74.dp) // token-exempt: approved category chip
+                        .width(if (category.label.length > 6) 88.dp else 74.dp) // token-exempt: approved category chip, long label fits
                         .height(44.dp) // token-exempt: chip touch height
                         .clickable {
                             val filter = category.filter
@@ -2781,7 +2781,7 @@ internal fun HomeCategoriesRow(
                         }
                         Text(
                             text = category.label,
-                            fontSize = brandSp(12),
+                            fontSize = brandSp(if (category.label.length > 6) 11 else 12),
                             lineHeight = brandSp(14),
                             fontWeight = FontWeight.Bold,
                             color = Color.White,
