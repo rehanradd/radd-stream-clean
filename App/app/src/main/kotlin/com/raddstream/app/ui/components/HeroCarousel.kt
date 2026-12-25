@@ -706,20 +706,38 @@ private fun HeroInfoCard(
                 .align(Alignment.BottomStart)
                 .fillMaxWidth()
                 .height(58.dp) // token-exempt: info card, 6dp smaller
-                .clip(RoundedCornerShape(12.dp)) // token-exempt: best-target info radius
+                .clip(RoundedCornerShape(9.dp)) // token-exempt: smaller info radius
                 .background(Color.White.copy(alpha = 0.10f))
                 .border(
                     RaddTokens.Border.Hairline,
                     MaterialTheme.colorScheme.primary.copy(alpha = 0.35f),
-                    RoundedCornerShape(12.dp), // token-exempt: thin lighting border
+                    RoundedCornerShape(9.dp), // token-exempt: thin lighting border
                 )
                 .clickable(onClick = onOpen)
-                .padding(start = 62.dp, end = 8.dp), // token-exempt: poster 44 + inset 10 + gap 8
+                .padding(start = 48.dp, end = 6.dp), // token-exempt: poster 34 + inset 8 + gap 6
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            // Decorative card only: big title above already names it,
-            // no duplicate title/meta text inside (Rehan approved).
-            Spacer(Modifier.weight(1f))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = title,
+                    color = Color.White,
+                    fontSize = brandSp(12),
+                    lineHeight = brandSp(14),
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (meta1.isNotBlank()) {
+                    Text(
+                        text = meta1,
+                        color = RaddMockupMuted,
+                        fontSize = brandSp(9),
+                        lineHeight = brandSp(11),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
             if (onPlay != null) {
                 Box(
                     modifier = Modifier
@@ -773,10 +791,10 @@ private fun HeroInfoCard(
             contentScale = ContentScale.Crop,
             modifier = Modifier
                 .align(Alignment.TopStart)
-                .padding(start = 10.dp) // token-exempt: poster inset
-                .width(44.dp) // token-exempt: info poster
-                .height(54.dp) // token-exempt: info poster
-                .clip(RoundedCornerShape(6.dp)) // token-exempt: info poster radius
+                .padding(start = 8.dp) // token-exempt: poster book sheet inset
+                .width(34.dp) // token-exempt: info poster book sheet
+                .height(48.dp) // token-exempt: info poster book sheet
+                .clip(RoundedCornerShape(4.dp)) // token-exempt: info poster radius
                 .clickable(onClick = onOpen),
             fallbackLabel = null,
         )
