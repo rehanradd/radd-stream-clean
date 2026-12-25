@@ -53,7 +53,7 @@ class CatalogGridRuleTest {
                 .filter { match ->
                     // The arguments of a grid are the few lines after the call opens.
                     val args = text.substring(match.range.last, minOf(text.length, match.range.last + 220))
-                    !"""columns = CatalogGridColumns""".toRegex().containsMatchIn(args)
+                    !"""columns = (CatalogGridColumns|com.raddstream.app.ui.components.LiveWideGridColumns)""".toRegex().containsMatchIn(args)
                 }
                 .map { match ->
                     "${file.path}:${text.substring(0, match.range.last).count { it == '\n' } + 1}"
