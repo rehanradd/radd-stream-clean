@@ -11,7 +11,7 @@ class Loop100MegaPlayerCoreTest {
         assertEquals(AspectMode.FIXED_WIDTH, AspectMode.nextOf(AspectMode.FILL))
         assertEquals(AspectMode.FIXED_HEIGHT, AspectMode.nextOf(AspectMode.FIXED_WIDTH))
         assertEquals(AspectMode.FIT, AspectMode.nextOf(AspectMode.FIXED_HEIGHT))
-        assertEquals(listOf("100%", "Crop", "Stretch", "Fill width", "Fill height"),
+        assertEquals(listOf("Whole picture", "Crop", "Stretch", "Fill width", "Fill height"),
             AspectMode.entries.map { it.label })
     }
 

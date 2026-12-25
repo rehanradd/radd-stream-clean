@@ -1686,6 +1686,17 @@ fun batchBandAtOrBelow(available: Collection<String>, picked: String): String? =
 fun episodeBandSizeBytes(bandSizes: Map<String, Long?>, picked: String): Long? {
     if (bandSizes.isEmpty()) return null
     val band = batchBandAtOrBelow(bandSizes.keys, picked) ?: return null
+    // Lane B: never price a pick with a HIGHER band's size — an
+    // episode with only a 1080p copy made the 480p chip read
+    // ~900 MB. The copy may still save (never a dead chip), but
+    // its size is not the picked band's size, so it is omitted.
+    val pickedHeight = bandHeight(picked)
+    val bandHeightValue = bandHeight(band)
+    if (pickedHeight != null && bandHeightValue != null &&
+        bandHeightValue > pickedHeight
+    ) {
+        return null
+    }
     return (bandSizes[band]
         ?: bandSizes.entries.firstOrNull { sameBand(it.key, band) }?.value)
         ?.takeIf { it >= 1_000_000 }

@@ -2439,8 +2439,11 @@ private fun DetailMoreSheet(
         ?: listOfNotNull(
             selectedBand?.takeIf { it != LadderForScope.AUTO }
                 ?.let { upgradeBandShortName(it) } ?: "Auto",
-            qualityOptions.firstOrNull { it.sizeBytes != null }
-                ?.sizeBytes?.let { formatMiB(it) },
+            // Size only for the selected band itself; Auto names
+            // no band, so it names no size either.
+            qualityOptions.firstOrNull {
+                selectedBand != null && it.band == selectedBand
+            }?.honestPerBandSizeBytes?.let { formatMiB(it) },
         ).joinToString(" \u00b7 ")
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -6169,7 +6172,7 @@ internal fun DetailQualitySheetContent(
                 qualitySizeLine = selectedMovieRow?.let { row ->
                     listOfNotNull(
                         com.raddstream.app.viewmodel.shortBandLabel(row.band),
-                        row.option?.sizeBytes?.takeIf { it >= 1_000_000 }
+                        row.option?.honestPerBandSizeBytes
                             ?.let { formatMiB(it) },
                     ).joinToString(" \u00b7 ")
                 },
@@ -6914,7 +6917,7 @@ internal fun DetailQualitySheetContent(
                             count = sheet.batchEpisodes?.size ?: 0,
                             bandLabel = com.raddstream.app.viewmodel
                                 .shortBandLabel(row.band),
-                            sizeBytes = row.option?.sizeBytes,
+                            sizeBytes = row.option?.honestPerBandSizeBytes,
                         )
                     } else {
                         movieDownloadFooterText(
@@ -6923,7 +6926,7 @@ internal fun DetailQualitySheetContent(
                             ),
                             bandLabel = com.raddstream.app.viewmodel
                                 .shortBandLabel(row.band),
-                            sizeBytes = row.option?.sizeBytes,
+                            sizeBytes = row.option?.honestPerBandSizeBytes,
                         )
                     },
                     fontWeight = FontWeight.Bold,

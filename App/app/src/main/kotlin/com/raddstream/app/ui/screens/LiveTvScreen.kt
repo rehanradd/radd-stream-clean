@@ -67,6 +67,7 @@ import com.raddstream.app.brand.Brand
 import com.raddstream.app.http.HeaderAwareHttpDataSourceFactory
 import com.raddstream.app.http.MediaHttpDataSource
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
@@ -772,7 +773,7 @@ internal fun LiveTvChannelGrid(
         LazyColumn(
             state = listState,
             modifier = Modifier.fillMaxSize().testTag("liveTv_grid"),
-            contentPadding = PaddingValues(top = RaddTokens.Space.Sm, bottom = 80.dp, start = RaddTokens.Space.Lg, end = RaddTokens.Space.Lg), // token-exempt: back-to-top clearance
+            contentPadding = PaddingValues(top = RaddTokens.Space.Sm, bottom = 96.dp, start = RaddTokens.Space.Lg, end = RaddTokens.Space.Lg), // token-exempt: back-to-top clearance (48 FAB + 24 seat + 24 air, last row never under FAB/nav)
             verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Xs),
         ) {
             if (adDesign.adPlacementVisible(AdPlacements.LIVE_TV, adViewer)) {
@@ -799,7 +800,7 @@ internal fun LiveTvChannelGrid(
                 } },
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
-                    .padding(RaddTokens.Space.Lg)
+                    .padding(end = RaddTokens.Space.Lg, bottom = 24.dp) // token-exempt: FAB seat above bottom nav
                     .background(MaterialTheme.colorScheme.surfaceVariant, CircleShape)
                     .testTag("liveTv_backToTop")
                     .semantics { contentDescription = "Back to top" },
@@ -1696,6 +1697,23 @@ internal fun liveInlineLoadTimedOut(
  * (widthFraction, heightFraction) of the frame; unknown aspect
  * fills the frame until the first video size lands.
  */
+/**
+ * Lane B Live overlap: in landscape / on a short screen a full-width
+ * 16:9 inline player ate the whole height and the search, chips and
+ * channel rows were squeezed under it. The video box is capped to
+ * 42% of the screen height (centred, same 16:9 shape), so channels
+ * below stay visible and tappable. Portrait phones keep full width.
+ * Pure.
+ */
+internal fun liveInlineVideoWidthDp(
+    screenWidthDp: Int,
+    screenHeightDp: Int,
+): Int {
+    if (screenWidthDp <= 0 || screenHeightDp <= 0) return screenWidthDp
+    val capped = (screenHeightDp * 0.42f * 16f / 9f).toInt()
+    return minOf(screenWidthDp, capped).coerceAtLeast(1)
+}
+
 internal fun liveInlineFitFraction(
     videoAspect: Float?,
     boxAspect: Float = CardGeometry.WIDE_ART_ASPECT,
@@ -1827,9 +1845,18 @@ internal fun LiveTvInlinePlayer(
         }
     }
     val showError = hasError || resolveFailed
+    val liveConfig = LocalConfiguration.current
     Column(Modifier.fillMaxWidth().statusBarsPadding().testTag("liveTv_inlinePlayer")) {
         Box(
-            Modifier.fillMaxWidth().aspectRatio(CardGeometry.WIDE_ART_ASPECT)
+            Modifier
+                .align(Alignment.CenterHorizontally)
+                .width(
+                    liveInlineVideoWidthDp(
+                        liveConfig.screenWidthDp,
+                        liveConfig.screenHeightDp,
+                    ).dp,
+                )
+                .aspectRatio(CardGeometry.WIDE_ART_ASPECT)
                 .background(Color.Black)
                 .semantics { contentDescription = "${channel.name} playing inline" },
             contentAlignment = Alignment.Center,

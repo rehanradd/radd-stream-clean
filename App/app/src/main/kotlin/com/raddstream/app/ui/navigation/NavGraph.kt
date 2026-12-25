@@ -694,16 +694,22 @@ internal fun tabRestoreState(routePattern: String): Boolean = routePattern != Sc
 /** APK4740: one Back press on Home exited the app at once (twice in
  *  the Limrun run). Home root now warns once; a second press inside
  *  the window exits. Pure. */
-internal enum class HomeBackAction { Warn, Exit }
+internal enum class HomeBackAction { Warn, Exit, Pop }
 
 internal const val HomeBackExitWindowMs = 2_000L
 
-internal fun homeBackAction(nowMs: Long, lastWarnMs: Long): HomeBackAction =
-    if (lastWarnMs > 0L && nowMs - lastWarnMs in 0..HomeBackExitWindowMs) {
+internal fun homeBackAction(
+    nowMs: Long,
+    lastWarnMs: Long,
+    hasPrevious: Boolean = false,
+): HomeBackAction = when {
+    // Home over an earlier tab/detail segment: Back returns there,
+    // it never warns/exits over a stack the viewer can walk back.
+    hasPrevious -> HomeBackAction.Pop
+    lastWarnMs > 0L && nowMs - lastWarnMs in 0..HomeBackExitWindowMs ->
         HomeBackAction.Exit
-    } else {
-        HomeBackAction.Warn
-    }
+    else -> HomeBackAction.Warn
+}
 
 /** Panel open-screen target -> (route pattern, plain navigate address). */
 internal fun panelOpenScreenRoutes(target: String): Pair<String, String>? = when (target) {
@@ -792,9 +798,25 @@ fun RaddStreamNavGraph(
     // keeps the system back (pop) untouched.
     val homeBackContext = LocalContext.current
     var homeBackWarnedAtMs by remember { mutableStateOf(0L) }
+    // Leaving Home clears the warning: warn, visit another tab,
+    // return inside the window and press Back must warn again,
+    // never exit on a stale warning.
+    LaunchedEffect(currentRoute) {
+        if (currentRoute != Screen.Home.route) homeBackWarnedAtMs = 0L
+    }
     BackHandler(enabled = currentRoute == Screen.Home.route) {
         val nowMs = System.currentTimeMillis()
-        when (homeBackAction(nowMs, homeBackWarnedAtMs)) {
+        when (
+            homeBackAction(
+                nowMs,
+                homeBackWarnedAtMs,
+                hasPrevious = navController.previousBackStackEntry != null,
+            )
+        ) {
+            HomeBackAction.Pop -> {
+                homeBackWarnedAtMs = 0L
+                navController.popBackStack()
+            }
             HomeBackAction.Exit -> (homeBackContext as? Activity)?.finish()
             HomeBackAction.Warn -> {
                 homeBackWarnedAtMs = nowMs

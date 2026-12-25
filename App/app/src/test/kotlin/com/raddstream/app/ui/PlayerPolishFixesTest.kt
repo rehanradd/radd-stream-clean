@@ -118,11 +118,11 @@ class PlayerPolishFixesTest {
         assertTrue(viewModel.contains("fun setAspectFromPinch(mode: AspectMode)"))
         assertTrue(
             "the zoom chip must stay visible while zoomed, not ride the chrome",
-            screen.contains("visible = state.aspect != AspectMode.FIT"),
+            screen.contains("aspectResetChipVisible("),
         )
         assertFalse(
             "the zoom chip must not hide with the chrome after 3 s",
-            screen.contains("chromeVisible && state.aspect != AspectMode.FIT"),
+            screen.contains("chromeVisible && state.aspect"),
         )
     }
 
