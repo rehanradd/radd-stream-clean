@@ -322,23 +322,6 @@ internal fun LiveTvContent(
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
-                        // Tamasha-inspired (owner, 24 Dec 2026): a shiny
-                        // LIVE pill beside the title — the screen reads
-                        // as live television at first glance, in Radd
-                        // jade (never red, brand rule).
-                        Box(
-                            modifier = Modifier
-                                .shinyJadeBackground(RaddTokens.Shape.Pill)
-                                .padding(horizontal = RaddTokens.Space.Sm, vertical = RaddTokens.Component.LivePillPaddingVertical),
-                        ) {
-                            Text(
-                                "● LIVE",
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.ExtraBold,
-                                color = MaterialTheme.colorScheme.onPrimary,
-                                maxLines = 1,
-                            )
-                        }
                     }
                 },
                 navigationIcon = {
@@ -777,7 +760,7 @@ internal fun LiveTvChannelGrid(
         LazyColumn(
             state = listState,
             modifier = Modifier.fillMaxSize().testTag("liveTv_grid"),
-            contentPadding = PaddingValues(top = RaddTokens.Space.Sm, bottom = 96.dp, start = RaddTokens.Space.Lg, end = RaddTokens.Space.Lg), // token-exempt: back-to-top clearance (48 FAB + 24 seat + 24 air, last row never under FAB/nav)
+            contentPadding = PaddingValues(top = RaddTokens.Space.Sm, bottom = 96.dp, start = RaddTokens.Space.Md, end = RaddTokens.Space.Md), // token-exempt: back-to-top clearance (48 FAB + 24 seat + 24 air, last row never under FAB/nav)
             verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Xs),
         ) {
             if (adDesign.adPlacementVisible(AdPlacements.LIVE_TV, adViewer)) {
@@ -905,7 +888,7 @@ internal fun LiveTvEqualizer() {
 /**
  * Approved-mockup channel row (owner, 24 Dec 2026): logo plate, name,
  * "Category • Language", star (existing favourite door), chevron; the
- * playing row swaps chevron for equalizer + LIVE pill on a jade tint
+ * playing row adds equalizer + LIVE pill on a jade tint
  * with a left jade bar. One spoken sentence per row, as the card had.
  */
 @OptIn(ExperimentalFoundationApi::class)
@@ -1004,13 +987,6 @@ internal fun LiveTvChannelRow(
                 LiveTvEqualizer()
                 LiveTvLivePill(isDead)
             }
-        } else {
-            Icon(
-                painterResource(R.drawable.ic_action_chevron_right),
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(RaddTokens.Icon.Sm).clearAndSetSemantics { },
-            )
         }
     }
 }
@@ -2009,7 +1985,7 @@ internal fun LiveTvInlinePlayer(
             }
         }
         Row(
-            Modifier.fillMaxWidth().padding(horizontal = RaddTokens.Space.Lg, vertical = RaddTokens.Space.Md),
+            Modifier.fillMaxWidth().padding(horizontal = RaddTokens.Space.Md, vertical = RaddTokens.Space.Md),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Md),
         ) {
@@ -2033,7 +2009,6 @@ internal fun LiveTvInlinePlayer(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.testTag("liveTv_inlineMeta"),
                 )
-                LiveTvLivePill()
             }
             IconButton(
                 onClick = onFavoriteClick,

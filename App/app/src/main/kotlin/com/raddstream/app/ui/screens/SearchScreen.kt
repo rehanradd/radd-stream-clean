@@ -39,13 +39,13 @@ import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items as gridItems
-import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardActions
@@ -159,6 +159,7 @@ import com.raddstream.app.player.PastedText
 import com.raddstream.app.player.classifyPastedText
 import com.raddstream.app.ui.components.CatalogGridColumns
 import com.raddstream.app.ui.components.LocalCardAudioPreference
+import com.raddstream.app.ui.components.posterCastLine
 import com.raddstream.app.ui.components.posterLanguageBadge
 import com.raddstream.app.ui.components.CastRow
 import com.raddstream.app.ui.components.CatalogImage
@@ -1889,52 +1890,226 @@ internal fun LocalSearchResults(
     onResultClick: (LocalSearchResult) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    // MovieBox lane (24 Dec 2026): instant answers land in the same
-    // 3-column poster grid as real results and Browse — no hand-chunked
-    // rows, same cell geometry, white two-line title. The poster is
-    // the answer; year/type still speak for TalkBack.
-    LazyVerticalGrid(
-        columns = CatalogGridColumns,
+    // MovieBox list rows (25 Dec 2026, item 14): instant answers
+    // use the same row shape as server results — poster left,
+    // title + year/type, play circle right — never a poster grid
+    // that reflows into rows when the server answer lands.
+    LazyColumn(
         modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(top = RaddTokens.Space.Sm, bottom = RaddTokens.Space.Xl),
-        horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm),
-        verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Md), // owner reject 23:47: 12dp grid rhythm, was 16 website
+        contentPadding = PaddingValues(top = RaddTokens.Space.Sm, bottom = 96.dp), // token-exempt: last row clears nav/keyboard
+        verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Xs),
     ) {
-        gridItems(results, key = { "${it.title.lowercase()}|${it.type}|${it.year}" }) { result ->
-            val spoken = listOfNotNull(
-                result.title,
+        items(results, key = { "${it.title.lowercase()}|${it.type}|${it.year}" }) { result ->
+            val meta = listOfNotNull(
                 displayYearLabel(result.year, currentCalendarYear()),
                 normalizeTypeLabel(result.type).takeIf { it != "Other" },
-            ).joinToString(", ")
-            Column(
+            ).joinToString(" \u00b7 ")
+            val spoken = listOf(result.title, meta)
+                .filter { it.isNotBlank() }.joinToString(", ")
+            Row(
                 modifier = Modifier
-                    .heightIn(min = RaddTokens.Touch.MinTarget)
+                    .fillMaxWidth()
+                    .heightIn(min = 76.dp) // token-exempt: MovieBox row 68-76dp
+                    .clip(RaddTokens.Shape.Card)
                     .testTag("$LocalResultRowTagPrefix${result.title}")
-                    .semantics(mergeDescendants = true) { contentDescription = spoken }
-                    .clickable { onResultClick(result) },
-                verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Xxs),
+                    .semantics { contentDescription = spoken }
+                    .clickable { onResultClick(result) }
+                    .padding(vertical = RaddTokens.Space.Micro),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Md),
             ) {
                 CatalogImage(
                     url = result.posterUrl,
                     contentDescription = null,
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .aspectRatio(CardGeometry.POSTER_ASPECT)
+                        .size(width = 48.dp, height = 72.dp) // token-exempt: 2:3 row poster
                         .clip(RaddTokens.Shape.Poster),
                     surface = ImageSurface.Thumb,
-                    fallbackLabel = null,
+                    fallbackLabel = result.title,
                     slotAspect = CardGeometry.POSTER_ASPECT,
                     fitWideArt = true,
                 )
+                Column(
+                    Modifier.weight(1f).clearAndSetSemantics { },
+                    verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Micro),
+                ) {
+                    Text(
+                        result.title,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    if (meta.isNotBlank()) {
+                        Text(
+                            meta,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+                SearchPlayCircle()
+            }
+        }
+    }
+}
+
+/**
+ * MovieBox search row meta (25 Dec 2026, item 14): season first when
+ * this row IS one season (seasons stay separate rows, each with its
+ * OWN year from [Post.yearLabel]), else year + type; honest rating
+ * last. No genre/language repeat — language is the top-right badge,
+ * cast is its own line. Pure, so a test pins season years.
+ */
+internal fun searchResultMetaLine(post: Post): String = listOfNotNull(
+    post.seasonCardLabel,
+    post.yearLabel,
+    post.typeLabel?.takeIf { post.seasonCardLabel == null },
+    UserWords.displayRating(post.imdbRating)?.let { "\u2605 $it" },
+).distinct().joinToString(" \u00b7 ")
+
+/** Small jade play disc shared by the search list rows (paint only;
+ *  the whole row is the one tap target and spoken node). */
+@Composable
+private fun SearchPlayCircle() {
+    Box(
+        Modifier.size(36.dp) // token-exempt: MovieBox play disc geometry
+            .clip(CircleShape)
+            .background(MaterialTheme.colorScheme.primary)
+            .clearAndSetSemantics { },
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            painterResource(R.drawable.ic_player_play_filled),
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onPrimary,
+            modifier = Modifier.size(18.dp), // token-exempt: play glyph in 36dp disc
+        )
+    }
+}
+
+/**
+ * MovieBox list row (25 Dec 2026, item 14): typed results are rows,
+ * not the poster grid — 76dp, poster left (48x72, radius 8, branded
+ * title fallback, never blank), title/meta/top-2 cast, language
+ * badge top-right, play circle right. One tap opens Detail (same
+ * copy/season/language the row names). Large font grows the row
+ * (heightIn min, title 2 lines, meta/cast 1 line ellipsis) — no
+ * overlap. Discovery/browse keep the poster grid; only typed
+ * search answers read as a list, like MovieBox.
+ */
+@Composable
+internal fun SearchResultListRow(
+    post: Post,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val title = UserWords.detailTitle(
+        displayTitle = post.displayTitleWire,
+        cleanTitle = post.cleanTitle,
+        title = post.title,
+        year = post.year,
+        contentType = post.contentType,
+        languages = com.raddstream.app.network.models.WireText.listOf(post.language),
+    )
+    val badgeShown = com.raddstream.app.ui.theme.LocalAppDesign.current
+        .featureShown("language_badge")
+    val badge = posterLanguageBadge(post, LocalCardAudioPreference.current)
+    val meta = searchResultMetaLine(post)
+    val cast = posterCastLine(post)
+    val a11y = listOfNotNull(
+        title,
+        meta.takeIf { it.isNotBlank() },
+        cast?.let { "starring $it" },
+        badge.takeIf { badgeShown }?.let { "$it audio" },
+    ).joinToString(", ")
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .heightIn(min = 76.dp) // token-exempt: MovieBox row 68-76dp
+            .clip(RaddTokens.Shape.Card)
+            .semantics { contentDescription = a11y }
+            .clickable { onClick() }
+            .padding(vertical = RaddTokens.Space.Micro),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Md),
+    ) {
+        CatalogImage(
+            url = post.posterUrl,
+            contentDescription = null,
+            modifier = Modifier
+                .size(width = 48.dp, height = 72.dp) // token-exempt: 2:3 row poster
+                .clip(RaddTokens.Shape.Poster),
+            surface = ImageSurface.Thumb,
+            fallbackLabel = title,
+            slotAspect = CardGeometry.POSTER_ASPECT,
+            fitWideArt = true,
+        )
+        Column(
+            Modifier.weight(1f).clearAndSetSemantics { },
+            verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Micro),
+        ) {
+            Text(
+                title,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (meta.isNotBlank()) {
                 Text(
-                    result.title,
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 2,
+                    meta,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
+            if (cast != null) {
+                Text(
+                    cast,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+        Column(
+            Modifier.height(72.dp).clearAndSetSemantics { }, // token-exempt: badge top, play bottom, poster height
+            horizontalAlignment = Alignment.End,
+            verticalArrangement = Arrangement.SpaceBetween,
+        ) {
+            if (badgeShown) {
+                Text(
+                    text = badge,
+                    color = Color.White,
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontSize = brandSp(10), lineHeight = brandSp(12),
+                    ),
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    modifier = Modifier
+                        .clip(RaddTokens.Shape.Pill)
+                        .background(Color.Black.copy(alpha = 0.82f))
+                        .border(
+                            RaddTokens.Border.Hairline,
+                            MaterialTheme.colorScheme.primary,
+                            RaddTokens.Shape.Pill,
+                        )
+                        .padding(
+                            horizontal = RaddTokens.Space.Sm,
+                            vertical = RaddTokens.Space.Micro,
+                        ),
+                )
+            } else {
+                Spacer(Modifier.height(RaddTokens.Space.Md))
+            }
+            SearchPlayCircle()
         }
     }
 }
@@ -2810,7 +2985,7 @@ internal fun SearchContent(
     // keyboard covering the top row was the other half of the complaint (the first
     // half was submit, handled at the field). Hoisted here so the list state is
     // remembered unconditionally, not inside the branch that renders the list.
-    val gridState = rememberLazyGridState()
+    val gridState = rememberLazyListState()
     val focusManager = LocalFocusManager.current
     // Revyl 3413: leaving Search dismisses the keyboard AND clears the
     // field's focus. Opening a title used to do neither, so the field
@@ -3029,26 +3204,24 @@ internal fun SearchContent(
             },
         )
         else -> {
-            // MovieBox lane (24 Dec 2026): results are the one unified
-            // 3-column poster grid (CatalogGridColumns, 8dp gaps, same
-            // PosterCard gridStyle + badges + season pill as Browse and
-            // discovery). Headers/count/live rows span the grid. No ad
-            // card ever sits in the results.
-            LazyVerticalGrid(
-                columns = CatalogGridColumns,
+            // MovieBox list rows (25 Dec 2026, item 14): typed
+            // results are 76dp rows (poster left, title/meta/cast,
+            // badge top-right, play circle right); discovery/browse
+            // keep the poster grid. No ad card ever sits in results.
+            // Bottom 96dp: last row clears bottom nav + keyboard.
+            LazyColumn(
                 state = gridState,
                 modifier = Modifier.fillMaxSize().testTag(SearchResultsListTag),
-                contentPadding = PaddingValues(bottom = RaddTokens.Space.Xl),
-                horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm),
-                verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Md), // owner reject 23:47: 12dp grid rhythm, was 16 website
+                contentPadding = PaddingValues(bottom = 96.dp), // token-exempt: nav/keyboard clearance
+                verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Xs),
             ) {
                 if (!state.kidsMode && isLiveTvSearchQuery(state.query)) {
-                    item(key = "liveTvEntry", span = { GridItemSpan(maxLineSpan) }) {
+                    item(key = "liveTvEntry") {
                         LiveTvSearchEntry(onClick = { dismissKeyboard(); onOpenLiveTv() })
                     }
                 }
                 if (!state.kidsMode) {
-                    gridItems(liveChannelMatches(state.query, liveChannels), key = { "liveChannel_${it.streamId}" }, span = { GridItemSpan(maxLineSpan) }) { channel ->
+                    items(liveChannelMatches(state.query, liveChannels), key = { "liveChannel_${it.streamId}" }) { channel ->
                         LiveChannelSearchRow(channel) { dismissKeyboard(); onPlayLiveChannel(channel.streamId, channel.name) }
                     }
                 }
@@ -3080,7 +3253,7 @@ internal fun SearchContent(
                     else -> state.visibleFirstPageTotal
                 }
                 if (!isRefreshing && countTotal > 0) {
-                    item(span = { GridItemSpan(maxLineSpan) }) {
+                    item {
                         Text(
                             text = resultCountText(
                                 countTotal,
@@ -3097,7 +3270,7 @@ internal fun SearchContent(
                 // signal that they are refreshing, so the stale list below it
                 // is never mistaken for the new answer.
                 if (isRefreshing) {
-                    item(span = { GridItemSpan(maxLineSpan) }) {
+                    item {
                         SkeletonBox(
                             Modifier.fillMaxWidth(0.55f).height(RaddTokens.Space.Step20).padding(vertical = RaddTokens.Space.Sm)
                                 .testTag("searchRefreshingRow"),
@@ -3126,14 +3299,14 @@ internal fun SearchContent(
                 // untouched.
                 val suggestion = state.didYouMean?.takeIf { it.isNotBlank() && !it.equals(state.query, ignoreCase = true) }
                 if (suggestion != null) {
-                    item(key = "did-you-mean", span = { GridItemSpan(maxLineSpan) }) {
+                    item(key = "did-you-mean") {
                         TextButton(onClick = { onQueryChanged(suggestion) }) {
                             Text(text = "Did you mean $suggestion?", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
                         }
                     }
                 }
                 if (state.isFuzzy) {
-                    item(span = { GridItemSpan(maxLineSpan) }) {
+                    item {
                         FuzzyBanner(
                             query = state.query,
                             onShowExactOnly = onShowExactOnly,
@@ -3143,7 +3316,7 @@ internal fun SearchContent(
                 }
 
                 groups.forEachIndexed { groupIndex, group ->
-                    item(key = "group-${group.typeKey}", span = { GridItemSpan(maxLineSpan) }) {
+                    item(key = "group-${group.typeKey}") {
                         // A4-F4: the header names the section, nothing more.
                         // The old "N titles" subtitle counted a third
                         // population (loaded works in this section) and read
@@ -3159,7 +3332,7 @@ internal fun SearchContent(
                     // One card per season stays: season cards share one
                     // id, so the season is part of the cell key or lazy
                     // keys collide — and opening Season 2 opens Season 2.
-                    gridItems(
+                    items(
                         group.items,
                         key = { post ->
                             group.typeKey + "-" + post.id +
@@ -3177,16 +3350,18 @@ internal fun SearchContent(
                             onEntered = { enteredResultRowIds = enteredResultRowIds + it },
                             staggerKey = staggerKey,
                         ) {
-                            PosterCard(
-                                post = post,
-                                onClick = { openPost(post) },
-                                modifier = Modifier.testTag(SearchResultRowTag),
-                                titleMaxLines = 2,
-                                showLanguageBadge = true,
-                                gridStyle = true,
-                                sharedTransitionScope = sharedTransitionScope,
-                                animatedVisibilityScope = animatedVisibilityScope,
-                            )
+                            Column {
+                                SearchResultListRow(
+                                    post = post,
+                                    onClick = { openPost(post) },
+                                    modifier = Modifier.testTag(SearchResultRowTag),
+                                )
+                                HorizontalDivider(
+                                    thickness = RaddTokens.Divider.Hairline,
+                                    modifier = Modifier.padding(start = 60.dp), // token-exempt: divider starts under text, past 48dp poster + 12dp gap
+                                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f),
+                                )
+                            }
                         }
                     }
                 }
@@ -3203,7 +3378,7 @@ internal fun SearchContent(
                 when (appendState) {
                     is LoadState.Loading -> {
                         if (showAppendSpinner) {
-                            item(key = "search-append-spinner", span = { GridItemSpan(maxLineSpan) }) {
+                            item(key = "search-append-spinner") {
                                 Box(
                                     modifier = Modifier.fillMaxWidth().padding(vertical = RaddTokens.Space.Lg),
                                     contentAlignment = Alignment.Center,
@@ -3217,7 +3392,7 @@ internal fun SearchContent(
                         }
                     }
                     is LoadState.Error -> {
-                        item(span = { GridItemSpan(maxLineSpan) }) {
+                        item {
                             InlineLoadFailure(
                                 message = friendlyNetworkError(appendState.error, "Could not load more."),
                                 onRetry = { pagingItems.retry() },

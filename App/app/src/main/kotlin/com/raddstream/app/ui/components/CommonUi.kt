@@ -1043,37 +1043,54 @@ fun ChipRowSkeleton(widths: List<Int>) {
 }
 
 /**
- * The search-results loading state: the same 3-column poster grid the
- * results land in ([CatalogGridColumns], 8dp gaps), never the old
- * 2-wide hand rows that reflowed sideways when cards arrived. The
- * "Searching…" line is real words, not a skeleton bar, so the viewer
- * knows the search is running, not stuck.
+ * The search-results loading state: the same MovieBox list rows the
+ * results land in (76dp, 48x72 poster left, title/meta/cast bars,
+ * play disc right — item 14, 25 Dec 2026), so nothing reflows when
+ * rows arrive. The "Searching\u2026" line is real words, not a
+ * skeleton bar, so the viewer knows the search is running.
  */
 @Composable
 fun SearchResultsSkeleton(modifier: Modifier = Modifier) {
-    LazyVerticalGrid(
-        columns = CatalogGridColumns,
+    LazyColumn(
         modifier = modifier.fillMaxSize(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
+        contentPadding = PaddingValues(bottom = 96.dp), // token-exempt: nav/keyboard clearance, same as results
+        verticalArrangement = Arrangement.spacedBy(4.dp),
         userScrollEnabled = false,
     ) {
-        item(span = { GridItemSpan(maxLineSpan) }) {
+        item {
             Text(
-                text = "Searching…",
+                text = "Searching\u2026",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
             )
         }
         items(SEARCH_RESULTS_SKELETON_CELLS) {
-            PosterCellSkeleton()
+            Row(
+                modifier = Modifier.fillMaxWidth().height(76.dp).padding(vertical = 2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                SkeletonBox(
+                    Modifier.size(width = 48.dp, height = 72.dp),
+                    shape = RaddTokens.Shape.Poster,
+                )
+                Column(
+                    Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    SkeletonBox(Modifier.fillMaxWidth(0.62f).height(RaddTokens.Skeleton.LineMedium), shape = RaddTokens.Skeleton.BarShape)
+                    SkeletonBox(Modifier.fillMaxWidth(0.42f).height(RaddTokens.Skeleton.LineSmall), shape = RaddTokens.Skeleton.BarShape)
+                    SkeletonBox(Modifier.fillMaxWidth(0.52f).height(RaddTokens.Skeleton.LineSmall), shape = RaddTokens.Skeleton.BarShape)
+                }
+                SkeletonBox(Modifier.size(36.dp), shape = CircleShape)
+            }
         }
     }
 }
 
-/** Poster cells the search-results skeleton stands in with — three 3-wide rows. */
-private const val SEARCH_RESULTS_SKELETON_CELLS = 9
+/** List rows the search-results skeleton stands in with. */
+private const val SEARCH_RESULTS_SKELETON_CELLS = 7
 
 /**
  * The Live TV loading state as the screen draws it: the channel search

@@ -31,11 +31,11 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
 /**
- * Poster-first Search (23 Dec 2026, owner rule: easy, not more things —
- * the poster identifies the movie, not the title). Results are 3
- * posters per row with one small title under each and the language
- * pill as the only badge; no year/rating/genre lines paint. Instant
- * answers use the same plain shape. These tests pin that guard.
+ * MovieBox Search rows (25 Dec 2026, item 14): typed results are
+ * 76dp list rows — poster left, title/meta/top-2 cast, language
+ * badge top-right, play circle right; seasons separate rows with
+ * their own year. Discovery keeps the poster grid. Instant answers
+ * use the same row shape. These tests pin that guard.
  */
 @RunWith(RobolectricTestRunner::class)
 class SearchResultRowTest {
@@ -51,6 +51,7 @@ class SearchResultRowTest {
         rating: String? = "7.0",
         genres: String? = "Action, Thriller",
         language: String? = "Hindi",
+        castNames: String? = null,
     ) = Post(
         id = id,
         title = title,
@@ -61,6 +62,7 @@ class SearchResultRowTest {
         imdbRating = rating,
         genres = genres,
         language = language,
+        castNames = castNames,
     )
 
     @Test
@@ -76,10 +78,10 @@ class SearchResultRowTest {
     }
 
     @Test
-    fun searchContentRendersThreePostersPerRow() {
+    fun searchContentRendersMovieBoxListRows() {
         val idle = LoadState.NotLoading(endOfPaginationReached = false)
         val posts = listOf(
-            samplePost(1, "Jawan"),
+            samplePost(1, "Jawan", castNames = "Shah Rukh Khan, Nayanthara, Vijay Sethupathi"),
             samplePost(2, "Salaar", rating = "6.5", genres = "Action", language = "Telugu"),
             samplePost(5, "Money Heist", year = 2017, contentType = "series", rating = "8.2", genres = "Crime", language = "English"),
         )
@@ -116,30 +118,32 @@ class SearchResultRowTest {
         val cards = compose.onAllNodesWithTag(SearchResultRowTag)
         cards[0].assertIsDisplayed()
         cards[1].assertIsDisplayed()
-        // 3 per row: first two cards share a top edge, each the grid
-        // cell on a 360dp box ((360-16)/3 = 114dp; ~102px at the test
-        // density; in the app the 12dp gutter makes it 106dp).
+        // List rows stack full-width at MovieBox height (76dp),
+        // never 3 posters side by side.
         val first = cards[0].fetchSemanticsNode().boundsInRoot
         val second = cards[1].fetchSemanticsNode().boundsInRoot
-        assertEquals(first.top, second.top, 1f)
-        assertTrue("card width ${first.width}", first.width in 98f..108f)
-        assertTrue("tap height ${first.height}", first.height >= 48f)
-        // Small title + language pill paint; year/rating/genre do not.
+        assertTrue("second row below first", second.top > first.top)
+        assertTrue("row width ${first.width}", first.width > 300f)
+        assertTrue("row height ${first.height}", first.height in 60f..95f)
+        // Title, meta, top-2 cast and the language badge paint;
+        // genre and the third cast name do not.
         compose.onNodeWithText("Jawan", useUnmergedTree = true).assertIsDisplayed()
-        // Language pill is paint-only (golden proves it paints); the
-        // spoken sentence below is its one TalkBack node.
-        compose.onNodeWithText("2023 · ★ 7.0 · Movie", useUnmergedTree = true).assertDoesNotExist()
-        compose.onNodeWithText("Action, Thriller · Hindi", useUnmergedTree = true).assertDoesNotExist()
-        // Facts still speak in one sentence per card.
+        compose.onNodeWithText("2023 · Movie · ★ 7.0", useUnmergedTree = true).assertIsDisplayed()
+        compose.onNodeWithText("Shah Rukh Khan, Nayanthara", useUnmergedTree = true).assertIsDisplayed()
+        compose.onNodeWithText("Hindi", useUnmergedTree = true).assertExists()
+        compose.onNodeWithText("Action, Thriller", useUnmergedTree = true).assertDoesNotExist()
+        // Facts speak in one sentence per row.
         compose.onNode(
-            hasContentDescription("Jawan, 2023 · Movie, rating 7.0 out of 10, Hindi audio"),
+            hasContentDescription(
+                "Jawan, 2023 · Movie · ★ 7.0, starring Shah Rukh Khan, Nayanthara, Hindi audio",
+            ),
         ).assertExists()
         cards[0].performClick()
         assertEquals(posts[0], clicked)
     }
 
     @Test
-    fun instantResultsArePlainPosters() {
+    fun instantResultsAreListRows() {
         var clicked: LocalSearchResult? = null
         val results = listOf(
             LocalSearchResult(title = "Jawan", year = 2023, type = "movie", posterUrl = null),
@@ -152,18 +156,33 @@ class SearchResultRowTest {
                 }
             }
         }
-        // No jargon header, no year/type line — poster + small title.
+        // No jargon header; title + year/type meta paint in the row.
         compose.onNodeWithText("Instant results").assertDoesNotExist()
-        compose.onNodeWithText("2023 · Movie", useUnmergedTree = true).assertDoesNotExist()
+        compose.onNodeWithText("2023 · Movie", useUnmergedTree = true).assertExists()
         compose.onNodeWithText("Jawan", useUnmergedTree = true).assertExists()
         val first = compose.onNodeWithTag("$LocalResultRowTagPrefix" + "Jawan")
             .fetchSemanticsNode().boundsInRoot
         val second = compose.onNodeWithTag("$LocalResultRowTagPrefix" + "Salaar")
             .fetchSemanticsNode().boundsInRoot
-        assertEquals(first.top, second.top, 1f)
-        assertTrue(first.height >= 48f)
+        assertTrue("instant rows stack", second.top > first.top)
+        assertTrue(first.height in 60f..95f)
         compose.onNodeWithTag("$LocalResultRowTagPrefix" + "Jawan").performClick()
         assertEquals(results[0], clicked)
+    }
+
+    @Test
+    fun `season row meta carries its own year not the family year`() {
+        val season2 = Post(
+            id = 9, title = "Stranger Things", cleanTitle = "Stranger Things",
+            year = 2017, releaseDate = "2016-07-15", contentType = "series",
+            imdbRating = "8.7", resultKind = "season", seasonNumber = 2,
+            seasonLabel = "Season 2", openSeason = 2, seasonYear = 2017,
+        )
+        assertEquals("Season 2 · 2017 · ★ 8.7", searchResultMetaLine(season2))
+        // Later season with no proven own year: no year, never 2016.
+        val season5 = season2.copy(seasonNumber = 5, seasonLabel = "Season 5",
+            openSeason = 5, seasonYear = null, year = null)
+        assertEquals("Season 5 · ★ 8.7", searchResultMetaLine(season5))
     }
 
     @Test
