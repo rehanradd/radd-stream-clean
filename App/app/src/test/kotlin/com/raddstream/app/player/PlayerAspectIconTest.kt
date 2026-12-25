@@ -9,7 +9,7 @@ import org.junit.Test
 class PlayerAspectIconTest {
     @Test fun cycleIsOwnerOrderWithPlainLabels() {
         assertEquals(
-            listOf("100%", "Crop", "Stretch", "Fill width", "Fill height"),
+            listOf("Whole picture", "Crop", "Stretch", "Fill width", "Fill height"),
             AspectMode.entries.map { it.label },
         )
         assertEquals(AspectMode.ZOOM, AspectMode.nextOf(AspectMode.FIT))

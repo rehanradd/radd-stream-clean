@@ -111,6 +111,20 @@ data class QualityOption(
     // returning null hid every such size ("Size shown while
     // saving" on Dhurandhar/Stranger S3). Approx paint is the
     // caller's job; no size at all still reads unknown.
+    /**
+     * Lane B honest per-band size: a copy_exact_not_per_band size is
+     * the whole copy (often every quality in one file), so pricing
+     * a 480p pick with it read as a huge 480p download. Per-band
+     * rows/footers omit it; [sizeLine] still names it Copy size.
+     * Unknown/implausible sizes omit too. Pure.
+     */
+    val honestPerBandSizeBytes: Long? get() =
+        if (sizeTruth == "copy_exact_not_per_band") {
+            null
+        } else {
+            sizeBytes?.takeIf { it >= 1_000_000 }
+        }
+
     val sizeLine: String? get() = when (sizeTruth) {
         "copy_exact_not_per_band" ->
             plausibleSizeLine(copySizeBytes ?: sizeBytes)?.let { "Copy size $it" }

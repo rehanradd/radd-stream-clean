@@ -4118,9 +4118,11 @@ class PlayerViewModel @Inject constructor(
         // address's target identity degraded (0/0) — it must not reset
         // Next/position identity as if a new file had started.
         if (abRepeatScopeKey != scopeKey && !isQualitySwitch) {
-            // New title/episode/live channel starts FIT; prior ZOOM/CROP and
-            // pan never carry across. Quality switch same scope keeps aspect.
-            _ui.update { it.copy(abRepeat = AbRepeat(), aspect = AspectMode.FIT, videoPan = Offset.Zero, hasNextEpisode = null) }
+            // New title/episode starts Fill width (no large side
+            // bars on widescreen; narrow sources fit whole in the
+            // surface policy); prior Crop/Stretch and pan never
+            // carry across. Quality switch same scope keeps aspect.
+            _ui.update { it.copy(abRepeat = AbRepeat(), aspect = AspectMode.FIXED_WIDTH, videoPan = Offset.Zero, hasNextEpisode = null) }
             lastAbLoopAtMs = null
             abRepeatScopeKey = scopeKey
             // PL-16: a new file starts at 0 — the old file's last played
@@ -4148,9 +4150,10 @@ class PlayerViewModel @Inject constructor(
                 .any { store.isLiveChannel(it) }
         }
         if (stagedLiveChannel) {
-            // Live always opens FIT, even reopening the same channel/scope
-            // after a previous zoom.
-            _ui.update { it.copy(aspect = AspectMode.FIT, videoPan = Offset.Zero, isLive = true) }
+            // Live always opens Fill width, even reopening the same
+            // channel/scope after a previous zoom; a narrow SD
+            // channel still fits whole in the surface policy.
+            _ui.update { it.copy(aspect = AspectMode.FIXED_WIDTH, videoPan = Offset.Zero, isLive = true) }
         }
         // Gap A3: the bundle's own SRT/VTT subtitle loads into the overlay
         // here (and again when the tracks report, below) — the preference

@@ -1053,7 +1053,10 @@ private fun PlayerScreenContent(
                 // at all). The 80dp top clearance sits it just below the
                 // top bar.
                 AnimatedVisibility(
-                    visible = state.aspect != AspectMode.FIT && !inPip,
+                    visible = com.raddstream.app.player.PlayerAuditPolicy
+                        .aspectResetChipVisible(
+                            state.aspect, state.locked, inPip, state.pureCinema,
+                        ),
                     enter = chipEnter,
                     exit = chipExit,
                 ) {
@@ -1287,7 +1290,15 @@ private fun PlayerScreenContent(
             Row(
                 Modifier
                     .align(Alignment.TopStart)
-                    .padding(start = 14.dp, top = 14.dp)
+                    .padding(
+                        start = com.raddstream.app.player.PlayerAuditPolicy
+                            .bufferingPillStartDp(
+                                hiddenBackSeatVisible(
+                                    state.locked, inPip, chromeVisible,
+                                ),
+                            ).dp,
+                        top = 14.dp,
+                    )
                     .background(
                         Color.Black.copy(alpha = 0.55f),
                         androidx.compose.foundation.shape.RoundedCornerShape(999.dp),
@@ -1519,7 +1530,9 @@ private fun PlayerSurface(
             // 3694 PiP clip: ZOOM/FILL/FIXED crop in the small
             // window; PiP always FITs the whole picture, the
             // viewer's aspect returns on expand.
-            val mode = if (inPip) AspectRatioFrameLayout.RESIZE_MODE_FIT else state.aspect.resizeMode
+            val mode = com.raddstream.app.player.PlayerAuditPolicy
+                .effectiveAspectMode(state.aspect, state.videoAspectRatio, inPip)
+                .resizeMode
             if (view.resizeMode != mode) { view.resizeMode = mode; view.requestLayout() } // b3765 PiP expand stale surface
             styleNativeSubtitles(view, state, inPip, subtitleClearanceDp)
         },

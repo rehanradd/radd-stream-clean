@@ -37,7 +37,7 @@ class Apk4740PlayerTelemetryTest {
         assertTrue(vm.contains("shouldApplySavedAspect("))
         // New-title FIT reset still present (same copy keeps aspect
         // on quality switch; new scope starts FIT).
-        assertTrue(vm.contains("aspect = AspectMode.FIT"))
+        assertTrue(vm.contains("aspect = AspectMode.FIXED_WIDTH"))
     }
 
     @Test fun oneResumeDialogOneClaimButtonsOnly() {

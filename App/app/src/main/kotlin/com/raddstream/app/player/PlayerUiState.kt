@@ -20,11 +20,14 @@ import com.raddstream.app.player.audio.EqState
 /**
  * Video sizing, mapped 1:1 to Media3's [AspectRatioFrameLayout] resize modes (constants
  * verified in 1.3.1 source: FIT=0, FIXED_WIDTH=1, FIXED_HEIGHT=2, FILL=3, ZOOM=4).
- * Owner cycle: 100% → Crop → Stretch → Fill width → Fill height. Icon-only button + small toast; no text steals seek space.
+ * Owner cycle: Whole picture → Crop → Stretch → Fill width → Fill height. Icon-only button + small toast; no text steals seek space.
+ * New titles open Fill width (widescreen fills the phone width, no
+ * large black side bars); Fit is the honest whole-picture choice
+ * and narrow sources still fit whole (PlayerAuditPolicy).
  */
 @androidx.annotation.OptIn(UnstableApi::class)
 enum class AspectMode(val label: String, val resizeMode: Int) {
-    FIT("100%", AspectRatioFrameLayout.RESIZE_MODE_FIT),
+    FIT("Whole picture", AspectRatioFrameLayout.RESIZE_MODE_FIT),
     ZOOM("Crop", AspectRatioFrameLayout.RESIZE_MODE_ZOOM),
     FILL("Stretch", AspectRatioFrameLayout.RESIZE_MODE_FILL),
     FIXED_WIDTH("Fill width", AspectRatioFrameLayout.RESIZE_MODE_FIXED_WIDTH),

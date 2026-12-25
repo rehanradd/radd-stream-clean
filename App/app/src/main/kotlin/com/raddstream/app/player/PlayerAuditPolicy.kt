@@ -658,6 +658,48 @@ object PlayerAuditPolicy {
         !hasBundle && !alreadyApplied
 
     /**
+     * Lane B pillarbox: Fill width is the new-title default, so a
+     * widescreen picture fills the phone width instead of sitting
+     * between large black side bars. A narrow source (4:3, portrait)
+     * or an unknown size still fits whole — filling its width would
+     * crop away most of the picture. PiP always fits whole. Every
+     * other viewer-picked mode is honoured exactly. Pure.
+     */
+    fun effectiveAspectMode(
+        mode: AspectMode,
+        videoAspectRatio: Float?,
+        inPip: Boolean,
+    ): AspectMode = when {
+        inPip -> AspectMode.FIT
+        mode == AspectMode.FIXED_WIDTH &&
+            (videoAspectRatio == null || !videoAspectRatio.isFinite() ||
+                videoAspectRatio < 1.5f) -> AspectMode.FIT
+        else -> mode
+    }
+
+    /**
+     * Lane B: the Fit reset chip is only for crop/stretch modes.
+     * Fill width is the opening default, so a chip over every title
+     * would be clutter; the aspect button still cycles to Fit. Pure.
+     */
+    fun aspectResetChipVisible(
+        mode: AspectMode,
+        locked: Boolean,
+        inPip: Boolean,
+        pureCinema: Boolean,
+    ): Boolean = !locked && !inPip && !pureCinema &&
+        mode in setOf(AspectMode.ZOOM, AspectMode.FILL, AspectMode.FIXED_HEIGHT)
+
+    /**
+     * Lane B back overlap: the standalone buffering pill sat in the
+     * same top-start seat as the hidden-controls back button and
+     * covered it. Beside the back seat (16 + 48 + 8) when that seat
+     * shows, at the title seat otherwise. Centre stays clear. Pure.
+     */
+    fun bufferingPillStartDp(hiddenBackVisible: Boolean): Int =
+        if (hiddenBackVisible) 72 else 14
+
+    /**
      * APK4740 telemetry: a finished-session beacon flushes promptly.
      * Only a FAILED attempt waits (60 s, no hammering); a success or
      * a first attempt never sits behind a minute throttle, and an

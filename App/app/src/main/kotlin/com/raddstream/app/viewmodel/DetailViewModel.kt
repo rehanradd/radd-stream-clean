@@ -3537,7 +3537,7 @@ class DetailViewModel @Inject constructor(
                 val options = downloadLadderForEpisode(season.number, episode.numberWithinSeason)
                     .options.filter { it.streamId.isNotBlank() && !it.isProviderPage }
                 episode.numberWithinSeason to options.map { it.band }.distinct()
-                    .associateWith { band -> exactBandOption(options, band)?.sizeBytes }
+                    .associateWith { band -> exactBandOption(options, band)?.honestPerBandSizeBytes }
             }
             val seasonQualityBands = batchOfferedBands(
                 seasonEpisodeBandSizes.values

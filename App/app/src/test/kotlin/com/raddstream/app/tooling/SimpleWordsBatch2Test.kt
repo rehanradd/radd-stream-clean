@@ -104,7 +104,7 @@ class SimpleWordsBatch2Test {
         assertNoPainted(uiState, listOf("FIT", "Landscape", "Portrait",
             "Connecting to the player", "Starting playback"))
         // Owner resize labels (427dd7e): icon-only button, toast words.
-        for (label in listOf("100%", "Crop", "Stretch", "Fill width", "Fill height")) {
+        for (label in listOf("Whole picture", "Crop", "Stretch", "Fill width", "Fill height")) {
             assertPaints(uiState, label)
         }
         assertPaints(uiState, "Sideways")
