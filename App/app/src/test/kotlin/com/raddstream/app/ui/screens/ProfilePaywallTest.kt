@@ -107,7 +107,7 @@ class ProfilePaywallTest {
                 )
             }
         }
-        compose.onNodeWithText("Guest · Free for everyone").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Guest · Radd Stream free for everyone").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("Dashboard").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("All qualities and downloads included. Sign in in Settings to sync.")
             .performScrollTo().assertIsDisplayed()
@@ -164,6 +164,6 @@ class ProfilePaywallTest {
             }
         }
         compose.onNodeWithTag("profileSkeleton").performScrollTo().assertIsDisplayed()
-        compose.onNodeWithText("Guest · Free for everyone").assertDoesNotExist()
+        compose.onNodeWithText("Guest · Radd Stream free for everyone").assertDoesNotExist()
     }
 }

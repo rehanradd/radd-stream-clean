@@ -3034,8 +3034,8 @@ internal fun aboutVersionLine(): String =
 internal fun aboutVersionLine(versionName: String, versionCode: Int): String {
     val plain = Regex("""^\d+(?:\.\d+){0,2}""").find(versionName.trim())?.value
         ?: versionName.trim().substringBefore('+').substringBefore('-')
-    return if (versionCode > 0) "Radd Stream \u2022 Version $plain \u2022 Build $versionCode"
-    else "Radd Stream \u2022 Version $plain"
+    return if (versionCode > 0) "${Brand.name} \u2022 Version $plain \u2022 Build $versionCode"
+    else "${Brand.name} \u2022 Version $plain"
 }
 
 /**

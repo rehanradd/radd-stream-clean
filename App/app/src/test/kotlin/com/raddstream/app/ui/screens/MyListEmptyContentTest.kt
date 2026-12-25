@@ -199,11 +199,9 @@ class MyListEmptyContentTest {
     }
 
     @Test
-    fun railSkeletonStandsInWhileTrendingLoads() {
-        // My List review (Nov 2026): the empty state used to show its
-        // message naming a heart that was not on screen yet — the rail
-        // pops in underneath later, or never. While the load is in
-        // flight the skeleton stands in for the three tiles.
+    fun noGhostRailSkeletonWhileTrendingLoads() {
+        // 25 Dec design: no ghost rail while discovery loads — the
+        // empty state stays clean, rail appears only with real titles.
         compose.setContent {
             RaddStreamTheme {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopStart) {
@@ -221,8 +219,9 @@ class MyListEmptyContentTest {
         // delay gate — advance past it before asserting it is displayed
         // (waitForIdle does not fast-forward through the delay).
         compose.mainClock.advanceTimeBy(SKELETON_DELAY_MS + 50)
-        compose.onNodeWithTag("posterRailSkeleton").assertIsDisplayed()
+        compose.onNodeWithTag("posterRailSkeleton").assertDoesNotExist()
         compose.onNodeWithText("Trending").assertDoesNotExist()
+        compose.onNodeWithText("Your list is empty").assertIsDisplayed()
     }
 
     @Test

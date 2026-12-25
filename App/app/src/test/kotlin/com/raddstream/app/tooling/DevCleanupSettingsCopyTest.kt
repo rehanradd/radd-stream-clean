@@ -311,7 +311,7 @@ class DevCleanupSettingsCopyTest {
         assertTrue(settingsScreen.contains("\"Address\""))
         assertTrue(settingsScreen.contains("Not connected yet."))
         assertTrue(settingsScreen.contains("Sharing on — Wi-Fi devices can play"))
-        assertTrue(settingsScreen.contains("About this app."))
+        assertTrue(settingsScreen.contains("About ${"$"}{Brand.name}"))
         assertTrue(settingsScreen.contains("Saved on this phone."))
         assertTrue(settingsScreen.contains("aboutBuildDetailsLine()"))
         assertFalse(setupScreen.contains("Use your own catalog"))
@@ -326,7 +326,7 @@ class DevCleanupSettingsCopyTest {
         // now — title + message + an Open Settings button — not the old
         // one-liner. The account-code reassurance lives at sign-in, not
         // on Profile.
-        assertTrue(profileScreen.contains("Guest · Free for everyone"))
+        assertTrue(profileScreen.contains("Guest · ${"$"}{Brand.name} free for everyone"))
         assertTrue(profileScreen.contains("All qualities and downloads included. Sign in in Settings to sync."))
         assertTrue(profileScreen.contains("Open Settings"))
         assertTrue(syncContract.contains("takeLast(4)"))

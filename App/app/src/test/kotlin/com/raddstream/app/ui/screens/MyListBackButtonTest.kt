@@ -56,11 +56,12 @@ class MyListBackButtonTest {
     }
 
     @Test
-    fun overflowMenuSurvivesTheSplit() {
-        // The extraction moved the bar, not the menu: History's way in
-        // must still be on the bar.
+    fun historyIconSurvivesTheSplit() {
+        // 25 Dec design: History is a visible top-bar icon, not
+        // buried in a "More options" overflow.
         topBar(onBackClick = { })
-        compose.onNodeWithContentDescription("More options").assertIsDisplayed()
+        compose.onNodeWithContentDescription("History").assertIsDisplayed()
+        compose.onNodeWithContentDescription("More options").assertDoesNotExist()
     }
 
     // The NavGraph wiring, in the PlayerBackExitTest pattern: the graph

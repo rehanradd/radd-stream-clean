@@ -2489,7 +2489,11 @@ internal fun groupSearchResults(
                         ) + if (post.isSeasonResult) {
                             ":" + post.seasonCardKey.substringBefore(":lang:")
                         } else {
-                            ""
+                            // Same title, different year is a remake /
+                            // live-action namesake, not the duplicate
+                            // episodic filing (Naruto Series+Anime,
+                            // same year) this dedupe exists for.
+                            ":" + (post.year?.toString() ?: "unknown")
                         }
                     } else {
                         null

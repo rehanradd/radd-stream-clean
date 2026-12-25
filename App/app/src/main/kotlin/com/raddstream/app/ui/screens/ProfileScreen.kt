@@ -63,6 +63,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import com.raddstream.app.R
+import com.raddstream.app.brand.Brand
 import com.raddstream.app.viewmodel.AccountOverviewUiState
 import com.raddstream.app.viewmodel.AccountViewModel
 import com.raddstream.app.ui.components.ErrorState
@@ -376,7 +377,7 @@ fun ProfileContent(
                             )
                         }
                         Text(
-                            "Guest · Radd Stream free for everyone",
+                            "Guest · ${Brand.name} free for everyone",
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
                             maxLines = profileLargeFontMaxLines(profileFontScale),

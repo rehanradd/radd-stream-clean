@@ -91,10 +91,10 @@ class SettingsHelpFixesTest {
         // APK4625: Profile painted "Version 0.1.0" on build 4625.
         val line = aboutVersionLine()
         assertEquals(aboutVersionLine(Brand.versionName, Brand.versionCode), line)
-        assertEquals("Version 0.1.0 \u2022 Build 4625", aboutVersionLine("0.1.0", 4625))
-        assertEquals("Version 0.1.0 \u2022 Build 4625",
+        assertEquals("Radd Stream \u2022 Version 0.1.0 \u2022 Build 4625", aboutVersionLine("0.1.0", 4625))
+        assertEquals("Radd Stream \u2022 Version 0.1.0 \u2022 Build 4625",
             aboutVersionLine("0.1.0.629+be7a593", 4625))
-        assertEquals("Version 0.1.0", aboutVersionLine("0.1.0", 0))
+        assertEquals("Radd Stream \u2022 Version 0.1.0", aboutVersionLine("0.1.0", 0))
         assertEquals(
             "Build 4305 \u2022 Version 0.1.0.309+03e9e18 \u2022 Commit 03e9e18 \u2022 Jade",
             aboutBuildDetailsLine("0.1.0.309+03e9e18", 4305, "03e9e18", "Jade"),
@@ -110,7 +110,8 @@ class SettingsHelpFixesTest {
         assertFalse(showDebugHarness(debugBuild = true, buildDetailsShown = false))
         assertFalse(showDebugHarness(debugBuild = false, buildDetailsShown = true))
         assertFalse(showDebugHarness(debugBuild = false, buildDetailsShown = false))
-        assertTrue(showDebugHarness(debugBuild = true, buildDetailsShown = true))
+        // Developer rows never in user view, even after version taps.
+        assertFalse(showDebugHarness(debugBuild = true, buildDetailsShown = true))
     }
 
     @Test

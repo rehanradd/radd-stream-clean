@@ -123,6 +123,6 @@ class BrandCopyGuardTest {
         assertEquals("720p", cleanQualityBadge("720p verified"))
         assertNull(cleanQualityBadge("proven"))
         assertNull(cleanQualityBadge("  "))
-        assertEquals("Version 0.1.0 \u2022 Build 4625", aboutVersionLine("0.1.0", 4625))
+        assertEquals("Radd Stream \u2022 Version 0.1.0 \u2022 Build 4625", aboutVersionLine("0.1.0", 4625))
     }
 }

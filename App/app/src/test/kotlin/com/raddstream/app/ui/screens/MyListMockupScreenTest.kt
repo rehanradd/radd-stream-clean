@@ -791,14 +791,14 @@ class MyListMockupScreenTest {
     }
 
     @Test
-    fun hiddenBranchShowsARailSkeletonWhileLoading() {
+    fun hiddenBranchShowsNoGhostRailSkeletonWhileLoading() {
         hiddenContent(popularLoading = true)
-        // B-42 (P2-11): the rail skeleton mounts only after the 200 ms
-        // delay gate — advance past it before asserting it is displayed
-        // (waitForIdle does not fast-forward through the delay).
+        // 25 Dec design: no ghost rail while discovery loads.
+        // Advance past the old skeleton delay to prove none mounts.
         compose.mainClock.advanceTimeBy(SKELETON_DELAY_MS + 50)
-        compose.onNodeWithTag("posterRailSkeleton").assertIsDisplayed()
+        compose.onNodeWithTag("posterRailSkeleton").assertDoesNotExist()
         compose.onNodeWithText("Trending").assertDoesNotExist()
+        compose.onNodeWithText("Nothing to show from your list").assertIsDisplayed()
     }
 
     @Test

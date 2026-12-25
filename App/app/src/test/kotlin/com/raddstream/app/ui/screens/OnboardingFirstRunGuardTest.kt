@@ -41,14 +41,18 @@ class OnboardingFirstRunGuardTest {
     }
 
     @Test
-    fun disclaimerDoesNotStackOverMaintenance() {
+    fun freshStartGoesSplashToHomeDirectDisclaimerInSettings() {
+        // 25 Dec 14:34 order: no disclaimer / watch-choice stop on
+        // fresh start — Splash, then Home directly. Disclaimer and
+        // watch choice live inside Settings.
         val main = source("$base/MainActivity.kt")
-        assertTrue(main.contains("DisclaimerDialog("))
-        assertTrue(
-            main.contains(
-                "!underMaintenance && disclaimerSeenVersion != null",
-            ),
-        )
+        assertTrue(main.contains("Screen.Home.route"))
+        assertFalse(main.contains("DisclaimerDialog("))
+        assertFalse(main.contains("AnalyticsConsentDialog("))
+        val settings = source("$base/ui/screens/SettingsScreen.kt")
+        assertTrue(settings.contains("DisclaimerDialog("))
+        assertTrue(settings.contains("confirmLabel = \"Close\""))
+        assertTrue(settings.contains("onOpenDisclaimer"))
     }
 
     @Test
@@ -106,9 +110,13 @@ class OnboardingFirstRunGuardTest {
         // does not repeat it.
         assertTrue(dialog.contains("Text(\"Read full text\")"))
         assertFalse(dialog.contains("Read full disclaimer"))
+        // Fresh start no longer gates on the disclaimer (25 Dec):
+        // Settings opens it as a re-read with Close, same latch.
+        val settings = source("$base/ui/screens/SettingsScreen.kt")
+        assertTrue(settings.contains("confirmLabel = \"Close\""))
+        assertTrue(settings.contains("onDismissRequest = actions.onCloseDisclaimer"))
         val main = source("$base/MainActivity.kt")
-        assertTrue(main.contains("confirmLabel = \"I understand\""))
-        assertTrue(main.contains("onDismissRequest = {}"))
+        assertFalse(main.contains("confirmLabel = \"I understand\""))
     }
 
     @Test
@@ -141,10 +149,15 @@ class OnboardingFirstRunGuardTest {
         assertTrue(dialog.contains("secondaryLabel = \"Don't allow\""))
         assertTrue(dialog.contains("Text(\"Skip\")"))
         assertFalse(dialog.contains("Skip for now"))
+        // Fresh start no longer gates on analytics consent either
+        // (25 Dec splash->Home): the answer is the Settings Privacy
+        // switch, saved through the Settings ViewModel.
         val main = source("$base/MainActivity.kt")
-        assertTrue(main.contains("saveAnalyticsConsent(true)"))
-        assertTrue(main.contains("saveAnalyticsConsent(false)"))
-        assertTrue(main.contains("saveAnalyticsConsentSkipped()"))
+        assertFalse(main.contains("saveAnalyticsConsent("))
+        val settings = source("$base/ui/screens/SettingsScreen.kt")
+        assertTrue(settings.contains("onSetAnalyticsConsent"))
+        val vm = source("$base/viewmodel/SettingsViewModel.kt")
+        assertTrue(vm.contains("settingsRepository.saveAnalyticsConsent(accepted)"))
     }
 
     private fun String.countOccurrences(needle: String): Int =

@@ -10,7 +10,7 @@ import org.junit.Test
 /** Lane1 brand cleanup: normal-user surfaces carry no internal labels. */
 class BrandCleanupTest {
     @Test fun `version line has no build number or commit`() {
-        assertEquals("Version 1.2.3 \u2022 Build 4625", aboutVersionLine("1.2.3", 4625))
+        assertEquals("Radd Stream \u2022 Version 1.2.3 \u2022 Build 4625", aboutVersionLine("1.2.3", 4625))
     }
     @Test fun `quality badge strips proven`() {
         assertEquals("1080p", cleanQualityBadge("1080p proven"))
