@@ -2217,8 +2217,12 @@ internal fun qualityBadgeParts(printLabel: String?): Pair<String?, String?> {
     val rest = label.removePrefix(firstToken).trim().trimStart('·').trim()
     // Category paint: a stored exact tier (540p) reads as its
     // user category (480p), same word Detail/Play showed.
-    val badge = com.raddstream.app.data.QualityCategory.labelOf(firstToken)
-        ?: firstToken
+    val badge = if (firstToken.lowercase() in setOf("4k", "8k")) {
+        firstToken
+    } else {
+        com.raddstream.app.data.QualityCategory.labelOf(firstToken)
+            ?: firstToken
+    }
     return badge to rest.ifBlank { null }
 }
 
