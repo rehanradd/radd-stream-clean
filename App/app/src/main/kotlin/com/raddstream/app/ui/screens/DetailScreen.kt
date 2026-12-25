@@ -3382,17 +3382,25 @@ private fun DetailHeroSection(
                             }
                         },
                         enabled = playEnabled,
-                        modifier = Modifier.size(40.dp) // token-exempt: smaller player-look Play disc
-                            .background(if (playEnabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.primary.copy(alpha = 0.35f), CircleShape)
+                        // 48dp touch wrapper; the smaller player-look
+                        // disc is paint inside it, not the target.
+                        modifier = Modifier.size(RaddTokens.Touch.MinTarget)
                             .testTag("detail-inline-playpause")
                             .semantics { contentDescription = "Play" },
                     ) {
-                        Icon(
-                            painterResource(R.drawable.ic_player_play_filled),
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onPrimary,
-                            modifier = Modifier.size(22.dp), // token-exempt: player-look Play glyph
-                        )
+                        Box(
+                            modifier = Modifier
+                                .size(RaddTokens.Component.DetailInlinePlayDiscSize)
+                                .background(if (playEnabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.primary.copy(alpha = 0.35f), CircleShape),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                painterResource(R.drawable.ic_player_play_filled),
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onPrimary,
+                                modifier = Modifier.size(RaddTokens.Icon.Standard),
+                            )
+                        }
                     }
                     // Lane C2: disc alone read as decoration and the
                     // labelled pill below looked like a second Play.
@@ -3821,9 +3829,9 @@ private fun DetailInlineTitlePlayer(
                 horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm),
             ) {
                 CircularProgressIndicator(
-                    modifier = Modifier.size(16.dp), // token-exempt: beside-title buffering spinner
+                    modifier = Modifier.size(RaddTokens.Spinner.Inline),
                     color = MaterialTheme.colorScheme.primary,
-                    strokeWidth = RaddTokens.Spinner.StrokeLarge,
+                    strokeWidth = RaddTokens.Spinner.StrokeInline,
                 )
                 Text(
                     text = title,
@@ -3854,21 +3862,30 @@ private fun DetailInlineTitlePlayer(
                         playing = true; player?.playWhenReady = true
                     }
                 },
-                modifier = Modifier.size(40.dp) // token-exempt: smaller player-look disc
-                    .background(Color.Black.copy(alpha = 0.45f), CircleShape)
+                // 48dp touch wrapper; the smaller player-look disc
+                // is paint inside it, not the target.
+                modifier = Modifier.size(RaddTokens.Touch.MinTarget)
                     .testTag("detail-inline-playpause")
                     .semantics {
                         contentDescription = if (started && playing) "Pause" else "Play"
                     },
             ) {
-                Icon(
-                    painterResource(
-                        if (started && playing) R.drawable.ic_player_pause
-                        else R.drawable.ic_player_play_filled,
-                    ),
-                    contentDescription = null,
-                    tint = Color.White,
-                )
+                Box(
+                    modifier = Modifier
+                        .size(RaddTokens.Component.DetailInlinePlayDiscSize)
+                        .background(Color.Black.copy(alpha = 0.45f), CircleShape),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        painterResource(
+                            if (started && playing) R.drawable.ic_player_pause
+                            else R.drawable.ic_player_play_filled,
+                        ),
+                        contentDescription = null,
+                        tint = Color.White,
+                        modifier = Modifier.size(RaddTokens.Icon.Standard),
+                    )
+                }
             }
             Text(
                 text = if (durationMs > 0L) {
