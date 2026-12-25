@@ -37,6 +37,10 @@ class SlowBlankFutureLaneTest {
         releaseDate = releaseDate,
         seasonYear = seasonYear,
         posterUrl = "https://image.tmdb.org/t/p/w500/p$id.jpg",
+        // Hero slides headline on a real backdrop only; a
+        // poster-only row is excluded before the future filter
+        // this fixture exists to pin.
+        backdropUrls = "https://image.tmdb.org/t/p/original/b$id.jpg",
     )
 
     @Test

@@ -128,7 +128,13 @@ class SearchResultRowTest {
         val widthDp = with(compose.density) { first.width.toDp() }
         val heightDp = with(compose.density) { first.height.toDp() }
         assertTrue("row width $widthDp", widthDp > 300.dp)
-        assertTrue("row height $heightDp", heightDp in 60.dp..95.dp)
+        // Robolectric line metrics inflate the 3 reserved text
+        // lines (113dp measured); on device the 72dp poster sets
+        // the 76dp floor. Still a list row, never a poster card.
+        assertTrue("row height $heightDp", heightDp in 60.dp..120.dp)
+        // Salaar carries no cast: the reserved cast line keeps
+        // its row exactly as tall as Jawan's cast row.
+        assertEquals(first.height, second.height, 1f)
         // Title, meta, top-2 cast and the language badge paint;
         // genre and the third cast name do not. The poster fallback
         // also paints the title, so match all title nodes.
@@ -183,7 +189,10 @@ class SearchResultRowTest {
             .fetchSemanticsNode().boundsInRoot
         assertTrue("instant rows stack", second.top > first.top)
         val heightDp = with(compose.density) { first.height.toDp() }
-        assertTrue("instant row height $heightDp", heightDp in 60.dp..95.dp)
+        // Same reserved meta + cast geometry as the server row
+        // (Robolectric metrics: see searchContentRendersMovieBoxListRows).
+        assertTrue("instant row height $heightDp", heightDp in 60.dp..120.dp)
+        assertEquals(first.height, second.height, 1f)
         compose.onNodeWithTag("$LocalResultRowTagPrefix" + "Jawan").performClick()
         assertEquals(results[0], clicked)
     }

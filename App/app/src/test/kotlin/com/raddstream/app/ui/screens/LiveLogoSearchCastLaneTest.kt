@@ -4,9 +4,11 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.size
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.unit.dp
 import com.raddstream.app.network.buildRaddGson
@@ -167,26 +169,43 @@ class LiveLogoSearchCastLaneTest {
             RaddStreamTheme {
                 Box(Modifier.size(width = 360.dp, height = 400.dp)) {
                     Column {
-                        SearchResultListRow(post = withCast, onClick = {})
-                        SearchResultListRow(post = withoutCast, onClick = {})
+                        SearchResultListRow(
+                            post = withCast, onClick = {},
+                            modifier = Modifier.testTag("row-with-cast"),
+                        )
+                        SearchResultListRow(
+                            post = withoutCast, onClick = {},
+                            modifier = Modifier.testTag("row-without-cast"),
+                        )
                     }
                 }
             }
         }
         compose.onNodeWithText("Shah Rukh Khan, Nayanthara", useUnmergedTree = true)
             .assertIsDisplayed()
-        val firstTitle = compose.onNodeWithText("Jawan", useUnmergedTree = true)
+        // The poster fallback also paints the title; the
+        // text-column title is the rightmost of the two nodes.
+        val firstTitle = compose.onAllNodesWithText("Jawan", useUnmergedTree = true)
+            .fetchSemanticsNodes().sortedBy { it.boundsInRoot.left }.last().boundsInRoot
+        val secondTitle = compose.onAllNodesWithText("Salaar", useUnmergedTree = true)
+            .fetchSemanticsNodes().sortedBy { it.boundsInRoot.left }.last().boundsInRoot
+        val metas = compose.onAllNodesWithText("2023 · Movie", useUnmergedTree = true)
+            .fetchSemanticsNodes().map { it.boundsInRoot }
+            .sortedBy { it.top }
+        val firstRow = compose.onNodeWithTag("row-with-cast")
             .fetchSemanticsNode().boundsInRoot
-        val secondTitle = compose.onNodeWithText("Salaar", useUnmergedTree = true)
+        val secondRow = compose.onNodeWithTag("row-without-cast")
             .fetchSemanticsNode().boundsInRoot
-        val firstMeta = compose.onAllNodesWithText("2023 · Movie", useUnmergedTree = true)[0]
-            .fetchSemanticsNode().boundsInRoot
-        // Reserved cast line: title-to-meta rhythm is identical and
-        // the second row starts exactly one row-height below.
-        assertTrue("meta below title", firstMeta.top > firstTitle.top)
-        assertTrue(
-            "rows stack without a jump: ${secondTitle.top - firstTitle.top}",
-            (secondTitle.top - firstTitle.top) in 70f..90f,
+        // Reserved cast line: both rows are exactly as tall, the
+        // second starts where the first ends, and the
+        // title-to-meta rhythm is identical in both.
+        assertEquals(firstRow.height, secondRow.height, 1f)
+        assertEquals(firstRow.bottom, secondRow.top, 1f)
+        assertTrue("meta below title", metas[0].top > firstTitle.top)
+        assertEquals(
+            metas[0].top - firstTitle.top,
+            metas[1].top - secondTitle.top,
+            1f,
         )
     }
 }

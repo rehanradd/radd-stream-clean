@@ -149,6 +149,7 @@ import com.raddstream.app.network.friendlyNetworkError
 import com.raddstream.app.network.models.LiveTvChannel
 import com.raddstream.app.network.models.cardLanguageEffective
 import com.raddstream.app.network.models.Post
+import com.raddstream.app.network.models.WorkTypeLabel
 import com.raddstream.app.network.models.listKey
 import com.raddstream.app.network.models.currentCalendarYear
 import com.raddstream.app.network.models.displayYearLabel
@@ -208,7 +209,6 @@ import com.raddstream.app.viewmodel.effectiveTypeChip
 import com.raddstream.app.viewmodel.filterByYearRange
 import com.raddstream.app.viewmodel.filterSearchFilters
 import com.raddstream.app.viewmodel.groupSearchResults
-import com.raddstream.app.viewmodel.normalizeTypeLabel
 import com.raddstream.app.viewmodel.TypeGroup
 
 
@@ -1904,9 +1904,12 @@ internal fun LocalSearchResults(
         verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Xs),
     ) {
         items(results, key = { "${it.title.lowercase()}|${it.type}|${it.year}" }) { result ->
+            // Row label, not the rail group label: the server row
+            // that replaces this instant row paints "2023 \u00b7 Movie",
+            // never the group header's "Movies".
             val meta = listOfNotNull(
                 displayYearLabel(result.year, currentCalendarYear()),
-                normalizeTypeLabel(result.type).takeIf { it != "Other" },
+                WorkTypeLabel.of(result.type, null),
             ).joinToString(" \u00b7 ")
             val spoken = listOf(result.title, meta)
                 .filter { it.isNotBlank() }.joinToString(", ")

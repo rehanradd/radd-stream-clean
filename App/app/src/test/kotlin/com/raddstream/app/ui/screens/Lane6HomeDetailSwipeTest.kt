@@ -173,7 +173,12 @@ class Lane6HomeDetailSwipeTest {
         val cast = File(
             "src/main/kotlin/com/raddstream/app/ui/components/CastRow.kt",
         ).readText()
-        assertTrue(cast.contains("PaddingValues(horizontal = RaddTokens.Space.Gutter)"))
+        assertTrue(
+            cast.contains(
+                "PaddingValues(horizontal = if (edgeInset) " +
+                    "RaddTokens.Space.Gutter else 0.dp)",
+            ),
+        )
         val disclaimer = File(
             "src/main/kotlin/com/raddstream/app/ui/screens/DisclaimerDialog.kt",
         ).readText()

@@ -124,7 +124,11 @@ class DetailBackdropCastDropdownLaneTest {
             "Watch on the provider's page",
             detailPlayDisplayLabel("Watch on the provider's page"),
         )
-        // Spoken name keeps the full resume label.
-        assertTrue("contentDescription = playLabel" in detail())
+        // Spoken name keeps the full resume label, and plain Play
+        // reads as the visible "Play Now" so it never duplicates
+        // the hero disc's spoken "Play".
+        assertTrue(
+            "if (playLabel == \"Play\") \"Play Now\" else playLabel" in detail(),
+        )
     }
 }
