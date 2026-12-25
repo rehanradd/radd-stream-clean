@@ -2012,6 +2012,11 @@ internal fun DetailContent(
                                 },
                                 showHeader = false,
                                 seasonNumber = selectedSeason.number,
+                                episodeTitles = selectedSeason.episodes
+                                    .mapNotNull { ep ->
+                                        detailSelectedEpisodeTitleLine(ep)
+                                            ?.let { ep.numberWithinSeason to it }
+                                    }.toMap(),
                                 lockedEpisodes = seasonEpisodeNumbers.filter { episode ->
                                     PremiumLockPolicy.episodeLocked(
                                         design.premiumEnabled,
@@ -2024,6 +2029,27 @@ internal fun DetailContent(
                                     )
                                 }.toSet(),
                             )
+                            // APK4740: boxes alone read bare 01-08.
+                            // The selected episode's clean title
+                            // sits under the boxes (one line,
+                            // minimum text); no proven title, no
+                            // invented line.
+                            detailSelectedEpisodeTitleLine(
+                                detailEpisodeGroup,
+                            )?.let { episodeTitle ->
+                                Text(
+                                    text = episodeTitle,
+                                    style = MaterialTheme.typography.bodyMedium.copy(
+                                        fontSize = brandSp(13),
+                                        lineHeight = brandSp(18),
+                                    ),
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = pageSides,
+                                )
+                            }
                             selectedSeason.missingEpisodesNote?.let { note ->
                                 Text(
                                     text = note,
@@ -2126,6 +2152,7 @@ internal fun DetailContent(
                         ),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f, fill = false),
                     )
                     Spacer(Modifier.width(RaddTokens.Space.Sm))
@@ -2135,6 +2162,34 @@ internal fun DetailContent(
                             fontSize = brandSp(14), lineHeight = brandSp(20),
                         ),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                    )
+                }
+            }
+        }
+
+        // No synopsis and no cast: the More sheet (Details,
+        // Trailer, quality) still needs a door — without this
+        // row it was unreachable on exactly the thin titles.
+        if (synopsis == null && people.isEmpty()) {
+            item(key = "detail-more-door", contentType = "detail-more-door") {
+                Row(
+                    modifier = pageSides
+                        .fillMaxWidth()
+                        .padding(top = RaddTokens.Space.Md)
+                        .heightIn(min = 44.dp) // token-exempt: v8 More tap row
+                        .clickable(role = Role.Button) { showMoreSheet = true }
+                        .semantics { contentDescription = "More details" },
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.End,
+                ) {
+                    Text(
+                        text = "More \u203a",
+                        style = MaterialTheme.typography.bodyMedium.copy(
+                            fontSize = brandSp(14), lineHeight = brandSp(20),
+                        ),
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.primary,
                         maxLines = 1,
                     )
                 }
@@ -2260,7 +2315,10 @@ internal fun DetailContent(
         }
         item(key = "detail-footer-actions", contentType = "detail-footer-actions") {
             DetailFooterActions(
-                modifier = pageSides,
+                // Extra bottom clearance: Report/Follow must
+                // scroll fully clear of the bottom nav, never
+                // sit half-cut under it at the list end.
+                modifier = pageSides.padding(bottom = RaddTokens.Space.Lg),
                 isFavorite = isFavorite,
                 onToggleFavorite = onToggleFavorite,
                 isSeries = isSeries,
@@ -2292,8 +2350,6 @@ internal fun DetailContent(
             episodeCount = seasons.sumOf { it.episodes.size },
             selectedSeason = detailSelectedSeason?.number,
             selectedEpisode = selectedEpisode,
-            isFavorite = isFavorite,
-            onToggleFavorite = onToggleFavorite,
             playEnabled = playEnabled,
             onPlaySelected = {
                 showMoreSheet = false
@@ -2315,7 +2371,8 @@ internal fun DetailContent(
 
 /**
  * Detail More sheet (v8 exact copy): poster + title + meta,
- * Trailer / Save, full Storyline, Details rows (director,
+ * Trailer (its only door; Save rides the actions row, never
+ * repeated here), full Storyline, Details rows (director,
  * country, language, subtitles, quality, download — only facts
  * the title actually carries, never invented), Starring cast
  * CARDS (photo top 64dp, actor name, character in jade; tap
@@ -2341,8 +2398,6 @@ private fun DetailMoreSheet(
     episodeCount: Int,
     selectedSeason: Int?,
     selectedEpisode: Int?,
-    isFavorite: Boolean,
-    onToggleFavorite: () -> Unit,
     playEnabled: Boolean,
     onPlaySelected: () -> Unit,
     onActorClick: (String) -> Unit,
@@ -2377,13 +2432,22 @@ private fun DetailMoreSheet(
         ),
         containerColor = MaterialTheme.colorScheme.background,
     ) {
+        // Bottom Play stays pinned above the system nav while
+        // the sheet body scrolls — it used to scroll away /
+        // sit half-cut under the nav on first open.
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
                 .navigationBarsPadding()
-                .padding(horizontal = RaddTokens.Space.Gutter)
                 .padding(bottom = RaddTokens.Space.Lg),
+        ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f, fill = false)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = RaddTokens.Space.Gutter)
+                .padding(bottom = RaddTokens.Space.Md),
             verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Step20),
         ) {
             Box(modifier = Modifier.fillMaxWidth()) {
@@ -2508,11 +2572,11 @@ private fun DetailMoreSheet(
                                 )
                             }
                         }
+                        if (!post.trailerUrl.isNullOrBlank()) {
                         Row(
                             horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm),
                             modifier = Modifier.padding(top = RaddTokens.Space.Sm),
                         ) {
-                            if (!post.trailerUrl.isNullOrBlank()) {
                                 FilledTonalButton(
                                     onClick = { showTrailer = !showTrailer },
                                     modifier = Modifier
@@ -2535,46 +2599,6 @@ private fun DetailMoreSheet(
                                     Spacer(Modifier.width(RaddTokens.Space.Xxs))
                                     Text("Trailer", maxLines = 1)
                                 }
-                            }
-                            FilledTonalButton(
-                                onClick = onToggleFavorite,
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .heightIn(min = 44.dp) // token-exempt: v8 button height
-                                    .semantics {
-                                        contentDescription =
-                                            if (isFavorite) "Saved" else "Save"
-                                    },
-                                shape = CircleShape,
-                                colors = ButtonDefaults.filledTonalButtonColors(
-                                    containerColor = MaterialTheme.colorScheme.surfaceVariant,
-                                    contentColor = MaterialTheme.colorScheme.onSurface,
-                                ),
-                                contentPadding = PaddingValues(
-                                    horizontal = RaddTokens.Space.Sm,
-                                ),
-                            ) {
-                                Icon(
-                                    painterResource(
-                                        if (isFavorite) {
-                                            R.drawable.ic_action_favorite_filled
-                                        } else {
-                                            R.drawable.ic_action_favorite_border
-                                        },
-                                    ),
-                                    contentDescription = null,
-                                    modifier = Modifier.size(RaddTokens.Icon.Lg),
-                                    tint = if (isFavorite) {
-                                        MaterialTheme.colorScheme.primary
-                                    } else {
-                                        MaterialTheme.colorScheme.onSurface
-                                    },
-                                )
-                                Spacer(Modifier.width(RaddTokens.Space.Xxs))
-                                Text(
-                                    if (isFavorite) "Saved" else "Save",
-                                    maxLines = 1,
-                                )
                             }
                         }
                     }
@@ -2647,7 +2671,7 @@ private fun DetailMoreSheet(
                         "Country" to it
                     },
                     languageLabels.takeIf { it.isNotEmpty() }?.let {
-                        "Language" to it.joinToString(", ")
+                        "Audio" to it.joinToString(", ")
                     },
                     // Subtitles row always present (mockup): proven
                     // subtitle languages, else None — audio above is
@@ -2738,38 +2762,41 @@ private fun DetailMoreSheet(
                     }
                 }
             }
-            FilledTonalButton(
-                onClick = onPlaySelected,
-                enabled = playEnabled,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 44.dp), // token-exempt: v8 button height
-                shape = CircleShape,
-                colors = ButtonDefaults.filledTonalButtonColors(
-                    containerColor = MaterialTheme.colorScheme.primary,
-                    contentColor = MaterialTheme.colorScheme.onPrimary,
-                    disabledContainerColor = MaterialTheme.colorScheme.surfaceVariant,
-                    disabledContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                ),
-            ) {
-                Icon(
-                    painterResource(R.drawable.ic_player_play_filled),
-                    contentDescription = null,
-                    modifier = Modifier.size(RaddTokens.Icon.Lg),
-                )
-                Spacer(Modifier.width(RaddTokens.Space.Sm))
-                Text(
-                    text = if (isSeries && selectedSeason != null &&
-                        selectedEpisode != null
-                    ) {
-                        "Play Season $selectedSeason Episode $selectedEpisode"
-                    } else {
-                        "Play Now"
-                    },
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                )
-            }
+        }
+        FilledTonalButton(
+            onClick = onPlaySelected,
+            enabled = playEnabled,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = RaddTokens.Space.Gutter)
+                .padding(top = RaddTokens.Space.Sm)
+                .heightIn(min = 44.dp), // token-exempt: v8 button height
+            shape = CircleShape,
+            colors = ButtonDefaults.filledTonalButtonColors(
+                containerColor = MaterialTheme.colorScheme.primary,
+                contentColor = MaterialTheme.colorScheme.onPrimary,
+                disabledContainerColor = MaterialTheme.colorScheme.surfaceVariant,
+                disabledContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+            ),
+        ) {
+            Icon(
+                painterResource(R.drawable.ic_player_play_filled),
+                contentDescription = null,
+                modifier = Modifier.size(RaddTokens.Icon.Lg),
+            )
+            Spacer(Modifier.width(RaddTokens.Space.Sm))
+            Text(
+                text = if (isSeries && selectedSeason != null &&
+                    selectedEpisode != null
+                ) {
+                    "Play Season $selectedSeason Episode $selectedEpisode"
+                } else {
+                    "Play Now"
+                },
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+            )
+        }
         }
     }
     // Cast tap sheet (mockup): role in this title + Watch titles door.
@@ -2906,8 +2933,11 @@ private fun DetailCastCard(
                 ),
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onSurface,
-                // Name wraps whole, never ellipsized (APK4740).
+                // Name wraps whole (APK4740); ellipsis only
+                // past three lines so one long name cannot
+                // stretch the whole cast row.
                 maxLines = 3,
+                overflow = TextOverflow.Ellipsis,
             )
             character?.takeIf { it.isNotBlank() }?.let { role ->
                 Text(
@@ -2917,6 +2947,7 @@ private fun DetailCastCard(
                     ),
                     color = MaterialTheme.colorScheme.primary,
                     maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
         }
@@ -2970,6 +3001,17 @@ private fun heroSharedElementModifier(
 /** v8 episode box label: 01, 02, ... 12, 100. */
 internal fun episodeChipLabel(episode: Int): String =
     episode.toString().padStart(2, '0')
+
+/**
+ * Selected-episode title line under the number boxes:
+ * "Episode N \u00b7 Title" only when a clean title is proven
+ * (same junk guard as the episode row), else null — the boxes
+ * never wear a filename and no line is invented. Pure.
+ */
+internal fun detailSelectedEpisodeTitleLine(episode: EpisodeGroup?): String? {
+    episode ?: return null
+    return episodeRowTitle(episode).takeIf { it.contains(" \u00b7 ") }
+}
 
 /**
  * Which episode the boxes paint selected. An explicit tap in this
@@ -3046,6 +3088,9 @@ internal fun EpisodeQuickChips(
     seasonNumber: Int = 0,
     /** Premium locked episodes: crown on the box, tap still selects. */
     lockedEpisodes: Set<Int> = emptySet(),
+    /** Clean "Episode N \u00b7 Title" per episode, for the spoken name:
+     *  the box paints the number, TalkBack hears the title too. */
+    episodeTitles: Map<Int, String> = emptyMap(),
 ) {
     // APK4634: Season 2 (9 eps) / Season 3 (8 eps) showed 01-07 with
     // no sign 08-09 existed. Header names the count, the next chip
@@ -3121,9 +3166,10 @@ internal fun EpisodeQuickChips(
                             )
                             .clickable(role = Role.Button) { onPlayEpisode(ep) }
                             .semantics {
-                                contentDescription = "Episode $ep" +
-                                    (if (selected) ", selected" else "") +
-                                    (if (locked) ", premium locked" else "")
+                                contentDescription =
+                                    (episodeTitles[ep] ?: "Episode $ep") +
+                                        (if (selected) ", selected" else "") +
+                                        (if (locked) ", premium locked" else "")
                             },
                         contentAlignment = Alignment.Center,
                     ) {
