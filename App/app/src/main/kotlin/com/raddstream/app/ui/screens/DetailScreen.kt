@@ -6729,7 +6729,7 @@ internal fun DetailQualitySheetContent(
                         Modifier.height(
                             detailDownloadFooterReserveDp(
                                 navBottomDp = with(LocalDensity.current) {
-                                    WindowInsets.navigationBars
+                                    WindowInsets.safeDrawing
                                         .getBottom(this).toDp().value
                                 },
                                 fontScale = LocalDensity.current.fontScale,
@@ -6859,7 +6859,7 @@ internal fun DetailQualitySheetContent(
                         Modifier.height(
                             detailDownloadFooterReserveDp(
                                 navBottomDp = with(LocalDensity.current) {
-                                    WindowInsets.navigationBars
+                                    WindowInsets.safeDrawing
                                         .getBottom(this).toDp().value
                                 },
                                 fontScale = LocalDensity.current.fontScale,
