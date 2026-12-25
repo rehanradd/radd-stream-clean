@@ -1130,9 +1130,9 @@ internal fun SearchField(
                 modifier = Modifier.fillMaxSize()
                     .clip(RaddTokens.Shape.SearchGlass)
                     .background(Color.Black.copy(alpha = 0.16f))
-                    .padding(start = 12.dp, end = 4.dp),
+                    .padding(start = 12.dp, end = 4.dp), // token-exempt: exact search geometry
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp), // token-exempt: exact search geometry
             ) {
             Icon(
                 painterResource(R.drawable.ic_action_search),
