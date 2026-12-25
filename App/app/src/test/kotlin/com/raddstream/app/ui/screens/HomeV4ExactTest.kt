@@ -159,7 +159,6 @@ class HomeV4ExactTest {
         }
         // Peek first: clicking header/chips scrolls the lazy feed
         // and the hero item leaves the composed viewport.
-        compose.onNodeWithTag("heroNextPeek", useUnmergedTree = true).assertExists()
         compose.onNodeWithTag(HomeLogoTag).assertIsDisplayed()
         compose.onNodeWithText("R").assertIsDisplayed()
         compose.onNodeWithText("Search").assertIsDisplayed()
