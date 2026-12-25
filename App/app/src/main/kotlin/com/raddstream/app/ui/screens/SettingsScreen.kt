@@ -709,7 +709,8 @@ internal fun SettingsContent(
     val showProbe = settingsQueryMatches(searchQuery, settingsSearchProbeKeywords)
     val showAbout = settingsQueryMatches(searchQuery, settingsSearchAboutKeywords)
     // Brand cleanup: catalog/server control is diagnostics, behind the version tap only.
-    val showAdvancedCard = showBuildDetails && settingsQueryMatches(searchQuery, settingsSearchAdvancedKeywords)
+    // Developer/server rows hidden from user view (25 Dec design lane).
+    val showAdvancedCard = false
     val showPlaybackGroup = showContentPreference || showLanguages || showPlaybackDisplay || showAudio || showPlayer || showKidsLock || showWatchHistory
     val showDownloadsGroup = showOffline && features.downloads
     val showAboutGroup = showHelp || showContact || showDisclaimer || showAnalytics || showProbe || showAbout || showAdvancedCard
@@ -1843,7 +1844,7 @@ internal fun SettingsContent(
                     // a document, the totals are analytics, About keeps the "i".
                     SettingsNavRow(
                         title = "Disclaimer",
-                        subtitle = "About this app.",
+                        subtitle = "Read the full disclaimer.",
                         iconRes = R.drawable.ic_action_info,
                         actionLabel = "Read disclaimer",
                         onClick = actions.onOpenDisclaimer,
@@ -3033,8 +3034,8 @@ internal fun aboutVersionLine(): String =
 internal fun aboutVersionLine(versionName: String, versionCode: Int): String {
     val plain = Regex("""^\d+(?:\.\d+){0,2}""").find(versionName.trim())?.value
         ?: versionName.trim().substringBefore('+').substringBefore('-')
-    return if (versionCode > 0) "Version $plain \u2022 Build $versionCode"
-    else "Version $plain"
+    return if (versionCode > 0) "Radd Stream \u2022 Version $plain \u2022 Build $versionCode"
+    else "Radd Stream \u2022 Version $plain"
 }
 
 /**
@@ -3044,7 +3045,8 @@ internal fun aboutVersionLine(versionName: String, versionCode: Int): String {
  * Pure, so the gate is pinned without a composition.
  */
 internal fun showDebugHarness(debugBuild: Boolean, buildDetailsShown: Boolean): Boolean =
-    debugBuild && buildDetailsShown
+    // Developer rows never in user view, even after version taps.
+    false
 
 /** APK4510: build/debug details need seven version taps, never one. */
 internal fun aboutVersionTapReveals(tapCount: Int): Boolean = tapCount >= 7

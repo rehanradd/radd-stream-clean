@@ -65,9 +65,7 @@ import java.util.Locale
 import com.raddstream.app.R
 import com.raddstream.app.viewmodel.AccountOverviewUiState
 import com.raddstream.app.viewmodel.AccountViewModel
-import com.raddstream.app.ui.components.AdPlacements
 import com.raddstream.app.ui.components.ErrorState
-import com.raddstream.app.ui.components.PanelAdCard
 import com.raddstream.app.ui.components.ProfileSkeleton
 import com.raddstream.app.ui.theme.PressHaptics
 import com.raddstream.app.ui.theme.pressScale
@@ -378,7 +376,7 @@ fun ProfileContent(
                             )
                         }
                         Text(
-                            "Guest · Free for everyone",
+                            "Guest · Radd Stream free for everyone",
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
                             maxLines = profileLargeFontMaxLines(profileFontScale),
@@ -521,6 +519,7 @@ fun ProfileContent(
                     .fillMaxWidth()
                     .clip(RaddTokens.Shape.Card)
                     .background(MaterialTheme.colorScheme.surfaceContainer)
+                    .border(RaddTokens.Border.Hairline, MaterialTheme.colorScheme.primary.copy(alpha = 0.22f), RaddTokens.Shape.Card)
                     .padding(RaddTokens.Space.Xs),
                 verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Xs),
             ) {
@@ -594,8 +593,7 @@ fun ProfileContent(
             }
             // Lane6: panel Profile ad placement, fail-closed, never
             // in kids mode.
-            val adViewer = com.raddstream.app.ui.theme.LocalAdViewer.current
-            if (!kidsMode) PanelAdCard(AdPlacements.PROFILE, adViewer)
+            // Design lane: no ad card breaking the grouped MovieBox layout.
             // Sign out lives in the Scaffold bottomBar above (Limrun
             // 3472) — never the clipped last row of this column.
             // Signed in with a failed refresh: the card above already shows

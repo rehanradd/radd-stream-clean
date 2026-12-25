@@ -472,7 +472,8 @@ internal fun LiveTvContent(
                 // accessible name rides on semantics. Live TV has no submit
                 // action — the list filters as you type — so the search key
                 // only dismisses the keyboard.
-                val visibleChannels = state.visibleChannels // Revyl 3424: filter 759 once per recomposition
+                // Design lane 25 Dec: duplicate rows removed once, count truthful.
+                val visibleChannels = state.visibleChannels.distinctBy { "${it.id}|${it.streamId}" }
                 var liveQueryEpoch by remember { mutableStateOf(0L) }
                 // APK4740 Live filter flaw: search + categories were
                 // hidden behind "See All", and tapping it cleared the
@@ -522,7 +523,7 @@ internal fun LiveTvContent(
                                 showFavoritesOnly = state.showFavoritesOnly,
                                 query = state.query,
                                 visible = visibleChannels.size,
-                                total = state.channels.size,
+                                total = state.channels.distinctBy { "${it.id}|${it.streamId}" }.size,
                             ),
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.ExtraBold,
@@ -950,6 +951,12 @@ internal fun LiveTvChannelRow(
                 if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
                 else Color.Transparent,
             )
+            .border(
+                RaddTokens.Border.Hairline,
+                if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
+                else Color.Transparent,
+                RaddTokens.Shape.Card,
+            )
             .semantics { contentDescription = a11y }
             .combinedClickable(
                 interactionSource = remember { MutableInteractionSource() },
@@ -957,14 +964,14 @@ internal fun LiveTvChannelRow(
                 onClick = onClick,
                 onLongClick = onFavoriteClick,
             )
-            .padding(horizontal = RaddTokens.Space.Sm, vertical = RaddTokens.Space.Sm),
+            .padding(horizontal = RaddTokens.Space.Sm, vertical = RaddTokens.Space.Xs),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Md),
     ) {
         // Bar space is always reserved (transparent when unselected)
         // so every row's logo starts at the same x, as the mockup draws.
         Box(
-            Modifier.width(3.dp).height(44.dp) // token-exempt: selected bar geometry
+            Modifier.width(3.dp).height(36.dp) // token-exempt: selected bar geometry
                 .clip(RaddTokens.Shape.Pill)
                 .background(
                     if (selected) MaterialTheme.colorScheme.primary
@@ -972,11 +979,11 @@ internal fun LiveTvChannelRow(
                 )
                 .clearAndSetSemantics { },
         )
-        LiveTvLogoPlate(channel, Modifier.size(width = 56.dp, height = 40.dp)) // token-exempt: mockup logo plate
+        LiveTvLogoPlate(channel, Modifier.size(width = 52.dp, height = 36.dp)) // token-exempt: mockup logo plate
         Column(Modifier.weight(1f)) {
             Text(
                 text = channel.name,
-                style = MaterialTheme.typography.bodyLarge,
+                style = MaterialTheme.typography.bodyMedium,
                 fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 1,
@@ -1013,15 +1020,8 @@ internal fun LiveTvChannelRow(
                 modifier = Modifier.size(RaddTokens.Icon.Sm),
             )
         }
-        if (selected) {
-            Column(
-                horizontalAlignment = Alignment.End,
-                verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Xxs),
-            ) {
-                LiveTvEqualizer()
-                LiveTvLivePill(isDead)
-            }
-        }
+        // One LIVE badge only, beside the name area — never over the logo.
+        if (selected) LiveTvLivePill(isDead)
     }
 }
 
@@ -1524,35 +1524,7 @@ internal fun LiveTvChannelCard(
                 channel = channel,
                 modifier = Modifier
                     .fillMaxWidth().height(64.dp), // token-exempt: compact logo plate geometry
-            ) {
-                // Shiny LIVE pill on the logo plate (Tamasha-style):
-                // live state is visible before the name is even read.
-                // Dead wears a plain OFF pill — no shine, no lie.
-                // Paint only: the card's one spoken sentence already
-                // says live/unavailable.
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.TopStart)
-                        .padding(RaddTokens.Space.Xxs)
-                        .then(
-                            if (isDead) Modifier.background(
-                                MaterialTheme.colorScheme.surfaceVariant,
-                                RaddTokens.Shape.Pill,
-                            ) else Modifier.shinyJadeBackground(RaddTokens.Shape.Pill),
-                        )
-                        .padding(horizontal = RaddTokens.Component.LiveBadgePaddingHorizontal, vertical = RaddTokens.Component.LiveBadgePaddingVertical)
-                        .clearAndSetSemantics { },
-                ) {
-                    Text(
-                        text = if (isDead) "OFF" else "● LIVE",
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.ExtraBold,
-                        color = if (isDead) MaterialTheme.colorScheme.onSurfaceVariant
-                        else MaterialTheme.colorScheme.onPrimary,
-                        maxLines = 1,
-                    )
-                }
-            }
+            )
             Text(
                 text = channel.name,
                 style = MaterialTheme.typography.labelMedium,

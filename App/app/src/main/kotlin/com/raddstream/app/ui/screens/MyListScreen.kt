@@ -33,8 +33,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
@@ -82,7 +80,6 @@ import com.raddstream.app.ui.components.EmptyState
 import com.raddstream.app.ui.components.PanelAdCard
 import com.raddstream.app.ui.components.PosterCard
 import com.raddstream.app.ui.components.PosterGridSkeleton
-import com.raddstream.app.ui.components.PosterRailSkeleton
 import com.raddstream.app.ui.components.RaddChip
 import com.raddstream.app.ui.components.RaddSnackbarHost
 import com.raddstream.app.ui.components.ScrollingChipRow
@@ -223,7 +220,8 @@ fun MyListScreen(
                     .graphicsLayer { translationY = pullTranslation },
             ) {
             when {
-            state.isLoading -> Column(Modifier.fillMaxSize()) {
+            // Ghost fix: skeleton only when nothing saved is known yet.
+            state.isLoading && state.favorites.isEmpty() && state.hiddenCount == 0 -> Column(Modifier.fillMaxSize()) {
                 // The sort chips row sits above the grid when the list lands
                 // (48dp + 4dp vertical padding) — the bare grid let it appear
                 // late and push every row down.
@@ -311,48 +309,17 @@ internal fun MyListTopBar(
             }
         },
         actions = {
-            // P2-7 (B-36): History leaves the top bar — a text
-            // button with a clock icon read as a second title
-            // next to "My List". The bar carries one icon-only
-            // action now (the house overflow glyph, the same one
-            // Detail's top bar uses) and History lives one tap
-            // inside the menu. The destination is unchanged —
-            // the same device, the same titles, one tap away in
-            // every list state.
-            var showOverflowMenu by remember { mutableStateOf(false) }
-            Box {
-                IconButton(
-                    onClick = { showOverflowMenu = true },
-                    modifier = Modifier
-                        .testTag(MyListOverflowButtonTag)
-                        .heightIn(min = 48.dp),
-                ) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_player_more),
-                        contentDescription = "More options",
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(24.dp),
-                    )
-                }
-                DropdownMenu(
-                    expanded = showOverflowMenu,
-                    onDismissRequest = { showOverflowMenu = false },
-                ) {
-                    DropdownMenuItem(
-                        text = { Text("History") },
-                        leadingIcon = {
-                            Icon(
-                                painter = painterResource(R.drawable.ic_action_history),
-                                contentDescription = null,
-                            )
-                        },
-                        onClick = {
-                            showOverflowMenu = false
-                            onOpenWatchHistory()
-                        },
-                        modifier = Modifier.testTag(MyListHistoryMenuItemTag),
-                    )
-                }
+            // Design lane 25 Dec: History visible, not buried in overflow.
+            IconButton(
+                onClick = onOpenWatchHistory,
+                modifier = Modifier.testTag(MyListHistoryMenuItemTag).heightIn(min = 48.dp),
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_action_history),
+                    contentDescription = "History",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(24.dp),
+                )
             }
         },
     )
@@ -438,7 +405,7 @@ internal fun MyListHiddenContent(
                 modifier = Modifier.padding(bottom = 16.dp),
             )
         } else if (popularLoading) {
-            PosterRailSkeleton(cells = 3, modifier = Modifier.padding(bottom = 16.dp))
+            // No ghost rail while discovery loads — empty state stays clean.
         } else if (railsLoadFailed) {
             // L4 (round 2): the rails failed and there is nothing to show
             // — the retry card stands where the rail would have been.
@@ -997,7 +964,7 @@ internal fun MyListEmptyContent(
                 modifier = Modifier.padding(bottom = 16.dp),
             )
         } else if (popularLoading) {
-            PosterRailSkeleton(cells = 3, modifier = Modifier.padding(bottom = 16.dp))
+            // No ghost rail while discovery loads — empty state stays clean.
         } else if (railsLoadFailed) {
             // L4 (round 2): the rails failed and there is nothing to show
             // — the retry card stands where the rail would have been.

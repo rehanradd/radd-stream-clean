@@ -196,12 +196,25 @@ internal fun WatchHistoryContent(
             ) {
                 // Keyed on the scope, not the work: two rows of the same series are two
                 // different episodes, and a duplicate key would crash the list.
-                items(rows, key = { "${it.postId}|${it.scopeLabel.orEmpty()}" }) { row ->
+                // Date groups from the row's own watched label (truth only).
+                val grouped = rows.groupBy { historyGroupLabel(it.watchedLabel) }
+                grouped.forEach { (group, groupRows) ->
+                    item(key = "historyGroup|$group") {
+                        Text(
+                            group,
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.padding(top = 8.dp, bottom = 2.dp),
+                        )
+                    }
+                    items(groupRows, key = { "${it.postId}|${it.scopeLabel.orEmpty()}" }) { row ->
                     HistoryRowItem(
                         row = row,
                         onClick = { onPostClick(row.postId) },
                         onRemove = { onRemove(row) },
                     )
+                    }
                 }
             }
         }
@@ -234,7 +247,7 @@ internal fun HistoryRowItem(
                 CatalogImage(
                     url = row.posterUrl,
                     contentDescription = row.title,
-                    modifier = Modifier.size(width = 56.dp, height = 84.dp),
+                    modifier = Modifier.size(width = 96.dp, height = 54.dp), // landscape thumb, MovieBox history
                     // Speed audit S-7 (Dec 2026): a 56 dp row thumb, not a rail tile.
                     surface = ImageSurface.Thumb,
                     fallbackLabel = row.title,
@@ -248,7 +261,7 @@ internal fun HistoryRowItem(
                     drawStopIndicator = {},
                         progress = { fraction },
                         modifier = Modifier
-                            .width(56.dp)
+                            .width(96.dp)
                             .height(RaddTokens.ProgressBar.Poster)
                             .testTag("history_progress"),
                         color = MaterialTheme.colorScheme.primary,
@@ -273,6 +286,13 @@ internal fun HistoryRowItem(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+                row.progressFraction?.let { fraction ->
+                    Text(
+                        text = "${(fraction * 100).toInt()}% watched",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                }
                 row.statusLabel?.let { status ->
                     Text(
                         text = status,
@@ -292,5 +312,16 @@ internal fun HistoryRowItem(
                 )
             }
         }
+    }
+}
+
+/** Today / Yesterday / This week / Earlier, from the watched label text. */
+internal fun historyGroupLabel(watchedLabel: String?): String {
+    val label = watchedLabel.orEmpty().lowercase()
+    return when {
+        label.contains("today") || label.contains("hour") || label.contains("minute") || label.contains("just") -> "Today"
+        label.contains("yesterday") || label.contains("1 day") -> "Yesterday"
+        label.contains("days ago") -> "This week"
+        else -> "Earlier"
     }
 }
