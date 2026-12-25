@@ -2327,7 +2327,7 @@ internal fun MainPageHeader(
             while (y < size.height) {
                 var x = step / 2
                 while (x < size.width) {
-                    drawCircle(jadeDot.copy(alpha = 0.07f), radius = 2.dp.toPx() // token-exempt: pattern dot, center = androidx.compose.ui.geometry.Offset(x, y))
+                    drawCircle(jadeDot.copy(alpha = 0.07f), radius = 2.dp.toPx(), center = androidx.compose.ui.geometry.Offset(x, y)) // token-exempt: pattern dot
                     x += step
                 }
                 y += step
