@@ -272,9 +272,9 @@ fun DownloadsScreen(
                 // default-weight title.
                 title = {
                     Column {
-                        Text("Downloads", style = MaterialTheme.typography.headlineSmall)
+                        Text("Downloads", style = MaterialTheme.typography.headlineSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         downloadsSummaryLabel(state.allDownloads)?.let { summary ->
-                            Text(summary, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.testTag("downloadsSummary"))
+                            Text(summary, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.testTag("downloadsSummary"))
                         }
                     }
                 },
@@ -455,20 +455,31 @@ fun DownloadsScreen(
                 // the one downloads size on this screen.
                 item {
                     Row(horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm)) {
-                        Surface(shape = RaddTokens.Shape.Pill, color = MaterialTheme.colorScheme.primary) {
-                            Text(
-                                "Downloaded",
-                                style = MaterialTheme.typography.labelLarge,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onPrimary,
-                                modifier = Modifier.padding(horizontal = RaddTokens.Space.Md, vertical = RaddTokens.Space.Sm),
-                            )
+                        Surface(
+                            shape = RaddTokens.Shape.Pill,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.weight(1f, fill = false),
+                        ) {
+                            Box(
+                                modifier = Modifier.heightIn(min = 48.dp)
+                                    .padding(horizontal = RaddTokens.Space.Md, vertical = RaddTokens.Space.Sm),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    "Downloaded",
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onPrimary,
+                                )
+                            }
                         }
                         OutlinedButton(
                             onClick = onOpenLocalFiles,
                             shape = RaddTokens.Shape.Pill,
                             modifier = Modifier.heightIn(min = 48.dp),
-                        ) { Text("Local files") }
+                        ) { Text("Local files", maxLines = 2, textAlign = androidx.compose.ui.text.style.TextAlign.Center) }
                     }
                 }
                 // Lane3 simplify: no available-space line here — the
@@ -1144,6 +1155,9 @@ private fun BigPercentLine(big: String, side: String? = null) {
             // Large font: status words wrap, never clip (gated row showed
             // only "Needs" at 1.3x in record 51504083800).
             softWrap = true,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
         )
         side?.let {
             Text(
@@ -1152,6 +1166,7 @@ private fun BigPercentLine(big: String, side: String? = null) {
                 fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.primary,
                 maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
         }
     }
@@ -1218,11 +1233,12 @@ private fun EpisodeTag(label: String?) {
             fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
         )
     }
 }
 
-/** Screens sprint: the row's one-line painted title. */
+/** Screens sprint: the row title; two lines so narrow/large-font rows stay readable. */
 @Composable
 private fun DownloadRowTitle(title: String) {
     Text(
@@ -1230,7 +1246,7 @@ private fun DownloadRowTitle(title: String) {
         style = MaterialTheme.typography.titleSmall,
         fontWeight = FontWeight.SemiBold,
         color = MaterialTheme.colorScheme.onSurface,
-        maxLines = 1,
+        maxLines = 2,
         overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
     )
 }
@@ -1282,6 +1298,8 @@ private fun DownloadMetaLine(percent: String, speed: String, eta: String?) {
                 fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f, fill = false),
             )
         }
     }
@@ -1458,6 +1476,8 @@ internal fun DeviceDownloadRow(
                                     reason,
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
                                 )
                             }
                         }
@@ -1794,6 +1814,8 @@ internal fun KeptItemRow(
                                     reason,
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
                                 )
                             }
                         }
@@ -1839,11 +1861,12 @@ internal fun KeptItemRow(
                     KeepState.GATED -> OutlinedButton(
                         onClick = onUpgrade,
                         interactionSource = upgradeSource,
+                        contentPadding = PaddingValues(horizontal = RaddTokens.Space.Sm, vertical = RaddTokens.Space.Xs),
                         modifier = Modifier
                             .heightIn(min = 48.dp)
                             .pressScale(upgradeSource)
                             .semantics { contentDescription = "View Premium $cleanTitle" },
-                    ) { Text("Premium") }
+                    ) { Text("Premium", maxLines = 2, textAlign = androidx.compose.ui.text.style.TextAlign.Center) }
                     KeepState.EXPIRED -> {}
                 }
             }
@@ -2323,10 +2346,13 @@ private fun ReadyOfflineLine() {
     ) {
         DoneCheck()
         Text(
-            "Ready to watch without internet",
+            "Ready offline",
             style = MaterialTheme.typography.bodyMedium,
             fontWeight = FontWeight.SemiBold,
             color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
         )
     }
 }

@@ -2739,21 +2739,21 @@ private fun KidsLockCard(viewModel: KidsLockViewModel) {
                     // button's default 24dp padding.
                     contentPadding = PaddingValues(horizontal = RaddTokens.Space.Sm),
                 ) {
-                    Text("Enter", style = MaterialTheme.typography.labelMedium)
+                    Text("Enter", style = MaterialTheme.typography.labelMedium, maxLines = 2, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                 }
                 OutlinedButton(
                     onClick = { step = KidsLockStep.CHANGE_CURRENT; error = null },
                     modifier = Modifier.weight(1f).heightIn(min = 48.dp),
                     contentPadding = PaddingValues(horizontal = RaddTokens.Space.Sm),
                 ) {
-                    Text("Change PIN", style = MaterialTheme.typography.labelMedium)
+                    Text("Change PIN", style = MaterialTheme.typography.labelMedium, maxLines = 2, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                 }
                 OutlinedButton(
                     onClick = { step = KidsLockStep.REMOVE; error = null },
                     modifier = Modifier.weight(1f).heightIn(min = 48.dp),
                     contentPadding = PaddingValues(horizontal = RaddTokens.Space.Sm),
                 ) {
-                    Text("Remove", style = MaterialTheme.typography.labelMedium)
+                    Text("Remove", style = MaterialTheme.typography.labelMedium, maxLines = 2, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                 }
             }
         } else {

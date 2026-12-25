@@ -1789,17 +1789,26 @@ internal fun RecentsList(
                 "Recent",
                 style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                 color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f),
             )
-            Text(
-                "Clear",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            Box(
                 modifier = Modifier
+                    .heightIn(min = RaddTokens.Touch.MinTarget)
                     .testTag("clear-recents")
                     .clickable { onClearRecents() }
-                    .padding(RaddTokens.Space.Sm),
-            )
+                    .padding(horizontal = RaddTokens.Space.Sm),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    "Clear",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
         }
         FlowRow(
             horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm),
@@ -3558,21 +3567,21 @@ internal fun FilterSheetBody(
                 onClick = onResetFilters,
                 modifier = Modifier.heightIn(min = 48.dp),
             ) {
-                Text("Reset", maxLines = 1)
+                Text("Reset", maxLines = 2, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
             }
             OutlinedButton(
                 onClick = onSaveFilter,
                 enabled = state.hasActiveFilters && savedFilters.size < MaxSavedFilters,
                 modifier = Modifier.weight(1f).heightIn(min = 48.dp),
             ) {
-                Text("Save this filter", maxLines = 1)
+                Text("Save this filter", maxLines = 2, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
             }
             Button(
                 shape = RaddTokens.Shape.Pill,
                 onClick = onDone,
                 modifier = Modifier.heightIn(min = 48.dp),
             ) {
-                Text("Apply", maxLines = 1)
+                Text("Apply", maxLines = 2, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
             }
         }
         val saveDisabledReason = when {

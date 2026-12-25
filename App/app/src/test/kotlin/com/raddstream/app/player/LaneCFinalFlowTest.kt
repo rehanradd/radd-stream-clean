@@ -96,7 +96,7 @@ class LaneCFinalFlowTest {
         val downloads = source(
             "App/app/src/main/kotlin/com/raddstream/app/ui/screens/DownloadsScreen.kt",
         )
-        assertTrue(downloads.contains("\"Ready to watch without internet\""))
+        assertTrue(downloads.contains("\"Ready offline\""))
         assertTrue(downloads.contains("downloadRowTagLine("))
         // Honest size on the card when the total is known.
         assertTrue(downloads.contains("bytesTotal"))

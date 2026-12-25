@@ -319,6 +319,8 @@ internal fun LiveTvContent(
                             "Live TV",
                             style = MaterialTheme.typography.headlineSmall,
                             fontWeight = FontWeight.ExtraBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
                         // Tamasha-inspired (owner, 24 Dec 2026): a shiny
                         // LIVE pill beside the title — the screen reads
@@ -548,10 +550,13 @@ internal fun LiveTvContent(
                         if (state.selectedCategory != null || state.showFavoritesOnly ||
                             state.query.isNotBlank()
                         ) {
-                            TextButton(onClick = {
-                                liveQueryEpoch++; onQueryChanged("")
-                                onCategorySelected(null); onFavouritesSelected(false)
-                            }) {
+                            TextButton(
+                                onClick = {
+                                    liveQueryEpoch++; onQueryChanged("")
+                                    onCategorySelected(null); onFavouritesSelected(false)
+                                },
+                                modifier = Modifier.heightIn(min = 48.dp),
+                            ) {
                                 Text(
                                     "Clear",
                                     color = MaterialTheme.colorScheme.primary,
