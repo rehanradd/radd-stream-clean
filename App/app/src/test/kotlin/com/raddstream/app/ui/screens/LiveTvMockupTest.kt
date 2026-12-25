@@ -237,7 +237,7 @@ class LiveTvMockupTest {
         // sentence per card), so the card's own sentence is the pin: name,
         // ", live" from the badge, then the meta line.
         compose.onNode(
-            hasContentDescription("Geo News, live · News · Pakistan · Urdu"),
+            hasContentDescription("Geo News, live · News · Pakistan"),
         ).assertExists()
     }
 
@@ -344,7 +344,7 @@ class LiveTvMockupTest {
         // sentence carries it), so the card is pinned by content
         // description, as the back-to-top test does.
         compose.onNode(
-            hasContentDescription("Discover Pakistan, live · News · Pakistan · Urdu"),
+            hasContentDescription("Discover Pakistan, live · News · Pakistan"),
         ).assertIsDisplayed()
     }
 
@@ -393,7 +393,7 @@ class LiveTvMockupTest {
         compose.waitForIdle()
         compose.onNodeWithContentDescription("Back to top").assertDoesNotExist()
         compose.onNode(
-            hasContentDescription("Channel 1, live · News · Pakistan · Urdu"),
+            hasContentDescription("Channel 1, live · News · Pakistan"),
         ).assertIsDisplayed()
     }
 }

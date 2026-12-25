@@ -1324,26 +1324,10 @@ internal fun languageLabel(code: String?): String? {
  * so the tile never reads "News · pakistan".
  */
 internal fun channelShortMetaLine(channel: LiveTvChannel): String =
-    listOfNotNull(
-        categoryLabel(channel.category).takeIf { it.isNotBlank() },
-        channel.language.trim()
-            .takeIf(::isKnownLanguage)
-            ?.let(::languageLabel)
-            ?.takeIf { it.lowercase() != countryLabel(channel.country)?.lowercase() },
-    )
-        .distinctBy { it.lowercase() }
-        .joinToString(" · ")
+    categoryLabel(channel.category)
 
 internal fun channelMetaLine(channel: LiveTvChannel): String =
-    listOfNotNull(
-        categoryLabel(channel.category).takeIf { it.isNotBlank() },
-        countryLabel(channel.country),
-        channel.language.trim()
-            .takeIf(::isKnownLanguage)
-            ?.let(::languageLabel),
-    )
-        .distinctBy { it.lowercase() }
-        .joinToString(" · ")
+    listOfNotNull(categoryLabel(channel.category).takeIf { it.isNotBlank() }, countryLabel(channel.country)).distinctBy { it.lowercase() }.joinToString(" · ")
 
 /**
  * Audit 3-14/3-19 (Dec 2026): the share of the logo plate the logo may
@@ -1986,9 +1970,9 @@ internal fun LivePopularSlider(channels: List<LiveTvChannel>, onClick: (LiveTvCh
                     Column(Modifier.align(Alignment.BottomStart)) {
                         Text("● LIVE", color = MaterialTheme.colorScheme.primary, fontSize = com.raddstream.app.ui.theme.brandSp(11), fontWeight = FontWeight.Bold)
                         Text(ch.name, color = Color.White, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(listOf(ch.category, ch.language).filter{it.isNotBlank()}.joinToString(" • "), color = Color.White.copy(alpha=.75f), fontSize = com.raddstream.app.ui.theme.brandSp(12), maxLines = 1)
+                        Text(categoryLabel(ch.category), color = Color.White.copy(alpha=.75f), fontSize = com.raddstream.app.ui.theme.brandSp(12), maxLines = 1)
                     }
-                    Text(channelMonogram(ch.name), color=Color.White.copy(alpha=.9f), fontWeight=FontWeight.ExtraBold, modifier=Modifier.align(Alignment.TopStart))
+                    Text(channelMonogram(ch.name) ?: "", color=Color.White.copy(alpha=.9f), fontWeight=FontWeight.ExtraBold, modifier=Modifier.align(Alignment.TopStart))
                     Text("▶", color = Color.White, fontSize = com.raddstream.app.ui.theme.brandSp(22), modifier = Modifier.align(Alignment.Center))
                 }
             }

@@ -224,7 +224,7 @@ class LiveTvFavouritesTest {
         }
         compose.onNodeWithContentDescription("Unstar Geo News").assertIsDisplayed()
         compose.onNode(
-            hasContentDescription("Geo News, live · starred · News · Pakistan · Urdu"),
+            hasContentDescription("Geo News, live · starred · News · Pakistan"),
         ).assertExists()
     }
 
@@ -242,7 +242,7 @@ class LiveTvFavouritesTest {
             }
         }
         compose.onNode(
-            hasContentDescription("Geo News, live · News · Pakistan · Urdu"),
+            hasContentDescription("Geo News, live · News · Pakistan"),
         ).assertExists()
     }
 

@@ -373,6 +373,7 @@ internal fun RaddBottomBar(
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(min = RaddTokens.Touch.NavTabHeight)
+                    .padding(bottom = RaddTokens.Space.Xs)
                     .selectableGroup(),
                 horizontalArrangement = Arrangement.SpaceEvenly,
                 verticalAlignment = Alignment.CenterVertically,

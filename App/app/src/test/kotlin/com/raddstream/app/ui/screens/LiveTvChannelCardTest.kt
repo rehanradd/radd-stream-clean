@@ -40,7 +40,7 @@ class LiveTvChannelCardTest {
             logoUrl = "",
             streamId = "stream-1",
         )
-        assertEquals("News · Pakistan · Urdu", channelMetaLine(channel))
+        assertEquals("News · Pakistan", channelMetaLine(channel))
 
         val unknownLang = channel.copy(language = "Unknown")
         assertEquals("News · Pakistan", channelMetaLine(unknownLang))
@@ -51,7 +51,7 @@ class LiveTvChannelCardTest {
         // Live TV review (Nov 2026): the registry writes two-letter codes
         // ("ur"), not words — the meta line spells the language out.
         val codeLang = channel.copy(language = "ur")
-        assertEquals("News · Pakistan · Urdu", channelMetaLine(codeLang))
+        assertEquals("News · Pakistan", channelMetaLine(codeLang))
     }
 
     @Test
@@ -69,7 +69,7 @@ class LiveTvChannelCardTest {
             logoUrl = "",
             streamId = "stream-1",
         )
-        assertEquals("Religious · Pakistan · Urdu", channelMetaLine(channel))
+        assertEquals("Religious · Pakistan", channelMetaLine(channel))
     }
 
     @Test
@@ -87,9 +87,9 @@ class LiveTvChannelCardTest {
             logoUrl = "",
             streamId = "stream-1",
         )
-        assertEquals("News · Urdu", channelMetaLine(channel))
-        assertEquals("News · Urdu", channelMetaLine(channel.copy(country = "N/A")))
-        assertEquals("News · Pakistan · Urdu", channelMetaLine(channel.copy(country = "PK")))
+        assertEquals("News", channelMetaLine(channel))
+        assertEquals("News", channelMetaLine(channel.copy(country = "N/A")))
+        assertEquals("News · Pakistan", channelMetaLine(channel.copy(country = "PK")))
     }
 
     @Test
@@ -163,10 +163,10 @@ class LiveTvChannelCardTest {
             logoUrl = "",
             streamId = "stream-1",
         )
-        assertEquals("News · Urdu", channelShortMetaLine(channel))
+        assertEquals("News", channelShortMetaLine(channel))
 
         val madani = channel.copy(name = "Madani Channel", category = "religious")
-        assertEquals("Religious · Urdu", channelShortMetaLine(madani))
+        assertEquals("Religious", channelShortMetaLine(madani))
 
         // An unknown language drops out instead of reading "Unknown".
         assertEquals("News", channelShortMetaLine(channel.copy(language = "Unknown")))
@@ -200,7 +200,7 @@ class LiveTvChannelCardTest {
                         modifier = Modifier.width(360.dp),
                     )
                     Text(
-                        text = "News · Urdu",
+                        text = "News",
                         style = MaterialTheme.typography.labelSmall,
                         maxLines = 1,
                         modifier = Modifier.testTag("liveTv_metaReference"),

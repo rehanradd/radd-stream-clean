@@ -1788,8 +1788,7 @@ internal fun DetailContent(
     } else {
         detailLanguageChips(
             qualityOptions, post.originalLanguage,
-            fallbackAudioLanguages = listOfNotNull(post.language) +
-                post.languages.orEmpty().filterNotNull(),
+            // Hindi truth: catalog badge language is not proven audio; proven tracks or Original only.
         )
     }
     LazyColumn(

@@ -411,6 +411,8 @@ class MainActivity : ComponentActivity() {
                 // Splash, then Home directly. Maintenance can still swap
                 // this to Setup as its escape door (below).
                 var startDestination by remember { mutableStateOf<String?>(Screen.Home.route) }
+                var splashMinimumDone by remember { mutableStateOf(false) }
+                LaunchedEffect(Unit) { kotlinx.coroutines.delay(650); splashMinimumDone = true }
 
                 Surface(
                     modifier = Modifier.fillMaxSize(),
@@ -442,7 +444,7 @@ class MainActivity : ComponentActivity() {
                         // a bare spinner on black, which on a slow first install
                         // reads as a dead app. Branded loading screen instead:
                         // the mark, the name, the spinner.
-                        destination == null || kidsModeActive == null ->
+                        destination == null || kidsModeActive == null || !splashMinimumDone ->
                             BrandedLoadingScreen(
                                 name = Brand.name,
                                 tagline = Brand.tagline,
