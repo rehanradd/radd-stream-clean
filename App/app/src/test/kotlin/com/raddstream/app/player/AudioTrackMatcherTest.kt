@@ -444,11 +444,13 @@ class AudioTrackMatcherTest {
         // A language the catalog never tabled is still a real language when
         // it arrives as a 2/3-letter code; only a name nobody knows is refused.
         // B1 (9 Dec 2026) tabled pt/por and de/deu, so "por" and "German" are
-        // no longer out-of-catalog cases — "tgl" (Tagalog) is, verified outside
-        // TWO_TO_THREE, VARIANT_TO_CANONICAL and NAME_TO_CODE.
+        // no longer out-of-catalog cases — the any-language table now
+        // names Tagalog too, so tgl normalises to tl and the name resolves.
         assertEquals("de", AudioTrackMatcher.preferredTextLanguageTag("de"))
-        assertEquals("tgl", AudioTrackMatcher.preferredTextLanguageTag("tgl"))
-        assertNull(AudioTrackMatcher.preferredTextLanguageTag("Tagalog"))
+        assertEquals("tl", AudioTrackMatcher.preferredTextLanguageTag("tgl"))
+        assertEquals("tl", AudioTrackMatcher.preferredTextLanguageTag("Tagalog"))
+        // A well-formed code nobody tabled still passes through.
+        assertEquals("zza", AudioTrackMatcher.preferredTextLanguageTag("zza"))
     }
 
     // B2 (player-universality, 9 Dec 2026): the standing preference is
@@ -473,12 +475,12 @@ class AudioTrackMatcherTest {
 
     @Test
     fun `selector tag passes an unknown code through for Media3 to normalise`() {
-        // "swa" (Swahili) is not in the matcher's table — but it is still
-        // a real BCP-47 tag, and Media3 normalises 639-2 itself. (B1 has
-        // since tabled ru/uk/pt/de/ar/tr, so "rus" now normalises to "ru"
-        // instead of passing through.)
+        // The any-language table now names Swahili, so swa normalises
+        // to sw; a well-formed code nobody tabled still passes through
+        // for Media3 to normalise itself.
         assertEquals("ru", AudioTrackMatcher.preferredAudioLanguageTag("ru"))
-        assertEquals("swa", AudioTrackMatcher.preferredAudioLanguageTag("swa"))
+        assertEquals("sw", AudioTrackMatcher.preferredAudioLanguageTag("swa"))
+        assertEquals("zza", AudioTrackMatcher.preferredAudioLanguageTag("zza"))
         assertEquals("pt", AudioTrackMatcher.preferredAudioLanguageTag("pt"))
     }
 

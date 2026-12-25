@@ -38,7 +38,7 @@ class MovieBoxDownloadsProfileNavTest {
         // carries no second count and no "available" line repeats
         // the storage card.
         assertFalse(s.contains("downloadedRowCount"))
-        assertFalse(s.contains("available\""))
+        assertFalse(s.contains("available space")) // honest "not available" storage text stays
         assertTrue(s.contains("downloadsSummaryLabel(state.allDownloads)"))
         assertTrue(s.contains("Text(\"Local files\")"))
         // Progress truth stays: percent speed eta one line, and

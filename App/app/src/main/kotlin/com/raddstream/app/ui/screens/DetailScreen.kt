@@ -2057,8 +2057,8 @@ internal fun DetailContent(
                                 Text(
                                     text = episodeTitle,
                                     style = MaterialTheme.typography.bodyMedium.copy(
-                                        fontSize = brandSp(13),
-                                        lineHeight = brandSp(18),
+                                        fontSize = brandSp(12),
+                                        lineHeight = brandSp(16),
                                     ),
                                     fontWeight = FontWeight.SemiBold,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,

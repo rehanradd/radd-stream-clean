@@ -308,7 +308,7 @@ class DetailRedesignTest {
         }
         compose.onNodeWithContentDescription("Choose season, Season 2")
             .performScrollTo().assertIsDisplayed()
-        compose.onNodeWithContentDescription("Episode 1, selected")
+        compose.onNodeWithContentDescription("Episode 1 \u00b7 Second, selected") // chip speaks proven title
             .performScrollTo().assertIsDisplayed()
             .performSemanticsAction(SemanticsActions.OnClick)
         assertEquals(null, played)

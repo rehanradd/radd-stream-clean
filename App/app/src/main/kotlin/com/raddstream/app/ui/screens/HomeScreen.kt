@@ -1981,7 +1981,7 @@ internal fun HomeHeader(
                 .height(40.dp) // token-exempt: approved mockup glass search height
                 .clip(RoundedCornerShape(18.dp)) // token-exempt: approved mockup glass search radius
                 .background(RaddGlassSearchPlate)
-                .border(RaddTokens.Border.Hairline, RaddGlassSearchBorder, RoundedCornerShape(18.dp))
+                .border(RaddTokens.Border.Hairline, RaddGlassSearchBorder, RoundedCornerShape(18.dp)) // token-exempt: approved mockup glass search radius
                 .clickable(onClick = onSearchClick)
                 .padding(start = 13.dp, end = 13.dp) // token-exempt: approved mockup search geometry
                 .testTag("homeSearchPill")

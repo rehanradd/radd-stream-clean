@@ -24,7 +24,7 @@ class Loop100NonPlayerUiTest {
         assertEquals(0.20f, LIVE_TV_GLOW_ALPHA, 0.001f)
         val live = source(main + "ui/screens/LiveTvScreen.kt")
         assertTrue(live.contains("basicMarquee"))
-        assertTrue(live.contains("imePadding().navigationBarsPadding()"))
+        assertTrue(live.contains(".imePadding()")) // nav inset rides contentPadding + 80dp clearance
         assertTrue(live.contains("onLongClick = if (homeRail) onFavoriteClick else null"))
     }
 
