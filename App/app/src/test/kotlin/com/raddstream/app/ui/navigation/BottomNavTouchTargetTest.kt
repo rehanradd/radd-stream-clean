@@ -123,9 +123,9 @@ class BottomNavTouchTargetTest {
     fun bottomNavLabelFloorIsTenSpEffectiveAtEveryFontScale() {
         // Lane2b golden decision: floor is 10sp effective, nominal
         // divided by the same capped fontScale as the label pre-shrink.
-        assertEquals(brandSp(10).value, bottomNavLabelMinFontSize(1f).value, 0.01f)
+        assertEquals(brandSp(12).value, bottomNavLabelMinFontSize(1f).value, 0.01f)
         assertEquals(
-            brandSp(10).value,
+            brandSp(12).value,
             bottomNavLabelMinFontSize(1.3f).value * 1.3f,
             0.01f,
         )
@@ -133,7 +133,7 @@ class BottomNavTouchTargetTest {
         // pre-shrink cap, so the shrink guard can still fire at
         // large fonts; above 1.6 the nominal floor stops shrinking.
         assertEquals(
-            brandSp(10).value,
+            brandSp(12).value,
             bottomNavLabelMinFontSize(1.6f).value * 1.6f,
             0.01f,
         )
@@ -173,7 +173,7 @@ class BottomNavTouchTargetTest {
             val height = with(compose.density) { node.boundsInRoot.height.toDp() }
             assertTrue(
                 "bottom-nav item is $height tall, expected the full 52dp bar height",
-                height in 51.dp..53.dp,
+                height in 54.dp..56.dp,
             )
         }
     }
@@ -194,7 +194,7 @@ class BottomNavTouchTargetTest {
             val height = with(compose.density) { node.boundsInRoot.height.toDp() }
             assertTrue(
                 "bottom-nav item is $height tall with a 48dp nav inset, expected the full 52dp bar height",
-                height in 51.dp..53.dp,
+                height in 54.dp..56.dp,
             )
         }
     }

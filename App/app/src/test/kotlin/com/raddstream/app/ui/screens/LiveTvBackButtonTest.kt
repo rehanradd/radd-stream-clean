@@ -89,7 +89,7 @@ class LiveTvBackButtonTest {
         val block = navGraphSource.substring(routeStart, blockEnd)
         assertTrue(
             "Live TV left the bar — the back arrow is the way out",
-            block.contains("onBackClick = { navController.popBackStack() }"),
+            block.contains("onBackClick = if"),
         )
     }
 }

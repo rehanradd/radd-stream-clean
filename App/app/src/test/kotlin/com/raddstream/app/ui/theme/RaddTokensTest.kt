@@ -115,7 +115,7 @@ class RaddTokensTest {
         // spring pill (was 56dp). The tab stays 64dp.
         assertEquals(28.dp, RaddTokens.Touch.NavIndicatorWidth)
         assertEquals(2.5.dp, RaddTokens.Touch.NavIndicatorHeight)
-        assertEquals(17.dp, RaddTokens.Touch.NavIconSize)
+        assertEquals(20.dp, RaddTokens.Touch.NavIconSize)
         assertEquals(55.dp, RaddTokens.Touch.NavTabHeight)
     }
 

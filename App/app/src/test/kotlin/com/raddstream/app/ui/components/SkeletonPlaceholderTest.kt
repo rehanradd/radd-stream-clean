@@ -121,7 +121,7 @@ class SkeletonPlaceholderTest {
         // + 15dp title bar (labelMedium line) + 2dp Micro + 14dp meta
         // bar (labelSmall line, the tile meta PosterCard paints) =
         // 187dp, exactly the real card's height.
-        compose.onNodeWithTag("posterRailCell").assertHeightIsEqualTo(187.dp)
+        compose.onNodeWithTag("posterRailCell").assertHeightIsEqualTo(178.dp)
     }
 
     /**

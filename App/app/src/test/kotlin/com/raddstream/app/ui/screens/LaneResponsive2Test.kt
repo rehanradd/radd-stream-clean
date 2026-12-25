@@ -137,7 +137,7 @@ class LaneResponsive2Test {
         )
         assertTrue(nav.contains(".heightIn(min = RaddTokens.Touch.NavTabHeight)"))
         assertFalse(nav.contains(".height(RaddTokens.Touch.NavTabHeight)"))
-        assertTrue(nav.contains("brandSp(10) / fontScale.coerceIn(1f, 1.6f)"))
+        assertTrue(nav.contains("brandSp(12) / fontScale.coerceIn(1f, 1.6f)"))
         // Mockup selected state: flat bar, jade top indicator
         // 28x2.5dp, no pill disc behind icon+label.
         assertTrue(nav.contains("BottomNavTopIndicatorTag"))

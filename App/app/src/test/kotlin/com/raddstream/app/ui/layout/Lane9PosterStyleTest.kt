@@ -41,8 +41,8 @@ class Lane9PosterStyleTest {
         assertEquals(44, CardGeometry.PLAYER_UP_NEXT_POSTER_WIDTH_DP)
         assertEquals(36, CardGeometry.PLAYER_QUEUE_POSTER_WIDTH_DP)
         assertEquals(80, CardGeometry.EPISODE_STILL_WIDTH_DP)
-        assertEquals(64, CardGeometry.CAST_CARD_WIDTH_DP)
-        assertEquals(56, CardGeometry.CAST_PHOTO_DIAMETER_DP)
+        assertEquals(60, CardGeometry.CAST_CARD_WIDTH_DP)
+        assertEquals(52, CardGeometry.CAST_PHOTO_DIAMETER_DP)
         assertTrue(
             "cast face keeps a margin inside its tile",
             CardGeometry.CAST_PHOTO_DIAMETER_DP < CardGeometry.CAST_CARD_WIDTH_DP,

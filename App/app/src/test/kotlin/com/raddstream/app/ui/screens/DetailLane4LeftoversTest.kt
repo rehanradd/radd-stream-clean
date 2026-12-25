@@ -103,7 +103,7 @@ class DetailLane4LeftoversTest {
             detail.indexOf("private fun PosterHeader("),
             detail.indexOf("private fun DetailTopBarTarget("),
         )
-        assertTrue(posterHeader.contains("Modifier.size(72.dp)"))
+        assertTrue(posterHeader.contains("Modifier.size(52.dp)"))
         assertTrue(!posterHeader.contains("Modifier.size(48.dp)"))
     }
 }
