@@ -396,12 +396,7 @@ internal fun TopBar(
         // Cast is initialised); Lane6 panel cast switches govern the
         // rendered button too (features.cast + btn_cast icon show),
         // not only the server chromecast flag inside castAvailable.
-        val design = LocalAppDesign.current
-        if (showToolIcons && com.raddstream.app.player.PlayerAuditPolicy.topBarSecondaryToolsVisible(chromeMode) && state.castAvailable) {
-            if (design.castShown() && design.icon("btn_cast").show) {
-                CastRouteButton(targetSize, onActivity)
-            }
-        }
+        // Rehan: no cast button in player chrome.
         val qualityLabel = state.qualityChoiceLabel?.takeIf { it.isNotBlank() }
             ?: state.qualityLabel.takeIf { it.isNotBlank() }
         val qualityDescription = qualityLabel?.let {
