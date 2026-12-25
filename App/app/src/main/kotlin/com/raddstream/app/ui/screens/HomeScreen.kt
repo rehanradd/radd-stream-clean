@@ -1721,7 +1721,7 @@ internal fun HomeContent(
                 )
             ) {
                 item(key = "railSkeletonNew") {
-                    HomeV4SectionHeader(title = "New Releases", onSeeAll = null)
+                    HomeV4SectionHeader(title = "New Releases", onSeeAll = { onBrowseType(null, "released") }, seeAllDescription = "View all New Releases")
                     PosterRailSkeleton(
                         showRatingPill = false, // best target: no rating badge
                         itemWidthDp = railCardWidthDp,
@@ -1730,7 +1730,7 @@ internal fun HomeContent(
                     Spacer(Modifier.height(16.dp)) // token-exempt: mockup section gap
                 }
                 item(key = "railSkeletonTrending") {
-                    HomeV4SectionHeader(title = "Trending Now", onSeeAll = null)
+                    HomeV4SectionHeader(title = "Trending Now", onSeeAll = { onBrowseType(null, "trending") }, seeAllDescription = "View all Trending Now")
                     PosterRailSkeleton(
                         showRatingPill = false, // best target: no rating badge
                         itemWidthDp = railCardWidthDp,

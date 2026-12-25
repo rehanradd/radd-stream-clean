@@ -154,6 +154,14 @@ sealed class Screen(val route: String) {
         fun createRoute(type: String?, sort: String? = null): String =
             "browse/${type ?: "all"}?sort=${sort ?: ""}"
     }
+    /** Missing-screen shells (25 Dec 2026): real places, real lists only. */
+    object Ranking : Screen("ranking")
+    object Collection : Screen("collection")
+    object Network : Screen("network/{name}") {
+        const val ARG_NAME = "name"
+        fun createRoute(name: String): String = "network/${encodeRouteArg(name)}"
+        fun decode(encoded: String): String = decodeRouteArg(encoded)
+    }
     object Detail : Screen("detail/{postId}?autoplay={autoplay}&workId={workId}&openSeason={openSeason}&openAudio={openAudio}") {
         const val ARG_POST_ID = "postId"
         const val ARG_AUTOPLAY = "autoplay"

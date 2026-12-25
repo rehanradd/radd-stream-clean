@@ -106,6 +106,9 @@ import com.raddstream.app.viewmodel.PosterPrefetchViewModel
 import kotlinx.coroutines.launch
 import com.raddstream.app.ui.screens.ActorScreen
 import com.raddstream.app.ui.screens.BrowseScreen
+import com.raddstream.app.ui.screens.CollectionScreen
+import com.raddstream.app.ui.screens.NetworkScreen
+import com.raddstream.app.ui.screens.RankingScreen
 import com.raddstream.app.ui.screens.DashboardScreen
 import com.raddstream.app.ui.screens.DeadLinkScreen
 import com.raddstream.app.ui.screens.DetailScreen
@@ -1348,15 +1351,11 @@ fun RaddStreamNavGraph(
         ) {
             composable(Screen.Setup.route) {
                 SetupScreen(
-                    onConnected = { askRegion ->
-                        // A fresh install that has just connected has never been asked what it
-                        // watches, and the region screen is the one thing MainActivity's launch
-                        // gate already promises to serve — it must be served HERE, on this first
-                        // launch, not held back for the second. An install that already answered
-                        // goes straight to Home, exactly as before. Setup leaves the stack either
-                        // way, so pressing back from what follows does not bounce into it.
-                        val next = if (askRegion) Screen.Region.route else Screen.Home.route
-                        navController.navigate(next) {
+                    onConnected = { _ ->
+                        // Fresh start (25 Dec 2026): connecting lands on Home
+                        // directly. Watch choice lives in Settings only.
+                        // Setup leaves the stack, so Back does not bounce into it.
+                        navController.navigate(Screen.Home.route) {
                             popUpTo(Screen.Setup.route) { inclusive = true }
                         }
                     },
@@ -1485,6 +1484,42 @@ fun RaddStreamNavGraph(
                     onBackClick = { navController.popBackStack() },
                     onFilterClick = { navController.navigate(Screen.Search.createRoute(focusOnEntry = false)) { launchSingleTop = true } },
                     onPostClick = { post -> navController.navigateToPost(post, posterPrefetch = posterPrefetchViewModel) },
+                )
+            }
+
+            composable(route = Screen.Ranking.route) {
+                RankingScreen(
+                    onBackClick = { navController.popBackStack() },
+                    onBrowseType = { type, sort -> navController.navigate(Screen.Browse.createRoute(type, sort)) { launchSingleTop = true } },
+                )
+            }
+
+            composable(route = Screen.Collection.route) {
+                CollectionScreen(
+                    onBackClick = { navController.popBackStack() },
+                    onBrowseType = { type, sort -> navController.navigate(Screen.Browse.createRoute(type, sort)) { launchSingleTop = true } },
+                    onMyListClick = { navController.navigate(Screen.MyList.route) { launchSingleTop = true } },
+                )
+            }
+
+            composable(
+                route = Screen.Network.route,
+                arguments = listOf(
+                    navArgument(Screen.Network.ARG_NAME) {
+                        type = NavType.StringType
+                        defaultValue = ""
+                    },
+                ),
+            ) { backStackEntry ->
+                val networkName = Screen.Network.decode(
+                    backStackEntry.arguments?.getString(Screen.Network.ARG_NAME).orEmpty(),
+                )
+                NetworkScreen(
+                    networkName = networkName,
+                    onBackClick = { navController.popBackStack() },
+                    onOpenNetworkTitles = { network ->
+                        navController.navigate(Screen.Search.createRoute(network = network)) { launchSingleTop = true }
+                    },
                 )
             }
 

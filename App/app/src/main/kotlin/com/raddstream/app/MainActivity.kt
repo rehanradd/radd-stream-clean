@@ -3,7 +3,6 @@ package com.raddstream.app
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
-import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -29,8 +28,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -49,10 +46,8 @@ import com.raddstream.app.data.RemoteConfigWatcher
 import com.raddstream.app.data.RemoteFeatures
 import com.raddstream.app.data.ServerSettingsRepository
 import com.raddstream.app.data.UserRegion
-import com.raddstream.app.data.Telemetry
 import com.raddstream.app.data.cache.ConnectivityProbe
 import com.raddstream.app.data.cache.NetworkClass
-import com.raddstream.app.network.models.PanelDisclaimer
 import com.raddstream.app.network.models.PanelTheme
 import com.raddstream.app.player.DataSaver
 import com.raddstream.app.player.PipModeState
@@ -62,11 +57,7 @@ import com.raddstream.app.ui.navigation.DeepLinks
 import com.raddstream.app.ui.navigation.LocalVideoOpen
 import com.raddstream.app.ui.navigation.Screen
 import com.raddstream.app.ui.navigation.RaddStreamNavGraph
-import com.raddstream.app.ui.navigation.StartDestination
 import com.raddstream.app.update.InAppUpdate
-import com.raddstream.app.ui.navigation.resolveStartDestination
-import com.raddstream.app.ui.screens.AnalyticsConsentDialog
-import com.raddstream.app.ui.screens.DisclaimerDialog
 import com.raddstream.app.ui.screens.MaintenanceScreen
 import com.raddstream.app.ui.theme.RaddStreamTheme
 import com.raddstream.app.ui.theme.RaddTokens
@@ -78,7 +69,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
@@ -393,73 +383,9 @@ class MainActivity : ComponentActivity() {
                 initial = CardAudioPreference.DEFAULT,
             )
 
-            // The operator's disclaimer, mirrored into DataStore by RemoteConfigWatcher,
-            // and the version this install has already accepted. The stored value is
-            // the panel value; `effective()` resolves the shipped default when the
-            // panel has published nothing, so the text is never blank — a cold
-            // start shows the default once, exactly as a first run should.
-            // `disclaimerSeenVersion` starts null and is filled by the collect
-            // below, the same known-flag pattern the analytics answer uses:
-            // until the stored version lands, nothing is shown, so a viewer
-            // who already accepted never sees the dialog flash for one frame.
-            val disclaimerPreference: Flow<PanelDisclaimer> = remember(serverSettingsRepository) {
-                serverSettingsRepository.disclaimer.catch { emit(PanelDisclaimer()) }
-            }
-            val disclaimer by disclaimerPreference.collectAsState(initial = PanelDisclaimer())
-            val effectiveDisclaimer = disclaimer.effective()
-            var disclaimerSeenVersion by remember { mutableStateOf<Int?>(null) }
-            LaunchedEffect(Unit) {
-                serverSettingsRepository.disclaimerSeenVersion
-                    // 1-22: a DataStore read that throws (corrupt file, disk
-                    // failure) must not kill the activity mid-setContent —
-                    // same guard as the seven flows above. A torn file reads
-                    // as "never seen", so the disclaimer shows once, exactly
-                    // as on a fresh install.
-                    .catch { emit(-1) }
-                    .collect { disclaimerSeenVersion = it }
-            }
-            val activityScope = rememberCoroutineScope()
-
-            // Tracking A asks once, the first time the app runs after this
-            // build: share anonymous totals, or not. Null means never asked.
-            // The answer is collected in a LaunchedEffect rather than a
-            // collectAsState so the dialog cannot flash on launch for a
-            // viewer who already answered: until the first emission lands,
-            // `analyticsConsentKnown` is false and nothing shows.
-            var analyticsConsent by remember { mutableStateOf<Boolean?>(null) }
-            var analyticsConsentKnown by remember { mutableStateOf(false) }
-            // B5: "Skip for now" hides the sheet for this launch only — the
-            // answer stays null, so the sheet asks again on the next launch.
-            // Without this flag a skip would re-show the sheet on the next
-            // recomposition, since null is still the "never asked" state.
-            // Frame-audit O1 (29 Nov 2026): the skip is ALSO persisted
-            // with a timestamp — the in-memory flag alone died with the
-            // process, so a warm start re-asked the question. A skip now
-            // re-arms the dialog only after three days, never on the next
-            // launch.
-            var consentSkippedThisLaunch by rememberSaveable { mutableStateOf(false) }
-            var disclaimerAcceptedThisLaunch by rememberSaveable { mutableStateOf(false) }
-            var analyticsConsentSkippedAt by remember { mutableStateOf<Long?>(null) }
-            LaunchedEffect(Unit) {
-                serverSettingsRepository.analyticsConsent
-                    // 1-22: same guard as above — a torn file reads as
-                    // "never asked", so the totals dialog shows once,
-                    // exactly as on a fresh install.
-                    .catch { emit(null) }
-                    .collect { answer ->
-                        analyticsConsent = answer
-                        analyticsConsentKnown = true
-                    }
-            }
-            LaunchedEffect(Unit) {
-                serverSettingsRepository.analyticsConsentSkippedAt
-                    // 1-22: same guard as above — a torn file reads as
-                    // "never skipped".
-                    .catch { emit(null) }
-                    .collect { at ->
-                        analyticsConsentSkippedAt = at
-                    }
-            }
+            // Fresh start (25 Dec 2026): no disclaimer, watch-choice or
+            // analytics stop before Home. Those live in Settings
+            // (Disclaimer / What you watch / usage totals rows).
 
             // F26 (Batch B): the status-bar and navigation-bar icons follow
             // the app theme, not the system default. enableEdgeToEdge()
@@ -482,23 +408,9 @@ class MainActivity : ComponentActivity() {
                 design = panelControlState.design,
                 adViewer = adViewer,
             ) {
-                var startDestination by remember { mutableStateOf<String?>(null) }
-                LaunchedEffect(Unit) {
-                    // Popup cleanup (26 Nov 2026): no silent probe, no Setup
-                    // gate. The first route is decided by the region answer
-                    // alone — a dead or slow server is Home-with-retry now,
-                    // never a "Connect" screen before the viewer can watch.
-                    val destination = resolveStartDestination(
-                        // First install after the server is connected gets one chance to say what
-                        // they watch; a store that cannot answer is treated as "already asked",
-                        // because onboarding is a convenience and must never become the door.
-                        regionUnanswered = regionChoiceUnanswered(serverSettingsRepository),
-                    )
-                    startDestination = when (destination) {
-                        StartDestination.Region -> Screen.Region.route
-                        StartDestination.Home -> Screen.Home.route
-                    }
-                }
+                // Splash, then Home directly. Maintenance can still swap
+                // this to Setup as its escape door (below).
+                var startDestination by remember { mutableStateOf<String?>(Screen.Home.route) }
 
                 Surface(
                     modifier = Modifier.fillMaxSize(),
@@ -511,24 +423,6 @@ class MainActivity : ComponentActivity() {
                         if (!underMaintenance) changingServer = false
                     }
                     val destination = startDestination
-                    // First-run (video audit #4): the disclaimer is the
-                    // first thing a new viewer meets, alone. Until it is
-                    // settled, the nav graph is held back — on a first
-                    // install the graph's first route is the Content
-                    // Preference (Region) screen, and composing the graph
-                    // under the dialog is exactly the overlap the audit
-                    // caught: disclaimer text colliding with the
-                    // preference cards, "I understand" over "Done"/"Skip".
-                    // The branded loading screen is the only backdrop
-                    // while the dialog is up, so nothing can collide
-                    // with it; accepting the disclaimer releases the
-                    // graph, which then opens on Region as before. A
-                    // null stored version (not yet read) is not
-                    // unsettled — the graph opens as it does today, and
-                    // the dialog lands when the read arrives — so a
-                    // store that cannot answer never becomes a wall.
-                    val disclaimerUnsettled = disclaimerSeenVersion != null &&
-                        disclaimerSeenVersion != effectiveDisclaimer.version
                     when {
                         // The notice outranks routing — but it must not outrank the address field.
                         // The inventory (M-MON-06) asks for navigation blocked "except Settings",
@@ -548,7 +442,7 @@ class MainActivity : ComponentActivity() {
                         // a bare spinner on black, which on a slow first install
                         // reads as a dead app. Branded loading screen instead:
                         // the mark, the name, the spinner.
-                        destination == null || kidsModeActive == null || disclaimerUnsettled ->
+                        destination == null || kidsModeActive == null ->
                             BrandedLoadingScreen(
                                 name = Brand.name,
                                 tagline = Brand.tagline,
@@ -562,96 +456,12 @@ class MainActivity : ComponentActivity() {
                             autoplayPreviews = autoplayPreviewsEffective,
                             cardAudioPreference = cardAudioPreference,
                             kidsMode = kidsModeActive == true,
-                        onboardingOverlayVisible = disclaimerUnsettled,
                             openRequest = pendingLocalOpen,
                             onOpenConsumed = { pendingLocalOpen = null },
                             deepLinkRequest = pendingDeepLink,
                             onDeepLinkConsumed = { pendingDeepLink = null },
                             unknownDeepLink = pendingUnknownDeepLink,
                             onUnknownDeepLinkConsumed = { pendingUnknownDeepLink = null },
-                        )
-                    }
-                    // The disclaimer outranks every screen but the maintenance
-                    // notice above: it is the one thing the viewer must read
-                    // before watching, once per published version. It cannot
-                    // be dismissed without tapping "I understand" — a
-                    // disclaimer you can swipe away unread is not one. The
-                    // one other way out is Decline, which says plainly why
-                    // and closes the app: agreeing is the price of using it.
-                    if (!underMaintenance && disclaimerSeenVersion != null && disclaimerSeenVersion != effectiveDisclaimer.version) {
-                        DisclaimerDialog(
-                            disclaimer = effectiveDisclaimer,
-                            confirmLabel = "I understand",
-                            onConfirm = {
-                                disclaimerAcceptedThisLaunch = true
-                                activityScope.launch {
-                                    serverSettingsRepository.acceptDisclaimer(effectiveDisclaimer.version)
-                                }
-                            },
-                            onDismissRequest = {},
-                            dismissLabel = "Decline",
-                            onDecline = {
-                                Toast.makeText(
-                                    this@MainActivity,
-                                    "You need to accept the disclaimer to use the app.",
-                                    Toast.LENGTH_LONG,
-                                ).show()
-                                finish()
-                            },
-                        )
-                    }
-                    // Tracking A: the one question before anything is
-                    // counted. Both buttons are answers — and B5 adds a
-                    // visible "Skip for now" that answers nothing: the sheet
-                    // hides for this launch and asks again on the next one,
-                    // so first open reaches the catalog in one tap. Answering
-                    // refreshes the telemetry snapshot at once, so a "yes"
-                    // turns the headers on without a restart and a "no"
-                    // leaves the app exactly as it was.
-                    // Session 121 (P-21): the question used to appear over whatever
-                    // the first paint was — on a first install, over the genre
-                    // picker, before the viewer had seen anything of the app. It
-                    // now waits until Home is the destination, so the first thing
-                    // a viewer meets is the app, not a question; a first-run
-                    // viewer answers it on the next launch instead. (The branded
-                    // loading screen from Session 120 already covers the wait
-                    // before any route exists.)
-                    // Session 122: it also waits for the disclaimer to be
-                    // settled — the two dialogs used to stack on a first
-                    // install, the analytics question over the terms. The
-                    // disclaimer is settled when the stored version equals
-                    // the effective one; a null stored version (not yet
-                    // read) is not settled.
-                    // Frame-audit O1: ask once ever. An answered dialog
-                    // (Allow / Don't allow) never returns; a skipped one
-                    // returns at most once more, and only after three days
-                    // — never on the next launch or warm start.
-                    val skipCooldownActive = analyticsConsentSkippedAt?.let { skippedAt ->
-                        System.currentTimeMillis() - skippedAt <
-                            ServerSettingsRepository.ANALYTICS_SKIP_REASK_DELAY_MS
-                    } ?: false
-                    if (analyticsConsentKnown && analyticsConsent == null && destination == Screen.Home.route && !underMaintenance && kidsModeActive != null &&
-                        disclaimerSeenVersion == effectiveDisclaimer.version && !disclaimerAcceptedThisLaunch && !consentSkippedThisLaunch &&
-                        !skipCooldownActive) {
-                        AnalyticsConsentDialog(
-                            onAccept = {
-                                activityScope.launch {
-                                    serverSettingsRepository.saveAnalyticsConsent(true)
-                                    Telemetry.refresh(serverSettingsRepository)
-                                }
-                            },
-                            onDecline = {
-                                activityScope.launch {
-                                    serverSettingsRepository.saveAnalyticsConsent(false)
-                                    Telemetry.refresh(serverSettingsRepository)
-                                }
-                            },
-                            onSkip = {
-                                consentSkippedThisLaunch = true
-                                activityScope.launch {
-                                    serverSettingsRepository.saveAnalyticsConsentSkipped()
-                                }
-                            },
                         )
                     }
                 }
@@ -754,24 +564,6 @@ class MainActivity : ComponentActivity() {
  */
 private fun effectiveDynamicColor(storedEnabled: Boolean, panelAllowed: Boolean): Boolean =
     storedEnabled && Brand.dynamicColorAllowed && panelAllowed
-
-/**
- * Whether this install has never been through the region screen.
- *
- * `userRegion` cannot answer that on its own: it normalizes an absent key to
- * [com.raddstream.app.data.UserRegion.DEFAULT], so "nobody chose" and "a viewer chose the default
- * card" are the same stored value. The separate recorded-flag is what distinguishes them, and it
- * is the only reason a first install opens once and never again.
- *
- * A store that throws reads as "already asked". Onboarding decides which print leads a list; it is
- * not required to reach the catalog, so a failing read must not become a wall.
- */
-private suspend fun regionChoiceUnanswered(settings: ServerSettingsRepository): Boolean =
-    try {
-        !settings.regionChoiceRecorded.first()
-    } catch (_: Exception) {
-        false
-    }
 
 /**
  * Branded loading / splash (Lane A, 25 Dec 2026): logo, name and
