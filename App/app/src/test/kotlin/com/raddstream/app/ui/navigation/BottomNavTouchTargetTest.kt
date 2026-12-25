@@ -173,8 +173,8 @@ class BottomNavTouchTargetTest {
         for (node in clickable.fetchSemanticsNodes()) {
             val height = with(compose.density) { node.boundsInRoot.height.toDp() }
             assertTrue(
-                "bottom-nav item is $height tall, expected the full 58dp bar height",
-                height in 57.dp..59.dp,
+                "bottom-nav item is $height tall, expected the full 56dp bar height",
+                height in 55.dp..57.dp,
             )
         }
     }
@@ -194,8 +194,8 @@ class BottomNavTouchTargetTest {
         for (node in clickable.fetchSemanticsNodes()) {
             val height = with(compose.density) { node.boundsInRoot.height.toDp() }
             assertTrue(
-                "bottom-nav item is $height tall with a 48dp nav inset, expected the full 58dp bar height",
-                height in 57.dp..59.dp,
+                "bottom-nav item is $height tall with a 48dp nav inset, expected the full 56dp bar height",
+                height in 55.dp..57.dp,
             )
         }
     }

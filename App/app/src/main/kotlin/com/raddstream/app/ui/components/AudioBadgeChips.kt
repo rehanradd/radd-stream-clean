@@ -286,7 +286,7 @@ fun AudioBadgeChipRow(
             modifier = Modifier
                 .clip(RaddTokens.Shape.Pill)
                 .background(Color.Black.copy(alpha = 0.55f)) // approved mockup glass badge
-                .border(RaddTokens.Border.Hairline, MaterialTheme.colorScheme.primary, RaddTokens.Shape.Pill) // token-exempt: pill outline, fixed component geometry
+                // Approved layout: language badge no heavy border.
                 .padding(horizontal = RaddTokens.Space.Sm, vertical = RaddTokens.Space.Micro)
                 .clearAndSetSemantics { },
         )

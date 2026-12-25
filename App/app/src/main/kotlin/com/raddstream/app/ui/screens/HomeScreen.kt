@@ -414,9 +414,9 @@ internal fun nextHomeV4Tab(selected: HomeFilter, dragX: Float): HomeFilter {
 internal fun homeV4PosterWidthDp(screenWidthDp: Int): Int = when {
     // Best target 4aa75d76 + smaller/smart: 124x186dp tall 2/3 at
     // 360dp, 2 full + peek; tablet grows a little, more posters.
-    screenWidthDp >= 840 -> 156
-    screenWidthDp >= 600 -> 140
-    else -> (screenWidthDp * 124 / 360).coerceIn(104, 140)
+    screenWidthDp >= 840 -> 140
+    screenWidthDp >= 600 -> 124
+    else -> (screenWidthDp * 104 / 360).coerceIn(92, 118) // approved layout card 104dp at 360
 }
 
 /**
@@ -2019,8 +2019,8 @@ internal fun HomeContent(
                     if (chromeScrolled) {
                         Brush.verticalGradient(
                             listOf(
-                                Color(0xFF0A0E0D).copy(alpha = 0.92f), // token-exempt: best-target scrolled charcoal glass
-                                Color(0xFF0A0E0D).copy(alpha = 0.92f), // token-exempt: best-target scrolled charcoal glass
+                                MaterialTheme.colorScheme.background.copy(alpha = 0.92f),
+                                MaterialTheme.colorScheme.background.copy(alpha = 0.92f),
                             ),
                         )
                     } else {
@@ -2035,7 +2035,7 @@ internal fun HomeContent(
         ) {
             HomeHeader(
                 scrolled = chromeScrolled,
-                searchHints = displayHeroItems.map { it.displayTitle }.filter { it.isNotBlank() },
+                rotatingTitles = displayHeroItems.map { it.displayTitle }.filter { it.isNotBlank() },
                 onSearchClick = onSearchClick,
                 onProfileClick = onProfileClick,
                 onPremiumClick = onPremiumClick,
@@ -2101,7 +2101,7 @@ internal const val HomeFeedTag = "homeFeed"
 @Composable
 internal fun HomeHeader(
     scrolled: Boolean = false,
-    searchHints: List<String> = emptyList(),
+    rotatingTitles: List<String> = emptyList(),
     onSearchClick: () -> Unit = {},
     onProfileClick: () -> Unit = {},
     /** Approved mockup premium crown door. */
@@ -2125,7 +2125,9 @@ internal fun HomeHeader(
     ) {
         Box(
             modifier = Modifier
-                .size(42.dp) // token-exempt: approved mockup R logo zone
+                .size(36.dp) // token-exempt: approved layout R plate
+                .clip(RoundedCornerShape(10.dp)) // token-exempt: approved layout R plate
+                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.22f))
                 .testTag(HomeLogoTag)
                 .semantics {
                     contentDescription =
@@ -2150,8 +2152,8 @@ internal fun HomeHeader(
                                 MaterialTheme.colorScheme.primary.copy(alpha = 0.55f),
                             ),
                         ),
-                        fontSize = brandSp(28), // best target R visual 28dp
-                        lineHeight = brandSp(30),
+                        fontSize = brandSp(20),
+                        lineHeight = brandSp(22),
                         fontWeight = FontWeight.ExtraBold,
                         fontStyle = FontStyle.Italic,
                     ),
@@ -2163,9 +2165,7 @@ internal fun HomeHeader(
             modifier = Modifier
                 .weight(1f)
                 .height(40.dp) // token-exempt: approved mockup glass search height
-                .clip(RoundedCornerShape(10.dp)) // token-exempt: best-target sharper smoky slight pill
-                .background(RaddGlassSearchPlate)
-                .border(RaddTokens.Border.Hairline, Color.White.copy(alpha = 0.14f), RoundedCornerShape(10.dp)) // token-exempt: best-target search border
+                // Approved layout: search merged over hero, no plate/border.
                 .clickable(onClick = onSearchClick)
                 .padding(start = 12.dp, end = 12.dp) // token-exempt: best-target search geometry
                 .testTag("homeSearchPill")
@@ -2181,7 +2181,7 @@ internal fun HomeHeader(
             )
             // Best target: rotating title hint white left (truncates
             // before the Search word), jade Search bold right.
-            val hints = searchHints.ifEmpty { listOf("Search movies and shows") }
+            val hints = rotatingTitles.ifEmpty { listOf("Search movies and shows") }
             var hintIndex by remember(hints) { mutableStateOf(0) }
             val reduceMotion = rememberReduceMotion()
             LaunchedEffect(hints, reduceMotion) {
@@ -2194,8 +2194,8 @@ internal fun HomeHeader(
             Text(
                 text = hints[hintIndex % hints.size],
                 color = Color.White.copy(alpha = 0.90f),
-                fontSize = brandSp(13),
-                lineHeight = brandSp(16),
+                fontSize = brandSp(14),
+                lineHeight = brandSp(17),
                 fontWeight = FontWeight.Normal,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -2204,8 +2204,8 @@ internal fun HomeHeader(
             Text(
                 text = "Search",
                 color = MaterialTheme.colorScheme.primary,
-                fontSize = brandSp(13),
-                lineHeight = brandSp(16),
+                fontSize = brandSp(14),
+                lineHeight = brandSp(17),
                 fontWeight = FontWeight.Bold,
                 maxLines = 1,
             )
@@ -2547,10 +2547,10 @@ internal fun HomeFilterRow(
             ) {
                 Text(
                     label,
-                    fontSize = brandSp(if (isSelected) 15 else 14),
+                    fontSize = brandSp(if (isSelected) 16 else 14),
                     lineHeight = brandSp(18),
                     fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                    color = if (isSelected) Color.White else Color(0xFFA0AAA7), // token-exempt: best-target tab grey
+                    color = if (isSelected) Color.White else RaddMockupMuted,
                     maxLines = 1,
                     softWrap = false,
                     textAlign = TextAlign.Center,
@@ -2576,7 +2576,7 @@ internal fun HomeFilterRow(
                 fontSize = brandSp(14),
                 lineHeight = brandSp(17),
                 fontWeight = FontWeight.Medium,
-                color = Color(0xFFA0AAA7), // token-exempt: best-target tab grey
+                color = RaddMockupMuted,
                 maxLines = 1,
                 softWrap = false,
                 textAlign = TextAlign.Center,
@@ -2693,31 +2693,32 @@ internal fun HomeCategoriesRow(
                 .padding(horizontal = 12.dp), // token-exempt: best-target margin
             horizontalArrangement = Arrangement.spacedBy(8.dp), // token-exempt: best-target chip gap
         ) {
+            val categoryArt = remember(pool) {
+                homeCategoryArtPosts(pool, HomeV4Categories)
+            }
             HomeV4Categories.forEach { category ->
                 val isSelected = category.filter != null && category.filter == selected
+                val art = if (category.label == "All") null else {
+                    categoryArt[category.label]?.posterUrl?.takeIf { it.isNotBlank() }
+                }
                 Box(
                     modifier = Modifier
-                        .height(36.dp) // token-exempt: best-target chip height
-                        .clip(RoundedCornerShape(10.dp)) // token-exempt: best-target chip radius
-                        .background(
-                            if (isSelected) MaterialTheme.colorScheme.primary
-                            else Color(0xFF151B19).copy(alpha = 0.85f), // token-exempt: dark charcoal glass chip
-                        )
-                        .border(
-                            width = RaddTokens.Border.Hairline,
-                            color = if (isSelected) {
-                                MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)
-                            } else {
-                                Color.White.copy(alpha = 0.14f)
-                            },
-                            shape = RoundedCornerShape(10.dp), // token-exempt: best-target chip radius
+                        .width(104.dp) // token-exempt: approved layout category chip
+                        .height(44.dp) // token-exempt: approved layout category chip
+                        .clip(RoundedCornerShape(10.dp)) // token-exempt: approved layout chip radius
+                        .background(MaterialTheme.colorScheme.surfaceContainer)
+                        .then(
+                            if (isSelected) Modifier.border(
+                                RaddTokens.Border.Hairline,
+                                MaterialTheme.colorScheme.primary.copy(alpha = 0.6f),
+                                RoundedCornerShape(10.dp), // token-exempt: selected chip only
+                            ) else Modifier,
                         )
                         .clickable {
                             val filter = category.filter
                             if (filter != null) onSelect(filter)
                             else onFacetSelected(category.genre, category.industry, null, null)
                         }
-                        .padding(horizontal = 14.dp) // token-exempt: best-target chip padding
                         .testTag("homeCategory_${category.label}")
                         .semantics {
                             contentDescription = "${category.label} category"
@@ -2725,12 +2726,26 @@ internal fun HomeCategoriesRow(
                         },
                     contentAlignment = Alignment.Center,
                 ) {
+                    if (art != null && !artLoading) {
+                        CatalogImage(
+                            url = art,
+                            contentDescription = null,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize(),
+                            fallbackLabel = null,
+                        )
+                        Box(
+                            Modifier.fillMaxSize().background(
+                                Color.Black.copy(alpha = 0.45f),
+                            ),
+                        )
+                    }
                     Text(
                         text = category.label,
-                        fontSize = brandSp(13.5),
+                        fontSize = brandSp(14),
                         lineHeight = brandSp(17),
-                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                        color = if (isSelected) Color.White else Color(0xFFD7DEDB), // token-exempt: chip label
+                        fontWeight = FontWeight.Bold,
+                        color = Color.White,
                         maxLines = 1,
                         softWrap = false,
                     )

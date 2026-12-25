@@ -91,6 +91,7 @@ import com.raddstream.app.network.models.isUsableArtUrl
 import com.raddstream.app.ui.theme.RaddHeroPlaceholderHigh
 import com.raddstream.app.ui.theme.RaddGlassHairline
 import com.raddstream.app.ui.theme.RaddHeroPlaceholderLow
+import com.raddstream.app.ui.theme.RaddMockupMuted
 import com.raddstream.app.ui.theme.RaddMotion
 import com.raddstream.app.ui.theme.RaddStreamMark
 import com.raddstream.app.ui.theme.RaddTokens
@@ -605,8 +606,45 @@ fun HeroCarousel(
             val nextPost = if (slides.size > 1) {
                 slides.getOrNull((dominantIndex + 1) % slides.size)
             } else null
-            // Best target info carousel: 82% glass card, next card
+            // Approved layout info carousel, no dots: 82% glass card, next card
             // peek, small poster overlaps card top, normal 15sp title.
+            Column(
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .fillMaxWidth()
+                    .padding(start = 12.dp, end = 12.dp, bottom = 92.dp), // token-exempt: approved hero title above info card
+            ) {
+                val langLabel = TileAudioBadges.labelForPost(
+                    heroPost, LocalCardAudioPreference.current,
+                )
+                if (langLabel.isNotBlank()) {
+                    Text(
+                        text = langLabel,
+                        color = Color.White,
+                        fontSize = brandSp(11),
+                        lineHeight = brandSp(14),
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(50)) // token-exempt: hero language pill
+                            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.55f))
+                            .padding(horizontal = 10.dp, vertical = 3.dp), // token-exempt: hero pill
+                    )
+                    Spacer(Modifier.height(6.dp)) // token-exempt: approved hero gap
+                }
+                if (heroName.isNotBlank()) {
+                    Text(
+                        text = heroName,
+                        color = Color.White,
+                        fontSize = brandSp(28),
+                        lineHeight = brandSp(32),
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.clickable { onPostClick(heroPost) },
+                    )
+                }
+            }
             BoxWithConstraints(
                 modifier = Modifier
                     .align(Alignment.BottomStart)
@@ -682,8 +720,8 @@ private fun HeroInfoCard(
                 Text(
                     text = title,
                     color = Color.White,
-                    fontSize = brandSp(15),
-                    lineHeight = brandSp(18),
+                    fontSize = brandSp(16),
+                    lineHeight = brandSp(20),
                     fontWeight = FontWeight.Bold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -691,7 +729,7 @@ private fun HeroInfoCard(
                 if (meta1.isNotBlank()) {
                     Text(
                         text = meta1,
-                        color = Color(0xFFA0AAA7), // token-exempt: best-target meta grey
+                        color = RaddMockupMuted,
                         fontSize = brandSp(11),
                         lineHeight = brandSp(13),
                         maxLines = 1,
@@ -701,8 +739,8 @@ private fun HeroInfoCard(
                 if (meta2.isNotBlank()) {
                     Text(
                         text = meta2,
-                        color = Color(0xFFA0AAA7), // token-exempt: best-target meta grey
-                        fontSize = brandSp(10.5),
+                        color = RaddMockupMuted,
+                        fontSize = brandSp(11),
                         lineHeight = brandSp(12),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,

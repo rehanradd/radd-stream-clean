@@ -48,7 +48,7 @@ class LaneHomeFlaws2Test {
                 BottomNavTab("Home", Icons.Default.Home, true, {})
                 BottomNavTab("Search", Icons.Default.Search, false, {})
             } } } }
-        compose.onNodeWithContentDescription("Home").assertHeightIsEqualTo(58.dp) // approved mockup flat bar +3dp.assertWidthIsEqualTo(180.dp)
+        compose.onNodeWithContentDescription("Home").assertHeightIsEqualTo(56.dp) // approved flat bar.assertWidthIsEqualTo(180.dp)
     }
 
     @Test fun liveCardExact82x52AndCrown23() {
@@ -62,6 +62,6 @@ class LaneHomeFlaws2Test {
         compose.onNodeWithContentDescription("Geo, live", substring = true)
             .assertWidthIsEqualTo(82.dp).assertHeightIsEqualTo(52.dp)
         compose.onNodeWithTag("homePremiumCrownGlyph", useUnmergedTree = true)
-            .assertWidthIsEqualTo(23.dp).assertHeightIsEqualTo(23.dp) // approved mockup gold crown
+            .assertWidthIsEqualTo(18.dp).assertHeightIsEqualTo(18.dp) // approved crown
     }
 }

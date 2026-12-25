@@ -420,7 +420,7 @@ fun PosterCard(
     val titleStyle = when {
         gridStyle -> MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold) // MovieBox grid title 12sp
         // Home v4 exact mockup: 11sp bold title under the poster.
-        homeRailStyle -> MaterialTheme.typography.labelMedium.copy(fontSize = brandSp(13), lineHeight = brandSp(16), fontWeight = FontWeight.SemiBold) // best-target card title
+        homeRailStyle -> MaterialTheme.typography.labelMedium.copy(fontSize = brandSp(14), lineHeight = brandSp(17), fontWeight = FontWeight.SemiBold) // approved layout card title
         else -> MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium)
     }
     val titleLineHeight = titleStyle.lineHeight
@@ -593,13 +593,7 @@ fun PosterCard(
                             color = MaterialTheme.colorScheme.primary,
                             shape = RaddTokens.Shape.Poster,
                         )
-                    } else if (homeRailStyle) {
-                        Modifier.border(
-                            width = RaddTokens.Border.Glass,
-                            color = RaddGlassHairline,
-                            shape = androidx.compose.foundation.shape.RoundedCornerShape(10.dp), // token-exempt: approved mockup poster radius
-                        )
-                    } else Modifier
+                    } else Modifier // approved layout: no poster border
                 ),
             contentAlignment = Alignment.BottomStart,
         ) {

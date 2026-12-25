@@ -182,7 +182,7 @@ class HomeV4ExactTest {
 
     @Test
     fun mockupScale() {
-        assertEquals(124, homeV4PosterWidthDp(360)) // best target 124x186 2+peek
+        assertEquals(104, homeV4PosterWidthDp(360)) // approved layout card
         assertEquals(336f, heroHeightDp(360, 800), 0.01f) // best target merged header/hero block
     }
 
