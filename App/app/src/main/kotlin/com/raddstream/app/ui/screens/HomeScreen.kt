@@ -2322,12 +2322,12 @@ internal fun MainPageHeader(
         // no slider on these pages; hero pages merge slider art instead.
         val jadeDot = MaterialTheme.colorScheme.primary
         Canvas(Modifier.matchParentSize()) {
-            val step = 26.dp.toPx()
+            val step = 26.dp.toPx() // token-exempt: pattern step
             var y = step / 2
             while (y < size.height) {
                 var x = step / 2
                 while (x < size.width) {
-                    drawCircle(jadeDot.copy(alpha = 0.07f), radius = 2.dp.toPx(), center = androidx.compose.ui.geometry.Offset(x, y))
+                    drawCircle(jadeDot.copy(alpha = 0.07f), radius = 2.dp.toPx() // token-exempt: pattern dot, center = androidx.compose.ui.geometry.Offset(x, y))
                     x += step
                 }
                 y += step
