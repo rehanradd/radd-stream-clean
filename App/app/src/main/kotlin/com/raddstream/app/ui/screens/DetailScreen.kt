@@ -1953,14 +1953,7 @@ internal fun DetailContent(
                         compact = true,
                         modifier = Modifier.weight(0.9f),
                     )
-                    if (season.episodes.isNotEmpty()) {
-                        DetailEpisodeDropdown(
-                            episodes = seasonEpisodeNumbers,
-                            selectedEpisode = selectedEpisode,
-                            onSelectEpisode = { selectedEpisodeState = it },
-                            modifier = Modifier.weight(0.85f),
-                        )
-                    }
+                    // No episode dropdown: episode chips below own it.
                 }
             }
         }
