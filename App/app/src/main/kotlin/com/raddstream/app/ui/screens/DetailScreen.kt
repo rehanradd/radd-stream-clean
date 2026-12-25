@@ -3508,6 +3508,36 @@ private fun DetailHeroSection(
                         .padding(horizontal = 10.dp, vertical = 3.dp) // token-exempt: Watch pill
                         .testTag("detail-watch-label"),
                 )
+                // Before play: familiar player bar, 00:00/total,
+                // seek at start, small volume/subtitles/settings.
+                Row(
+                    modifier = Modifier.align(Alignment.BottomStart)
+                        .fillMaxWidth()
+                        .padding(start = 12.dp, end = 56.dp, bottom = 14.dp) // token-exempt: before-play bar
+                        .testTag("detail-before-play-bar"),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = post.runtimeMinutes?.takeIf { it > 0 }?.let {
+                            "00:00 / %d:%02d:00".format(it / 60, it % 60)
+                        } ?: "00:00",
+                        color = Color.White,
+                        fontSize = brandSp(11),
+                        lineHeight = brandSp(13),
+                        fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
+                        maxLines = 1,
+                        modifier = Modifier.testTag("detail-before-play-time"),
+                    )
+                    Spacer(Modifier.weight(1f))
+                    Icon(painterResource(R.drawable.ic_player_volume_up), contentDescription = "Volume", tint = Color.White, modifier = Modifier.size(18.dp).padding(2.dp)) // token-exempt: small control
+                    Icon(painterResource(R.drawable.ic_player_subtitles), contentDescription = "Subtitles", tint = Color.White, modifier = Modifier.size(18.dp).padding(2.dp)) // token-exempt: small control
+                    Icon(painterResource(R.drawable.ic_tab_settings), contentDescription = "Settings", tint = Color.White, modifier = Modifier.size(18.dp).padding(2.dp)) // token-exempt: small control
+                }
+                Box(
+                    Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(3.dp) // token-exempt: seek at start
+                        .background(Color.White.copy(alpha = 0.35f))
+                        .testTag("detail-before-play-seek"),
+                )
                 if (!playEnabled && deadEndReason != null) {
                     TextButton(
                         onClick = onTryAgain,
