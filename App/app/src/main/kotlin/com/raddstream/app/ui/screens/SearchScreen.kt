@@ -678,6 +678,7 @@ fun SearchScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(contentPadding)
+                .imePadding()
                 .padding(horizontal = RaddTokens.Space.Gutter),
         ) {
             Spacer(Modifier.height(RaddTokens.Space.Sm)) // mobile rhythm 8, was 12 website gap
@@ -735,7 +736,7 @@ fun SearchScreen(
                 state = state,
                 groups = groups,
                 onSelectType = viewModel::selectType,
-                onResetFilters = viewModel::resetFilters,
+                onResetFilters = viewModel::clearSearchAndFilters,
                 onOpenFilters = { sheetFacet = null; showSheet = true },
                 onOpenFacet = { facet -> sheetFacet = facet; showSheet = true },
             )
@@ -1093,6 +1094,8 @@ internal fun SearchField(
                 label,
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
         },
         leadingIcon = {
@@ -1897,7 +1900,7 @@ internal fun LocalSearchResults(
         horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm),
         verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Md), // owner reject 23:47: 12dp grid rhythm, was 16 website
     ) {
-        gridItems(results, key = { it.title }) { result ->
+        gridItems(results, key = { "${it.title.lowercase()}|${it.type}|${it.year}" }) { result ->
             val spoken = listOfNotNull(
                 result.title,
                 displayYearLabel(result.year, currentCalendarYear()),
@@ -3820,8 +3823,8 @@ private fun LiveChannelSearchRow(channel: LiveTvChannel, onClick: () -> Unit) {
             }
         }
         Column(Modifier.weight(1f)) {
-            Text(channel.name, style = MaterialTheme.typography.titleSmall, maxLines = 1)
-            Text("Live TV · ${channel.category}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+            Text(channel.name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text("Live TV · ${channel.category}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         Text("LIVE", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
     }
