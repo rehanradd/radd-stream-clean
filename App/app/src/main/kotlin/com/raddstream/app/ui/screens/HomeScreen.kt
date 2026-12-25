@@ -789,6 +789,8 @@ fun HomeScreen(
      * icon is its door, so the feature is never lost.
      */
     onDownloadsClick: () -> Unit = {},
+    onRankingClick: () -> Unit = {},
+    onCollectionsClick: () -> Unit = {},
     /**
      * NV-1 (Dec 2026): the My List strip's "See all" — NavGraph wires
      * this to Screen.MyList. Null outside navigation (Paparazzi
@@ -1547,6 +1549,7 @@ internal fun HomeContent(
         }
         LazyColumn(
             state = listState,
+            contentPadding = PaddingValues(bottom = 96.dp), // token-exempt: last row clears bottom nav
             modifier = Modifier.fillMaxSize().testTag(HomeFeedTag)
                 .nestedScroll(tabSwipeConnection)
                 .pointerInput(Unit) {
@@ -1914,6 +1917,8 @@ internal fun HomeContent(
                     facets = facets,
                     pool = displayHeroItems + panelRows.flatMap { it.items } +
                         state.languagePools.values.flatten(),
+                    onRankingClick = onRankingClick,
+                    onCollectionsClick = onCollectionsClick,
                     onFacetSelected = onFacetSelected,
                 )
                 Spacer(Modifier.height(RaddTokens.Space.Sm))
@@ -2752,7 +2757,7 @@ internal fun HomeCategoriesRow(
                             )
                             Box(
                                 Modifier.fillMaxSize().background(
-                                    Color.Black.copy(alpha = 0.45f),
+                                    Color.Black.copy(alpha = 0.62f),
                                 ),
                             )
                         }
@@ -3193,6 +3198,8 @@ private fun KidsModeBanner(
 internal fun BrowseSection(
     facets: FacetsResponse?,
     pool: List<Post> = emptyList(),
+    onRankingClick: () -> Unit = {},
+    onCollectionsClick: () -> Unit = {},
     onFacetSelected: (genre: String?, industry: String?, language: String?, network: String?) -> Unit,
 ) {
     val chips = remember(facets) { browseFacetChips(facets) }
@@ -3202,6 +3209,25 @@ internal fun BrowseSection(
     // Real facet names replace the mockup network placeholders;
     // a tap lands on Search with that facet applied.
     Column {
+        // Ranking/Collections doors (APK4779 flaw: routes, no door).
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp), // token-exempt: door row margin
+            horizontalArrangement = Arrangement.spacedBy(8.dp), // token-exempt: door gap
+        ) {
+            listOf("Ranking" to onRankingClick, "Collections" to onCollectionsClick).forEach { (label, click) ->
+                Box(
+                    modifier = Modifier.weight(1f).height(44.dp) // token-exempt: door height
+                        .clip(RoundedCornerShape(10.dp)) // token-exempt: door radius
+                        .background(MaterialTheme.colorScheme.surfaceContainer)
+                        .clickable { click() }
+                        .semantics { contentDescription = label; role = Role.Button },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(label, fontSize = brandSp(13), fontWeight = FontWeight.Bold, color = Color.White, maxLines = 1)
+                }
+            }
+        }
+        Spacer(Modifier.height(12.dp)) // token-exempt: door-to-networks gap
         HomeV4SectionHeader(title = "Networks")
         LazyRow(
             contentPadding = PaddingValues(horizontal = 12.dp), // token-exempt: Home v4 mockup Networks geometry

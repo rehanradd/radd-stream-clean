@@ -2421,7 +2421,7 @@ internal fun SearchDiscoveryContent(
     LazyVerticalGrid(
         columns = CatalogGridColumns,
         modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(bottom = RaddTokens.Space.Xl),
+        contentPadding = PaddingValues(bottom = 96.dp), // token-exempt: suggestions clear bottom nav
         horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm),
         verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Md), // owner reject 23:47: 12dp grid rhythm, was 16 website
     ) {

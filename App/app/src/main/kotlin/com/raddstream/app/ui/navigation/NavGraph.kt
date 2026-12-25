@@ -1440,6 +1440,8 @@ fun RaddStreamNavGraph(
                         // 3694: Downloads tab root, never a push (above).
                         navController.navigateToTabRoot(Screen.Downloads.route)
                     },
+                    onRankingClick = { navController.navigate(Screen.Ranking.route) { launchSingleTop = true } },
+                    onCollectionsClick = { navController.navigate(Screen.Collection.route) { launchSingleTop = true } },
                     // NV-1 (Dec 2026): the Home My List strip's "See all".
                     onMyListClick = { navController.navigate(Screen.MyList.route) { launchSingleTop = true } },
                     onProfileClick = { navController.navigateToTabRoot(Screen.Profile.route) },

@@ -2346,6 +2346,7 @@ internal fun DetailContent(
                 isFollowed = isFollowed,
                 onToggleFollow = onToggleFollow,
                 onReport = onReport,
+                onShare = { shareTitle(androidx.compose.ui.platform.LocalContext.current, post.displayTitle, post.id.toLong()) },
                 showRestart = showRestart,
                 onRestart = onRestart,
                 onOpenSeason = if (isSeries) {
@@ -5223,6 +5224,7 @@ private fun DetailFooterActions(
     isFollowed: Boolean,
     onToggleFollow: () -> Unit,
     onReport: () -> Unit,
+    onShare: () -> Unit = {},
     showRestart: Boolean,
     onRestart: () -> Unit,
     onOpenSeason: (() -> Unit)? = null,
@@ -5267,6 +5269,16 @@ private fun DetailFooterActions(
             ) {
                 Text("Restart")
             }
+        }
+        OutlinedButton(
+                onClick = onShare,
+                modifier = Modifier.heightIn(min = 44.dp), // token-exempt: v8 button height
+                contentPadding = PaddingValues(
+                    horizontal = RaddTokens.Space.Md,
+                    vertical = RaddTokens.Space.Sm,
+                ),
+            ) {
+            Text("Share")
         }
         OutlinedButton(
                 onClick = onReport,
