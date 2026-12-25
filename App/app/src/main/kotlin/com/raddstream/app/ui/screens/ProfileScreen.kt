@@ -433,6 +433,26 @@ fun ProfileContent(
                                         state.accountLabel,
                                         style = MaterialTheme.typography.bodyMedium,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        // Lane C: account section was
+                                        // truncated -- label cut at 2
+                                        // lines and the recorded dates
+                                        // never showed at all.
+                                        maxLines = 3,
+                                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                                    )
+                                }
+                                // Lane C: show the account truth the
+                                // state already carries (member since /
+                                // premium until), only when recorded.
+                                profileAccountDetailLines(
+                                    createdAt = state.createdAt,
+                                    vipUntil = state.vipUntil,
+                                    isVip = state.isVip,
+                                ).forEach { line ->
+                                    Text(
+                                        line,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         maxLines = 2,
                                         overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                                     )
@@ -717,6 +737,33 @@ internal fun formatAccountDay(epochSeconds: Double): String {
     // not an account date — paint nothing rather than a future day.
     // One day of slack covers timezone/clock differences.
     if (epochSeconds > System.currentTimeMillis() / 1_000.0 + 86_400.0) return ""
+    return SimpleDateFormat("d MMM yyyy", Locale.getDefault())
+        .format(Date((epochSeconds * 1_000).toLong()))
+}
+
+/** Lane C: account detail lines from recorded state only -- a
+ * missing/invalid date paints nothing, never an invented date.
+ * Premium-until is a future date, so it must not reuse
+ * [formatAccountDay] (which rightly rejects future account dates). */
+internal fun profileAccountDetailLines(
+    createdAt: Double?,
+    vipUntil: Double,
+    isVip: Boolean,
+): List<String> {
+    val lines = mutableListOf<String>()
+    createdAt?.let { formatAccountDay(it) }
+        ?.takeIf { it.isNotBlank() }
+        ?.let { lines += "Member since $it" }
+    if (isVip) {
+        formatPremiumUntilDay(vipUntil)
+            .takeIf { it.isNotBlank() }
+            ?.let { lines += "Premium until $it" }
+    }
+    return lines
+}
+
+internal fun formatPremiumUntilDay(epochSeconds: Double): String {
+    if (!epochSeconds.isFinite() || epochSeconds <= 0.0) return ""
     return SimpleDateFormat("d MMM yyyy", Locale.getDefault())
         .format(Date((epochSeconds * 1_000).toLong()))
 }

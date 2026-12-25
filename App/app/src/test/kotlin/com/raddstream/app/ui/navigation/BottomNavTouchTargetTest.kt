@@ -120,12 +120,13 @@ class BottomNavTouchTargetTest {
     }
 
     @Test
-    fun bottomNavLabelFloorIsTenSpEffectiveAtEveryFontScale() {
-        // Lane2b golden decision: floor is 10sp effective, nominal
+    fun bottomNavLabelFloorIsNineSpEffectiveAtEveryFontScale() {
+        // Lane C: floor is 9sp effective (below the 12sp start, so
+        // shrink can fire), nominal
         // divided by the same capped fontScale as the label pre-shrink.
-        assertEquals(brandSp(12).value, bottomNavLabelMinFontSize(1f).value, 0.01f)
+        assertEquals(brandSp(9).value, bottomNavLabelMinFontSize(1f).value, 0.01f)
         assertEquals(
-            brandSp(12).value,
+            brandSp(9).value,
             bottomNavLabelMinFontSize(1.3f).value * 1.3f,
             0.01f,
         )
@@ -133,7 +134,7 @@ class BottomNavTouchTargetTest {
         // pre-shrink cap, so the shrink guard can still fire at
         // large fonts; above 1.6 the nominal floor stops shrinking.
         assertEquals(
-            brandSp(12).value,
+            brandSp(9).value,
             bottomNavLabelMinFontSize(1.6f).value * 1.6f,
             0.01f,
         )

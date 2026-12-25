@@ -800,17 +800,18 @@ fun DownloadsScreen(
                     )
                 }
             }
-            if (!state.hasAnything) {
+            // Lane C: empty extras only on a truly empty, loaded
+            // screen. Before, Storage/Local/Smart painted under the
+            // loading skeleton and under the load error too (extra
+            // cards, wrong empty state), and Smart Downloads + ad
+            // cluttered a screen with nothing downloaded. Empty now
+            // reads: empty state, storage truth, local-files door.
+            if (showDownloadsEmptyExtras(state)) {
                 item { StorageCard(state.storage, keepsBudget = state.keepsBudget, onFreeUpSpace = viewModel::freeUpSpace) }
             }
-            if (!state.hasAnything) item { LocalFilesEntry(onOpenLocalFiles) }
-            if (!state.hasAnything) item {
-                SmartDownloadsCard(
-                    enabled = state.smartDownloadsEnabled,
-                    onEnabledChange = viewModel::setSmartDownloadsEnabled,
-                )
-            }
-            if (adDesign.adPlacementVisible(AdPlacements.DOWNLOADS, adViewer)) {
+            if (showDownloadsEmptyExtras(state)) item { LocalFilesEntry(onOpenLocalFiles) }
+            if (state.hasAnything &&
+                adDesign.adPlacementVisible(AdPlacements.DOWNLOADS, adViewer)) {
                 item(key = "downloadsAd") { PanelAdCard(AdPlacements.DOWNLOADS, adViewer) }
             }
         }
@@ -824,6 +825,16 @@ fun DownloadsScreen(
  * can never drift apart. A device row is its download id, a keep its item
  * id; the prefix keeps the two kinds distinct.
  */
+/**
+ * Lane C: the empty screen's extra cards (storage, local files)
+ * show only when the screen is truly empty and loaded -- never
+ * under the skeleton or the load error, where they read as extra
+ * wrong content. A downloaded item (hasAnything) uses the list
+ * branch above, so it always shows instead of the empty state.
+ */
+internal fun showDownloadsEmptyExtras(state: DownloadsUiState): Boolean =
+    !state.hasAnything && !state.isLoading && state.loadError == null
+
 private fun downloadRowKey(row: DownloadRow): String = when (row) {
     is DownloadRow.Device -> "device-${row.download.id}"
     is DownloadRow.Keep -> "keep-${row.item.id}"

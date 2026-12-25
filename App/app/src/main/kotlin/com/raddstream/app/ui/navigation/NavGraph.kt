@@ -308,7 +308,12 @@ private const val PushSettleScale = 0.96f
  * emergency shrink limit it always was.
  */
 internal fun bottomNavLabelMinFontSize(fontScale: Float): TextUnit =
-    brandSp(12) / fontScale.coerceIn(1f, 1.6f)
+    // Lane C flaw: floor equalled the 12sp start size, so the
+    // shrink guard (labelFontSize > floor) could never fire and
+    // "Downloads" ellipsised on narrow/large-font phones. Floor
+    // is 9sp effective: two 15% steps (12 -> 10.2 -> 9) fit a
+    // 64dp slot (320dp / 5 tabs) with the full word shown.
+    brandSp(9) / fontScale.coerceIn(1f, 1.6f)
 
 /**
  * The bottom bar's container (density, Nov 2026). M3 1.3.0's
