@@ -1582,7 +1582,7 @@ class RecipeEngine(
         }
         val decoded = String(data, Charsets.UTF_8)
         if (decoded.length > WireRecipe.MAX_DECODE_OUTPUT_CHARS) return null
-        return decoded.takeIf { uFFFD !in it }
+        return decoded.takeIf { it.none { c -> c.code == 0xFFFD } }
     }
 
     private fun decodeHex(source: String): String? {
