@@ -178,14 +178,14 @@ class Lane9PosterStyleTest {
         }
         val tokens = uiSource("theme/RaddTokens.kt")
         for (exact in listOf(
-            "ProfileAvatarSize: Dp = 56.dp",
-            "ProfileAvatarGlyphSize: Dp = 28.dp",
-            "ProfileHubTileSize: Dp = 38.dp",
-            "ProfileHubIconSize: Dp = 19.dp",
+            "ProfileAvatarSize: Dp = 48.dp",
+            "ProfileAvatarGlyphSize: Dp = 22.dp",
+            "ProfileHubTileSize: Dp = 34.dp",
+            "ProfileHubIconSize: Dp = 21.dp",
             "ProfileHubChevronSize: Dp = 20.dp",
             "ProfileTopBarMinHeight: Dp = 52.dp",
             "ProfileGuestActionMinHeight: Dp = 44.dp",
-            "ProfileHubRowMinHeight: Dp = 48.dp",
+            "ProfileHubRowMinHeight: Dp = 52.dp",
         )) {
             assertTrue("component token lost its exact dp: $exact", exact in tokens)
         }

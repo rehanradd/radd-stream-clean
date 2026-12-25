@@ -315,9 +315,14 @@ private fun HomeV4ContinueCard(
     modifier: Modifier,
     cardWidth: Dp,
 ) {
+    val fontScale = androidx.compose.ui.platform.LocalDensity.current.fontScale
     Surface(
         onClick = onClick,
-        modifier = modifier.width(cardWidth).height(94.dp).pressPrefetch(tile.post), // token-exempt: Home v4 mockup CW card height
+        // 94dp mockup card; large font grows it so title + resume +
+        // progress never clip inside a fixed height.
+        modifier = modifier.width(cardWidth)
+            .height(continueCardHeightDp(fontScale).dp) // token-exempt: Home v4 mockup CW card height
+            .pressPrefetch(tile.post),
         shape = RoundedCornerShape(8.dp), // token-exempt: Home v4 mockup CW radius
         color = RaddContinueCard,
     ) {
@@ -450,4 +455,12 @@ private fun ContinueThumb(post: com.raddstream.app.network.models.Post, modifier
             onLoadFailed = { if (index < candidates.lastIndex) index++ },
         )
     }
+}
+
+/** Home Continue card height by font scale. Pure, dp. */
+internal fun continueCardHeightDp(fontScale: Float): Int = when {
+    fontScale > 1.6f -> 124
+    fontScale > 1.3f -> 110
+    fontScale > 1.15f -> 102
+    else -> 94
 }

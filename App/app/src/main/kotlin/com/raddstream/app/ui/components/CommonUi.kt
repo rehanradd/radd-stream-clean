@@ -1647,7 +1647,7 @@ fun ProfileSkeleton(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             SkeletonBox(
-                Modifier.size(72.dp).testTag("profileSkeletonAvatar"),
+                Modifier.size(RaddTokens.Component.ProfileAvatarSize).testTag("profileSkeletonAvatar"),
                 shape = CircleShape,
             )
             Column(
@@ -1666,7 +1666,7 @@ fun ProfileSkeleton(
         }
         repeat(rows) { index ->
             Row(
-                modifier = Modifier.fillMaxWidth().height(64.dp)
+                modifier = Modifier.fillMaxWidth().height(RaddTokens.Component.ProfileHubRowMinHeight)
                     .then(if (index == 0) Modifier.testTag("profileSkeletonRow") else Modifier),
                 horizontalArrangement = Arrangement.spacedBy(16.dp),
                 verticalAlignment = Alignment.CenterVertically,

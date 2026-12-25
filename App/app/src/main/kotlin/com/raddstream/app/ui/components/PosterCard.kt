@@ -956,13 +956,12 @@ fun PosterCard(
                 AudioBadgeChipRow(
                     badges = tileBadges,
                     label = TileAudioBadges.labelForPost(post, cardAudioPreference),
-                    // Home v4 exact mockup: language badge top-start.
-                    modifier = if (homeRailStyle) Modifier
-                        .align(Alignment.TopStart)
-                        .padding(start = 5.dp, top = 5.dp) // token-exempt: Home v4 mockup badge geometry
-                    else Modifier
+                    // MovieBox: language badge top-right on every
+                    // card (Home included); lock/downloaded keep
+                    // top-start, so nothing overlaps.
+                    modifier = Modifier
                         .align(Alignment.TopEnd)
-                        .padding(end = RaddTokens.Space.Sm, top = RaddTokens.Space.Sm),
+                        .padding(end = 5.dp, top = 5.dp), // token-exempt: badge corner geometry
                 )
             }
             if (gridStyle) {

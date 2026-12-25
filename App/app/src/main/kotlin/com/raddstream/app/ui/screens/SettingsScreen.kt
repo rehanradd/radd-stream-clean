@@ -201,8 +201,8 @@ internal val settingsGroupTitleStyle = TextStyle(
 internal val settingsRowTitleStyle = TextStyle(
     fontFamily = RaddTextFamily,
     fontWeight = FontWeight.SemiBold,
-    fontSize = brandSp(14),
-    lineHeight = brandSp(20),
+    fontSize = brandSp(15),
+    lineHeight = brandSp(19),
 )
 
 @Composable
@@ -822,12 +822,12 @@ internal fun SettingsContent(
                     // covered account fields/buttons/nav.
                     .imePadding()
                     .verticalScroll(scrollState)
-                    .padding(start = RaddTokens.Space.Gutter, end = RaddTokens.Space.Gutter, top = RaddTokens.Space.Xl, bottom = RaddTokens.Space.BottomClearance)
+                    .padding(start = RaddTokens.Space.Gutter, end = RaddTokens.Space.Gutter, top = RaddTokens.Space.Md, bottom = RaddTokens.Space.BottomClearance)
                     .onGloballyPositioned { columnTopInWindow = it.boundsInWindow().top }
                     .alpha(if (state.loadError != null) 0.38f else 1f),
                 // Launch polish (13 Dec 2026): groups breathe — 20dp
                 // between surfaces, so each group reads as one card.
-                verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Lg),
+                verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Md),
             ) {
             // ST5: the search field — a pill with a search icon and a clear
             // button. It filters the ~15 cards below by title + keywords;
@@ -2402,7 +2402,7 @@ private fun SettingsGroupHeader(
     ) {
         Box(
             modifier = Modifier
-                .size(34.dp)
+                .size(32.dp) // token-exempt: MovieBox Settings header tile, icon 20 inside
                 .clip(RaddTokens.Shape.Thumb) // Lane9: 34dp header tile, Thumb tier
                 .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)),
             contentAlignment = Alignment.Center,
@@ -2501,14 +2501,14 @@ private fun SettingsGroup(
                 // Lane9: Group 24dp — the same grouped-card family as
                 // Profile/Search. The old 28dp literal (comment said
                 // 20dp) made Settings the odd screen out.
-                .clip(RaddTokens.Shape.Group)
+                .clip(RaddTokens.Shape.Card)
                 .background(MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 1f))
                 .border(
                     RaddTokens.Border.Hairline,
                     MaterialTheme.colorScheme.primary.copy(alpha = 0.16f),
-                    RaddTokens.Shape.Group,
+                    RaddTokens.Shape.Card,
                 )
-                .padding(horizontal = RaddTokens.Space.Lg, vertical = RaddTokens.Space.Sm),
+                .padding(horizontal = RaddTokens.Space.Md, vertical = RaddTokens.Space.Xs),
             verticalArrangement = Arrangement.spacedBy(0.dp),
         ) {
             content()
@@ -2518,7 +2518,7 @@ private fun SettingsGroup(
 
 /** 2027 redesign: the one icon tile every settings row/card leads with. */
 @Composable
-private fun SettingsIconTile(@DrawableRes iconRes: Int, size: androidx.compose.ui.unit.Dp = 40.dp) { // Lane9: 40+12 gap = divider's 52dp start, exact
+private fun SettingsIconTile(@DrawableRes iconRes: Int, size: androidx.compose.ui.unit.Dp = 34.dp) { // MovieBox: 34 tile + 12 gap = divider's 46dp start
     Box(
         modifier = Modifier
             .size(size)
@@ -2559,7 +2559,7 @@ private fun SettingsNavRow(
             HorizontalDivider(
                 color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
                 thickness = RaddTokens.Divider.Hairline,
-                modifier = Modifier.padding(start = 52.dp),
+                modifier = Modifier.padding(start = 46.dp) // token-exempt: 34 icon tile + 12 gap,
             )
         }
         Row(
@@ -2658,7 +2658,7 @@ private fun SettingsCard(
         HorizontalDivider(
             color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
             thickness = RaddTokens.Divider.Hairline,
-            modifier = Modifier.padding(start = if (iconRes != null) 52.dp else 0.dp),
+            modifier = Modifier.padding(start = if (iconRes != null) 46.dp else 0.dp) // token-exempt: 34 icon tile + 12 gap,
         )
         Column(
             modifier = Modifier.padding(top = RaddTokens.Space.Md, bottom = RaddTokens.Space.Md),

@@ -186,13 +186,13 @@ object RaddTokens {
         /** Downloads simple-row icon action (play/pause/delete) target: 52dp. */
         val DownloadsSimpleIconActionSize: Dp = 48.dp
         /** Profile avatar disc (guest + signed-in): 72dp. Art unchanged. */
-        val ProfileAvatarSize: Dp = 56.dp
+        val ProfileAvatarSize: Dp = 48.dp
         /** Person glyph centred in the profile avatar disc: 36dp. */
-        val ProfileAvatarGlyphSize: Dp = 28.dp
+        val ProfileAvatarGlyphSize: Dp = 22.dp
         /** Profile hub-row leading icon tile (circle): 44dp. */
-        val ProfileHubTileSize: Dp = 38.dp
+        val ProfileHubTileSize: Dp = 34.dp
         /** Icon centred in the profile hub tile: 22dp. */
-        val ProfileHubIconSize: Dp = 19.dp
+        val ProfileHubIconSize: Dp = 21.dp
         /** Profile hub-row trailing chevron: 24dp. */
         val ProfileHubChevronSize: Dp = 20.dp
         /** Profile top-bar height floor (large font scales): 64dp. */
@@ -200,7 +200,7 @@ object RaddTokens {
         /** Profile guest "Open Settings" button height floor: 52dp. */
         val ProfileGuestActionMinHeight: Dp = 44.dp
         /** Profile hub-row height floor (label wraps, never clips): 56dp. */
-        val ProfileHubRowMinHeight: Dp = 48.dp
+        val ProfileHubRowMinHeight: Dp = 52.dp
         // Search component geometry (designer Search slice, 23 Dec;
         // token-union: same one Component object). ContinueProgress-
         // Height / AppendSpinnerSize call sites read the main

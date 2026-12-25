@@ -7,8 +7,10 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -70,6 +72,7 @@ import com.raddstream.app.ui.components.ProfileSkeleton
 import com.raddstream.app.ui.theme.PressHaptics
 import com.raddstream.app.ui.theme.pressScale
 import com.raddstream.app.ui.theme.RaddTokens
+import com.raddstream.app.ui.theme.brandSp
 
 /**
  * The profile: what this account is, on the catalog's own record. Session
@@ -242,7 +245,7 @@ fun ProfileContent(
                             start = RaddTokens.Space.Gutter,
                             end = RaddTokens.Space.Gutter,
                             top = RaddTokens.Space.Sm,
-                            bottom = RaddTokens.Space.Lg,
+                            bottom = RaddTokens.Space.Md,
                         ),
                 ) {
                     // ST-2: the tap only opens the confirm dialog.
@@ -296,10 +299,13 @@ fun ProfileContent(
                 .padding(
                     start = RaddTokens.Space.Gutter,
                     end = RaddTokens.Space.Gutter,
-                    top = RaddTokens.Space.Lg,
-                    bottom = RaddTokens.Space.Xl,
-                ), // b3753 clear floating bar/sign-out, Kids row never overlapped
-            verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Lg),
+                    top = RaddTokens.Space.Md,
+                    // BottomClearance + Scaffold's reserved bottom-bar
+                    // height: Browse Titles scrolls fully clear of the
+                    // pinned Sign out at font 2.0, never half-cut under it.
+                    bottom = RaddTokens.Space.BottomClearance,
+                ),
+            verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Md),
         ) {
             // Rerate 10 (Nov 2026): the profile had no empty/failure renders —
             // loading was a bare text line, a failed load a bare error line
@@ -334,9 +340,9 @@ fun ProfileContent(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RaddTokens.Shape.Group)
+                            .clip(RaddTokens.Shape.Card)
                             .background(MaterialTheme.colorScheme.surfaceContainer)
-                            .padding(RaddTokens.Space.Xl),
+                            .padding(RaddTokens.Space.Md),
                         verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Md),
                     ) {
                         Box(
@@ -375,11 +381,11 @@ fun ProfileContent(
                 else -> {
                 Card(
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
-                    shape = RaddTokens.Shape.Group,
+                    shape = RaddTokens.Shape.Card,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Column(
-                        Modifier.padding(RaddTokens.Space.Step20),
+                        Modifier.padding(RaddTokens.Space.Md),
                         verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Md),
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -469,7 +475,7 @@ fun ProfileContent(
             // no duplicate doors.
             if (!kidsMode) {
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Max),
                     horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm),
                 ) {
                     ProfileQuickTile("Downloads", R.drawable.ic_action_download, null, onOpenDownloads, Modifier.weight(1f))
@@ -488,9 +494,9 @@ fun ProfileContent(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RaddTokens.Shape.Group)
+                    .clip(RaddTokens.Shape.Card)
                     .background(MaterialTheme.colorScheme.surfaceContainer)
-                    .padding(RaddTokens.Space.Sm),
+                    .padding(RaddTokens.Space.Xs),
                 verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Xs),
             ) {
                 // Audit Q18 (Dec 2026): the Dashboard door is always
@@ -603,17 +609,18 @@ private fun ProfileQuickTile(
     val source = remember { MutableInteractionSource() }
     Column(
         modifier = modifier
-            .clip(RaddTokens.Shape.Group)
+            .clip(RaddTokens.Shape.Card)
             .background(MaterialTheme.colorScheme.surfaceContainer)
-            .border(RaddTokens.Border.Hairline, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f), RaddTokens.Shape.Group)
+            .border(RaddTokens.Border.Hairline, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f), RaddTokens.Shape.Card)
             .clickable(interactionSource = source, role = Role.Button, onClick = onClick)
             .pressScale(source)
             .semantics { contentDescription = label }
             // APK4740 large font: horizontal padding + min height so
             // "Downloads" never clips the tile edge and the three
             // tiles stay one height with/without a count.
-            .heightIn(min = 84.dp) // token-exempt: APK4740 large-font quick-tile min height
-            .padding(horizontal = RaddTokens.Space.Xs, vertical = RaddTokens.Space.Md),
+            .fillMaxHeight()
+            .heightIn(min = 68.dp) // token-exempt: MovieBox Me quick-tile min height, grows at large font
+            .padding(horizontal = RaddTokens.Space.Xs, vertical = RaddTokens.Space.Sm),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Xs),
     ) {
@@ -690,11 +697,14 @@ private fun ProfileHubRow(
                 modifier = Modifier.size(RaddTokens.Component.ProfileHubIconSize),
             )
         }
-        Spacer(Modifier.width(RaddTokens.Space.Lg))
+        Spacer(Modifier.width(RaddTokens.Space.Md))
         Column(Modifier.weight(1f)) {
             Text(
                 label,
-                style = MaterialTheme.typography.titleMedium,
+                style = MaterialTheme.typography.titleMedium.copy(
+                    fontSize = brandSp(15),
+                    lineHeight = brandSp(19),
+                ),
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 2,
                 overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
@@ -704,6 +714,8 @@ private fun ProfileHubRow(
                     it,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                 )
             }
         }

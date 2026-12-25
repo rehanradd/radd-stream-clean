@@ -631,10 +631,18 @@ internal fun homeCategoryArtPost(
         category.filter != null && category.filter != HomeFilter.All ->
             withPoster.firstOrNull { homeFilterMatchesPost(it, category.filter) }
         category.industry != null -> withPoster.firstOrNull {
-            it.industry?.lowercase()?.contains(category.industry) == true
+            // List rows may carry country=PK with no industry wire;
+            // that is still real Pakistan art, never a gradient.
+            it.industry?.lowercase()?.contains(category.industry) == true ||
+                it.industry?.lowercase()?.contains("pakistan") == true ||
+                it.country?.trim()?.uppercase() in setOf("PK", "PAKISTAN")
         }
-        category.genre != null -> withPoster.firstOrNull {
-            it.genres?.lowercase()?.contains(category.genre) == true
+        category.genre != null -> withPoster.firstOrNull { post ->
+            // Genre token, not substring: "Action" in "Action, Drama"
+            // matches; a word merely containing the letters does not.
+            post.genres?.lowercase()
+                ?.split(',', '/', '|', '·')
+                ?.any { it.trim() == category.genre } == true
         }
         else -> null
     }
@@ -648,9 +656,18 @@ internal fun homeCategoryArtPosts(
     categories: List<HomeCategory>,
 ): Map<String, Post?> {
     val used = mutableSetOf<String>()
+    val usedArt = mutableSetOf<String>()
     return categories.associate { category ->
-        val post = homeCategoryArtPost(pool, category, used)
-        post?.let { used += it.listKey }
+        // Distinct by work AND by poster URL: two rows sharing one
+        // poster file must not wear two category cards.
+        val distinctPool = pool.filter {
+            it.posterUrl?.trim()?.lowercase() !in usedArt
+        }
+        val post = homeCategoryArtPost(distinctPool, category, used)
+        post?.let {
+            used += it.listKey
+            it.posterUrl?.trim()?.lowercase()?.let { url -> usedArt += url }
+        }
         category.label to post
     }
 }
@@ -658,6 +675,40 @@ internal fun homeCategoryArtPosts(
 /** Category label size: long labels (Pakistan) shrink, never clip. Pure. */
 internal fun homeCategoryLabelSp(label: String): Int =
     if (label.length > 6) 9 else 10
+
+/**
+ * Category label at large font: six weight-shared cards at 320dp are
+ * ~43dp wide, so a 2.0x "Pakistan" at 9sp ellipsised. The painted
+ * size shrinks as fontScale grows (effective size capped near the
+ * 1.0x look); the spoken label is unchanged. Pure.
+ */
+internal fun homeCategoryLabelSp(label: String, fontScale: Float): Float {
+    val base = homeCategoryLabelSp(label).toFloat()
+    val scale = fontScale.coerceIn(1f, 2f)
+    return base / (1f + (scale - 1f) * 0.72f)
+}
+
+/** Category card height grows a little at large font so the foot
+ * label never rides the card edge. Pure, dp. */
+internal fun homeCategoryCardHeightDp(fontScale: Float): Int =
+    if (fontScale > 1.3f) 104 else 92
+
+/**
+ * Top-10 rank numeral size: "10" at the old 75sp hid behind its own
+ * poster (39dp offset) and read as rank 1; large font blew it over
+ * the rail. Single digits keep the giant look, 10 fits its slot,
+ * fontScale is capped. Pure.
+ */
+internal fun homeTop10RankSp(rank: Int, fontScale: Float): Float {
+    val base = if (rank >= 10) 38f else 64f
+    return base / fontScale.coerceIn(1f, 1.6f)
+}
+
+/** Continue Watching paints only with a real thumb (backdrop or
+ * poster); an art-less tile hid the whole rail instead of painting
+ * a black empty card above the fold. Pure. */
+internal fun homeContinueHasRealThumb(post: Post): Boolean =
+    post.heroArtUrl != null || post.posterUrl?.isNotBlank() == true
 
 @OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
@@ -1623,7 +1674,18 @@ internal fun HomeContent(
         item(key = "categories") {
             HomeCategoriesRow(
                 selected = filter,
-                pool = displayHeroItems + displayRows.flatMap { it.items },
+                // Art pool is wider than the painted rails: dedupe /
+                // shared-poster stripping must not starve a category
+                // card of its one matching poster.
+                pool = displayHeroItems + panelRows.flatMap { it.items } +
+                    state.languagePools.values.flatten(),
+                artLoading = homeRailSkeletonVisible(
+                    rowsEmpty = displayRows.isEmpty(),
+                    isFatal = isFatal,
+                    anySectionLoading = state.visibleSections.any { it.loading },
+                    hasLoadedHome = state.hasLoadedHome,
+                    isRefreshing = state.isRefreshing,
+                ),
                 onSelect = { chosen ->
                     filterName = chosen.name
                     filterPrefs.edit().putString("language_filter", chosen.name).apply()
@@ -1673,7 +1735,7 @@ internal fun HomeContent(
         // Gemini Home (owner selected 15 Dec 2026): Continue watching
         // BELOW hero — compact horizontal cards, next peeking, View all.
         // Fresh install (no Continue): no section, no empty gap.
-        if (!isFatal && visibleContinueWatching.isNotEmpty() &&
+        if (!isFatal && displayContinueWatching.any { homeContinueHasRealThumb(it.post) } &&
             "continue_watching" !in design.hiddenSections &&
             design.featureShown("continue_watching")) {
             item(key = "continueWatching") {
@@ -1690,7 +1752,12 @@ internal fun HomeContent(
                         contentPadding = PaddingValues(horizontal = 12.dp), // token-exempt: Home v4 mockup CW geometry
                         horizontalArrangement = Arrangement.spacedBy(8.dp), // token-exempt: Home v4 mockup CW gap
                     ) {
-                        items(displayContinueWatching.distinctBy { continueWatchingKey(it) }, key = { continueWatchingKey(it) }) { tile ->
+                        items(
+                            displayContinueWatching
+                                .filter { homeContinueHasRealThumb(it.post) }
+                                .distinctBy { continueWatchingKey(it) },
+                            key = { continueWatchingKey(it) },
+                        ) { tile ->
                             ContinueWatchingCard(
                                 // Home v4 exact mockup: 166dp card at 360dp.
                                 cardWidth = (screenWidthDp * 166 / 360).dp, // token-exempt: Home v4 mockup CW width
@@ -2558,6 +2625,9 @@ internal fun HomeCategoriesRow(
     onSelect: (HomeFilter) -> Unit,
     onFacetSelected: (genre: String?, industry: String?, language: String?, network: String?) -> Unit,
     modifier: Modifier = Modifier,
+    /** First load: cards paint neutral skeleton, not saturated
+     * gradients beside blank poster rails (item 19). */
+    artLoading: Boolean = false,
 ) {
     // Approved mockup Categories: tall image cards (not wide short
     // chips) All/Punjabi/Hindi/Urdu/Pakistan/Action, label at the foot
@@ -2592,15 +2662,25 @@ internal fun HomeCategoriesRow(
                 val palette = RaddHomeCategoryPalettes[
                     HomeV4Categories.indexOf(category) % RaddHomeCategoryPalettes.size
                 ]
+                val fontScale = androidx.compose.ui.platform.LocalDensity.current.fontScale
                 Box(
                     modifier = Modifier
                         .weight(1f)
-                        .height(92.dp) // token-exempt: approved mockup category card
+                        .height(homeCategoryCardHeightDp(fontScale).dp) // token-exempt: approved mockup category card, grows at large font
                         .clip(RoundedCornerShape(12.dp)) // token-exempt: approved mockup category radius
                         .background(
-                            Brush.verticalGradient(
-                                listOf(palette.first, palette.second),
-                            ),
+                            if (artLoading && artPost == null && category.label != "All") {
+                                Brush.verticalGradient(
+                                    listOf(
+                                        MaterialTheme.colorScheme.surfaceContainerHigh,
+                                        MaterialTheme.colorScheme.surfaceContainer,
+                                    ),
+                                )
+                            } else {
+                                Brush.verticalGradient(
+                                    listOf(palette.first, palette.second),
+                                )
+                            },
                         )
                         .border(
                             width = if (isSelected) RaddTokens.Border.Selected else RaddTokens.Border.Glass,
@@ -2653,8 +2733,8 @@ internal fun HomeCategoriesRow(
                     )
                     Text(
                         text = category.label,
-                        fontSize = brandSp(homeCategoryLabelSp(category.label)),
-                        lineHeight = brandSp(12),
+                        fontSize = brandSp(homeCategoryLabelSp(category.label, fontScale)),
+                        lineHeight = brandSp(homeCategoryLabelSp(category.label, fontScale) + 2f),
                         fontWeight = FontWeight.Bold,
                         color = Color.White,
                         maxLines = 1,
@@ -3452,8 +3532,19 @@ private fun HomeRailSection(
                         Box(modifier = Modifier.width(114.dp)) { // token-exempt: Home v4 Top 10 cell
                             Text(
                                 text = "$rank",
-                                fontSize = brandSp(75),
-                                lineHeight = brandSp(75),
+                                fontSize = brandSp(
+                                    homeTop10RankSp(
+                                        rank,
+                                        androidx.compose.ui.platform.LocalDensity.current.fontScale,
+                                    ),
+                                ),
+                                lineHeight = brandSp(
+                                    homeTop10RankSp(
+                                        rank,
+                                        androidx.compose.ui.platform.LocalDensity.current.fontScale,
+                                    ),
+                                ),
+                                softWrap = false,
                                 fontWeight = FontWeight.ExtraBold,
                                 color = RaddMockupRankInk,
                                 maxLines = 1,

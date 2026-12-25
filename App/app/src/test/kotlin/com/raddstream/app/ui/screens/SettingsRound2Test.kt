@@ -203,7 +203,7 @@ class SettingsRound2Test {
         // helpers stay 12sp Regular.
         assertEquals(14.sp, settingsGroupTitleStyle.fontSize)
         assertEquals(FontWeight.Bold, settingsGroupTitleStyle.fontWeight)
-        assertEquals(14.sp, settingsRowTitleStyle.fontSize)
+        assertEquals(15.sp, settingsRowTitleStyle.fontSize)
         assertEquals(FontWeight.SemiBold, settingsRowTitleStyle.fontWeight)
         // P2-10: the helper style is a @Composable now — its colour is the
         // scheme's onSurfaceVariant — so its scale is pinned inside a
