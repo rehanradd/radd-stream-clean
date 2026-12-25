@@ -364,15 +364,15 @@ internal fun LiveTvContent(
                     trailingContent = {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             onBackClick?.let { back ->
-                                IconButton(onClick = back, modifier = Modifier.size(48.dp)) // token-exempt: touch floor {
+                                IconButton(onClick = back, modifier = Modifier.size(48.dp)) { // token-exempt: touch floor
                                     Icon(painterResource(R.drawable.ic_action_arrow_left), contentDescription = "Back")
                                 }
                             }
                             IconButton(
                                 onClick = { onRefresh() },
                                 enabled = !state.isLoading,
-                                modifier = Modifier.size(48.dp) // token-exempt: touch floor
-                                    .semantics { contentDescription = "Refresh channels" },
+                                modifier = Modifier.size(48.dp)
+                                    .semantics { contentDescription = "Refresh channels" }, // token-exempt: touch floor
                             ) {
                                 val showSpinner = rememberDelayedVisible(state.isLoading)
                                 if (showSpinner) {
@@ -385,10 +385,10 @@ internal fun LiveTvContent(
                                 }
                             }
                             Box(
-                                modifier = Modifier.size(width = 44.dp, height = 44.dp) // token-exempt: Home crown touch
+                                modifier = Modifier.size(width = 44.dp, height = 44.dp)
                                     .clickable(onClick = onPremiumClick)
                                     .testTag("homePremiumCrown")
-                                    .semantics { contentDescription = "Premium" },
+                                    .semantics { contentDescription = "Premium" }, // token-exempt: Home crown touch
                                 contentAlignment = Alignment.Center,
                             ) { PremiumCrownGlyph() }
                         }
