@@ -3492,7 +3492,7 @@ private fun DetailHeroSection(
                 ) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Icon(painterResource(R.drawable.ic_player_replay_10), contentDescription = null, tint = Color.White.copy(alpha = 0.85f), modifier = Modifier.size(36.dp)) // token-exempt: approved screenshot centre glyph
-                        Text("-10", color = Color.White, fontSize = brandSp(11), lineHeight = brandSp(13))
+                        Text("-10", color = Color.White, fontSize = brandSp(11), lineHeight = brandSp(12))
                     }
                 }
                 IconButton(
@@ -3524,7 +3524,7 @@ private fun DetailHeroSection(
                 ) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Icon(painterResource(R.drawable.ic_player_forward_10), contentDescription = null, tint = Color.White.copy(alpha = 0.85f), modifier = Modifier.size(36.dp)) // token-exempt: approved screenshot centre glyph
-                        Text("+10", color = Color.White, fontSize = brandSp(11), lineHeight = brandSp(13))
+                        Text("+10", color = Color.White, fontSize = brandSp(11), lineHeight = brandSp(12))
                     }
                 }
                 if (onNextEpisode != null) {
@@ -3553,7 +3553,7 @@ private fun DetailHeroSection(
                         } ?: "00:00",
                         color = Color.White,
                         fontSize = brandSp(11),
-                        lineHeight = brandSp(13),
+                        lineHeight = brandSp(12),
                         fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
                         maxLines = 1,
                         modifier = Modifier.testTag("detail-before-play-time"),
@@ -3784,11 +3784,11 @@ private fun DetailPlayerTopRightChrome(
                         Color.White
                     },
                     fontSize = brandSp(11),
-                    lineHeight = brandSp(13),
+                    lineHeight = brandSp(12),
                     fontWeight = androidx.compose.ui.text.font.FontWeight.ExtraBold,
                     modifier = Modifier
                         .border(
-                            1.5.dp, // token-exempt: approved CC box
+                            RaddTokens.Border.Hairline,
                             if (subtitlesOn) {
                                 MaterialTheme.colorScheme.primary
                             } else {
@@ -4117,7 +4117,7 @@ private fun DetailInlineTitlePlayer(
             ) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Icon(painterResource(R.drawable.ic_player_replay_10), contentDescription = null, tint = Color.White, modifier = Modifier.size(36.dp)) // token-exempt: approved screenshot centre glyph
-                    Text("-10", color = Color.White, fontSize = brandSp(11), lineHeight = brandSp(13))
+                    Text("-10", color = Color.White, fontSize = brandSp(11), lineHeight = brandSp(12))
                 }
             }
             IconButton(
@@ -4160,7 +4160,7 @@ private fun DetailInlineTitlePlayer(
             ) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Icon(painterResource(R.drawable.ic_player_forward_10), contentDescription = null, tint = Color.White, modifier = Modifier.size(36.dp)) // token-exempt: approved screenshot centre glyph
-                    Text("+10", color = Color.White, fontSize = brandSp(11), lineHeight = brandSp(13))
+                    Text("+10", color = Color.White, fontSize = brandSp(11), lineHeight = brandSp(12))
                 }
             }
             if (onNextEpisode != null) {
