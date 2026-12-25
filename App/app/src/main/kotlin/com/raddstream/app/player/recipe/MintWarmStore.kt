@@ -180,8 +180,14 @@ internal fun mintWarmJoinReusable(
     winnerBand: String? = null,
     autoMaxHeight: Int? = null,
     inlineTransfer: Boolean = false,
+    exactRecipeId: String? = null,
 ): Boolean {
     if (entryReleaseId != printReleaseId) return false
+    // Exact-copy transfer: the viewer is already watching this
+    // recipe inline, so band/ceiling re-judging must not swap it
+    // for another copy; a different winner is a join miss.
+    val exactCopy = !exactRecipeId.isNullOrBlank()
+    if (exactCopy && winnerRecipeId != exactRecipeId) return false
     // Warm poisoning guard: an auto-race entry joins any plan band
     // below, so the winner's own band must be checked against the
     // joining Play's Auto ceiling. A Home warm raced at a higher
@@ -189,11 +195,11 @@ internal fun mintWarmJoinReusable(
     // above-ceiling winner (Stranger AUTO-1080P black); Play then
     // races fresh and the allowed band can crown. Unknown winner
     // band still joins — unknown quality must play.
-    if (autoMaxHeight != null) {
+    if (!exactCopy && autoMaxHeight != null) {
         val winnerHeight = QualityCategory.heightOf(winnerBand)
         if (winnerHeight != null && winnerHeight > autoMaxHeight) return false
     }
-    if (entryBand != null && planBand != null &&
+    if (!exactCopy && entryBand != null && planBand != null &&
         entryBand != MintWarmStore.AUTO_RACE_BAND &&
         !QualityCategory.sameCategory(entryBand, planBand)
     ) return false

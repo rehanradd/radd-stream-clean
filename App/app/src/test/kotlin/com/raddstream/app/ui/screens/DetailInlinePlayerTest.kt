@@ -105,12 +105,13 @@ class DetailInlinePlayerTest {
         compose.onNodeWithContentDescription("Like").assertDoesNotExist()
         compose.onNodeWithContentDescription("Dislike").assertDoesNotExist()
         compose.onNodeWithContentDescription("Share").assertDoesNotExist()
-        // Poster only: no fake fullscreen button, seek line or clock
-        // while nothing is playing. Big Play alone enters the player.
-        compose.onNodeWithTag("detail-inline-fullscreen").assertDoesNotExist()
+        // Poster: smaller player-look Play + fullscreen icon, no
+        // fake seek line or clock while nothing is playing.
+        // Fullscreen enters the landscape player directly; Play
+        // starts the horizontal inline copy (pure gate below).
+        compose.onNodeWithTag("detail-inline-fullscreen").assertIsDisplayed()
         compose.onNodeWithTag("detail-inline-seek").assertDoesNotExist()
-        compose.onNodeWithContentDescription("Fullscreen").assertDoesNotExist()
-        compose.onNodeWithTag("detail-inline-playpause").performClick()
+        compose.onNodeWithTag("detail-inline-fullscreen").performClick()
         assertEquals(1, fullscreen)
     }
 
@@ -130,10 +131,17 @@ class DetailInlinePlayerTest {
         )
         assertFalse(detailInlineCapReached(DETAIL_INLINE_PREVIEW_CAP_MS - 1))
         assertTrue(detailInlineCapReached(DETAIL_INLINE_PREVIEW_CAP_MS))
+        // No auto-play on open; viewer's Play tap starts inline.
         assertFalse(detailInlineShowsPlayer(hasPreview = true, inlineFailed = false, playEnabled = true))
-        assertFalse(detailInlineShowsPlayer(hasPreview = true, inlineFailed = true, playEnabled = true))
-        assertFalse(detailInlineShowsPlayer(hasPreview = false, inlineFailed = false, playEnabled = true))
-        assertFalse(detailInlineShowsPlayer(hasPreview = true, inlineFailed = false, playEnabled = false))
+        assertTrue(detailInlineShowsPlayer(hasPreview = true, inlineFailed = false, playEnabled = true, userStarted = true))
+        assertFalse(detailInlineShowsPlayer(hasPreview = true, inlineFailed = true, playEnabled = true, userStarted = true))
+        assertFalse(detailInlineShowsPlayer(hasPreview = false, inlineFailed = false, playEnabled = true, userStarted = true))
+        assertFalse(detailInlineShowsPlayer(hasPreview = true, inlineFailed = false, playEnabled = false, userStarted = true))
+        // Rotate transfers only a started, playing inline copy.
+        assertTrue(detailInlineRotateTransfers(landscape = true, started = true, playing = true))
+        assertFalse(detailInlineRotateTransfers(landscape = false, started = true, playing = true))
+        assertFalse(detailInlineRotateTransfers(landscape = true, started = false, playing = true))
+        assertFalse(detailInlineRotateTransfers(landscape = true, started = true, playing = false))
     }
 
     @Test

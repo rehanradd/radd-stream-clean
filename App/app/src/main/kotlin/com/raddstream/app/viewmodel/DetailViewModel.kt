@@ -2584,15 +2584,29 @@ class DetailViewModel @Inject constructor(
         )
     }
 
-    /** Mockup fullscreen: continue from the inline position, never restart. */
+    /**
+     * Fullscreen/rotate transfer: continue the EXACT inline copy
+     * (same print, recipe, band, episode) at the live position —
+     * never playPrimary's resume/picked/next-episode re-pick, which
+     * could land on a different print. No inline copy = plain Play.
+     */
     fun playPrimaryFromInline(positionMs: Long, durationMs: Long) {
-        if (positionMs <= 0L) { playPrimary(); return }
+        if (_uiState.value.playStarting) return
         val state = _uiState.value
+        val preview = state.inlinePreview
         val post = state.post
         val ref = post?.workRef?.takeIf { it.isNotBlank() }
-        if (post == null || ref == null) { playPrimary(); return }
-        pendingInlineTransfer = state.inlinePreview?.recipeId != null
-        val scope = primaryScope(state.layout, state) ?: (0 to 0)
+        if (post == null || ref == null || preview == null) { playPrimary(); return }
+        val layout = state.layout
+        val print = layout?.let { inlineTransferPrint(it, preview.releaseId) }
+        pendingInlineTransfer = InlineTransferPin(
+            releaseId = preview.releaseId,
+            recipeId = preview.recipeId,
+            band = preview.band,
+        )
+        val scope = print?.let {
+            (it.season ?: 0) to (it.episodeFrom ?: 0)
+        } ?: primaryScope(layout, state) ?: (0 to 0)
         _uiState.update {
             it.copy(
                 resume = ResumePoint(scope.first, scope.second, positionMs, durationMs),
@@ -2621,7 +2635,14 @@ class DetailViewModel @Inject constructor(
                     updatedAt = System.currentTimeMillis(),
                 )
             }
-            playPrimary()
+            // Exact print door; layout miss falls back to Play.
+            if (print != null) {
+                beginPlayResolve()
+                playPrint(print)
+            } else {
+                pendingInlineTransfer = null
+                playPrimary()
+            }
         }
     }
 
@@ -5886,7 +5907,7 @@ class DetailViewModel @Inject constructor(
      * mint, never re-race onto a proven-none copy and restart.
      * Consumed by the playPrint join below.
      */
-    private var pendingInlineTransfer: Boolean = false
+    private var pendingInlineTransfer: InlineTransferPin? = null
 
     /** Stamp subtitle preference in force onto a mint plan. */
     private fun RecipePlan?.withSubtitlePreference(): RecipePlan? =
@@ -6438,6 +6459,7 @@ class DetailViewModel @Inject constructor(
         print: RankedPrint,
         plan: RecipePlan,
         inlineTransfer: Boolean = false,
+        exactRecipeId: String? = null,
     ): Pair<RecipeRunner.MintAttempt, RecipeRunner>? {
         val holder = prewarmMint ?: MintWarmStore.peek(print.releaseId)?.let { entry ->
             PrewarmMint(
@@ -6457,7 +6479,7 @@ class DetailViewModel @Inject constructor(
         // same print + compatible band; the minted recipe itself is
         // checked against Play's plan below before any reuse.
         if (holder.releaseId != print.releaseId) return null
-        if (holder.band != null && plan.band != null &&
+        if (exactRecipeId == null && holder.band != null && plan.band != null &&
             holder.band != MintWarmStore.AUTO_RACE_BAND &&
             !sameBand(holder.band, plan.band)) return null
         // No pre-await freshness read: an adopted in-flight race has
@@ -6492,6 +6514,7 @@ class DetailViewModel @Inject constructor(
                 winnerBand = minted.band,
                 autoMaxHeight = if (isAutoPlay(null)) autoRaceMaxHeight() else null,
                 inlineTransfer = inlineTransfer,
+                exactRecipeId = exactRecipeId,
             )) {
             MintWarmStore.recordJoin(hit = false)
             Log.i("DetailMintRace", "join miss allFailedOrExpired freshRace=1")
@@ -7939,12 +7962,16 @@ class DetailViewModel @Inject constructor(
             // Mobile Auto never joins a single-band warm winner:
             // Play tap races all bands fresh. Wi-Fi warm already
             // raced all bands, so joining it is the fast path.
-            val inlineTransfer = pendingInlineTransfer
-            pendingInlineTransfer = false
+            val pin = pendingInlineTransfer?.takeIf { it.releaseId == print.releaseId }
+            pendingInlineTransfer = null
+            val inlineTransfer = pin != null
+            val exactRecipeId = pin?.recipeId?.takeIf { id ->
+                racePlan.recipes.any { it.recipeId == id }
+            }
             val joined = if (manualStartId == null &&
                 (!autoPlay || onWifi || inlineTransfer)
             ) {
-                joinDetailMintRace(print, racePlan, inlineTransfer)
+                joinDetailMintRace(print, racePlan, inlineTransfer, exactRecipeId)
             } else null
             val attemptRunner = joined?.second ?: runner
             // Wave recipes: wave 1 all-failed mint is NOT the end —
@@ -7956,7 +7983,11 @@ class DetailViewModel @Inject constructor(
                 initialPlan = racePlan,
                 runner = runner,
                 firstAttempt = {
-                    joined?.first ?: if (manualStartId != null) {
+                    joined?.first ?: if (exactRecipeId != null) {
+                        // Join missed (expired/evicted mint): re-mint
+                        // the SAME recipe, never race a different copy.
+                        runner.mintFrom(racePlan, exactRecipeId)
+                    } else if (manualStartId != null) {
                         runner.mintFrom(racePlan, manualStartId)
                     } else {
                         runner.mintForPlay(
@@ -8670,6 +8701,20 @@ data class EpisodeProgress(
     val watched: Boolean,
     val remainingLabel: String?,
 )
+
+/** Exact inline copy pinned for fullscreen/rotate transfer. */
+internal data class InlineTransferPin(
+    val releaseId: Int,
+    val recipeId: String? = null,
+    val band: String? = null,
+)
+
+/** The exact print an inline copy came from, any season/episode. Pure. */
+internal fun inlineTransferPrint(layout: ReleaseLayout, releaseId: Int): RankedPrint? =
+    (layout.workPrints +
+        layout.seasons.flatMap { season ->
+            season.episodes.flatMap { it.prints } + season.packedPrints
+        }).firstOrNull { it.releaseId == releaseId }
 
 /** The Resume button's target: the latest scope this device stopped in. */
 data class ResumePoint(

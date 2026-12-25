@@ -1795,6 +1795,7 @@ internal fun DetailContent(
                     // pauses while a Play resolve or download moves.
                     inlinePaused = playStarting || downloadProgress != null,
                     onFullscreenInline = onFullscreenInline,
+                    inlineMatchesSelection = selectedEpisodeState == null,
                     deadEndReason = deadEndReason,
                     onTryAgain = onTryAgain,
                 )
@@ -3201,6 +3202,9 @@ private fun DetailHeroSection(
     inlinePaused: Boolean = false,
     /** Fullscreen carrying inline position/duration. */
     onFullscreenInline: (Long, Long) -> Unit = { _, _ -> },
+    /** False when viewer picked a non-primary episode: hero Play
+     *  must play that pick, never the primary inline copy. */
+    inlineMatchesSelection: Boolean = true,
     deadEndReason: String? = null,
     onTryAgain: () -> Unit = {},
 ) {
@@ -3247,13 +3251,22 @@ private fun DetailHeroSection(
     // a known-unplayable / panel-off title keeps the poster surface.
     val inline = inlinePreview?.takeIf { playEnabled }
     var inlineFailed by remember(post.id, inline?.url) { mutableStateOf(false) }
-    // Owner 24 Dec 22:29/22:35: Detail opens poster + big Play, no
-    // visible auto-play (title or trailer). The whole fast-play
-    // system stays exactly as built in the ViewModel: race, warm,
-    // seed, fallback and same-copy lock keep running silently
-    // behind the poster, so tap Play joins warmed work.
-    val showInline = false
+    // Owner 24 Dec: Detail opens poster, no auto-play. Owner 25 Dec:
+    // horizontal play must work — the smaller player-look Play on
+    // the poster starts THIS copy inline (16:9, unmuted, no cap);
+    // fullscreen/rotate then transfers the same copy. While the
+    // mint is still running (no inline copy yet) Play falls back
+    // silently to the landscape player, exactly as before.
+    var inlineStarted by remember(post.id, inline?.url) { mutableStateOf(false) }
+    val showInline = detailInlineShowsPlayer(
+        hasPreview = inline != null,
+        inlineFailed = inlineFailed,
+        playEnabled = playEnabled,
+        userStarted = inlineStarted,
+    )
     val trailerHero = false
+    val heroLandscape = LocalConfiguration.current.orientation ==
+        android.content.res.Configuration.ORIENTATION_LANDSCAPE
     Column(Modifier.fillMaxWidth()) {
         Box(
             modifier = Modifier.fillMaxWidth()
@@ -3268,11 +3281,10 @@ private fun DetailHeroSection(
                     posterUrl = posterUrl,
                     title = detailDisplayTitle(post),
                     onFailed = { inlineFailed = true },
-                    onFullscreen = { pos, dur ->
-                        if (pos > 0L) onFullscreenInline(pos, dur) else onPlayPrimary?.invoke()
-                    },
+                    onFullscreen = { pos, dur -> onFullscreenInline(pos, dur) },
                     fullscreenEnabled = onPlayPrimary != null && playEnabled,
                     paused = inlinePaused,
+                    rotateToFullscreen = heroLandscape,
                 )
                 trailerHero -> TrailerHeroSurface(
                     trailerUrl = post.trailerUrl,
@@ -3319,20 +3331,29 @@ private fun DetailHeroSection(
                         ),
                     ),
             )
-            // Poster only: one big centre Play. No fullscreen button,
-            // no seek line, no 0:00 clock — nothing is playing yet, so
-            // player chrome here would be fake. Fullscreen is the
-            // landscape player Play itself opens.
+            // Poster only: smaller player-look Play, bottom-left like
+            // the real player chrome, centre clear. Tap starts the
+            // horizontal inline copy when one is warmed; with no
+            // copy yet it opens the landscape player (silent
+            // fallback). The fullscreen icon beside it always
+            // opens landscape directly. No fake seek line/clock.
             if (!showInline && onPlayPrimary != null) {
-                Column(
-                    modifier = Modifier.align(Alignment.Center),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm),
+                Row(
+                    modifier = Modifier.align(Alignment.BottomStart)
+                        .padding(start = RaddTokens.Space.Sm, bottom = RaddTokens.Space.Md),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm),
                 ) {
                     IconButton(
-                        onClick = onPlayPrimary,
+                        onClick = {
+                            if (inline != null && !inlineFailed && inlineMatchesSelection) {
+                                inlineStarted = true
+                            } else {
+                                onPlayPrimary()
+                            }
+                        },
                         enabled = playEnabled,
-                        modifier = Modifier.size(52.dp) // token-exempt: mockup big centre Play disc
+                        modifier = Modifier.size(40.dp) // token-exempt: smaller player-look Play disc
                             .background(if (playEnabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.primary.copy(alpha = 0.35f), CircleShape)
                             .testTag("detail-inline-playpause")
                             .semantics { contentDescription = "Play" },
@@ -3341,7 +3362,7 @@ private fun DetailHeroSection(
                             painterResource(R.drawable.ic_player_play_filled),
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.onPrimary,
-                            modifier = Modifier.size(36.dp), // token-exempt: mockup big Play glyph
+                            modifier = Modifier.size(22.dp), // token-exempt: player-look Play glyph
                         )
                     }
                     // Lane C2: disc alone read as decoration and the
@@ -3362,7 +3383,13 @@ private fun DetailHeroSection(
                             .clearAndSetSemantics { }
                             .clip(RaddTokens.Shape.Pill)
                             .background(Color.Black.copy(alpha = 0.55f))
-                            .clickable(enabled = playEnabled) { onPlayPrimary() }
+                            .clickable(enabled = playEnabled) {
+                                if (inline != null && !inlineFailed && inlineMatchesSelection) {
+                                    inlineStarted = true
+                                } else {
+                                    onPlayPrimary()
+                                }
+                            }
                             .padding(horizontal = RaddTokens.Space.Md, vertical = RaddTokens.Space.Xs),
                         contentAlignment = Alignment.Center,
                     ) {
@@ -3373,6 +3400,21 @@ private fun DetailHeroSection(
                             color = Color.White,
                             maxLines = 1,
                         )
+                    }
+                    if (playEnabled) {
+                        IconButton(
+                            onClick = onPlayPrimary,
+                            modifier = Modifier
+                                .background(Color.Black.copy(alpha = 0.45f), CircleShape)
+                                .testTag("detail-inline-fullscreen")
+                                .semantics { contentDescription = "Fullscreen" },
+                        ) {
+                            Icon(
+                                painterResource(R.drawable.ic_player_fullscreen),
+                                contentDescription = null,
+                                tint = Color.White,
+                            )
+                        }
                     }
                     if (!playEnabled && deadEndReason != null) {
                         TextButton(
@@ -3465,7 +3507,8 @@ internal fun detailInlineShowsPlayer(
     hasPreview: Boolean,
     inlineFailed: Boolean,
     playEnabled: Boolean,
-): Boolean = false // Owner: poster + big Play, never auto-play on Detail open.
+    userStarted: Boolean = false,
+): Boolean = hasPreview && !inlineFailed && playEnabled && userStarted
 
 /** What a tap on the inline video does — never fullscreen. Pure. */
 internal enum class DetailInlineTapAction { START_INLINE, PAUSE, RESUME }
@@ -3482,6 +3525,13 @@ internal const val DETAIL_INLINE_PREVIEW_CAP_MS: Long = 90_000L
 
 internal fun detailInlineCapReached(positionMs: Long): Boolean =
     positionMs >= DETAIL_INLINE_PREVIEW_CAP_MS
+
+/** Rotate door, pure: landscape + inline started + playing transfers once. */
+internal fun detailInlineRotateTransfers(
+    landscape: Boolean,
+    started: Boolean,
+    playing: Boolean,
+): Boolean = landscape && started && playing
 
 /** Mockup inline time: 1:24:36 or 24:36. Pure. */
 internal fun detailInlineTimeLabel(ms: Long): String {
@@ -3516,13 +3566,17 @@ private fun DetailInlineTitlePlayer(
     onFullscreen: (Long, Long) -> Unit,
     fullscreenEnabled: Boolean,
     paused: Boolean = false,
+    rotateToFullscreen: Boolean = false,
 ) {
     val context = LocalContext.current
-    var started by remember(preview.url) { mutableStateOf(preview.autoplayAllowed) }
-    var muted by remember(preview.url) { mutableStateOf(true) }
+    // Rendered only after the viewer's Play tap: start at once,
+    // unmuted, and never preview-capped (userStarted).
+    var started by remember(preview.url) { mutableStateOf(true) }
+    var muted by remember(preview.url) { mutableStateOf(false) }
     var playing by remember(preview.url) { mutableStateOf(true) }
     var capped by remember(preview.url) { mutableStateOf(false) }
-    var userStarted by remember(preview.url) { mutableStateOf(false) }
+    var userStarted by remember(preview.url) { mutableStateOf(true) }
+    var transferred by remember(preview.url) { mutableStateOf(false) }
     var positionMs by remember(preview.url) { mutableStateOf(0L) }
     var durationMs by remember(preview.url) { mutableStateOf(0L) }
     var playbackState by remember(preview.url) { mutableStateOf(Player.STATE_IDLE) }
@@ -3634,6 +3688,26 @@ private fun DetailInlineTitlePlayer(
             }
         }
     }
+    // One transfer door for fullscreen button AND device rotate:
+    // pause inline, hand over the LIVE position once. Returning
+    // from landscape leaves playing=false, so rotate never loops.
+    val transferToFullscreen: () -> Unit = {
+        if (!transferred && fullscreenEnabled) {
+            transferred = true
+            playing = false
+            player?.playWhenReady = false
+            val livePos = player?.currentPosition?.coerceAtLeast(0L) ?: positionMs
+            val liveDur = player?.duration?.takeIf { it > 0L } ?: durationMs
+            positionMs = livePos
+            onFullscreen(livePos, liveDur)
+        }
+    }
+    LaunchedEffect(playing) { if (playing) transferred = false }
+    LaunchedEffect(rotateToFullscreen, playing, started) {
+        if (detailInlineRotateTransfers(rotateToFullscreen, started, playing)) {
+            transferToFullscreen()
+        }
+    }
     Box(
         Modifier.fillMaxSize()
             .testTag("detail-inline-title-player")
@@ -3703,14 +3777,31 @@ private fun DetailInlineTitlePlayer(
                 },
             contentAlignment = Alignment.Center,
         ) {
-            if (started && (playbackState == Player.STATE_BUFFERING ||
-                playbackState == Player.STATE_IDLE)
+            // Centre stays clear: buffering rides beside the title.
+        }
+        if (started && (playbackState == Player.STATE_BUFFERING ||
+            playbackState == Player.STATE_IDLE)
+        ) {
+            Row(
+                modifier = Modifier.align(Alignment.TopStart)
+                    .padding(start = RaddTokens.Space.Sm, top = RaddTokens.Space.Sm)
+                    .background(Color.Black.copy(alpha = 0.55f), RaddTokens.Shape.Pill)
+                    .padding(horizontal = RaddTokens.Space.Sm, vertical = RaddTokens.Space.Xs)
+                    .testTag("detail-inline-loading"),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm),
             ) {
                 CircularProgressIndicator(
-                    modifier = Modifier.size(RaddTokens.Spinner.Page)
-                        .testTag("detail-inline-loading"),
+                    modifier = Modifier.size(16.dp), // token-exempt: beside-title buffering spinner
                     color = MaterialTheme.colorScheme.primary,
                     strokeWidth = RaddTokens.Spinner.StrokeLarge,
+                )
+                Text(
+                    text = title,
+                    color = Color.White,
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
                 )
             }
         }
@@ -3734,7 +3825,7 @@ private fun DetailInlineTitlePlayer(
                         playing = true; player?.playWhenReady = true
                     }
                 },
-                modifier = Modifier.size(48.dp)
+                modifier = Modifier.size(40.dp) // token-exempt: smaller player-look disc
                     .background(Color.Black.copy(alpha = 0.45f), CircleShape)
                     .testTag("detail-inline-playpause")
                     .semantics {
@@ -3795,20 +3886,7 @@ private fun DetailInlineTitlePlayer(
             )
         }
         IconButton(
-            onClick = {
-                // APK4673 transfer: pause inline at once (no double
-                // audio / advancing playhead behind fullscreen) and
-                // hand over the LIVE position, not the 500ms poll
-                // snapshot that restarted the scene.
-                playing = false
-                player?.playWhenReady = false
-                val livePos = player?.currentPosition?.coerceAtLeast(0L)
-                    ?: positionMs
-                val liveDur = player?.duration?.takeIf { it > 0L }
-                    ?: durationMs
-                positionMs = livePos
-                onFullscreen(livePos, liveDur)
-            },
+            onClick = { transferToFullscreen() },
             enabled = fullscreenEnabled,
             modifier = Modifier.align(Alignment.BottomEnd)
                 .padding(end = RaddTokens.Space.Sm, bottom = RaddTokens.Space.Md)

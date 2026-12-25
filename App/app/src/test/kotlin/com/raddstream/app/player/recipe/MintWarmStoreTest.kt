@@ -103,11 +103,37 @@ class MintWarmStoreTest {
         nowMs: Long = 1_030_000L,
         winnerBand: String? = null,
         autoMaxHeight: Int? = null,
+        inlineTransfer: Boolean = false,
+        exactRecipeId: String? = null,
     ): Boolean = mintWarmJoinReusable(
         entryReleaseId, entryBand, printReleaseId, planBand,
         winnerRecipeId, planRecipeIds, mintedAtMs, mintTtlSeconds, nowMs,
         winnerBand = winnerBand, autoMaxHeight = autoMaxHeight,
+        inlineTransfer = inlineTransfer, exactRecipeId = exactRecipeId,
     )
+
+    @Test
+    fun `exact inline transfer joins only the same recipe`() {
+        // Same recipe joins even past the warm-fresh window, at a
+        // different plan band and above the Auto ceiling: the
+        // viewer is already watching this exact copy inline.
+        assertTrue(reusable(
+            entryBand = "720p", planBand = "480p",
+            winnerBand = "720p", autoMaxHeight = 480,
+            nowMs = 1_000_000L + MINT_WARM_FRESH_MS + 1,
+            inlineTransfer = true, exactRecipeId = "a",
+        ))
+        // A different winner never joins an exact transfer.
+        assertFalse(reusable(
+            winnerRecipeId = "b",
+            inlineTransfer = true, exactRecipeId = "a",
+        ))
+        // Mint TTL still bounds exact reuse.
+        assertFalse(reusable(
+            nowMs = 1_000_000L + 301_000L,
+            inlineTransfer = true, exactRecipeId = "a",
+        ))
+    }
 
     @Test
     fun `join reuses same print compatible band fresh winner in plan`() {
