@@ -64,7 +64,7 @@ class Apk4740SearchDetailTest {
             SearchSort.TITLE, query = "Show",
             preferredCardLanguages = listOf("hindi"),
         ).flatMap { it.items }
-        assertEquals(listOf(1, 2), grouped.map { it.openSeason }.sorted())
+        assertEquals(listOf(1, 2), grouped.mapNotNull { it.openSeason }.sorted())
         assertTrue(grouped.all { it.cardLanguageEffective == "hindi" })
     }
 
