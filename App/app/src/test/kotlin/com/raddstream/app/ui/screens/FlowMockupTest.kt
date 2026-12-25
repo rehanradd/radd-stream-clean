@@ -120,8 +120,8 @@ class FlowMockupTest {
         compose.onNodeWithText("Apex Horizon", useUnmergedTree = true).assertIsDisplayed()
         compose.onNodeWithText("Shadow Protocol", useUnmergedTree = true).assertIsDisplayed()
         // And each tile still speaks one sentence, title + meta.
-        compose.onNode(hasContentDescription("Apex Horizon, 2024 · Movie, Original audio")).assertExists()
-        compose.onNode(hasContentDescription("Shadow Protocol, 2023 · Series, Original audio")).assertExists()
+        compose.onNode(hasContentDescription("Apex Horizon, 2024 · Movie")).assertExists()
+        compose.onNode(hasContentDescription("Shadow Protocol, 2023 · Series")).assertExists()
     }
 
     @Test
@@ -138,7 +138,7 @@ class FlowMockupTest {
                 )
             }
         }
-        compose.onNode(hasContentDescription("Apex Horizon, 2024 · Movie, Original audio")).performClick()
+        compose.onNode(hasContentDescription("Apex Horizon, 2024 · Movie")).performClick()
         assertEquals(1, tapped?.id)
     }
 

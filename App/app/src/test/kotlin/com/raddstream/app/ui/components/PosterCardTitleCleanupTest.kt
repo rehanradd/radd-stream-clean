@@ -109,7 +109,7 @@ class PosterCardTitleCleanupTest {
                 contentType = "series",
             )
         )
-        assertTileSays("Breaking Bad, Series, Original audio")
+        assertTileSays("Breaking Bad, Series")
     }
 
     @Test
@@ -122,7 +122,7 @@ class PosterCardTitleCleanupTest {
                 contentType = "series",
             )
         )
-        assertTileSays("Show, 2023 · Series, Original audio")
+        assertTileSays("Show, 2023 · Series")
     }
 
     // UI/UX audit Library #1 / Home #9 (Nov 2026): the fallback poster

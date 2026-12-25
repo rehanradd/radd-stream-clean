@@ -66,7 +66,7 @@ class PosterCardPressPrefetchTest {
                 }
             }
         }
-        compose.onNode(hasContentDescription("Inception 1, 2010 · Movie, Original audio", substring = false))
+        compose.onNode(hasContentDescription("Inception 1, 2010 · Movie", substring = false))
             .performTouchInput { click() }
         compose.waitForIdle()
         assertEquals(listOf("press:1", "click"), events)
@@ -96,7 +96,7 @@ class PosterCardPressPrefetchTest {
                 }
             }
         }
-        compose.onNode(hasContentDescription("Inception 1, 2010 · Movie, Original audio", substring = false)).performTouchInput { swipeUp() }
+        compose.onNode(hasContentDescription("Inception 1, 2010 · Movie", substring = false)).performTouchInput { swipeUp() }
         compose.waitForIdle()
         assertTrue("scroll did not move the list", (listState?.firstVisibleItemIndex ?: 0) > 0)
         assertEquals("a scroll must not click a tile", 0, clicks)

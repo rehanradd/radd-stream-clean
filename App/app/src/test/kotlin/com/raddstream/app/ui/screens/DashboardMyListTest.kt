@@ -86,8 +86,8 @@ class DashboardMyListTest {
         // scrolling back to it (it may have ridden off the top edge),
         // not by assuming it stayed visible.
         compose.onNodeWithText("Your profile").performScrollTo().assertIsDisplayed()
-        compose.onNodeWithContentDescription("Jawan, Original audio").assertIsDisplayed()
-        compose.onNodeWithContentDescription("Money Heist, Original audio").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Jawan").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Money Heist").assertIsDisplayed()
         // The See all speaks its section, so a screen reader can tell it
         // from any other See all on the way here.
         compose.onNodeWithContentDescription("View all My List").performScrollTo().assertIsDisplayed()

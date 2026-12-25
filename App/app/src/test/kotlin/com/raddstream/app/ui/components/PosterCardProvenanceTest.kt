@@ -72,7 +72,7 @@ class PosterCardProvenanceTest {
      * "2024 · Movie", then the audio name (owner 25 Dec: no language on
      * the row reads Original, never None). No rating, no progress.
      */
-    private val tileSpeech = "Inception, 2024 · Movie, Original audio"
+    private val tileSpeech = "Inception, 2024 · Movie"
 
     @Test
     fun `a cleaned title wins over the raw page title`() {
