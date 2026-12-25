@@ -7,6 +7,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -123,11 +124,18 @@ class SearchResultRowTest {
         val first = cards[0].fetchSemanticsNode().boundsInRoot
         val second = cards[1].fetchSemanticsNode().boundsInRoot
         assertTrue("second row below first", second.top > first.top)
-        assertTrue("row width ${first.width}", first.width > 300f)
-        assertTrue("row height ${first.height}", first.height in 60f..95f)
+        // boundsInRoot is px; convert before comparing to dp sizes.
+        val widthDp = with(compose.density) { first.width.toDp() }
+        val heightDp = with(compose.density) { first.height.toDp() }
+        assertTrue("row width $widthDp", widthDp > 300.dp)
+        assertTrue("row height $heightDp", heightDp in 60.dp..95.dp)
         // Title, meta, top-2 cast and the language badge paint;
-        // genre and the third cast name do not.
-        compose.onNodeWithText("Jawan", useUnmergedTree = true).assertIsDisplayed()
+        // genre and the third cast name do not. The poster fallback
+        // also paints the title, so match all title nodes.
+        assertTrue(
+            compose.onAllNodesWithText("Jawan", useUnmergedTree = true)
+                .fetchSemanticsNodes().isNotEmpty(),
+        )
         compose.onNodeWithText("2023 · Movie · ★ 7.0", useUnmergedTree = true).assertIsDisplayed()
         compose.onNodeWithText("Shah Rukh Khan, Nayanthara", useUnmergedTree = true).assertIsDisplayed()
         compose.onNodeWithText("Hindi", useUnmergedTree = true).assertExists()
@@ -158,14 +166,24 @@ class SearchResultRowTest {
         }
         // No jargon header; title + year/type meta paint in the row.
         compose.onNodeWithText("Instant results").assertDoesNotExist()
-        compose.onNodeWithText("2023 · Movie", useUnmergedTree = true).assertExists()
-        compose.onNodeWithText("Jawan", useUnmergedTree = true).assertExists()
+        // Both rows share the meta line and the poster fallback
+        // repeats the title: match all nodes, not a singular query.
+        assertEquals(
+            2,
+            compose.onAllNodesWithText("2023 · Movie", useUnmergedTree = true)
+                .fetchSemanticsNodes().size,
+        )
+        assertTrue(
+            compose.onAllNodesWithText("Jawan", useUnmergedTree = true)
+                .fetchSemanticsNodes().isNotEmpty(),
+        )
         val first = compose.onNodeWithTag("$LocalResultRowTagPrefix" + "Jawan")
             .fetchSemanticsNode().boundsInRoot
         val second = compose.onNodeWithTag("$LocalResultRowTagPrefix" + "Salaar")
             .fetchSemanticsNode().boundsInRoot
         assertTrue("instant rows stack", second.top > first.top)
-        assertTrue(first.height in 60f..95f)
+        val heightDp = with(compose.density) { first.height.toDp() }
+        assertTrue("instant row height $heightDp", heightDp in 60.dp..95.dp)
         compose.onNodeWithTag("$LocalResultRowTagPrefix" + "Jawan").performClick()
         assertEquals(results[0], clicked)
     }

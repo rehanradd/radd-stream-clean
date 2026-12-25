@@ -78,6 +78,16 @@ class TypeScaleTest {
                     allowed.flatMap { (size, max) ->
                         List(maxOf(0, sizes.count { it == size } - max)) { size }
                     }
+                } else if (path.endsWith("ui/screens/ProfileScreen.kt") ||
+                    path.endsWith("ui/screens/SettingsScreen.kt")
+                ) {
+                    // Compact Me/Settings (25 Dec): the one row-title
+                    // style is label 15sp/19, pinned at exactly one
+                    // call per screen; any new 13/15/18 still fails.
+                    val allowed = mapOf("13" to 0, "15" to 1, "18" to 0)
+                    allowed.flatMap { (size, max) ->
+                        List(maxOf(0, sizes.count { it == size } - max)) { size }
+                    }
                 } else if (path.endsWith("ui/screens/HomeScreen.kt")) {
                     // Search label mockup: brandSp(11.5) / lineHeight 13.
                     val allowed = mapOf("13" to 3, "15" to 0, "18" to 0) // approved mockup: glass Search + tab labels 13sp x3
@@ -94,6 +104,7 @@ class TypeScaleTest {
             "an off-scale type size survived — 13, 15 and 18 are not on the M3 scale " +
                 "(Type.kt). Move to 12, 14 or 16 and keep one size per role " +
                 "(DetailScreen.kt exact-mockup counts 13x13, 1x15, 13x18; " +
+                "Profile/Settings row-title 1x15 each; " +
                 "HomeScreen.kt Search lineHeight 1x13)",
             emptyList<String>(),
             offenders,

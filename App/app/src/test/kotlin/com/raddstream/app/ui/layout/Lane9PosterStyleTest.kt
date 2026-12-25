@@ -83,9 +83,12 @@ class Lane9PosterStyleTest {
         assertFalse("settings 28dp group literal is back", "RoundedCornerShape(28.dp)" in settings)
         assertFalse("settings 14dp row literal is back", "RoundedCornerShape(14.dp)" in settings)
         assertTrue("profile rows are concentric Card corners", "RaddTokens.Shape.Card" in profile)
-        assertTrue("profile groups use the Group family", "RaddTokens.Shape.Group" in profile)
-        assertTrue("settings groups use the Group family", "RaddTokens.Shape.Group" in settings)
         assertTrue("settings rows are concentric Card corners", "RaddTokens.Shape.Card" in settings)
+        // Compact Me/Settings (25 Dec): groups joined the one Card
+        // family (radius 12) — the old 16/24 Group tier is gone from
+        // both grouped screens, so groups and rows share one radius.
+        assertFalse("profile Group tier is back", "RaddTokens.Shape.Group" in profile)
+        assertFalse("settings Group tier is back", "RaddTokens.Shape.Group" in settings)
         // One family means no numeric shape literal at all in either
         // grouped screen (the 28dp ContactDialog literal is what broke
         // main at 700d292; dialogs take MaterialTheme.shapes.extraLarge).
@@ -139,7 +142,10 @@ class Lane9PosterStyleTest {
         // drift), then avatar/icon/floor geometry to Component tokens
         // (10 -> 0, hard gate in TokenDriftRatchetTest).
         assertTrue("profile page gutter reads its token", "RaddTokens.Space.Gutter" in profile)
-        assertTrue("profile card inner padding reads Step20", "RaddTokens.Space.Step20" in profile)
+        // Compact profile (25 Dec): card inner padding is Space.Md
+        // (12), the old Step20 (20) inset is gone.
+        assertTrue("profile card inner padding reads Md", "RaddTokens.Space.Md" in profile)
+        assertFalse("profile Step20 inset is back", "RaddTokens.Space.Step20" in profile)
         assertTrue("profile hairline gap reads Micro", "RaddTokens.Space.Micro" in profile)
         for (raw in listOf(
             "padding(start = 16.dp",
@@ -299,7 +305,8 @@ class Lane9PosterStyleTest {
         assertTrue(
             "liveTv grid insets read Space tokens",
             "PaddingValues(top = RaddTokens.Space.Sm, bottom = 96.dp, " +
-                "start = RaddTokens.Space.Lg, end = RaddTokens.Space.Lg)" in liveTv, // 80 = back-to-top clearance
+                // 25 Dec: list/inline margin is 12 (Space.Md), pills removed.
+                "start = RaddTokens.Space.Md, end = RaddTokens.Space.Md)" in liveTv,
         )
         assertTrue(
             "liveTv grid row gap reads Space.Sm",
@@ -447,8 +454,10 @@ class Lane9PosterStyleTest {
                 .findAll(liveTv).count(),
         )
         assertEquals(
+            // 25 Dec: the redundant LIVE pills were removed, taking
+            // one Icon.Sm glyph with them (4 -> 3).
             "liveTv query-pill + star glyphs read Icon.Sm",
-            4,
+            3,
             Regex(Regex.escape("size(RaddTokens.Icon.Sm)"))
                 .findAll(liveTv).count(),
         )

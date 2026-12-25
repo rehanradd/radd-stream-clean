@@ -53,7 +53,9 @@ class ContinueWatchingPlaceholderTest {
     )
 
     private fun resumeTile() = ResumeTile(
-        post = jawan,
+        // Continue paints real thumbs only (25 Dec): a blank-poster
+        // resume row is filtered out, so the fixture carries art.
+        post = jawan.copy(posterUrl = "https://img.example/jawan.jpg"),
         season = 1,
         episode = 3,
         positionMs = 1_500_000L,

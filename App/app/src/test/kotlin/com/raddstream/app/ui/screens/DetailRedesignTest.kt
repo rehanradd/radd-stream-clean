@@ -516,6 +516,12 @@ class DetailRedesignTest {
             playEnabled = false,
             playHint = "No sources for this title yet.",
         )
+        // Retry + greyed hero Play sit on the poster at the top;
+        // check them before scrolling down to the reason line
+        // (the hero item leaves composition once scrolled past).
+        compose.onNodeWithText("Try again").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Play").assertIsNotEnabled()
+        compose.onNodeWithTag(PrimaryPlayPillTag).assertIsNotEnabled()
         compose.onNodeWithText("No sources for this title yet.").performScrollTo().assertIsDisplayed()
         // Detail review (Nov 2026, P1): the standalone "Browse similar
         // titles" link is gone — the way out moved into the utility row
@@ -526,8 +532,6 @@ class DetailRedesignTest {
         // reloads the title. It is never hidden. The fallback hint ("No
         // working link right now…") is NOT shown here: the ViewModel
         // puts the reason itself in the hint when it has one.
-        compose.onNodeWithContentDescription("Play").assertIsNotEnabled()
-        compose.onNodeWithText("Try again").assertIsDisplayed()
         // Spacious pass (Dec 2026): the Similar action moved out of
         // the deleted utility row into the top-bar More menu — it is
         // no longer in this content at all, and neither is the "More

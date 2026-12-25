@@ -5441,7 +5441,11 @@ private fun PrimaryActions(
                         .semantics {
                             // Spoken name keeps the resume episode/time
                             // the short visible "Play Now" leaves out.
-                            contentDescription = playLabel
+                            // Plain Play reads as the visible "Play Now"
+                            // so it never duplicates the hero disc's
+                            // spoken "Play" (two same-named controls).
+                            contentDescription =
+                                if (playLabel == "Play") "Play Now" else playLabel
                         },
                     shape = RaddTokens.Shape.Pill,
                     colors = ButtonDefaults.filledTonalButtonColors(

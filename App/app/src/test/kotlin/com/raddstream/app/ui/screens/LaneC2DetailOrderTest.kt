@@ -54,8 +54,18 @@ class LaneC2DetailOrderTest {
         // 1.45/1.05 weights truncated Download to a cut label and
         // cut Resume, so pills now share one row only when every
         // full label fits at the live width + font scale.
-        assertFalse(d.contains(".weight(1.45f)"))
-        assertFalse(d.contains(".weight(1.05f)"))
+        // Scope to PrimaryActions: .weight(1.05f) now belongs to
+        // the one-row season dropdown (25 Dec), not a Play pill.
+        val actions = d.substring(
+            d.indexOf("private fun PrimaryActions("),
+            d.indexOf("internal fun DetailQualitySelector("),
+        )
+        assertFalse(actions.contains(".weight(1.45f)"))
+        assertFalse(actions.contains(".weight(1.05f)"))
+        // One-row dropdowns on every Detail: language/quality/season.
+        assertTrue(d.contains("modifier = Modifier.weight(1.25f)"))
+        assertTrue(d.contains("modifier = Modifier.weight(0.95f)"))
+        assertTrue(d.contains("modifier = Modifier.weight(1.05f)"))
         assertTrue(d.contains("detailPrimaryActionsLayout("))
         assertTrue(d.contains("detailActionMinWidthDp("))
         assertTrue(d.contains("BoxWithConstraints"))

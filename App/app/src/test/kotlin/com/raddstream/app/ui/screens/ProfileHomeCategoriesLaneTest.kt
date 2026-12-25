@@ -102,7 +102,9 @@ class ProfileHomeCategoriesLaneTest {
     @Test
     fun languageBadgeTopRightAndProfileCompact() {
         val poster = source("app/src/main/kotlin/com/raddstream/app/ui/components/PosterCard.kt")
-        val badge = poster.substringAfter("if (languageBadgeShown) {")
+        // Last occurrence: the first is the spoken-sentence builder,
+        // the painted badge block is the later one.
+        val badge = poster.substringAfterLast("if (languageBadgeShown) {")
             .substringBefore("if (gridStyle)")
         assertTrue(badge.contains("Alignment.TopEnd"))
         assertFalse(badge.contains("Alignment.TopStart"))
