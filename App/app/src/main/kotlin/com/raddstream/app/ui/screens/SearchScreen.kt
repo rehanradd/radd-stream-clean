@@ -1071,7 +1071,7 @@ internal fun SearchField(
     TextField(
         value = controller.value,
         onValueChange = { next -> controller.onUserEdit(next) },
-        modifier = modifier.fillMaxWidth().heightIn(min = RaddTokens.Component.SearchFieldHeight).border(RaddTokens.Border.Hairline, Color.White.copy(alpha = 0.10f), RaddTokens.Shape.SearchGlass)
+        modifier = modifier.fillMaxWidth().height(RaddTokens.Component.SearchFieldHeight) // exact 38dp.border(RaddTokens.Border.Hairline, Color.White.copy(alpha = 0.10f), RaddTokens.Shape.SearchGlass)
             .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
             // Limrun 3472: a hardware/emulator Enter never reached
             // onSearch — it fell through to focus traversal and landed

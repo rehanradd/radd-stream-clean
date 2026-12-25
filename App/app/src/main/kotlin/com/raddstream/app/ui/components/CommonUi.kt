@@ -637,10 +637,10 @@ fun PosterCellSkeleton(
     }
 }
 
-private const val SHIMMER_PERIOD_MS = 1_100 // exact Detail shimmer
+internal const val SHIMMER_PERIOD_MS = 1_100 // exact Detail shimmer
 
 /** The shimmer band's default strength; the hero skeleton asks for more. */
-private const val SHIMMER_HIGHLIGHT_ALPHA = 0.10f // exact alpha10
+internal const val SHIMMER_HIGHLIGHT_ALPHA = 0.10f // exact alpha10
 
 /**
  * S5: a spinner that appears only for a wait that lasts — the

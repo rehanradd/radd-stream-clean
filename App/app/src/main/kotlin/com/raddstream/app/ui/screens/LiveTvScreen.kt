@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -245,10 +246,8 @@ fun LiveTvScreen(
         if (state.channels.isEmpty()) return@LaunchedEffect
         firstWarmConsumed = true
         // Tamasha inline exact: 16:9 player on tap only, NO
-        // autostart (not even muted). Warm first channel silently
-        // so tap starts fast; preview + slider stay until tap.
-        state.visibleChannels.firstOrNull { it.id !in state.deadChannelIds }
-            ?.let { viewModel.warmChannel(it) }
+        // autostart and NO warm resolve before tap. Preview +
+        // slider stay until the viewer taps a channel.
     }
     LaunchedEffect(initialStreamId, state.channels) {
         val wanted = initialStreamId?.takeIf { it.isNotBlank() } ?: return@LaunchedEffect
@@ -1769,17 +1768,37 @@ internal fun LiveTvInlinePlayer(
     }
     val showError = hasError || resolveFailed
     val liveConfig = LocalConfiguration.current
+    // Fullscreen = SAME inline player expanded landscape, same
+    // ExoPlayer/copy/position; never a second player resolve.
+    var fullscreen by remember { mutableStateOf(false) }
+    val activity = context as? android.app.Activity
+    BackHandler(enabled = fullscreen) { fullscreen = false }
+    LaunchedEffect(fullscreen) {
+        activity?.requestedOrientation = if (fullscreen) {
+            android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+        } else {
+            android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+        }
+    }
+    DisposableEffect(Unit) {
+        onDispose {
+            activity?.requestedOrientation =
+                android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+        }
+    }
     Column(Modifier.fillMaxWidth().statusBarsPadding().testTag("liveTv_inlinePlayer")) {
         Box(
             Modifier
                 .align(Alignment.CenterHorizontally)
-                .width(
-                    liveInlineVideoWidthDp(
-                        liveConfig.screenWidthDp,
-                        liveConfig.screenHeightDp,
-                    ).dp,
+                .then(
+                    if (fullscreen) Modifier.fillMaxWidth().height(liveConfig.screenHeightDp.dp)
+                    else Modifier.width(
+                        liveInlineVideoWidthDp(
+                            liveConfig.screenWidthDp,
+                            liveConfig.screenHeightDp,
+                        ).dp,
+                    ).aspectRatio(CardGeometry.WIDE_ART_ASPECT),
                 )
-                .aspectRatio(CardGeometry.WIDE_ART_ASPECT)
                 .background(Color.Black)
                 .semantics { contentDescription = "${channel.name} playing inline" },
             contentAlignment = Alignment.Center,
@@ -1917,7 +1936,7 @@ internal fun LiveTvInlinePlayer(
                     )
                 }
                 IconButton(
-                    onClick = onFullscreen,
+                    onClick = { fullscreen = !fullscreen },
                     modifier = Modifier.size(48.dp)
                         .testTag("liveTv_inlineFullscreen")
                         .semantics { contentDescription = "Watch ${channel.name} fullscreen" },
@@ -1971,7 +1990,7 @@ internal fun LiveTvInlinePlayer(
  * empty preview is first popular channel, tap plays Detail-style inline. */
 @Composable
 internal fun LivePopularSlider(channels: List<LiveTvChannel>, onClick: (LiveTvChannel) -> Unit) {
-    val popular = channels.sortedByDescending {
+    val popular = channels.distinctBy { "${it.id}|${it.streamId}" }.sortedByDescending {
         val c = it.category + it.name
         when { c.contains("Sport", true) || c.contains("Cricket", true) -> 3
                c.contains("News", true) -> 2; else -> 1 }
@@ -1993,9 +2012,9 @@ internal fun LivePopularSlider(channels: List<LiveTvChannel>, onClick: (LiveTvCh
                         Text(ch.name, color = Color.White, fontWeight = FontWeight.ExtraBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                         Text(categoryLabel(ch.category), color = Color.White.copy(alpha=.75f), fontSize = com.raddstream.app.ui.theme.brandSp(12), maxLines = 1)
                     }
-                    Text(channelMonogram(ch.name) ?: "", color=Color.White.copy(alpha=.9f), fontWeight=FontWeight.ExtraBold, modifier=Modifier.align(Alignment.TopStart))
+                    if (ch.logoUrl.isBlank()) Text(channelMonogram(ch.name) ?: "", color=Color.White.copy(alpha=.9f), fontWeight=FontWeight.ExtraBold, modifier=Modifier.align(Alignment.TopStart))
                     if (ch.logoUrl.isNotBlank()) {
-                        CatalogImage(url = ch.logoUrl, contentDescription = null, modifier = Modifier.align(Alignment.TopEnd).size(width = 64.dp, height = 36.dp) /* token-exempt: live slider logo/play geometry */, contentScale = androidx.compose.ui.layout.ContentScale.Fit, surface = ImageSurface.Thumb, allowAnyHost = true, fallbackLabel = null)
+                        CatalogImage(url = ch.logoUrl, contentDescription = null, modifier = Modifier.align(Alignment.TopEnd).size(width = 64.dp, height = 36.dp) /* token-exempt: live slider logo/play geometry */, contentScale = androidx.compose.ui.layout.ContentScale.Fit, surface = ImageSurface.Thumb, allowAnyHost = true, fallbackLabel = channelMonogram(ch.name))
                     }
                     Box(Modifier.align(Alignment.Center).size(40.dp) /* token-exempt: live slider logo/play geometry */.clip(androidx.compose.foundation.shape.CircleShape).background(MaterialTheme.colorScheme.primary.copy(alpha = 0.88f)), contentAlignment = Alignment.Center) {
                         Text("▶", color = Color.White, fontSize = com.raddstream.app.ui.theme.brandSp(16), fontWeight = FontWeight.Bold)
