@@ -174,6 +174,7 @@ data class WireBrowseItem(
     val entitlement: WireEntitlementRef? = null,
     /** Top-billed cast for Search/Browse cards; null on old servers. */
     @SerializedName(value = "cast_names", alternate = ["castNames"])
+    @JsonAdapter(FlexibleStringDeserializer::class)
     val castNames: String? = null,
 ) {
     /**
@@ -715,6 +716,7 @@ data class WireWorkDetailResponse(
     @SerializedName("v1_post_id")
     val v1PostId: Int? = null,
     @SerializedName("cast_names")
+    @JsonAdapter(FlexibleStringDeserializer::class)
     val castNames: String? = null,
     // APK4740: server sends full cast/directors + season options;
     // ignoring them made movie cast vanish and S2 wear S1's date.

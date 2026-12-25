@@ -1022,6 +1022,99 @@ fun channelMonogram(name: String?): String? {
 }
 
 /**
+ * Limrun APK4761 live-logo flaw: registry logos arrive as `http://` or
+ * protocol-relative URLs, and the logo host policy is https-only, so a
+ * real logo was refused before Coil ever tried it and the plate sat on
+ * the monogram. Upgrade the scheme (the same normalisation cast photos
+ * already get); a host with no TLS still fails honestly to the
+ * monogram, exactly as a refused URL did. Pure, and shared by the
+ * plate and the prefetch so both warm/paint the identical URL (one
+ * cache key, no second fetch). Blank stays null: no logo, monogram.
+ */
+internal fun liveLogoUrl(raw: String?): String? {
+    val clean = raw?.trim()?.takeIf { it.isNotBlank() } ?: return null
+    return when {
+        clean.startsWith("//") -> "https:$clean"
+        clean.startsWith("http://", ignoreCase = true) ->
+            "https://" + clean.substring("http://".length)
+        else -> clean
+    }
+}
+
+/** Which plate a loaded channel logo sits on so the logo itself reads. */
+internal enum class LogoPlateTone { Dark, Light }
+
+/**
+ * Limrun APK4761: every loaded logo used to flip its plate white, so a
+ * white-on-transparent logo vanished into a blank white box while the
+ * next channel showed a dark monogram — inconsistent boxes, real logos
+ * invisible. The plate now follows the artwork: an opaque logo keeps
+ * a plate matching its own background (no foreign box around it), a
+ * transparent logo's ink decides (light ink on the dark plate, dark
+ * or coloured ink on the light plate). No bitmap (missing, broken,
+ * still loading) is [LogoPlateTone.Dark], the monogram plate, so the
+ * plate never flashes white before the logo lands. Pure.
+ */
+internal fun logoPlateTone(visibleLuminance: Float?, opaqueShare: Float): LogoPlateTone {
+    val luminance = visibleLuminance ?: return LogoPlateTone.Dark
+    return if (opaqueShare >= 0.85f) {
+        if (luminance >= 0.5f) LogoPlateTone.Light else LogoPlateTone.Dark
+    } else {
+        if (luminance >= 0.62f) LogoPlateTone.Dark else LogoPlateTone.Light
+    }
+}
+
+/** Sampled [logoPlateTone] for a decoded logo; sampling failure keeps
+ *  the light plate dark logos have always sat on. */
+internal fun logoPlateTone(bitmap: Bitmap): LogoPlateTone {
+    if (bitmap.width <= 0 || bitmap.height <= 0) return LogoPlateTone.Dark
+    val sampled = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
+        bitmap.config == Bitmap.Config.HARDWARE
+    ) {
+        runCatching {
+            Bitmap.createScaledBitmap(
+                bitmap.copy(Bitmap.Config.ARGB_8888, false), 32, 32, true)
+        }.getOrNull() ?: return LogoPlateTone.Light
+    } else bitmap
+    return try {
+        var visible = 0
+        var opaque = 0
+        var total = 0
+        var luminanceSum = 0.0
+        for (gy in 0 until 16) {
+            for (gx in 0 until 16) {
+                val x = ((gx + 0.5f) * sampled.width / 16f).toInt()
+                    .coerceIn(0, sampled.width - 1)
+                val y = ((gy + 0.5f) * sampled.height / 16f).toInt()
+                    .coerceIn(0, sampled.height - 1)
+                val pixel = sampled.getPixel(x, y)
+                total++
+                val alpha = android.graphics.Color.alpha(pixel)
+                if (alpha > 200) opaque++
+                if (alpha > 32) {
+                    visible++
+                    luminanceSum += (
+                        0.2126 * android.graphics.Color.red(pixel) +
+                            0.7152 * android.graphics.Color.green(pixel) +
+                            0.0722 * android.graphics.Color.blue(pixel)
+                        ) / 255.0
+                }
+            }
+        }
+        if (visible == 0 || total == 0) {
+            LogoPlateTone.Dark
+        } else {
+            logoPlateTone(
+                visibleLuminance = (luminanceSum / visible).toFloat(),
+                opaqueShare = opaque.toFloat() / total,
+            )
+        }
+    } catch (_: Exception) {
+        LogoPlateTone.Light
+    }
+}
+
+/**
  * Which surface the fallback paints for. A poster tile is small, so the
  * near-black tile gradient reads as a designed tile; the full-bleed hero
  * is the one surface big enough that the same gradient reads as an empty

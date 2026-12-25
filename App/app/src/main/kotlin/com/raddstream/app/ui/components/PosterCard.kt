@@ -1258,15 +1258,40 @@ internal fun homePosterMetaLine(post: Post): String {
  * the list wire carried no cast truth. Names arrive comma-joined;
  * duplicates and blanks are dropped, order is billing order.
  */
-internal fun posterCastLine(post: Post): String? =
-    post.castNames
-        ?.split(",")
-        ?.map { it.trim() }
-        ?.filter { it.isNotBlank() }
-        ?.distinctBy { it.lowercase() }
-        ?.take(2)
-        ?.joinToString(", ")
-        ?.takeIf { it.isNotBlank() }
+internal fun posterCastLine(post: Post): String? = topCastLine(post.castNames)
+
+/**
+ * Top two billed names from the wire's cast string, whatever shape the
+ * scraper stored: comma, semicolon, bullet, pipe or slash separated,
+ * "A and B", a bracketed/quoted list, or a "Cast:"/"Starring:" prefix.
+ * The old comma-only split painted the whole glued string (or nothing
+ * readable) on Search rows when the separator differed — Limrun
+ * APK4761's missing cast line. Names paint as stored (lowercase
+ * scraped names included; spelling is never invented), duplicates and
+ * junk tokens drop, billing order holds. Pure.
+ */
+internal fun topCastLine(raw: String?): String? {
+    val clean = raw?.trim()?.takeIf { it.isNotBlank() } ?: return null
+    return clean
+        .split(Regex("[,;\u2022|/]"))
+        .flatMap { it.split(Regex("\\s+and\\s+", RegexOption.IGNORE_CASE)) }
+        .map { chunk ->
+            chunk.trim().trim('[', ']', '"', '\'')
+                .replace(Regex("^(cast|starring|actors?)\\s*:\\s*", RegexOption.IGNORE_CASE), "")
+                .replace(Regex("\\s+"), " ")
+                .trim().trim('[', ']', '"', '\'')
+        }
+        .filter { name ->
+            name.length in 2..40 &&
+                name.split(" ").size <= 5 &&
+                name.any { it.isLetter() } &&
+                name.lowercase() !in setOf("unknown", "cast", "starring", "n/a", "none")
+        }
+        .distinctBy { it.lowercase() }
+        .take(2)
+        .joinToString(", ")
+        .takeIf { it.isNotBlank() }
+}
 
 internal fun posterMetaLine(
     post: Post,

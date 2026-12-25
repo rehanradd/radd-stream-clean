@@ -812,6 +812,9 @@ fun SearchScreen(
                         CastRow(
                             cast = state.visiblePeople.map { it.name },
                             photos = state.visiblePeople.associate { it.name to it.photoUrl },
+                            characters = state.visiblePeople.associate {
+                                it.name to personRoleLabel(it.type)
+                            },
                             onActorClick = { name ->
                                 dismissKeyboard()
                                 onPersonClick(name)
@@ -819,6 +822,7 @@ fun SearchScreen(
                             title = "Cast",
                             showMoreDetailsAction = false,
                             compact = true, // Search: 14sp head, 8dp rhythm
+                            edgeInset = false, // already inside the 12dp page gutter
                         )
                     }
                 }
@@ -1941,15 +1945,25 @@ internal fun LocalSearchResults(
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
-                    if (meta.isNotBlank()) {
-                        Text(
-                            meta,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
+                    // Reserved meta + cast lines, same geometry as
+                    // the server row that replaces this instant row
+                    // (the local index carries no cast truth, so the
+                    // cast line stays blank until the server answer
+                    // paints top-2 cast in the same slot).
+                    Text(
+                        meta.ifBlank { " " },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        " ",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 }
                 SearchPlayCircle()
             }
@@ -2060,24 +2074,26 @@ internal fun SearchResultListRow(
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
-            if (meta.isNotBlank()) {
-                Text(
-                    meta,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            if (cast != null) {
-                Text(
-                    cast,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
+            // APK4761: meta and cast lines are always reserved
+            // (blank when unknown) so a row with no cast truth has
+            // the same text geometry as one with top-2 cast — no
+            // jump between rows, and none when instant rows are
+            // replaced by server rows. Unknown stays unpainted,
+            // never invented.
+            Text(
+                meta.ifBlank { " " },
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                cast ?: " ",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
         Column(
             Modifier.height(72.dp).clearAndSetSemantics { }, // token-exempt: badge top, play bottom, poster height
@@ -3975,6 +3991,18 @@ private fun YearField(
     )
 }
 
+/**
+ * Person-search role line from the suggest wire's `type`: "actor" /
+ * "director" paint title-cased under the face; a generic or absent
+ * type paints nothing (the reserved role slot stays blank, no jump).
+ * Pure.
+ */
+internal fun personRoleLabel(type: String?): String? {
+    val clean = type?.trim()?.lowercase()?.takeIf { it.isNotBlank() } ?: return null
+    if (clean in setOf("person", "cast", "people", "unknown")) return null
+    return clean.replaceFirstChar { it.uppercase() }
+}
+
 /** b3718: a query asking for live TV ("live", "live tv", "channels", "tv"). Pure. */
 /** b3753: channel-name search ("Dunya") finds Live TV in global search. */
 internal fun liveChannelMatches(query: String, channels: List<LiveTvChannel>): List<LiveTvChannel> {
@@ -3988,20 +4016,20 @@ internal fun liveChannelMatches(query: String, channels: List<LiveTvChannel>): L
 @Composable
 private fun LiveChannelSearchRow(channel: LiveTvChannel, onClick: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = RaddTokens.Space.Lg, vertical = RaddTokens.Component.LiveRowPaddingVertical),
+        // No extra horizontal padding: the results column already
+        // carries the 12dp page gutter, like every result row.
+        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = RaddTokens.Component.LiveRowPaddingVertical),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Md),
     ) {
-        Box(
-            Modifier.size(RaddTokens.Component.LiveLogoSize).clip(RaddTokens.Shape.Thumb).background(MaterialTheme.colorScheme.surfaceVariant), // channel logo tile tier
-            contentAlignment = Alignment.Center,
-        ) {
-            if (channel.logoUrl.isNotBlank()) {
-                CatalogImage(url = channel.logoUrl, contentDescription = channel.name, modifier = Modifier.fillMaxSize())
-            } else {
-                Text(channel.name.take(1), style = MaterialTheme.typography.titleMedium)
-            }
-        }
+        // APK4761: the shared logo plate. This row's bare
+        // CatalogImage had no logo-host opt-in, no monogram and no
+        // plate tone, so real logos were refused and missing ones
+        // showed a lone initial in a grey box.
+        LiveTvLogoPlate(
+            channel = channel,
+            modifier = Modifier.size(width = 56.dp, height = 40.dp), // token-exempt: mockup logo plate, same as Live list row
+        )
         Column(Modifier.weight(1f)) {
             Text(channel.name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text("Live TV · ${channel.category}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)

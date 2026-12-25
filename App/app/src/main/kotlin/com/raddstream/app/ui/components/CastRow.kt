@@ -98,13 +98,20 @@ fun CastRow(
     showMoreDetailsAction: Boolean = true,
     /** Search row: smaller head + tighter rhythm; Detail keeps the roomier row. */
     compact: Boolean = false,
+    /**
+     * APK4761: false when the caller already sits inside the page
+     * gutter (Search) — the row's own gutter on top inset the person
+     * cards 24dp while result rows sat at 12dp. Detail (full-bleed)
+     * keeps the inset.
+     */
+    edgeInset: Boolean = true,
 ) {
     val people = distinctCastNames(cast)
     var showMoreDetails by remember { mutableStateOf(false) }
     Column(verticalArrangement = Arrangement.spacedBy(if (compact) RaddTokens.Space.Sm else RaddTokens.Space.Md)) {
         Row(
             modifier = Modifier.fillMaxWidth()
-                .padding(horizontal = RaddTokens.Space.Gutter),
+                .padding(horizontal = if (edgeInset) RaddTokens.Space.Gutter else 0.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
@@ -132,7 +139,7 @@ fun CastRow(
         }
         LazyRow(
             horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm),
-            contentPadding = PaddingValues(horizontal = RaddTokens.Space.Gutter), // Lane6 symmetric gutter, last face clears edge
+            contentPadding = PaddingValues(horizontal = if (edgeInset) RaddTokens.Space.Gutter else 0.dp), // Lane6 symmetric gutter, last face clears edge
         ) {
             // 3834 Lane C: scraped cast lists repeat names — duplicate
             // LazyRow keys crash, and the same face twice is noise.

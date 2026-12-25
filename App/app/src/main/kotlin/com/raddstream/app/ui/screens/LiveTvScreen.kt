@@ -10,6 +10,7 @@ import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -74,6 +75,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
@@ -110,7 +112,10 @@ import com.raddstream.app.ui.components.LiveTvLoadingSkeleton
 import com.raddstream.app.ui.components.RaddChip
 import com.raddstream.app.ui.components.RaddSnackbarHost
 import com.raddstream.app.ui.components.ScrollingChipRow
+import com.raddstream.app.ui.components.LogoPlateTone
 import com.raddstream.app.ui.components.channelMonogram
+import com.raddstream.app.ui.components.liveLogoUrl
+import com.raddstream.app.ui.components.logoPlateTone
 import com.raddstream.app.ui.components.isKnownLanguage
 import com.raddstream.app.ui.components.liveTvLogoPrefetchUrls
 import com.raddstream.app.ui.components.prefetchPosterArt
@@ -798,16 +803,34 @@ internal fun LiveTvChannelGrid(
     }
 }
 
-/** Glossy white logo plate (mockup): dark logos sit on shine; before the
- *  logo lands it is the dark branded monogram, never blank white. */
+/**
+ * The ONE channel logo plate (Limrun APK4761): every surface — Live
+ * list row, Home rail, channel grid, Search channel row, inline
+ * player — paints the logo through here, so a channel never reads as
+ * a white box on one screen and a dark monogram on another. A real
+ * logo paints on the plate tone its own artwork needs
+ * ([logoPlateTone]: white ink stays visible on dark, dark ink on
+ * light, an opaque logo keeps its own background); missing, broken
+ * or still-loading art is the same dark branded monogram plate,
+ * never blank white. [CatalogImage] owns the silent retry + disk
+ * cache, and the prefetch warms this exact normalised URL.
+ * [overlay] paints inside the plate (LIVE pill, Home name).
+ */
 @Composable
-internal fun LiveTvLogoPlate(channel: LiveTvChannel, modifier: Modifier = Modifier) {
+internal fun LiveTvLogoPlate(
+    channel: LiveTvChannel,
+    modifier: Modifier = Modifier,
+    shape: Shape = RaddTokens.Shape.Input,
+    onBitmap: ((Bitmap?) -> Unit)? = null,
+    overlay: @Composable BoxScope.() -> Unit = {},
+) {
     var bitmap by remember(channel.id, channel.logoUrl) { mutableStateOf<Bitmap?>(null) }
+    val tone = remember(bitmap) { bitmap?.let { logoPlateTone(it) } }
     Box(
         modifier = modifier
-            .clip(RaddTokens.Shape.Input)
+            .clip(shape)
             .background(
-                if (bitmap != null) Brush.verticalGradient(
+                if (tone == LogoPlateTone.Light) Brush.verticalGradient(
                     listOf(Color.White, Color.White.copy(alpha = 0.88f)),
                 ) else Brush.verticalGradient(
                     listOf(
@@ -816,11 +839,16 @@ internal fun LiveTvLogoPlate(channel: LiveTvChannel, modifier: Modifier = Modifi
                     ),
                 ),
             )
-            .border(RaddTokens.Border.Hairline, Color.White.copy(alpha = 0.5f), RaddTokens.Shape.Input),
+            .border(
+                RaddTokens.Border.Hairline,
+                if (tone == LogoPlateTone.Light) Color.White.copy(alpha = 0.5f)
+                else MaterialTheme.colorScheme.primary.copy(alpha = 0.22f),
+                shape,
+            ),
         contentAlignment = Alignment.Center,
     ) {
         CatalogImage(
-            url = channel.logoUrl,
+            url = liveLogoUrl(channel.logoUrl),
             contentDescription = channel.name,
             surface = ImageSurface.Still,
             fallbackLabel = null, // monogram only; full name is beside the plate
@@ -837,9 +865,15 @@ internal fun LiveTvLogoPlate(channel: LiveTvChannel, modifier: Modifier = Modifi
                     modifier = Modifier.fillMaxSize(),
                 )
             },
-            onBitmap = { bitmap = it },
-            modifier = Modifier.fillMaxSize().padding(RaddTokens.Space.Xxs),
+            onBitmap = { bitmap = it; onBitmap?.invoke(it) },
+            // Loaded art gets breathing room on its plate; the
+            // monogram fallback fills the plate edge to edge, so a
+            // missing logo is one consistent plate, not a card
+            // floating inside a second box.
+            modifier = Modifier.fillMaxSize()
+                .then(if (bitmap != null) Modifier.padding(RaddTokens.Space.Xxs) else Modifier),
         )
+        overlay()
     }
 }
 
@@ -1414,56 +1448,22 @@ internal fun LiveTvChannelCard(
             val logoAccent = rememberArtworkAccent(logoBitmap)
             val glow = if (logoBitmap != null) logoAccent else Color.Transparent
             Column(modifier = Modifier.fillMaxSize()) { // Home v4: plate is exact 82x52 card
-                Box(
+                // APK4761: the shared logo plate (tone follows the
+                // artwork, monogram when missing/broken) — the Home
+                // rail's own white-flip copy made white logos vanish
+                // here while the Live list showed them.
+                LiveTvLogoPlate(
+                    channel = channel,
                     modifier = Modifier.fillMaxSize() // exact 82x52 card pin
                         .shadow(
                             elevation = RaddTokens.Elevation.Glow,
                             shape = RaddTokens.Shape.Thumb,
                             ambientColor = glow.copy(alpha = LIVE_TV_GLOW_ALPHA),
                             spotColor = glow.copy(alpha = LIVE_TV_GLOW_ALPHA),
-                        )
-                        .clip(RaddTokens.Shape.Thumb)
-                        // APK4625: white plate only once the logo has
-                        // landed (dark logos need it); before that a
-                        // blank white box read as a broken thumbnail.
-                        .background(
-                            if (logoBitmap != null) {
-                                androidx.compose.ui.graphics.Color.White.copy(alpha = 0.92f)
-                            } else {
-                                MaterialTheme.colorScheme.surfaceContainerHigh
-                            },
-                        )
-                        .background(
-                            Brush.radialGradient(
-                                colors = listOf(
-                                    glow.copy(alpha = LIVE_TV_GLOW_ALPHA),
-                                    Color.Transparent,
-                                ),
-                            ),
                         ),
-                    contentAlignment = Alignment.Center,
+                    shape = RaddTokens.Shape.Thumb,
+                    onBitmap = { logoBitmap = it },
                 ) {
-                    CatalogImage(
-                        url = channel.logoUrl,
-                        contentDescription = channel.name,
-                        surface = ImageSurface.Still,
-                        fallbackLabel = channel.name,
-                        allowAnyHost = true,
-                        bypassResizeProxy = true,
-                        contentScale = ContentScale.Fit,
-                        fallbackLarge = true,
-                        monogram = channelMonogram(channel.name),
-                        loadingContent = {
-                            com.raddstream.app.ui.components.ImageFallbackCard(
-                                label = null,
-                                monogram = channelMonogram(channel.name),
-                                large = true,
-                                modifier = Modifier.fillMaxSize(),
-                            )
-                        },
-                        onBitmap = { logoBitmap = it },
-                        modifier = Modifier.fillMaxSize().padding(RaddTokens.Space.Xs),
-                    )
                     // Home v4 mockup: channel name centred inside the
                     // 82x52 card (logo art behind/better), name below too.
                     Text(
@@ -1510,60 +1510,17 @@ internal fun LiveTvChannelCard(
             }
             return@Card
         }
-        // APK4625: white plate only after the logo lands; first
-        // load is the dark branded monogram, never blank white.
-        var gridLogoBitmap by remember(channel.id, channel.logoUrl) { mutableStateOf<Bitmap?>(null) }
+        // APK4761: the shared logo plate, same as every other
+        // surface — no white-flip copy of its own.
         Column(
             modifier = Modifier.fillMaxWidth().padding(RaddTokens.Space.Sm),
             verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Xs),
         ) {
-            Box(
+            LiveTvLogoPlate(
+                channel = channel,
                 modifier = Modifier
-                    .fillMaxWidth().height(64.dp) // token-exempt: compact logo plate geometry
-                    .clip(RaddTokens.Shape.Input)
-                    // Glossy white plate once loaded: bright top,
-                    // soft bottom — dark logos sit on shine.
-                    .background(
-                        if (gridLogoBitmap != null) {
-                            Brush.verticalGradient(
-                                listOf(
-                                    Color.White,
-                                    Color.White.copy(alpha = 0.88f),
-                                ),
-                            )
-                        } else {
-                            Brush.verticalGradient(
-                                listOf(
-                                    MaterialTheme.colorScheme.surfaceContainerHigh,
-                                    MaterialTheme.colorScheme.surfaceContainer,
-                                ),
-                            )
-                        },
-                    )
-                    .border(RaddTokens.Border.Hairline, Color.White.copy(alpha = 0.5f), RaddTokens.Shape.Input),
-                contentAlignment = Alignment.Center,
+                    .fillMaxWidth().height(64.dp), // token-exempt: compact logo plate geometry
             ) {
-                CatalogImage(
-                    url = channel.logoUrl,
-                    contentDescription = channel.name,
-                    surface = ImageSurface.Still,
-                    fallbackLabel = channel.name,
-                    allowAnyHost = true,
-                    bypassResizeProxy = true,
-                    contentScale = ContentScale.Fit,
-                    fallbackLarge = true,
-                    monogram = channelMonogram(channel.name),
-                    loadingContent = {
-                        com.raddstream.app.ui.components.ImageFallbackCard(
-                            label = null,
-                            monogram = channelMonogram(channel.name),
-                            large = true,
-                            modifier = Modifier.fillMaxSize(),
-                        )
-                    },
-                    onBitmap = { gridLogoBitmap = it },
-                    modifier = Modifier.fillMaxSize().padding(RaddTokens.Space.Xs),
-                )
                 // Shiny LIVE pill on the logo plate (Tamasha-style):
                 // live state is visible before the name is even read.
                 // Dead wears a plain OFF pill — no shine, no lie.

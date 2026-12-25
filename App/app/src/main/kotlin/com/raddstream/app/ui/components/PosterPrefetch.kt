@@ -155,7 +155,7 @@ internal fun liveTvLogoPrefetchUrls(
     channels: List<LiveTvChannel>,
     max: Int = LIVE_TV_LOGO_PREFETCH_MAX,
 ): List<String> =
-    channels.mapNotNull { it.logoUrl.takeIf { url -> url.isNotBlank() } }
+    channels.mapNotNull { liveLogoUrl(it.logoUrl) }
         .distinct()
         .take(max)
 
