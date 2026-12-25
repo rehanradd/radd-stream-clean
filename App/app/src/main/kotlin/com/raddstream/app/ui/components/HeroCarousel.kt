@@ -753,28 +753,6 @@ fun HeroCarousel(
                                 }
                                 .padding(start = 8.dp, top = 6.dp), // token-exempt: Home v4 mockup peek geometry
                         ) {
-                            Text(
-                                text = heroTitle(nextPost),
-                                color = Color.White,
-                                fontSize = brandSp(11),
-                                lineHeight = brandSp(12),
-                                fontWeight = FontWeight.Bold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            val nextMeta = heroStripMetaLine(
-                                nextPost, LocalCardAudioPreference.current,
-                            )
-                            if (nextMeta.isNotBlank()) {
-                                Text(
-                                    text = nextMeta,
-                                    color = RaddMockupMuted,
-                                    fontSize = brandSp(10),
-                                    lineHeight = brandSp(12),
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
                         }
                     } else {
                         Spacer(Modifier.weight(68f))

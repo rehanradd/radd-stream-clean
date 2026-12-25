@@ -557,7 +557,7 @@ fun DetailScreen(
                 windowInsets = WindowInsets(0.dp, 0.dp, 0.dp, 0.dp),
                 navigationIcon = {
                     DetailTopBarTarget(onClick = onBackClick) {
-                        Icon(painterResource(R.drawable.ic_player_back), contentDescription = "Back")
+                        Icon(painterResource(R.drawable.ic_player_back), contentDescription = "Back", tint = Color.White)
                     }
                 },
                 actions = {
@@ -4412,8 +4412,8 @@ private fun DetailTopBarTarget(
             modifier = Modifier
                 .size(RaddTokens.Component.DetailTopBarGlassDiscSize)
                 .clip(CircleShape)
-                .background(Color.White.copy(alpha = 0.06f))
-                .border(RaddTokens.Border.Hairline, Color.White.copy(alpha = 0.12f), CircleShape),
+                .background(Color.Black.copy(alpha = 0.45f))
+                .border(RaddTokens.Border.Hairline, Color.White.copy(alpha = 0.18f), CircleShape),
             contentAlignment = Alignment.Center,
         ) {
             IconButton(onClick = onClick, modifier = Modifier.size(RaddTokens.Touch.MinTarget)) {
@@ -4794,9 +4794,9 @@ private fun DetailDropdownPill(
             .background(MaterialTheme.colorScheme.surface)
             .clickable(role = Role.Button, onClick = onClick)
             .semantics { this.contentDescription = contentDescription }
-            .padding(horizontal = RaddTokens.Space.Md),
+            .padding(horizontal = RaddTokens.Space.Sm),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm),
+        horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Xs),
     ) {
         Icon(
             painterResource(iconRes),
@@ -5784,14 +5784,14 @@ internal fun DetailQualitySheetContent(
         } else {
             null
         }
-    val wholeSeasonChipTotalBytes = wholeSeasonChipTotal?.completeBytes
+    val wholeSeasonChipTotalBytes = wholeSeasonChipTotal?.knownBytes
     val wholeSeasonChipsWired = sheet.seasonQualityBands.isNotEmpty() &&
         effectiveBand != null && wholeSeasonTargets.isNotEmpty()
     // Exact movie download card state, hoisted so header, chips and
     // sticky footer all name the SAME selected copy. Language chips
     // reuse Detail truth: audio only — dub, else original by name,
     // else Original; the card starts on the Detail dropdown pick.
-    val liveMovieRows = sheet.rows.filter { !it.isDead && it.option != null }
+    val liveMovieRows = sheet.rows.filter { !it.isDead && !it.isAuto && it.option != null }
     val movieLanguageChips = detailLanguageChips(
         liveMovieRows.mapNotNull { it.option },
         originalLanguage,
@@ -6112,7 +6112,7 @@ internal fun DetailQualitySheetContent(
                                 null
                             },
                             modifier = Modifier.weight(1f)
-                                .height(52.dp), // token-exempt: exact scope card
+                                .heightIn(min = 52.dp), // token-exempt: exact scope card
                         ) {
                             Column(
                                 modifier = Modifier.padding(

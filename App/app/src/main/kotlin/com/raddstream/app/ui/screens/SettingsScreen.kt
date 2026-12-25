@@ -2502,7 +2502,7 @@ private fun SettingsGroup(
                 // Profile/Search. The old 28dp literal (comment said
                 // 20dp) made Settings the odd screen out.
                 .clip(RaddTokens.Shape.Group)
-                .background(MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.82f))
+                .background(MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 1f))
                 .border(
                     RaddTokens.Border.Hairline,
                     MaterialTheme.colorScheme.primary.copy(alpha = 0.16f),

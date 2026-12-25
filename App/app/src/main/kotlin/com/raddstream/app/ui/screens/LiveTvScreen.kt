@@ -747,7 +747,7 @@ internal fun LiveTvChannelGrid(
     }
     val showBackToTop by remember {
         derivedStateOf {
-            listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0
+            listState.firstVisibleItemIndex > 10 || listState.firstVisibleItemScrollOffset > 0
         }
     }
     Box(modifier = modifier.fillMaxSize()) {
@@ -802,7 +802,7 @@ internal fun LiveTvChannelGrid(
  *  logo lands it is the dark branded monogram, never blank white. */
 @Composable
 internal fun LiveTvLogoPlate(channel: LiveTvChannel, modifier: Modifier = Modifier) {
-    var bitmap by remember(channel.id) { mutableStateOf<Bitmap?>(null) }
+    var bitmap by remember(channel.id, channel.logoUrl) { mutableStateOf<Bitmap?>(null) }
     Box(
         modifier = modifier
             .clip(RaddTokens.Shape.Input)
@@ -1382,7 +1382,7 @@ internal fun LiveTvChannelCard(
             // No bitmap yet = no glow (the neutral plate), so a slow
             // logo never flashes brand green. Decrease
             // LIVE_TV_GLOW_ALPHA if it ever reads too strong on device.
-            var logoBitmap by remember(channel.id) { mutableStateOf<Bitmap?>(null) }
+            var logoBitmap by remember(channel.id, channel.logoUrl) { mutableStateOf<Bitmap?>(null) }
             val logoAccent = rememberArtworkAccent(logoBitmap)
             val glow = if (logoBitmap != null) logoAccent else Color.Transparent
             Column(modifier = Modifier.fillMaxSize()) { // Home v4: plate is exact 82x52 card
@@ -1484,7 +1484,7 @@ internal fun LiveTvChannelCard(
         }
         // APK4625: white plate only after the logo lands; first
         // load is the dark branded monogram, never blank white.
-        var gridLogoBitmap by remember(channel.id) { mutableStateOf<Bitmap?>(null) }
+        var gridLogoBitmap by remember(channel.id, channel.logoUrl) { mutableStateOf<Bitmap?>(null) }
         Column(
             modifier = Modifier.fillMaxWidth().padding(RaddTokens.Space.Sm),
             verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Xs),

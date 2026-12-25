@@ -655,7 +655,7 @@ class MainActivity : ComponentActivity() {
                         System.currentTimeMillis() - skippedAt <
                             ServerSettingsRepository.ANALYTICS_SKIP_REASK_DELAY_MS
                     } ?: false
-                    if (analyticsConsentKnown && analyticsConsent == null && destination == Screen.Home.route &&
+                    if (analyticsConsentKnown && analyticsConsent == null && destination == Screen.Home.route && !underMaintenance && kidsModeActive != null &&
                         disclaimerSeenVersion == effectiveDisclaimer.version && !disclaimerAcceptedThisLaunch && !consentSkippedThisLaunch &&
                         !skipCooldownActive) {
                         AnalyticsConsentDialog(

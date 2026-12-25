@@ -819,7 +819,7 @@ fun RaddStreamNavGraph(
         val text = design.toastText.trim()
         if (!kidsMode && text.isNotEmpty() && text != shownToast) {
             shownToast = text
-            Toast.makeText(panelContext, text, Toast.LENGTH_LONG).show()
+            Toast.makeText(panelContext, text, Toast.LENGTH_SHORT).show()
         }
     }
     var handledOpenScreen by rememberSaveable { mutableStateOf("") }
@@ -1481,7 +1481,7 @@ fun RaddStreamNavGraph(
                         ?.let { Screen.LiveTv.decodeChannel(it) },
                     // Live TV is a bottom-bar tab again (23 Dec 2026);
                     // back arrow still returns when entered from Home.
-                    onBackClick = { navController.popBackStack() },
+                    onBackClick = if (backStackEntry.arguments?.getString(Screen.LiveTv.ARG_CHANNEL) != null) ({ navController.popBackStack() }) else null,
                     onPlayChannel = { streamId, title ->
                         // The same player route a movie uses, addressed by
                         // the server's opaque stream handle — the player

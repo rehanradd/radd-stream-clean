@@ -1254,7 +1254,7 @@ internal fun HomeContent(
             onPremiumClick = onPremiumClick,
             onDownloadsClick = onDownloadsClick,
             kidsMode = kidsMode,
-            searchHint = displayHeroItems.firstOrNull()?.displayTitle,
+            searchHint = design.searchHint.takeIf { it.isNotBlank() },
         )
         // MX #7 — Kids Lock: the slim banner that says the mode is on and
         // offers the PIN-guarded way out. It sits above the scroll, next to
@@ -1773,8 +1773,7 @@ internal fun HomeHeader(
         modifier = Modifier
             .fillMaxWidth()
             .background(
-                if (scrolled) MaterialTheme.colorScheme.surface
-                else MaterialTheme.colorScheme.background,
+MaterialTheme.colorScheme.background,
             )
             .padding(start = 8.dp, end = 4.dp, top = 7.dp, bottom = 6.dp), // token-exempt: Home v4 mockup header geometry
         horizontalArrangement = Arrangement.spacedBy(7.dp), // token-exempt: Home v4 mockup header geometry

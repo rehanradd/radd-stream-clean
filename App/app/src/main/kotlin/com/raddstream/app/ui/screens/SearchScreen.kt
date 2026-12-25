@@ -735,7 +735,7 @@ fun SearchScreen(
                 state = state,
                 groups = groups,
                 onSelectType = viewModel::selectType,
-                onResetFilters = viewModel::clearSearchAndFilters,
+                onResetFilters = viewModel::resetFilters,
                 onOpenFilters = { sheetFacet = null; showSheet = true },
                 onOpenFacet = { facet -> sheetFacet = facet; showSheet = true },
             )
@@ -1067,7 +1067,7 @@ internal fun SearchField(
     TextField(
         value = controller.value,
         onValueChange = { next -> controller.onUserEdit(next) },
-        modifier = modifier.fillMaxWidth().height(RaddTokens.Component.SearchFieldHeight).border(RaddTokens.Border.Hairline, MaterialTheme.colorScheme.outlineVariant, RaddTokens.Shape.Pill)
+        modifier = modifier.fillMaxWidth().heightIn(min = RaddTokens.Component.SearchFieldHeight).border(RaddTokens.Border.Hairline, MaterialTheme.colorScheme.outlineVariant, RaddTokens.Shape.Pill)
             .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
             // Limrun 3472: a hardware/emulator Enter never reached
             // onSearch — it fell through to focus traversal and landed
