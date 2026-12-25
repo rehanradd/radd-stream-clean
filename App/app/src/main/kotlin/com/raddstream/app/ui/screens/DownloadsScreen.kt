@@ -797,6 +797,7 @@ fun DownloadsScreen(
                         ) { Text("Find titles") }
                     }
                 }
+            }
             // Lane C: empty extras only on a truly empty, loaded
             // screen. Before, Storage/Local/Smart painted under the
             // loading skeleton and under the load error too (extra

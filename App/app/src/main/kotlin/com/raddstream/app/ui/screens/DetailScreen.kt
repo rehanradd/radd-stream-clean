@@ -8294,7 +8294,7 @@ internal fun episodeSubLine(episode: EpisodeGroup): String? {
         when {
             guideSubs.isNotEmpty() -> {
                 val subs = guideSubs.sortedWith(compareBy { lang ->
-                    listOf("Hindi", "Urdu", "English") // 14:43 Hindi subtitle default selection, English user-select only.indexOf(lang)
+                    listOf("Hindi", "Urdu", "English").indexOf(lang) // Hindi subtitle default, English user-select
                         .takeIf { it >= 0 } ?: 3
                 })
                 val shown = subs.take(4)
@@ -8330,7 +8330,7 @@ internal fun episodeSubLine(episode: EpisodeGroup): String? {
         listOf("Hindi", "Urdu", "Punjabi", "English"),
     )
     if (audio.isNotEmpty()) parts.add(capped(audio) + " audio")
-    val subRank = listOf("Hindi", "Urdu", "English") // 14:43 Hindi subtitle default selection, English user-select only
+    val subRank = listOf("Hindi", "Urdu", "English")
     val trackSubs = if (print.subtitlesAvailable && !print.subtitlesHardcoded) {
         episodeLangLine(print.subtitleLangs.filter { isKnownLanguage(it.trim()) }, subRank)
     } else {

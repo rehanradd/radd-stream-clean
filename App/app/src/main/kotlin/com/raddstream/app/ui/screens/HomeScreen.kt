@@ -3466,7 +3466,7 @@ private fun HomeRailSection(
         section.loading && section.items.isEmpty() -> {
             Column {
                 HomeV4SectionHeader(title = section.title, onSeeAll = onSeeAll, seeAllDescription = "View all ${section.title}")
-                PosterRailSkeleton(showRatingPill = false, // best target: no rating badge itemWidthDp = itemWidthDp, showMetaLine = false)
+                PosterRailSkeleton(showRatingPill = false, itemWidthDp = itemWidthDp, showMetaLine = true)
                 // The loaded rail ends with this 8dp spacer — without it the
                 // page grows 8dp at this rail when its rows arrive.
                 Spacer(Modifier.height(16.dp)) // token-exempt: approved mockup section gap
