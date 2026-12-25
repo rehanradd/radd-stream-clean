@@ -158,7 +158,6 @@ import com.raddstream.app.ui.theme.RaddMockupCrownGold
 import com.raddstream.app.ui.theme.RaddMockupLogoPlate
 import com.raddstream.app.ui.theme.RaddMockupMuted
 import com.raddstream.app.ui.theme.RaddMockupRankInk
-import com.raddstream.app.ui.theme.RaddMockupSearchPlate
 import com.raddstream.app.ui.theme.RaddMotion
 import com.raddstream.app.ui.theme.RaddStreamMark
 import com.raddstream.app.ui.theme.RaddTokens
@@ -373,10 +372,18 @@ internal fun homeV4PosterWidthDp(screenWidthDp: Int): Int = when {
  * does not paint. Pure.
  */
 internal fun homeV4SectionSlot(section: HomeSection): Int {
-    val key = section.key.lowercase()
-    val title = section.title.lowercase()
+    // APK4740: panel rails arrive as "panel:<key>"; classify on the bare
+    // key so a panel Series rail is Series, not an extra rail.
+    val key = section.key.lowercase().removePrefix("panel:")
+    val title = section.title.lowercase().trim()
+    val type = section.type?.lowercase()?.trim()
     return when {
         key.startsWith("language:") -> 5
+        // Top 10 before the trending-sort rule: the real top10 rail
+        // carries sort="trending", so it painted as a second
+        // "Trending Now" and Top 10 never showed (duplicate section).
+        key.contains("top10") || key.contains("top_10") ||
+            title.contains("top 10") -> 70
         key.contains("new_release") || title == "new releases" ||
             section.sort == "released" -> 10
         key.contains("trending") || key == "most_sources" ||
@@ -385,15 +392,17 @@ internal fun homeV4SectionSlot(section: HomeSection): Int {
         key == "recent" || title == "recently added" -> 15
         section.relatedWorkId != null || section.forYou ||
             key.contains("because") || title.contains("because you") -> 80
-        key.contains("top10") || key.contains("top_10") ||
-            title.contains("top 10") -> 70
-        key.contains("anime") || section.type == "anime" || title == "anime" -> 60
+        key.contains("anime") || type == "anime" || title == "anime" -> 60
         key.contains("asian") || key.contains("korean") ||
             key.contains("chinese") || key.contains("japanese") ||
             key.contains("kdrama") || key.contains("k-drama") ||
             title.contains("asian") -> 50
-        section.type == "series" || key == "series" || title == "series" -> 40
-        section.type == "movie" || key == "movie" || title == "movies" -> 30
+        // Complete/ongoing seasons are Series content, never a second
+        // Series-category rail beside Popular Series.
+        type in setOf("series", "complete_season", "ongoing_season", "miniseries", "tv") ||
+            key in setOf("series", "season", "complete_series") ||
+            title in setOf("series", "complete series", "popular series") -> 40
+        type == "movie" || type == "film" || key == "movie" || title == "movies" -> 30
         key.contains("network") || title == "networks" -> 95
         else -> 85
     }
@@ -437,15 +446,81 @@ internal fun homeV4DisplayTitle(section: HomeSection): String {
  * "New Releases" (no duplicate section titles). Pure.
  */
 internal fun homeV4OrderedSections(rows: List<HomeSection>): List<HomeSection> {
-    val hasReleased = rows.any { homeV4SectionSlot(it) == 10 }
-    return rows.mapIndexed { index, section ->
-        val slot = homeV4SectionSlot(section)
-        val adjusted = if (slot == 15 && hasReleased) 25 else slot
-        val renamed = if (slot == 15 && hasReleased) section
-            else section.copy(title = homeV4DisplayTitle(section))
-        Triple(adjusted, index, renamed)
-    }.sortedWith(compareBy({ it.first }, { it.second })).map { it.third }
+    // APK4740 duplicate sections: one rail per approved slot
+    // (New Releases / Trending / Movies / Series / Asian / Anime /
+    // Top 10 / Networks). Built-in + panel twins, most-copies +
+    // top10 (both sort=trending), series + complete-season and
+    // new-releases + recently-added each painted twice. The exact
+    // canonical key wins, then a rail with real items, then first.
+    // Distinct extra rails (regional, Because suffixes) keep their
+    // place after Because, before Networks; exact display-title
+    // twins still collapse.
+    val canonicalKeys = mapOf(
+        10 to listOf("new_releases", "new_release"),
+        20 to listOf("trending", "most_sources", "most-copies"),
+        30 to listOf("movie", "movies"),
+        40 to listOf("series"),
+        50 to listOf("asian"),
+        60 to listOf("anime"),
+        70 to listOf("top10", "top_10"),
+        95 to listOf("networks", "network"),
+    )
+    fun rank(section: HomeSection, slot: Int): Int {
+        val bare = section.key.lowercase().removePrefix("panel:")
+        val exact = canonicalKeys[slot]?.indexOf(bare)?.takeIf { it >= 0 }
+        // Real items beat an empty exact twin; exact key breaks ties.
+        return (if (section.items.isEmpty()) 20 else 0) +
+            (exact ?: 10) + (if (section.loading) 1 else 0)
+    }
+    val hasNewReleases = rows.any { homeV4SectionSlot(it) == 10 }
+    val kept = mutableListOf<Triple<Int, Int, HomeSection>>()
+    val slotWinner = mutableMapOf<Int, Int>() // slot -> index in kept
+    val seenTitles = mutableSetOf<String>()
+    rows.forEachIndexed { index, section ->
+        var slot = homeV4SectionSlot(section)
+        // Recently-added is the same shelf as New Releases; with no
+        // released rail it takes that slot/name, never a second one.
+        if (slot == 15) {
+            if (hasNewReleases) return@forEachIndexed
+            slot = 10
+        }
+        val renamed = section.copy(title = homeV4DisplayTitle(section))
+        if (slot in canonicalKeys) {
+            val existing = slotWinner[slot]
+            if (existing == null) {
+                slotWinner[slot] = kept.size
+                kept += Triple(slot, index, renamed)
+            } else if (rank(section, slot) < rank(kept[existing].third, slot)) {
+                kept[existing] = Triple(slot, kept[existing].second, renamed)
+            }
+        } else {
+            val titleKey = renamed.title.lowercase().trim()
+            if (titleKey.isNotEmpty() && !seenTitles.add(titleKey)) return@forEachIndexed
+            kept += Triple(slot, index, renamed)
+        }
+    }
+    return kept.sortedWith(compareBy({ it.first }, { it.second })).map { it.third }
 }
+
+/**
+ * APK4740 category routing: a rail's See-all opens its own category.
+ * Panel rails carry type=null and the season rail carries
+ * complete_season, so passing section.type raw opened All/movies
+ * from Popular Series. Pure: (browseType, sort, industry).
+ */
+internal fun homeRailBrowseRoute(section: HomeSection): Triple<String?, String?, String?> =
+    when {
+        section.industry != null -> Triple(null, null, section.industry)
+        else -> when (homeV4SectionSlot(section)) {
+            10 -> Triple(null, "released", null)
+            20, 70 -> Triple(null, "trending", null)
+            30 -> Triple("movie", section.sort, null)
+            40 -> Triple("series", section.sort, null)
+            50 -> Triple(null, section.sort, "asian")
+            60 -> Triple("anime", section.sort, null)
+            else -> Triple(section.type, section.sort, null)
+        }
+    }
 
 internal fun homeV4IsTop10(section: HomeSection): Boolean =
     homeV4SectionSlot(section) == 70
@@ -1245,11 +1320,21 @@ internal fun HomeContent(
             enteredIds = enteredRailKeys,
             onEntered = { enteredRailKeys = enteredRailKeys + it },
             onSeeAll = {
+                // Both APK4740 doors: a facet-fetched rail (Punjabi
+                // language=, south_indian industry=, genre=) keeps
+                // that exact facet; ordinary rails use the category
+                // browse route (Popular Series -> series, Movies ->
+                // movie, Asian -> industry facet), never Browse-all.
                 val door = homeRailSeeAllDoor(section)
                 if (door.facet) {
                     onFacetSelected(door.genre, door.industry, door.language, null)
                 } else {
-                    onBrowseType(section.type, section.sort)
+                    val (browseType, browseSort, industry) = homeRailBrowseRoute(section)
+                    if (industry != null) {
+                        onFacetSelected(null, industry, null, null)
+                    } else {
+                        onBrowseType(browseType, browseSort)
+                    }
                 }
             },
             showSeeAll = true, // Mockup: See all on every rail
@@ -1298,7 +1383,14 @@ internal fun HomeContent(
                 filterPrefs.edit().putString("language_filter", next.name).apply()
             },
             onLiveTvClick = onLiveTvClick,
-            modifier = Modifier.background(MaterialTheme.colorScheme.background),
+            modifier = Modifier.background(
+                androidx.compose.ui.graphics.Brush.verticalGradient(
+                    listOf(
+                        MaterialTheme.colorScheme.background.copy(alpha = 0.72f),
+                        MaterialTheme.colorScheme.background.copy(alpha = 0.45f),
+                    ),
+                ),
+            ),
         )
         // Pull-to-refresh: PullToRefreshBox (material3 1.3.0+, here via the
         // bumped Compose BOM 2025.11.01). The Box owns the nested scroll
@@ -1644,7 +1736,9 @@ internal fun HomeContent(
             // (Horror · 12k) whose taps deliver a kid-vetted page that
             // cannot match the number — the whole row hides in Kids
             // instead of promising counts it cannot deliver.
-            if (!kidsMode) item(key = "browse") {
+            // APK4740: a panel Networks rail + facet Networks cards
+            // painted the section twice; the rail wins when present.
+            if (!kidsMode && orderedRows.none { homeV4SectionSlot(it) == 95 }) item(key = "browse") {
                 BrowseSection(
                     // S-2 (Dec 2026): the hoisted local, not state —
                     // see the shared-facts block above.
@@ -1805,8 +1899,14 @@ internal fun HomeHeader(
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            // Approved glass header: translucent gradient, not a solid plate.
             .background(
-MaterialTheme.colorScheme.background,
+                androidx.compose.ui.graphics.Brush.verticalGradient(
+                    listOf(
+                        MaterialTheme.colorScheme.surface.copy(alpha = 0.92f),
+                        MaterialTheme.colorScheme.background.copy(alpha = 0.72f),
+                    ),
+                ),
             )
             .padding(start = 8.dp, end = 4.dp, top = 7.dp, bottom = 6.dp), // token-exempt: Home v4 mockup header geometry
         horizontalArrangement = Arrangement.spacedBy(7.dp), // token-exempt: Home v4 mockup header geometry
@@ -1847,7 +1947,20 @@ MaterialTheme.colorScheme.background,
                 .weight(1f)
                 .height(36.dp) // token-exempt: Home v4 mockup search bar height
                 .clip(RoundedCornerShape(6.dp)) // token-exempt: Home v4 mockup search radius
-                .background(RaddMockupSearchPlate)
+                // Glass search pill: translucent fill + hairline edge.
+                .background(
+                    androidx.compose.ui.graphics.Brush.horizontalGradient(
+                        listOf(
+                            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                            MaterialTheme.colorScheme.surface.copy(alpha = 0.35f),
+                        ),
+                    ),
+                )
+                .border(
+                    RaddTokens.Border.Hairline,
+                    MaterialTheme.colorScheme.onSurface.copy(alpha = 0.14f),
+                    RoundedCornerShape(6.dp), // token-exempt: Home v4 mockup search radius
+                )
                 .clickable(onClick = onSearchClick)
                 .padding(start = 11.dp, end = 11.dp) // token-exempt: Home v4 mockup search geometry
                 .testTag("homeSearchPill")
@@ -1870,14 +1983,8 @@ MaterialTheme.colorScheme.background,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f),
             )
-            Text(
-                text = "Search",
-                color = MaterialTheme.colorScheme.primary,
-                fontSize = brandSp(11.5),
-                lineHeight = brandSp(13),
-                fontWeight = FontWeight.Bold,
-                maxLines = 1,
-            )
+            // APK4740: no trailing "Search" word — icon + hint already
+            // say it once (redundant search text).
         }
         if (kidsMode) {
             IconButton(

@@ -588,13 +588,9 @@ fun HeroCarousel(
         )
         if (heroPost != null) {
             val heroName = heroTitle(heroPost)
-            val currentIndex = heroSlideIndexForPage(pagerState.currentPage, slides.size)
-            val nextPost = if (slides.size > 1) slides[(currentIndex + 1) % slides.size] else null
-            // Home v4 exact mockup: language badge + 23sp title on the
-            // backdrop, then the dark info strip overlapping below it —
-            // small poster, title, year • language, jade play circle —
-            // with the next title's strip peeking at the right edge.
-            // No rating, no genre, no WATCH NOW pill, no dots.
+            // Approved hero: full width, no next-title peek. Language
+            // badge + title on the backdrop, then the glass info strip
+            // (poster, meta, play) full width below it.
             Column(
                 modifier = Modifier.align(Alignment.BottomStart).fillMaxWidth(),
             ) {
@@ -683,15 +679,9 @@ fun HeroCarousel(
                             fallbackLabel = null,
                         )
                         Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = heroName,
-                                color = Color.White,
-                                fontSize = brandSp(12),
-                                lineHeight = brandSp(14),
-                                fontWeight = FontWeight.Bold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
+                            // APK4740 text minimum: the big title above
+                            // already names the slide; the strip carries
+                            // only meta + play (no duplicate title, no peek).
                             val stripMeta = heroStripMetaLine(
                                 heroPost, LocalCardAudioPreference.current,
                             )

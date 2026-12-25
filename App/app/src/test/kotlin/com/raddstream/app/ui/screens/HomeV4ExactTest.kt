@@ -106,7 +106,8 @@ class HomeV4ExactTest {
         )
         assertEquals(
             listOf(
-                "New Releases", "Trending Now", "Recently added", "Movies",
+                // APK4740: Recently-added duplicates New Releases; one shelf only.
+                "New Releases", "Trending Now", "Movies",
                 "Popular Series", "Asian Dramas", "Anime", "Top 10 Today",
                 "Because You Watched",
             ),

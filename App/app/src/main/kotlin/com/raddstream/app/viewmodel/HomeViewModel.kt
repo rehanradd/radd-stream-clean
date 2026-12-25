@@ -196,9 +196,11 @@ internal fun homeFilterMatches(section: HomeSection, filter: HomeFilter): Boolea
     if (filter == HomeFilter.All) return true
     val key = section.key
     return when (filter) {
-        HomeFilter.Movies -> section.type == "movie" || key == "movie" || key == "panel:movie"
-        HomeFilter.Series -> section.type == "series" || section.type == "complete_season" ||
-            key == "series" || key == "panel:series"
+        HomeFilter.Movies -> section.type in setOf("movie", "film") ||
+            key in setOf("movie", "panel:movie", "movies", "panel:movies")
+        HomeFilter.Series -> section.type in
+            setOf("series", "complete_season", "ongoing_season", "miniseries", "tv") ||
+            key in setOf("series", "panel:series", "season", "panel:season")
         HomeFilter.Anime -> section.type == "anime" || key == "anime" || key == "panel:anime"
         HomeFilter.Asian -> key.contains("asian") || key.contains("korean") || key.contains("chinese") || key.contains("japanese")
         HomeFilter.Chinese -> key.contains("chinese")
@@ -425,9 +427,14 @@ internal fun isOriginalPost(post: Post): Boolean {
 internal fun homeFilterMatchesPost(post: Post, filter: HomeFilter): Boolean =
     when (filter) {
         HomeFilter.All -> true
-        HomeFilter.Movies -> post.contentType?.lowercase()?.trim() == "movie"
+        HomeFilter.Movies -> post.contentType?.lowercase()?.trim() in setOf("movie", "film")
+        // APK4740: Series tab dropped tv/show/season-typed rows, so the
+        // category looked wrong/empty beside Movies.
         HomeFilter.Series -> post.contentType?.lowercase()?.trim() in
-            setOf("series", "complete_season", "ongoing_season", "miniseries")
+            setOf(
+                "series", "complete_season", "ongoing_season", "miniseries",
+                "tv", "show", "season", "tv_series", "tv-series",
+            )
         HomeFilter.Anime -> isAnimePost(post)
         HomeFilter.Asian -> isAsianPost(post)
         HomeFilter.Chinese -> isChinesePost(post)

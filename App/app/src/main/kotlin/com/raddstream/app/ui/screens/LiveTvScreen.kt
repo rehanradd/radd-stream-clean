@@ -484,10 +484,11 @@ internal fun LiveTvContent(
                 // only dismisses the keyboard.
                 val visibleChannels = state.visibleChannels // Revyl 3424: filter 759 once per recomposition
                 var liveQueryEpoch by remember { mutableStateOf(0L) }
-                var showLiveTools by remember { mutableStateOf(false) }
-                // Mockup Live TV first screen: video, identity,
-                // All Channels rows. Search/category open via See All.
-                if (showLiveTools) {
+                // APK4740 Live filter flaw: search + categories were
+                // hidden behind "See All", and tapping it cleared the
+                // filter it was meant to reveal; a swipe could change
+                // category with no visible selected chip. The filter
+                // row is always visible now (compact, text minimum).
                 SearchField(
                     query = state.query,
                     queryEpoch = liveQueryEpoch,
@@ -510,7 +511,6 @@ internal fun LiveTvContent(
                     query = state.query,
                     onQueryCleared = { liveQueryEpoch++; onQueryChanged("") },
                 )
-                }
                 // Live TV review D7: the biggest list in the app says how
                 // big it is — "759 channels" unfiltered, "12 of 759
                 // channels" once a filter cuts it. A4-F2: a section
@@ -527,29 +527,37 @@ internal fun LiveTvContent(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
-                            "All Channels",
+                            liveTvHeadingText(
+                                selectedCategory = state.selectedCategory,
+                                showFavoritesOnly = state.showFavoritesOnly,
+                                query = state.query,
+                                visible = visibleChannels.size,
+                                total = state.channels.size,
+                            ),
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.ExtraBold,
                             color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f)
                                 .testTag("liveTv_channelCount")
                                 .semantics { heading() },
                         )
-                        TextButton(onClick = {
-                            // See All opens the tools on the full list;
-                            // Hide only folds them away — it must not
-                            // throw away a filter the viewer just set.
-                            if (!showLiveTools) {
+                        // Clear only while a filter is actually on;
+                        // unfiltered, the heading + count say it all.
+                        if (state.selectedCategory != null || state.showFavoritesOnly ||
+                            state.query.isNotBlank()
+                        ) {
+                            TextButton(onClick = {
                                 liveQueryEpoch++; onQueryChanged("")
                                 onCategorySelected(null); onFavouritesSelected(false)
+                            }) {
+                                Text(
+                                    "Clear",
+                                    color = MaterialTheme.colorScheme.primary,
+                                    fontWeight = FontWeight.Bold,
+                                )
                             }
-                            showLiveTools = !showLiveTools
-                        }) {
-                            Text(
-                                if (showLiveTools) "Hide" else "See All",
-                                color = MaterialTheme.colorScheme.primary,
-                                fontWeight = FontWeight.Bold,
-                            )
                         }
                     }
                 }
@@ -823,7 +831,7 @@ internal fun LiveTvLogoPlate(channel: LiveTvChannel, modifier: Modifier = Modifi
             url = channel.logoUrl,
             contentDescription = channel.name,
             surface = ImageSurface.Still,
-            fallbackLabel = channel.name,
+            fallbackLabel = null, // monogram only; full name is beside the plate
             allowAnyHost = true,
             bypassResizeProxy = true,
             contentScale = ContentScale.Fit,
@@ -968,7 +976,7 @@ internal fun LiveTvChannelRow(
         }
         IconButton(
             onClick = onFavoriteClick,
-            modifier = Modifier.size(40.dp) // token-exempt: compact row star
+            modifier = Modifier.size(44.dp) // token-exempt: compact row star, touch floor
                 .testTag("liveTv_favorite_${channel.id}")
                 .semantics { contentDescription = if (isFavorite) "Unstar ${channel.name}" else "Star ${channel.name}" },
         ) {
@@ -1125,10 +1133,32 @@ internal fun LiveTvCategoryRow(
     }
 }
 
-/** User-first category order; unknown categories keep server order after. */
+/** User-first category order; unknown categories keep server order after.
+ *  APK4740: trim + case-dedupe so "News"/"news " never paint two chips. */
 internal fun liveTvCategoryOrder(categories: List<String>): List<String> {
     val rank = listOf("news","sports","entertainment","movies","kids","music","religious","education","travel")
-    return categories.sortedBy { rank.indexOf(it.lowercase()).let { i -> if (i < 0) rank.size else i } }
+    return categories.map { it.trim() }.filter { it.isNotEmpty() }
+        .distinctBy { it.lowercase() }
+        .sortedBy { rank.indexOf(it.lowercase()).let { i -> if (i < 0) rank.size else i } }
+}
+
+/** APK4740: heading names the active filter + honest count, never a
+ *  blanket "All Channels" over a filtered list. Pure. */
+internal fun liveTvHeadingText(
+    selectedCategory: String?,
+    showFavoritesOnly: Boolean,
+    query: String,
+    visible: Int,
+    total: Int,
+): String {
+    val base = when {
+        showFavoritesOnly -> "My List"
+        selectedCategory != null -> categoryLabel(selectedCategory)
+        query.isNotBlank() -> "Results"
+        else -> "All Channels"
+    }
+    val filtered = showFavoritesOnly || selectedCategory != null || query.isNotBlank()
+    return "$base · ${liveTvChannelCountText(visible, total, filtered)}"
 }
 
 /** Swipe-tab key for the My List view — not a server category id. */
@@ -1165,9 +1195,15 @@ internal fun liveTvSwipeTarget(
     return tabs[next]
 }
 
-/** The server's category id ("news") as a chip label ("News"). */
+/** The server's category id ("live_sports") as a chip label ("Live Sports"). */
 internal fun categoryLabel(category: String): String =
-    category.replaceFirstChar { it.uppercase() }
+    category.trim().replace('_', ' ').replace('-', ' ')
+        .split(Regex("\\s+")).filter { it.isNotEmpty() }
+        .joinToString(" ") { word ->
+            // Keep short all-caps ids (HD, TV) as written.
+            if (word.length <= 3 && word.all { it.isUpperCase() }) word
+            else word.lowercase().replaceFirstChar { it.uppercase() }
+        }
 
 /**
  * The server's country code as a readable name. The registry writes ISO
