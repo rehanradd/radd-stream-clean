@@ -364,14 +364,14 @@ internal fun LiveTvContent(
                     trailingContent = {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             onBackClick?.let { back ->
-                                IconButton(onClick = back, modifier = Modifier.size(48.dp)) {
+                                IconButton(onClick = back, modifier = Modifier.size(48.dp)) // token-exempt: touch floor {
                                     Icon(painterResource(R.drawable.ic_action_arrow_left), contentDescription = "Back")
                                 }
                             }
                             IconButton(
                                 onClick = { onRefresh() },
                                 enabled = !state.isLoading,
-                                modifier = Modifier.size(48.dp)
+                                modifier = Modifier.size(48.dp) // token-exempt: touch floor
                                     .semantics { contentDescription = "Refresh channels" },
                             ) {
                                 val showSpinner = rememberDelayedVisible(state.isLoading)
@@ -385,7 +385,7 @@ internal fun LiveTvContent(
                                 }
                             }
                             Box(
-                                modifier = Modifier.size(width = 44.dp, height = 44.dp)
+                                modifier = Modifier.size(width = 44.dp, height = 44.dp) // token-exempt: Home crown touch
                                     .clickable(onClick = onPremiumClick)
                                     .testTag("homePremiumCrown")
                                     .semantics { contentDescription = "Premium" },

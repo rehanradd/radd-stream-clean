@@ -66,7 +66,7 @@ class LaneASplashHeroCrownTest {
         assertNull(homeCategoryArtPost(pool, byLabel.getValue("Hindi")))
         assertNull(homeCategoryArtPost(pool, byLabel.getValue("All")))
         assertNull(homeCategoryArtPost(pool, byLabel.getValue("Action")))
-        assertEquals(9, homeCategoryLabelSp("Pakistan"))
+        assertEquals(8, homeCategoryLabelSp("Pakistan"))
         assertEquals(10, homeCategoryLabelSp("Urdu"))
     }
 

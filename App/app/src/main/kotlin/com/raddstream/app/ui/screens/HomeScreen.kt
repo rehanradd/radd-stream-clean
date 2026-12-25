@@ -691,7 +691,7 @@ internal fun homeCategoryArtPosts(
 
 /** Category label size: long labels (Pakistan) shrink, never clip. Pure. */
 internal fun homeCategoryLabelSp(label: String): Int =
-    if (label.length > 6) 9 else 10
+    if (label.length > 6) 8 else 10
 
 /**
  * Category label at large font: six weight-shared cards at 320dp are
@@ -2061,7 +2061,7 @@ internal fun HomeContent(
         ) {
             HomeHeader(
                 scrolled = chromeScrolled,
-                rotatingTitles = displayHeroItems.map { it.displayTitle }.filter { it.isNotBlank() },
+                rotatingTitles = emptyList(), // placeholder truth: never hero title in search bar
                 onSearchClick = onSearchClick,
                 onProfileClick = onProfileClick,
                 onPremiumClick = onPremiumClick,

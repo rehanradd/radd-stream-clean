@@ -48,7 +48,7 @@ class ProfileHomeCategoriesLaneTest {
 
     @Test
     fun categoryLabelAndCardFitLargeFont() {
-        assertEquals(9f, homeCategoryLabelSp("Pakistan", 1f), 0.01f)
+        assertEquals(8f, homeCategoryLabelSp("Pakistan", 1f), 0.01f)
         // Effective painted size stays near the 1.0x look at 2.0x.
         val at2 = homeCategoryLabelSp("Pakistan", 2f)
         assertTrue(at2 * 2f <= 11f)

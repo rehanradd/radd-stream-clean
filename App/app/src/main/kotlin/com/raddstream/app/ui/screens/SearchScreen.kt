@@ -296,7 +296,7 @@ internal const val SearchPeopleRowTag = "searchPeopleRow"
  * the load finishes underneath — results replace it the moment
  * they land. Pure bound, pinned by test.
  */
-internal const val SEARCH_SKELETON_TIMEOUT_MS = 8_000L
+internal const val SEARCH_SKELETON_TIMEOUT_MS = 2_500L
 
 internal fun searchSkeletonTimedOut(elapsedMs: Long): Boolean =
     elapsedMs >= SEARCH_SKELETON_TIMEOUT_MS

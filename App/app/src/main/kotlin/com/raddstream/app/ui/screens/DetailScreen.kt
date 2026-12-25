@@ -2339,7 +2339,7 @@ internal fun DetailContent(
                 // Extra bottom clearance: Report/Follow must
                 // scroll fully clear of the bottom nav, never
                 // sit half-cut under it at the list end.
-                modifier = pageSides.padding(bottom = RaddTokens.Space.Lg),
+                modifier = pageSides.padding(bottom = 96.dp), // token-exempt: Share/Report clear nav+gesture
                 isFavorite = isFavorite,
                 onToggleFavorite = onToggleFavorite,
                 isSeries = isSeries,

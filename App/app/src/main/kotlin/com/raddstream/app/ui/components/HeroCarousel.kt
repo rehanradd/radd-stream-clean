@@ -636,10 +636,10 @@ fun HeroCarousel(
                     Text(
                         text = heroName,
                         color = Color.White,
-                        fontSize = brandSp(28),
-                        lineHeight = brandSp(32),
+                        fontSize = brandSp(26),
+                        lineHeight = brandSp(30),
                         fontWeight = FontWeight.Bold,
-                        maxLines = 1,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.clickable { onPostClick(heroPost) },
                     )

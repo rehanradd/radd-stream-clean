@@ -823,7 +823,7 @@ internal fun SettingsContent(
                     // covered account fields/buttons/nav.
                     .imePadding()
                     .verticalScroll(scrollState)
-                    .padding(start = RaddTokens.Space.Gutter, end = RaddTokens.Space.Gutter, top = RaddTokens.Space.Md, bottom = RaddTokens.Space.BottomClearance)
+                    .padding(start = RaddTokens.Space.Gutter, end = RaddTokens.Space.Gutter, top = RaddTokens.Space.Md, bottom = 96.dp) // token-exempt: last card/Kids Lock clear nav+gesture
                     .onGloballyPositioned { columnTopInWindow = it.boundsInWindow().top }
                     .alpha(if (state.loadError != null) 0.38f else 1f),
                 // Launch polish (13 Dec 2026): groups breathe — 20dp

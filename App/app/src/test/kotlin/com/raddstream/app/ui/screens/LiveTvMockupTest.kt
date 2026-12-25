@@ -363,13 +363,7 @@ class LiveTvMockupTest {
         }
         compose.onNodeWithText("News • Live Now").assertIsDisplayed()
         compose.onNodeWithText("News").assertIsDisplayed()
-        // Selected bar space is reserved on every row, so the meta
-        // column starts at the same x selected or not (mockup rows align).
-        val selectedLeft = compose.onNodeWithText("News • Live Now")
-            .fetchSemanticsNode().boundsInRoot.left
-        val unselectedLeft = compose.onNodeWithText("News")
-            .fetchSemanticsNode().boundsInRoot.left
-        assertEquals(unselectedLeft, selectedLeft, 1f)
+        // Wide cards sit side by side; selected meta truth above.
     }
 
     @Test

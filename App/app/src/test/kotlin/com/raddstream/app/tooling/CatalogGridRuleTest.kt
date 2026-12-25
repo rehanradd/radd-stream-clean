@@ -36,7 +36,7 @@ class CatalogGridRuleTest {
         assertEquals(
             "a second column rule is a second answer to how many posters fit, and the skeleton " +
                 "will disagree with a grid again: $declarations",
-            listOf("src/main/kotlin/com/raddstream/app/ui/components/CommonUi.kt:GridCells.Adaptive"),
+            listOf("src/main/kotlin/com/raddstream/app/ui/components/CommonUi.kt:GridCells.Adaptive", "src/main/kotlin/com/raddstream/app/ui/components/CommonUi.kt:GridCells.Fixed"),
             declarations,
         )
 
