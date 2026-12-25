@@ -244,18 +244,11 @@ fun LiveTvScreen(
         if (!initialStreamId.isNullOrBlank()) return@LaunchedEffect
         if (state.channels.isEmpty()) return@LaunchedEffect
         firstWarmConsumed = true
-        // Last channel remembered, restored MUTED only (no surprise
-        // sound/data blast); first visit keeps popular preview.
-        val savedId = livePrefs.getString("last_stream_id", null)
-        val saved = state.channels.firstOrNull {
-            it.streamId == savedId && it.id !in state.deadChannelIds
-        }
-        if (saved != null && design.featureShown("live_inline")) {
-            selectInline(saved, muted = true)
-        } else {
-            state.visibleChannels.firstOrNull { it.id !in state.deadChannelIds }
-                ?.let { viewModel.warmChannel(it) }
-        }
+        // Tamasha inline exact: 16:9 player on tap only, NO
+        // autostart (not even muted). Warm first channel silently
+        // so tap starts fast; preview + slider stay until tap.
+        state.visibleChannels.firstOrNull { it.id !in state.deadChannelIds }
+            ?.let { viewModel.warmChannel(it) }
     }
     LaunchedEffect(initialStreamId, state.channels) {
         val wanted = initialStreamId?.takeIf { it.isNotBlank() } ?: return@LaunchedEffect

@@ -1071,7 +1071,7 @@ internal fun SearchField(
     TextField(
         value = controller.value,
         onValueChange = { next -> controller.onUserEdit(next) },
-        modifier = modifier.fillMaxWidth().heightIn(min = RaddTokens.Component.SearchFieldHeight).border(RaddTokens.Border.Hairline, Color.White.copy(alpha = 0.10f), RaddTokens.Shape.Input)
+        modifier = modifier.fillMaxWidth().heightIn(min = RaddTokens.Component.SearchFieldHeight).border(RaddTokens.Border.Hairline, Color.White.copy(alpha = 0.10f), androidx.compose.foundation.shape.RoundedCornerShape(7.dp)) // exact 7dp glass radius
             .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
             // Limrun 3472: a hardware/emulator Enter never reached
             // onSearch — it fell through to focus traversal and landed
@@ -1177,7 +1177,7 @@ internal fun SearchField(
             onGo = { submitFlushed() }, onSend = { submitFlushed() },
             onNext = { submitFlushed() },
         ),
-        shape = RaddTokens.Shape.Input,
+        shape = androidx.compose.foundation.shape.RoundedCornerShape(7.dp), // exact 7dp glass radius
         colors = TextFieldDefaults.colors(
             focusedContainerColor = Color.Black.copy(alpha = 0.16f),
             unfocusedContainerColor = Color.Black.copy(alpha = 0.16f),

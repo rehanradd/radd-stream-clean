@@ -2150,7 +2150,7 @@ internal fun HomeHeader(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(start = 12.dp, end = 8.dp, top = 8.dp, bottom = 4.dp), // token-exempt: approved mockup header geometry
+            .padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 4.dp), // token-exempt: exact 12dp header margin
         horizontalArrangement = Arrangement.spacedBy(10.dp), // token-exempt: approved mockup header geometry
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -2204,15 +2204,15 @@ internal fun HomeHeader(
         } else Row(
             modifier = Modifier
                 .weight(1f)
-                .height(40.dp) // token-exempt: approved mockup glass search height
+                .height(38.dp) // token-exempt: exact search 38dp glass
                 // Rehan 17:56: very light smoke only around header
                 // search — translucent dark, hairline, no heavy blur.
-                .clip(RoundedCornerShape(12.dp)) // token-exempt: smoke search radius
+                .clip(RoundedCornerShape(7.dp)) // token-exempt: exact search 7dp radius
                 .background(Color.Black.copy(alpha = 0.16f))
                 .border(
                     RaddTokens.Border.Hairline,
                     Color.White.copy(alpha = 0.10f),
-                    RoundedCornerShape(12.dp), // token-exempt: smoke search radius
+                    RoundedCornerShape(7.dp), // token-exempt: exact search 7dp radius
                 )
                 .clickable(onClick = onSearchClick)
                 .padding(start = 12.dp, end = 12.dp) // token-exempt: best-target search geometry

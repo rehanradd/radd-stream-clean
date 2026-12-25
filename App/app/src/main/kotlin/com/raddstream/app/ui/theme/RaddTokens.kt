@@ -205,7 +205,7 @@ object RaddTokens {
         // token-union: same one Component object). ContinueProgress-
         // Height / AppendSpinnerSize call sites read the main
         // ProgressBar.Standard / Spinner.Append families instead.
-        val SearchFieldHeight: Dp = 48.dp // 40dp clipped placeholder text in golden; 48dp touch floor
+        val SearchFieldHeight: Dp = 38.dp // exact token: 38dp glass search, 12dp margin, 7dp radius
         val QuickChipMinHeight: Dp = 34.dp
         val ChipMinHeight: Dp = 32.dp
         val LocalResultRowMinHeight: Dp = 60.dp

@@ -23,7 +23,7 @@ class LiveSearchHomeFamilyTest {
         val live = src("LiveTvScreen.kt")
         assertTrue(live.contains("LiveWideGridColumns"))
         assertTrue(live.contains("LivePopularSlider"))
-        assertTrue(live.contains("selectInline(saved, muted = true)"))
+        assertFalse(live.contains("selectInline(saved")) // no autostart
         assertTrue(live.contains("Tap a channel to watch live"))
         assertFalse(live.contains("channel.language"))
     }
