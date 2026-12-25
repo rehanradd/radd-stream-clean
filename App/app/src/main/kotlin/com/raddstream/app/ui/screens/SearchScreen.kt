@@ -51,6 +51,7 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items as gridItems
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -1073,7 +1074,7 @@ internal fun SearchField(
     RaddTextSelection {
     // 3872: state-based field — the IME writes TextFieldState directly,
     // no value/onValueChange round-trip to drop letters under fast typing.
-    TextField(
+    BasicTextField(
         value = controller.value,
         onValueChange = { next -> controller.onUserEdit(next) },
         modifier = modifier.fillMaxWidth().height(RaddTokens.Component.SearchFieldHeight)
@@ -1103,7 +1104,47 @@ internal fun SearchField(
             fontSize = com.raddstream.app.ui.theme.brandSp(14),
             lineHeight = com.raddstream.app.ui.theme.brandSp(17),
         ),
-        placeholder = {
+        // 3892: autocorrect ate the space in fast multi-word typing
+        // (Bandaa SinghChaudhary) — search text is literal.
+        keyboardOptions = KeyboardOptions(
+            imeAction = ImeAction.Search,
+            autoCorrectEnabled = false,
+            capitalization = KeyboardCapitalization.None,
+        ),
+        // Session 121 (P-12): searching dismisses the keyboard so the
+        // results are visible instead of sitting under it.
+        // Every IME action submits: keyboards that ignore ImeAction.Search
+        // send Done/Go/Send/Next, and the default Next action moved focus
+        // to the Genre tab (Limrun 3472).
+        // Every IME action submits (Search/Done/Go/Send/Next alike):
+        // keyboards that ignore ImeAction.Search still land here, and
+        // the default Next focus-traversal to the Genre tab never runs.
+        keyboardActions = KeyboardActions(
+            onSearch = { submitFlushed() }, onDone = { submitFlushed() },
+            onGo = { submitFlushed() }, onSend = { submitFlushed() },
+            onNext = { submitFlushed() },
+        ),
+        cursorBrush = androidx.compose.ui.graphics.SolidColor(MaterialTheme.colorScheme.primary),
+        decorationBox = { innerTextField ->
+            Row(
+                modifier = Modifier.fillMaxSize()
+                    .clip(RaddTokens.Shape.SearchGlass)
+                    .background(Color.Black.copy(alpha = 0.16f))
+                    .padding(start = 12.dp, end = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+            Icon(
+                painterResource(R.drawable.ic_action_search),
+                contentDescription = "Search",
+                tint = Color.White.copy(alpha = 0.85f),
+                modifier = Modifier.size(18.dp), // token-exempt: exact Home search glyph
+            )
+                Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                    val hasText by androidx.compose.runtime.remember {
+                        androidx.compose.runtime.derivedStateOf { controller.text.isNotEmpty() }
+                    }
+                    if (!hasText) {
             Text(
                 label,
                 style = MaterialTheme.typography.bodyMedium.copy(
@@ -1114,16 +1155,9 @@ internal fun SearchField(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-        },
-        leadingIcon = {
-            Icon(
-                painterResource(R.drawable.ic_action_search),
-                contentDescription = "Search",
-                tint = Color.White.copy(alpha = 0.85f),
-                modifier = Modifier.size(18.dp), // token-exempt: exact Home search glyph
-            )
-        },
-        trailingIcon = {
+                    }
+                    innerTextField()
+                }
             // 3856: stable trailing geometry — the clear button's slot is
             // always reserved (invisible + disabled while empty) instead
             // of an AnimatedContent swap on the first keystroke, another
@@ -1162,46 +1196,8 @@ internal fun SearchField(
                     )
                 }
             }
+            }
         },
-        // 3892: autocorrect ate the space in fast multi-word typing
-        // (Bandaa SinghChaudhary) — search text is literal.
-        keyboardOptions = KeyboardOptions(
-            imeAction = ImeAction.Search,
-            autoCorrectEnabled = false,
-            capitalization = KeyboardCapitalization.None,
-        ),
-        // Session 121 (P-12): searching dismisses the keyboard so the
-        // results are visible instead of sitting under it.
-        // Every IME action submits: keyboards that ignore ImeAction.Search
-        // send Done/Go/Send/Next, and the default Next action moved focus
-        // to the Genre tab (Limrun 3472).
-        // Every IME action submits (Search/Done/Go/Send/Next alike):
-        // keyboards that ignore ImeAction.Search still land here, and
-        // the default Next focus-traversal to the Genre tab never runs.
-        keyboardActions = KeyboardActions(
-            onSearch = { submitFlushed() }, onDone = { submitFlushed() },
-            onGo = { submitFlushed() }, onSend = { submitFlushed() },
-            onNext = { submitFlushed() },
-        ),
-        shape = RaddTokens.Shape.SearchGlass,
-        colors = TextFieldDefaults.colors(
-            focusedContainerColor = Color.Black.copy(alpha = 0.16f),
-            unfocusedContainerColor = Color.Black.copy(alpha = 0.16f),
-            disabledContainerColor = Color.Black.copy(alpha = 0.16f),
-            focusedIndicatorColor = Color.Transparent,
-            unfocusedIndicatorColor = Color.Transparent,
-            disabledIndicatorColor = Color.Transparent,
-            cursorColor = MaterialTheme.colorScheme.primary,
-            focusedTextColor = Color.White,
-            unfocusedTextColor = Color.White,
-            disabledTextColor = Color.White,
-            focusedPlaceholderColor = Color.White.copy(alpha = 0.90f),
-            unfocusedPlaceholderColor = Color.White.copy(alpha = 0.90f),
-            focusedLeadingIconColor = Color.White,
-            unfocusedLeadingIconColor = Color.White,
-            focusedTrailingIconColor = Color.White,
-            unfocusedTrailingIconColor = Color.White,
-        ),
     )
     }
 }
