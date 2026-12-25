@@ -979,7 +979,7 @@ private fun SearchTopBar(
                 }
             },
         )
-        HomeFilterRow(selected = HomeFilter.All, onSelect = onHeaderTab)
+        HomeFilterRow(selected = null, onSelect = onHeaderTab)
     }
 }
 
@@ -1980,17 +1980,10 @@ internal fun LocalSearchResults(
                     // (the local index carries no cast truth, so the
                     // cast line stays blank until the server answer
                     // paints top-2 cast in the same slot).
-                    Text(
-                        meta.ifBlank { " " },
+                    if (meta.isNotBlank()) Text(
+                        meta,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(
-                        " ",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -2102,7 +2095,7 @@ internal fun SearchResultListRow(
                 cast,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
-                maxLines = 1,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
         }
@@ -2122,7 +2115,7 @@ internal fun SearchResultListRow(
                     maxLines = 1,
                     modifier = Modifier
                         .clip(RaddTokens.Shape.Pill)
-                        .background(Color.Black.copy(alpha = 0.82f))
+                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.20f))
                         .border(
                             RaddTokens.Border.Hairline,
                             MaterialTheme.colorScheme.primary,

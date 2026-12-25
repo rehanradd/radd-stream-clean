@@ -331,7 +331,9 @@ internal fun LiveTvContent(
         containerColor = MaterialTheme.colorScheme.background,
         snackbarHost = { RaddSnackbarHost(snackbarHostState) },
         topBar = {
-            if (inlineChannel == null) Column(
+            // Header stays while a channel plays inline: search/switch
+            // from anywhere, same family on every main page.
+            Column(
                 Modifier.fillMaxWidth().statusBarsPadding()
                     .background(Brush.verticalGradient(
                         listOf(Color.Black.copy(alpha = 0.55f), Color.Black.copy(alpha = 0.28f), Color.Transparent),
@@ -387,7 +389,7 @@ internal fun LiveTvContent(
                     },
                 )
                 HomeFilterRow(
-                    selected = HomeFilter.All,
+                    selected = null,
                     onSelect = { onHeaderTab(it) },
                     onLiveTvClick = {},
                 )
@@ -786,7 +788,7 @@ internal fun LiveTvChannelGrid(
             columns = com.raddstream.app.ui.components.LiveWideGridColumns,
             state = listState,
             modifier = Modifier.fillMaxSize().testTag("liveTv_grid"),
-            contentPadding = PaddingValues(top = RaddTokens.Space.Sm, bottom = 96.dp /* token-exempt: nav clearance */, start = RaddTokens.Space.Md, end = RaddTokens.Space.Lg),
+            contentPadding = PaddingValues(top = RaddTokens.Space.Sm, bottom = 96.dp /* token-exempt: nav clearance */, start = RaddTokens.Space.Lg, end = RaddTokens.Space.Lg),
             horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm),
             verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm),
         ) {
@@ -1791,7 +1793,7 @@ internal fun LiveTvInlinePlayer(
                 android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
         }
     }
-    Column(Modifier.fillMaxWidth().statusBarsPadding().testTag("liveTv_inlinePlayer")) {
+    Column(Modifier.fillMaxWidth().testTag("liveTv_inlinePlayer")) {
         Box(
             Modifier
                 .align(Alignment.CenterHorizontally)
@@ -1995,14 +1997,12 @@ internal fun LiveTvInlinePlayer(
  * empty preview is first popular channel, tap plays Detail-style inline. */
 @Composable
 internal fun LivePopularSlider(channels: List<LiveTvChannel>, onClick: (LiveTvChannel) -> Unit) {
-    val popular = channels.distinctBy { "${it.id}|${it.streamId}" }.sortedByDescending {
-        val c = it.category + it.name
-        when { c.contains("Sport", true) || c.contains("Cricket", true) -> 3
-               c.contains("News", true) -> 2; else -> 1 }
-    }.take(8)
+    // No invented popularity: server order only, honest heading.
+    // A category guess is not trending proof.
+    val popular = channels.distinctBy { "${it.id}|${it.streamId}" }.take(8)
     Column(Modifier.fillMaxWidth().padding(top = RaddTokens.Space.Sm)) {
         Row(Modifier.padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) { // token-exempt: exact Home section margin
-            Text("Trending Live", color = Color.White, fontSize = com.raddstream.app.ui.theme.brandSp(16), lineHeight = com.raddstream.app.ui.theme.brandSp(20), fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+            Text("Live Channels", color = Color.White, fontSize = com.raddstream.app.ui.theme.brandSp(16), lineHeight = com.raddstream.app.ui.theme.brandSp(20), fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
             Text("● LIVE", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold, fontSize = com.raddstream.app.ui.theme.brandSp(12))
         }
         LazyRow(contentPadding = PaddingValues(horizontal = 12.dp, vertical = RaddTokens.Space.Sm), // token-exempt: exact Home rail margin

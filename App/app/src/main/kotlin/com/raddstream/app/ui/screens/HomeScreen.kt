@@ -2335,7 +2335,7 @@ internal fun MainPageHeader(
         }
         Column(Modifier.fillMaxWidth().statusBarsPadding()) {
             HomeHeader(onSearchClick = onSearchClick, onPremiumClick = onPremiumClick)
-            HomeFilterRow(selected = HomeFilter.All, onSelect = onTabClick, onLiveTvClick = onLiveTvClick)
+            HomeFilterRow(selected = null, onSelect = onTabClick, onLiveTvClick = onLiveTvClick)
         }
     }
 }
@@ -2595,7 +2595,9 @@ internal fun LiveTvRail(
  */
 @Composable
 internal fun HomeFilterRow(
-    selected: HomeFilter,
+    // Null on non-Home main pages: no tab is falsely shown selected
+    // (APK4835 tester: tabs persist confusingly on Live/Downloads).
+    selected: HomeFilter?,
     onSelect: (HomeFilter) -> Unit,
     modifier: Modifier = Modifier,
     onLiveTvClick: () -> Unit = {},
