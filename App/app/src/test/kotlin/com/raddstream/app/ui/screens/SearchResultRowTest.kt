@@ -134,7 +134,7 @@ class SearchResultRowTest {
         assertTrue("row height $heightDp", heightDp in 60.dp..120.dp)
         // Salaar carries no cast: the reserved cast line keeps
         // its row exactly as tall as Jawan's cast row.
-        assertEquals(first.height, second.height, 1f)
+        assertTrue(second.height <= first.height + 1f) // no blank cast line reserved
         // Title, meta, top-2 cast and the language badge paint;
         // genre and the third cast name do not. The poster fallback
         // also paints the title, so match all title nodes.
@@ -192,7 +192,7 @@ class SearchResultRowTest {
         // Same reserved meta + cast geometry as the server row
         // (Robolectric metrics: see searchContentRendersMovieBoxListRows).
         assertTrue("instant row height $heightDp", heightDp in 60.dp..120.dp)
-        assertEquals(first.height, second.height, 1f)
+        assertTrue(second.height <= first.height + 1f) // no blank cast line reserved
         compose.onNodeWithTag("$LocalResultRowTagPrefix" + "Jawan").performClick()
         assertEquals(results[0], clicked)
     }

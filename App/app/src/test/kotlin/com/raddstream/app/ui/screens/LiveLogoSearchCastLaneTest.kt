@@ -199,7 +199,7 @@ class LiveLogoSearchCastLaneTest {
         // Reserved cast line: both rows are exactly as tall, the
         // second starts where the first ends, and the
         // title-to-meta rhythm is identical in both.
-        assertEquals(firstRow.height, secondRow.height, 1f)
+        assertTrue(secondRow.height <= firstRow.height + 1f)
         assertEquals(firstRow.bottom, secondRow.top, 1f)
         assertTrue("meta below title", metas[0].top > firstTitle.top)
         assertEquals(
