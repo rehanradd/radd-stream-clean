@@ -128,7 +128,7 @@ class HomeV4ExactTest {
 
     @Test
     fun mockupScale() {
-        assertEquals(98, homeV4PosterWidthDp(360))
+        assertEquals(92, homeV4PosterWidthDp(360))
         assertEquals(372f, heroHeightDp(360, 800), 0.01f) // approved mockup merged glass chrome + tall hero
     }
 

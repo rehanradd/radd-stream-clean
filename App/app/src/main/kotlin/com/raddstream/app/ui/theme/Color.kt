@@ -482,10 +482,10 @@ val RaddHomeCategoryPalettes = listOf(
     Color(0xFF9A3B1E) to Color(0xFF2A0E06),
 )
 /** Approved mockup glass search plate over hero art (dark teal, translucent). */
-val RaddGlassSearchPlate = Color(0x59102A24)
+val RaddGlassSearchPlate = Color(0xB3102A24)
 /** Approved mockup glass search hairline (jade, translucent). */
-val RaddGlassSearchBorder = Color(0x663ECF9E)
+val RaddGlassSearchBorder = Color(0x8C3ECF9E)
 /** Glass hairline on posters/categories over art (white, translucent). */
-val RaddGlassHairline = Color(0x2EFFFFFF)
+val RaddGlassHairline = Color(0x40FFFFFF)
 /** Premium shine sweep painted over poster/category tops. */
-val RaddGlassShine = Color(0x1FFFFFFF)
+val RaddGlassShine = Color(0x2EFFFFFF)

@@ -627,8 +627,8 @@ fun HeroCarousel(
                                 color = Color.White,
                                 fontFamily = FontFamily.Serif,
                                 fontStyle = FontStyle.Italic,
-                                fontSize = brandSp(31),
-                                lineHeight = brandSp(34),
+                                fontSize = brandSp(30),
+                                lineHeight = brandSp(33),
                                 fontWeight = FontWeight.SemiBold,
                                 maxLines = 2,
                                 overflow = TextOverflow.Ellipsis,
@@ -666,7 +666,7 @@ fun HeroCarousel(
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(42.dp) // token-exempt: approved mockup jade play circle
+                            .size(38.dp) // token-exempt: approved mockup jade play circle
                             .clip(CircleShape)
                             .background(
                                 Brush.linearGradient(
@@ -683,7 +683,7 @@ fun HeroCarousel(
                             painter = painterResource(R.drawable.ic_player_play_filled),
                             contentDescription = null,
                             tint = Color.White,
-                            modifier = Modifier.size(17.dp), // token-exempt: approved mockup play glyph
+                            modifier = Modifier.size(16.dp), // token-exempt: approved mockup play glyph
                         )
                     }
                 }
