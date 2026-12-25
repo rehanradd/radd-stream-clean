@@ -116,7 +116,7 @@ class RaddTokensTest {
         assertEquals(28.dp, RaddTokens.Touch.NavIndicatorWidth)
         assertEquals(2.5.dp, RaddTokens.Touch.NavIndicatorHeight)
         assertEquals(21.dp, RaddTokens.Touch.NavIconSize)
-        assertEquals(58.dp, RaddTokens.Touch.NavTabHeight) // approved mockup flat bar +3dp
+        assertEquals(56.dp, RaddTokens.Touch.NavTabHeight) // best-target flat bottom nav
     }
 
     @Test

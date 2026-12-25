@@ -182,8 +182,8 @@ class HomeV4ExactTest {
 
     @Test
     fun mockupScale() {
-        assertEquals(92, homeV4PosterWidthDp(360))
-        assertEquals(372f, heroHeightDp(360, 800), 0.01f) // approved mockup merged glass chrome + tall hero
+        assertEquals(124, homeV4PosterWidthDp(360)) // best target 124x186 2+peek
+        assertEquals(336f, heroHeightDp(360, 800), 0.01f) // best target merged header/hero block
     }
 
     @Test

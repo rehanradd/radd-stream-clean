@@ -161,7 +161,6 @@ import com.raddstream.app.viewmodel.LanguageFilter
 import com.raddstream.app.ui.theme.RaddHomeCategoryPalettes
 import com.raddstream.app.ui.theme.RaddMockupCrownGold
 import com.raddstream.app.ui.theme.RaddGlassHairline
-import com.raddstream.app.ui.theme.RaddGlassSearchBorder
 import com.raddstream.app.ui.theme.RaddGlassSearchPlate
 import com.raddstream.app.ui.theme.RaddGlassShine
 import com.raddstream.app.ui.theme.RaddMockupMuted
@@ -408,14 +407,16 @@ internal fun nextHomeV4Tab(selected: HomeFilter, dragX: Float): HomeFilter {
 }
 
 /**
- * Approved mockup poster width: 92dp on a 360dp phone
+ * Best-target poster width: 124dp on a 360dp phone
  * (visible overlay measure, 25 Dec 2026), scaled by width on phones, the
  * existing medium/tablet steps above. Pure.
  */
 internal fun homeV4PosterWidthDp(screenWidthDp: Int): Int = when {
-    screenWidthDp >= 840 -> 140
-    screenWidthDp >= 600 -> 124
-    else -> (screenWidthDp * 92 / 360).coerceIn(80, 108)
+    // Best target 4aa75d76 + smaller/smart: 124x186dp tall 2/3 at
+    // 360dp, 2 full + peek; tablet grows a little, more posters.
+    screenWidthDp >= 840 -> 156
+    screenWidthDp >= 600 -> 140
+    else -> (screenWidthDp * 124 / 360).coerceIn(104, 140)
 }
 
 /**
@@ -1704,7 +1705,7 @@ internal fun HomeContent(
                 },
                 onFacetSelected = onFacetSelected,
             )
-            Spacer(Modifier.height(14.dp)) // token-exempt: approved mockup categories-to-rail gap
+            Spacer(Modifier.height(12.dp)) // token-exempt: best-target chips-to-New-Releases gap
         }
         // Head rails first content after Categories (mockup order).
         if (!isFatal) {
@@ -1722,18 +1723,18 @@ internal fun HomeContent(
                 item(key = "railSkeletonNew") {
                     HomeV4SectionHeader(title = "New Releases", onSeeAll = null)
                     PosterRailSkeleton(
-                        showRatingPill = true,
+                        showRatingPill = false, // best target: no rating badge
                         itemWidthDp = railCardWidthDp,
-                        showMetaLine = false,
+                        showMetaLine = true, // title + year/type skeleton
                     )
                     Spacer(Modifier.height(16.dp)) // token-exempt: mockup section gap
                 }
                 item(key = "railSkeletonTrending") {
                     HomeV4SectionHeader(title = "Trending Now", onSeeAll = null)
                     PosterRailSkeleton(
-                        showRatingPill = true,
+                        showRatingPill = false, // best target: no rating badge
                         itemWidthDp = railCardWidthDp,
-                        showMetaLine = false,
+                        showMetaLine = true, // title + year/type skeleton
                     )
                 }
             }
@@ -2018,8 +2019,8 @@ internal fun HomeContent(
                     if (chromeScrolled) {
                         Brush.verticalGradient(
                             listOf(
-                                MaterialTheme.colorScheme.background.copy(alpha = 0.94f),
-                                MaterialTheme.colorScheme.background.copy(alpha = 0.86f),
+                                Color(0xFF0A0E0D).copy(alpha = 0.92f), // token-exempt: best-target scrolled charcoal glass
+                                Color(0xFF0A0E0D).copy(alpha = 0.92f), // token-exempt: best-target scrolled charcoal glass
                             ),
                         )
                     } else {
@@ -2034,6 +2035,7 @@ internal fun HomeContent(
         ) {
             HomeHeader(
                 scrolled = chromeScrolled,
+                searchHints = displayHeroItems.map { it.displayTitle }.filter { it.isNotBlank() },
                 onSearchClick = onSearchClick,
                 onProfileClick = onProfileClick,
                 onPremiumClick = onPremiumClick,
@@ -2052,6 +2054,12 @@ internal fun HomeContent(
                 },
                 onLiveTvClick = onLiveTvClick,
             )
+            if (chromeScrolled) {
+                Box(
+                    Modifier.fillMaxWidth().height(1.dp) // token-exempt: jade glass shine hairline
+                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
+                )
+            }
         }
     }
 }
@@ -2093,6 +2101,7 @@ internal const val HomeFeedTag = "homeFeed"
 @Composable
 internal fun HomeHeader(
     scrolled: Boolean = false,
+    searchHints: List<String> = emptyList(),
     onSearchClick: () -> Unit = {},
     onProfileClick: () -> Unit = {},
     /** Approved mockup premium crown door. */
@@ -2141,8 +2150,8 @@ internal fun HomeHeader(
                                 MaterialTheme.colorScheme.primary.copy(alpha = 0.55f),
                             ),
                         ),
-                        fontSize = brandSp(34),
-                        lineHeight = brandSp(36),
+                        fontSize = brandSp(28), // best target R visual 28dp
+                        lineHeight = brandSp(30),
                         fontWeight = FontWeight.ExtraBold,
                         fontStyle = FontStyle.Italic,
                     ),
@@ -2154,11 +2163,11 @@ internal fun HomeHeader(
             modifier = Modifier
                 .weight(1f)
                 .height(40.dp) // token-exempt: approved mockup glass search height
-                .clip(RoundedCornerShape(18.dp)) // token-exempt: approved mockup glass search radius
+                .clip(RoundedCornerShape(10.dp)) // token-exempt: best-target sharper smoky slight pill
                 .background(RaddGlassSearchPlate)
-                .border(RaddTokens.Border.Hairline, RaddGlassSearchBorder, RoundedCornerShape(18.dp)) // token-exempt: approved mockup glass search radius
+                .border(RaddTokens.Border.Hairline, Color.White.copy(alpha = 0.14f), RoundedCornerShape(10.dp)) // token-exempt: best-target search border
                 .clickable(onClick = onSearchClick)
-                .padding(start = 13.dp, end = 13.dp) // token-exempt: approved mockup search geometry
+                .padding(start = 12.dp, end = 12.dp) // token-exempt: best-target search geometry
                 .testTag("homeSearchPill")
                 .semantics { contentDescription = "Search movies and shows" },
             verticalAlignment = Alignment.CenterVertically,
@@ -2167,24 +2176,39 @@ internal fun HomeHeader(
             Icon(
                 painter = painterResource(R.drawable.ic_action_search),
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(18.dp), // token-exempt: approved mockup search glyph
+                tint = Color.White.copy(alpha = 0.85f),
+                modifier = Modifier.size(18.dp), // token-exempt: best-target search glyph
             )
-            // Approved mockup exactly: green "Search" inside the
-            // pill. The panel search hint never paints here — a long
-            // panel hint spoiled the mockup header (25 Dec 2026).
+            // Best target: rotating title hint white left (truncates
+            // before the Search word), jade Search bold right.
+            val hints = searchHints.ifEmpty { listOf("Search movies and shows") }
+            var hintIndex by remember(hints) { mutableStateOf(0) }
+            val reduceMotion = rememberReduceMotion()
+            LaunchedEffect(hints, reduceMotion) {
+                if (reduceMotion || hints.size < 2) return@LaunchedEffect
+                while (true) {
+                    delay(4_000)
+                    hintIndex = (hintIndex + 1) % hints.size
+                }
+            }
             Text(
-                text = "Search",
-                color = MaterialTheme.colorScheme.primary,
-                fontSize = brandSp(14),
-                lineHeight = brandSp(17),
-                fontWeight = FontWeight.Medium,
+                text = hints[hintIndex % hints.size],
+                color = Color.White.copy(alpha = 0.90f),
+                fontSize = brandSp(13),
+                lineHeight = brandSp(16),
+                fontWeight = FontWeight.Normal,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f),
             )
-            // APK4740: no trailing "Search" word — icon + hint already
-            // say it once (redundant search text).
+            Text(
+                text = "Search",
+                color = MaterialTheme.colorScheme.primary,
+                fontSize = brandSp(13),
+                lineHeight = brandSp(16),
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+            )
         }
         if (kidsMode) {
             IconButton(
@@ -2212,7 +2236,7 @@ internal fun HomeHeader(
         } else {
             Box(
                 modifier = Modifier
-                    .size(width = 40.dp, height = 40.dp) // token-exempt: approved mockup crown zone
+                    .size(width = 44.dp, height = 44.dp) // token-exempt: best-target crown touch
                     .clickable(onClick = onPremiumClick)
                     .testTag("homePremiumCrown")
                     .semantics {
@@ -2230,7 +2254,7 @@ internal fun HomeHeader(
 /** Gold premium crown, drawn (no crown drawable in the app yet). */
 @Composable
 private fun PremiumCrownGlyph() {
-    Canvas(modifier = Modifier.size(23.dp).testTag("homePremiumCrownGlyph")) { // token-exempt: approved mockup crown glyph
+    Canvas(modifier = Modifier.size(18.dp).testTag("homePremiumCrownGlyph")) { // token-exempt: approved mockup crown glyph
         val w = size.width
         val h = size.height
         // Lane A: glyph inset inside its canvas — tips at the very
@@ -2475,8 +2499,7 @@ internal fun LiveTvRail(
 
 /**
  * Approved mockup tabs under search, over hero art: Trending /
- * Movies / Series / Asian / Anime / Live TV. Selected = bold white
- * with a short jade underline; others soft white-grey. No pills.
+ * Movies / Series / Asian / Anime / Live TV. Selected = bold white 15sp, no underline; others grey. No pills.
  * All six share the full width by label length ([homeV4TabWeight])
  * so Live TV never clips at 360dp; the Home swipe gesture still
  * moves between the five content tabs.
@@ -2524,25 +2547,15 @@ internal fun HomeFilterRow(
             ) {
                 Text(
                     label,
-                    fontSize = brandSp(14),
-                    lineHeight = brandSp(17),
+                    fontSize = brandSp(if (isSelected) 15 else 14),
+                    lineHeight = brandSp(18),
                     fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                    color = if (isSelected) Color.White else Color.White.copy(alpha = 0.68f),
+                    color = if (isSelected) Color.White else Color(0xFFA0AAA7), // token-exempt: best-target tab grey
                     maxLines = 1,
                     softWrap = false,
                     textAlign = TextAlign.Center,
                 )
-                Spacer(Modifier.height(3.dp)) // token-exempt: approved mockup tab underline gap
-                Box(
-                    Modifier
-                        .width(22.dp) // token-exempt: approved mockup tab underline
-                        .height(2.5.dp) // token-exempt: approved mockup tab underline
-                        .clip(RoundedCornerShape(2.dp)) // token-exempt: approved mockup tab underline
-                        .background(
-                            if (isSelected) MaterialTheme.colorScheme.primary
-                            else Color.Transparent,
-                        ),
-                )
+                // Best target: no tab underline.
             }
         }
         Column(
@@ -2563,13 +2576,11 @@ internal fun HomeFilterRow(
                 fontSize = brandSp(14),
                 lineHeight = brandSp(17),
                 fontWeight = FontWeight.Medium,
-                color = Color.White.copy(alpha = 0.68f),
+                color = Color(0xFFA0AAA7), // token-exempt: best-target tab grey
                 maxLines = 1,
                 softWrap = false,
                 textAlign = TextAlign.Center,
             )
-            Spacer(Modifier.height(3.dp)) // token-exempt: approved mockup tab underline gap
-            Box(Modifier.width(22.dp).height(2.5.dp)) // token-exempt: approved mockup tab underline slot
         }
     }
 }
@@ -2609,9 +2620,11 @@ internal fun HomeV4SectionHeader(
                 fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.primary,
                 maxLines = 1,
+                softWrap = false,
                 modifier = Modifier
+                    .heightIn(min = 44.dp) // token-exempt: best-target See-all touch, never clipped
                     .clickable { onSeeAll() }
-                    .padding(start = 8.dp, top = 4.dp, bottom = 4.dp) // token-exempt: Home v4 mockup see-all geometry
+                    .padding(start = 8.dp, top = 12.dp, bottom = 12.dp) // token-exempt: best-target see-all geometry
                     .semantics {
                         contentDescription = seeAllDescription
                         role = Role.Button
@@ -2619,7 +2632,7 @@ internal fun HomeV4SectionHeader(
             )
         }
     }
-    Spacer(Modifier.height(6.dp)) // token-exempt: Home v4 mockup header-to-rail gap
+    Spacer(Modifier.height(8.dp)) // token-exempt: best-target header-to-rail gap
 }
 
 /** Mockup category gradient palettes, in card order. */
@@ -2637,143 +2650,96 @@ internal fun HomeCategoriesRow(
     onSelect: (HomeFilter) -> Unit,
     onFacetSelected: (genre: String?, industry: String?, language: String?, network: String?) -> Unit,
     modifier: Modifier = Modifier,
-    /** First load: cards paint neutral skeleton, not saturated
-     * gradients beside blank poster rails (item 19). */
     artLoading: Boolean = false,
 ) {
-    // Approved mockup Categories: tall image cards (not wide short
-    // chips) All/Punjabi/Hindi/Urdu/Pakistan/Action, label at the foot
-    // over a dark melt, glass hairline + top shine. "All" is the jade
-    // gradient card; the rest wear real matching poster art when the
-    // pool has it, else their mockup gradient — never blank.
+    // Best target: dark charcoal glass chips (tall image cards
+    // superseded 14:09/14:11), only selected jade fill + white bold.
     Column(modifier = modifier.testTag(HomeCategoriesTag)) {
-        Text(
-            text = "Categories",
-            fontSize = brandSp(16),
-            lineHeight = brandSp(20),
-            fontWeight = FontWeight.Bold,
-            color = Color.White,
-            modifier = Modifier.padding(start = 12.dp), // token-exempt: approved mockup margin
-        )
-        Spacer(Modifier.height(8.dp)) // token-exempt: approved mockup categories geometry
-        // Lane A: six cards share the row width (weight), so the
-        // last card is never clipped/peeking at 360dp — the fixed
-        // 50dp x6 + gaps overflowed the screen by 4dp.
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp), // token-exempt: best-target margin
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = "Categories",
+                fontSize = brandSp(16),
+                lineHeight = brandSp(20),
+                fontWeight = FontWeight.Bold,
+                color = Color.White,
+                maxLines = 1,
+                modifier = Modifier.weight(1f),
+            )
+            Text(
+                text = "See All \u203a",
+                fontSize = brandSp(12),
+                lineHeight = brandSp(16),
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.primary,
+                maxLines = 1,
+                softWrap = false,
+                modifier = Modifier
+                    .heightIn(min = 44.dp) // token-exempt: See-all touch, never clipped
+                    .clickable { onSelect(HomeFilter.All) }
+                    .padding(start = 8.dp, top = 12.dp, bottom = 12.dp) // token-exempt: see-all geometry
+                    .semantics {
+                        contentDescription = "See all categories"
+                        role = Role.Button
+                    },
+            )
+        }
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp), // token-exempt: approved mockup margin
-            horizontalArrangement = Arrangement.spacedBy(8.dp), // token-exempt: approved mockup category gap
+                .horizontalScroll(rememberScrollState())
+                .padding(horizontal = 12.dp), // token-exempt: best-target margin
+            horizontalArrangement = Arrangement.spacedBy(8.dp), // token-exempt: best-target chip gap
         ) {
-            val categoryArt = remember(pool) {
-                homeCategoryArtPosts(pool, HomeV4Categories)
-            }
             HomeV4Categories.forEach { category ->
                 val isSelected = category.filter != null && category.filter == selected
-                val artPost = categoryArt[category.label]
-                val palette = RaddHomeCategoryPalettes[
-                    HomeV4Categories.indexOf(category) % RaddHomeCategoryPalettes.size
-                ]
-                val fontScale = androidx.compose.ui.platform.LocalDensity.current.fontScale
                 Box(
                     modifier = Modifier
-                        .weight(1f)
-                        .height(homeCategoryCardHeightDp(fontScale).dp) // token-exempt: approved mockup category card, grows at large font
-                        .clip(RoundedCornerShape(12.dp)) // token-exempt: approved mockup category radius
+                        .height(36.dp) // token-exempt: best-target chip height
+                        .clip(RoundedCornerShape(10.dp)) // token-exempt: best-target chip radius
                         .background(
-                            if (artLoading && artPost == null && category.label != "All") {
-                                Brush.verticalGradient(
-                                    listOf(
-                                        MaterialTheme.colorScheme.surfaceContainerHigh,
-                                        MaterialTheme.colorScheme.surfaceContainer,
-                                    ),
-                                )
-                            } else {
-                                Brush.verticalGradient(
-                                    listOf(palette.first, palette.second),
-                                )
-                            },
+                            if (isSelected) MaterialTheme.colorScheme.primary
+                            else Color(0xFF151B19).copy(alpha = 0.85f), // token-exempt: dark charcoal glass chip
                         )
                         .border(
-                            width = if (isSelected) RaddTokens.Border.Selected else RaddTokens.Border.Glass,
+                            width = RaddTokens.Border.Hairline,
                             color = if (isSelected) {
-                                MaterialTheme.colorScheme.primary
+                                MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)
                             } else {
-                                RaddGlassHairline
+                                Color.White.copy(alpha = 0.14f)
                             },
-                            shape = RoundedCornerShape(12.dp), // token-exempt: approved mockup category radius
+                            shape = RoundedCornerShape(10.dp), // token-exempt: best-target chip radius
                         )
                         .clickable {
                             val filter = category.filter
                             if (filter != null) onSelect(filter)
                             else onFacetSelected(category.genre, category.industry, null, null)
                         }
+                        .padding(horizontal = 14.dp) // token-exempt: best-target chip padding
                         .testTag("homeCategory_${category.label}")
                         .semantics {
                             contentDescription = "${category.label} category"
                             role = Role.Button
                         },
+                    contentAlignment = Alignment.Center,
                 ) {
-                    // Poster only: a wide backdrop cropped into this
-                    // tall card is the wrong art (Lane A).
-                    val art = if (category.label == "All") null else {
-                        artPost?.posterUrl?.takeIf { it.isNotBlank() }
-                    }
-                    if (art != null) {
-                        // APK4761 blank tiles + slow start: the raw
-                        // AsyncImage pulled the FULL poster file
-                        // (no sizing, no proxy, no retry, blank on
-                        // failure) for a ~50dp card, six at once,
-                        // competing with rails and the mint race.
-                        // CatalogImage is the one poster path: rail
-                        // size + proxy, the SAME cache key the rail
-                        // tile paints (already prefetched = instant),
-                        // auto-retry, and the branded fallback tile
-                        // with shimmer instead of a blank gradient.
-                        CatalogImage(
-                            url = art,
-                            contentDescription = null,
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier.fillMaxSize(),
-                            fallbackLabel = null, // foot label below names the card; mark-only fallback, no duplicate word
-                        )
-                    }
-                    // Shine sweep + foot melt: premium glass, label reads.
-                    Box(
-                        Modifier.fillMaxSize().background(
-                            Brush.linearGradient(
-                                listOf(RaddGlassShine, Color.Transparent, Color.Transparent),
-                            ),
-                        ),
-                    )
-                    Box(
-                        Modifier.fillMaxSize().background(
-                            Brush.verticalGradient(
-                                0.45f to Color.Transparent,
-                                1f to Color.Black.copy(alpha = 0.72f),
-                            ),
-                        ),
-                    )
                     Text(
                         text = category.label,
-                        fontSize = brandSp(homeCategoryLabelSp(category.label, fontScale)),
-                        lineHeight = brandSp(homeCategoryLabelSp(category.label, fontScale) + 2f),
-                        fontWeight = FontWeight.Bold,
-                        color = Color.White,
+                        fontSize = brandSp(13.5),
+                        lineHeight = brandSp(17),
+                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                        color = if (isSelected) Color.White else Color(0xFFD7DEDB), // token-exempt: chip label
                         maxLines = 1,
                         softWrap = false,
-                        overflow = TextOverflow.Ellipsis,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier
-                            .align(Alignment.BottomCenter)
-                            .fillMaxWidth()
-                            .padding(start = 2.dp, end = 2.dp, bottom = 7.dp), // token-exempt: approved mockup category label
                     )
                 }
             }
         }
     }
 }
+
 
 /**
  * H11 (2027 Home fix, round 2): the My List strip — the viewer's saved
@@ -3500,7 +3466,7 @@ private fun HomeRailSection(
         section.loading && section.items.isEmpty() -> {
             Column {
                 HomeV4SectionHeader(title = section.title, onSeeAll = onSeeAll, seeAllDescription = "View all ${section.title}")
-                PosterRailSkeleton(showRatingPill = true, itemWidthDp = itemWidthDp, showMetaLine = false)
+                PosterRailSkeleton(showRatingPill = false, // best target: no rating badge itemWidthDp = itemWidthDp, showMetaLine = false)
                 // The loaded rail ends with this 8dp spacer — without it the
                 // page grows 8dp at this rail when its rows arrive.
                 Spacer(Modifier.height(16.dp)) // token-exempt: approved mockup section gap

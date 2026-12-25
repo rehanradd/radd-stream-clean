@@ -150,7 +150,7 @@ object RaddTokens {
          * tabs keep their full 64dp even on a 3-button-nav device (Robo
          * run 6 lesson: never force the bar to an exact total height).
          */
-        val NavTabHeight: Dp = 58.dp
+        val NavTabHeight: Dp = 56.dp // best-target flat bottom nav
     }
 
     /**

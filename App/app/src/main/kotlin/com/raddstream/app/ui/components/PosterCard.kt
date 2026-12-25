@@ -420,7 +420,7 @@ fun PosterCard(
     val titleStyle = when {
         gridStyle -> MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold) // MovieBox grid title 12sp
         // Home v4 exact mockup: 11sp bold title under the poster.
-        homeRailStyle -> MaterialTheme.typography.labelMedium.copy(fontSize = brandSp(11.5), lineHeight = brandSp(14), fontWeight = FontWeight.SemiBold)
+        homeRailStyle -> MaterialTheme.typography.labelMedium.copy(fontSize = brandSp(13), lineHeight = brandSp(16), fontWeight = FontWeight.SemiBold) // best-target card title
         else -> MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium)
     }
     val titleLineHeight = titleStyle.lineHeight
@@ -956,12 +956,15 @@ fun PosterCard(
                 AudioBadgeChipRow(
                     badges = tileBadges,
                     label = TileAudioBadges.labelForPost(post, cardAudioPreference),
-                    // MovieBox: language badge top-right on every
-                    // card (Home included); lock/downloaded keep
-                    // top-start, so nothing overlaps.
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .padding(end = 5.dp, top = 5.dp), // token-exempt: badge corner geometry
+                    // Best target: language badge top-left on Home
+                    // rails; other grids keep top-right.
+                    modifier = if (homeRailStyle) {
+                        Modifier.align(Alignment.TopStart)
+                            .padding(start = 6.dp, top = 6.dp) // token-exempt: badge inset
+                    } else {
+                        Modifier.align(Alignment.TopEnd)
+                            .padding(end = 5.dp, top = 5.dp) // token-exempt: badge corner geometry
+                    },
                 )
             }
             if (gridStyle) {
@@ -993,7 +996,11 @@ fun PosterCard(
                         .align(Alignment.TopStart)
                         .padding(
                             start = RaddTokens.Space.Micro,
-                            top = RaddTokens.Space.Micro,
+                            top = if (homeRailStyle && languageBadgeShown) {
+                                RaddTokens.Space.Xxl
+                            } else {
+                                RaddTokens.Space.Micro
+                            },
                         )
                         .clearAndSetSemantics { },
                 )
@@ -1108,21 +1115,14 @@ color = if (homeRailStyle || gridStyle) MaterialTheme.colorScheme.onSurface else
                 // Home v4 exact mockup meta: "2025 \u2022 Movie" /
                 // "Season 5 \u2022 Series" (posterMetaLine facts only),
                 // 10sp grey; match % still leads on the For-you rail.
-                val tileMeta = if (homeRailStyle && !post.isSeasonResult) {
-                    // Approved mockup: title + year once under the poster.
-                    listOfNotNull(
-                        matchPercent?.let { "$it% Match" },
-                        post.yearLabel,
-                    ).joinToString(" \u00b7 ")
-                } else {
-                    posterMetaLine(post, matchPercent, tileBadges)
-                }
+                // Best target meta: year \u2022 Movie/Series left.
+                val tileMeta = posterMetaLine(post, matchPercent, tileBadges)
                 run {
                     Text(
                         text = tileMeta.ifBlank { " " },
                         color = if (homeRailStyle) RaddMockupMuted
                             else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
-                        style = if (homeRailStyle) MaterialTheme.typography.labelSmall.copy(fontSize = brandSp(10), lineHeight = brandSp(12))
+                        style = if (homeRailStyle) MaterialTheme.typography.labelSmall.copy(fontSize = brandSp(11), lineHeight = brandSp(13)) // best-target card meta
                             else MaterialTheme.typography.labelSmall,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,

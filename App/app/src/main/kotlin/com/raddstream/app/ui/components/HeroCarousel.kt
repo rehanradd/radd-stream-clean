@@ -19,6 +19,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -26,6 +27,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -76,8 +78,6 @@ import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -86,6 +86,7 @@ import com.raddstream.app.R
 import com.raddstream.app.images.ImageSurface
 import com.raddstream.app.network.models.Post
 import com.raddstream.app.network.models.WireText
+import com.raddstream.app.network.models.isSeasonResult
 import com.raddstream.app.network.models.isUsableArtUrl
 import com.raddstream.app.ui.theme.RaddHeroPlaceholderHigh
 import com.raddstream.app.ui.theme.RaddGlassHairline
@@ -102,7 +103,7 @@ import kotlinx.coroutines.launch
  *  25 Dec 2026); 66dp raises the whole block to the mockup line
  * (APK4757 Limrun: 36dp still sat ~30dp low),
  *  clear of the bottom melt. Skeleton mirrors the same value. */
-internal val HeroMockupContentBottomPadding: Dp = 66.dp // token-exempt: approved mockup hero geometry
+internal val HeroMockupContentBottomPadding: Dp = 12.dp // token-exempt: approved mockup hero geometry
 
 /**
  * The banner rail on Home: [heroHeight] tall, a full-bleed banner
@@ -561,8 +562,7 @@ fun HeroCarousel(
         // rotation is never eaten by the pager's scroll, and the words
         // always name the slide rotating into view. Play is a filled
         // pill, Info a ghost pill; the scrim area itself opens Detail.
-        val dominantPost = slides.getOrNull(
-            heroPlayPage(
+        val dominantIndex = heroPlayPage(
                 // b3718: dominant page (currentPage flips at the
                 // halfway point, with the dominant art). Settled page
                 // kept the old title/Play over the incoming art for
@@ -572,8 +572,8 @@ fun HeroCarousel(
                 targetPage = pagerState.targetPage,
                 isScrolling = pagerState.isScrollInProgress,
                 count = slides.size,
-            ),
-        )
+            )
+        val dominantPost = slides.getOrNull(dominantIndex)
         // P0-7: while a finger is down the overlay (title, meta,
         // Play, Info) stays on the post captured at press-down, even
         // if rotation/a drop moves the dominant page under it.
@@ -602,70 +602,129 @@ fun HeroCarousel(
         )
         if (heroPost != null) {
             val heroName = heroTitle(heroPost)
-            // Approved mockup: no dots, title ONCE (large, bottom-start), year +
-            // language ONCE under it, small jade play circle bottom-end.
-            // No badge, no info strip, no next-title peek, no duplicate.
-            Row(
+            val nextPost = if (slides.size > 1) {
+                slides.getOrNull((dominantIndex + 1) % slides.size)
+            } else null
+            // Best target info carousel: 82% glass card, next card
+            // peek, small poster overlaps card top, normal 15sp title.
+            BoxWithConstraints(
                 modifier = Modifier
                     .align(Alignment.BottomStart)
                     .fillMaxWidth()
-                    .padding(start = 14.dp, end = 14.dp, bottom = HeroMockupContentBottomPadding), // token-exempt: approved mockup hero geometry
-                verticalAlignment = Alignment.Bottom,
-                horizontalArrangement = Arrangement.spacedBy(12.dp), // token-exempt: approved mockup hero geometry
+                    .padding(bottom = HeroMockupContentBottomPadding),
             ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    if (heroName.isNotBlank()) {
-                        // Lane A: one title only, bound to the dominant
-                        // slide. The old AnimatedContent crossfade kept
-                        // the leaving title ghosting over the incoming
-                        // art (next-title leak); the art slide itself
-                        // is the motion, the words just name it.
-                        Text(
-                            text = heroName,
-                            color = Color.White,
-                            fontFamily = FontFamily.Serif,
-                            fontStyle = FontStyle.Italic,
-                            fontSize = brandSp(30),
-                            lineHeight = brandSp(33),
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier
-                                .clipToBounds()
-                                .clickable { onPostClick(heroPost) },
-                        )
-                    }
-                    val heroMeta = heroStripMetaLine(
-                        heroPost, LocalCardAudioPreference.current,
+                val cardWidth = maxWidth * 0.82f
+                if (nextPost != null && nextPost !== heroPost) {
+                    HeroInfoCard(
+                        post = nextPost,
+                        title = heroTitle(nextPost),
+                        onOpen = { onPostClick(nextPost) },
+                        onPlay = null,
+                        modifier = Modifier
+                            .offset(x = 12.dp + cardWidth + 10.dp) // token-exempt: peek gap
+                            .width(cardWidth),
                     )
-                    if (heroMeta.isNotBlank()) {
-                        Spacer(Modifier.height(3.dp)) // token-exempt: approved mockup hero geometry
-                        Text(
-                            text = heroMeta,
-                            color = Color.White.copy(alpha = 0.82f),
-                            fontSize = brandSp(12),
-                            lineHeight = brandSp(14),
-                            fontWeight = FontWeight.Medium,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
                 }
+                HeroInfoCard(
+                    post = heroPost,
+                    title = heroName,
+                    onOpen = { onPostClick(heroPost) },
+                    onPlay = { (onPlayClick ?: onPostClick)(heroPost) },
+                    modifier = Modifier
+                        .padding(start = 12.dp) // token-exempt: best-target margin
+                        .width(cardWidth),
+                )
+            }
+        }
+    }
+    }
+}
+
+
+/** Best-target hero info card: 64dp light glass, poster overlap. */
+@Composable
+private fun HeroInfoCard(
+    post: Post,
+    title: String,
+    onOpen: () -> Unit,
+    onPlay: (() -> Unit)?,
+    modifier: Modifier = Modifier,
+) {
+    val preference = LocalCardAudioPreference.current
+    val genre = heroGenres(post).firstOrNull()
+    val typeWord = if (post.isSeasonResult ||
+        post.typeLabel?.contains("Series", ignoreCase = true) == true
+    ) "Series" else "Movie"
+    val meta1 = listOfNotNull(post.yearLabel, genre).joinToString(" | ")
+    val meta2 = listOfNotNull(
+        UserWords.displayRating(post.imdbRating)?.let { "\u2605 $it" },
+        TileAudioBadges.labelForPost(post, preference),
+        typeWord,
+    ).joinToString(" \u00b7 ")
+    Box(modifier = modifier.height(72.dp)) { // token-exempt: card 64 + poster overlap 8
+        Row(
+            modifier = Modifier
+                .align(Alignment.BottomStart)
+                .fillMaxWidth()
+                .height(64.dp) // token-exempt: best-target info card
+                .clip(RoundedCornerShape(12.dp)) // token-exempt: best-target info radius
+                .background(Color.White.copy(alpha = 0.10f))
+                .border(
+                    RaddTokens.Border.Hairline,
+                    Color.White.copy(alpha = 0.18f),
+                    RoundedCornerShape(12.dp), // token-exempt: best-target info radius
+                )
+                .clickable(onClick = onOpen)
+                .padding(start = 62.dp, end = 8.dp), // token-exempt: poster 44 + inset 10 + gap 8
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = title,
+                    color = Color.White,
+                    fontSize = brandSp(15),
+                    lineHeight = brandSp(18),
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (meta1.isNotBlank()) {
+                    Text(
+                        text = meta1,
+                        color = Color(0xFFA0AAA7), // token-exempt: best-target meta grey
+                        fontSize = brandSp(11),
+                        lineHeight = brandSp(13),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                if (meta2.isNotBlank()) {
+                    Text(
+                        text = meta2,
+                        color = Color(0xFFA0AAA7), // token-exempt: best-target meta grey
+                        fontSize = brandSp(10.5),
+                        lineHeight = brandSp(12),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+            if (onPlay != null) {
                 Box(
                     modifier = Modifier
-                        .size(48.dp) // token-exempt: approved mockup play touch area
+                        .size(48.dp) // token-exempt: play touch
                         .semantics {
                             contentDescription =
-                                if (heroName.isBlank()) "Watch now" else "Watch $heroName now"
+                                if (title.isBlank()) "Watch now" else "Watch $title now"
                             role = Role.Button
                         }
                         .testTag("heroPlayButton")
-                        .clickable { (onPlayClick ?: onPostClick)(heroPost) },
+                        .clickable(onClick = onPlay),
                     contentAlignment = Alignment.Center,
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(38.dp) // token-exempt: approved mockup jade play circle
+                            .size(38.dp) // token-exempt: jade play circle
                             .clip(CircleShape)
                             .background(
                                 Brush.linearGradient(
@@ -682,13 +741,34 @@ fun HeroCarousel(
                             painter = painterResource(R.drawable.ic_player_play_filled),
                             contentDescription = null,
                             tint = Color.White,
-                            modifier = Modifier.size(16.dp), // token-exempt: approved mockup play glyph
+                            modifier = Modifier.size(16.dp), // token-exempt: play glyph
                         )
                     }
                 }
             }
         }
-    }
+        // Jade top shine hairline on the glass card.
+        Box(
+            Modifier
+                .align(Alignment.BottomStart)
+                .padding(start = 12.dp, end = 12.dp, bottom = 63.dp) // token-exempt: shine inset
+                .fillMaxWidth()
+                .height(1.dp) // token-exempt: shine hairline
+                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)),
+        )
+        CatalogImage(
+            url = post.posterUrl,
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier
+                .align(Alignment.TopStart)
+                .padding(start = 10.dp) // token-exempt: poster inset
+                .width(44.dp) // token-exempt: info poster
+                .height(60.dp) // token-exempt: info poster
+                .clip(RoundedCornerShape(6.dp)) // token-exempt: info poster radius
+                .clickable(onClick = onOpen),
+            fallbackLabel = null,
+        )
     }
 }
 
@@ -1150,15 +1230,14 @@ fun HeroSkeleton(modifier: Modifier = Modifier) {
                     .padding(start = 12.dp), // token-exempt: skeleton mirrors Home v4 hero
                 verticalArrangement = Arrangement.spacedBy(3.dp), // token-exempt: skeleton mirrors Home v4 hero
             ) {
-                ShimmerBox(Modifier.fillMaxWidth(0.5f).height(30.dp), shape = RaddTokens.Shape.Pill, highlightAlpha = HERO_SKELETON_SHIMMER_ALPHA, baseColor = barBase) // token-exempt: skeleton title geometry
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(end = 14.dp, bottom = HeroMockupContentBottomPadding), // token-exempt: skeleton mirrors approved hero
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    ShimmerBox(Modifier.width(92.dp).height(13.dp), shape = RaddTokens.Shape.Pill, highlightAlpha = HERO_SKELETON_SHIMMER_ALPHA, baseColor = barBase) // token-exempt: skeleton meta geometry
-                    ShimmerBox(Modifier.size(38.dp), shape = CircleShape, highlightAlpha = HERO_SKELETON_SHIMMER_ALPHA, baseColor = barBase) // token-exempt: skeleton play geometry
-                }
+                // Skeleton mirrors the 82% info card footprint.
+                ShimmerBox(
+                    Modifier.fillMaxWidth(0.82f).height(64.dp) // token-exempt: skeleton info card
+                        .padding(bottom = HeroMockupContentBottomPadding),
+                    shape = RoundedCornerShape(12.dp), // token-exempt: skeleton info radius
+                    highlightAlpha = HERO_SKELETON_SHIMMER_ALPHA,
+                    baseColor = barBase,
+                )
             }
         }
     }
@@ -1687,12 +1766,12 @@ internal fun heroHeightDp(widthDp: Int, heightDp: Int): Float {
     // melt, first rail still peeking below. Tablets cap instead
     // of becoming a banner wall.
     val byWidth = when {
-        widthDp >= 600 -> 430f
+        widthDp >= 600 -> 400f
         // Approved mockup: glass header + tabs ride ON the hero art, so
         // the block is chrome (~76dp) plus tall full-bleed art with the
         // title/meta/play at its foot: 372dp on a 360dp phone. Categories
         // and the first poster rail still peek below it.
-        else -> (widthDp * 372f / 360f).coerceIn(320f, 430f)
+        else -> (widthDp * 336f / 360f).coerceIn(300f, 400f) // best target hero block 336dp at 360
     }
     // Height cap wins in landscape: the 300dp floor must never
     // override it (800x360 gave a 300dp hero in a 360dp screen).
