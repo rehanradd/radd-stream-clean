@@ -339,14 +339,14 @@ fun RaddStreamTheme(
         // same token values for custom animations.
         motionScheme = MotionScheme.expressive(),
         content = {
-            // Panel font/spacing scale: density scales dp spacing,
-            // fontScale scales sp text. 100/100 = shipped look exactly.
+            // Rehan 25 Dec 17:56: app text is app-controlled only.
+            // Device font size never changes layout (font 1.0/1.3/2.0
+            // paint identical); only the panel design pct scales sp.
             val baseDensity = LocalDensity.current
             val scaledDensity = Density(
                 density = baseDensity.density *
                     design.spacingScalePct.coerceIn(80, 130) / 100f,
-                fontScale = baseDensity.fontScale *
-                    design.fontScalePct.coerceIn(85, 130) / 100f,
+                fontScale = fixedAppFontScale(design.fontScalePct),
             )
             CompositionLocalProvider(
                 LocalAppDesign provides design,
@@ -366,3 +366,7 @@ private fun mixColors(first: Color, second: Color): Color = Color(
     blue = (first.blue + second.blue) / 2f,
     alpha = (first.alpha + second.alpha) / 2f,
 )
+
+/** Device fontScale ignored: app design pct only (default 1.0). Pure. */
+internal fun fixedAppFontScale(designFontScalePct: Int): Float =
+    designFontScalePct.coerceIn(85, 130) / 100f

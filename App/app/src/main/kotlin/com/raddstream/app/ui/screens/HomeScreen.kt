@@ -1911,9 +1911,9 @@ internal fun HomeContent(
             // painted the section twice; the rail wins when present.
             if (!kidsMode && orderedRows.none { homeV4SectionSlot(it) == 95 }) item(key = "browse") {
                 BrowseSection(
-                    // S-2 (Dec 2026): the hoisted local, not state —
-                    // see the shared-facts block above.
                     facets = facets,
+                    pool = displayHeroItems + panelRows.flatMap { it.items } +
+                        state.languagePools.values.flatten(),
                     onFacetSelected = onFacetSelected,
                 )
                 Spacer(Modifier.height(RaddTokens.Space.Sm))
@@ -2187,7 +2187,15 @@ internal fun HomeHeader(
             modifier = Modifier
                 .weight(1f)
                 .height(40.dp) // token-exempt: approved mockup glass search height
-                // Approved layout: search merged over hero, no plate/border.
+                // Rehan 17:56: very light smoke only around header
+                // search — translucent dark, hairline, no heavy blur.
+                .clip(RoundedCornerShape(12.dp)) // token-exempt: smoke search radius
+                .background(Color.Black.copy(alpha = 0.16f))
+                .border(
+                    RaddTokens.Border.Hairline,
+                    Color.White.copy(alpha = 0.10f),
+                    RoundedCornerShape(12.dp), // token-exempt: smoke search radius
+                )
                 .clickable(onClick = onSearchClick)
                 .padding(start = 12.dp, end = 12.dp) // token-exempt: best-target search geometry
                 .testTag("homeSearchPill")
@@ -3184,6 +3192,7 @@ private fun KidsModeBanner(
 @Composable
 internal fun BrowseSection(
     facets: FacetsResponse?,
+    pool: List<Post> = emptyList(),
     onFacetSelected: (genre: String?, industry: String?, language: String?, network: String?) -> Unit,
 ) {
     val chips = remember(facets) { browseFacetChips(facets) }
@@ -3220,6 +3229,20 @@ internal fun BrowseSection(
                         },
                     contentAlignment = Alignment.Center,
                 ) {
+                    // Rehan 17:56: Networks card shows network picture
+                    // (representative title art from that network,
+                    // multimovies style); gradient stays fallback.
+                    val art = remember(pool, chip) { networkArtUrl(pool, chip) }
+                    if (art != null) {
+                        CatalogImage(
+                            url = art,
+                            contentDescription = null,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize(),
+                            fallbackLabel = null,
+                        )
+                        Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.38f)))
+                    }
                     Text(
                         text = chip.label.substringBefore(" \u00b7"),
                         fontSize = brandSp(12),
@@ -3235,6 +3258,16 @@ internal fun BrowseSection(
         }
         Spacer(Modifier.height(16.dp)) // token-exempt: approved mockup section gap
     }
+}
+
+/** Representative network picture: first pool title from that network. Pure. */
+internal fun networkArtUrl(pool: List<Post>, chip: FacetChip): String? {
+    val wire = chip.network?.trim()?.lowercase()?.replace('_', ' ') ?: return null
+    if (wire.isBlank()) return null
+    return pool.firstOrNull { post ->
+        val net = post.network?.trim()?.lowercase() ?: return@firstOrNull false
+        net.contains(wire) || wire.contains(net)
+    }?.heroArtUrl
 }
 
 /** Lazy identity of a facet chip: every facet field, network included.
