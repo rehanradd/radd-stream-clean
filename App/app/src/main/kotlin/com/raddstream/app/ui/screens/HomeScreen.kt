@@ -90,7 +90,6 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -2604,13 +2603,7 @@ internal fun HomeFilterRow(
                     // APK4809 hero tab contrast: muted grey vanished
                     // over bright hero art. Near-white + shadow both states.
                     color = if (isSelected) Color.White else Color.White.copy(alpha = 0.85f),
-                    style = TextStyle(
-                        shadow = Shadow(
-                            Color.Black.copy(alpha = 0.65f),
-                            Offset(0f, 1f),
-                            4f,
-                        ),
-                    ),
+                    style = TextStyle(shadow = RaddTokens.Elevation.TextShadow.HeroTitle),
                     maxLines = 1,
                     softWrap = false,
                     textAlign = TextAlign.Center,
