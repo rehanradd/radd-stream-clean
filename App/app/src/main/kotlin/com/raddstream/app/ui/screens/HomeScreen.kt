@@ -2538,7 +2538,7 @@ internal fun HomeCategoriesRow(
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
                             .fillMaxWidth()
-                            .padding(horizontal = 2.dp, bottom = 7.dp), // token-exempt: approved mockup category label
+                            .padding(start = 2.dp, end = 2.dp, bottom = 7.dp), // token-exempt: approved mockup category label
                     )
                 }
             }
