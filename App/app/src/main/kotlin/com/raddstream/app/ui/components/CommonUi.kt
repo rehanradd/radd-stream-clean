@@ -712,6 +712,9 @@ fun rememberDelayedVisible(
  */
 val CatalogGridColumns: GridCells = GridCells.Adaptive(minSize = 100.dp)
 
+/** Live wide channel cards: exact 2 per row (25 Dec Home-family). */
+val LiveWideGridColumns: GridCells = GridCells.Fixed(2)
+
 /**
  * The loading stand-in for a poster grid: the same [CatalogGridColumns], the same gutters and
  * the same tile shape as the cards that replace it, so nothing reflows when data arrives.

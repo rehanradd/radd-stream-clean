@@ -767,7 +767,7 @@ fun SearchScreen(
                             val q = state.query.trim()
                             val matchAt = if (q.isBlank()) -1 else label.indexOf(q, ignoreCase = true)
                             Row(
-                                modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp)
+                                modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp) // token-exempt: plan suggestion row 44dp
                                     .clip(RaddTokens.Shape.Input)
                                     .clickable { viewModel.runSuggestion(suggestion.searchQuery) }
                                     .padding(horizontal = RaddTokens.Space.Sm)

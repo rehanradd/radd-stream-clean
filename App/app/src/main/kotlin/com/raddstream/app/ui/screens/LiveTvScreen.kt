@@ -30,7 +30,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items as gridItems
@@ -364,6 +363,11 @@ internal fun LiveTvContent(
                     },
                     trailingContent = {
                         Row(verticalAlignment = Alignment.CenterVertically) {
+                            onBackClick?.let { back ->
+                                IconButton(onClick = back, modifier = Modifier.size(48.dp)) {
+                                    Icon(painterResource(R.drawable.ic_action_arrow_left), contentDescription = "Back")
+                                }
+                            }
                             IconButton(
                                 onClick = { onRefresh() },
                                 enabled = !state.isLoading,
@@ -782,7 +786,7 @@ internal fun LiveTvChannelGrid(
         val adDesign = com.raddstream.app.ui.theme.LocalAppDesign.current
         val adViewer = com.raddstream.app.ui.theme.LocalAdViewer.current
         LazyVerticalGrid(
-            columns = GridCells.Fixed(2),
+            columns = com.raddstream.app.ui.components.LiveWideGridColumns,
             state = listState,
             modifier = Modifier.fillMaxSize().testTag("liveTv_grid"),
             contentPadding = PaddingValues(top = RaddTokens.Space.Sm, bottom = 96.dp, start = RaddTokens.Space.Md, end = RaddTokens.Space.Md),
@@ -1547,7 +1551,11 @@ internal fun LiveTvChannelCard(
                     ),
                 )
                 Text(
-                    text = if (isDead) stringResource(R.string.live_tv_channel_unavailable) else channelShortMetaLine(channel),
+                    text = when {
+                        isDead -> stringResource(R.string.live_tv_channel_unavailable)
+                        isSelected -> listOf(categoryLabel(channel.category), "Live Now").filter { it.isNotBlank() }.joinToString(" • ")
+                        else -> channelShortMetaLine(channel)
+                    },
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,

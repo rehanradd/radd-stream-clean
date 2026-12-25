@@ -288,7 +288,7 @@ class Lane9PosterStyleTest {
         )
         assertTrue(
             "liveTv compact logo plate geometry kept",
-            "height(64.dp)" in liveTv,
+            "aspectRatio(CardGeometry.LIVE_WIDE_ASPECT)" in liveTv,
         )
     }
 
@@ -310,14 +310,14 @@ class Lane9PosterStyleTest {
         )
         assertTrue(
             "liveTv grid row gap reads Space.Sm",
-            "verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Xs)" in liveTv, // mockup Live rows
+            "verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm)" in liveTv, // wide-card grid
         )
         // Channel art geometry preserved, same as the shapes guard:
         // exact 82x52 home-rail card, shiny compact 64dp plate.
         assertTrue("liveTv home-rail exact 82x52 card kept", "size(width = 82.dp, height = 52.dp)" in liveTv)
         assertTrue(
             "liveTv compact logo plate geometry kept",
-            "height(64.dp)" in liveTv,
+            "aspectRatio(CardGeometry.LIVE_WIDE_ASPECT)" in liveTv,
         )
     }
 
@@ -334,7 +334,7 @@ class Lane9PosterStyleTest {
         )
         assertEquals(
             "liveTv header/search/count gutter rows read Space.Lg/Xs",
-            5,
+            4,
             Regex(
                 Regex.escape(
                     "padding(horizontal = RaddTokens.Space.Lg, vertical = RaddTokens.Space.Xs)",
@@ -346,7 +346,7 @@ class Lane9PosterStyleTest {
         assertTrue("liveTv home-rail exact 82x52 card kept", "size(width = 82.dp, height = 52.dp)" in liveTv)
         assertTrue(
             "liveTv compact logo plate geometry kept",
-            "height(64.dp)" in liveTv,
+            "aspectRatio(CardGeometry.LIVE_WIDE_ASPECT)" in liveTv,
         )
     }
 
@@ -370,7 +370,7 @@ class Lane9PosterStyleTest {
         )
         assertEquals(
             "liveTv query chip and LIVE/star column gaps read Space.Xs",
-            3,
+            2,
             Regex(
                 Regex.escape("spacedBy(RaddTokens.Space.Xs)"),
             ).findAll(liveTv).count(),
@@ -380,7 +380,7 @@ class Lane9PosterStyleTest {
         assertTrue("liveTv home-rail exact 82x52 card kept", "size(width = 82.dp, height = 52.dp)" in liveTv)
         assertTrue(
             "liveTv compact logo plate geometry kept",
-            "height(64.dp)" in liveTv,
+            "aspectRatio(CardGeometry.LIVE_WIDE_ASPECT)" in liveTv,
         )
     }
 
@@ -403,7 +403,7 @@ class Lane9PosterStyleTest {
         // vertical/horizontal. All five read the token, none raw.
         assertEquals(
             "liveTv title, cached-notice, grid and inline-meta gaps read Space.Sm",
-            4,
+            5,
             Regex(
                 Regex.escape("spacedBy(RaddTokens.Space.Sm)"),
             ).findAll(liveTv).count(),
@@ -426,7 +426,7 @@ class Lane9PosterStyleTest {
         assertTrue("liveTv home-rail exact 82x52 card kept", "size(width = 82.dp, height = 52.dp)" in liveTv)
         assertTrue(
             "liveTv compact logo plate geometry kept",
-            "height(64.dp)" in liveTv,
+            "aspectRatio(CardGeometry.LIVE_WIDE_ASPECT)" in liveTv,
         )
     }
 

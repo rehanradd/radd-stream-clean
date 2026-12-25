@@ -21,7 +21,7 @@ class LiveSearchHomeFamilyTest {
 
     @Test fun liveWideCardsMutedRestoreNoLanguageOptions() {
         val live = src("LiveTvScreen.kt")
-        assertTrue(live.contains("GridCells.Fixed(2)"))
+        assertTrue(live.contains("LiveWideGridColumns"))
         assertTrue(live.contains("LivePopularSlider"))
         assertTrue(live.contains("selectInline(saved, muted = true)"))
         assertTrue(live.contains("Tap a channel to watch live"))
