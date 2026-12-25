@@ -102,7 +102,12 @@ fun visibleHomeRows(sections: List<HomeSection>, hasContinueWatching: Boolean): 
     val shown = mutableListOf<HomeSection>()
     var content = 0
     var nonContent = 0
-    for (section in sections) {
+    // APK4740 Punjabi crash: two sections can carry one key (a panel
+    // rail re-publishing a built-in/language-pool key). The feed keys
+    // every rail item "rail:<key>", so a duplicate key is a Compose
+    // duplicate-key crash, not a cosmetic repeat. First rail wins —
+    // the language pool is prepended, so it keeps its slot.
+    for (section in sections.distinctBy { it.key }) {
         if (content >= contentRows) break
         if (section.visible) {
             shown += section
@@ -646,6 +651,13 @@ data class HomeSection(
      * server answer for this rail.
      */
     val restored: Boolean = false,
+    /**
+     * Server `language=` filter (`punjabi`, etc.), or null. Only the
+     * synthetic named-language pool rail sets one; its See-all must
+     * land on Search with language= applied, never Browse-all and
+     * never industry= (Punjabi is a language, not an industry).
+     */
+    val language: String? = null,
 ) {
     val visible: Boolean get() = items.isNotEmpty() && error == null
 
@@ -662,7 +674,7 @@ data class HomeSection(
      * none either: Browse cannot reproduce a taste-ranked order, so its
      * "See all" would silently re-sort the picks to freshest-first.
      */
-    val browseEquivalent: Boolean get() = genre == null && (sort == null || sort == "trending") && relatedWorkId == null && !forYou
+    val browseEquivalent: Boolean get() = genre == null && language == null && (sort == null || sort == "trending") && relatedWorkId == null && !forYou
 
     /**
      * A rail that already has rows and whose newest refresh came back empty-handed. Without

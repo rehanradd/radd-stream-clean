@@ -972,7 +972,11 @@ internal fun heroArtCandidates(post: Post): List<String> =
 internal fun heroSlidesWithUsableArt(posts: List<Post>): List<Post> {
     val withArt = posts.map { it to heroArtCandidates(it) }.filter { it.second.isNotEmpty() }
     val remote = withArt.filter { (_, candidates) -> candidates.any { !isBundledHeroArtUrl(it) } }
+    // APK4740: season/language twins of one work share a workRef,
+    // hence one heroSlideKey — duplicate pager keys crash. One
+    // slide per identity, first (best-ranked) wins.
     return remote.ifEmpty { withArt }.map { it.first }
+        .distinctBy { heroSlideKey(it) }
 }
 
 /**

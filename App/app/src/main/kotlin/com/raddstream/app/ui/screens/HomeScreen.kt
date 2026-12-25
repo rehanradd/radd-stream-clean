@@ -450,6 +450,28 @@ internal fun homeV4OrderedSections(rows: List<HomeSection>): List<HomeSection> {
 internal fun homeV4IsTop10(section: HomeSection): Boolean =
     homeV4SectionSlot(section) == 70
 
+/** Where a rail's See-all lands. Pure. */
+internal data class HomeRailSeeAllDoor(
+    val facet: Boolean,
+    val genre: String? = null,
+    val industry: String? = null,
+    val language: String? = null,
+)
+
+/**
+ * APK4740: a rail that was fetched by a server facet must See-all
+ * into Search with that same facet — south_indian by industry=,
+ * the Punjabi pool by language=punjabi (never industry=punjabi,
+ * which Search cannot apply, and never Browse-all, which loses
+ * the filter the viewer just picked). Ordinary rails keep Browse.
+ */
+internal fun homeRailSeeAllDoor(section: HomeSection): HomeRailSeeAllDoor = when {
+    section.industry != null -> HomeRailSeeAllDoor(facet = true, industry = section.industry)
+    section.language != null -> HomeRailSeeAllDoor(facet = true, language = section.language)
+    section.genre != null -> HomeRailSeeAllDoor(facet = true, genre = section.genre)
+    else -> HomeRailSeeAllDoor(facet = false)
+}
+
 /** One mockup Categories card and the door it opens. */
 internal data class HomeCategory(
     val label: String,
@@ -963,6 +985,7 @@ internal fun HomeContent(
             type = null,
             items = pool.orEmpty(),
             loading = loading && pool.isNullOrEmpty(),
+            language = wire,
         )
     }
     val shownRows = visibleHomeRows(
@@ -1222,8 +1245,9 @@ internal fun HomeContent(
             enteredIds = enteredRailKeys,
             onEntered = { enteredRailKeys = enteredRailKeys + it },
             onSeeAll = {
-                if (section.industry != null) {
-                    onFacetSelected(null, section.industry, null, null)
+                val door = homeRailSeeAllDoor(section)
+                if (door.facet) {
+                    onFacetSelected(door.genre, door.industry, door.language, null)
                 } else {
                     onBrowseType(section.type, section.sort)
                 }
@@ -1486,7 +1510,7 @@ internal fun HomeContent(
                         contentPadding = PaddingValues(horizontal = 12.dp), // token-exempt: Home v4 mockup CW geometry
                         horizontalArrangement = Arrangement.spacedBy(8.dp), // token-exempt: Home v4 mockup CW gap
                     ) {
-                        items(displayContinueWatching, key = { it.post.id.toString() + it.resumeLabel }) { tile ->
+                        items(displayContinueWatching.distinctBy { continueWatchingKey(it) }, key = { continueWatchingKey(it) }) { tile ->
                             ContinueWatchingCard(
                                 // Home v4 exact mockup: 166dp card at 360dp.
                                 cardWidth = (screenWidthDp * 166 / 360).dp, // token-exempt: Home v4 mockup CW width
@@ -1726,6 +1750,15 @@ internal fun HomeContent(
     }
 }
 
+
+/** Rail cells actually painted: art rule, one cell per listKey, capped. Pure. */
+internal fun homeRailDisplayItems(items: List<Post>, limit: Int): List<Post> =
+    homeRailItemsWithArt(items).distinctBy { it.listKey }.take(limit)
+
+/** Continue Watching lazy identity: listKey, never the raw post id
+ *  (v2 rows share the 0/negative sentinel, so id+label collides). Pure. */
+internal fun continueWatchingKey(tile: ResumeTile): String =
+    tile.post.listKey + ":" + tile.workRef + ":" + tile.season + ":" + tile.episode
 
 /** Home 100 (13 Dec): no blank placeholder cards — when a rail has real
  *  art, art-less rows drop out; if none has art (offline/tests) keep all. */
@@ -2774,7 +2807,7 @@ internal fun BrowseSection(
             contentPadding = PaddingValues(horizontal = 12.dp), // token-exempt: Home v4 mockup Networks geometry
             horizontalArrangement = Arrangement.spacedBy(6.dp), // token-exempt: Home v4 mockup Networks gap
         ) {
-            items(chips, key = { listOf(it.genre, it.industry, it.language).toString() }) { chip ->
+            items(chips, key = { facetChipKey(it) }) { chip ->
                 val palette = RaddHomeCategoryPalettes[
                     (chip.label.hashCode() and Int.MAX_VALUE) % RaddHomeCategoryPalettes.size
                 ]
@@ -2812,6 +2845,13 @@ internal fun BrowseSection(
         Spacer(Modifier.height(13.dp)) // token-exempt: Home v4 mockup section gap
     }
 }
+
+/** Lazy identity of a facet chip: every facet field, network included.
+ *  APK4740: network chips (Netflix/Amazon/...) carry genre=industry=
+ *  language=null, so the old key was "[null, null, null]" for every
+ *  network card — a duplicate-key crash when the row composed. Pure. */
+internal fun facetChipKey(chip: FacetChip): String =
+    listOf(chip.genre, chip.industry, chip.language, chip.network).toString()
 
 /** One facet chip. Internal (not private) so BrowseFacetChipsTest can read the labels. */
 internal data class FacetChip(val label: String, val genre: String?, val industry: String?, val language: String?, val network: String? = null)
@@ -2907,7 +2947,7 @@ internal fun browseFacetChips(facets: FacetsResponse?): List<FacetChip> {
         .distinctBy { it.network }
     if (networkChips.isNotEmpty()) return networkChips
     return (genreChips + industryChips + languageChips)
-        .distinctBy { listOf(it.genre, it.industry, it.language) }
+        .distinctBy { facetChipKey(it) }
 }
 
 /**
@@ -3088,8 +3128,17 @@ private fun HomeRailSection(
                         modifier = Modifier.padding(start = 12.dp, bottom = 4.dp), // token-exempt: Home v4 rail subtitle geometry
                     )
                 }
-                val railItems = homeRailItemsWithArt(section.items)
-                    .take(if (homeV4IsTop10(section)) 10 else railCards.coerceIn(3, 50))
+                // APK4740 Punjabi crash again: the pool fetch deduped
+                // by listKey, but every other rail (south_indian,
+                // pakistani, panel) could still carry the same work
+                // twice; under the Punjabi filter both twins match
+                // and MediaRail's listKey lazy key collides = crash.
+                // Dedupe at the render gate, before the take, so a
+                // twin never eats a slot either.
+                val railItems = homeRailDisplayItems(
+                    section.items,
+                    if (homeV4IsTop10(section)) 10 else railCards.coerceIn(3, 50),
+                )
                 MediaRail(
                     items = railItems,
                     key = { post -> post.listKey },
