@@ -280,11 +280,10 @@ object RaddTokens {
         val DetailTitleMinHeight: Dp = 64.dp
         /** Detail hero tap-play disc (MovieBox/YouTube tap thumbnail). */
         val DetailHeroPlayDisc: Dp = 64.dp
-        /** Smaller player-look Play disc (poster + inline chrome),
-         *  centred inside its 48dp [Touch.MinTarget] touch wrapper:
-         *  the disc reads small like the real player, the tap
-         *  target still clears the floor. */
-        val DetailInlinePlayDiscSize: Dp = 40.dp
+        /** Player-look Play disc on the Detail poster (owner
+         *  25 Dec: smaller than the old big disc, 48-54dp):
+         *  52dp, and the disc is its own touch target. */
+        val DetailInlinePlayDiscSize: Dp = 52.dp
         /** Stuck sticky Play/Download bar top padding, below the floating bar. */
         val DetailStickyActionsStuckTopPadding: Dp = 56.dp
         /** Trailer button top offset over the backdrop hero. */

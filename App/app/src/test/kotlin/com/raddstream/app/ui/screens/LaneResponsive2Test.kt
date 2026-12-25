@@ -94,28 +94,28 @@ class LaneResponsive2Test {
     }
 
     @Test
-    fun dropdownRowWrapsAt320dpAndLargeFont() {
-        // 320dp screen, 12dp gutter each side: 296dp content.
+    fun dropdownRowStaysOneRowAt320dpAndLargeFont() {
+        // Owner 25 Dec: language + quality (+ season) in ONE
+        // row at every width/font; fit is the pill's job
+        // (small icons, label wraps inside, never ellipsizes),
+        // not a second stacked row on every normal phone.
         assertEquals(
-            DetailDropdownLayout.TWO_THEN_ONE,
+            DetailDropdownLayout.ONE_ROW,
             detailDropdownLayout(296f, pillCount = 3, fontScale = 1f),
         )
-        // Large font wraps even on a wide phone.
         assertEquals(
-            DetailDropdownLayout.TWO_THEN_ONE,
+            DetailDropdownLayout.ONE_ROW,
             detailDropdownLayout(393f - 24f, pillCount = 3, fontScale = 1.3f),
         )
-        // APK4740: normal phone three pills ellipsized in one
-        // row, so they wrap two-then-one; wide screens keep one row.
         assertEquals(
-            DetailDropdownLayout.TWO_THEN_ONE,
+            DetailDropdownLayout.ONE_ROW,
             detailDropdownLayout(360f - 24f, pillCount = 3, fontScale = 1f),
         )
         assertEquals(
             DetailDropdownLayout.ONE_ROW,
             detailDropdownLayout(430f, pillCount = 3, fontScale = 1f),
         )
-        // Movie (two pills) shares one row even at 320dp.
+        // Movie (two pills, season hidden) shares one row too.
         assertEquals(
             DetailDropdownLayout.ONE_ROW,
             detailDropdownLayout(296f, pillCount = 2, fontScale = 1.3f),

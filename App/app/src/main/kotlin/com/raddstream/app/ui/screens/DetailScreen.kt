@@ -22,8 +22,6 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.LinearWavyProgressIndicator
@@ -1916,97 +1914,43 @@ internal fun DetailContent(
             }
         }
 
-        // Detail v8 exact copy: Language / Quality / Season are
-        // three dropdown pills in ONE row (globe / gauge / layers,
-        // 44dp, icon 20dp), each opening its bottom sheet. A movie
-        // has no season pill; a title with no known language or no
-        // quality truth shows only the pills it can honestly name.
-        if (detailChips.isNotEmpty() || qualityOptions.isNotEmpty() ||
-            detailSelectedSeason != null
-        ) {
-            item(key = "detail-dropdowns", contentType = "detail-dropdowns") {
-                // 320dp / large font: three pills in one row ellipsize
-                // every label, so they wrap two-then-one (Season full
-                // width below Language+Quality). Wider/normal font
-                // keeps the mockup one row.
-                BoxWithConstraints(modifier = pageSides.fillMaxWidth()) {
-                    val pillCount = listOf(
-                        detailChips.isNotEmpty(),
-                        qualityOptions.isNotEmpty(),
-                        detailSelectedSeason != null,
-                    ).count { it }
-                    val layout = detailDropdownLayout(
-                        availableWidthDp = maxWidth.value,
-                        pillCount = pillCount,
-                        fontScale = LocalDensity.current.fontScale,
+        // Owner 25 Dec: ONE dropdown row on every Detail —
+        // audio language + quality with icons, plus season on a
+        // series (a movie hides season). Language always names
+        // an audio (unknown = Original, never None) and quality
+        // always names the pick (unknown copy = Auto, it still
+        // plays), so movie and series read as one pattern. The
+        // row never wraps to two lines: pills share the width
+        // by label need (language longest, quality shortest)
+        // and labels wrap inside their pill at large font.
+        item(key = "detail-dropdowns", contentType = "detail-dropdowns") {
+            Row(
+                modifier = pageSides.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                DetailLanguageDropdown(
+                    chips = detailChips,
+                    selectedAudio = selectedAudio,
+                    onSelectAudio = onSelectAudio,
+                    modifier = Modifier.weight(1.25f),
+                )
+                DetailQualitySelector(
+                    modifier = Modifier.weight(0.95f),
+                    qualityOptions = qualityOptions,
+                    lockedBands = lockedQualityBands,
+                    selectedBand = selectedBand,
+                    onOpenQualitySheet = onOpenQualitySheet,
+                    onLockedQualityBand = onLockedQualityBand,
+                )
+                detailSelectedSeason?.let { season ->
+                    SeasonDropdown(
+                        seasons = seasons,
+                        selectedSeason = season.number,
+                        onSelectSeason = onSelectEpisodeRowSeason,
+                        compact = true,
+                        modifier = Modifier.weight(1.05f),
                     )
-                    if (layout == DetailDropdownLayout.TWO_THEN_ONE) {
-                        Column(
-                            verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm),
-                        ) {
-                            Row(
-                                horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                DetailLanguageDropdown(
-                                    chips = detailChips,
-                                    selectedAudio = selectedAudio,
-                                    onSelectAudio = onSelectAudio,
-                                    modifier = Modifier.weight(1f),
-                                )
-                                DetailQualitySelector(
-                                    modifier = Modifier.weight(1f),
-                                    qualityOptions = qualityOptions,
-                                    lockedBands = lockedQualityBands,
-                                    selectedBand = selectedBand,
-                                    onOpenQualitySheet = onOpenQualitySheet,
-                                    onLockedQualityBand = onLockedQualityBand,
-                                )
-                            }
-                            detailSelectedSeason?.let { season ->
-                                SeasonDropdown(
-                                    seasons = seasons,
-                                    selectedSeason = season.number,
-                                    onSelectSeason = onSelectEpisodeRowSeason,
-                                    compact = true,
-                                    modifier = Modifier.fillMaxWidth(),
-                                )
-                            }
-                        }
-                    } else {
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            if (detailChips.isNotEmpty()) {
-                                DetailLanguageDropdown(
-                                    chips = detailChips,
-                                    selectedAudio = selectedAudio,
-                                    onSelectAudio = onSelectAudio,
-                                    modifier = Modifier.weight(1f),
-                                )
-                            }
-                            if (qualityOptions.isNotEmpty()) {
-                                DetailQualitySelector(
-                                    modifier = Modifier.weight(1f),
-                                    qualityOptions = qualityOptions,
-                                    lockedBands = lockedQualityBands,
-                                    selectedBand = selectedBand,
-                                    onOpenQualitySheet = onOpenQualitySheet,
-                                    onLockedQualityBand = onLockedQualityBand,
-                                )
-                            }
-                            detailSelectedSeason?.let { season ->
-                                SeasonDropdown(
-                                    seasons = seasons,
-                                    selectedSeason = season.number,
-                                    onSelectSeason = onSelectEpisodeRowSeason,
-                                    compact = true,
-                                    modifier = Modifier.weight(1f),
-                                )
-                            }
-                        }
-                    }
                 }
             }
         }
@@ -2174,6 +2118,44 @@ internal fun DetailContent(
                         },
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
+                    // Cast faces on the main page too (movie cast
+                    // was text-only, APK4740/4753): top-3 circular
+                    // faces, top-anchored crop, initials when a
+                    // face photo is not proven. Paint only — the
+                    // row tap still opens More with every card.
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Xxs),
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.clearAndSetSemantics { },
+                    ) {
+                        detailStarringFaceNames(people).forEach { actor ->
+                            Box(
+                                modifier = Modifier
+                                    .size(36.dp) // token-exempt: Starring face circle
+                                    .clip(CircleShape)
+                                    .background(MaterialTheme.colorScheme.surfaceContainer),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                val photo = castPhotoUrl(peoplePhotos[actor])
+                                if (photo != null) {
+                                    CatalogImage(
+                                        url = photo,
+                                        contentDescription = null,
+                                        modifier = Modifier.fillMaxSize(),
+                                        contentScale = ContentScale.Crop,
+                                        alignment = Alignment.TopCenter,
+                                        surface = ImageSurface.DetailPoster,
+                                        fallbackLabel = null,
+                                        loadingContent = { DetailCastInitials(actor, small = true) },
+                                        errorContent = { DetailCastInitials(actor, small = true) },
+                                    )
+                                } else {
+                                    DetailCastInitials(actor, small = true)
+                                }
+                            }
+                        }
+                    }
+                    Spacer(Modifier.width(RaddTokens.Space.Sm))
                     Text(
                         text = detailStarringLine(people),
                         style = MaterialTheme.typography.bodyMedium.copy(
@@ -2897,6 +2879,9 @@ private fun DetailMoreSheet(
     }
 }
 
+/** More-sheet cast face aspect: ~104 wide x 124 tall, face not cropped. */
+internal const val DETAIL_CAST_FACE_ASPECT: Float = 104f / 124f
+
 /** Cast card, More sheet only: photo top, name, character in jade. */
 @Composable
 private fun DetailCastCard(
@@ -2918,37 +2903,31 @@ private fun DetailCastCard(
                     ". View titles"
             },
     ) {
-        // APK4740: small portrait photo, top-anchored — the old
-        // full-width 70dp landscape Crop cut faces off headshots.
+        // Face fills the card width (~104x124dp in the
+        // 3-across More grid), top-anchored so heads are
+        // never cropped. The old 56dp centred photo read
+        // as a thumbnail, not a cast face (APK4753).
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(top = RaddTokens.Space.Sm),
+                .aspectRatio(DETAIL_CAST_FACE_ASPECT)
+                .background(MaterialTheme.colorScheme.surfaceContainer),
             contentAlignment = Alignment.Center,
         ) {
-            Box(
-                modifier = Modifier
-                    .width(56.dp) // token-exempt: More sheet cast photo
-                    .aspectRatio(CardGeometry.POSTER_ASPECT)
-                    .clip(RaddTokens.Shape.Poster)
-                    .background(MaterialTheme.colorScheme.surfaceContainer),
-                contentAlignment = Alignment.Center,
-            ) {
-                if (photoUrl != null) {
-                    CatalogImage(
-                        url = photoUrl,
-                        contentDescription = null,
-                        modifier = Modifier.fillMaxSize(),
-                        contentScale = ContentScale.Crop,
-                        alignment = Alignment.TopCenter,
-                        surface = ImageSurface.DetailPoster,
-                        fallbackLabel = null,
-                        loadingContent = { DetailCastInitials(actor) },
-                        errorContent = { DetailCastInitials(actor) },
-                    )
-                } else {
-                    DetailCastInitials(actor)
-                }
+            if (photoUrl != null) {
+                CatalogImage(
+                    url = photoUrl,
+                    contentDescription = null,
+                    modifier = Modifier.fillMaxSize(),
+                    contentScale = ContentScale.Crop,
+                    alignment = Alignment.TopCenter,
+                    surface = ImageSurface.DetailPoster,
+                    fallbackLabel = null,
+                    loadingContent = { DetailCastInitials(actor) },
+                    errorContent = { DetailCastInitials(actor) },
+                )
+            } else {
+                DetailCastInitials(actor)
             }
         }
         Column(
@@ -2987,16 +2966,21 @@ private fun DetailCastCard(
 }
 
 @Composable
-private fun DetailCastInitials(actor: String) {
+private fun DetailCastInitials(actor: String, small: Boolean = false) {
     val initials = actor.split(" ")
         .filter { it.isNotBlank() }
         .take(2)
         .joinToString("") { it.first().uppercase() }
     Text(
         text = initials.ifBlank { "?" },
-        style = MaterialTheme.typography.titleLarge,
+        style = if (small) {
+            MaterialTheme.typography.titleSmall
+        } else {
+            MaterialTheme.typography.titleLarge
+        },
         fontWeight = FontWeight.Bold,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
+        maxLines = 1,
         modifier = Modifier.clearAndSetSemantics { },
     )
 }
@@ -3063,6 +3047,10 @@ internal fun detailSelectedEpisode(
 }
 
 /** Main-page Starring line: first two billed names, one line. Pure. */
+/** Starring face circles: the top-billed three, in billing order. Pure. */
+internal fun detailStarringFaceNames(people: List<String>): List<String> =
+    people.filter { it.isNotBlank() }.distinctBy { it.lowercase() }.take(3)
+
 internal fun detailStarringLine(people: List<String>): String =
     "Starring " + people.filter { it.isNotBlank() }.take(2).joinToString(", ")
 
@@ -3460,9 +3448,11 @@ private fun DetailHeroSection(
                             }
                         },
                         enabled = playEnabled,
-                        // 48dp touch wrapper; the smaller player-look
-                        // disc is paint inside it, not the target.
-                        modifier = Modifier.size(RaddTokens.Touch.MinTarget)
+                        // 52dp player-look disc is its own touch
+                        // target (above the 48dp floor).
+                        modifier = Modifier.size(
+                            RaddTokens.Component.DetailInlinePlayDiscSize,
+                        )
                             .testTag("detail-inline-playpause")
                             .semantics { contentDescription = "Play" },
                     ) {
@@ -3591,7 +3581,14 @@ private fun DetailInlinePosterArt(
         contentDescription = null,
         modifier = Modifier.fillMaxSize().then(sharedElement),
         contentScale = ContentScale.Crop,
-        alignment = Alignment.Center,
+        // A landscape backdrop centres; a portrait poster
+        // crop-filled into 16:9 anchors to the top so faces
+        // at the poster's head are never cut by the crop.
+        alignment = if (detailHeroArtTopAnchored(artUrl, backdropUrl)) {
+            Alignment.TopCenter
+        } else {
+            Alignment.Center
+        },
         surface = ImageSurface.Hero,
         slotAspect = CardGeometry.WIDE_ART_ASPECT,
         fitWideArt = false,
@@ -3612,6 +3609,10 @@ private fun DetailInlinePosterArt(
         errorContent = { DetailHeroPosterPlaceholder(post) },
     )
 }
+
+/** Hero art crop anchor, pure: only the chosen backdrop centres; poster/fallback art top-anchors so faces survive the 16:9 crop. */
+internal fun detailHeroArtTopAnchored(artUrl: String?, backdropUrl: String?): Boolean =
+    artUrl != null && artUrl != backdropUrl
 
 /** Inline preview audio tag: the Detail pick as a BCP-47 tag, null = copy default. Pure. */
 internal fun detailInlineAudioTag(audioLanguage: String?): String? =
@@ -4259,10 +4260,11 @@ internal fun detailHeroPlaceholderUrl(post: PostDetail): String? =
  * Hero placeholder: the tapped poster, crop-filled and dimmed, so the
  * first Detail frame is artwork over gradient — never the black
  * 00:00-style void. No poster means the branded fallback card.
- * Detail v8: the placeholder paints NO title. The big centre Play
- * disc + pill sit over this surface, and DetailTitleBlock below the
- * hero is the one painted title — a centred fallback title here was
- * overlapped by the Play pill and duplicated the title below.
+ * With art, the placeholder paints no title (DetailTitleBlock
+ * below is the one title). With NO art at all the fallback
+ * names the title over the branded gradient — a bare mark on
+ * a dark void read as a broken empty hero (APK4753 golden);
+ * the Play disc now sits bottom-left, clear of the centre.
  */
 @Composable
 private fun DetailHeroPosterPlaceholder(post: PostDetail) {
@@ -4283,10 +4285,11 @@ private fun DetailHeroPosterPlaceholder(post: PostDetail) {
                 contentDescription = null,
                 modifier = Modifier.fillMaxSize(),
                 contentScale = ContentScale.Crop,
+                alignment = Alignment.TopCenter,
                 surface = ImageSurface.Hero,
                 fallbackLabel = null,
-                loadingContent = { ImageFallbackCard(label = null, tone = FallbackTone.Hero, large = true, modifier = Modifier.fillMaxSize()) },
-                errorContent = { ImageFallbackCard(label = null, tone = FallbackTone.Hero, large = true, modifier = Modifier.fillMaxSize()) },
+                loadingContent = { ImageFallbackCard(label = detailDisplayTitle(post), tone = FallbackTone.Hero, large = true, modifier = Modifier.fillMaxSize()) },
+                errorContent = { ImageFallbackCard(label = detailDisplayTitle(post), tone = FallbackTone.Hero, large = true, modifier = Modifier.fillMaxSize()) },
             )
             Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.18f)))
             CircularProgressIndicator(
@@ -4298,7 +4301,7 @@ private fun DetailHeroPosterPlaceholder(post: PostDetail) {
                 strokeWidth = RaddTokens.Spinner.StrokeInline,
             )
         } else {
-            ImageFallbackCard(label = null, tone = FallbackTone.Hero, large = true, modifier = Modifier.fillMaxSize())
+            ImageFallbackCard(label = detailDisplayTitle(post), tone = FallbackTone.Hero, large = true, modifier = Modifier.fillMaxSize())
         }
     }
 }
@@ -5022,12 +5025,15 @@ internal fun detailMoreSheetSubtitles(options: List<QualityOption>): String {
 }
 
 /**
- * Dropdown row layout at a content width. Three pills in one row
- * need ~360dp for their labels ("Season 1" beside icon+chevron);
- * at 320dp screens (296dp content after the 12dp gutter) or large
- * fonts they wrap two-then-one instead of ellipsizing every label.
- * Two pills (movie) always share one row; one pill is full width.
- * Pure.
+ * Dropdown row layout. Owner 25 Dec: language + quality
+ * (+ season on a series) stay in ONE row at every width and
+ * font scale — the old two-then-one wrap below 420dp made
+ * every normal phone read stacked, against the one-row rule.
+ * Fit comes from the pill itself (small icon/chevron, label
+ * wraps inside the pill, never ellipsizes) and from width
+ * shared by label need, not from a second row. Pure; the
+ * width/count/scale inputs stay so callers and tests keep
+ * naming the case they mean.
  */
 internal enum class DetailDropdownLayout { ONE_ROW, TWO_THEN_ONE }
 
@@ -5035,16 +5041,7 @@ internal fun detailDropdownLayout(
     availableWidthDp: Float,
     pillCount: Int,
     fontScale: Float,
-): DetailDropdownLayout =
-    // APK4740: three series pills in one row at phone width left
-    // ~42dp for each label beside icon+chevron, so "Season 1" /
-    // "Auto · 1080p" ellipsized. Each pill needs ~140dp; below
-    // 420dp content (or large font) wrap two-then-one instead.
-    if (pillCount >= 3 && (availableWidthDp < 420f || fontScale > 1.15f)) {
-        DetailDropdownLayout.TWO_THEN_ONE
-    } else {
-        DetailDropdownLayout.ONE_ROW
-    }
+): DetailDropdownLayout = DetailDropdownLayout.ONE_ROW
 
 /**
  * v8 dropdown pill: icon 20dp + label + chevron, 44dp minimum
@@ -5069,14 +5066,14 @@ private fun DetailDropdownPill(
             .background(MaterialTheme.colorScheme.surface)
             .clickable(role = Role.Button, onClick = onClick)
             .semantics { this.contentDescription = contentDescription }
-            .padding(horizontal = RaddTokens.Space.Sm),
+            .padding(horizontal = RaddTokens.Space.Xs),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Xs),
+        horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Xxs),
     ) {
         Icon(
             painterResource(iconRes),
             contentDescription = null,
-            modifier = Modifier.size(RaddTokens.Icon.Md),
+            modifier = Modifier.size(RaddTokens.Icon.Sm),
             tint = MaterialTheme.colorScheme.primary,
         )
         Text(
@@ -5096,7 +5093,7 @@ private fun DetailDropdownPill(
             Icon(
                 painterResource(R.drawable.ic_action_keyboard_arrow_down),
                 contentDescription = null,
-                modifier = Modifier.size(RaddTokens.Icon.Md),
+                modifier = Modifier.size(RaddTokens.Icon.Sm),
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
@@ -5440,7 +5437,12 @@ private fun PrimaryActions(
                         .heightIn(min = 44.dp) // token-exempt: v8 button height
                         .shinyJadeBackground(RaddTokens.Shape.Pill, enabled = playEnabled)
                         .pressScale(playSource)
-                        .testTag(PrimaryPlayPillTag), // visible Play/Resume text is the label; hero disc keeps its Play description
+                        .testTag(PrimaryPlayPillTag)
+                        .semantics {
+                            // Spoken name keeps the resume episode/time
+                            // the short visible "Play Now" leaves out.
+                            contentDescription = playLabel
+                        },
                     shape = RaddTokens.Shape.Pill,
                     colors = ButtonDefaults.filledTonalButtonColors(
                         containerColor = Color.Transparent,
@@ -5766,75 +5768,52 @@ internal fun DetailQualitySelector(
         .filter { it.band in lockedBands }
         .minByOrNull { bandRank(it.band) }
         ?.band
-    // Round-6 motion: the selector expands / collapses with an
-    // AnimatedVisibility on the expressive spatial + effects specs —
-    // it fades + rises in when quality options arrive, and out when
-    // they empty, instead of popping. While empty the content is not
-    // composed at all, so the "empty hides the selector" contract
-    // (DetailQualitySelectorTest) holds exactly as before. The specs
-    // come from RaddMotion (same M3 Expressive token values);
-    // MaterialTheme.motionScheme exposes no such callables in
-    // material3 1.5.0 (CI 45641979193).
-    AnimatedVisibility(
-        visible = playable.isNotEmpty(),
-        modifier = modifier,
-        enter = fadeIn(
-            animationSpec = RaddMotion.defaultEffects(),
-        ) + slideInVertically(
-            initialOffsetY = { it / 4 },
-            animationSpec = RaddMotion.defaultSpatial(),
-        ),
-        exit = fadeOut(
-            animationSpec = RaddMotion.defaultEffects(),
-        ) + slideOutVertically(
-            targetOffsetY = { it / 4 },
-            animationSpec = RaddMotion.defaultSpatial(),
-        ),
-    ) {
-        // v8: gauge pill in the dropdown row — "Auto" or the picked
-        // band short name. Tap opens the existing quality bottom
-        // sheet (browse mode: pick, re-warm, never play). A locked
-        // top band rides as the crown/lock trailing door instead
-        // of the chevron; its tap answers with the upsell.
-        val pillLabel = if (isAuto) {
-            selection
-        } else {
-            upgradeBandShortName(selectedBand.orEmpty())
-        }
-        DetailDropdownPill(
-            iconRes = R.drawable.ic_action_sliders,
-            label = pillLabel,
-            contentDescription = "Quality, $selection",
-            onClick = onOpenQualitySheet,
-            modifier = Modifier.fillMaxWidth(),
-            trailing = topLockedBand?.let { band ->
-                {
-                    Box(
-                        modifier = Modifier
-                            .size(44.dp) // token-exempt: v8 dropdown height
-                            .clickable(role = Role.Button) {
-                                onLockedQualityBand()
-                            }
-                            .semantics {
-                                contentDescription =
-                                    "Upgrade to unlock ${upgradeBandShortName(band)}"
-                            },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            text = "\u265b",
-                            style = MaterialTheme.typography.bodyMedium.copy(
-                                fontSize = brandSp(14), lineHeight = brandSp(20),
-                            ),
-                            color = RaddMockupPremiumGold,
-                            maxLines = 1,
-                            modifier = Modifier.clearAndSetSemantics { },
-                        )
-                    }
-                }
-            },
-        )
+    // Owner 25 Dec: the quality pill always paints in the
+    // one dropdown row. No proven band yet reads "Auto" —
+    // the copy still plays at the best band Play finds, and
+    // the tap opens the same browse sheet, which names the
+    // bands once they are proven. Hiding the pill left a
+    // movie with only a language dropdown (APK4753 golden)
+    // and a blank weighted slot when options existed but
+    // none could play here.
+    val pillLabel = if (isAuto) {
+        selection
+    } else {
+        upgradeBandShortName(selectedBand.orEmpty())
     }
+    DetailDropdownPill(
+        iconRes = R.drawable.ic_action_sliders,
+        label = pillLabel,
+        contentDescription = "Quality, $selection",
+        onClick = onOpenQualitySheet,
+        modifier = modifier,
+        trailing = topLockedBand?.let { band ->
+            {
+                Box(
+                    modifier = Modifier
+                        .size(44.dp) // token-exempt: v8 dropdown height
+                        .clickable(role = Role.Button) {
+                            onLockedQualityBand()
+                        }
+                        .semantics {
+                            contentDescription =
+                                "Upgrade to unlock ${upgradeBandShortName(band)}"
+                        },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = "\u265b",
+                        style = MaterialTheme.typography.bodyMedium.copy(
+                            fontSize = brandSp(14), lineHeight = brandSp(20),
+                        ),
+                        color = RaddMockupPremiumGold,
+                        maxLines = 1,
+                        modifier = Modifier.clearAndSetSemantics { },
+                    )
+                }
+            }
+        },
+    )
 }
 
 /** P1-6: the short band name the upgrade affordance carries — "4K", never "4K Ultra HD". */
@@ -7898,10 +7877,24 @@ internal fun detailPrimaryActionsLayout(
     }
 }
 
-/** Short visible Play label: "Resume S1:E3" (spoken name keeps minutes left). Pure. */
+/**
+ * Visible Play label, one pattern movie+series: "Play Now"
+ * beside Download/Save in one row. A long "Resume S1:E3"
+ * pill forced the series actions onto two rows while a
+ * movie read one row (APK4753); the resume episode/time
+ * stays the button's spoken name and in the episode boxes.
+ * A non-Play door ("Watch on the provider's page") keeps
+ * its own honest words. Pure.
+ */
 internal fun detailPlayDisplayLabel(playLabel: String): String {
     val short = playLabel.substringBefore(" · ").trim().ifBlank { playLabel }
-    return if (short == "Play") "Play Now" else short
+    return if (short == "Play" || short.startsWith("Play ") ||
+        short == "Resume" || short.startsWith("Resume ")
+    ) {
+        "Play Now"
+    } else {
+        short
+    }
 }
 
 /** Action label for the My List toggle button under Play. */

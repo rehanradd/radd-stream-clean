@@ -30,7 +30,9 @@ class Loop100NonPlayerUiTest {
 
     @Test
     fun `resume label shortens and unavailable episode is disabled`() {
-        assertEquals("Resume S1:E3", detailPlayDisplayLabel("Resume S1:E3 · 23 min left"))
+        // One visible pattern movie+series: Play Now (spoken
+        // name keeps the resume episode/time).
+        assertEquals("Play Now", detailPlayDisplayLabel("Resume S1:E3 · 23 min left"))
         assertEquals("Play Now", detailPlayDisplayLabel("Play")) // Detail v8 exact mockup label
         val detail = source(main + "ui/screens/DetailScreen.kt")
         assertTrue(detail.contains("clickable(enabled = playable"))

@@ -219,9 +219,14 @@ class DetailQualitySelectorTest {
     }
 
     @Test
-    fun emptyOptionsHideTheSelectorEntirely() {
-        content(qualityOptions = emptyList())
-        compose.onNodeWithText("Auto").assertDoesNotExist()
+    fun emptyOptionsStillShowAutoQualityPill() {
+        // Owner 25 Dec: quality dropdown always in the one
+        // row; unknown quality reads Auto and still plays,
+        // a movie never shows language alone.
+        var opened = false
+        content(qualityOptions = emptyList(), onOpenQualitySheet = { opened = true })
+        compose.onNodeWithText("Auto").performScrollTo().assertIsDisplayed().performClick()
+        assertEquals(true, opened)
         compose.onNodeWithText("720p HD").assertDoesNotExist()
     }
 
