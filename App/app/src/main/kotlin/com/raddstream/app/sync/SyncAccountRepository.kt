@@ -111,6 +111,12 @@ class SyncAccountRepository @Inject constructor(
     val isPaused: Boolean get() = pausedByThrottle
 
     init {
+        // APK4740: a finished session pokes a prompt beacon flush
+        // on the background scope — guests count too, no progress
+        // write or sign-in needed, playback never waits.
+        PlaybackBeacons.flushTrigger = {
+            scope.launch { runCatching { flushPlaybackBeacons() } }
+        }
         // The last confirmed answer survives a restart. Loading it here means a screen that
         // opens before the launch poll lands already knows what this account may play, and a
         // device in flight mode does not lose a membership the ledger already granted.
@@ -462,29 +468,54 @@ class SyncAccountRepository @Inject constructor(
      */
     fun progressReportDue(): Boolean = !pausedByThrottle && progressThrottle.isDue()
 
-    @Volatile private var lastBeaconFlushMs: Long = 0L
+    @Volatile private var lastBeaconFailureMs: Long = 0L
+    private val beaconFlushMutex = kotlinx.coroutines.sync.Mutex()
 
     /**
      * Send finished-session beacons to the anonymous endpoint.
      * No sync key needed (guests count too), consent gate already
      * applied at record time, queue forgotten only on a landed
-     * 2xx. One attempt a minute at most; failure keeps the queue.
+     * 2xx. APK4740: prompt on record — only a FAILED attempt
+     * waits 60 s (no hammering); success drains and re-checks for
+     * beacons recorded mid-flight. Concurrent pokes coalesce on
+     * the mutex instead of double-sending the same batch.
      */
     suspend fun flushPlaybackBeacons() {
-        val pending = PlaybackBeacons.takePending()
-        if (pending.isEmpty()) return
-        val now = System.currentTimeMillis()
-        if (now - lastBeaconFlushMs < 60_000L) return
-        lastBeaconFlushMs = now
-        val landed = runCatching {
-            val response = apiProvider.current().reportPlaybackBeacons(
-                PlaybackBeacons.deviceToken(),
-                com.raddstream.app.network.models
-                    .PlaybackBeaconBatch(pending),
+        if (!beaconFlushMutex.tryLock()) return
+        try {
+            while (true) {
+                val pending = PlaybackBeacons.takePending()
+                if (!com.raddstream.app.player.PlayerAuditPolicy.beaconFlushDue(
+                        pending.size, System.currentTimeMillis(), lastBeaconFailureMs,
+                    )
+                ) return
+                val landed = runCatching {
+                    val response = apiProvider.current().reportPlaybackBeacons(
+                        PlaybackBeacons.deviceToken(),
+                        com.raddstream.app.network.models
+                            .PlaybackBeaconBatch(pending),
+                    )
+                    response.isSuccessful
+                }.getOrDefault(false)
+                if (!landed) {
+                    lastBeaconFailureMs = System.currentTimeMillis()
+                    return
+                }
+                lastBeaconFailureMs = 0L
+                PlaybackBeacons.acknowledge(pending)
+                if (PlaybackBeacons.takePending().isEmpty()) return
+            }
+        } finally {
+            beaconFlushMutex.unlock()
+        }
+        // A beacon recorded in the unlock window poked a flush that
+        // coalesced away; one due re-check closes that gap (the
+        // failure throttle inside keeps this from spinning).
+        if (com.raddstream.app.player.PlayerAuditPolicy.beaconFlushDue(
+                PlaybackBeacons.takePending().size,
+                System.currentTimeMillis(), lastBeaconFailureMs,
             )
-            response.isSuccessful
-        }.getOrDefault(false)
-        if (landed) PlaybackBeacons.acknowledge(pending)
+        ) flushPlaybackBeacons()
     }
 
     /**

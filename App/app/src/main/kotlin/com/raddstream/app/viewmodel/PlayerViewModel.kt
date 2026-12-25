@@ -197,6 +197,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -856,9 +857,21 @@ class PlayerViewModel @Inject constructor(
             }
         }
         viewModelScope.launch {
-            settingsRepository.aspectMode.collect { name ->
-                name?.let { runCatching { AspectMode.valueOf(it) }.getOrNull() }
-                    ?.let { mode -> _ui.update { it.copy(aspect = mode) } }
+            // APK4740 pillarbox: saved aspect applies ONCE, before a
+            // bundle exists. Every later DataStore emission (any
+            // preference write re-emits) must not stomp the new-title
+            // FIT reset or a pinch back to FIT.
+            var savedAspectApplied = false
+            settingsRepository.aspectMode.distinctUntilChanged().collect { name ->
+                val mode = name?.let { runCatching { AspectMode.valueOf(it) }.getOrNull() }
+                    ?: return@collect
+                if (!PlayerAuditPolicy.shouldApplySavedAspect(
+                        hasBundle = store.bundle.value != null,
+                        alreadyApplied = savedAspectApplied,
+                    )
+                ) return@collect
+                savedAspectApplied = true
+                _ui.update { it.copy(aspect = mode) }
             }
         }
         // MX #7 — Kids Lock: the mode, collected not sampled, so a parent
@@ -4331,9 +4344,24 @@ class PlayerViewModel @Inject constructor(
 
     /** Answer to the "Resume from 12:34?" dialog (MX "resume playback" prompt). */
     fun resolveResume(resume: Boolean) {
-        val ms = _ui.value.resumeOfferMs ?: return
-        val key = _ui.value.pendingResumeKey ?: return
-        val title = _ui.value.pendingTitle ?: Brand.name
+        // APK4740 duplicate Resume: claim the offer atomically FIRST.
+        // Card tap + button tap (or a double tap) in one frame used
+        // to both read the offer and both load; the second claim now
+        // finds nothing and returns. One dialog, one load, same
+        // copy/time the offer named.
+        var claimed: Triple<Long, String, String?>? = null
+        _ui.update { state ->
+            val ms = state.resumeOfferMs
+            val key = state.pendingResumeKey
+            if (ms == null || key == null) {
+                state
+            } else {
+                claimed = Triple(ms, key, state.pendingTitle)
+                state.copy(resumeOfferMs = null, pendingResumeKey = null)
+            }
+        }
+        val (ms, key, claimedTitle) = claimed ?: return
+        val title = claimedTitle ?: Brand.name
         if (resume) {
             loadNow(title, key, resumePosition = ms, override = null)
         } else {
