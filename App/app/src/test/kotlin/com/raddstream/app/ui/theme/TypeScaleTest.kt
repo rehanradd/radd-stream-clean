@@ -80,7 +80,7 @@ class TypeScaleTest {
                     }
                 } else if (path.endsWith("ui/screens/HomeScreen.kt")) {
                     // Search label mockup: brandSp(11.5) / lineHeight 13.
-                    val allowed = mapOf("13" to 1, "15" to 0, "18" to 0)
+                    val allowed = mapOf("13" to 3, "15" to 0, "18" to 0) // approved mockup: glass Search + tab labels 13sp x3
                     allowed.flatMap { (size, max) ->
                         List(maxOf(0, sizes.count { it == size } - max)) { size }
                     }
