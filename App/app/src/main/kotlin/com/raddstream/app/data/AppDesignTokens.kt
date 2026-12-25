@@ -88,6 +88,15 @@ data class AppDesignTokens(
     val homeHeroTrailer: Boolean = false,
     // Lane 4: ad placements (panel ads{}; every place OFF by default).
     val adsMasterEnabled: Boolean = false,
+    /**
+     * APK4761 gambling-banner gate: true only when a real ad provider
+     * binding is compiled in AND its category exclusions (gambling
+     * first) are proven. This build binds NoAdProvider, so panel
+     * values alone — master, placement, unit id, safe-rule override —
+     * can never paint an ad card/banner in the app UI. PanelKnobs
+     * never sets this; only a future provider lane in code may.
+     */
+    val adsProviderBound: Boolean = false,
     val adPlacements: Map<String, Boolean> = emptyMap(),
     val adEvery: Map<String, Int> = emptyMap(),
     val adShowToPremium: Boolean = false,
@@ -206,11 +215,12 @@ data class AppDesignTokens(
             !trailerUrl.isNullOrBlank()
 
     /**
-     * One ad placement may render. Fail-closed: master switch (a safe
-     * rule may kill, or arm, the master — never a placement), the
-     * placement itself, and configured inventory must all be on.
-     * Premium and premium-for-all viewers see nothing unless the
-     * panel shows ads to premium; trial likewise.
+     * One ad placement may render. Fail-closed: a bound provider
+     * (none in this build — see [adsProviderBound]), the master
+     * switch, the placement itself, and configured inventory must
+     * all be on. A safe rule may kill ads, never arm them over a
+     * master OFF. Premium and premium-for-all viewers see nothing
+     * unless the panel shows ads to premium; trial likewise.
      */
     fun adPlacementVisible(
         placement: String,
@@ -222,8 +232,9 @@ data class AppDesignTokens(
         // Rewarded ad-free pass is its own promise; the panel's
         // show-to-premium/trial switches never break it.
         if (viewer.adFreeRewarded) return false
+        if (!adsProviderBound) return false
+        if (!adsMasterEnabled) return false
         if (adsOverride == false) return false
-        if (!(adsOverride ?: adsMasterEnabled)) return false
         if (adPlacements[placement] != true) return false
         if (placement == "player_midroll") return false
         val inventory = when (placement) {

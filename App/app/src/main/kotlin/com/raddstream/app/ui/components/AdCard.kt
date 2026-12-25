@@ -32,8 +32,11 @@ import com.raddstream.app.ui.theme.RaddTokens
  * placement, and a configured network inventory are all on — see
  * [com.raddstream.app.data.AppDesignTokens.adPlacementVisible].
  * Premium / premium-for-all viewers see no card unless the panel
- * explicitly shows ads to premium. The card is an honest labelled
- * slot; no fake brand creative is invented here.
+ * explicitly shows ads to premium. APK4761: this build binds no
+ * ad provider (NoAdProvider), so [adPlacementVisible] is always
+ * false and this card never paints — no ads/gambling banner in
+ * the app UI from panel values alone. The card is an honest
+ * labelled slot for a future bound provider; no fake creative.
  */
 object AdPlacements {
     const val HOME_SLIDER_BELOW = "home_slider_below"

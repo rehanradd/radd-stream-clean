@@ -726,6 +726,20 @@ internal enum class HomeBackAction { Warn, Exit, Pop }
 
 internal const val HomeBackExitWindowMs = 2_000L
 
+/**
+ * APK4761 back-home: system Back on Detail / Search / Live TV /
+ * Profile returns straight to the Home root — never one pop into a
+ * stacked tab segment, never an exit. Downloads is absent on
+ * purpose: pushed from Detail its Back returns to that title.
+ * Player/Season/Settings keep their own pop. Pure.
+ */
+internal fun backReturnsHome(route: String?): Boolean = route in setOf(
+    Screen.Detail.route,
+    Screen.Search.route,
+    Screen.LiveTv.route,
+    Screen.Profile.route,
+)
+
 internal fun homeBackAction(
     nowMs: Long,
     lastWarnMs: Long,
@@ -855,6 +869,21 @@ fun RaddStreamNavGraph(
                 ).show()
             }
         }
+    }
+
+    // APK4761 back-home: the four named routes go Home on Back.
+    // Search with the keyboard up keeps system Back for the IME
+    // first (hide keyboard), the next press returns Home.
+    val backImeVisible = WindowInsets.isImeVisible
+    BackHandler(
+        enabled = backReturnsHome(currentRoute) &&
+            !(currentRoute == Screen.Search.route && backImeVisible),
+    ) {
+        homeBackWarnedAtMs = 0L
+        // Tab-root door: pops the segment above Home with its state
+        // saved, lands Home single-top, and its fallback push can
+        // never empty the stack (bottom Home tap never exits).
+        navController.navigateToTabRoot(Screen.Home.route)
     }
 
     // APP-13: record navigation for the debug-only diagnostics timeline.
@@ -1612,7 +1641,7 @@ fun RaddStreamNavGraph(
                         ?.let { Screen.LiveTv.decodeChannel(it) },
                     // Live TV is a bottom-bar tab again (23 Dec 2026);
                     // back arrow still returns when entered from Home.
-                    onBackClick = if (backStackEntry.arguments?.getString(Screen.LiveTv.ARG_CHANNEL) != null) ({ navController.popBackStack() }) else null,
+                    onBackClick = if (backStackEntry.arguments?.getString(Screen.LiveTv.ARG_CHANNEL) != null) ({ navController.navigateToTabRoot(Screen.Home.route) }) else null,
                     onPlayChannel = { streamId, title ->
                         // The same player route a movie uses, addressed by
                         // the server's opaque stream handle — the player
@@ -1802,7 +1831,8 @@ fun RaddStreamNavGraph(
                 // no back arrow as a tab root.
                 val isTab = navController.previousBackStackEntry?.destination?.route == Screen.Home.route
                 ProfileScreen(
-                    onBackClick = { navController.popBackStack() },
+                    // APK4761: Profile back (arrow + system) = Home.
+                    onBackClick = { navController.navigateToTabRoot(Screen.Home.route) },
                     onOpenDashboard = { navController.navigate(Screen.Dashboard.route) { launchSingleTop = true } },
                     onOpenVipUpgrade = { navController.navigate(Screen.VipUpgrade.route) { launchSingleTop = true } },
                     onOpenDownloads = {
@@ -1920,7 +1950,8 @@ fun RaddStreamNavGraph(
                     // other route leaves it false (the hero's Watch Now
                     // and the shuffle land on the two buttons).
                     autoplay = backStackEntry.arguments?.getBoolean(Screen.Detail.ARG_AUTOPLAY) ?: false,
-                    onBackClick = { navController.popBackStack() },
+                    // APK4761: Detail back (arrow + system) = Home.
+                    onBackClick = { navController.navigateToTabRoot(Screen.Home.route) },
                     onPlayStream = { streamId, title, audio ->
                         navController.navigate(
                             Screen.Player.createRoute(streamId, title, audio.orEmpty()),

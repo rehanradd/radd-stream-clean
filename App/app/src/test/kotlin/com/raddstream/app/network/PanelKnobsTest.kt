@@ -152,10 +152,15 @@ class PanelKnobsTest {
             .adPlacementVisible("person", com.raddstream.app.data.AdViewerState.Free))
         assertFalse(tokens(0, master = true, nested = true)
             .adPlacementVisible("person", com.raddstream.app.data.AdViewerState.Free))
-        // Flat 1 + master on (nested false: flat wins): visible to free.
+        // Flat 1 + master on (nested false: flat wins): placement
+        // recorded, but APK4761 no bound provider = never paints
+        // from panel values alone; bound copy shows the policy.
         val on = tokens(1, master = true, nested = false)
         assertTrue(on.adPlacements["person"] == true)
-        assertTrue(on.adPlacementVisible("person", com.raddstream.app.data.AdViewerState.Free))
+        assertFalse(on.adsProviderBound)
+        assertFalse(on.adPlacementVisible("person", com.raddstream.app.data.AdViewerState.Free))
+        assertTrue(on.copy(adsProviderBound = true)
+            .adPlacementVisible("person", com.raddstream.app.data.AdViewerState.Free))
         // Flat 1 + master off: placement recorded, never visible.
         val masterOff = tokens(1, master = false, nested = true)
         assertTrue(masterOff.adPlacements["person"] == true)
@@ -163,11 +168,13 @@ class PanelKnobsTest {
         // Premium hidden unless panel show; premium-for-all the same.
         assertFalse(on.adPlacementVisible("person", com.raddstream.app.data.AdViewerState.Premium))
         assertTrue(tokens(1, master = true, nested = false, showPremium = true)
+            .copy(adsProviderBound = true)
             .adPlacementVisible("person", com.raddstream.app.data.AdViewerState.Premium))
         assertFalse(tokens(1, master = true, nested = false,
             premiumForAll = true).adPlacementVisible("person", com.raddstream.app.data.AdViewerState.Free))
         assertTrue(tokens(1, master = true, nested = false,
             showPremium = true, premiumForAll = true)
+            .copy(adsProviderBound = true)
             .adPlacementVisible("person", com.raddstream.app.data.AdViewerState.Free))
     }
     @Test fun contractEveryLiveKeyDecodedOrServerOnly() {

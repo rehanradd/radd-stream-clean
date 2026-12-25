@@ -80,6 +80,7 @@ class TrailerAdPremiumPolicyTest {
     @Test fun adCardNeedsMasterPlacementAndInventory() {
         val base = AppDesignTokens(
             adsMasterEnabled = true,
+            adsProviderBound = true,
             adPlacements = mapOf("detail" to true, "home_rails" to false),
             adNativeInventory = true,
         )
@@ -89,8 +90,11 @@ class TrailerAdPremiumPolicyTest {
         assertFalse(base.copy(adsMasterEnabled = false).adPlacementVisible("detail", AdViewerState.Free))
         assertFalse(base.copy(adNativeInventory = false).adPlacementVisible("detail", AdViewerState.Free))
         assertFalse(base.copy(adsOverride = false).adPlacementVisible("detail", AdViewerState.Free))
-        // Safe rule may arm the master, never invent a placement.
-        assertTrue(base.copy(adsMasterEnabled = false, adsOverride = true)
+        // APK4761: safe rule may kill, never arm over master OFF.
+        assertFalse(base.copy(adsMasterEnabled = false, adsOverride = true)
+            .adPlacementVisible("detail", AdViewerState.Free))
+        // No bound provider (shipped build): panel alone never paints.
+        assertFalse(base.copy(adsProviderBound = false)
             .adPlacementVisible("detail", AdViewerState.Free))
         assertFalse(base.copy(adsMasterEnabled = false, adsOverride = true)
             .adPlacementVisible("search_results", AdViewerState.Free))
@@ -104,6 +108,7 @@ class TrailerAdPremiumPolicyTest {
     @Test fun adCardHiddenFromPremiumAndTrialUnlessPanelSaysShow() {
         val base = AppDesignTokens(
             adsMasterEnabled = true,
+            adsProviderBound = true,
             adPlacements = mapOf("detail" to true),
             adNativeInventory = true,
         )
@@ -153,15 +158,24 @@ class TrailerAdPremiumPolicyTest {
         )
         assertTrue(d.trailerHeroOn("https://youtu.be/abcdefghijk"))
         assertTrue(d.trailerAutoplay); assertTrue(d.trailerMuted)
-        assertTrue(d.adPlacementVisible("detail", AdViewerState.Free))
+        // APK4761: panel master+placement+unit id, no bound provider
+        // in this build = no card ever paints from panel values.
+        assertFalse(d.adsProviderBound)
+        assertFalse(d.adPlacementVisible("detail", AdViewerState.Free))
         assertFalse(d.adPlacementVisible("home_rails", AdViewerState.Free))
-        assertTrue(d.adPlacementVisible("search_results", AdViewerState.Free))
+        assertFalse(d.adPlacementVisible("search_results", AdViewerState.Free))
+        val bound = d.copy(adsProviderBound = true)
+        assertTrue(bound.adPlacementVisible("detail", AdViewerState.Free))
+        assertFalse(bound.adPlacementVisible("home_rails", AdViewerState.Free))
+        assertTrue(bound.adPlacementVisible("search_results", AdViewerState.Free))
         assertFalse(d.premiumAllowed("live_tv"))
         assertTrue(d.premiumAllowed("cast", isTrial = true))
         // Tokens round-trip through the DataStore codec.
         val back = AppDesignTokens.decode(d.encode())
         assertTrue(back.trailerHeroOn("https://youtu.be/abcdefghijk"))
-        assertTrue(back.adPlacementVisible("detail", AdViewerState.Free))
+        // Provider-bound is code-only, never codec/panel carried.
+        assertFalse(back.adsProviderBound)
+        assertFalse(back.adPlacementVisible("detail", AdViewerState.Free))
         assertFalse(back.premiumAllowed("live_tv"))
         assertEquals(d.adPlacements, back.adPlacements)
     }
@@ -186,6 +200,7 @@ class TrailerAdPremiumPolicyTest {
     @Test fun premiumAndTrialHiddenEveryCardPlacementUnlessPanelShows() {
         val on = AppDesignTokens(
             adsMasterEnabled = true,
+            adsProviderBound = true,
             adPlacements = AdPlacements.CARD_PLACEMENTS.associateWith { true },
             adNativeInventory = true,
         )
@@ -228,7 +243,7 @@ class TrailerAdPremiumPolicyTest {
             enabled = true, adsterraNativeBannerId = "zone-1",
             placements = mapOf("detail" to true))
         // Structured absent (null) + flat 1: honoured.
-        val flatOn = tokens(1, 1, baseAds)
+        val flatOn = tokens(1, 1, baseAds).copy(adsProviderBound = true)
         assertTrue(flatOn.adShowToPremium); assertTrue(flatOn.adShowToTrial)
         assertTrue(flatOn.adPlacementVisible("detail", AdViewerState.Premium))
         assertTrue(flatOn.adPlacementVisible("detail", AdViewerState.Trial))
@@ -238,11 +253,11 @@ class TrailerAdPremiumPolicyTest {
         assertFalse(structuredOff.adShowToPremium)
         assertFalse(structuredOff.adPlacementVisible("detail", AdViewerState.Premium))
         val structuredOn = tokens(0, 0, baseAds.copy(
-            showToPremium = true, showToTrial = true))
+            showToPremium = true, showToTrial = true)).copy(adsProviderBound = true)
         assertTrue(structuredOn.adShowToPremium)
         assertTrue(structuredOn.adPlacementVisible("detail", AdViewerState.Trial))
         // Absent both: hides for premium/trial, free still shows.
-        val absentBoth = tokens(null, null, baseAds)
+        val absentBoth = tokens(null, null, baseAds).copy(adsProviderBound = true)
         assertFalse(absentBoth.adShowToPremium); assertFalse(absentBoth.adShowToTrial)
         assertFalse(absentBoth.adPlacementVisible("detail", AdViewerState.Premium))
         assertTrue(absentBoth.adPlacementVisible("detail", AdViewerState.Free))
@@ -261,6 +276,7 @@ class TrailerAdPremiumPolicyTest {
         assertTrue(trialVip.isTrial); assertFalse(trialVip.isPremium)
         val on = AppDesignTokens(
             adsMasterEnabled = true,
+            adsProviderBound = true,
             adPlacements = mapOf("detail" to true),
             adNativeInventory = true,
         )

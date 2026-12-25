@@ -75,6 +75,23 @@ import com.raddstream.app.ui.theme.RaddTokens
 import com.raddstream.app.ui.theme.brandSp
 
 /**
+ * APK4761 Profile large font: above 1.3x the narrow quick-tile
+ * label ("Downloads" in a ~104dp tile) ellipsised/clipped at
+ * font 2.0. Nominal size backs off only above 1.3x (1.0/1.3
+ * goldens unchanged) so the painted size stays readable and the
+ * word fits its tile; spoken label unchanged. Pure.
+ */
+internal fun profileTileLabelSp(fontScale: Float): Float {
+    val scale = fontScale.coerceIn(1f, 2f)
+    return 13f / (1f + maxOf(0f, scale - 1.3f) * 0.9f)
+}
+
+/** APK4761: text lines grow one extra line above 1.3x instead of
+ *  ellipsising — the hub scrolls, cards/rows grow, nothing clips. */
+internal fun profileLargeFontMaxLines(fontScale: Float, base: Int = 2): Int =
+    if (fontScale > 1.3f) base + 1 else base
+
+/**
  * The profile: what this account is, on the catalog's own record. Session
  * 123: the app had no profile screen — the account existed only as an account
  * code in Settings and a trial countdown. This screen shows the membership
@@ -186,6 +203,7 @@ fun ProfileContent(
         }
     }
     var showSignOutConfirm by rememberSaveable { mutableStateOf(false) }
+    val profileFontScale = androidx.compose.ui.platform.LocalDensity.current.fontScale
     // Lane5: a refresh that lands signed-out (or Kids turning on) while
     // the confirm is open must not strand a sign-out dialog over a
     // guest/kids profile — the bottom bar already hides in both states.
@@ -211,7 +229,7 @@ fun ProfileContent(
                         onSignOut()
                     },
                 ) {
-                    Text("Yes, sign out")
+                    Text("Yes, sign out", maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                 }
             },
             dismissButton = {
@@ -219,7 +237,7 @@ fun ProfileContent(
                     onClick = { showSignOutConfirm = false },
                     modifier = Modifier.heightIn(min = 48.dp),
                 ) {
-                    Text("Stay signed in")
+                    Text("Stay signed in", maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                 }
             },
         )
@@ -363,7 +381,7 @@ fun ProfileContent(
                             "Guest · Free for everyone",
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
-                            maxLines = 2,
+                            maxLines = profileLargeFontMaxLines(profileFontScale),
                             overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                         )
                         Text(
@@ -375,7 +393,14 @@ fun ProfileContent(
                             shape = RaddTokens.Shape.Pill,
                             onClick = onOpenSettings,
                             modifier = Modifier.fillMaxWidth().heightIn(min = RaddTokens.Component.ProfileGuestActionMinHeight),
-                        ) { Text("Open Settings") }
+                        ) {
+                            Text(
+                                "Open Settings",
+                                maxLines = 2,
+                                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                            )
+                        }
                     }
                 }
                 else -> {
@@ -427,7 +452,7 @@ fun ProfileContent(
                                     // two lines instead — the card grows
                                     // and the hub scrolls; sign-out
                                     // stays in the Scaffold bottomBar.
-                                    maxLines = 2,
+                                    maxLines = profileLargeFontMaxLines(profileFontScale),
                                     overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                                 )
                                 // ST-4 (Dec 2026): the label finally has a
@@ -443,7 +468,7 @@ fun ProfileContent(
                                         // truncated -- label cut at 2
                                         // lines and the recorded dates
                                         // never showed at all.
-                                        maxLines = 3,
+                                        maxLines = profileLargeFontMaxLines(profileFontScale, base = 3),
                                         overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                                     )
                                 }
@@ -459,7 +484,7 @@ fun ProfileContent(
                                         line,
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        maxLines = 2,
+                                        maxLines = profileLargeFontMaxLines(profileFontScale),
                                         overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                                     )
                                 }
@@ -559,7 +584,7 @@ fun ProfileContent(
                     style = MaterialTheme.typography.bodySmall,
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 2,
+                    maxLines = profileLargeFontMaxLines(profileFontScale),
                     overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                     modifier = Modifier.padding(
                         start = RaddTokens.Space.Md, end = RaddTokens.Space.Md,
@@ -632,7 +657,14 @@ private fun ProfileQuickTile(
         )
         Text(
             label,
-            style = MaterialTheme.typography.labelLarge,
+            style = MaterialTheme.typography.labelLarge.copy(
+                fontSize = brandSp(profileTileLabelSp(
+                    androidx.compose.ui.platform.LocalDensity.current.fontScale,
+                )),
+                lineHeight = brandSp(profileTileLabelSp(
+                    androidx.compose.ui.platform.LocalDensity.current.fontScale,
+                ) + 5f),
+            ),
             fontWeight = FontWeight.Bold,
             maxLines = 2,
             overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
@@ -706,7 +738,9 @@ private fun ProfileHubRow(
                     lineHeight = brandSp(19),
                 ),
                 fontWeight = FontWeight.SemiBold,
-                maxLines = 2,
+                maxLines = profileLargeFontMaxLines(
+                    androidx.compose.ui.platform.LocalDensity.current.fontScale,
+                ),
                 overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
             )
             subtitle?.takeIf { it.isNotBlank() }?.let {
@@ -714,7 +748,9 @@ private fun ProfileHubRow(
                     it,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 2,
+                    maxLines = profileLargeFontMaxLines(
+                        androidx.compose.ui.platform.LocalDensity.current.fontScale,
+                    ),
                     overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                 )
             }
