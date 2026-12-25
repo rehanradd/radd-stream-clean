@@ -92,7 +92,7 @@ class LaneC2DetailOrderTest {
         assertTrue(d.contains("R.drawable.ic_action_sliders"))
         assertTrue(d.contains("R.drawable.ic_player_quality"))
         assertTrue(d.contains("mockup gutter 12dp"))
-        assertTrue(d.contains(".widthIn(min = 56.dp).heightIn(min = 44.dp)"))
+        assertTrue(d.contains(".widthIn(min = 44.dp).heightIn(min = 36.dp)"))
         assertTrue(d.contains("brandSp(14)"))
         assertTrue(d.contains("val detailSelectedSeason = if (isSeries)"))
     }
