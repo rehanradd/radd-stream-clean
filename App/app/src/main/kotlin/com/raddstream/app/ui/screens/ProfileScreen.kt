@@ -289,8 +289,6 @@ fun ProfileContent(
             }
         },
         topBar = {
-            Column {
-            MainPageHeader(onSearchClick = onHeaderSearch, onTabClick = onHeaderTab, onLiveTvClick = onHeaderLive, onPremiumClick = onOpenVipUpgrade)
             TopAppBar(
                 // b3718: opaque bar + one-line title + height floor —
                 // at large font scales the fixed-height bar's title
@@ -317,7 +315,6 @@ fun ProfileContent(
                     }
                 },
             )
-            }
         },
     ) { contentPadding ->
         Column(
