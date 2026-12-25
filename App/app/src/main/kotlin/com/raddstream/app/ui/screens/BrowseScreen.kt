@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.lazy.grid.GridItemSpan
@@ -36,6 +37,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.paging.LoadState
@@ -133,6 +136,8 @@ fun BrowseScreen(
                         state.title,
                         style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 },
                 navigationIcon = {
@@ -191,8 +196,14 @@ fun BrowseScreen(
                         modifier = Modifier.weight(1f),
                         action = {
                             Column {
-                                Button(onClick = { pagingItems.refresh() }) { Text("Refresh") }
-                                OutlinedButton(onClick = onBackClick) { Text("Back") }
+                                Button(
+                                    onClick = { pagingItems.refresh() },
+                                    modifier = Modifier.heightIn(min = 48.dp),
+                                ) { Text("Refresh", maxLines = 2, textAlign = TextAlign.Center) }
+                                OutlinedButton(
+                                    onClick = onBackClick,
+                                    modifier = Modifier.heightIn(min = 48.dp),
+                                ) { Text("Back", maxLines = 2, textAlign = TextAlign.Center) }
                             }
                         },
                     )
@@ -243,7 +254,7 @@ internal fun BrowseSortRow(
                 selected = sort.wireValue == selectedSort,
                 onClick = { onSelectSort(sort) },
                 label = {
-                    Text(sort.label, style = MaterialTheme.typography.labelMedium)
+                    Text(sort.label, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 },
                 modifier = Modifier.testTag("$BrowseSortChipTagPrefix${sort.wireValue}"),
             )

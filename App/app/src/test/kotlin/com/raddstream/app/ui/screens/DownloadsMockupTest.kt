@@ -376,8 +376,8 @@ class DownloadsMockupTest {
         compose.onNode(hasContentDescription("Delete Severance")).assertIsDisplayed()
         compose.onNode(hasContentDescription("Pause Severance")).assertDoesNotExist()
         // Finished: one-line title + saved quality (Team D3) +
-        // check + "Ready to watch without internet" + honest size (24 Dec spec).
-        compose.onNodeWithText("Ready to watch without internet").assertIsDisplayed()
+        // check + "Ready offline" + honest size (24 Dec spec).
+        compose.onNodeWithText("Ready offline").assertIsDisplayed()
         compose.onAllNodes(hasText("Severance")).assertCountEquals(1)
         compose.onNode(hasContentDescription("Severance")).assertIsDisplayed()
         compose.onAllNodes(hasText("High bitrate")).assertCountEquals(0)
@@ -752,7 +752,7 @@ class DownloadsMockupTest {
                 )
             }
         }
-        compose.onNodeWithText("Ready to watch without internet").assertIsDisplayed()
+        compose.onNodeWithText("Ready offline").assertIsDisplayed()
         compose.onNodeWithText("Ends in 42 min").assertIsDisplayed()
         compose.onNode(hasContentDescription("Play Severance")).assertIsDisplayed()
     }
@@ -1092,7 +1092,7 @@ class DownloadsMockupTest {
                 )
             }
         }
-        compose.onNodeWithText("Ready to watch without internet").assertIsDisplayed()
+        compose.onNodeWithText("Ready offline").assertIsDisplayed()
         compose.onAllNodes(hasText("Severance")).assertCountEquals(1)
         compose.onNode(hasContentDescription("Severance")).assertIsDisplayed()
         compose.onNode(hasContentDescription("Play Severance")).assertIsDisplayed()
@@ -1145,7 +1145,7 @@ class DownloadsMockupTest {
         compose.onNode(hasContentDescription("Salaar")).assertIsDisplayed()
         compose.onAllNodes(hasContentDescription("Salaar (2023)")).assertCountEquals(0)
         compose.onNode(hasContentDescription("Scary Movie")).assertIsDisplayed()
-        compose.onAllNodes(hasText("Ready to watch without internet")).assertCountEquals(2)
+        compose.onAllNodes(hasText("Ready offline")).assertCountEquals(2)
     }
 
     @Test
@@ -1386,7 +1386,7 @@ class DownloadsMockupTest {
 
     @Test
     fun finishedKeepRowSaysDownloaded() {
-        // Finished keep: title + check + "Ready to watch without internet", same as device.
+        // Finished keep: title + check + "Ready offline", same as device.
         // Frame-audit D5 (29 Nov 2026): the check lives in the DoneCheck
         // icon — "Downloaded ✓" in words was a second checkmark.
         compose.setContent {
@@ -1407,7 +1407,7 @@ class DownloadsMockupTest {
                 )
             }
         }
-        compose.onNodeWithText("Ready to watch without internet").assertIsDisplayed()
+        compose.onNodeWithText("Ready offline").assertIsDisplayed()
         compose.onAllNodes(hasText("Downloaded · in app")).assertCountEquals(0)
         compose.onAllNodes(hasText("Severance")).assertCountEquals(1)
         compose.onNode(hasContentDescription("Severance")).assertIsDisplayed()
