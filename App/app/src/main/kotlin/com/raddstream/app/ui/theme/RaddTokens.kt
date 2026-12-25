@@ -267,7 +267,7 @@ object RaddTokens {
         /** Anchored bottom scrim over the backdrop hero, behind the title. */
         val DetailBackdropHeroBottomScrimHeight: Dp = 220.dp
         /** Top scrim over the backdrop hero, behind the floating bar. */
-        val DetailHeroTopScrimHeight: Dp = 120.dp
+        val DetailHeroTopScrimHeight: Dp = 88.dp
         /** Glass disc inside the Detail top-bar 48dp touch target. */
         val DetailTopBarGlassDiscSize: Dp = 36.dp
         /** Poster thumb width in the Detail error-header row. */
@@ -279,7 +279,7 @@ object RaddTokens {
         /** Detail title block minimum height (two-line reserve). */
         val DetailTitleMinHeight: Dp = 64.dp
         /** Detail hero tap-play disc (MovieBox/YouTube tap thumbnail). */
-        val DetailHeroPlayDisc: Dp = 64.dp
+        val DetailHeroPlayDisc: Dp = 52.dp
         /** Player-look Play disc on the Detail poster (owner
          *  25 Dec: smaller than the old big disc, 48-54dp):
          *  52dp, and the disc is its own touch target. */
