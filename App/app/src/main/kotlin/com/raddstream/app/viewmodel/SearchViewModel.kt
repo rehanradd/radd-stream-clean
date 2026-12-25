@@ -2370,7 +2370,16 @@ internal fun groupSearchResults(
     // before grouping so every season is its own result — the old
     // single card read as "Season 1 only" and Season 2 could not
     // be opened from Search at all.
-    expandSearchSeasonCards(posts)
+    // Collapse language posters BEFORE grouping too: the same
+    // title id filed under two type words (or with a different
+    // family/work handle per language) landed in two rails and
+    // the per-rail collapse never saw its twin (Saiyaara id 2623
+    // Hindi/Arabic/French x3 live, 25 Dec 2026). One global
+    // collapse keeps the region-preferred card; the per-rail
+    // collapse below stays as the sorted-order guard.
+    collapseLanguagePosters(
+        expandSearchSeasonCards(posts), preferredCardLanguages,
+    )
         .groupBy { typeGroupKey(it) }
         .map { (key, grouped) ->
             TypeGroup(
@@ -2474,12 +2483,21 @@ internal fun groupSearchResults(
  * APK4740: one card per title/season, always. Language posters of
  * one title share family + season and differ only by card
  * language, so that pair is the identity; the kept card is the
- * viewer's region/explicit language when present, else the plain
- * card, else the first. A card naming an audio the row does not
- * carry (card language outside its proven languages/original, and
- * no Hindi-dub claim for Hindi) ranks last — truthful audio only.
- * Position stays where the title first appeared; seasons never
- * collapse into each other.
+ * viewer's region/explicit language when present, else the
+ * original-language card, else the plain card, else the first.
+ * A card naming an audio the row does not carry (card language
+ * outside its proven languages/original, and no Hindi-dub claim
+ * for Hindi) ranks last — truthful audio only. Position stays
+ * where the title first appeared; seasons never collapse into
+ * each other.
+ *
+ * Identity is a union of keys, not one key: live Saiyaara
+ * (id 2623, Hindi/Arabic/French cards, 25 Dec 2026) repeated
+ * because each language card carried a different family/work
+ * handle, so the family key alone never matched its twins.
+ * Same positive title id or work id + same season is the same
+ * title whatever the handles say; sentinel ids (0/negative,
+ * shared by v2 rows) never merge anything.
  */
 internal fun collapseLanguagePosters(
     posts: List<Post>,
@@ -2490,9 +2508,17 @@ internal fun collapseLanguagePosters(
     }
     fun rank(post: Post): Int {
         val lang = post.cardLanguageEffective
-            ?: return preferred.size
+            ?: return preferred.size + 1
         val index = preferred.indexOf(lang)
-        val base = if (index >= 0) index else preferred.size + 1
+        val base = when {
+            index >= 0 -> index
+            // Original audio leads every non-region language card
+            // (Hindi/Urdu/Punjabi/Original first for the Desi
+            // region order the caller passes).
+            lang == WireText.normalizeLanguage(post.originalLanguage) ->
+                preferred.size
+            else -> preferred.size + 2
+        }
         val carried = WireText.normalizedLanguages(
             WireText.listOf(post.language) + post.languages.orEmpty() +
                 listOf(post.originalLanguage),
@@ -2500,15 +2526,36 @@ internal fun collapseLanguagePosters(
         val untruthful = carried.isNotEmpty() && lang !in carried
         return if (untruthful) base + 100 else base
     }
-    val bestByIdentity = linkedMapOf<String, Post>()
-    for (post in posts) {
-        val identity = post.seasonCardKey.substringBefore(":lang:")
-        val kept = bestByIdentity[identity]
-        if (kept == null || rank(post) < rank(kept)) {
-            bestByIdentity[identity] = post
+    fun identityKeys(post: Post): Set<String> {
+        val seasonPart = post.openSeasonEffective?.toString() ?: "title"
+        return setOf(post.seasonCardKey.substringBefore(":lang:")) +
+            listOfNotNull(
+                post.workId?.takeIf { it > 0 }
+                    ?.let { "work-id:$it:season:$seasonPart" },
+                post.id.takeIf { it > 0 }
+                    ?.let { "post-id:$it:season:$seasonPart" },
+            )
+    }
+    class Group(var best: Post, val keys: MutableSet<String>, val firstIndex: Int)
+    val groups = mutableListOf<Group>()
+    for ((index, post) in posts.withIndex()) {
+        val keys = identityKeys(post)
+        val matching = groups.filter { group -> group.keys.any { it in keys } }
+        if (matching.isEmpty()) {
+            groups += Group(post, keys.toMutableSet(), index)
+        } else {
+            // A card can bridge two earlier groups (one matched by
+            // family, one by id): merge them all into the earliest
+            // slot, keeping the best-ranked card of the union.
+            val target = matching.minByOrNull { it.firstIndex }!!
+            val candidates = matching.map { it.best } + post
+            target.best = candidates.minByOrNull { rank(it) }!!
+            matching.forEach { target.keys += it.keys }
+            target.keys += keys
+            groups.removeAll(matching - target)
         }
     }
-    return bestByIdentity.values.toList()
+    return groups.sortedBy { it.firstIndex }.map { it.best }
 }
 
 internal fun normalizeTypeLabel(contentType: String?): String = when (contentType?.lowercase()?.trim()) {

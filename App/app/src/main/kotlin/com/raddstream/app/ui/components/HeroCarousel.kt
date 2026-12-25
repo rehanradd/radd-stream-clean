@@ -101,6 +101,12 @@ import com.raddstream.app.ui.theme.brandSp
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
+/** Approved mockup hero title/meta/play block distance from the
+ *  hero foot. 16dp sat lower than the mockup (golden flaw,
+ *  25 Dec 2026); 36dp raises the whole block to the mockup line,
+ *  clear of the bottom melt. Skeleton mirrors the same value. */
+internal val HeroMockupContentBottomPadding: Dp = 36.dp // token-exempt: approved mockup hero geometry
+
 /**
  * The banner rail on Home: [heroHeight] tall, a full-bleed banner
  * edge-to-edge (P1-5, Nov 2026 — the inset card is gone), one work at a
@@ -598,7 +604,7 @@ fun HeroCarousel(
                 modifier = Modifier
                     .align(Alignment.BottomStart)
                     .fillMaxWidth()
-                    .padding(start = 14.dp, end = 14.dp, bottom = 16.dp), // token-exempt: approved mockup hero geometry
+                    .padding(start = 14.dp, end = 14.dp, bottom = HeroMockupContentBottomPadding), // token-exempt: approved mockup hero geometry
                 verticalAlignment = Alignment.Bottom,
                 horizontalArrangement = Arrangement.spacedBy(12.dp), // token-exempt: approved mockup hero geometry
             ) {
@@ -1153,7 +1159,7 @@ fun HeroSkeleton(modifier: Modifier = Modifier) {
             ) {
                 ShimmerBox(Modifier.fillMaxWidth(0.5f).height(30.dp), shape = RaddTokens.Shape.Pill, highlightAlpha = HERO_SKELETON_SHIMMER_ALPHA, baseColor = barBase) // token-exempt: skeleton title geometry
                 Row(
-                    modifier = Modifier.fillMaxWidth().padding(end = 14.dp, bottom = 16.dp), // token-exempt: skeleton mirrors approved hero
+                    modifier = Modifier.fillMaxWidth().padding(end = 14.dp, bottom = HeroMockupContentBottomPadding), // token-exempt: skeleton mirrors approved hero
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {

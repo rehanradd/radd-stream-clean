@@ -137,7 +137,6 @@ import com.raddstream.app.ui.components.PosterRailSkeleton
 import com.raddstream.app.ui.components.RaddChip
 import com.raddstream.app.ui.components.RaddChipStyle
 import com.raddstream.app.ui.components.RaddSnackbarHost
-import com.raddstream.app.ui.components.ScrollingChipRow
 import com.raddstream.app.ui.components.SectionHeader
 import com.raddstream.app.ui.components.SeeAllButton
 import com.raddstream.app.ui.components.UserWords
@@ -346,6 +345,27 @@ internal val HomeV4Tabs: List<HomeFilter> = listOf(
 
 internal fun homeV4TabLabel(filter: HomeFilter): String =
     if (filter == HomeFilter.All) "Trending" else filter.label
+
+/** All six mockup tabs, Live TV door last. Pure. */
+internal val HomeV4TabLabels: List<String> =
+    HomeV4Tabs.map { homeV4TabLabel(it) } + "Live TV"
+
+/**
+ * Tab slot share by label length. The old fixed 18dp gap + 14sp
+ * labels needed ~394dp, so Live TV clipped at the right edge of a
+ * 360dp phone (golden flaw, 25 Dec 2026). Sharing the full width by
+ * label length gives every tab a slot wider than its word at 14sp
+ * (Trending ~73dp, Live TV ~64dp of the 336dp inside 12dp margins),
+ * so all six paint whole with no scrolling. Pure.
+ */
+internal fun homeV4TabWeight(label: String): Float =
+    label.length.coerceAtLeast(5).toFloat()
+
+/** One tab's slot width inside the 12dp side margins. Pure. */
+internal fun homeV4TabSlotWidthDp(screenWidthDp: Int, label: String): Float {
+    val totalWeight = HomeV4TabLabels.sumOf { homeV4TabWeight(it).toDouble() }.toFloat()
+    return (screenWidthDp - 24).coerceAtLeast(0) * homeV4TabWeight(label) / totalWeight
+}
 
 /** Swipe LEFT = next mockup tab, RIGHT = previous, clamped. Pure. */
 internal fun nextHomeV4Tab(selected: HomeFilter, dragX: Float): HomeFilter {
@@ -1861,7 +1881,6 @@ internal fun HomeContent(
                 onPremiumClick = onPremiumClick,
                 onDownloadsClick = onDownloadsClick,
                 kidsMode = kidsMode,
-                searchHint = design.searchHint.takeIf { it.isNotBlank() },
             )
             if (kidsMode) {
                 KidsModeBanner(onExitKidsMode = onExitKidsMode)
@@ -1924,8 +1943,6 @@ internal fun HomeHeader(
     onDownloadsClick: () -> Unit = {},
     /** Kids: Live TV channels are unfiltered — no door, no rail (below). */
     kidsMode: Boolean = false,
-    /** Panel search hint; blank paints the mockup's green "Search". */
-    searchHint: String? = null,
 ) {
     val design = com.raddstream.app.ui.theme.LocalAppDesign.current
     // Approved mockup glass header merged over hero art: glowing jade R
@@ -1995,13 +2012,12 @@ internal fun HomeHeader(
                 tint = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.size(18.dp), // token-exempt: approved mockup search glyph
             )
+            // Approved mockup exactly: green "Search" inside the
+            // pill. The panel search hint never paints here — a long
+            // panel hint spoiled the mockup header (25 Dec 2026).
             Text(
-                text = searchHint?.takeIf { it.isNotBlank() } ?: "Search",
-                color = if (searchHint.isNullOrBlank()) {
-                    MaterialTheme.colorScheme.primary
-                } else {
-                    Color.White.copy(alpha = 0.85f)
-                },
+                text = "Search",
+                color = MaterialTheme.colorScheme.primary,
                 fontSize = brandSp(14),
                 lineHeight = brandSp(17),
                 fontWeight = FontWeight.Medium,
@@ -2298,12 +2314,12 @@ internal fun LiveTvRail(
 }
 
 /**
- * Mockup (Nov 2026): the filter chips under the header — ALL / MOVIES /
- * SERIES / ANIME / KPOP — 48dp tall, horizontally scrollable, filtering the
- * rails in place. The active chip is jade-filled; tapping it again restores
- * ALL (that toggle lives in [HomeContent], where the state sits). A4-F3:
- * rides [ScrollingChipRow] + [RaddChip] now — the fade and the row are the
- * shared component, not a hand-rolled copy.
+ * Approved mockup tabs under search, over hero art: Trending /
+ * Movies / Series / Asian / Anime / Live TV. Selected = bold white
+ * with a short jade underline; others soft white-grey. No pills.
+ * All six share the full width by label length ([homeV4TabWeight])
+ * so Live TV never clips at 360dp; the Home swipe gesture still
+ * moves between the five content tabs.
  */
 @Composable
 internal fun HomeFilterRow(
@@ -2312,20 +2328,19 @@ internal fun HomeFilterRow(
     modifier: Modifier = Modifier,
     onLiveTvClick: () -> Unit = {},
 ) {
-    // Approved mockup tabs under search, over hero art: Trending /
-    // Movies / Series / Asian / Anime / Live TV. Selected = bold white
-    // with a short jade underline; others soft white-grey. No pills.
-    ScrollingChipRow(
-        modifier = modifier,
-        contentPadding = PaddingValues(start = 12.dp, end = 12.dp), // token-exempt: approved mockup tab geometry
-        horizontalSpacing = 18.dp, // token-exempt: approved mockup tab gap
-        fadeHeight = 34.dp, // token-exempt: approved mockup tab row height
-        rowTestTag = HomeFilterRowTag,
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(start = 12.dp, end = 12.dp) // token-exempt: approved mockup tab geometry
+            .testTag(HomeFilterRowTag),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        items(HomeV4Tabs) { filter ->
+        HomeV4Tabs.forEach { filter ->
             val isSelected = filter == selected
+            val label = homeV4TabLabel(filter)
             Column(
                 modifier = Modifier
+                    .weight(homeV4TabWeight(label))
                     .height(34.dp) // token-exempt: approved mockup tab row height
                     .selectable(selected = isSelected, role = Role.Tab) { onSelect(filter) }
                     .testTag("filterChip_${filter.name}"),
@@ -2333,12 +2348,14 @@ internal fun HomeFilterRow(
                 verticalArrangement = Arrangement.Center,
             ) {
                 Text(
-                    homeV4TabLabel(filter),
+                    label,
                     fontSize = brandSp(14),
                     lineHeight = brandSp(17),
                     fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
                     color = if (isSelected) Color.White else Color.White.copy(alpha = 0.68f),
                     maxLines = 1,
+                    softWrap = false,
+                    textAlign = TextAlign.Center,
                 )
                 Spacer(Modifier.height(3.dp)) // token-exempt: approved mockup tab underline gap
                 Box(
@@ -2353,27 +2370,28 @@ internal fun HomeFilterRow(
                 )
             }
         }
-        item {
-            Column(
-                modifier = Modifier
-                    .height(34.dp) // token-exempt: approved mockup tab row height
-                    .clickable { onLiveTvClick() }
-                    .testTag("filterChip_LiveTv")
-                    .semantics { contentDescription = "Live TV" },
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center,
-            ) {
-                Text(
-                    "Live TV",
-                    fontSize = brandSp(14),
-                    lineHeight = brandSp(17),
-                    fontWeight = FontWeight.Medium,
-                    color = Color.White.copy(alpha = 0.68f),
-                    maxLines = 1,
-                )
-                Spacer(Modifier.height(3.dp)) // token-exempt: approved mockup tab underline gap
-                Box(Modifier.width(22.dp).height(2.5.dp)) // token-exempt: approved mockup tab underline slot
-            }
+        Column(
+            modifier = Modifier
+                .weight(homeV4TabWeight("Live TV"))
+                .height(34.dp) // token-exempt: approved mockup tab row height
+                .clickable { onLiveTvClick() }
+                .testTag("filterChip_LiveTv")
+                .semantics { contentDescription = "Live TV" },
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
+        ) {
+            Text(
+                "Live TV",
+                fontSize = brandSp(14),
+                lineHeight = brandSp(17),
+                fontWeight = FontWeight.Medium,
+                color = Color.White.copy(alpha = 0.68f),
+                maxLines = 1,
+                softWrap = false,
+                textAlign = TextAlign.Center,
+            )
+            Spacer(Modifier.height(3.dp)) // token-exempt: approved mockup tab underline gap
+            Box(Modifier.width(22.dp).height(2.5.dp)) // token-exempt: approved mockup tab underline slot
         }
     }
 }

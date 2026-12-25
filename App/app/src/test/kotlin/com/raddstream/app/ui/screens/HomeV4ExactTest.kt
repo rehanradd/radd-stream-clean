@@ -10,6 +10,10 @@ import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.Modifier
 import androidx.test.core.app.ApplicationProvider
 import com.raddstream.app.network.models.Post
 import com.raddstream.app.ui.components.heroHeightDp
@@ -26,6 +30,8 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import java.io.File
 
 /**
  * Home v4 exact mockup (720px = 360dp): header, tabs, categories,
@@ -81,6 +87,54 @@ class HomeV4ExactTest {
         // Rail consuming the drag wins; vertical never changes tab.
         assertEquals(HomeFilter.All, homeTabSwipeTarget(HomeFilter.All, -300f, 10f, -280f, 0f))
         assertEquals(HomeFilter.All, homeTabSwipeTarget(HomeFilter.All, -140f, 300f, 0f, -100f))
+    }
+
+    @Test
+    fun mockupTabsAllFit360NoClip() {
+        // Golden flaw 25 Dec 2026: gap 18 + font 14 clipped
+        // Live TV at the right edge. Slots now share 336dp
+        // (360 - 12 - 12) by label length and sum to the whole.
+        assertEquals(
+            listOf("Trending", "Movies", "Series", "Asian", "Anime", "Live TV"),
+            HomeV4TabLabels,
+        )
+        val slots = HomeV4TabLabels.map { homeV4TabSlotWidthDp(360, it) }
+        assertEquals(336f, slots.sum(), 0.01f)
+        // Longest words get the widest slots, wider than the
+        // 14sp word itself (~62dp Trending, ~48dp Live TV).
+        assertTrue(homeV4TabSlotWidthDp(360, "Trending") > 70f)
+        assertTrue(homeV4TabSlotWidthDp(360, "Live TV") > 60f)
+        assertTrue(slots.all { it > 40f })
+    }
+
+    @Test @Config(qualifiers = "w360dp-h640dp")
+    fun mockupTabsPaintWholeInside360Row() {
+        compose.setContent {
+            RaddStreamTheme {
+                Box(Modifier.width(360.dp)) {
+                    HomeFilterRow(selected = HomeFilter.All, onSelect = {})
+                }
+            }
+        }
+        val row = compose.onNodeWithTag(HomeFilterRowTag)
+            .fetchSemanticsNode().boundsInRoot
+        HomeV4TabLabels.forEach { label ->
+            val bounds = compose.onNodeWithText(label)
+                .assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+            assertTrue("$label left inside row", bounds.left >= row.left)
+            assertTrue("$label right inside row, no clip", bounds.right <= row.right)
+        }
+    }
+
+    @Test
+    fun headerSearchHintIsMockupGreenSearchOnly() {
+        // Panel long hint must not spoil the mockup pill: Home
+        // paints the green word Search and reads no panel hint.
+        val source = File(
+            "src/main/kotlin/com/raddstream/app/ui/screens/HomeScreen.kt",
+        ).readText()
+        assertFalse("panel hint never reaches Home header", "searchHint" in source)
+        assertTrue("mockup green Search", "text = \"Search\"" in source)
     }
 
     @Test
