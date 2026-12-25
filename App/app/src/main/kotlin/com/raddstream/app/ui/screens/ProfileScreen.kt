@@ -357,6 +357,8 @@ fun ProfileContent(
                             "Guest · Free for everyone",
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
+                            maxLines = 2,
+                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                         )
                         Text(
                             "All qualities and downloads included. Sign in in Settings to sync.",
@@ -431,6 +433,8 @@ fun ProfileContent(
                                         state.accountLabel,
                                         style = MaterialTheme.typography.bodyMedium,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 2,
+                                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                                     )
                                 }
                             }
@@ -529,7 +533,12 @@ fun ProfileContent(
                     style = MaterialTheme.typography.bodySmall,
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(start = RaddTokens.Space.Md, top = RaddTokens.Space.Sm),
+                    maxLines = 2,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(
+                        start = RaddTokens.Space.Md, end = RaddTokens.Space.Md,
+                        top = RaddTokens.Space.Sm, bottom = RaddTokens.Space.Xs,
+                    ),
                 )
             }
             // Lane6: panel Profile ad placement, fail-closed, never
@@ -580,7 +589,11 @@ private fun ProfileQuickTile(
             .clickable(interactionSource = source, role = Role.Button, onClick = onClick)
             .pressScale(source)
             .semantics { contentDescription = label }
-            .padding(vertical = RaddTokens.Space.Md),
+            // APK4740 large font: horizontal padding + min height so
+            // "Downloads" never clips the tile edge and the three
+            // tiles stay one height with/without a count.
+            .heightIn(min = 84.dp)
+            .padding(horizontal = RaddTokens.Space.Xs, vertical = RaddTokens.Space.Md),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(RaddTokens.Space.Xs),
     ) {
@@ -590,7 +603,15 @@ private fun ProfileQuickTile(
             tint = MaterialTheme.colorScheme.primary,
             modifier = Modifier.size(RaddTokens.Icon.Lg),
         )
-        Text(label, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, maxLines = 1)
+        Text(
+            label,
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = FontWeight.Bold,
+            maxLines = 1,
+            softWrap = false,
+            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+        )
         if (count != null) {
             Text(
                 count.toString(),
@@ -631,7 +652,9 @@ private fun ProfileHubRow(
                 onClick()
             }
             .pressScale(pressSource)
-            .padding(horizontal = RaddTokens.Space.Md),
+            // APK4740 large font: vertical padding so a 2+2 line
+            // label/subtitle never touches the next row / clips.
+            .padding(horizontal = RaddTokens.Space.Md, vertical = RaddTokens.Space.Sm),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(

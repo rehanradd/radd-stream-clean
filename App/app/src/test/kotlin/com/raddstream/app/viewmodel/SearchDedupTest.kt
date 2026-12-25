@@ -32,8 +32,8 @@ class SearchDedupTest {
     fun `postTitleDedupKey uses workRef when present`() {
         val p1 = post(1, "Inception", workRef = "imdb:tt1375666")
         val p2 = post(2, "Inception 1080p", workRef = "IMDB:TT1375666")
-        assertEquals("work:imdb:tt1375666:lang:", postTitleDedupKey(p1))
-        assertEquals("work:imdb:tt1375666:lang:", postTitleDedupKey(p2))
+        assertEquals("work:imdb:tt1375666", postTitleDedupKey(p1))
+        assertEquals("work:imdb:tt1375666", postTitleDedupKey(p2))
         assertEquals(postTitleDedupKey(p1), postTitleDedupKey(p2))
     }
 
@@ -41,8 +41,8 @@ class SearchDedupTest {
     fun `postTitleDedupKey normalizes cleanTitle and year when workRef missing`() {
         val p1 = post(1, "Spider-Man: No Way Home", cleanTitle = "Spider-Man: No Way Home", year = 2021)
         val p2 = post(2, "Spider-Man No Way Home (2021)", cleanTitle = "Spider-Man No Way Home", year = 2021)
-        assertEquals("title:spider man no way home:2021:lang:", postTitleDedupKey(p1))
-        assertEquals("title:spider man no way home:2021:lang:", postTitleDedupKey(p2))
+        assertEquals("title:spider man no way home:2021", postTitleDedupKey(p1))
+        assertEquals("title:spider man no way home:2021", postTitleDedupKey(p2))
         assertEquals(postTitleDedupKey(p1), postTitleDedupKey(p2))
     }
 

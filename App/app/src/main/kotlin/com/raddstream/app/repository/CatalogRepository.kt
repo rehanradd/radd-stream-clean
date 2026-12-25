@@ -1273,6 +1273,9 @@ class CatalogRepository @Inject constructor(
         }
         var v1PostId = 0
         var castNames: String? = null
+        var castPeople: List<com.raddstream.app.network.models.DetailPerson>? = null
+        var directorPeople: List<com.raddstream.app.network.models.DetailPerson>? = null
+        var seasonOptions: List<com.raddstream.app.network.models.SeasonOption>? = null
         var seasonArtwork: List<SeasonArtwork> = emptyList()
         // Fix 7 (detail v2, 3 calls -> 1, Dec 2026): the v2 detail now
         // embeds the v1 bridge (`v1_post_id`, `cast_names`,
@@ -1289,6 +1292,9 @@ class CatalogRepository @Inject constructor(
         if (embeddedPostId > 0) {
             v1PostId = embeddedPostId
             castNames = response.castNames
+            castPeople = response.castPeople
+            directorPeople = response.directorPeople
+            seasonOptions = response.seasonOptions
             seasonArtwork = response.seasonArtwork.map { it.toSeasonArtwork() }
             // Revyl 3424: restore the detail-open warm the embedded
             // bridge skipped. playV2 pre-resolve is DB-only ranking and
@@ -1321,6 +1327,9 @@ class CatalogRepository @Inject constructor(
                         )
                         if (detail.success && detail.data != null) {
                             castNames = detail.data.castNames
+                            castPeople = detail.data.castPeople
+                            directorPeople = detail.data.directorPeople
+                            seasonOptions = detail.data.seasonOptions
                             seasonArtwork = detail.data.seasonArtwork
                         }
                     }
@@ -1329,7 +1338,12 @@ class CatalogRepository @Inject constructor(
         }
         // toPostDetail answers null when the v2 response carries no work —
         // a 200 that cannot become a detail is unavailable, not a crash.
-        val detail = response.toPostDetail(baseUrl, v1PostId, castNames, seasonArtwork)
+        val detail = response.toPostDetail(
+            baseUrl, v1PostId, castNames, seasonArtwork,
+            castPeople = castPeople,
+            directorPeople = directorPeople,
+            seasonOptions = seasonOptions,
+        )
             ?: return V2DetailResult.Unavailable
         indexDetail(detail)
         return V2DetailResult.Found(detail)

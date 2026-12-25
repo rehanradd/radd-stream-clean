@@ -1,5 +1,7 @@
 package com.raddstream.app.ui.navigation
 
+import android.app.Activity
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.EnterTransition
@@ -689,6 +691,20 @@ internal fun shouldSingleTopDetail(
 /** APK4510: Home is the popUpTo anchor; restoring it resurrects its segment. */
 internal fun tabRestoreState(routePattern: String): Boolean = routePattern != Screen.Home.route
 
+/** APK4740: one Back press on Home exited the app at once (twice in
+ *  the Limrun run). Home root now warns once; a second press inside
+ *  the window exits. Pure. */
+internal enum class HomeBackAction { Warn, Exit }
+
+internal const val HomeBackExitWindowMs = 2_000L
+
+internal fun homeBackAction(nowMs: Long, lastWarnMs: Long): HomeBackAction =
+    if (lastWarnMs > 0L && nowMs - lastWarnMs in 0..HomeBackExitWindowMs) {
+        HomeBackAction.Exit
+    } else {
+        HomeBackAction.Warn
+    }
+
 /** Panel open-screen target -> (route pattern, plain navigate address). */
 internal fun panelOpenScreenRoutes(target: String): Pair<String, String>? = when (target) {
     "home" -> Screen.Home.route to Screen.Home.route
@@ -724,11 +740,14 @@ private fun NavHostController.navigateToTabRoot(
         popBackStack(routePattern, false)
     }
     if (currentDestination?.route != routePattern) {
+        // APK4740 Home bottom exit: the fallback used to popUpTo
+        // Home INCLUSIVE when Home was the target. If Home was not
+        // in the stack (deep-link/restored segment), that emptied
+        // the back stack and the activity finished — tapping the
+        // Home tab exited the app. Never inclusive-pop the anchor:
+        // a plain single-top push lands on the tab root and can
+        // never empty the stack.
         navigate(navigateRoute) {
-            popUpTo(Screen.Home.route) {
-                inclusive = routePattern == Screen.Home.route
-                saveState = false
-            }
             launchSingleTop = true
             restoreState = false
         }
@@ -767,6 +786,26 @@ fun RaddStreamNavGraph(
 ) {
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = navBackStackEntry?.destination?.route
+
+    // APK4740 Home exit: Back on the Home root warns first, exits
+    // only on a second press inside the window. Every other route
+    // keeps the system back (pop) untouched.
+    val homeBackContext = LocalContext.current
+    var homeBackWarnedAtMs by remember { mutableStateOf(0L) }
+    BackHandler(enabled = currentRoute == Screen.Home.route) {
+        val nowMs = System.currentTimeMillis()
+        when (homeBackAction(nowMs, homeBackWarnedAtMs)) {
+            HomeBackAction.Exit -> (homeBackContext as? Activity)?.finish()
+            HomeBackAction.Warn -> {
+                homeBackWarnedAtMs = nowMs
+                Toast.makeText(
+                    homeBackContext,
+                    "Press back again to exit",
+                    Toast.LENGTH_SHORT,
+                ).show()
+            }
+        }
+    }
 
     // APP-13: record navigation for the debug-only diagnostics timeline.
     // The record call itself no-ops in release; the listener costs one

@@ -115,8 +115,8 @@ class RaddTokensTest {
         // spring pill (was 56dp). The tab stays 64dp.
         assertEquals(28.dp, RaddTokens.Touch.NavIndicatorWidth)
         assertEquals(2.5.dp, RaddTokens.Touch.NavIndicatorHeight)
-        assertEquals(20.dp, RaddTokens.Touch.NavIconSize)
-        assertEquals(55.dp, RaddTokens.Touch.NavTabHeight)
+        assertEquals(21.dp, RaddTokens.Touch.NavIconSize)
+        assertEquals(58.dp, RaddTokens.Touch.NavTabHeight) // approved mockup flat bar +3dp
     }
 
     @Test

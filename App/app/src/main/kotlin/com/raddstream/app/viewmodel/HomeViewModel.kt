@@ -102,7 +102,12 @@ fun visibleHomeRows(sections: List<HomeSection>, hasContinueWatching: Boolean): 
     val shown = mutableListOf<HomeSection>()
     var content = 0
     var nonContent = 0
-    for (section in sections) {
+    // APK4740 Punjabi crash: two sections can carry one key (a panel
+    // rail re-publishing a built-in/language-pool key). The feed keys
+    // every rail item "rail:<key>", so a duplicate key is a Compose
+    // duplicate-key crash, not a cosmetic repeat. First rail wins —
+    // the language pool is prepended, so it keeps its slot.
+    for (section in sections.distinctBy { it.key }) {
         if (content >= contentRows) break
         if (section.visible) {
             shown += section
@@ -191,9 +196,11 @@ internal fun homeFilterMatches(section: HomeSection, filter: HomeFilter): Boolea
     if (filter == HomeFilter.All) return true
     val key = section.key
     return when (filter) {
-        HomeFilter.Movies -> section.type == "movie" || key == "movie" || key == "panel:movie"
-        HomeFilter.Series -> section.type == "series" || section.type == "complete_season" ||
-            key == "series" || key == "panel:series"
+        HomeFilter.Movies -> section.type in setOf("movie", "film") ||
+            key in setOf("movie", "panel:movie", "movies", "panel:movies")
+        HomeFilter.Series -> section.type in
+            setOf("series", "complete_season", "ongoing_season", "miniseries", "tv") ||
+            key in setOf("series", "panel:series", "season", "panel:season")
         HomeFilter.Anime -> section.type == "anime" || key == "anime" || key == "panel:anime"
         HomeFilter.Asian -> key.contains("asian") || key.contains("korean") || key.contains("chinese") || key.contains("japanese")
         HomeFilter.Chinese -> key.contains("chinese")
@@ -420,9 +427,14 @@ internal fun isOriginalPost(post: Post): Boolean {
 internal fun homeFilterMatchesPost(post: Post, filter: HomeFilter): Boolean =
     when (filter) {
         HomeFilter.All -> true
-        HomeFilter.Movies -> post.contentType?.lowercase()?.trim() == "movie"
+        HomeFilter.Movies -> post.contentType?.lowercase()?.trim() in setOf("movie", "film")
+        // APK4740: Series tab dropped tv/show/season-typed rows, so the
+        // category looked wrong/empty beside Movies.
         HomeFilter.Series -> post.contentType?.lowercase()?.trim() in
-            setOf("series", "complete_season", "ongoing_season", "miniseries")
+            setOf(
+                "series", "complete_season", "ongoing_season", "miniseries",
+                "tv", "show", "season", "tv_series", "tv-series",
+            )
         HomeFilter.Anime -> isAnimePost(post)
         HomeFilter.Asian -> isAsianPost(post)
         HomeFilter.Chinese -> isChinesePost(post)
@@ -646,6 +658,13 @@ data class HomeSection(
      * server answer for this rail.
      */
     val restored: Boolean = false,
+    /**
+     * Server `language=` filter (`punjabi`, etc.), or null. Only the
+     * synthetic named-language pool rail sets one; its See-all must
+     * land on Search with language= applied, never Browse-all and
+     * never industry= (Punjabi is a language, not an industry).
+     */
+    val language: String? = null,
 ) {
     val visible: Boolean get() = items.isNotEmpty() && error == null
 
@@ -662,7 +681,7 @@ data class HomeSection(
      * none either: Browse cannot reproduce a taste-ranked order, so its
      * "See all" would silently re-sort the picks to freshest-first.
      */
-    val browseEquivalent: Boolean get() = genre == null && (sort == null || sort == "trending") && relatedWorkId == null && !forYou
+    val browseEquivalent: Boolean get() = genre == null && language == null && (sort == null || sort == "trending") && relatedWorkId == null && !forYou
 
     /**
      * A rail that already has rows and whose newest refresh came back empty-handed. Without

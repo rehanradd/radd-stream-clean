@@ -1281,7 +1281,22 @@ internal fun detailErrorMetadataLine(post: Post): String? {
     val parts = listOfNotNull(
         // 3834 Lane C: a proven ISO release/first-air date replaces
         // the bare year ("12 Nov 2026"); absent/invalid keeps year.
-        detailYearOrDateLabel(post.title, post.year, post.releaseDate, post.yearLabel),
+        // Season card: yearLabel is already season-true; the
+        // date-first family rule would repaint S1's date on S2.
+        if ((post.openSeason ?: post.seasonNumber ?: 0) > 1 &&
+            post.seasonYear == null
+        ) {
+            null
+        } else {
+            detailYearOrDateLabel(
+                post.title, post.seasonYear ?: post.year,
+                post.releaseDate?.takeIf { date ->
+                    val own = post.seasonYear ?: post.year
+                    own == null || date.trim().startsWith(own.toString())
+                },
+                post.yearLabel,
+            )
+        },
         post.typeLabel,
         langs,
     )
@@ -1681,7 +1696,13 @@ internal fun DetailContent(
         ?.let { UserWords.cleanSynopsis(UserWords.stripSectionMarkers(it)) }
     val castPeople = post.castPeople.orEmpty().filter { it.name.isNotBlank() }
     val directors = post.directorPeople.orEmpty().filter { it.name.isNotBlank() }
-    val cast = castPeople.map { it.name }.ifEmpty { parseCastNames(post.castNames) }
+    // APK4740: merge both sources — cast_people may carry only the
+    // photographed few while cast_names carries the full billing;
+    // either alone made movie cast look missing/short. Top 2 paint
+    // on the Starring line, the full list lives in More.
+    val cast = (castPeople.map { it.name } + parseCastNames(post.castNames))
+        .map { it.trim() }.filter { it.isNotBlank() }
+        .distinctBy { it.lowercase() }
     val (people, peopleRoles) = mergeCastAndDirectors(
         cast = cast,
         characters = castPeople.associate { it.name to it.character },
@@ -1778,7 +1799,9 @@ internal fun DetailContent(
             ) {
                 DetailHeroSection(
                     post = post,
-                    seasonIdentity = seasonIdentity,
+                    // Date/title follow the season on screen, so
+                    // switching to Season 2 never keeps S1's date.
+                    seasonIdentity = detailSelectedSeason?.number ?: seasonIdentity,
                     seasonCount = if (isSeries) seasons.map { it.number }.distinct().size else 0,
                     seasonLabel = if (isSeries) detailSeasonMetaLabel(seasons.map { it.number }) else null,
                     includedPill = includedPill,
@@ -2102,8 +2125,7 @@ internal fun DetailContent(
                             fontSize = brandSp(14), lineHeight = brandSp(20),
                         ),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
+                        maxLines = 2,
                         modifier = Modifier.weight(1f, fill = false),
                     )
                     Spacer(Modifier.width(RaddTokens.Space.Sm))
@@ -2423,9 +2445,7 @@ private fun DetailMoreSheet(
                             overflow = TextOverflow.Ellipsis,
                         )
                         val meta = detailV6MetaLine(
-                            yearLabel = detailYearOrDateLabel(
-                                post.title, post.year, post.releaseDate, post.yearLabel,
-                            ),
+                            yearLabel = detailSeasonYearOrDateLabel(post, selectedSeason),
                             genre = detailGenreChips(post.genreList).firstOrNull()
                                 ?: post.genreList.firstOrNull(),
                             rating = UserWords.displayRating(post.imdbRating),
@@ -2839,27 +2859,37 @@ private fun DetailCastCard(
                     ". View titles"
             },
     ) {
+        // APK4740: small portrait photo, top-anchored — the old
+        // full-width 70dp landscape Crop cut faces off headshots.
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(70.dp) // token-exempt: More sheet cast photo
-                .background(MaterialTheme.colorScheme.surfaceContainer),
+                .padding(top = RaddTokens.Space.Sm),
             contentAlignment = Alignment.Center,
         ) {
-            if (photoUrl != null) {
-                CatalogImage(
-                    url = photoUrl,
-                    contentDescription = null,
-                    modifier = Modifier.fillMaxSize(),
-                    contentScale = ContentScale.Crop,
-                    alignment = Alignment.TopCenter,
-                    surface = ImageSurface.DetailPoster,
-                    fallbackLabel = null,
-                    loadingContent = { DetailCastInitials(actor) },
-                    errorContent = { DetailCastInitials(actor) },
-                )
-            } else {
-                DetailCastInitials(actor)
+            Box(
+                modifier = Modifier
+                    .width(56.dp) // token-exempt: More sheet cast photo
+                    .aspectRatio(2f / 3f)
+                    .clip(RaddTokens.Shape.Poster)
+                    .background(MaterialTheme.colorScheme.surfaceContainer),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (photoUrl != null) {
+                    CatalogImage(
+                        url = photoUrl,
+                        contentDescription = null,
+                        modifier = Modifier.fillMaxSize(),
+                        contentScale = ContentScale.Crop,
+                        alignment = Alignment.TopCenter,
+                        surface = ImageSurface.DetailPoster,
+                        fallbackLabel = null,
+                        loadingContent = { DetailCastInitials(actor) },
+                        errorContent = { DetailCastInitials(actor) },
+                    )
+                } else {
+                    DetailCastInitials(actor)
+                }
             }
         }
         Column(
@@ -2876,8 +2906,8 @@ private fun DetailCastCard(
                 ),
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
+                // Name wraps whole, never ellipsized (APK4740).
+                maxLines = 3,
             )
             character?.takeIf { it.isNotBlank() }?.let { role ->
                 Text(
@@ -2886,8 +2916,7 @@ private fun DetailCastCard(
                         fontSize = brandSp(12), lineHeight = brandSp(16),
                     ),
                     color = MaterialTheme.colorScheme.primary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+                    maxLines = 2,
                 )
             }
         }
@@ -3353,17 +3382,25 @@ private fun DetailHeroSection(
                             }
                         },
                         enabled = playEnabled,
-                        modifier = Modifier.size(40.dp) // token-exempt: smaller player-look Play disc
-                            .background(if (playEnabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.primary.copy(alpha = 0.35f), CircleShape)
+                        // 48dp touch wrapper; the smaller player-look
+                        // disc is paint inside it, not the target.
+                        modifier = Modifier.size(RaddTokens.Touch.MinTarget)
                             .testTag("detail-inline-playpause")
                             .semantics { contentDescription = "Play" },
                     ) {
-                        Icon(
-                            painterResource(R.drawable.ic_player_play_filled),
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onPrimary,
-                            modifier = Modifier.size(22.dp), // token-exempt: player-look Play glyph
-                        )
+                        Box(
+                            modifier = Modifier
+                                .size(RaddTokens.Component.DetailInlinePlayDiscSize)
+                                .background(if (playEnabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.primary.copy(alpha = 0.35f), CircleShape),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                painterResource(R.drawable.ic_player_play_filled),
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onPrimary,
+                                modifier = Modifier.size(RaddTokens.Icon.Standard),
+                            )
+                        }
                     }
                     // Lane C2: disc alone read as decoration and the
                     // labelled pill below looked like a second Play.
@@ -3792,9 +3829,9 @@ private fun DetailInlineTitlePlayer(
                 horizontalArrangement = Arrangement.spacedBy(RaddTokens.Space.Sm),
             ) {
                 CircularProgressIndicator(
-                    modifier = Modifier.size(16.dp), // token-exempt: beside-title buffering spinner
+                    modifier = Modifier.size(RaddTokens.Spinner.Inline),
                     color = MaterialTheme.colorScheme.primary,
-                    strokeWidth = RaddTokens.Spinner.StrokeLarge,
+                    strokeWidth = RaddTokens.Spinner.StrokeInline,
                 )
                 Text(
                     text = title,
@@ -3825,21 +3862,30 @@ private fun DetailInlineTitlePlayer(
                         playing = true; player?.playWhenReady = true
                     }
                 },
-                modifier = Modifier.size(40.dp) // token-exempt: smaller player-look disc
-                    .background(Color.Black.copy(alpha = 0.45f), CircleShape)
+                // 48dp touch wrapper; the smaller player-look disc
+                // is paint inside it, not the target.
+                modifier = Modifier.size(RaddTokens.Touch.MinTarget)
                     .testTag("detail-inline-playpause")
                     .semantics {
                         contentDescription = if (started && playing) "Pause" else "Play"
                     },
             ) {
-                Icon(
-                    painterResource(
-                        if (started && playing) R.drawable.ic_player_pause
-                        else R.drawable.ic_player_play_filled,
-                    ),
-                    contentDescription = null,
-                    tint = Color.White,
-                )
+                Box(
+                    modifier = Modifier
+                        .size(RaddTokens.Component.DetailInlinePlayDiscSize)
+                        .background(Color.Black.copy(alpha = 0.45f), CircleShape),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        painterResource(
+                            if (started && playing) R.drawable.ic_player_pause
+                            else R.drawable.ic_player_play_filled,
+                        ),
+                        contentDescription = null,
+                        tint = Color.White,
+                        modifier = Modifier.size(RaddTokens.Icon.Standard),
+                    )
+                }
             }
             Text(
                 text = if (durationMs > 0L) {
@@ -4029,7 +4075,53 @@ internal fun detailYearOrDateLabel(
     return dateLabel ?: yearLabel
 }
 
-internal fun detailMetaParts(post: PostDetail, seasonCount: Int, matchPercent: Int? = null, quality: String? = null, seasonLabel: String? = null): List<String> =
+/**
+ * APK4740: the date/year for the season on screen, never season
+ * 1's. Season option own air_date/year first, then guide episode
+ * air dates for that season, then the row season_year when it
+ * names this season. A later season with no proven own date
+ * shows NO date rather than the family (season 1) date; season 1
+ * and movies keep the family date rule.
+ */
+internal fun detailSeasonYearOrDateLabel(
+    post: PostDetail,
+    seasonNumber: Int?,
+    currentYear: Int = java.util.Calendar.getInstance().get(java.util.Calendar.YEAR),
+): String? {
+    val season = seasonNumber?.takeIf { it > 0 }
+        ?: post.openSeason?.takeIf { it > 0 }
+        ?: post.seasonNumber?.takeIf { it > 0 }
+    if (season == null) {
+        return detailYearOrDateLabel(post.title, post.year, post.releaseDate, post.yearLabel, currentYear)
+    }
+    val option = post.seasonOptions.orEmpty()
+        .firstOrNull { it.seasonNumber == season }
+    val guideDate = post.episodeGuide
+        .filter { it.season == season }
+        .mapNotNull { it.airDate?.trim()?.takeIf { d -> d.isNotBlank() } }
+        .minOrNull()
+    val ownDate = option?.airDate?.takeIf { it.isNotBlank() } ?: guideDate
+    val ownYear = option?.year
+        ?: ownDate?.take(4)?.toIntOrNull()
+        ?: post.seasonYear?.takeIf {
+            post.openSeason == season || post.seasonNumber == season
+        }
+    if (ownDate != null || ownYear != null) {
+        return detailYearOrDateLabel(
+            post.title, ownYear, ownDate,
+            ownYear?.takeIf { it in 1900..currentYear + 1 }?.toString(),
+            currentYear,
+        )
+    }
+    // No own proof: only season 1 may wear the family date.
+    return if (season == 1) {
+        detailYearOrDateLabel(post.title, post.year, post.releaseDate, post.yearLabel, currentYear)
+    } else {
+        null
+    }
+}
+
+internal fun detailMetaParts(post: PostDetail, seasonCount: Int, matchPercent: Int? = null, quality: String? = null, seasonLabel: String? = null, seasonNumber: Int? = null): List<String> =
     listOfNotNull(
         // REA #2 (Netflix, Nov 2026): the Match % leads the line — "97%
         // Match · 2023 · Series" — and only when a row scored this title.
@@ -4044,7 +4136,7 @@ internal fun detailMetaParts(post: PostDetail, seasonCount: Int, matchPercent: I
         // M3 (home review, Nov 2026): the year comes from [Post.yearLabel],
         // the guarded choke point — the old inline `takeIf { it > 0 }`
         // let an impossible year straight onto the header.
-        detailYearOrDateLabel(post.title, post.year, post.releaseDate, post.yearLabel),
+        detailSeasonYearOrDateLabel(post, seasonNumber),
         // Detail review (Nov 2026, P1): "Movie" adds nothing — the page
         // IS a movie. Any other type word stays: a series is named by
         // its type here and counted by its seasons below.
@@ -4220,9 +4312,7 @@ private fun DetailTitleBlock(
         // No age field exists in the wire, so none is invented.
         // Language/quality/season/Match/VIP have their own places below.
         val metaLine = detailV6MetaLine(
-            yearLabel = detailYearOrDateLabel(
-                post.title, post.year, post.releaseDate, post.yearLabel,
-            ),
+            yearLabel = detailSeasonYearOrDateLabel(post, seasonIdentity),
             genre = detailGenreChips(post.genreList).firstOrNull()
                 ?: post.genreList.firstOrNull(),
             rating = UserWords.displayRating(post.imdbRating),
@@ -4235,8 +4325,7 @@ private fun DetailTitleBlock(
                     shadow = textShadow,
                 ),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
+                maxLines = 2,
                 modifier = Modifier.fillMaxWidth().padding(end = RaddTokens.Space.Sm),
             )
         }
@@ -4841,9 +4930,11 @@ internal fun detailDropdownLayout(
     pillCount: Int,
     fontScale: Float,
 ): DetailDropdownLayout =
-    // availableWidthDp is content width: 360dp screen - 24 gutter = 336 one row;
-    // 320dp screen - 24 = 296 wraps two-then-one.
-    if (pillCount >= 3 && (availableWidthDp < 336f || fontScale > 1.15f)) {
+    // APK4740: three series pills in one row at phone width left
+    // ~42dp for each label beside icon+chevron, so "Season 1" /
+    // "Auto · 1080p" ellipsized. Each pill needs ~140dp; below
+    // 420dp content (or large font) wrap two-then-one instead.
+    if (pillCount >= 3 && (availableWidthDp < 420f || fontScale > 1.15f)) {
         DetailDropdownLayout.TWO_THEN_ONE
     } else {
         DetailDropdownLayout.ONE_ROW
@@ -4879,18 +4970,18 @@ private fun DetailDropdownPill(
         Icon(
             painterResource(iconRes),
             contentDescription = null,
-            modifier = Modifier.size(RaddTokens.Icon.Lg),
+            modifier = Modifier.size(RaddTokens.Icon.Md),
             tint = MaterialTheme.colorScheme.primary,
         )
         Text(
             text = label,
             style = MaterialTheme.typography.bodyMedium.copy(
-                fontSize = brandSp(14), lineHeight = brandSp(20),
+                fontSize = brandSp(13), lineHeight = brandSp(17),
             ),
             fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.onSurface,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
+            // Wrap, never ellipsize a control label (APK4740).
+            maxLines = 2,
             modifier = Modifier.weight(1f),
         )
         if (trailing != null) {
@@ -4899,7 +4990,7 @@ private fun DetailDropdownPill(
             Icon(
                 painterResource(R.drawable.ic_action_keyboard_arrow_down),
                 contentDescription = null,
-                modifier = Modifier.size(RaddTokens.Icon.Lg),
+                modifier = Modifier.size(RaddTokens.Icon.Md),
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
@@ -7852,6 +7943,31 @@ internal fun episodeSubLine(episode: EpisodeGroup): String? {
     return parts.joinToString(" \u00b7 ").ifBlank { null }
 }
 
+/**
+ * APK4740: "Episode N · Title" when a clean episode title is
+ * proven, honest bare "Episode N" otherwise. Raw release titles
+ * (codec/quality/filename/bracket junk) are never painted.
+ */
+internal fun episodeRowTitle(episode: EpisodeGroup): String {
+    val base = "Episode ${episode.numberWithinSeason}"
+    var title = episode.title?.trim().orEmpty()
+    if (title.isBlank()) return base
+    val junk = Regex(
+        "(?i)(\\b(1080p|720p|480p|360p|2160p|4k|web[- ]?dl|webrip|bluray|hdtv|x264|x265|h264|h265|hevc|aac|ddp?5\\.1|esubs?|subs?|dubbed|dual audio)\\b|\\[|\\]|\\.(mkv|mp4|avi)\\b|s\\d{1,2}e\\d{1,3})",
+    )
+    if (junk.containsMatchIn(title)) return base
+    title = title
+        .replace(Regex("(?i)^episode\\s*\\d+\\s*[-–—:·.]?\\s*"), "")
+        .replace(Regex("(?i)^e\\d+\\s*[-–—:·.]?\\s*"), "")
+        .trim(' ', '-', '–', '—', ':', '·', '.')
+    if (title.isBlank() || title.equals(base, true) ||
+        title.equals("Episode", true) || title.all { it.isDigit() }
+    ) {
+        return base
+    }
+    return "$base \u00b7 $title"
+}
+
 @Composable
 internal fun EpisodeListRow(
     episode: EpisodeGroup,
@@ -7896,11 +8012,12 @@ internal fun EpisodeListRow(
     // plays here or opens a provider page.
     val playable = episode.guideUnitId != null ||
         episode.prints.any { it.playableHere || it.opensProviderPage }
+    val rowTitle = episodeRowTitle(episode)
     val description = when {
-        !playable -> "Episode ${episode.numberWithinSeason}, not available"
-        isNext -> "Episode ${episode.numberWithinSeason}, next to watch"
-        isWatched -> "Episode ${episode.numberWithinSeason}, watched"
-        else -> "Episode ${episode.numberWithinSeason}"
+        !playable -> "$rowTitle, not available"
+        isNext -> "$rowTitle, next to watch"
+        isWatched -> "$rowTitle, watched"
+        else -> rowTitle
     }
     val episodeSource = remember { MutableInteractionSource() }
     // Audit Q19 (Dec 2026): set when the still's CatalogImage reports a
@@ -8019,12 +8136,11 @@ internal fun EpisodeListRow(
         }
         Column(modifier = Modifier.weight(1f)) {
             Text(
-                text = "Episode ${episode.numberWithinSeason}",
+                text = rowTitle,
                 style = MaterialTheme.typography.bodyMedium,
                 fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
+                maxLines = 2,
             )
             // Frame-audit T6: the second line is the stable
             // plain-words sub-line ([episodeSubLine]), never the raw
@@ -8036,8 +8152,7 @@ internal fun EpisodeListRow(
                     text = subLine,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+                    maxLines = 2,
                 )
             }
         }

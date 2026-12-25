@@ -140,7 +140,7 @@ object RaddTokens {
         val NavIndicatorWidth: Dp = 28.dp
         val NavIndicatorHeight: Dp = 2.5.dp
         /** Home v4 bottom-nav icon: 17dp exact. */
-        val NavIconSize: Dp = 20.dp
+        val NavIconSize: Dp = 21.dp
 
         /**
          * Bottom-nav tab height, 64dp (density, Nov 2026 — M3 Expressive
@@ -150,7 +150,7 @@ object RaddTokens {
          * tabs keep their full 64dp even on a 3-button-nav device (Robo
          * run 6 lesson: never force the bar to an exact total height).
          */
-        val NavTabHeight: Dp = 55.dp
+        val NavTabHeight: Dp = 58.dp
     }
 
     /**
@@ -280,6 +280,11 @@ object RaddTokens {
         val DetailTitleMinHeight: Dp = 64.dp
         /** Detail hero tap-play disc (MovieBox/YouTube tap thumbnail). */
         val DetailHeroPlayDisc: Dp = 64.dp
+        /** Smaller player-look Play disc (poster + inline chrome),
+         *  centred inside its 48dp [Touch.MinTarget] touch wrapper:
+         *  the disc reads small like the real player, the tap
+         *  target still clears the floor. */
+        val DetailInlinePlayDiscSize: Dp = 40.dp
         /** Stuck sticky Play/Download bar top padding, below the floating bar. */
         val DetailStickyActionsStuckTopPadding: Dp = 56.dp
         /** Trailer button top offset over the backdrop hero. */

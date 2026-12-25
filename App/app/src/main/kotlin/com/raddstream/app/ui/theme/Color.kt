@@ -472,10 +472,20 @@ val RaddMockupBottomBarHairline = Color(0xFF283430)
 val RaddMockupResumeText = Color(0xFFD7DCDA)
 /** Home v4 category-card gradient palettes, in card order. */
 val RaddHomeCategoryPalettes = listOf(
-    Color(0xFF78501E) to Color(0xFF1E140F),
-    Color(0xFF145A6E) to Color(0xFF0A192D),
-    Color(0xFF821E23) to Color(0xFF230A0F),
-    Color(0xFF2D4678) to Color(0xFF0F1428),
-    Color(0xFF5A3282) to Color(0xFF190F2D),
-    Color(0xFF146E50) to Color(0xFF0A231E),
+    // Approved mockup order: All jade, Punjabi gold, Hindi city blue,
+    // Urdu amber arch, Pakistan green hills, Action ember.
+    Color(0xFF0E7A5C) to Color(0xFF04241B),
+    Color(0xFFB57E2E) to Color(0xFF2A1A08),
+    Color(0xFF1D4E7A) to Color(0xFF081A2E),
+    Color(0xFF8A5A24) to Color(0xFF241407),
+    Color(0xFF2E7A4A) to Color(0xFF0A2417),
+    Color(0xFF9A3B1E) to Color(0xFF2A0E06),
 )
+/** Approved mockup glass search plate over hero art (dark teal, translucent). */
+val RaddGlassSearchPlate = Color(0x59102A24)
+/** Approved mockup glass search hairline (jade, translucent). */
+val RaddGlassSearchBorder = Color(0x663ECF9E)
+/** Glass hairline on posters/categories over art (white, translucent). */
+val RaddGlassHairline = Color(0x2EFFFFFF)
+/** Premium shine sweep painted over poster/category tops. */
+val RaddGlassShine = Color(0x1FFFFFFF)

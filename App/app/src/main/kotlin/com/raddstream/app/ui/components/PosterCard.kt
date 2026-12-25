@@ -78,6 +78,8 @@ import com.raddstream.app.network.models.seasonCardMeta
 import com.raddstream.app.network.models.seasonsCountLabel
 import com.raddstream.app.ui.layout.CardGeometry
 import com.raddstream.app.ui.theme.PressHaptics
+import com.raddstream.app.ui.theme.RaddGlassHairline
+import com.raddstream.app.ui.theme.RaddGlassShine
 import com.raddstream.app.ui.theme.RaddMockupMuted
 import com.raddstream.app.ui.theme.RaddMotion
 import com.raddstream.app.ui.theme.RaddSignalGold
@@ -418,7 +420,7 @@ fun PosterCard(
     val titleStyle = when {
         gridStyle -> MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold) // MovieBox grid title 12sp
         // Home v4 exact mockup: 11sp bold title under the poster.
-        homeRailStyle -> MaterialTheme.typography.labelMedium.copy(fontSize = brandSp(11), lineHeight = brandSp(12), fontWeight = FontWeight.Bold)
+        homeRailStyle -> MaterialTheme.typography.labelMedium.copy(fontSize = brandSp(11.5), lineHeight = brandSp(14), fontWeight = FontWeight.SemiBold)
         else -> MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium)
     }
     val titleLineHeight = titleStyle.lineHeight
@@ -577,7 +579,7 @@ fun PosterCard(
                     com.raddstream.app.ui.theme.LocalAppDesign.current
                         .posterRadiusDp.takeIf { it != 16 }
                         ?.let { androidx.compose.foundation.shape.RoundedCornerShape(it.dp) }
-                        ?: if (homeRailStyle) androidx.compose.foundation.shape.RoundedCornerShape(8.dp) // token-exempt: Home v4 mockup poster radius
+                        ?: if (homeRailStyle) androidx.compose.foundation.shape.RoundedCornerShape(10.dp) // token-exempt: approved mockup poster radius
                         else RaddTokens.Shape.Poster)
                 // APK4625: poster slot floor is the dark branded
                 // placeholder tone in every theme — a light
@@ -590,6 +592,12 @@ fun PosterCard(
                             width = RaddTokens.Border.Emphasis,
                             color = MaterialTheme.colorScheme.primary,
                             shape = RaddTokens.Shape.Poster,
+                        )
+                    } else if (homeRailStyle) {
+                        Modifier.border(
+                            width = 0.5.dp, // token-exempt: glass hairline
+                            color = RaddGlassHairline,
+                            shape = androidx.compose.foundation.shape.RoundedCornerShape(10.dp), // token-exempt: approved mockup poster radius
                         )
                     } else Modifier
                 ),
@@ -696,6 +704,20 @@ fun PosterCard(
                     onLoadFailed = { if (posterIndex < posterCandidates.lastIndex) posterIndex++ },
                 )
             }
+
+            // Approved mockup shine: soft diagonal glass sweep over the
+            // poster top, paint-only, under every badge.
+            if (homeRailStyle) Box(
+                Modifier.fillMaxSize().background(
+                    Brush.linearGradient(
+                        listOf(
+                            RaddGlassShine,
+                            androidx.compose.ui.graphics.Color.Transparent,
+                            androidx.compose.ui.graphics.Color.Transparent,
+                        ),
+                    ),
+                ),
+            )
 
             // F12 (Batch B): the remove × no longer sits on the poster
             // art — it rode the image corner and covered the artwork on
@@ -1087,7 +1109,15 @@ color = if (homeRailStyle || gridStyle) MaterialTheme.colorScheme.onSurface else
                 // Home v4 exact mockup meta: "2025 \u2022 Movie" /
                 // "Season 5 \u2022 Series" (posterMetaLine facts only),
                 // 10sp grey; match % still leads on the For-you rail.
-                val tileMeta = posterMetaLine(post, matchPercent, tileBadges)
+                val tileMeta = if (homeRailStyle && !post.isSeasonResult) {
+                    // Approved mockup: title + year once under the poster.
+                    listOfNotNull(
+                        matchPercent?.let { "$it% Match" },
+                        post.yearLabel,
+                    ).joinToString(" \u00b7 ")
+                } else {
+                    posterMetaLine(post, matchPercent, tileBadges)
+                }
                 run {
                     Text(
                         text = tileMeta.ifBlank { " " },

@@ -764,6 +764,19 @@ data class PostDetail(
      *  detail{} switches decide whether it may render. */
     @SerializedName("trailer_url")
     val trailerUrl: String? = null,
+    // APK4740: season truth on Detail. The server sends
+    // season_options (own year/air_date per season) on v1+v2
+    // detail; dropping it painted season 1's date on Season 2.
+    @SerializedName("season_options")
+    val seasonOptions: List<SeasonOption>? = null,
+    @SerializedName("season_year")
+    val seasonYear: Int? = null,
+    @SerializedName("result_kind")
+    val resultKind: String? = null,
+    @SerializedName("season_number")
+    val seasonNumber: Int? = null,
+    @SerializedName("open_season")
+    val openSeason: Int? = null,
 ) {
     val yearLabel: String? get() = displayYearLabel(year, currentCalendarYear(), releaseDate)
     /** Same rule as [Post.typeLabel], so the detail header cannot disagree with its tile. */
@@ -788,7 +801,8 @@ data class PostDetail(
     fun hasMissingDisplayFields(): Boolean =
         imdbRating.isNullOrBlank() || synopsis.isNullOrBlank() ||
             posterUrl.isNullOrBlank() || backdropUrls.isNullOrBlank() ||
-            castNames.isNullOrBlank() || genres.isNullOrBlank() ||
+            (castNames.isNullOrBlank() && castPeople.isNullOrEmpty()) ||
+            genres.isNullOrBlank() ||
             year == null
 
     /**
@@ -867,6 +881,8 @@ data class EpisodeGuideEntry(
     @SerializedName("audio_truth") val audioTruth: String? = null,
     @SerializedName("subtitle_truth") val subtitleTruth: String? = null,
     @SerializedName("next_available") val nextAvailable: EpisodeGuideNext? = null,
+    // APK4740: this episode's own air date (season year truth).
+    @SerializedName("air_date") val airDate: String? = null,
 )
 
 /** Server-proved successor of one guide row (season/episode/unit). */

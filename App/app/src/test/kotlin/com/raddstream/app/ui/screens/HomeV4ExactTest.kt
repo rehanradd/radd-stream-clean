@@ -106,7 +106,8 @@ class HomeV4ExactTest {
         )
         assertEquals(
             listOf(
-                "New Releases", "Trending Now", "Recently added", "Movies",
+                // APK4740: Recently-added duplicates New Releases; one shelf only.
+                "New Releases", "Trending Now", "Movies",
                 "Popular Series", "Asian Dramas", "Anime", "Top 10 Today",
                 "Because You Watched",
             ),
@@ -117,9 +118,18 @@ class HomeV4ExactTest {
     }
 
     @Test
+    fun noDuplicateSectionTitles() {
+        val rows = listOf(
+            HomeSection(key = "a", title = "New releases", type = null, sort = "released"),
+            HomeSection(key = "b", title = "New Releases", type = null, sort = "released"),
+        )
+        assertEquals(1, homeV4OrderedSections(rows).size)
+    }
+
+    @Test
     fun mockupScale() {
         assertEquals(98, homeV4PosterWidthDp(360))
-        assertEquals(203f, heroHeightDp(360, 800), 0.01f)
+        assertEquals(372f, heroHeightDp(360, 800), 0.01f) // approved mockup merged glass chrome + tall hero
     }
 
     @Test

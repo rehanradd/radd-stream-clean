@@ -225,20 +225,28 @@ class SharedPreferencesPlaybackBeaconStore(context: Context) : PlaybackBeaconSto
         Context.MODE_PRIVATE,
     )
 
+    // APK4740: record now lands on a background thread while a
+    // flush snapshots/acknowledges from another — every store
+    // touch serialises on this lock, never on the main thread.
+    @Synchronized
     override fun enqueue(beacon: PlaybackBeacon) {
-        val kept = (snapshot() + beacon)
+        val kept = (snapshotLocked() + beacon)
             .takeLast(PlaybackBeaconQueue.MAX_PENDING)
         putAll(kept)
     }
 
-    override fun snapshot(): List<PlaybackBeacon> {
+    @Synchronized
+    override fun snapshot(): List<PlaybackBeacon> = snapshotLocked()
+
+    private fun snapshotLocked(): List<PlaybackBeacon> {
         val raw = prefs.getString(KEY, null) ?: return emptyList()
         return PlaybackBeacon.listFromJsonString(raw)
     }
 
+    @Synchronized
     override fun acknowledge(sent: List<PlaybackBeacon>) {
         val sentIds = sent.map { it.sid }.toSet()
-        putAll(snapshot().filterNot { it.sid in sentIds })
+        putAll(snapshotLocked().filterNot { it.sid in sentIds })
     }
 
     private fun putAll(beacons: List<PlaybackBeacon>) {
@@ -261,6 +269,23 @@ object PlaybackBeacons {
     private var queue: PlaybackBeaconQueue? = null
     @Volatile private var appContext: Context? = null
 
+    /**
+     * APK4740 telemetry late + main-thread block: [record] used to
+     * synchronous-commit SharedPreferences on the caller's thread
+     * (the player service runs on Main) and then wait for the next
+     * progress write — guests/local copies never reached one, so
+     * beacons sat for a whole session. Recording now serialises on
+     * one background thread (commit stays durable, off Main), then
+     * pokes [flushTrigger] so the sync layer sends promptly,
+     * signed in or not. Playback never waits on either step.
+     */
+    private val recordExecutor = java.util.concurrent.Executors.newSingleThreadExecutor { r ->
+        Thread(r, "radd-beacon-record").apply { isDaemon = true }
+    }
+
+    @Volatile
+    var flushTrigger: (() -> Unit)? = null
+
     fun init(context: Context) {
         appContext = context.applicationContext
         if (queue == null) {
@@ -272,7 +297,11 @@ object PlaybackBeacons {
     }
 
     fun record(beacon: PlaybackBeacon) {
-        queue?.record(beacon)
+        val q = queue ?: return
+        recordExecutor.execute {
+            runCatching { q.record(beacon) }
+            runCatching { flushTrigger?.invoke() }
+        }
     }
 
     /** The pending beacons to ride the next progress report, if any. */

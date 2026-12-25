@@ -1280,12 +1280,14 @@ private fun PlayerScreenContent(
             !(chromeVisible && !state.pureCinema && !state.locked)
         ) {
             // APK4634: a lone 9dp static dot read as no loading
-            // at all on black (Stranger S3E1). Small pill, top
-            // centre, centre of picture stays clear.
+            // at all on black (Stranger S3E1). APK4740: small pill
+            // at the title seat (top-start, beside where the title
+            // sits in the top bar), never top-centre; centre of
+            // picture stays clear.
             Row(
                 Modifier
-                    .align(Alignment.TopCenter)
-                    .padding(top = 14.dp)
+                    .align(Alignment.TopStart)
+                    .padding(start = 14.dp, top = 14.dp)
                     .background(
                         Color.Black.copy(alpha = 0.55f),
                         androidx.compose.foundation.shape.RoundedCornerShape(999.dp),

@@ -53,7 +53,7 @@ import com.raddstream.app.viewmodel.formatTime
 /**
  * The resume offer as a centred card (Stitch popups mockup): "Resume
  * from 01:12:44?" bold, a jade-filled Resume pill, and a dark Start over
- * pill beneath. Tapping the card or Resume resumes from where viewing
+ * pill beneath. Tapping Resume resumes from where viewing
  * stopped; "Start over" is the only way back to the beginning. PL-16 / PL-8
  * (7 Dec 2026): the offer waits for the viewer — there is no auto-dismiss
  * and no auto-resolve; the old ~3 s auto-resume timer in the caller is
@@ -68,8 +68,7 @@ internal fun ResumeChip(offerMs: Long, onResume: () -> Unit, onStartOver: () -> 
             shape = RoundedCornerShape(24.dp),
             modifier = Modifier
                 .padding(horizontal = 24.dp)
-                .widthIn(max = 420.dp)
-                .clickableNoRipple(onResume),
+                .widthIn(max = 420.dp),
         ) {
             Column(
                 Modifier.padding(horizontal = 16.dp, vertical = 16.dp),
@@ -85,8 +84,9 @@ internal fun ResumeChip(offerMs: Long, onResume: () -> Unit, onStartOver: () -> 
                 Spacer(Modifier.height(16.dp))
                 // Spacious pass: the two actions share ONE 48dp row —
                 // Resume jade-filled left, Start over dark right — instead
-                // of two stacked full-width buttons. The whole-card tap
-                // still resumes, as before.
+                // of two stacked full-width buttons. Buttons only:
+                // a whole-card click nested over them double-fired
+                // Resume (APK4740 duplicate dialog/load).
                 Row(
                     Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),

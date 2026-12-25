@@ -140,6 +140,8 @@ data class WireBrowseItem(
     val seasonLabel: String? = null,
     @SerializedName("open_season")
     val openSeason: Int? = null,
+    @SerializedName("season_year")
+    val seasonYear: Int? = null,
     @SerializedName("episode_count")
     val episodeCount: Int? = null,
     @SerializedName("ready_episode_count")
@@ -225,6 +227,7 @@ data class WireBrowseItem(
         seasonNumber = seasonNumber,
         seasonLabel = seasonLabel,
         openSeason = openSeason,
+        seasonYear = seasonYear,
         episodeCount = episodeCount,
         readyEpisodeCount = readyEpisodeCount,
         totalEpisodeCount = totalEpisodeCount,
@@ -388,6 +391,21 @@ data class WireEpisodeGuideEntry(
     val enumeratedEpisodeCount: Int? = null,
     @SerializedName("pack_only")
     val packOnly: Boolean? = null,
+    // APK4740: the guide is per-episode rows; dropping these left
+    // bare "Episode N" rows with no title/still/air date on v2.
+    val episode: Int? = null,
+    @SerializedName("episode_id") val episodeId: Int? = null,
+    @SerializedName("unit_id") val unitId: Int? = null,
+    val title: String? = null,
+    @SerializedName("still_url") val stillUrl: String? = null,
+    @SerializedName("air_date") val airDate: String? = null,
+    @SerializedName("runtime_minutes") val runtimeMinutes: Int? = null,
+    @SerializedName("quality_options") val qualityOptions: List<String>? = null,
+    @SerializedName("audio_languages") val audioLanguages: List<String>? = null,
+    @SerializedName("subtitle_languages") val subtitleLanguages: List<String>? = null,
+    @SerializedName("audio_truth") val audioTruth: String? = null,
+    @SerializedName("subtitle_truth") val subtitleTruth: String? = null,
+    @SerializedName("next_available") val nextAvailable: EpisodeGuideNext? = null,
 )
 
 /** A print's coverage block (`_print_view.coverage`). */
@@ -698,6 +716,22 @@ data class WireWorkDetailResponse(
     val v1PostId: Int? = null,
     @SerializedName("cast_names")
     val castNames: String? = null,
+    // APK4740: server sends full cast/directors + season options;
+    // ignoring them made movie cast vanish and S2 wear S1's date.
+    @SerializedName("cast_people")
+    val castPeople: List<DetailPerson>? = null,
+    @SerializedName("director_people")
+    val directorPeople: List<DetailPerson>? = null,
+    @SerializedName("season_options")
+    val seasonOptions: List<SeasonOption>? = null,
+    @SerializedName("result_kind")
+    val resultKind: String? = null,
+    @SerializedName("season_number")
+    val seasonNumber: Int? = null,
+    @SerializedName("open_season")
+    val openSeason: Int? = null,
+    @SerializedName("season_year")
+    val seasonYear: Int? = null,
     @SerializedName("season_artwork")
     val seasonArtwork: List<WireV2SeasonArtwork> = emptyList(),
     val identity: WireDetailIdentity? = null,
@@ -752,7 +786,12 @@ data class WireWorkDetailResponse(
         v1PostId: Int = 0,
         castNames: String? = null,
         seasonArtwork: List<SeasonArtwork> = emptyList(),
+        castPeople: List<DetailPerson>? = null,
+        directorPeople: List<DetailPerson>? = null,
+        seasonOptions: List<SeasonOption>? = null,
     ): PostDetail? {
+        val people = castPeople ?: this.castPeople
+        val directors = directorPeople ?: this.directorPeople
         val detailWork = work ?: return null
         val releases = prints.map { it.toReleaseDetail(baseUrl, v1PostId) }
         return PostDetail(
@@ -779,7 +818,13 @@ data class WireWorkDetailResponse(
             tmdbId = identity?.tmdbId,
             genres = detailWork.genres.filterNotNull().joinToString(", ").takeIf { it.isNotBlank() },
             synopsis = detailWork.synopsis,
-            castNames = castNames,
+            // Full cast first; cast_names is the same people joined,
+            // derived here when only cast_people rode the wire.
+            castNames = castNames ?: this.castNames
+                ?: people?.map { it.name }?.filter { it.isNotBlank() }
+                    ?.joinToString(", ")?.takeIf { it.isNotBlank() },
+            castPeople = people,
+            directorPeople = directors,
             isAnimated = detailWork.animated
                 ?: detailWork.workType?.trim()?.equals("anime", ignoreCase = true)?.takeIf { it },
             industry = detailWork.industry,
@@ -808,12 +853,30 @@ data class WireWorkDetailResponse(
                     enumeratedEpisodeCount = entry.enumeratedEpisodeCount
                         ?: entry.episodeCount ?: 0,
                     packOnly = entry.packOnly ?: false,
+                    episode = entry.episode ?: 0,
+                    episodeId = entry.episodeId,
+                    unitId = entry.unitId,
+                    title = entry.title,
+                    stillUrl = entry.stillUrl,
+                    runtimeMinutes = entry.runtimeMinutes,
+                    qualityOptions = entry.qualityOptions,
+                    audioLanguages = entry.audioLanguages,
+                    subtitleLanguages = entry.subtitleLanguages,
+                    audioTruth = entry.audioTruth,
+                    subtitleTruth = entry.subtitleTruth,
+                    nextAvailable = entry.nextAvailable,
+                    airDate = entry.airDate,
                 )
             },
             optionGroups = buildOptionGroups(prints, baseUrl),
             workRef = detailWork.workRef,
             seasonArtworkRows = seasonArtwork.ifEmpty { null },
             trailerUrl = detailWork.trailerUrl,
+            seasonOptions = seasonOptions ?: this.seasonOptions,
+            seasonYear = seasonYear,
+            resultKind = resultKind,
+            seasonNumber = seasonNumber,
+            openSeason = openSeason,
         )
     }
 }

@@ -206,7 +206,9 @@ class CardLanguageBadgeTest {
     }
 
     @Test
-    fun `search keeps language posters dedupe key id plus cardLanguage`() {
+    fun `search collapses language posters to one truthful card`() {
+        // APK4740 Saiyaara duplicates: same work, Hindi+Tamil
+        // posters = ONE Search card, preferred truthful audio kept.
         val tracks = listOf("Hindi", "Tamil")
         val hindi = post(languages = tracks, cardLanguage = "Hindi", openAudio = "Hindi")
             .copy(workRef = "work-7")
@@ -214,17 +216,15 @@ class CardLanguageBadgeTest {
             .copy(workRef = "work-7")
         val hindiTwin = hindi.copy()
         assertEquals(
-            listOf("hindi", "tamil"),
+            listOf("hindi"),
             dedupeSearchGroupItems(listOf(hindi, tamil, hindiTwin))
                 .map { it.cardLanguageEffective },
         )
         val grouped = groupSearchResults(
-            listOf(hindi, tamil), SearchSort.TITLE, query = "Work",
+            listOf(tamil, hindi), SearchSort.TITLE, query = "Work",
+            preferredCardLanguages = listOf("hindi", "urdu", "punjabi"),
         ).flatMap { it.items }
-        assertEquals(
-            listOf("hindi", "tamil"),
-            grouped.mapNotNull { it.cardLanguageEffective }.sorted(),
-        )
+        assertEquals(listOf("hindi"), grouped.map { it.cardLanguageEffective })
         val (trending, recommended) = dedupeDiscoveryRails(listOf(hindi), listOf(tamil, hindi))
         assertEquals(1, trending.size)
         assertEquals(listOf("tamil"), recommended.map { it.cardLanguageEffective })

@@ -92,7 +92,7 @@ class LiveTvViewModel @Inject constructor(
                 val byCategory = if (selectedCategory == null) {
                     byFavourites
                 } else {
-                    byFavourites.filter { it.category == selectedCategory }
+                    byFavourites.filter { it.category.trim().equals(selectedCategory.trim(), ignoreCase = true) }
                 }
                 val needle = query.trim().lowercase()
                 val searched = if (needle.isEmpty()) {

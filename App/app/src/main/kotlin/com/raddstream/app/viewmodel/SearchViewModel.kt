@@ -24,6 +24,7 @@ import com.raddstream.app.network.models.WorkType
 import com.raddstream.app.network.models.cardLanguageEffective
 import com.raddstream.app.network.models.expandSearchSeasonCards
 import com.raddstream.app.network.models.isSeasonResult
+import com.raddstream.app.network.models.openSeasonEffective
 import com.raddstream.app.network.models.orderSeasonFamilies
 import com.raddstream.app.network.models.seasonCardKey
 import com.raddstream.app.player.PastedText
@@ -2357,9 +2358,11 @@ internal fun groupSearchResults(
     sort: SearchSort,
     query: String = "",
     desiFirst: Boolean = true,
-    // Panel feature_show_language_cards: ON (default) keeps one
-    // poster per language; OFF collapses to one card per
-    // title/season, keeping the viewer's region-language card.
+    // APK4740: language posters of one work/season are duplicates
+    // (Saiyaara showed once per card language). Always collapse to
+    // one card per work/season, keeping the viewer's preferred
+    // truthful-audio card; seasons stay separate. The panel flag
+    // stays in the signature for callers but no longer splits cards.
     languageCards: Boolean = true,
     preferredCardLanguages: List<String> = emptyList(),
 ): List<TypeGroup> =
@@ -2410,9 +2413,15 @@ internal fun groupSearchResults(
                             .thenByDescending { it.id },
                     )
                 }.let {
-                    val ordered = orderSeasonFamilies(dedupeSearchGroupItems(it), query)
-                    if (languageCards) ordered
-                    else collapseLanguagePosters(ordered, preferredCardLanguages)
+                    // Collapse BEFORE dedupe so the preferred truthful
+                    // card wins the slot, not whichever language the
+                    // sort happened to put first.
+                    orderSeasonFamilies(
+                        dedupeSearchGroupItems(
+                            collapseLanguagePosters(it, preferredCardLanguages),
+                        ),
+                        query,
+                    )
                 },
             )
         }
@@ -2449,13 +2458,12 @@ internal fun groupSearchResults(
                     // is never dropped as a twin of Season 1.
                     val ref = post.workRef?.trim()?.lowercase()
                     ref.isNullOrBlank() || seenWorkRefs.add(
+                        // One work/season across rails too: card
+                        // language is not identity (APK4740).
                         if (post.isSeasonResult) {
-                            if (languageCards) post.seasonCardKey
-                            else post.seasonCardKey.substringBefore(":lang:")
+                            post.seasonCardKey.substringBefore(":lang:")
                         } else {
-                            ref + if (languageCards) {
-                                ":lang:" + (post.cardLanguageEffective ?: "")
-                            } else ""
+                            ref
                         },
                     )
                 })
@@ -2463,12 +2471,15 @@ internal fun groupSearchResults(
         }
 
 /**
- * Panel feature_show_language_cards OFF: one card per title/season.
- * Language posters of one title share family + season and differ
- * only by card language, so that pair is the identity; the kept
- * card is the viewer's region/explicit language when present,
- * else the plain card, else the first. Position stays where the
- * title first appeared; seasons never collapse into each other.
+ * APK4740: one card per title/season, always. Language posters of
+ * one title share family + season and differ only by card
+ * language, so that pair is the identity; the kept card is the
+ * viewer's region/explicit language when present, else the plain
+ * card, else the first. A card naming an audio the row does not
+ * carry (card language outside its proven languages/original, and
+ * no Hindi-dub claim for Hindi) ranks last — truthful audio only.
+ * Position stays where the title first appeared; seasons never
+ * collapse into each other.
  */
 internal fun collapseLanguagePosters(
     posts: List<Post>,
@@ -2481,7 +2492,13 @@ internal fun collapseLanguagePosters(
         val lang = post.cardLanguageEffective
             ?: return preferred.size
         val index = preferred.indexOf(lang)
-        return if (index >= 0) index else preferred.size + 1
+        val base = if (index >= 0) index else preferred.size + 1
+        val carried = WireText.normalizedLanguages(
+            WireText.listOf(post.language) + post.languages.orEmpty() +
+                listOf(post.originalLanguage),
+        ).toSet() + if (post.hindiDubbed == true) setOf("hindi") else emptySet()
+        val untruthful = carried.isNotEmpty() && lang !in carried
+        return if (untruthful) base + 100 else base
     }
     val bestByIdentity = linkedMapOf<String, Post>()
     for (post in posts) {
@@ -2578,16 +2595,15 @@ internal fun dedupeSearchGroupItems(posts: List<Post>): List<Post> {
         // = different results. The season rides both identity keys,
         // or Season 2..5 collapse into Season 1 here — the exact
         // flaw the owner reported.
-        val seasonSuffix = if (post.isSeasonResult) ":${post.seasonCardKey}" else ""
-        // Language posters: same id/title, different card
-        // language = different results (Hindi poster + Tamil
-        // poster). The language rides both identity keys, and
-        // the near-year twin rule below compares it too.
-        val languageSuffix = ":lang:" + (post.cardLanguageEffective ?: "")
+        // APK4740: season is identity, card language is not — the
+        // same work/season in Hindi and Tamil posters is ONE card.
+        val seasonSuffix = if (post.isSeasonResult) {
+            ":" + post.seasonCardKey.substringBefore(":lang:")
+        } else ""
         val workKey = UserWords.workKey(post.workRef, title, post.year) +
-            seasonSuffix + languageSuffix
+            seasonSuffix
         val titleKey = UserWords.titleYearKey(title, post.year) +
-            seasonSuffix + languageSuffix
+            seasonSuffix
         // Freshness before adding (Revyl 3407 lesson): when the two
         // keys coincide (ref-less row) the second add must not read as
         // a duplicate of itself.
@@ -2595,13 +2611,13 @@ internal fun dedupeSearchGroupItems(posts: List<Post>): List<Post> {
         // Season years sit 1-2 years apart by nature (S1 2008,
         // S2 2009) — the near-year twin rule must never eat them.
         val nearYearTwin = !post.isSeasonResult &&
-            seenTitleYears.any { (seenTitle, seenYear, seenLanguage) ->
+            seenTitleYears.any { (seenTitle, seenYear, _) ->
                 seenTitle == normalizedTitle && seenYear != null && post.year != null &&
-                    seenLanguage == (post.cardLanguageEffective ?: "") &&
                     kotlin.math.abs(seenYear - post.year) <= NEAR_YEAR_DUPLICATE_WINDOW
             }
+        val seasonKey = post.seasonCardKey.substringBefore(":lang:")
         val fresh = workKey !in seen && titleKey !in seen && !nearYearTwin &&
-            (!post.isSeasonResult || post.seasonCardKey !in seenSeasonCards)
+            (!post.isSeasonResult || seasonKey !in seenSeasonCards)
         if (fresh) {
             seen += workKey
             seen += titleKey
@@ -2610,7 +2626,7 @@ internal fun dedupeSearchGroupItems(posts: List<Post>): List<Post> {
                     normalizedTitle, post.year, post.cardLanguageEffective ?: "",
                 )
             } else {
-                seenSeasonCards += post.seasonCardKey
+                seenSeasonCards += seasonKey
             }
         }
         fresh
@@ -2625,15 +2641,17 @@ internal const val NEAR_YEAR_DUPLICATE_WINDOW = 2
  * of the exact same work title within a category rail.
  */
 internal fun postTitleDedupKey(post: Post): String {
-    // id + cardLanguage: language posters of one title are
-    // separate results, never one collapsed card.
-    val language = ":lang:" + (post.cardLanguageEffective ?: "")
+    // APK4740: one work, one card — card language is not identity.
+    // Season still is, so Season 1 and Season 2 never merge.
+    val season = if (post.isSeasonResult) {
+        ":season:" + (post.openSeasonEffective?.toString() ?: "")
+    } else ""
     val work = post.workRef?.trim()?.lowercase()
     if (!work.isNullOrBlank()) {
-        return "work:$work$language"
+        return "work:$work$season"
     }
     val raw = post.cleanTitle?.takeIf { it.isNotBlank() } ?: post.title
     val norm = normalizeDedupTitle(raw)
     val yr = post.year?.toString().orEmpty()
-    return "title:$norm:$yr$language"
+    return "title:$norm:$yr$season"
 }

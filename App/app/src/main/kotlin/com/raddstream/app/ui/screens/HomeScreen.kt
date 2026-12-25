@@ -85,6 +85,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.layout.ContentScale
@@ -103,6 +104,8 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.vectorResource
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import com.raddstream.app.R
 import com.raddstream.app.brand.Brand
@@ -155,10 +158,12 @@ import com.raddstream.app.viewmodel.IndustryFilter
 import com.raddstream.app.viewmodel.LanguageFilter
 import com.raddstream.app.ui.theme.RaddHomeCategoryPalettes
 import com.raddstream.app.ui.theme.RaddMockupCrownGold
-import com.raddstream.app.ui.theme.RaddMockupLogoPlate
+import com.raddstream.app.ui.theme.RaddGlassHairline
+import com.raddstream.app.ui.theme.RaddGlassSearchBorder
+import com.raddstream.app.ui.theme.RaddGlassSearchPlate
+import com.raddstream.app.ui.theme.RaddGlassShine
 import com.raddstream.app.ui.theme.RaddMockupMuted
 import com.raddstream.app.ui.theme.RaddMockupRankInk
-import com.raddstream.app.ui.theme.RaddMockupSearchPlate
 import com.raddstream.app.ui.theme.RaddMotion
 import com.raddstream.app.ui.theme.RaddStreamMark
 import com.raddstream.app.ui.theme.RaddTokens
@@ -373,10 +378,18 @@ internal fun homeV4PosterWidthDp(screenWidthDp: Int): Int = when {
  * does not paint. Pure.
  */
 internal fun homeV4SectionSlot(section: HomeSection): Int {
-    val key = section.key.lowercase()
-    val title = section.title.lowercase()
+    // APK4740: panel rails arrive as "panel:<key>"; classify on the bare
+    // key so a panel Series rail is Series, not an extra rail.
+    val key = section.key.lowercase().removePrefix("panel:")
+    val title = section.title.lowercase().trim()
+    val type = section.type?.lowercase()?.trim()
     return when {
         key.startsWith("language:") -> 5
+        // Top 10 before the trending-sort rule: the real top10 rail
+        // carries sort="trending", so it painted as a second
+        // "Trending Now" and Top 10 never showed (duplicate section).
+        key.contains("top10") || key.contains("top_10") ||
+            title.contains("top 10") -> 70
         key.contains("new_release") || title == "new releases" ||
             section.sort == "released" -> 10
         key.contains("trending") || key == "most_sources" ||
@@ -385,15 +398,17 @@ internal fun homeV4SectionSlot(section: HomeSection): Int {
         key == "recent" || title == "recently added" -> 15
         section.relatedWorkId != null || section.forYou ||
             key.contains("because") || title.contains("because you") -> 80
-        key.contains("top10") || key.contains("top_10") ||
-            title.contains("top 10") -> 70
-        key.contains("anime") || section.type == "anime" || title == "anime" -> 60
+        key.contains("anime") || type == "anime" || title == "anime" -> 60
         key.contains("asian") || key.contains("korean") ||
             key.contains("chinese") || key.contains("japanese") ||
             key.contains("kdrama") || key.contains("k-drama") ||
             title.contains("asian") -> 50
-        section.type == "series" || key == "series" || title == "series" -> 40
-        section.type == "movie" || key == "movie" || title == "movies" -> 30
+        // Complete/ongoing seasons are Series content, never a second
+        // Series-category rail beside Popular Series.
+        type in setOf("series", "complete_season", "ongoing_season", "miniseries", "tv") ||
+            key in setOf("series", "season", "complete_series") ||
+            title in setOf("series", "complete series", "popular series") -> 40
+        type == "movie" || type == "film" || key == "movie" || title == "movies" -> 30
         key.contains("network") || title == "networks" -> 95
         else -> 85
     }
@@ -437,18 +452,109 @@ internal fun homeV4DisplayTitle(section: HomeSection): String {
  * "New Releases" (no duplicate section titles). Pure.
  */
 internal fun homeV4OrderedSections(rows: List<HomeSection>): List<HomeSection> {
-    val hasReleased = rows.any { homeV4SectionSlot(it) == 10 }
-    return rows.mapIndexed { index, section ->
-        val slot = homeV4SectionSlot(section)
-        val adjusted = if (slot == 15 && hasReleased) 25 else slot
-        val renamed = if (slot == 15 && hasReleased) section
-            else section.copy(title = homeV4DisplayTitle(section))
-        Triple(adjusted, index, renamed)
-    }.sortedWith(compareBy({ it.first }, { it.second })).map { it.third }
+    // APK4740 duplicate sections: one rail per approved slot
+    // (New Releases / Trending / Movies / Series / Asian / Anime /
+    // Top 10 / Networks). Built-in + panel twins, most-copies +
+    // top10 (both sort=trending), series + complete-season and
+    // new-releases + recently-added each painted twice. The exact
+    // canonical key wins, then a rail with real items, then first.
+    // Distinct extra rails (regional, Because suffixes) keep their
+    // place after Because, before Networks; exact display-title
+    // twins still collapse.
+    val canonicalKeys = mapOf(
+        10 to listOf("new_releases", "new_release"),
+        20 to listOf("trending", "most_sources", "most-copies"),
+        30 to listOf("movie", "movies"),
+        40 to listOf("series"),
+        50 to listOf("asian"),
+        60 to listOf("anime"),
+        70 to listOf("top10", "top_10"),
+        95 to listOf("networks", "network"),
+    )
+    fun rank(section: HomeSection, slot: Int): Int {
+        val bare = section.key.lowercase().removePrefix("panel:")
+        val exact = canonicalKeys[slot]?.indexOf(bare)?.takeIf { it >= 0 }
+        // Real items beat an empty exact twin; exact key breaks ties.
+        return (if (section.items.isEmpty()) 20 else 0) +
+            (exact ?: 10) + (if (section.loading) 1 else 0)
+    }
+    val hasNewReleases = rows.any { homeV4SectionSlot(it) == 10 }
+    val kept = mutableListOf<Triple<Int, Int, HomeSection>>()
+    val slotWinner = mutableMapOf<Int, Int>() // slot -> index in kept
+    val seenTitles = mutableSetOf<String>()
+    rows.forEachIndexed { index, section ->
+        var slot = homeV4SectionSlot(section)
+        // Recently-added is the same shelf as New Releases; with no
+        // released rail it takes that slot/name, never a second one.
+        if (slot == 15) {
+            if (hasNewReleases) return@forEachIndexed
+            slot = 10
+        }
+        val renamed = section.copy(title = homeV4DisplayTitle(section))
+        if (slot in canonicalKeys) {
+            val existing = slotWinner[slot]
+            if (existing == null) {
+                slotWinner[slot] = kept.size
+                kept += Triple(slot, index, renamed)
+            } else if (rank(section, slot) < rank(kept[existing].third, slot)) {
+                kept[existing] = Triple(slot, kept[existing].second, renamed)
+            }
+        } else {
+            val titleKey = renamed.title.lowercase().trim()
+            if (titleKey.isNotEmpty() && !seenTitles.add(titleKey)) return@forEachIndexed
+            kept += Triple(slot, index, renamed)
+        }
+    }
+    // Canonical slot winner above + approved mockup rule: no
+    // duplicate section titles anywhere on one Home.
+    return kept.sortedWith(compareBy({ it.first }, { it.second })).map { it.third }
+        .distinctBy { it.title.lowercase().trim() }
 }
+
+/**
+ * APK4740 category routing: a rail's See-all opens its own category.
+ * Panel rails carry type=null and the season rail carries
+ * complete_season, so passing section.type raw opened All/movies
+ * from Popular Series. Pure: (browseType, sort, industry).
+ */
+internal fun homeRailBrowseRoute(section: HomeSection): Triple<String?, String?, String?> =
+    when {
+        section.industry != null -> Triple(null, null, section.industry)
+        else -> when (homeV4SectionSlot(section)) {
+            10 -> Triple(null, "released", null)
+            20, 70 -> Triple(null, "trending", null)
+            30 -> Triple("movie", section.sort, null)
+            40 -> Triple("series", section.sort, null)
+            50 -> Triple(null, section.sort, "asian")
+            60 -> Triple("anime", section.sort, null)
+            else -> Triple(section.type, section.sort, null)
+        }
+    }
 
 internal fun homeV4IsTop10(section: HomeSection): Boolean =
     homeV4SectionSlot(section) == 70
+
+/** Where a rail's See-all lands. Pure. */
+internal data class HomeRailSeeAllDoor(
+    val facet: Boolean,
+    val genre: String? = null,
+    val industry: String? = null,
+    val language: String? = null,
+)
+
+/**
+ * APK4740: a rail that was fetched by a server facet must See-all
+ * into Search with that same facet — south_indian by industry=,
+ * the Punjabi pool by language=punjabi (never industry=punjabi,
+ * which Search cannot apply, and never Browse-all, which loses
+ * the filter the viewer just picked). Ordinary rails keep Browse.
+ */
+internal fun homeRailSeeAllDoor(section: HomeSection): HomeRailSeeAllDoor = when {
+    section.industry != null -> HomeRailSeeAllDoor(facet = true, industry = section.industry)
+    section.language != null -> HomeRailSeeAllDoor(facet = true, language = section.language)
+    section.genre != null -> HomeRailSeeAllDoor(facet = true, genre = section.genre)
+    else -> HomeRailSeeAllDoor(facet = false)
+}
 
 /** One mockup Categories card and the door it opens. */
 internal data class HomeCategory(
@@ -963,6 +1069,7 @@ internal fun HomeContent(
             type = null,
             items = pool.orEmpty(),
             loading = loading && pool.isNullOrEmpty(),
+            language = wire,
         )
     }
     val shownRows = visibleHomeRows(
@@ -1222,10 +1329,21 @@ internal fun HomeContent(
             enteredIds = enteredRailKeys,
             onEntered = { enteredRailKeys = enteredRailKeys + it },
             onSeeAll = {
-                if (section.industry != null) {
-                    onFacetSelected(null, section.industry, null, null)
+                // Both APK4740 doors: a facet-fetched rail (Punjabi
+                // language=, south_indian industry=, genre=) keeps
+                // that exact facet; ordinary rails use the category
+                // browse route (Popular Series -> series, Movies ->
+                // movie, Asian -> industry facet), never Browse-all.
+                val door = homeRailSeeAllDoor(section)
+                if (door.facet) {
+                    onFacetSelected(door.genre, door.industry, door.language, null)
                 } else {
-                    onBrowseType(section.type, section.sort)
+                    val (browseType, browseSort, industry) = homeRailBrowseRoute(section)
+                    if (industry != null) {
+                        onFacetSelected(null, industry, null, null)
+                    } else {
+                        onBrowseType(browseType, browseSort)
+                    }
                 }
             },
             showSeeAll = true, // Mockup: See all on every rail
@@ -1241,41 +1359,16 @@ internal fun HomeContent(
         )
     }
 
-    Column(
+    // Approved mockup: glass header + tabs MERGED over the hero art.
+    // The feed (hero first, full-bleed) fills the screen; chrome floats
+    // on top — transparent over the hero's top scrim at rest, a glass
+    // plate once scrolled so poster text never collides behind it.
+    Box(
         modifier = Modifier
             .fillMaxSize()
             .statusBarsPadding()
             .then(modifier),
     ) {
-        HomeHeader(
-            scrolled = listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0,
-            onSearchClick = onSearchClick,
-            onProfileClick = onProfileClick,
-            onPremiumClick = onPremiumClick,
-            onDownloadsClick = onDownloadsClick,
-            kidsMode = kidsMode,
-            searchHint = design.searchHint.takeIf { it.isNotBlank() },
-        )
-        // MX #7 — Kids Lock: the slim banner that says the mode is on and
-        // offers the PIN-guarded way out. It sits above the scroll, next to
-        // the header, so it is always in reach and never scrolls away.
-        if (kidsMode) {
-            KidsModeBanner(onExitKidsMode = onExitKidsMode)
-        }
-        // MovieBox benchmark (24 Dec 2026): header + tabs are sticky
-        // chrome, content scrolls under them, hero art is first in
-        // the feed. The tab row used to scroll away inside the feed
-        // above the hero; pinned here it never overlays poster art.
-        HomeFilterRow(
-            selected = filter,
-            onSelect = { chosen ->
-                val next = chosen // MovieBox: tap selected tab stays, no toggle to All
-                filterName = next.name
-                filterPrefs.edit().putString("language_filter", next.name).apply()
-            },
-            onLiveTvClick = onLiveTvClick,
-            modifier = Modifier.background(MaterialTheme.colorScheme.background),
-        )
         // Pull-to-refresh: PullToRefreshBox (material3 1.3.0+, here via the
         // bumped Compose BOM 2025.11.01). The Box owns the nested scroll
         // and the spinner; isRefreshing comes from the ViewModel and
@@ -1289,7 +1382,7 @@ internal fun HomeContent(
         PullToRefreshBox(
             isRefreshing = state.isRefreshing && state.visibleSections.any { it.items.isNotEmpty() },
             onRefresh = onRefresh,
-            modifier = Modifier.weight(1f),
+            modifier = Modifier.fillMaxSize(),
         ) {
         // Lane6 MovieBox swipe, one rule: swipe LEFT = next tab.
         // The old page drag detector raced hero/rail LazyRows, so the
@@ -1378,12 +1471,6 @@ internal fun HomeContent(
         // facts still show.
         if (!isFatal) {
             val trialDays = if (kidsMode) null else state.trialDaysRemaining
-            if (state.isOffline) {
-                item(key = "statusOffline") {
-                    OfflineBanner(onRetry = onRefresh, modifier = Modifier.padding(horizontal = RaddTokens.Space.Gutter))
-                    Spacer(Modifier.height(RaddTokens.Space.Sm))
-                }
-            }
             // Mockup flow: no dismissible banners above hero (offline live-state above stays).
         }
         // P0-5: the hero is second content now, after Continue Watching —
@@ -1418,7 +1505,7 @@ internal fun HomeContent(
                 // gap between the dots and the next row was the second
                 // dead gap in the hero stack.
                 item(key = "heroSpacer") {
-                    Spacer(Modifier.height(11.dp)) // token-exempt: Home v4 mockup hero-to-categories gap
+                    Spacer(Modifier.height(12.dp)) // token-exempt: approved mockup hero-to-categories gap
                 }
             } else if (homeHeroSkeletonVisible(
                     heroEmpty = displayHeroItems.isEmpty(),
@@ -1437,8 +1524,30 @@ internal fun HomeContent(
                 // D7: same 6dp as the loaded hero — the skeleton must
                 // hold the same footprint, not a taller one.
                 item(key = "heroSkeletonSpacer") {
-                    Spacer(Modifier.height(11.dp)) // token-exempt: Home v4 mockup hero-to-categories gap
+                    Spacer(Modifier.height(12.dp)) // token-exempt: approved mockup hero-to-categories gap
                 }
+            }
+        }
+        if (!isFatal && state.isOffline) {
+            item(key = "statusOffline") {
+                OfflineBanner(onRetry = onRefresh, modifier = Modifier.padding(horizontal = 12.dp)) // token-exempt: approved mockup margin
+                Spacer(Modifier.height(10.dp)) // token-exempt: approved mockup gap
+            }
+        }
+        // No hero (fatal/hidden/empty): hold the chrome's footprint so
+        // content never slides under the floating glass header + tabs.
+        val heroPainted = heroMax > 0 && "hero" !in design.hiddenSections &&
+            (displayHeroItems.isNotEmpty() || homeHeroSkeletonVisible(
+                heroEmpty = displayHeroItems.isEmpty(),
+                isFatal = isFatal,
+                anySectionLoading = state.visibleSections.any { it.loading },
+                languagePoolLoading = state.languagePoolLoading.isNotEmpty(),
+                hasLoadedHome = state.hasLoadedHome,
+                isRefreshing = state.isRefreshing,
+            ))
+        if (!heroPainted) {
+            item(key = "chromeSpacer") {
+                Spacer(Modifier.height(88.dp)) // token-exempt: glass header + tabs footprint
             }
         }
         item(key = "categories") {
@@ -1450,9 +1559,8 @@ internal fun HomeContent(
                     filterPrefs.edit().putString("language_filter", chosen.name).apply()
                 },
                 onFacetSelected = onFacetSelected,
-                modifier = Modifier.background(MaterialTheme.colorScheme.background),
             )
-            Spacer(Modifier.height(16.dp)) // token-exempt: Home v4 mockup categories-to-rail gap
+            Spacer(Modifier.height(14.dp)) // token-exempt: approved mockup categories-to-rail gap
         }
         // Head rails first content after Categories (mockup order).
         if (!isFatal) {
@@ -1486,7 +1594,7 @@ internal fun HomeContent(
                         contentPadding = PaddingValues(horizontal = 12.dp), // token-exempt: Home v4 mockup CW geometry
                         horizontalArrangement = Arrangement.spacedBy(8.dp), // token-exempt: Home v4 mockup CW gap
                     ) {
-                        items(displayContinueWatching, key = { it.post.id.toString() + it.resumeLabel }) { tile ->
+                        items(displayContinueWatching.distinctBy { continueWatchingKey(it) }, key = { continueWatchingKey(it) }) { tile ->
                             ContinueWatchingCard(
                                 // Home v4 exact mockup: 166dp card at 360dp.
                                 cardWidth = (screenWidthDp * 166 / 360).dp, // token-exempt: Home v4 mockup CW width
@@ -1620,7 +1728,9 @@ internal fun HomeContent(
             // (Horror · 12k) whose taps deliver a kid-vetted page that
             // cannot match the number — the whole row hides in Kids
             // instead of promising counts it cannot deliver.
-            if (!kidsMode) item(key = "browse") {
+            // APK4740: a panel Networks rail + facet Networks cards
+            // painted the section twice; the rail wins when present.
+            if (!kidsMode && orderedRows.none { homeV4SectionSlot(it) == 95 }) item(key = "browse") {
                 BrowseSection(
                     // S-2 (Dec 2026): the hoisted local, not state —
                     // see the shared-facts block above.
@@ -1718,14 +1828,66 @@ internal fun HomeContent(
             // strip sat below all the rails, where almost no one scrolled,
             // and its original reason (the paste-a-link door) is gone.
             item(key = "bottomSpacer") {
-                Spacer(Modifier.height(RaddTokens.Space.Lg)) // flat 52dp bar in Scaffold, no float clearance
+                Spacer(Modifier.height(RaddTokens.Space.Lg)) // flat bar in Scaffold, no float clearance
             }
         }
         }
         }
+        val chromeScrolled = listState.firstVisibleItemIndex > 0 ||
+            listState.firstVisibleItemScrollOffset > 24
+        Column(
+            modifier = Modifier
+                .align(Alignment.TopStart)
+                .fillMaxWidth()
+                .background(
+                    if (chromeScrolled) {
+                        Brush.verticalGradient(
+                            listOf(
+                                MaterialTheme.colorScheme.background.copy(alpha = 0.94f),
+                                MaterialTheme.colorScheme.background.copy(alpha = 0.86f),
+                            ),
+                        )
+                    } else {
+                        Brush.verticalGradient(
+                            listOf(Color.Transparent, Color.Transparent),
+                        )
+                    },
+                )
+        ) {
+            HomeHeader(
+                scrolled = chromeScrolled,
+                onSearchClick = onSearchClick,
+                onProfileClick = onProfileClick,
+                onPremiumClick = onPremiumClick,
+                onDownloadsClick = onDownloadsClick,
+                kidsMode = kidsMode,
+                searchHint = design.searchHint.takeIf { it.isNotBlank() },
+            )
+            if (kidsMode) {
+                KidsModeBanner(onExitKidsMode = onExitKidsMode)
+            }
+            HomeFilterRow(
+                selected = filter,
+                onSelect = { chosen ->
+                    val next = chosen // tap selected tab stays, no toggle to All
+                    filterName = next.name
+                    filterPrefs.edit().putString("language_filter", next.name).apply()
+                },
+                onLiveTvClick = onLiveTvClick,
+            )
+        }
     }
 }
 
+
+/** Rail cells actually painted: art rule, one cell per listKey, capped. Pure. */
+internal fun homeRailDisplayItems(items: List<Post>, limit: Int): List<Post> =
+    homeRailItemsWithArt(items).distinctBy { it.listKey }.take(limit)
+
+/** Continue Watching lazy identity: listKey, never the raw post id
+ *  (v2 rows share the 0/negative sentinel, so id+label collides). Pure. */
+internal fun continueWatchingKey(tile: ResumeTile): String =
+    tile.post.listKey + ":" + tile.workRef + ":" + tile.season + ":" + tile.episode
 
 /** Home 100 (13 Dec): no blank placeholder cards — when a rail has real
  *  art, art-less rows drop out; if none has art (offline/tests) keep all. */
@@ -1756,34 +1918,30 @@ internal fun HomeHeader(
     scrolled: Boolean = false,
     onSearchClick: () -> Unit = {},
     onProfileClick: () -> Unit = {},
-    /** Home v4 mockup premium crown door. */
+    /** Approved mockup premium crown door. */
     onPremiumClick: () -> Unit = onProfileClick,
     /** Downloads door — kids only; normal Home uses the bottom bar. */
     onDownloadsClick: () -> Unit = {},
     /** Kids: Live TV channels are unfiltered — no door, no rail (below). */
     kidsMode: Boolean = false,
-    /** Mockup search hint: the hero title, like MovieBox's trending query. */
+    /** Panel search hint; blank paints the mockup's green "Search". */
     searchHint: String? = null,
 ) {
     val design = com.raddstream.app.ui.theme.LocalAppDesign.current
-    // Home v4 exact mockup header (720px = 360dp): R logo box 26dp,
-    // wide search bar 27dp with green "Search" text, gold premium
-    // crown. No wordmark, no extra icons in normal mode.
+    // Approved mockup glass header merged over hero art: glowing jade R
+    // (no plate), wide glass search pill with green magnifier + green
+    // "Search" inside at the start, gold crown. No wordmark, no extra
+    // icons, no duplicate Search word at the end.
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .background(
-MaterialTheme.colorScheme.background,
-            )
-            .padding(start = 8.dp, end = 4.dp, top = 7.dp, bottom = 6.dp), // token-exempt: Home v4 mockup header geometry
-        horizontalArrangement = Arrangement.spacedBy(7.dp), // token-exempt: Home v4 mockup header geometry
+            .padding(start = 12.dp, end = 8.dp, top = 8.dp, bottom = 4.dp), // token-exempt: approved mockup header geometry
+        horizontalArrangement = Arrangement.spacedBy(10.dp), // token-exempt: approved mockup header geometry
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
             modifier = Modifier
-                .size(32.dp) // token-exempt: Home v4 mockup logo box
-                .clip(RoundedCornerShape(7.dp)) // token-exempt: Home v4 mockup logo radius
-                .background(RaddMockupLogoPlate)
+                .size(36.dp) // token-exempt: approved mockup R logo zone
                 .testTag(HomeLogoTag)
                 .semantics {
                     contentDescription =
@@ -1795,16 +1953,24 @@ MaterialTheme.colorScheme.background,
                 coil3.compose.AsyncImage(
                     model = design.headerLogoUrl,
                     contentDescription = null,
-                    contentScale = ContentScale.Crop,
+                    contentScale = ContentScale.Fit,
                     modifier = Modifier.fillMaxSize(),
                 )
             } else {
                 Text(
                     text = "R",
-                    color = MaterialTheme.colorScheme.primary,
-                    fontSize = brandSp(17),
-                    lineHeight = brandSp(19),
-                    fontWeight = FontWeight.ExtraBold,
+                    style = TextStyle(
+                        brush = Brush.linearGradient(
+                            listOf(
+                                MaterialTheme.colorScheme.primary,
+                                MaterialTheme.colorScheme.primary.copy(alpha = 0.55f),
+                            ),
+                        ),
+                        fontSize = brandSp(30),
+                        lineHeight = brandSp(32),
+                        fontWeight = FontWeight.ExtraBold,
+                        fontStyle = FontStyle.Italic,
+                    ),
                     maxLines = 1,
                 )
             }
@@ -1812,39 +1978,39 @@ MaterialTheme.colorScheme.background,
         Row(
             modifier = Modifier
                 .weight(1f)
-                .height(36.dp) // token-exempt: Home v4 mockup search bar height
-                .clip(RoundedCornerShape(6.dp)) // token-exempt: Home v4 mockup search radius
-                .background(RaddMockupSearchPlate)
+                .height(40.dp) // token-exempt: approved mockup glass search height
+                .clip(RoundedCornerShape(14.dp)) // token-exempt: approved mockup glass search radius
+                .background(RaddGlassSearchPlate)
+                .border(1.dp, RaddGlassSearchBorder, RoundedCornerShape(14.dp)) // token-exempt: glass hairline
                 .clickable(onClick = onSearchClick)
-                .padding(start = 11.dp, end = 11.dp) // token-exempt: Home v4 mockup search geometry
+                .padding(start = 13.dp, end = 13.dp) // token-exempt: approved mockup search geometry
                 .testTag("homeSearchPill")
                 .semantics { contentDescription = "Search movies and shows" },
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp), // token-exempt: Home v4 mockup search geometry
+            horizontalArrangement = Arrangement.spacedBy(8.dp), // token-exempt: approved mockup search geometry
         ) {
             Icon(
                 painter = painterResource(R.drawable.ic_action_search),
                 contentDescription = null,
-                tint = RaddMockupMuted,
-                modifier = Modifier.size(12.dp), // token-exempt: Home v4 mockup search glyph
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(16.dp), // token-exempt: approved mockup search glyph
             )
             Text(
-                text = searchHint?.takeIf { it.isNotBlank() } ?: "Search movies and shows",
-                color = RaddMockupMuted,
-                fontSize = brandSp(11),
-                lineHeight = brandSp(12),
+                text = searchHint?.takeIf { it.isNotBlank() } ?: "Search",
+                color = if (searchHint.isNullOrBlank()) {
+                    MaterialTheme.colorScheme.primary
+                } else {
+                    Color.White.copy(alpha = 0.85f)
+                },
+                fontSize = brandSp(13),
+                lineHeight = brandSp(16),
+                fontWeight = FontWeight.Medium,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f),
             )
-            Text(
-                text = "Search",
-                color = MaterialTheme.colorScheme.primary,
-                fontSize = brandSp(11.5),
-                lineHeight = brandSp(13),
-                fontWeight = FontWeight.Bold,
-                maxLines = 1,
-            )
+            // APK4740: no trailing "Search" word — icon + hint already
+            // say it once (redundant search text).
         }
         if (kidsMode) {
             IconButton(
@@ -1854,7 +2020,7 @@ MaterialTheme.colorScheme.background,
                 Icon(
                     painter = painterResource(R.drawable.ic_action_download),
                     contentDescription = "Downloads",
-                    tint = MaterialTheme.colorScheme.onBackground,
+                    tint = Color.White,
                     modifier = Modifier.size(RaddTokens.Icon.Lg),
                 )
             }
@@ -1865,14 +2031,14 @@ MaterialTheme.colorScheme.background,
                 Icon(
                     painter = painterResource(R.drawable.ic_action_user),
                     contentDescription = "Profile",
-                    tint = MaterialTheme.colorScheme.onBackground,
+                    tint = Color.White,
                     modifier = Modifier.size(RaddTokens.Icon.Lg),
                 )
             }
         } else {
             Box(
                 modifier = Modifier
-                    .size(width = 40.dp, height = 27.dp) // token-exempt: Home v4 mockup crown zone
+                    .size(width = 40.dp, height = 40.dp) // token-exempt: approved mockup crown zone
                     .clickable(onClick = onPremiumClick)
                     .testTag("homePremiumCrown")
                     .semantics {
@@ -1890,7 +2056,7 @@ MaterialTheme.colorScheme.background,
 /** Gold premium crown, drawn (no crown drawable in the app yet). */
 @Composable
 private fun PremiumCrownGlyph() {
-    Canvas(modifier = Modifier.size(18.dp).testTag("homePremiumCrownGlyph")) { // token-exempt: Home v4 mockup crown glyph 18dp
+    Canvas(modifier = Modifier.size(23.dp).testTag("homePremiumCrownGlyph")) { // token-exempt: approved mockup crown glyph
         val w = size.width
         val h = size.height
         val crown = Path().apply {
@@ -2146,51 +2312,67 @@ internal fun HomeFilterRow(
     modifier: Modifier = Modifier,
     onLiveTvClick: () -> Unit = {},
 ) {
-    // Home v4 exact mockup tabs directly under search:
-    // Trending / Movies / Series / Asian / Anime / Live TV.
-    // Selected = bold white, others grey, no underline, no pills.
-    // Live TV is a door, never a selected filter state.
+    // Approved mockup tabs under search, over hero art: Trending /
+    // Movies / Series / Asian / Anime / Live TV. Selected = bold white
+    // with a short jade underline; others soft white-grey. No pills.
     ScrollingChipRow(
         modifier = modifier,
-        contentPadding = PaddingValues(start = 12.dp, end = 12.dp), // token-exempt: Home v4 mockup tab geometry
-        horizontalSpacing = 18.dp, // token-exempt: Home v4 mockup tab gap
-        fadeHeight = 26.dp, // token-exempt: Home v4 mockup tab row height
+        contentPadding = PaddingValues(start = 12.dp, end = 12.dp), // token-exempt: approved mockup tab geometry
+        horizontalSpacing = 16.dp, // token-exempt: approved mockup tab gap
+        fadeHeight = 32.dp, // token-exempt: approved mockup tab row height
         rowTestTag = HomeFilterRowTag,
     ) {
         items(HomeV4Tabs) { filter ->
             val isSelected = filter == selected
-            Box(
+            Column(
                 modifier = Modifier
-                    .height(26.dp) // token-exempt: Home v4 mockup tab row height
+                    .height(32.dp) // token-exempt: approved mockup tab row height
                     .selectable(selected = isSelected, role = Role.Tab) { onSelect(filter) }
                     .testTag("filterChip_${filter.name}"),
-                contentAlignment = Alignment.Center,
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center,
             ) {
                 Text(
                     homeV4TabLabel(filter),
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.Medium,
-                    color = if (isSelected) Color.White else RaddMockupMuted,
+                    fontSize = brandSp(13),
+                    lineHeight = brandSp(16),
+                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                    color = if (isSelected) Color.White else Color.White.copy(alpha = 0.68f),
                     maxLines = 1,
+                )
+                Spacer(Modifier.height(3.dp)) // token-exempt: approved mockup tab underline gap
+                Box(
+                    Modifier
+                        .width(18.dp) // token-exempt: approved mockup tab underline
+                        .height(2.5.dp) // token-exempt: approved mockup tab underline
+                        .clip(RoundedCornerShape(2.dp)) // token-exempt: approved mockup tab underline
+                        .background(
+                            if (isSelected) MaterialTheme.colorScheme.primary
+                            else Color.Transparent,
+                        ),
                 )
             }
         }
         item {
-            Box(
+            Column(
                 modifier = Modifier
-                    .height(26.dp) // token-exempt: Home v4 mockup tab row height
+                    .height(32.dp) // token-exempt: approved mockup tab row height
                     .clickable { onLiveTvClick() }
                     .testTag("filterChip_LiveTv")
                     .semantics { contentDescription = "Live TV" },
-                contentAlignment = Alignment.Center,
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center,
             ) {
                 Text(
                     "Live TV",
-                    style = MaterialTheme.typography.titleSmall,
+                    fontSize = brandSp(13),
+                    lineHeight = brandSp(16),
                     fontWeight = FontWeight.Medium,
-                    color = RaddMockupMuted,
+                    color = Color.White.copy(alpha = 0.68f),
                     maxLines = 1,
                 )
+                Spacer(Modifier.height(3.dp)) // token-exempt: approved mockup tab underline gap
+                Box(Modifier.width(18.dp).height(2.5.dp)) // token-exempt: approved mockup tab underline slot
             }
         }
     }
@@ -2214,7 +2396,8 @@ internal fun HomeV4SectionHeader(
     ) {
         Text(
             text = title,
-            style = MaterialTheme.typography.titleMedium,
+            fontSize = brandSp(15.5),
+            lineHeight = brandSp(19),
             fontWeight = FontWeight.Bold,
             color = Color.White,
             maxLines = 1,
@@ -2224,9 +2407,10 @@ internal fun HomeV4SectionHeader(
         action?.invoke()
         if (onSeeAll != null) {
             Text(
-                text = "See all ›",
-                fontSize = brandSp(10),
-                lineHeight = brandSp(12),
+                text = "See All ›",
+                fontSize = brandSp(11),
+                lineHeight = brandSp(14),
+                fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.primary,
                 maxLines = 1,
                 modifier = Modifier
@@ -2258,25 +2442,26 @@ internal fun HomeCategoriesRow(
     onFacetSelected: (genre: String?, industry: String?, language: String?, network: String?) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    // Approved mockup Categories: tall image cards (not wide short
+    // chips) All/Punjabi/Hindi/Urdu/Pakistan/Action, label at the foot
+    // over a dark melt, glass hairline + top shine. "All" is the jade
+    // gradient card; the rest wear real matching poster art when the
+    // pool has it, else their mockup gradient — never blank.
     Column(modifier = modifier.testTag(HomeCategoriesTag)) {
         Text(
             text = "Categories",
-            fontSize = brandSp(14),
-            lineHeight = brandSp(17),
+            fontSize = brandSp(15.5),
+            lineHeight = brandSp(19),
             fontWeight = FontWeight.Bold,
             color = Color.White,
-            modifier = Modifier.padding(start = 12.dp), // token-exempt: Home v4 mockup categories geometry
+            modifier = Modifier.padding(start = 12.dp), // token-exempt: approved mockup margin
         )
-        Spacer(Modifier.height(5.dp)) // token-exempt: Home v4 mockup categories geometry
-        // Plain scrolling Row, not LazyRow: all six mockup cards
-        // (All/Punjabi/Hindi/Urdu/Pakistan/Action) must paint/compose;
-        // a lazy row never composes Pakistan/Action off-screen
-        // (CI 51663354637). Same 75x32 cards, gap and scroll.
+        Spacer(Modifier.height(8.dp)) // token-exempt: approved mockup categories geometry
         Row(
             modifier = Modifier
                 .horizontalScroll(rememberScrollState())
-                .padding(horizontal = 12.dp), // token-exempt: Home v4 mockup categories geometry
-            horizontalArrangement = Arrangement.spacedBy(7.dp), // token-exempt: Home v4 mockup category gap
+                .padding(horizontal = 12.dp), // token-exempt: approved mockup margin
+            horizontalArrangement = Arrangement.spacedBy(8.dp), // token-exempt: approved mockup category gap
         ) {
             HomeV4Categories.forEach { category ->
                 val isSelected = category.filter != null && category.filter == selected
@@ -2286,19 +2471,22 @@ internal fun HomeCategoriesRow(
                 ]
                 Box(
                     modifier = Modifier
-                        .width(75.dp) // token-exempt: Home v4 mockup category card
-                        .height(32.dp) // token-exempt: Home v4 mockup category card
-                        .clip(RoundedCornerShape(6.dp)) // token-exempt: Home v4 mockup category radius
+                        .width(56.dp) // token-exempt: approved mockup category card
+                        .height(82.dp) // token-exempt: approved mockup category card
+                        .clip(RoundedCornerShape(10.dp)) // token-exempt: approved mockup category radius
                         .background(
-                            androidx.compose.ui.graphics.Brush.verticalGradient(
+                            Brush.verticalGradient(
                                 listOf(palette.first, palette.second),
                             ),
                         )
-                        .then(
-                            if (isSelected) Modifier.border(
-                                RaddTokens.Border.Selected, MaterialTheme.colorScheme.primary,
-                                RoundedCornerShape(6.dp), // token-exempt: Home v4 mockup category radius
-                            ) else Modifier,
+                        .border(
+                            width = if (isSelected) 1.5.dp else 0.5.dp, // token-exempt: glass hairline / selected ring
+                            color = if (isSelected) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                RaddGlassHairline
+                            },
+                            shape = RoundedCornerShape(10.dp), // token-exempt: approved mockup category radius
                         )
                         .clickable {
                             val filter = category.filter
@@ -2310,10 +2498,11 @@ internal fun HomeCategoriesRow(
                             contentDescription = "${category.label} category"
                             role = Role.Button
                         },
-                    contentAlignment = Alignment.Center,
                 ) {
-                    val art = artPost?.posterUrl?.takeIf { it.isNotBlank() }
-                        ?: artPost?.heroArtUrl
+                    val art = if (category.label == "All") null else {
+                        artPost?.posterUrl?.takeIf { it.isNotBlank() }
+                            ?: artPost?.heroArtUrl
+                    }
                     if (art != null) {
                         coil3.compose.AsyncImage(
                             model = art,
@@ -2321,19 +2510,33 @@ internal fun HomeCategoriesRow(
                             contentScale = ContentScale.Crop,
                             modifier = Modifier.fillMaxSize(),
                         )
-                        Box(
-                            Modifier.fillMaxSize().background(
-                                Color.Black.copy(alpha = 0.45f),
-                            ),
-                        )
                     }
+                    // Shine sweep + foot melt: premium glass, label reads.
+                    Box(
+                        Modifier.fillMaxSize().background(
+                            Brush.linearGradient(
+                                listOf(RaddGlassShine, Color.Transparent, Color.Transparent),
+                            ),
+                        ),
+                    )
+                    Box(
+                        Modifier.fillMaxSize().background(
+                            Brush.verticalGradient(
+                                0.45f to Color.Transparent,
+                                1f to Color.Black.copy(alpha = 0.72f),
+                            ),
+                        ),
+                    )
                     Text(
                         text = category.label,
-                        fontSize = brandSp(11),
+                        fontSize = brandSp(10.5),
                         lineHeight = brandSp(12),
                         fontWeight = FontWeight.Bold,
                         color = Color.White,
                         maxLines = 1,
+                        modifier = Modifier
+                            .align(Alignment.BottomStart)
+                            .padding(start = 6.dp, bottom = 6.dp), // token-exempt: approved mockup category label
                     )
                 }
             }
@@ -2456,7 +2659,7 @@ internal fun MyListStrip(
                     progressLabel = match?.resumeLabel,
                 )
             }
-            Spacer(Modifier.height(13.dp)) // token-exempt: Home v4 mockup section gap
+            Spacer(Modifier.height(16.dp)) // token-exempt: approved mockup section gap
         }
     }
 }
@@ -2774,7 +2977,7 @@ internal fun BrowseSection(
             contentPadding = PaddingValues(horizontal = 12.dp), // token-exempt: Home v4 mockup Networks geometry
             horizontalArrangement = Arrangement.spacedBy(6.dp), // token-exempt: Home v4 mockup Networks gap
         ) {
-            items(chips, key = { listOf(it.genre, it.industry, it.language).toString() }) { chip ->
+            items(chips, key = { facetChipKey(it) }) { chip ->
                 val palette = RaddHomeCategoryPalettes[
                     (chip.label.hashCode() and Int.MAX_VALUE) % RaddHomeCategoryPalettes.size
                 ]
@@ -2809,9 +3012,16 @@ internal fun BrowseSection(
                 }
             }
         }
-        Spacer(Modifier.height(13.dp)) // token-exempt: Home v4 mockup section gap
+        Spacer(Modifier.height(16.dp)) // token-exempt: approved mockup section gap
     }
 }
+
+/** Lazy identity of a facet chip: every facet field, network included.
+ *  APK4740: network chips (Netflix/Amazon/...) carry genre=industry=
+ *  language=null, so the old key was "[null, null, null]" for every
+ *  network card — a duplicate-key crash when the row composed. Pure. */
+internal fun facetChipKey(chip: FacetChip): String =
+    listOf(chip.genre, chip.industry, chip.language, chip.network).toString()
 
 /** One facet chip. Internal (not private) so BrowseFacetChipsTest can read the labels. */
 internal data class FacetChip(val label: String, val genre: String?, val industry: String?, val language: String?, val network: String? = null)
@@ -2907,7 +3117,7 @@ internal fun browseFacetChips(facets: FacetsResponse?): List<FacetChip> {
         .distinctBy { it.network }
     if (networkChips.isNotEmpty()) return networkChips
     return (genreChips + industryChips + languageChips)
-        .distinctBy { listOf(it.genre, it.industry, it.language) }
+        .distinctBy { facetChipKey(it) }
 }
 
 /**
@@ -3052,7 +3262,7 @@ private fun HomeRailSection(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                Spacer(Modifier.height(13.dp)) // token-exempt: Home v4 mockup section gap
+                Spacer(Modifier.height(16.dp)) // token-exempt: approved mockup section gap
                 OutlinedButton(onClick = onRetry) { Text("Retry") }
             }
         }
@@ -3062,7 +3272,7 @@ private fun HomeRailSection(
                 PosterRailSkeleton(showRatingPill = true, itemWidthDp = itemWidthDp, showMetaLine = false)
                 // The loaded rail ends with this 8dp spacer — without it the
                 // page grows 8dp at this rail when its rows arrive.
-                Spacer(Modifier.height(13.dp)) // token-exempt: Home v4 mockup section gap
+                Spacer(Modifier.height(16.dp)) // token-exempt: approved mockup section gap
             }
         }
         section.items.isNotEmpty() -> {
@@ -3088,8 +3298,17 @@ private fun HomeRailSection(
                         modifier = Modifier.padding(start = 12.dp, bottom = 4.dp), // token-exempt: Home v4 rail subtitle geometry
                     )
                 }
-                val railItems = homeRailItemsWithArt(section.items)
-                    .take(if (homeV4IsTop10(section)) 10 else railCards.coerceIn(3, 50))
+                // APK4740 Punjabi crash again: the pool fetch deduped
+                // by listKey, but every other rail (south_indian,
+                // pakistani, panel) could still carry the same work
+                // twice; under the Punjabi filter both twins match
+                // and MediaRail's listKey lazy key collides = crash.
+                // Dedupe at the render gate, before the take, so a
+                // twin never eats a slot either.
+                val railItems = homeRailDisplayItems(
+                    section.items,
+                    if (homeV4IsTop10(section)) 10 else railCards.coerceIn(3, 50),
+                )
                 MediaRail(
                     items = railItems,
                     key = { post -> post.listKey },
@@ -3180,7 +3399,7 @@ private fun HomeRailSection(
                 section.refreshFailure?.let { reason ->
                     InlineLoadFailure(message = reason, onRetry = onRetry)
                 }
-                Spacer(Modifier.height(13.dp)) // token-exempt: Home v4 mockup section gap
+                Spacer(Modifier.height(16.dp)) // token-exempt: approved mockup section gap
             }
         }
     }

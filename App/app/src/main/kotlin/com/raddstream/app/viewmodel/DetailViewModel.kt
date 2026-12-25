@@ -1042,6 +1042,15 @@ internal fun optimisticDetailFromPost(post: Post): PostDetail = PostDetail(
     imdbId = post.imdbId,
     tmdbId = post.tmdbId,
     genres = post.genres,
+    // APK4740: tapped card already carries top cast + season
+    // truth; dropping them made movie cast missing on Detail.
+    castNames = post.castNames,
+    releaseDate = post.releaseDate,
+    seasonOptions = post.seasonOptions,
+    seasonYear = post.seasonYear,
+    resultKind = post.resultKind,
+    seasonNumber = post.seasonNumber,
+    openSeason = post.openSeason,
     isAnimated = post.isAnimated,
     industry = post.industry,
     country = post.country,

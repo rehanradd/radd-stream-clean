@@ -645,6 +645,27 @@ object PlayerAuditPolicy {
     fun topBarSecondaryToolsVisible(mode: TopBarChromeMode): Boolean =
         mode != TopBarChromeMode.MINIMAL
 
+    /**
+     * APK4740 pillarbox: a saved aspect is a STARTING choice only.
+     * DataStore re-emits on any preference write, so applying every
+     * emission let a saved ZOOM/FILL stomp the new-title FIT reset
+     * (and a pinch back to FIT) long after playback began — wrong
+     * shape/pillarbox on a title that never asked for it. Apply the
+     * saved value once, and only before a bundle is installed; after
+     * that the viewer and the new-title FIT reset own the aspect.
+     */
+    fun shouldApplySavedAspect(hasBundle: Boolean, alreadyApplied: Boolean): Boolean =
+        !hasBundle && !alreadyApplied
+
+    /**
+     * APK4740 telemetry: a finished-session beacon flushes promptly.
+     * Only a FAILED attempt waits (60 s, no hammering); a success or
+     * a first attempt never sits behind a minute throttle, and an
+     * empty queue never sends.
+     */
+    fun beaconFlushDue(pendingCount: Int, nowMs: Long, lastFailureMs: Long): Boolean =
+        pendingCount > 0 && (lastFailureMs <= 0L || nowMs - lastFailureMs >= 60_000L)
+
 }
 
 /** A watchdog budget spent only while playback is meant to move. */

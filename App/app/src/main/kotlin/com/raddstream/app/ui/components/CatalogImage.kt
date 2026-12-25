@@ -1082,22 +1082,33 @@ fun ImageFallbackCard(
         // below already prints the channel name; the Row only needs the
         // two letters. Everywhere else the mark + label column stands.
         if (large && monogram != null) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.padding(8.dp),
+            // APK4740 logo placeholder flaw: a fixed 48dp mark + text +
+            // 8dp padding clipped/overlapped inside the 56x40dp Live
+            // row plate. Size the mark to the plate it actually gets.
+            androidx.compose.foundation.layout.BoxWithConstraints(
+                modifier = Modifier.fillMaxSize(),
+                contentAlignment = Alignment.Center,
             ) {
-                RaddStreamMark(
-                    diameter = 48.dp,
-                    color = MaterialTheme.colorScheme.primary,
-                )
-                Text(
-                    text = monogram,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    textAlign = TextAlign.Center,
-                )
+                val markSize = minOf(maxHeight * 0.55f, maxWidth * 0.34f, 48.dp)
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    modifier = Modifier.padding(horizontal = 4.dp),
+                ) {
+                    RaddStreamMark(
+                        diameter = markSize,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                    Text(
+                        text = monogram,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        textAlign = TextAlign.Center,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
             return@Box
         }
