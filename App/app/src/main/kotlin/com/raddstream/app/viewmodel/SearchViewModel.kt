@@ -1011,7 +1011,7 @@ class SearchViewModel @Inject constructor(
                             ).also { response ->
                                 if (page == 1) {
                                     prewarmSearchResults(response.results, params.query)
-                                } } ?: throw IllegalStateException("search timeout")
+                                } } } ?: throw IllegalStateException("search timeout")
                         },
                         onPageMeta = { meta -> onPageMeta(params, generation, meta) },
                         onFirstPageError = { onFirstPageError(generation) },
