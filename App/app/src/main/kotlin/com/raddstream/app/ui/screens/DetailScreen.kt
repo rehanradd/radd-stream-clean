@@ -7989,8 +7989,6 @@ private fun DetailEntrance(
  * one season (nothing to switch, no dead tap). Non-compact keeps
  * the counted label + fast season rail for previews/sub-pages.
  */
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
 /** Episode dropdown box (design lock: Language|Quality|Season|Episode
  *  one row). Label "E 12"; sheet lists episodes, tap selects only —
  *  hero Play plays the pick. */
@@ -8085,6 +8083,8 @@ private fun DetailEpisodeDropdown(
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
 internal fun SeasonDropdown(
     seasons: List<SeasonGroup>,
     selectedSeason: Int,
